@@ -348,6 +348,32 @@ describe('육성 도우미 화면', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
+  it('남은 이벤트: 못 읽고 지나간 단계는 지우지 않고 지나감으로 표시하며, 직접 체크할 수 있다(D233)', async () => {
+    const { deckEvents } = await import('./data.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const old = deckEvents.value!;
+    // 앞 이벤트를 1단계로 둔다
+    const items = old.index.all.map(({ event: e }) => (e.id === 's1' ? { ...e, step: 1 } : e));
+    const file = { items } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    deckEvents.value = { ...old, index };
+    try {
+      S.markEvent('s1', false);
+      S.markEvent('s2', true);
+      show();
+      tab(m.tabs.events);
+      expect(btn(/카드30001.*남음/).textContent).toContain('0/2 남음');
+      const first = () => screen.getByRole('checkbox', { name: '모퉁이에선 조심할게요! (1)' });
+      const row = () => first().closest('li')!;
+      expect(within(row()).getByText(m.missing.gone)).toBeTruthy();
+      fireEvent.click(first());
+      expect(S.state.value.seen['s1']).toBeTruthy();
+      expect(within(row()).queryByText(m.missing.gone)).toBeNull();
+    } finally {
+      deckEvents.value = old;
+    }
+  });
+
   it('이벤트 선택지: 조건이 붙은 칩은 뒤에 있는 목표 스킬에도 별을 붙인다', () => {
     S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
     show();

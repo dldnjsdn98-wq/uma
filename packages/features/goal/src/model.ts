@@ -144,12 +144,6 @@ export function updateGoal(
   };
 }
 
-export function removeGoal(state: GoalState, id: string): GoalState {
-  const goals = state.goals.filter((g) => g.id !== id);
-  const activeId = state.activeId === id ? (goals[0]?.id ?? null) : state.activeId;
-  return { activeId, goals };
-}
-
 export function activate(state: GoalState, id: string): GoalState {
   return state.goals.some((g) => g.id === id) ? { ...state, activeId: id } : state;
 }

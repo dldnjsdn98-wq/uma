@@ -1,10 +1,22 @@
 import { factorIndividuals, factorRaisings } from '@uma/feature-factors/selectors';
 import type { FactorRaisingInput } from '@uma/schema/factors';
-import { Badge, Button, Dialog, EmptyState, HelpIcon, Picker, toast } from '@uma/ui';
-import { useMemo, useState } from 'preact/hooks';
-import { names, scenarios, skills } from './data.ts';
+import type { TrainingState } from '@uma/domain/training';
+import {
+  Badge,
+  Button,
+  Dialog,
+  EmptyState,
+  HelpIcon,
+  Notice,
+  Picker,
+  Skeleton,
+  toast,
+} from '@uma/ui';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { names, retryLoad, scenarios, skills, tiers } from './data.ts';
 import { m } from './messages.ts';
-import { linkRaising, raisingOf } from './state.ts';
+import { logOf, raisingOf, recordState } from './record-state.ts';
+import { linkRaising, myEvents } from './state.ts';
 
 const count = (list: readonly (string | null)[]) => list.filter(Boolean).length;
 
@@ -43,6 +55,37 @@ function keptText(
   return kept.map((k) => text[k]()).join(' · ');
 }
 
+/** 기록의 상태를 화면과 같은 재료로 계산해 온다(D224). 다 읽기 전에는 undefined. 자료가 늦게 오거나(D155) 기록이 늘면 다시 만든다 */
+function useRecordState(recordId: string) {
+  const [found, setFound] = useState<TrainingState | null>();
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    let on = true;
+    recordState(recordId).then(
+      (s) => {
+        if (!on) return;
+        setFound(s);
+        setFailed(false);
+      },
+      () => on && setFailed(true),
+    );
+    return () => {
+      on = false;
+    };
+  }, [
+    recordId,
+    round,
+    logOf(recordId),
+    scenarios.value,
+    skills.value,
+    tiers.value,
+    myEvents.value,
+  ]);
+  const retry = () => void retryLoad().finally(() => setRound((n) => n + 1));
+  return { found, failed, retry };
+}
+
 /** 육성 기록을 인자 평가 개체에 연결(FAC-12). 이미 키운 정보가 있으면 바꾸기 전에 묻는다 */
 export function LinkRaisingDialog({
   recordId,
@@ -68,19 +111,18 @@ export function LinkRaisingDialog({
         }),
     [list, trainee],
   );
-  // 시나리오·스킬 자료가 늦게 오면 다시 만든다(D155)
-  const raising = useMemo(
-    () => raisingOf(recordId, id ?? ''),
-    [recordId, id, scenarios.value, skills.value],
-  );
-  // 자료를 못 읽었으면 시나리오와 힌트가 빠지고, 키운 정보를 못 읽었으면 있는지 모른다: 기다린다
-  const ready = factorRaisings.ready.value && scenarios.value.length > 0 && !!skills.value;
+  const { found, failed, retry } = useRecordState(recordId);
+  const raising = useMemo(() => found && raisingOf(found, id ?? ''), [found, id]);
+  // 키운 정보를 못 읽었으면 이미 있는지 모른다: 기다린다
+  const ready = factorRaisings.ready.value;
   const send = async () => {
     if (!id || !raising) return;
     if (!asking && factorRaisings.byId(id)) return setAsking(true);
     setBusy(true);
     try {
-      await linkRaising(id, raising);
+      // 육성 중인 기록은 그 사이에도 는다: 누른 때의 것을 보낸다
+      const now = await recordState(recordId);
+      await linkRaising(id, (now && raisingOf(now, id)) ?? raising);
       toast.success(m.raising.done(factorIndividuals.byId(id)?.name ?? ''));
       onClose();
     } catch {
@@ -90,7 +132,11 @@ export function LinkRaisingDialog({
   };
   // 묻는 동안에는 연결한 뒤의 값을 보인다
   const after = asking && id && raising ? factorRaisings.preview(id, raising) : null;
-  const usable = raising && options.length > 0;
+  const empty = !options.length
+    ? m.raising.noIndividuals
+    : found !== undefined && !raising
+      ? m.raising.nothing
+      : null;
   return (
     <Dialog
       open
@@ -99,20 +145,38 @@ export function LinkRaisingDialog({
       titleExtra={<HelpIcon label={m.raising.open}>{m.raising.help}</HelpIcon>}
       size="md"
       footer={
-        usable && (
-          <Button variant="primary" disabled={!id || !ready || busy} onClick={() => void send()}>
+        !empty &&
+        !failed && (
+          <Button
+            variant="primary"
+            disabled={!id || !raising || !ready || busy}
+            onClick={() => void send()}
+          >
             {asking ? m.raising.replace : m.raising.link}
           </Button>
         )
       }
     >
-      {!usable ? (
-        <EmptyState icon="info" title={raising ? m.raising.noIndividuals : m.raising.nothing} />
+      {empty ? (
+        <EmptyState icon="info" title={empty} />
+      ) : failed ? (
+        <div class="training-bar" role="status">
+          <Notice tone="warn">{m.raising.notReady}</Notice>
+          <Button size="sm" onClick={retry}>
+            {m.load.retry}
+          </Button>
+        </div>
       ) : (
         <div class="training-stack">
-          <span class="uma-muted">{summary(after?.raising ?? raising)}</span>
+          {raising ? (
+            <span class="uma-muted">{summary(after?.raising ?? raising)}</span>
+          ) : (
+            <div role="status" aria-label={m.raising.loading}>
+              <Skeleton lines={2} />
+            </div>
+          )}
           {asking && <strong role="alert">{m.raising.replaceAsk}</strong>}
-          {!!after?.kept.length && (
+          {raising && !!after?.kept.length && (
             <span class="training-raising-kept">
               <Badge tone="warn" icon="warning">
                 {m.raising.kept}

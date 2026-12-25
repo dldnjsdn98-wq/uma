@@ -2,7 +2,14 @@
  * 추천 규칙(TRN-13). 규칙 하나 = 함수 하나이고, 근거가 되는 값이 하나라도 없으면 null을 낸다.
  * 더하거나 빼려면 `ADVICE_RULES`만 고친다. 앞에 있는 규칙이 먼저다
  */
-import { hintRows, remainingEvents, type HintRow, type Mood } from '../training/index.ts';
+import {
+  eventHints,
+  eventStatus,
+  hintRows,
+  learnedSkills,
+  type HintRow,
+  type Mood,
+} from '../training/index.ts';
 import {
   avoidsRest,
   beforeCamp,
@@ -82,12 +89,6 @@ export const statGap: AdviceRule = (i) => {
   return first ? { kind: 'stat-gap', first, second: second ?? null } : null;
 };
 
-/** 이미 얻은 스킬과 그 아래 단계(◎를 배웠으면 ○는 살 것이 아니다) */
-function ownedSkills(i: AdviceInput): Set<string> {
-  const got = Object.keys(i.state.acquired).filter((id) => i.state.acquired[id]!.acquired);
-  return new Set(got.flatMap((id) => [id, ...(i.tiers?.lower(id) ?? [])]));
-}
-
 export const isKey = (i: AdviceInput, id: string) => {
   const g = i.gradeOf(id);
   return g === 'required' || g === 'core';
@@ -99,7 +100,7 @@ function affordable(i: AdviceInput): string[] {
   const tiers = i.tiers;
   // 스킬 계열을 모르면 상위 단계의 비용이 실제보다 싸게 나온다
   if (left == null || !tiers) return [];
-  const owned = ownedSkills(i);
+  const owned = learnedSkills(i.state, i.tiers);
   const rank = (r: HintRow) => (i.gradeOf(r.skillId) === 'required' ? 0 : 1);
   const picked: HintRow[] = [];
   for (;;) {
@@ -134,11 +135,15 @@ export const buySkills: AdviceRule = (i) => (isFinals(i) ? null : buy(i, false))
 export const keyEvents: AdviceRule = (i) => {
   if (!i.events || isFinals(i)) return null;
   const s = i.state;
-  const owned = ownedSkills(i);
+  const owned = learnedSkills(i.state, i.tiers);
   let best: Extract<Advice, { kind: 'key-events' }> | null = null;
-  for (const o of remainingEvents(s, i.events)) {
+  // 못 받은 힌트(TRN-14)와 같은 판정: 못 읽었어도 지나갔거나 끊긴 이벤트는 남은 것이 아니다
+  const status = eventStatus(s, i.events);
+  for (const o of i.events.owners) {
     if (o.owner.kind !== 'support' || !s.deck.supports.includes(o.owner.id)) continue;
-    const names = o.remainingHintSkills
+    const left = o.events.filter((e) => !s.seen[e.event.id] && status(e) === 'left');
+    const names = [...new Set(left.flatMap((e) => eventHints(e.event).map((h) => h.skillId)))]
+      .filter((id) => id != null)
       .filter((id) => !owned.has(id) && isKey(i, id))
       .flatMap((id) => i.skills?.byId(id)?.name ?? []);
     if (names.length > (best?.names.length ?? 0))

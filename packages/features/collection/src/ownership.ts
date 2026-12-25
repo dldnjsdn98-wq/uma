@@ -1,5 +1,5 @@
 /**
- * 보유 판정·수정 규칙(순수 함수). DOM-07: 육성 카드는 체크한 것만, 서포트는 R·SR 항상 보유, SSR은 체크한 것만.
+ * 보유 판정·수정 규칙(순수 함수). DOM-07: 육성 카드는 체크한 것만, 서포트는 한국에 나온 R·SR은 보유(`assumed.ts`), SSR은 체크한 것만.
  * 돌파 미입력(null)은 계산에서 0돌로 본다(총괄 확정, docs/06 4장. 02 문서 4.1.1의 "풀돌 취급"을 대체).
  */
 import type { LimitBreak } from '@uma/schema';
@@ -163,24 +163,30 @@ export interface SupportFilter {
   limitBreak: LimitBreakFilter;
 }
 
-/** 서포트 보유 상태: undefined = 미보유, R·SR은 항상 { limitBreak: 4, assumed: true } */
+/** 보유한 서포트의 상태. 미보유는 undefined */
+export interface SupportStatus {
+  limitBreak: LimitBreak;
+  /** 등록한 것이 아니라 가정한 보유(나온 R·SR, 풀돌) */
+  assumed: boolean;
+}
+
+/** 서포트 보유 상태. assumed: 체크하지 않아도 보유로 치는 카드인지(`isAssumedOwned`) */
 export function supportStatus(
-  s: { rarity: number },
+  s: { id: string },
   lbById: ReadonlyMap<string, LimitBreak>,
-  id: string,
-): { limitBreak: LimitBreak; assumed: boolean } | undefined {
-  if (s.rarity < SSR) return { limitBreak: 4, assumed: true };
-  return lbById.has(id) ? { limitBreak: lbById.get(id)!, assumed: false } : undefined;
+  assumed: boolean,
+): SupportStatus | undefined {
+  if (assumed) return { limitBreak: 4, assumed: true };
+  return lbById.has(s.id) ? { limitBreak: lbById.get(s.id)!, assumed: false } : undefined;
 }
 
 export function matchSupportFilter(
   s: SupportLike,
-  lbById: ReadonlyMap<string, LimitBreak>,
+  st: SupportStatus | undefined,
   f: SupportFilter,
 ): boolean {
   if (f.types.length && !f.types.includes(s.type)) return false;
   if (f.rarity !== null && s.rarity !== f.rarity) return false;
-  const st = supportStatus(s, lbById, s.id);
   if (f.owned === 'owned' && !st) return false;
   if (f.owned === 'unowned' && st) return false;
   if (f.limitBreak !== 'all') {

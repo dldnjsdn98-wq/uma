@@ -119,7 +119,7 @@ function CostumeTile({ card, owned }: { card: CardView; owned: boolean }) {
       owned={owned}
       selected={owned}
       onClick={() => saveCards([card.id], !owned)}
-      overlay={releaseBadge(card.dates)}
+      overlay={releaseBadge(card.dates, owned)}
     />
   );
 }
@@ -201,7 +201,7 @@ function CharacterDrawer({
         })}
       </div>
       {notes.length > 0 && (
-        <ul class="collection-notes" aria-label={m.release.estimated}>
+        <ul class="collection-notes" aria-label={m.release.label}>
           {notes.map((n) => (
             <li key={n.id}>
               <span>{n.title}</span>

@@ -15,10 +15,6 @@ import kr.gongbang.uma.R
 internal class BubbleWindow(private val app: Context, private val screen: OverlayScreen, prefs: OverlayPrefs) {
     private val icon = ImageView(app).apply {
         setImageResource(R.mipmap.ic_launcher_round)
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(ContextCompat.getColor(app, R.color.overlay_bubble))
-        }
         elevation = screen.dp(4).toFloat()
         contentDescription = app.getString(R.string.overlay_bubble)
     }
@@ -32,15 +28,10 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
     }
     private val badge = TextView(app).apply {
         visibility = View.GONE
-        setTextColor(ContextCompat.getColor(app, R.color.overlay_badge_text))
         textSize = 11f
         gravity = Gravity.CENTER
         minWidth = screen.dp(18)
         setPadding(screen.dp(4), 0, screen.dp(4), 0)
-        background = GradientDrawable().apply {
-            cornerRadius = screen.dp(9).toFloat()
-            setColor(ContextCompat.getColor(app, R.color.overlay_badge))
-        }
         elevation = screen.dp(6).toFloat()
     }
 
@@ -52,6 +43,20 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
     }
     private val total = screen.dp(ICON_DP) + screen.dp(8)
     val params: WindowManager.LayoutParams = box(prefs).let { screen.windowParams(it.x, it.y, total, total) }
+
+    /** 지금 테마의 색으로 칠한다(띄울 때와 라이트·다크가 바뀔 때) */
+    fun paint(clickThrough: Boolean) {
+        icon.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ContextCompat.getColor(app, R.color.overlay_bubble))
+        }
+        badge.setTextColor(ContextCompat.getColor(app, R.color.overlay_badge_text))
+        badge.background = GradientDrawable().apply {
+            cornerRadius = screen.dp(9).toFloat()
+            setColor(ContextCompat.getColor(app, R.color.overlay_badge))
+        }
+        style(clickThrough)
+    }
 
     /** 겉모습: 클릭 통과 중이면 강조색 테두리를 두르고 아이콘을 흐리게(패널을 누를 수 없다는 표시) */
     fun style(clickThrough: Boolean) {

@@ -7,7 +7,15 @@ import { saveRunner } from '../actions.ts';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
 import { dropUnconfirmed } from '../model.ts';
-import { applyReads, mergeCards, mergeReads, type MergedReads } from '../recognize/merge.ts';
+import {
+  applyReads,
+  cardsDiffer,
+  countChanged,
+  hasOtherReads,
+  mergeCards,
+  mergeReads,
+  type MergedReads,
+} from '../recognize/merge.ts';
 import { ownSkills, type SkillReads } from '../recognize/skill-text.ts';
 import type { Runner } from '../store.ts';
 import type { SkillNames } from '../view.ts';
@@ -50,6 +58,8 @@ export function PhotoField({
   /** 읽는 동안 카드를 바꿀 수 있어 지금 값을 본다 */
   const cardId = useRef(runner.cardId);
   cardId.current = runner.cardId;
+  /** 앞서 넣은 사진의 후보. 서랍을 닫으면 잊고, 그 뒤로는 스탯으로만 가른다 */
+  const lastCards = useRef<readonly string[]>([]);
   const abort = useRef<AbortController | null>(null);
   // 드로어를 닫거나 다른 주자로 바꾸면 읽기를 멈춘다
   useEffect(() => () => abort.current?.abort(), []);
@@ -59,25 +69,29 @@ export function PhotoField({
     ownSkills(skills, { index: data.index, uniqueIds: uniqueIds(id) });
 
   /**
-   * 읽은 값을 넣는다. change가 있으면 카드도 함께 바꾼다. 카드가 바뀌면(묻는 동안 직접 고른 것도)
-   * 전에 읽고 확인하지 않은 값은 다른 우마무스메의 것이라 비운다
+   * 읽은 값을 넣는다. change가 있으면 카드도 함께 바꾼다. 카드가 바뀌거나(묻는 동안 직접 고른 것도)
+   * 앞서 읽은 사진이 다른 주자의 것이면, 전에 읽고 확인하지 않은 값을 비운다. [값만 넣기]는 비우지 않는다
    */
   const insert = async (from: Found, change?: string) => {
     const { values, otherTab, held, cardIds } = from;
     let added = 0;
+    let other = false;
     // 저장으로 카드가 바뀌어도 아래 효과가 한 번 더 넣지 않게 먼저 거둔다
     if (held) setFound(null);
     const saved = await saveRunner(runner.id, (r) => {
       const card = change ?? (held && r.cardId && cardIds.includes(r.cardId) ? r.cardId : null);
-      const base = card ? withCard(dropUnconfirmed(r), card) : r;
+      other = !held && (cardsDiffer(lastCards.current, cardIds) || hasOtherReads(r, values));
+      const kept = card || other ? dropUnconfirmed(r) : r;
+      const base = card ? withCard(kept, card) : kept;
       const next = applyReads(base, { ...values, skills: own(values.skills, base.cardId) });
-      added = next.review.length - base.review.length;
+      added = countChanged(base, next);
       return next;
     });
     if (!saved) {
       if (held) setFound({ ...from, failed: true });
       return;
     }
+    if (cardIds.length > 0 || other) lastCards.current = cardIds;
     setReads(values.skills);
     if (added > 0) toast.success(m.photo.added(added));
     else toast.show(m.photo.none, { tone: 'warning' });

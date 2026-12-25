@@ -511,6 +511,17 @@ describe('goalSkillValues', () => {
     expect(priorityTargets(['g', 'x', 'w'], index, eligible)).toEqual(['w', 'x']);
     // 인덱스에 없는 id는 건너뛴다
     expect(priorityTargets(['nope', 'x'], index, eligible)).toEqual(['x']);
+    // 금색을 아래로 펼칠 때 약점 스킬(×, 목표가 페널티로 본 것)은 넣지 않는다(D222)
+    const weak = buildSkillIndex(
+      file([
+        skillItem('g', { rarity: 2, factorEligible: false, versions: ['w', 'n', 'p'] }),
+        skillItem('w', { name: '코너 회복○', versions: ['g', 'n', 'p'] }),
+        skillItem('n', { name: '코너 회복×', versions: ['g', 'w', 'p'] }),
+        skillItem('p', { name: '게이트 난동', versions: ['g', 'w', 'n'] }),
+      ]),
+    );
+    const all = (id: string) => id !== 'g';
+    expect(priorityTargets(['g'], weak, all, (id) => id === 'p')).toEqual(['w']);
   });
 
   it('수완가(스킬 Pt 할인)면 금색 구입 비용 비율만큼 더 넘긴다', () => {

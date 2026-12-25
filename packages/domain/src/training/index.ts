@@ -4,6 +4,7 @@
  */
 export * from './text.ts';
 export * from './catalog.ts';
+export { placeSkillLine, type PlacedLine } from './skill-line.ts';
 export * from './session.ts';
 export * from './views.ts';
 export * from './events.ts';
@@ -14,5 +15,5 @@ export * from './deck-skills.ts';
 export * from './my-events.ts';
 export * from './skill-outlines.ts';
 export * from './planned-choices.ts';
-export { EVENT_OVER_MS } from './event-progress.ts';
+export { EVENT_OVER_MS, eventStatus, type EventStatus } from './event-progress.ts';
 export * from './missing-hints.ts';

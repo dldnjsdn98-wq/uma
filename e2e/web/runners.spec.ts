@@ -246,7 +246,7 @@ test('두 명의 사진이 섞이면 넣지 않고, 카드를 안 고른 주자�
     'fixtures/capture/tablet/tablet_factor_top.jpg',
     'fixtures/capture/fold/fold_factor_01.jpg',
   ]);
-  await expect(editor(page).getByText(/^서로 다른 우마무스메의 사진이 섞여/)).toBeVisible({
+  await expect(editor(page).getByText(/^서로 다른 주자의 사진이 섞여/)).toBeVisible({
     timeout: 60_000,
   });
   await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('');

@@ -26,7 +26,8 @@ class OverlayKeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_HIDE) {
             OverlayController.hide()
-            stopSelf()
+            // 뒤에 새 시작이 와 있으면 그것까지 멈추지 않는다
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -38,12 +39,18 @@ class OverlayKeepAliveService : Service() {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
         } catch (e: Exception) {
             // 시작 제한 등으로 못 띄우면 조용히 그만둔다(버블은 그대로, 지킴만 없음)
+            switch.failed()
             stopSelf()
             return START_NOT_STICKY
         }
         // 그 사이 조건이 바뀌었으면 바로 내린다
-        if (!OverlayKeepAlive.shouldRun(OverlayController.shown, CaptureSession.running)) stopSelf()
+        if (!switch.entered()) stopSelf()
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        switch.destroyed()
+        super.onDestroy()
     }
 
     private fun buildNotification(): Notification {
@@ -79,6 +86,8 @@ class OverlayKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 0x7520
         const val ACTION_HIDE = "kr.gongbang.uma.overlay.HIDE"
 
+        private val switch = KeepAliveSwitch()
+
         @Volatile
         private var installed = false
 
@@ -98,14 +107,15 @@ class OverlayKeepAliveService : Service() {
 
         private fun sync(ctx: Context) {
             val i = Intent(ctx, OverlayKeepAliveService::class.java)
-            if (OverlayKeepAlive.shouldRun(OverlayController.shown, CaptureSession.running)) {
-                try {
+            when (switch.want(OverlayKeepAlive.shouldRun(OverlayController.shown, CaptureSession.running))) {
+                KeepAliveSwitch.Action.START -> try {
                     ctx.startForegroundService(i)
                 } catch (e: Exception) {
                     // 시작 제한(ForegroundServiceStartNotAllowedException 등): 지킴 없이 계속
+                    switch.failed()
                 }
-            } else {
-                ctx.stopService(i)
+                KeepAliveSwitch.Action.STOP -> ctx.stopService(i)
+                KeepAliveSwitch.Action.NONE -> Unit
             }
         }
     }

@@ -27,6 +27,9 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     private val area = GameArea.Stabilizer()
     private val guard = OverlayGuard()
 
+    /** 이번 공유에 우리 패널이 찍히는지 */
+    private val vote = CapturedVote()
+
     /** 회전 뒤 그림이 옛 크기 자리에 남았는지(D109) */
     val fit = RotationFit()
 
@@ -86,8 +89,8 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     /** bmp = 행 여백까지 담은 그림, w = 여백을 뺀 폭 */
     private fun process(now: Long, bmp: Bitmap, w: Int) {
         val h = bmp.height
-        // 움직이는 버블과 닫기 자리가 찍혔을 수 있다. 앱 하나만 공유하면(우리 창이 안 찍힘) 그대로 본다
-        if (now < OverlayController.draggingUntil && CaptureSession.overlayCaptured != false) {
+        // 움직이는 버블과 닫기 자리, 테마를 바꾸기 전 색의 패널이 찍혔을 수 있다. 앱 하나만 공유하면(우리 창이 안 찍힘) 그대로 본다
+        if (now < OverlayController.hold.until && CaptureSession.overlayCaptured != false) {
             gate.skip(now)
             return
         }
@@ -253,7 +256,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
                     side = if (sideX >= 0) read(sideX, s.y, 1, s.h) else null,
                     color = o.panelColor,
                     alpha = o.panelAlpha,
-                )?.let { CaptureSession.overlayCaptured = it }
+                ).let { CaptureSession.overlayCaptured = vote.offer(it) }
             }
         }
         if (CaptureSession.overlayCaptured != true) return emptyList()

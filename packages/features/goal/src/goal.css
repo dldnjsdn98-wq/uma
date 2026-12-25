@@ -38,6 +38,14 @@
   flex-direction: column;
   gap: var(--uma-space-2);
 }
+.goal-picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 /* 범례 색 조각: 레일의 경사 띠와 같은 크기 */
 .goal-swatch {
   flex: none;
