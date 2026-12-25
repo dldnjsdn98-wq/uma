@@ -6,7 +6,7 @@ import { gimmickChoices } from './gimmick.ts';
 import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, SAFE_FAIL } from './limits.ts';
 import { campReady, freeTurn, isLowMood, lowEnergy, lowMood, refillEnergy } from './rules.ts';
 import { raceForFans, raceForGoal, raceNow } from './race.ts';
-import { scenarioDeadline, styleOf } from './scenario.ts';
+import { scenarioDeadline, scenarioSpecial, styleOf } from './scenario.ts';
 import { trainingFacts, type PressedTrainings } from './trainings.ts';
 import type { StatName } from '../training/index.ts';
 import {
@@ -102,7 +102,7 @@ const hasReason = (f: TrainingFacts, all: readonly TrainingFacts[]) =>
   (!!f.fill && all.filter((x) => x.fill != null).length > 1);
 
 /** 체력이 낮아도 휴식보다 먼저 할 만함: 실패율이 0%이거나, `SAFE_FAIL` 이하이고 우정 훈련·핵심 힌트·건설 계획이 있음 */
-const worthRisk = ({ facts: f }: Training) =>
+const worthRisk = ({ facts: f }: Pick<Training, 'facts'>) =>
   f.failRate === 0 ||
   (f.failRate != null && f.failRate <= SAFE_FAIL && (f.friendship || !!f.hint || f.plan != null));
 
@@ -212,11 +212,26 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
       : [];
   // 이유가 없어 추천하지 않을 훈련은 셈하지 않는다
   const safe = good.length > 0;
+  // 실패율이 높은 훈련은 섬 특훈과 견주지 않는다. 우정이 몇 명인지 덜 읽었으면 더 많을 수 있다고 본다
+  const fit = (f: TrainingFacts) =>
+    energy == null ? (f.failRate ?? 0) <= SAFE_FAIL : worthRisk({ facts: f });
+  const friends = facts
+    .filter(fit)
+    .map((f) => (f.unknown.includes('friendship') ? Infinity : (f.friends ?? 0)));
+  const special = off.has('scenario')
+    ? null
+    : scenarioSpecial(i, off.has('bond') ? null : Math.max(0, ...friends));
+  // 평가회 전에 계획을 채울 마지막 기회인 훈련은 섬 특훈보다 먼저다
+  const last = trainings.filter((c) => c.kind === 'training' && completes(c) && fit(c.facts));
+  const use = special && special.why !== 'spare' ? [special] : [];
+  const rest = safe ? [] : tired;
+  // 섬 특훈은 실패하지 않고 체력을 쓰지 않아, 체력이 낮아도 휴식보다 먼저 할 수 있다. 의욕도 낮으면 외출이 그보다 먼저다
+  const low = energy == null ? [] : mood ? (use.length ? [] : rest) : [...last, ...use, ...rest];
   const line: TurnChoice[] = [
     ...(race?.last ? [race] : []),
     ...(camp != null ? [{ kind: 'rest', why: 'camp', energy: camp } as const] : []),
     ...(refill != null ? [{ kind: 'outing', why: 'refill', energy: refill } as const] : []),
-    ...(safe ? [] : tired),
+    ...low,
     ...(mood
       ? [
           mood.camp
@@ -225,42 +240,59 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
         ]
       : []),
     ...(early ? [early] : []),
+    ...last,
+    ...use,
+    ...rest,
     ...trainings,
     // 먼저 할 만한 훈련이 있어도 체력이 낮은 것은 쉴 이유다
     ...tired,
     ...(race ? [race] : []),
   ];
-  return { line, trainings, facts, pressed, style };
+  return { line, trainings, facts, pressed, style, deadline, special, energy };
 }
 
 /** 기믹을 보기 전의 추천과 대안 */
 function firstTwo(
   i: AdviceInput,
   off: ReadonlySet<AdviceGroup>,
-  { line, trainings, facts, pressed, style }: ReturnType<typeof lineUp>,
+  { line, trainings, facts, pressed, style, deadline, special, energy }: ReturnType<typeof lineUp>,
 ): TurnAdvice {
   const [pick] = line;
   if (!pick) return { pick: null, alt: null };
 
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
   const friendly = trainings.find((c) => c.kind === 'press' && c.why === 'friendship');
+  // 특훈권을 곧 잃는 것은 그보다 먼저 알린다
+  const losing = special?.why === 'expiring';
+  const urgent = line.find(
+    (c) => family(c) !== family(pick) && (c.kind === 'special' || completes(c)),
+  );
+  if (losing && urgent && pick.kind !== 'special') return { pick, alt: urgent };
   if (friendly && friendly !== pick) return { pick, alt: friendly };
-  const other = line.find((c) => family(c) !== family(pick));
+  const noRest = !!deadline && !!style.restBuildsNothing && pick.kind !== 'rest';
+  const others = line.filter((c) => family(c) !== family(pick));
+  // 휴식을 빼면서 체력을 쓰는 레이스나 위험한 훈련을 대신 내지 않는다
+  const risky = (c: TurnChoice) =>
+    energy != null && (c.kind === 'race' || (c.kind === 'training' && !worthRisk(c)));
+  const other = others.find((c) => !(noRest && (c.kind === 'rest' || risky(c))));
+  // 쉬라고 할 때 위험한 훈련보다는 아껴 둔 섬 특훈이 낫다
+  if (special && pick.kind === 'rest' && (!other || risky(other))) return { pick, alt: special };
   if (other) return { pick, alt: other };
   const weak = pick.kind === 'training' ? weakTurn(i, off, style, pressed) : null;
   if (weak) return { pick, alt: weak };
   if (pick.kind === 'press')
     return { pick, alt: trainings.find((c) => c.kind === 'training') ?? null };
-  if (pick.kind !== 'training') return { pick, alt: null };
+  if (pick.kind !== 'training') return { pick, alt: others.find((c) => c.kind === 'rest') ?? null };
   // 추천에 힌트가 없는데 안 눌러 본 훈련에 `!`가 떴고 핵심 힌트가 남았으면 그것부터
   const hinted = trainings.find((c) => c.kind === 'press');
   if (hinted && !pick.facts.hint) return { pick, alt: hinted };
   const rest = facts.filter((f) => f !== pick.facts).sort(order);
   for (const f of rest) {
     const alt = against(f, pick.facts, facts);
-    if (alt) return { pick, alt };
+    if (alt && !(noRest && risky(alt))) return { pick, alt };
   }
-  return { pick, alt: hinted ?? null };
+  // 특훈권은 아껴도 되지만 쓸 만하면 알린다
+  return { pick, alt: hinted ?? special };
 }
 
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
@@ -281,7 +313,11 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     return { pick: { ...pick, gimmick: ask.gimmick }, alt: next };
   }
   // 때를 놓치면 안 되는 것과 체력은 기믹보다 앞선다. 추천할 것이 없는데 급하지 않은 기믹만 있으면 대안만 내지 않는다
-  const must = !!pick && ((pick.kind === 'race' && pick.last) || completes(pick));
+  const must =
+    !!pick &&
+    ((pick.kind === 'race' && pick.last) ||
+      completes(pick) ||
+      (pick.kind === 'special' && pick.why === 'expiring'));
   if (must || !fitsNow(i, off, ask))
     return pick ? { pick, alt: lit && lit === alt ? alt : ask } : base;
   const next = [without(lit, ask), second, pick, alt].find((c) => c && !same(c, ask));
@@ -315,5 +351,5 @@ function fitsNow(i: AdviceInput, off: ReadonlySet<AdviceGroup>, c: TurnChoice): 
   if (c.kind === 'training' && (c.facts.failRate ?? 0) > SAFE_FAIL) return false;
   if (energy == null) return c.kind !== 'race';
   if (off.has('condition') || !tiring(i)) return true;
-  return c.kind === 'training' && worthRisk(c);
+  return c.kind === 'special' || (c.kind === 'training' && worthRisk(c));
 }

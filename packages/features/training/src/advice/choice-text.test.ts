@@ -87,6 +87,26 @@ describe('이유', () => {
     ],
     [{ ...training({ failRate: 12 }), gimmick: '지침' }, '스피드', '공략이 권하지만 실패 12%예요'],
     [
+      { kind: 'special', why: 'friendship', friends: 3, hint: false },
+      '섬 특훈',
+      '우정 훈련 3명이에요. 섬 특훈은 우정이 많을수록 좋아요',
+    ],
+    [
+      { kind: 'special', why: 'expiring', friends: 1, hint: true },
+      '섬 특훈',
+      '다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요',
+    ],
+    [
+      { kind: 'special', why: 'camp', friends: 0, hint: false },
+      '섬 특훈',
+      '클래식 합숙 전에는 특훈권을 다 쓰는 게 좋아요',
+    ],
+    [
+      { kind: 'special', why: 'spare', friends: 3, hint: false },
+      '섬 특훈',
+      '우정 훈련 3명이에요. 특훈권은 아껴 둬도 돼요',
+    ],
+    [
       race({ why: 'fans', milestone: { turn: 51, fans: 60_000 } }),
       '레이스',
       '시니어 2월 전반까지 팬 6만이 필요해요',
