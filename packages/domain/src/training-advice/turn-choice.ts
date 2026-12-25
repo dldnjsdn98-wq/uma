@@ -5,7 +5,7 @@
 import { FAIL_ENERGY, inCampMonths, SAFE_FAIL } from './limits.ts';
 import { campReady, freeTurn, lowEnergy, lowMood, refillEnergy } from './rules.ts';
 import { raceForFans, raceForGoal, raceNow } from './race.ts';
-import { scenarioDeadline, styleOf } from './scenario.ts';
+import { scenarioDeadline, scenarioSpecial, styleOf } from './scenario.ts';
 import { trainingFacts, type PressedTrainings } from './trainings.ts';
 import type { StatName } from '../training/index.ts';
 import {
@@ -175,6 +175,9 @@ export interface TurnAdvice {
 /** 훈련과 눌러 보기는 같은 종류의 행동이다 */
 const family = (c: TurnChoice) => (c.kind === 'press' ? 'training' : c.kind);
 
+/** 평가회까지 여유가 없는데 이번에 건설 계획을 채움 */
+const completes = (c: TurnChoice) => c.kind === 'training' && c.facts.plan != null;
+
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
   // 할 수 없는 행동(휴식, 레이스)은 시나리오 추천을 꺼도 `rules.ts`와 `race.ts`가 뺀다
   const style: ScenarioStyle = (!off.has('scenario') && styleOf(i.scenarioId)) || {};
@@ -230,11 +233,18 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
       : [];
   // 이유가 없어 추천하지 않을 훈련은 셈하지 않는다
   const safe = good.length > 0;
+  const special = off.has('scenario')
+    ? null
+    : scenarioSpecial(i, off.has('bond') ? null : Math.max(0, ...facts.map((f) => f.friends ?? 0)));
+  // 섬 특훈의 체력 소모와 실패율은 확인하지 못해, 체력이 낮으면 휴식 뒤에 둔다
+  const use = special && special.why !== 'spare' ? [special] : [];
+  const first = energy == null ? use : [];
+  const later = energy == null ? [] : use;
   const line: TurnChoice[] = [
     ...(race?.last ? [race] : []),
     ...(camp != null ? [{ kind: 'rest', why: 'camp', energy: camp } as const] : []),
     ...(refill != null ? [{ kind: 'outing', why: 'refill', energy: refill } as const] : []),
-    ...(safe ? [] : tired),
+    ...(safe ? [] : [...tired, ...later]),
     ...(nothing && quiet ? [race ?? quiet] : []),
     ...(mood
       ? [
@@ -244,9 +254,15 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
         ]
       : []),
     ...(early ? [early] : []),
-    ...trainings,
+    // 평가회 전에 계획을 채울 마지막 기회면 그 훈련이 섬 특훈보다 먼저다
+    ...trainings.filter(completes),
+    ...first,
+    ...trainings.filter((c) => !completes(c)),
+    // 훈련하면 특훈권이 버려질 수 있으면 휴식보다 먼저 알린다
+    ...later.filter((c) => c.soon),
     // 먼저 할 만한 훈련이 있어도 체력이 낮은 것은 쉴 이유다
     ...tired,
+    ...later,
     ...(race ? [race] : []),
   ];
   const [pick] = line;
@@ -278,5 +294,6 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     const alt = against(f, pick.facts, facts);
     if (alt) return { pick, alt };
   }
-  return { pick, alt: hinted ?? null };
+  // 특훈권은 아껴도 되지만 쓸 만하면 알린다
+  return { pick, alt: hinted ?? special };
 }

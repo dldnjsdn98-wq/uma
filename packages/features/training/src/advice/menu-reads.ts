@@ -26,6 +26,7 @@ const valuesOf = (r: TrainingMenuRead): Values => ({
   ...(r.hintButtons ? { hintButtons: r.hintButtons } : {}),
   ...(r.friendshipButtons ? { friendshipButtons: r.friendshipButtons } : {}),
   ...(r.island ? { island: r.island } : {}),
+  ...(r.islandSpecial ? { islandSpecial: r.islandSpecial } : {}),
 });
 
 type Flag = boolean | null | undefined;
@@ -67,6 +68,15 @@ function carryIsland(now: Island, before: Island): Island {
     evalTurns: now.evalTurns ?? before.evalTurns,
   };
 }
+
+type Special = NonNullable<Values['islandSpecial']>;
+/** [섬 특훈] 단추는 어느 훈련을 눌러도 같아, 이번 턴에 마지막으로 읽은 것을 잇는다. 상태가 다르게 읽혔으면 나중 값만 쓴다 */
+const carrySpecial = (now: Special | undefined, before: Special): Special =>
+  !now
+    ? before
+    : now.state === before.state
+      ? { state: now.state, friends: now.friends ?? before.friends, hint: now.hint ?? before.hint }
+      : now;
 
 /** 같은 턴에 다시 눌렀는데 가려졌으면 못 읽은 칸만 앞서 읽은 값으로 채운다(D225). 기록(`withMenuRead`)과 같다 */
 function carry(own: Values, prev: Values): Values {
@@ -113,9 +123,14 @@ export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void
   const { selected } = r;
   const own = valuesOf(r);
   const prev = menuReads.peek().find((x) => x.selected === selected && x.turn === turn);
+  const special = menuReads
+    .peek()
+    .findLast((x) => x.turn === turn && x.islandSpecial)?.islandSpecial;
   const noted: Noted = {
     selected,
-    ...(prev ? { ...carry(own, valuesOf(prev)), own } : own),
+    ...(prev ? carry(own, valuesOf(prev)) : own),
+    ...(special ? { islandSpecial: carrySpecial(own.islandSpecial, special) } : {}),
+    ...(prev || special ? { own } : {}),
     turn,
     frame: cover.peek() === 'hud' ? null : hudRead.peek(),
   };

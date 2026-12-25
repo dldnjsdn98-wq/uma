@@ -556,6 +556,18 @@ describe('우정·힌트·시나리오(3단계)', () => {
     render(<OverlayView snap={snap} clickThrough={false} />);
     expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
   });
+  it('[섬 특훈] 단추는 훈련마다가 아니라 이번 턴에 마지막으로 읽은 것을 쓴다', () => {
+    const special = () => M.menuReads.value.at(-1)!.islandSpecial;
+    const ready = { state: 'ready', friends: 2, hint: null } as const;
+    note(menu('speed', { islandSpecial: ready }));
+    note(menu('guts', { islandSpecial: { state: 'ready', friends: null, hint: true } }));
+    expect(special()).toEqual({ state: 'ready', friends: 2, hint: true });
+    const none = { state: 'none', friends: null, hint: null } as const;
+    note(menu('wit', { islandSpecial: none }));
+    // 단추가 가려진 채 앞의 훈련을 다시 눌러도 옛 값으로 돌아가지 않는다
+    note(menu('speed', {}));
+    expect(special()).toEqual(none);
+  });
   it('같은 턴에 가려진 채 다시 누르면 앞서 읽은 값을 쓴다', () => {
     note(menu('guts', full));
     note(menu('guts', { gains: [6, 0, 6, 18, 0], hintButtons: [null, true, null, false, null] }));
