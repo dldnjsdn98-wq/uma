@@ -19,6 +19,7 @@ import {
   ownLimitBreak,
   ownScore,
   togglePick,
+  typedName,
   type FactorRow,
   type OwnRow,
 } from './live-review.ts';
@@ -140,12 +141,10 @@ export function FactorRowView({ row }: { row: FactorRow }) {
       <Thumb img={row.thumb} label={m.review.thumbAlt} />
       <div class="import-row__body">
         <Input
-          value={name ?? ''}
+          value={typedName(row)}
           placeholder={m.live.unnamed}
           aria-label={m.live.factorName}
-          onChange={(v) =>
-            v.trim() && (live.value = editFactor(live.value, row.key, { name: v.trim() }))
-          }
+          onChange={(v) => (live.value = editFactor(live.value, row.key, { name: v }))}
         />
         <div class="import-row__meta">
           {row.conflict && !row.edit ? (
