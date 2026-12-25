@@ -14,10 +14,20 @@ vi.mock('./data.ts', () => {
     order,
     dates: { krDate: '2020-01-01' },
   });
+  const gimmick = (id: string, checkedAt: string) => ({
+    id,
+    scenarioId: 'c',
+    name: id,
+    timing: { kind: 'turns', from: 1, to: 1 },
+    choices: ['x'],
+    reason: 'r',
+    source: 'https://example.com',
+    checkedAt,
+  });
   return {
     loadScenarioData: async () => ({
-      gimmicks: [],
-      scenarios: [scenario('a', 1), scenario('b', 2)],
+      gimmicks: [gimmick('출시 전 확인', '2019-12-31'), gimmick('출시 뒤 확인', '2020-01-01')],
+      scenarios: [scenario('a', 1), scenario('b', 2), scenario('c', 0)],
     }),
   };
 });
@@ -50,6 +60,13 @@ describe('시나리오 기믹 화면(GDE-04)', () => {
     expect(await screen.findByText('A 기믹 공략이 아직 없어요')).toBeTruthy();
     await act(async () => void (moved.value = '2999-01-01'));
     expect(screen.queryByText('A 기믹 공략이 아직 없어요')).toBeNull();
+  });
+
+  it('한국 출시 전에 확인한 기믹에만 "일본 서버 기준"을 적는다', async () => {
+    render(<ScenarioTab scenarioId="c" />);
+    const row = async (name: string) => (await screen.findByText(name)).closest('li')!.textContent;
+    expect(await row('출시 전 확인')).toContain('일본 서버 기준');
+    expect(await row('출시 뒤 확인')).not.toContain('일본 서버 기준');
   });
 
   it('편집 패널을 연 채 시나리오를 바꾸면 패널을 닫는다(이전 시나리오에 저장하지 않게)', async () => {

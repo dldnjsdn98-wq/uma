@@ -166,15 +166,18 @@ export function defaultEvent(opts: readonly EventOption[]): string | null {
  * "시나리오" 탭(GDE-04)의 시나리오 선택지와 기본 선택.
  * listed: 이미 출시 판정(DOM-08 isListed)을 통과한 시나리오. 최근 출시 순으로 돌려준다.
  * 기본 = 요청한 id → 기믹이 있는 가장 최근 시나리오 → 가장 최근 시나리오.
+ * '미출시 포함'이면 listed에 나오지 않은 시나리오도 있다. 기본은 나온 것(isOut)에서 먼저 고른다.
  */
 export function scenarioChoice(
   listed: readonly TrainingScenario[],
   gimmicks: readonly TimedGimmick[],
   requested: string | null,
+  isOut: (s: TrainingScenario) => boolean = () => true,
 ): { options: TrainingScenario[]; current: TrainingScenario | null } {
   const options = [...listed].sort((a, b) => b.order - a.order);
   const has = (s: TrainingScenario) => gimmicksFor(gimmicks, s.id).length > 0;
+  const byDefault = [...options.filter(isOut), ...options.filter((s) => !isOut(s))];
   const current =
-    options.find((s) => s.id === requested) ?? options.find(has) ?? options[0] ?? null;
+    options.find((s) => s.id === requested) ?? byDefault.find(has) ?? byDefault[0] ?? null;
   return { options, current };
 }

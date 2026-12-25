@@ -239,6 +239,15 @@ describe('시나리오 탭 선택(GDE-04)', () => {
     expect(scenarioChoice(listed, [], null).current?.id).toBe('mujinto');
     expect(scenarioChoice([], [gim], null).current).toBeNull();
   });
+  it("'미출시 포함'이어도 기본은 나온 시나리오. 요청하면 나오지 않은 것도 고른다", () => {
+    const isOut = (s: TrainingScenario) => s.id !== 'legends';
+    const ura = { ...gim, id: 'u', scenarioId: 'ura' };
+    const pick = (gimmicks: (typeof gim)[], requested: string | null) =>
+      scenarioChoice(listed, gimmicks, requested, isOut).current?.id;
+    expect(pick([gim, ura], null)).toBe('ura');
+    expect(pick([gim, ura], 'legends')).toBe('legends');
+    expect(pick([gim], null)).toBe('legends');
+  });
 });
 
 describe('참고 자료 링크', () => {

@@ -53,14 +53,14 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 - `prioritySource: 'lists'`면 공략에 우선순위가 없어 필수 → 추천 → 조건부 순서로 만든 값이다.
 - 목표를 바꾼 직후·목표 계산 중·공략을 처음 읽는 동안은 null이다.
 
-시나리오 기믹(GDE-04): `scenarioGimmicks`(기본 데이터 + **사용자 편집을 합친** `MergedGimmick[]`, 처음 읽는 동안 null), 순수 함수 `gimmicksFor(items, scenarioId)`(시점 순), `activeGimmicks(items, { scenarioId, turn, screen })`(지금 해당 기믹, 시나리오를 모르면 빈 목록), `turnLabel`·`timingLabel`·`isGimmickStale`, 합치기 `mergeGimmicks`. 육성 도우미(T15)는 `activeGimmicks(scenarioGimmicks.value ?? [], …)`로 쓴다 — 고친 추천 선택(보이는 것만, 순서대로)·이유·메모가 들어 있고, 사용자가 추가한 기믹은 `origin: 'user'`(source·checkedAt null)다.
+시나리오 기믹(GDE-04): `scenarioGimmicks`(기본 데이터 + **사용자 편집을 합친** `MergedGimmick[]`, 처음 읽는 동안 null), 순수 함수 `gimmicksFor(items, scenarioId)`(시점 순), `activeGimmicks(items, { scenarioId, turn, screen })`(지금 해당 기믹, 시나리오를 모르면 빈 목록), `turnLabel`·`timingLabel`·`isGimmickStale`·`isCheckedBeforeKrRelease`, 합치기 `mergeGimmicks`. 육성 도우미(T15)는 `activeGimmicks(scenarioGimmicks.value ?? [], …)`로 쓴다 — 고친 추천 선택(보이는 것만, 순서대로)·이유·메모가 들어 있고, 사용자가 추가한 기믹은 `origin: 'user'`(source·checkedAt null)다.
 
 ## 직접 작성한 공략
 
-| 파일                                                 | 내용                                                                                                                                                                                                                           |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tools/build-data/sources/guides/cm39/campaign.json` | cm39 주자별 공략(legacy 변환본을 덮음). 대도주·도주·선행·선입·추입 목표 스탯·온존 컷·스킬 우선순위 — 출처: 디시 우마무스메 갤러리 "26.11 클챔 일섭 공략" 시리즈(6084766~6084776, **일본 서버 기준**)                           |
-| `tools/build-data/sources/scenario-gimmicks.json`    | 시나리오 기믹 기본값(GDE-04, 턴 기준 27개): 개선문 7·그랜드 라이브 5·그랜드 마스터즈 2(인벤 공략), 무인도 4·메카 4·대풍식제 4·트윙클 레전드 1(GameTora 시나리오 문서). 항목마다 원문 링크. JP 이벤트명은 한국명 확인 필요 표시 |
+| 파일                                                 | 내용                                                                                                                                                                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/build-data/sources/guides/cm39/campaign.json` | cm39 주자별 공략(legacy 변환본을 덮음). 대도주·도주·선행·선입·추입 목표 스탯·온존 컷·스킬 우선순위 — 출처: 디시 우마무스메 갤러리 "26.11 클챔 일섭 공략" 시리즈(6084766~6084776, **일본 서버 기준**)                                  |
+| `tools/build-data/sources/scenario-gimmicks.json`    | 시나리오 기믹 기본값(GDE-04, 턴 기준 30개): 개선문 7·그랜드 라이브 5·그랜드 마스터즈 2(인벤 공략), 무인도 4·메카 4·대풍식제 4·트윙클 레전드 1·온천 3(GameTora 시나리오 문서). 항목마다 원문 링크. JP 이벤트명은 한국명 확인 필요 표시 |
 
 ## 새 공략 등록하기 (JSON 추가만으로)
 
@@ -222,7 +222,8 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 - **화면 기믹**: `screen` 이름은 화면 인식(T15)과 맞춘다. 인식이 없는 동안은 공략 화면에서만 보인다.
 - **원문 문장을 옮기지 않는다.** 항목으로 요약하고 `source`를 단다. 시점이 확실하지 않은 기믹은 넣지 않는다.
 - **확인 필요**: `checkedAt`이 120일보다 오래됐거나(`GIMMICK_STALE_DAYS`) 그 뒤 한국 서버 패치가 있으면 화면에 "확인 필요"가 붙는다. 다시 확인하면 날짜를 고친다.
-- 출시되지 않은 시나리오(DOM-08)의 기믹은 화면에 보이지 않는다.
+- 출시되지 않은 시나리오(DOM-08)의 기믹은 화면에 보이지 않는다. 설정 '미출시 포함'을 켜면 고를 수 있지만 기본 선택은 나온 시나리오다.
+- **일본 서버 기준**: `checkedAt`이 한국 출시일(없으면 예상일)보다 앞서면 확인 날짜 옆에 "일본 서버 기준"이 붙는다(`isCheckedBeforeKrRelease`). 출시 뒤 한국 서버에서 다시 확인하고 `checkedAt`을 고치면 사라진다.
 
 ## 파일
 

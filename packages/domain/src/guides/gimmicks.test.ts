@@ -3,6 +3,7 @@ import { ScenarioGimmick, ScenarioGimmicksFile } from '@uma/schema/data';
 import {
   activeGimmicks,
   gimmicksFor,
+  isCheckedBeforeKrRelease,
   isGimmickStale,
   timingLabel,
   turnLabel,
@@ -199,5 +200,19 @@ describe('그 턴에 할 행동(GDE-04)', () => {
     expect(ok({ actions: [{ kind: 'special' }] })).toBe(false);
     expect(ok({ actions: [{ kind: 'rest' }, { kind: 'outing' }, { kind: 'race' }] })).toBe(false);
     expect(ok({ timing: { kind: 'screen', screen: 'x' } })).toBe(false);
+  });
+});
+
+describe('한국 출시 전에 확인한 내용(GDE-04)', () => {
+  const at = (checkedAt: string, krDate: string | null, krEstimated: string | null = null) =>
+    isCheckedBeforeKrRelease(checkedAt, { krDate, krEstimated });
+  it('출시일(없으면 예상일)보다 먼저 확인했으면 참, 그날부터는 거짓', () => {
+    expect(at('2026-12-25', null, '2027-02-17')).toBe(true);
+    expect(at('2026-12-25', '2027-02-10', '2027-02-17')).toBe(true);
+    expect(at('2027-02-10', '2027-02-10', '2027-02-17')).toBe(false);
+    expect(at('2026-12-14', '2026-10-16')).toBe(false);
+  });
+  it('출시일을 모르면 나오지 않은 것으로 본다', () => {
+    expect(at('2026-12-25', null)).toBe(true);
   });
 });
