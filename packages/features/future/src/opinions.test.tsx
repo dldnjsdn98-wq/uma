@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import type { FutureEventsFile, FutureOpinion, FutureOpinionsFile } from '@uma/schema/data';
-import { initRuntime, startFeatures } from '@uma/runtime';
+import { initRuntime, intents, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import future from './index.ts';
 import FuturePage from './FuturePage.tsx';
@@ -113,5 +113,25 @@ describe('유튜버 의견', () => {
     const text = (await opinions()).getByRole('listitem').textContent;
     expect(text).toContain('스틸 인 러브선입');
     expect(text).toContain('러브즈 온리 유선입');
+  });
+
+  it('끝난 대회에는 [목표로]가 없고, 앞으로의 대회는 대회 목표로 보낸다', async () => {
+    const sent: unknown[] = [];
+    const off = intents.register('goal', {
+      'goal.setActive': (p: unknown) => void sent.push(p),
+    } as never);
+    await open('events');
+    await click(screen.getByRole('button', { name: /^챔피언스 미팅/ }));
+    await click(screen.getByRole('switch', { name: '지난 일정 포함' }));
+    const row = (date: string) =>
+      screen.getAllByRole('row').find((r) => r.textContent!.startsWith(date))!;
+    await click(row('10월 10일'));
+    expect(screen.queryByRole('button', { name: '목표로' })).toBeNull();
+    await click(row('27년 1월 11일'));
+    await click(screen.getByRole('button', { name: '목표로' }));
+    await vi.waitFor(() =>
+      expect(sent).toMatchObject([{ race: { kind: 'competition', competitionId: 'cm40' } }]),
+    );
+    off();
   });
 });

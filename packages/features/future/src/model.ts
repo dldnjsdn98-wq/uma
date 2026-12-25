@@ -3,6 +3,7 @@
  * 계산 자체는 @uma/domain(income·gacha·future-plan)에 있고 여기서는 엮기만 한다.
  */
 import type {
+  Competition,
   CoursesIndex,
   FutureBanner,
   FutureBannersFile,
@@ -681,14 +682,27 @@ export const overlaps = (
   bEnd: string | null,
 ): boolean => aStart <= (bEnd ?? bStart) && bStart <= (aEnd ?? aStart);
 
+const GOAL_KIND: Partial<Record<FutureEvent['kind'], Competition['kind']>> = {
+  'champions-meeting': 'cm',
+  'league-of-heroes': 'loh',
+};
+
 /**
- * 미래 대회 → 목표 대상(GoalTarget, T06 goal.setActive). 경기장 이름·거리·마장으로 코스를 찾으면
+ * 미래 대회 → 목표 대상(GoalTarget, T06 goal.setActive). 목표의 대회 목록에 있으면 그 대회(날씨·계절까지 안다),
+ * 아니면 경기장 이름·거리·마장으로 코스를 찾으면
  * 레이스 목표(courseKey), 못 찾으면 직접 입력(경기장 미확인). 코스 정보가 없으면 null.
  */
 export function goalTargetFor(
-  e: Pick<FutureEvent, 'course'>,
+  e: Pick<FutureEvent, 'course' | 'kind' | 'dates'>,
   courses: CoursesIndex,
+  competitions: readonly Competition[] = [],
 ): GoalTarget | null {
+  const start = e.dates.krDate ?? e.dates.krEstimated;
+  const listed = competitions.find(
+    (c) =>
+      GOAL_KIND[e.kind] === c.kind && start && (c.dates.krDate ?? c.dates.krEstimated) === start,
+  );
+  if (listed) return { kind: 'competition', competitionId: listed.id };
   const c = e.course;
   if (!c || c.distance == null) return null;
   const ground = c.ground === 'dirt' ? 2 : 1;

@@ -1,7 +1,7 @@
 /** 미래시 데이터 로딩(지연·한 번). 앱은 빌드 때 만든 JSON만 읽는다(외부 사이트 접근 없음). */
 import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl } from '@uma/data';
-import type { CoursesIndex, FutureOpinionsFile } from '@uma/schema/data';
+import type { Competition, CoursesIndex, FutureOpinionsFile } from '@uma/schema/data';
 import { DATA_BASE } from '@uma/runtime';
 import type { FutureData } from './model.ts';
 
@@ -81,4 +81,17 @@ export function loadCoursesIndex(): Promise<CoursesIndex> {
       throw e;
     });
   return courses;
+}
+
+let competitions: Promise<Competition[]> | null = null;
+/** 목표의 대회 목록(대회를 목표로 보낼 때 같은 대회를 찾는다) */
+export function loadCompetitions(): Promise<Competition[]> {
+  competitions ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) })
+    .load('competitions')
+    .then((f) => f.items)
+    .catch((e: unknown) => {
+      competitions = null;
+      throw e;
+    });
+  return competitions;
 }

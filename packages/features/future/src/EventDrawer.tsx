@@ -1,6 +1,6 @@
 import { intents } from '@uma/runtime';
 import { Badge, Button, Drawer, toast } from '@uma/ui';
-import { loadCoursesIndex } from './data.ts';
+import { loadCompetitions, loadCoursesIndex } from './data.ts';
 import type { EventRow } from './event-rows.ts';
 import { fmtDate, m } from './messages.ts';
 import { estimatedTip, goalTargetFor } from './model.ts';
@@ -19,8 +19,8 @@ export function EventDrawer({
 }) {
   const canSetGoal = intents.has('goal.setActive');
   const setGoal = async (r: EventRow) => {
-    // goal.setActive는 GoalTarget을 받는다(T06 계약): 경기장·거리·마장으로 코스를 찾아 보낸다
-    const race = goalTargetFor(r.e, await loadCoursesIndex());
+    // goal.setActive는 GoalTarget을 받는다(T06 계약): 목표의 대회 목록, 없으면 경기장·거리·마장으로 찾는다
+    const race = goalTargetFor(r.e, await loadCoursesIndex(), await loadCompetitions());
     if (!race) return;
     await intents.send('goal.setActive', { race, name: r.e.name });
     toast.success(m.actions.goalSet);
@@ -34,6 +34,7 @@ export function EventDrawer({
       footer={
         sel &&
         canSetGoal &&
+        (sel.end ?? sel.date) >= today &&
         sel.e.course?.distance != null &&
         (sel.e.kind === 'champions-meeting' || sel.e.kind === 'league-of-heroes') ? (
           <Button variant="primary" icon="target" onClick={() => void setGoal(sel)}>
