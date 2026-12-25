@@ -172,7 +172,12 @@ describe('screens actions', () => {
     expect(await mediaResidue(backend)).toBe(0);
   });
 
-  it('시작 정리와 겹쳐 더해도 사진이 지워지지 않는다(D297)', async () => {
+  it.each([
+    // 사진만 있고 레코드는 없는 틈에 정리가 통째로 들어간다
+    { slow: '레코드 쓰기', record: 6, list: 1 },
+    // 정리가 두 목록을 읽는 사이에 사진 한 장이 통째로 들어온다
+    { slow: '목록 읽기', record: 1, list: 8 },
+  ])('시작 정리와 겹쳐 더해도 사진이 지워지지 않는다(D297, $slow 느림)', async (speed) => {
     // setTimeout은 한 번에 1ms 넘게 걸려 느리다
     const turn = () =>
       new Promise<void>((done) => {
@@ -198,15 +203,13 @@ describe('screens actions', () => {
       return {
         ...b,
         get: slow(b.get),
-        // 레코드 쓰기는 더 느리게: 사진만 있고 레코드는 없는 틈에 정리가 통째로 들어갈 수 있다
         put: async (store, key, value) => {
-          await wait(store === screensStore.name ? 6 : 1);
+          await wait(store === screensStore.name ? speed.record : 1);
           return b.put(store, key, value);
         },
         delete: slow(b.delete),
-        // 목록 읽기도 느리게: 두 목록을 읽는 사이에 사진 한 장이 통째로 들어올 수 있다
         entries: async (store) => {
-          await wait(8);
+          await wait(speed.list);
           return b.entries(store);
         },
       };
