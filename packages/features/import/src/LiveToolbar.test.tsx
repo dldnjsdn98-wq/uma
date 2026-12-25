@@ -3,7 +3,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { endedEmitter, type FrameSource } from '@uma/capture';
-import { initRuntime } from '@uma/runtime';
+import { initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 
 vi.mock('@uma/workers/vision', () => ({
@@ -152,6 +152,40 @@ describe('연결 버튼', () => {
     await waitFor(() => expect(session.value).not.toBeNull());
     expect(share).toMatchObject({ starts: 1, stops: 0 });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('지금 화면 저장', () => {
+  it('누를 때만 보관함으로 보내고, 받은 화면이 없으면 보내지 않는다', async () => {
+    const added = vi.fn(async (_p: { image: Blob; name?: string }) => ({ id: 's1' }));
+    const off = intents.register('test', { 'screens.add': added });
+    const { connectWith } = await import('./connect.ts');
+    render(<LiveToolbar />);
+    expect(screen.queryByRole('button', { name: m.live.snapshot.action })).toBeNull();
+    await act(async () => void (await connectWith(async () => sharedSource('창'))));
+    const press = () => act(async () => void fireEvent.click(button(m.live.snapshot.action)));
+    await press();
+    expect(added).not.toHaveBeenCalled();
+
+    const image = new Blob(['png'], { type: 'image/png' });
+    const keeper = session.value!.keeper;
+    keeper.save = async (put) => (await put(image), { status: 'saved', ageMs: 0 });
+    await press();
+    expect(added.mock.calls).toEqual([[{ image, name: m.live.snapshot.name }]]);
+    const close = vi.spyOn(keeper, 'close');
+    act(() => stopLive());
+    expect(close).toHaveBeenCalled();
+    off();
+  });
+
+  it('녹화 영상에는 단추가 없다', async () => {
+    const { connectWith } = await import('./connect.ts');
+    render(<LiveToolbar />);
+    await act(
+      async () => void (await connectWith(async () => ({ ...sharedSource('v'), kind: 'video' }))),
+    );
+    expect(button(m.live.disconnect)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: m.live.snapshot.action })).toBeNull();
   });
 });
 

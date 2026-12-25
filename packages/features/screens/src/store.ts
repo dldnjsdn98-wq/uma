@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineStore } from '@uma/storage';
 
 /** 어디서 들어왔는지(정렬·필터용이 아니라 기록용) */
-export const SCREEN_SOURCES = ['file', 'paste', 'drop', 'folder', 'backup'] as const;
+export const SCREEN_SOURCES = ['file', 'paste', 'drop', 'folder', 'backup', 'capture'] as const;
 export type ScreenSource = (typeof SCREEN_SOURCES)[number];
 
 export const TAG_MAX = 24;

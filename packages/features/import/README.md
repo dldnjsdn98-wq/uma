@@ -23,7 +23,7 @@
 - 파이프라인: `platform.capture` 또는 `videoFileSource` → `@uma/capture` 샘플러(3fps, 비슷하면 건너뜀) → 비전 Worker(`frameAnalyzerClient`) → 인식기 3종(말·서포트+돌파·인자) → `live-review.ts`(순수, 테스트).
 - 검토 패널: 대상별 탭, 프레임 썸네일 | 도감 그림 | 이름 | 일치도, 서포트 돌파 고치기, 다른 후보, 인자 이름·별 고치기(충돌·표 수 표시). **자동 선택 기준**(기본 50%)은 `imports.live` store에 저장. 사용자가 건드린 행은 그대로 둔다.
 - 반영: 보유·돌파 → `collection.applyOwnership`(반영 전 `ownership` selector와 비교해 "보유 +N, 돌파 변경 M, 인자 K종"), 인자 → `factors.addIndividual`(`{ factors: [{ name, stars, colorCategory?, raw?, confidence? }], source: 'capture' }`(T12 FactorEntryInput)). 인자 평가(T12)가 없으면 `imports.live.pendingFactors`에 임시 보관하고 나중에 [보내기]. 백업 slice `imports`.
-- 화면·프레임은 저장하지 않는다. 미리보기(폭 220)와 후보 썸네일도 메모리에만.
+- 화면·프레임은 메모리에만 둔다. 미리보기(폭 220)와 후보 썸네일도 그렇다. 도구 막대의 [지금 화면 저장]을 눌렀을 때만 마지막 한 장을 보관함에 넣는다(intent `screens.add`). 30초 안에 받은 화면이 없으면 넣지 않고 알린다. 녹화 영상에는 단추가 없다.
 - 인식 영역 수동 지정(위·아래·왼쪽·오른쪽 %), 일시정지(재개 시 스크롤 기준 초기화), 다른 개체로 보이면 알림(자동 분리 안 함).
 
 | 밝게                           | 어둡게                        |
