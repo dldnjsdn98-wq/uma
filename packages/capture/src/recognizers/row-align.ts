@@ -56,10 +56,10 @@ async function bottomEdgeShift(
     return strip.data[o]! * 0.299 + strip.data[o + 1]! * 0.587 + strip.data[o + 2]! * 0.114;
   };
   const k = strip.width / (x1 - x0);
-  /** 높이 y(프레임)의 가로 경계 세기: 줄 카드들 폭 가운데 80% 평균. 띠 밖이면 0 */
-  const edge = (y: number) => {
+  /** 높이 y(프레임)의 가로 경계 세기: 줄 카드들 폭 가운데 80% 평균. 띠 밖이면 null */
+  const edge = (y: number): number | null => {
     const yy = Math.round((y - y0) * k);
-    if (yy < 1 || yy >= strip.height - 1) return 0;
+    if (yy < 1 || yy >= strip.height - 1) return null;
     let sum = 0;
     let n = 0;
     for (const a of row) {
@@ -73,17 +73,29 @@ async function bottomEdgeShift(
     return n ? sum / n : 0;
   };
   const scores: number[] = [];
+  /** 밑 빈 곳이 절반 넘게 보이는 후보의 점수(나머지는 0) */
+  const verified: number[] = [];
   for (let d = -R; d <= R; d++) {
     const yb = base + th + d;
     let below = 0;
     let n = 0;
+    let seen = 0;
     for (let j = 2; j < gap - 1; j++) {
-      below += edge(yb + j);
+      const e = edge(yb + j);
+      below += e ?? 0;
+      if (e !== null) seen++;
       n++;
     }
-    scores.push(Math.max(0, edge(yb) - (2 * below) / Math.max(1, n)));
+    const score = Math.max(0, (edge(yb) ?? 0) - (2 * below) / Math.max(1, n));
+    scores.push(score);
+    verified.push(seen * 2 >= n ? score : 0);
   }
   const top = Math.max(...scores);
+  // 띠가 목록 끝에서 잘리면 다음 줄 위 테두리의 밑 그림이 안 보여 빈 곳처럼 점수가 높다: 밑을 확인한 뚜렷한 경계가
+  // 있으면 그것을 먼저 고른다(리뷰 1-B4)
+  const sure = Math.max(...verified);
+  if (sure >= top * 0.5 && sure > 0 && sure >= median(scores) * 1.3)
+    return verified.indexOf(sure) - R;
   return top > 0 && top >= median(scores) * 1.3 ? scores.indexOf(top) - R : 0;
 }
 
