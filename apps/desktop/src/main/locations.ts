@@ -42,6 +42,13 @@ export function checkDataTarget(target: string, current: string): DataTargetChec
   return readdirSync(target).length === 0 ? 'ok' : 'not-empty';
 }
 
+export interface MoveFailure {
+  /** 옮기려던 폴더 */
+  to: string;
+  /** 앱이 복사하다 만 파일이 그 폴더에 남아 있는지 */
+  leftover: boolean;
+}
+
 export interface ResolvedData {
   dataDir: string;
   /** 바뀐 설정(저장 필요 여부는 changed) */
@@ -49,7 +56,10 @@ export interface ResolvedData {
   changed: boolean;
   /** 이번 시작에 옮긴 결과 */
   moved?: { from: string; to: string; copied: boolean };
+  /** 옮기지 못한 이유(로그용) */
   error?: string;
+  /** 옮기지 못해 원래 폴더를 계속 쓴다(화면에 알릴 것) */
+  failed?: MoveFailure;
 }
 
 /** 시작 때 한 번: 옮길 폴더가 있으면 옮기고, 쓸 데이터 폴더를 정한다. */
@@ -60,13 +70,19 @@ export function resolveDataDir(baseDir: string, cfg: DesktopConfig): ResolvedDat
 
   const next: DesktopConfig = { ...cfg };
   delete next.pendingDataDir;
+  const failure = (): MoveFailure => ({
+    to: pending,
+    leftover: existsSync(join(pending, MOVING_MARKER)),
+  });
   const check = checkDataTarget(pending, current);
   if (check !== 'ok') {
     return {
       dataDir: current,
       config: next,
       changed: true,
-      ...(check === 'same' ? {} : { error: `데이터 폴더를 옮기지 못함(${check}): ${pending}` }),
+      ...(check === 'same'
+        ? {}
+        : { error: `데이터 폴더를 옮기지 못함(${check}): ${pending}`, failed: failure() }),
     };
   }
   try {
@@ -97,6 +113,7 @@ export function resolveDataDir(baseDir: string, cfg: DesktopConfig): ResolvedDat
       config: next,
       changed: true,
       error: `데이터 폴더를 옮기지 못함: ${(e as Error).message}`,
+      failed: failure(),
     };
   }
 }

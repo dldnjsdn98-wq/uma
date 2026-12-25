@@ -111,6 +111,8 @@ describe('시작 때 데이터 폴더 옮기기', () => {
     expect(r.dataDir).toBe(base);
     expect(r.config).toEqual({ updateChannel: 'stable' });
     expect(r.error).toContain('not-empty');
+    // 원래 있던 사용자의 파일은 '복사하다 만 파일'이 아니다
+    expect(r.failed).toEqual({ to: full, leftover: false });
   });
 });
 
@@ -130,6 +132,7 @@ describe('옮기다 실패한 폴더(D286)', () => {
     expect(first.dataDir).toBe(base);
     expect(first.error).toContain('ENOSPC');
     expect(existsSync(join(to, 'IndexedDB', 'log'))).toBe(true);
+    expect(first.failed).toEqual({ to, leftover: true });
 
     disk.full = false;
     expect(checkDataTarget(to, base)).toBe('incomplete');
@@ -137,6 +140,7 @@ describe('옮기다 실패한 폴더(D286)', () => {
     expect(again.dataDir).toBe(base);
     expect(again.config).toEqual({ updateChannel: 'stable' });
     expect(again.error).toContain('incomplete');
+    expect(again.failed).toEqual({ to, leftover: true });
     expect(existsSync(join(to, 'IndexedDB', 'log'))).toBe(true);
   });
 
