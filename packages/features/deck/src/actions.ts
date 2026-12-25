@@ -24,9 +24,10 @@ export const deckState = persisted(deckStore);
 export function updateDeck(patch: Partial<DeckState> | ((s: DeckState) => Partial<DeckState>)) {
   return deckState.update((cur) => {
     const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) };
-    // 고른 덱보다 나중에 대상이나 고정을 바꿨으면 그쪽을 따른다
+    // 고른 덱보다 나중에 대상이나 고정을 바꿨으면 그쪽을 따른다. 고정은 이번에 바뀐 칸만 본다:
+    // 고정한 카드가 못 들어간 덱도 고를 수 있다(R·SR 제외, 대상과 같은 캐릭터 등)
     const fits = (deck: ChosenDeck) =>
-      next.locked.every((id, i) => id === null || deck.slots[i] === id);
+      next.locked.every((id, i) => id === null || id === cur.locked[i] || deck.slots[i] === id);
     const chosen =
       traineeId(next) !== traineeId(cur)
         ? {}

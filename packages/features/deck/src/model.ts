@@ -312,12 +312,16 @@ export function deckChoices(
   ];
 }
 
-/** 이 칸에 바꿔 넣어도 덱이 챙기는 핵심 스킬이 그대로인 카드. 카드 묶음마다 하나면 된다 */
+/** '바꿔 넣을 카드'로 보일 수 */
+const SWAPS = 10;
+
+/** 이 칸에 바꿔 넣어도 덱이 챙기는 핵심 스킬이 그대로인 카드. 성능이 좋은 순. 핵심 표시가 없으면(고정 가중치) 없다 */
 export function swapCards(
-  design: Pick<Design, 'slots' | 'candidates' | 'skills' | 'trainee'>,
+  design: Pick<Design, 'slots' | 'candidates' | 'skills' | 'trainee' | 'search'>,
   slot: number,
 ): string[] {
   const core = new Set(design.skills.filter((s) => s.core).map((s) => s.id));
+  if (!core.size) return [];
   const others = design.slots.flatMap((r, i) => (r && i !== slot ? [r] : []));
   const has = new Set(others.flatMap(rowSkills));
   const need = rowSkills(design.slots[slot]!).filter((id) => core.has(id) && !has.has(id));
@@ -327,6 +331,14 @@ export function swapCards(
     ...others.map((r) => byId.get(r.cardId)?.characterId),
   ]);
   const deck = new Set(design.slots.map((r) => r?.cardId));
+  const weights = design.search.options.weights;
+  const scoreOf = (c: Design['candidates'][number]) => {
+    const perf = slot === RENTAL_SLOT ? c.rentalPerf : c.perf;
+    return (['hint', 'pt', 'training'] as const).reduce(
+      (n, k) => n + (perf?.[k] ?? 0) * (weights?.[k] ?? 1),
+      0,
+    );
+  };
   return design.candidates
     .filter(
       (c) =>
@@ -337,6 +349,9 @@ export function swapCards(
           need.every((id) => o.includes(id)),
         ),
     )
+    .map((c) => ({ id: c.id, score: scoreOf(c) }))
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+    .slice(0, SWAPS)
     .map((c) => c.id);
 }
 

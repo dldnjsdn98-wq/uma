@@ -213,6 +213,21 @@ describe('덱에서 불러올 인자작 덱(D113)', () => {
       expect(deckState.value.value.chosen).toEqual({});
     });
 
+    it('고정한 카드가 못 들어간 덱도 고를 수 있고, 다른 설정을 저장해도 지워지지 않는다', async () => {
+      const locked = ['30009', null, null, null, null, null];
+      await save({ locked });
+      await save({ chosen: { [g]: { slots, eventChoices: picked } } });
+      expect(factorDeck()).toEqual(slots);
+      await save({ shrewd: true });
+      await save({ locked: [...locked] });
+      expect(factorDeck()).toEqual(slots);
+      // 이번에 바꾼 칸이 맞으면 둔다
+      await save({ locked: ['30009', '30001', null, null, null, null] });
+      expect(factorDeck()).toEqual(slots);
+      await save({ locked: ['30001', null, null, null, null, null] });
+      expect(deckState.value.value.chosen).toEqual({});
+    });
+
     it('가계도·공략에서 계획을 받으면 비운다', async () => {
       await intents.send('deck.designFor', { cardId: '100101' });
       expect(deckState.value.value.chosen).toEqual({});
