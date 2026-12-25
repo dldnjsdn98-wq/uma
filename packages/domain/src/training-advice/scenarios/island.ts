@@ -1,9 +1,15 @@
 /**
- * 무인도에 어서오세요: 건설 Pt와 평가회까지 남은 턴을 읽은 그대로 보인다. 못 채우면 무엇을 잃는지와 섬 특훈을 쓰는 때는
- * 근거를 확인하지 못해 말하지 않는다. 근거는 게임 화면이다(docs/reviews/2026-12-24-APK130-실기기-점검.md)
+ * 무인도에 어서오세요: 건설 Pt와 평가회까지 남은 턴을 읽은 그대로 보인다. 못 채우면 무엇을 잃는지는
+ * 근거를 확인하지 못해 말하지 않는다. 값의 근거는 게임 화면이다(docs/reviews/2026-12-24-APK130-실기기-점검.md)
  */
 import type { StatName } from '../../training/index.ts';
-import type { Advice, AdviceInput, TrainingMenuRead } from '../types.ts';
+import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead } from '../types.ts';
+
+/**
+ * 게임위드 499493 https://gamewith.jp/uma-musume/article/show/499493 (일본 서버, 2026-12-25 확인) "友情0~1人の通常トレーニングでは
+ * あまりステが伸びないため、その場合はレース出走でスキルPtを稼いだり、お出かけを"
+ */
+export const island: ScenarioStyle = { lonelyBelow: 2, fans: true };
 
 export interface IslandGain {
   stat: StatName;

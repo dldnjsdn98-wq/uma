@@ -11,14 +11,14 @@ import {
   type Mood,
 } from '../training/index.ts';
 import {
-  avoidsRest,
   beforeCamp,
   CAMP_READY_ENERGY,
   FAIL_ENERGY,
-  hasSummerCamp,
   inCampMonths,
   LAST_YEAR_TURN,
+  within,
 } from './limits.ts';
+import { styleOf } from './scenario.ts';
 import {
   STAT_KEYS,
   type Advice,
@@ -34,7 +34,7 @@ export function freeTurn(i: AdviceInput): AdviceTurn | null {
   return !t || t.turn <= 0 || t.turn > LAST_YEAR_TURN || t.turnsLeft === 0 ? null : t;
 }
 /** 쉬거나 외출할 수 있는 턴 */
-const restTurn = (i: AdviceInput) => (avoidsRest(i.scenarioId) ? null : freeTurn(i));
+const restTurn = (i: AdviceInput) => (styleOf(i.scenarioId)?.refill ? null : freeTurn(i));
 
 /** 체력이 낮아 훈련이 실패할 수 있으면 그 체력 */
 export function lowEnergy(i: AdviceInput): number | null {
@@ -45,8 +45,15 @@ export function lowEnergy(i: AdviceInput): number | null {
 /** 여름 합숙 직전인데 체력에 여유가 있으면 그 체력 */
 export function campReady(i: AdviceInput): number | null {
   const t = restTurn(i);
-  if (!t || !hasSummerCamp(i.scenarioId) || !beforeCamp(t.turn)) return null;
+  if (!t || !styleOf(i.scenarioId)?.camp || !beforeCamp(t.turn)) return null;
   return t.energy != null && t.energy <= CAMP_READY_ENERGY ? t.energy : null;
+}
+
+/** 휴식 없이 체력을 채워 두는 턴인데 체력에 여유가 있으면 그 체력. 휴식이 없는 시나리오에만 있다 */
+export function refillEnergy(i: AdviceInput): number | null {
+  const t = freeTurn(i);
+  if (t?.energy == null || !within(styleOf(i.scenarioId)?.refill ?? [], t.turn)) return null;
+  return t.energy <= CAMP_READY_ENERGY ? t.energy : null;
 }
 
 const LOW_MOODS: readonly (Mood | null)[] = ['bad', 'worst'];
@@ -55,7 +62,7 @@ export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
   const t = restTurn(i);
   if (!t?.mood || !LOW_MOODS.includes(t.mood)) return null;
   const camp = inCampMonths(t.turn);
-  return camp && !hasSummerCamp(i.scenarioId) ? null : { mood: t.mood, camp };
+  return camp && !styleOf(i.scenarioId)?.camp ? null : { mood: t.mood, camp };
 }
 
 /**
