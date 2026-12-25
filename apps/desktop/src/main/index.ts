@@ -6,6 +6,7 @@ import {
   crashReporter,
   desktopCapturer,
   Notification,
+  screen,
   session,
 } from 'electron';
 import electronUpdater from 'electron-updater';
@@ -19,7 +20,7 @@ import { createFolders } from './folders.ts';
 import { createIpcGuard } from './ipc-guard.ts';
 import { DATA_MARKER, startupDataDir } from './locations.ts';
 import { createLogger, describeError } from './log.ts';
-import { createOverlayService } from './overlay.ts';
+import { createOverlayService, fitBounds } from './overlay.ts';
 import { registerScreenshotWatchIpc } from './screenshot-watch.ts';
 import { createUpdateService } from './updates.ts';
 import { broadcast, createAppWindows } from './windows.ts';
@@ -96,7 +97,16 @@ const windows = createAppWindows({
 
 const overlay = createOverlayService({
   create: windows.createOverlay,
-  bounds: () => config.get().overlayBounds,
+  bounds: () => {
+    const saved = config.get().overlayBounds;
+    if (!saved) return undefined;
+    const main = screen.getPrimaryDisplay();
+    const others = screen.getAllDisplays().filter((s) => s.id !== main.id);
+    return fitBounds(
+      saved,
+      [main, ...others].map((s) => s.workArea),
+    );
+  },
   saveBounds: (b) => config.update((c) => ({ ...c, overlayBounds: b })),
   onState: (s) => broadcast(IPC.overlayChanged, s),
 });

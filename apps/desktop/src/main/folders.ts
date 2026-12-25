@@ -30,6 +30,8 @@ const DIALOG_TITLE: Record<ChoosableKind, string> = {
 
 const DATA_TARGET_ERROR: Record<Exclude<DataTargetCheck, 'ok' | 'same'>, string> = {
   nested: '지금 데이터 폴더의 안이나 바깥 폴더는 고를 수 없어요.',
+  incomplete:
+    '데이터를 옮기다 멈춘 폴더예요. 안의 파일을 지우고 다시 고르거나 다른 폴더를 골라 주세요.',
   'not-empty': '비어 있는 폴더를 골라 주세요.',
   'not-absolute': '폴더 경로가 올바르지 않아요.',
 };
