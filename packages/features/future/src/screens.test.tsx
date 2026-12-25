@@ -91,6 +91,15 @@ describe('픽업 고치기', () => {
     await waitFor(async () => expect(await saved()).toEqual([]));
   });
 
+  it('시작일을 고치면 보인 종료일도 함께 저장한다(D301)', async () => {
+    const form = await openFirst();
+    const end = within(form).getByLabelText<HTMLInputElement>('종료').value;
+    await type(within(form).getByLabelText('시작'), '2026-12-01');
+    await click(button(form, '저장'));
+    await waitFor(async () => expect(await saved()).toHaveLength(1));
+    expect((await saved())[0]).toMatchObject({ kind: 'editBanner', start: '2026-12-01', end });
+  });
+
   it('종료일이 시작일보다 이르면 저장할 수 없다', async () => {
     const form = await openFirst();
     await type(within(form).getByLabelText('종료'), '2020-01-01');

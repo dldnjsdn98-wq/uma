@@ -64,6 +64,8 @@ export function BannerEditor({
           form,
         )
       : form;
+    // 시작일을 고치면 보정을 따르지 않으므로, 화면에 보인 종료일도 함께 저장한다(D301)
+    if (patch.start) patch.end = form.end;
     notifySaved(
       saveEdit(existing, patch, {
         id: editBannerId(banner.id),

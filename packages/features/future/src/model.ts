@@ -4,6 +4,7 @@
  */
 import type {
   CoursesIndex,
+  FutureBanner,
   FutureBannersFile,
   FutureEvent,
   FutureEventsFile,
@@ -77,7 +78,8 @@ export function togglePackage(
 
 /**
  * 미래시 날짜 해석. 한국 서버 일정 보정(설정)이 있으면 일본 날짜가 있는 항목의 예상일을 보정만큼 옮긴다.
- * 보정 시그널을 읽으므로 렌더·useMemo 안에서 부르면 보정이 바뀔 때 다시 계산된다.
+ * 보정 시그널을 읽으므로 렌더·computed 안에서 부르면 보정이 바뀔 때 다시 계산된다.
+ * useMemo 안에서 부르면 의존 배열에 `krCalibration.value`를 넣어야 한다.
  */
 export function dateResolver(
   data: FutureData,
@@ -136,6 +138,12 @@ export function incomeWithOverrides(
   };
 }
 
+/** 데이터 픽업의 종료일. 예상 픽업은 보정으로 시작일이 옮겨진 만큼 함께 옮긴다(확정이면 그대로) */
+function shiftedEnd(b: FutureBanner, resolved: string | null): string | null {
+  const from = b.dates.krDate ?? b.dates.krEstimated;
+  return b.endKr && from && resolved ? addDays(b.endKr, diffDays(resolved, from)) : b.endKr;
+}
+
 export function planBanners(
   data: FutureData,
   overrides: readonly FutureOverride[],
@@ -149,12 +157,14 @@ export function planBanners(
     const resolved = resolve(b.dates);
     const date = e?.start ?? resolved.date;
     if (!date) return [];
+    // 시작일을 고쳤으면 보정을 따르지 않는다. 종료일도 데이터 값 그대로다(예전 기록은 시작일만 있다)
+    const end = e?.end !== undefined ? e.end : e?.start ? b.endKr : shiftedEnd(b, resolved.date);
     return [
       {
         id: b.id,
         name: b.name,
         start: date,
-        end: e?.end !== undefined ? e.end : b.endKr,
+        end,
         // 사용자가 시작일을 고쳤으면 예상이 아니다
         estimated: e?.start ? false : resolved.estimated,
         freePulls: e?.freePulls ?? b.freePulls,
@@ -442,7 +452,7 @@ export interface BannerOdds {
   ownedLimitBreak: number | null;
   pulls: number;
   copies: number;
-  /** 1장 확보 확률 */
+  /** 1장 확보 확률. 이미 가졌으면 더 필요한 한 장의 확률(더 필요 없으면 1) */
   one: number;
   /** 목표 장수(서포트 목표 돌파) 확보 확률 */
   target: number;
@@ -465,6 +475,10 @@ export function bannerOdds(
   const jewels = Math.max(0, Math.min(p.spend.jewels, p.available.jewels));
   const charT = Math.max(0, Math.min(plan.useCharTickets, p.available.charTickets));
   const supT = Math.max(0, Math.min(plan.useSupportTickets, p.available.supportTickets));
+  const stones = Math.max(
+    0,
+    Math.min(plan.useStones, Math.floor(p.available.shards / o.shardsPerStone)),
+  );
   const needC = Math.max(0, o.expectedJewels.chara - plan.useCharTickets * o.pullCost);
   const needS = Math.max(0, o.expectedJewels.support - plan.useSupportTickets * o.pullCost);
   const share =
@@ -508,7 +522,7 @@ export function bannerOdds(
             owned: ownedLB !== null,
             limitBreak: ownedLB,
             targetLimitBreak: plan.targetLimitBreak,
-            stones: plan.useStones,
+            stones,
           });
     const pulls = Math.floor(jw / rules.pullCost) + tickets + free;
     const rule = rules.pools[pool];
@@ -519,7 +533,10 @@ export function bannerOdds(
       ownedLimitBreak: ownedLB,
       pulls,
       copies,
-      one: ownedLB !== null ? 1 : successProbability(model.distribution(rule, 1), pulls),
+      one:
+        ownedLB !== null && copies === 0
+          ? 1
+          : successProbability(model.distribution(rule, 1), pulls),
       target: copies === 0 ? 1 : successProbability(model.distribution(rule, copies), pulls),
     });
   };

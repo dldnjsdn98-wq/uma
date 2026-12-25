@@ -2,6 +2,7 @@ import { useMemo } from 'preact/hooks';
 import { todayKst } from '@uma/runtime';
 import { EmptyState, Table, ThemeProvider } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
+import { krCalibration } from '@uma/feature-shell/selectors';
 import { m } from './messages.ts';
 import { buildScenarios, type FutureData, type PlanView, type Scenario } from './model.ts';
 import type { FutureOverride, FuturePlan } from './store.ts';
@@ -21,9 +22,11 @@ export function ScenarioTab({
   const today = todayKst.value;
   // 보유가 바뀌면 다시 계산(cards·ssr은 바뀔 때만 새 객체)
   const own = ownership.all();
+  // buildScenarios가 읽는 일정 보정. 바뀌면 다시 계산한다
+  const calibration = krCalibration.value;
   const scenarios = useMemo(
     () => buildScenarios(data, plan, overrides, today, m.scenarios, ownership),
-    [data, plan, overrides, today, own.cards, own.ssr],
+    [data, plan, overrides, today, own.cards, own.ssr, calibration],
   );
   const pulled = view.upcoming.filter((b) => view.plans[b.id]?.pull);
   return (

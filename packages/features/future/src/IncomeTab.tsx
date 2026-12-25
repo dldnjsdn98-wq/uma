@@ -14,6 +14,7 @@ import {
   incomeByCategory,
   type IncomeEntry,
 } from '@uma/domain/income';
+import { krCalibration } from '@uma/feature-shell/selectors';
 import { Badge, Button, Drawer, EmptyState, Table, ThemeProvider } from '@uma/ui';
 import { CATEGORY_LABEL, GROUP_LABEL, fmtDate, m } from './messages.ts';
 import {
@@ -81,6 +82,7 @@ export function IncomeTab({
     from.value && to.value && from.value <= to.value
       ? { from: addDays(from.value, -1), to: to.value }
       : null;
+  const calibration = krCalibration.value;
   const entries = useMemo(
     () =>
       range
@@ -88,10 +90,10 @@ export function IncomeTab({
             incomeWithOverrides(data, overrides),
             incomeState(plan, base),
             range,
-            dateResolver(data),
+            dateResolver(data, calibration),
           )
         : [],
-    [data, plan, overrides, range?.from, range?.to, base],
+    [data, plan, overrides, range?.from, range?.to, base, calibration],
   );
   const by = range ? incomeByCategory(entries, range.from, range.to) : null;
   const rows = by ? categoryRows(by) : [];
