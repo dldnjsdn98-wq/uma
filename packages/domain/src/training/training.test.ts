@@ -210,6 +210,7 @@ describe('글자 해석', () => {
     expect(parseMood('최상')).toBe('best');
     expect(parseMood('좋음')).toBe('good');
     expect(parseMood('양호')).toBe('good');
+    expect(parseMood('저조')).toBe('bad');
     expect(parseMood('나쁨')).toBe('bad');
     expect(parseMood('최악')).toBe('worst');
     expect(parseMood('')).toBeNull();
@@ -516,6 +517,43 @@ describe('수동 수정 후 상태 일관', () => {
     const log = build(truthBodies());
     const shuffled = [...log].reverse();
     expect(replay(shuffled, ctx)).toEqual(replay(log, ctx));
+  });
+});
+
+describe('목표 칸(TRN-13 4단계)', () => {
+  const hud = (key: string, dateText: string, goal?: object) =>
+    E(key, {
+      kind: 'hud',
+      dateText,
+      turnsLeft: 9,
+      stats: [300, 300, 300, 300, 300],
+      skillPt: 10,
+      moodText: null,
+      energy: 80,
+      ...(goal ? { goal: goal as never } : {}),
+    });
+  const goals = (...log: TrainingEntry[]) => replay(log, ctx).turns.map((t) => t.goal);
+  const short = { text: '팬을 5000명 모은다', status: 'short', fansLeft: 3752 };
+  it('같은 턴에는 못 읽은 항목만 앞의 값으로 채운다', () => {
+    const SEP = '주니어급 9월 전반';
+    expect(goals(hud('h1', SEP, short), hud('h2', SEP))).toEqual([short]);
+    const partly = { text: null, status: null, fansLeft: null };
+    expect(goals(hud('h1', SEP, short), hud('h2', SEP, partly))).toEqual([short]);
+    const done = { text: null, status: 'done', fansLeft: null };
+    expect(goals(hud('h1', SEP, short), hud('h2', SEP, done))).toEqual([
+      { ...short, status: 'done', fansLeft: null },
+    ]);
+  });
+  it('같은 key로 다시 읽었는데 목표 칸이 가려졌어도 남고, 같은 key라도 남은 턴이 다르면 잇지 않는다', () => {
+    const SEP = '주니어급 9월 전반';
+    expect(goals(hud('h1', SEP, short), hud('h1', SEP))).toEqual([short]);
+    const first = hud('h1', SEP, short);
+    const next = { ...hud('h1', SEP), turnsLeft: 8 } as TrainingEntry;
+    expect(goals(first, next)).toEqual([undefined]);
+  });
+  it('턴이 바뀌면 앞 턴의 팬 수를 이어 쓰지 않는다', () => {
+    const log = [hud('h1', '주니어급 9월 전반', short), hud('h2', '주니어급 9월 후반')];
+    expect(goals(...log)).toEqual([short, undefined]);
   });
 });
 

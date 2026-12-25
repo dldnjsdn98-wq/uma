@@ -101,6 +101,7 @@ vi.mock('./data.ts', async () => {
     retryLoad: async () => {
       loadFailed.value = { base: false, events: false };
     },
+    races: signal([]),
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),

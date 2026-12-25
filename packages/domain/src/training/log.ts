@@ -1,4 +1,5 @@
 /** 세션 기록 배열: 자동 기록 갱신(같은 key)과 순번 */
+import { mergeGoal } from './hud-goal.ts';
 import type { MenuGains, TrainingEntry, TrainingEntryBody } from './session-types.ts';
 
 export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
@@ -42,7 +43,12 @@ type Hud = Extract<TrainingEntry, { kind: 'hud' }>;
  * 같은 화면(key)의 HUD를 다시 읽음. agree 0인 칸은 이번에 읽은 값이 아니므로(확인을 기다림, 패널에 가려짐), 앞에서 이 화면에서
  * 읽은 값이 있으면 그것을 남긴다. 확인 전의 HUD가 확인된 기록을 밀어내지 않게 한다(D134)
  */
-function mergeHud(before: Hud, now: Hud): Hud {
+function mergeHud(before: Hud, next: Hud): Hud {
+  // 같은 턴에 목표 칸만 가려졌으면 앞서 읽은 것을 남긴다. 시기나 남은 턴이 다르면 다른 턴일 수 있어 잇지 않는다
+  const sameTurn =
+    (next.dateText ?? before.dateText) === before.dateText &&
+    (next.turnsLeft ?? before.turnsLeft) === before.turnsLeft;
+  const now = sameTurn ? { ...next, ...mergeGoal(next.goal, before.goal) } : next;
   if (!before.agree || !now.agree) return now;
   const was = before.agree;
   const keep = now.agree.stats.map((a, i) => a === 0 && (was.stats[i] ?? 0) > 0);

@@ -43,7 +43,7 @@ export interface TrainingComparison {
 /** 이만큼은 눌러 봐야 견준다 */
 const MIN_SEEN = 2;
 
-const isRead = (xs: readonly (number | null)[]): xs is number[] =>
+export const isRead = (xs: readonly (number | null)[]): xs is number[] =>
   xs.length === STAT_KEYS.length && xs.every((x) => x != null);
 
 /** 모자란 만큼까지만 센다: 목표를 넘기는 양은 채우는 것이 아니다 */

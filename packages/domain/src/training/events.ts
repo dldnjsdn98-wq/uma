@@ -38,6 +38,7 @@ export function entryFromRecognition(
           skillPt: e.skillPt,
           moodText: e.moodText,
           energy: e.energy,
+          ...(e.goal ? { goal: e.goal } : {}),
           ...(e.agree ? { agree: e.agree } : {}),
         },
       };

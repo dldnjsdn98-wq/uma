@@ -40,20 +40,25 @@ const input = (x: Partial<AdviceInput> = {}): AdviceInput => ({
   events: null,
   ...x,
 });
-const kinds = (x: Partial<AdviceInput>) => trainingAdvice(input(x)).map((a) => a.kind);
+/** 위에서부터: 파이널즈의 스킬 구입, 추천, 대안, 알림 */
+const listOf = (i: AdviceInput, off?: ReadonlySet<AdviceGroup>) => {
+  const { first, pick, alt, notes } = trainingAdvice(i, off);
+  return [first, pick, alt, ...notes].filter((a) => a != null);
+};
+const kinds = (x: Partial<AdviceInput>) => listOf(input(x)).map((a) => a.kind);
 
 describe('체력', () => {
   it('실패 확률이 생기는 50부터 휴식을 권한다', () => {
     expect(FAIL_ENERGY).toBe(50);
-    expect(trainingAdvice(input({ turn: turn({ energy: 50 }) }))).toEqual([
-      { kind: 'low-energy', energy: 50 },
+    expect(listOf(input({ turn: turn({ energy: 50 }) }))).toEqual([
+      { kind: 'rest', why: 'energy', energy: 50, minFail: null },
     ]);
-    expect(kinds({ turn: turn({ energy: 0 }) })).toEqual(['low-energy']);
+    expect(kinds({ turn: turn({ energy: 0 }) })).toEqual(['rest']);
     expect(kinds({ turn: turn({ energy: 51 }) })).toEqual([]);
   });
   it('체력이나 시기를 모르면, 레이스 날이거나 파이널즈면 말하지 않는다', () => {
     for (const x of [{ energy: null }, { turn: 0 }, { turnsLeft: 0 }, { turn: 73 }])
-      expect(kinds({ turn: turn({ energy: 20, mood: 'bad', ...x }) })).not.toContain('low-energy');
+      expect(kinds({ turn: turn({ energy: 20, mood: 'bad', ...x }) })).not.toContain('rest');
     expect(kinds({ turn: null })).toEqual([]);
   });
   it('개선문은 휴식·외출을 권하지 않는 시나리오다', () => {
@@ -65,7 +70,7 @@ describe('합숙 전(6월)', () => {
   it('클래식·시니어 6월에 체력이 70 이하면 알린다', () => {
     expect(CAMP_READY_ENERGY).toBe(70);
     for (const t of [35, 36, 59, 60])
-      expect(kinds({ turn: turn({ turn: t, energy: 70 }) })).toEqual(['before-camp']);
+      expect(kinds({ turn: turn({ turn: t, energy: 70 }) })).toEqual(['rest']);
     for (const t of [11, 12, 34, 37, 58, 61])
       expect(kinds({ turn: turn({ turn: t, energy: 70 }) })).toEqual([]);
     expect(kinds({ turn: turn({ turn: 36, energy: 71 }) })).toEqual([]);
@@ -78,24 +83,24 @@ describe('합숙 전(6월)', () => {
 });
 
 describe('의욕', () => {
-  it('부조·절부조만, 한 자리만 쓴다', () => {
-    expect(trainingAdvice(input({ turn: turn({ mood: 'bad' }) }))).toEqual([
-      { kind: 'low-mood', mood: 'bad', camp: false },
+  it('저조·최악만. 체력도 낮으면 휴식이 먼저, 외출이 대안이다', () => {
+    expect(listOf(input({ turn: turn({ mood: 'bad' }) }))).toEqual([
+      { kind: 'outing', mood: 'bad' },
     ]);
     expect(kinds({ turn: turn({ mood: 'normal' }) })).toEqual([]);
     expect(kinds({ turn: turn({ mood: null }) })).toEqual([]);
-    expect(kinds({ turn: turn({ mood: 'worst', energy: 30 }) })).toEqual(['low-energy']);
+    expect(kinds({ turn: turn({ mood: 'worst', energy: 30 }) })).toEqual(['rest', 'outing']);
   });
   it('7~8월: 합숙이면 휴식으로, 합숙인지 모르면 말하지 않는다', () => {
     const july = turn({ turn: 37, mood: 'bad' });
-    expect(trainingAdvice(input({ turn: july }))).toMatchObject([{ camp: true }]);
+    expect(listOf(input({ turn: july }))).toMatchObject([{ kind: 'rest', why: 'mood' }]);
     expect(kinds({ turn: july, scenarioId: null })).toEqual([]);
   });
 });
 
 describe('모자란 스탯', () => {
   it('목표까지 가장 많이 남은 순서로 둘', () => {
-    expect(trainingAdvice(input({ targetStats: targets }))).toEqual([
+    expect(listOf(input({ targetStats: targets }))).toEqual([
       {
         kind: 'stat-gap',
         first: { stat: 'speed', value: 600, target: 1850, gap: 1250 },
@@ -123,7 +128,7 @@ describe('모자란 스탯', () => {
   it('모두 채웠으면 말하지 않고, 하나만 남았으면 하나만', () => {
     const at = (speed: number) => turn({ stats: [speed, 1200, 1700, 1300, 1300] });
     expect(kinds({ targetStats: targets, turn: at(1850) })).toEqual([]);
-    expect(trainingAdvice(input({ targetStats: targets, turn: at(1800) }))).toMatchObject([
+    expect(listOf(input({ targetStats: targets, turn: at(1800) }))).toMatchObject([
       { first: { stat: 'speed', gap: 50 }, second: null },
     ]);
   });
@@ -155,7 +160,7 @@ describe('스킬 구입', () => {
   const buy = { state: withHints(hint('1'), hint('2'), hint('3')), skills, tiers, gradeOf };
   it('함께 살 수 있는 핵심 스킬만, 필수 먼저', () => {
     const names = (skillPt: number) =>
-      trainingAdvice(input({ ...buy, turn: turn({ skillPt }) })).flatMap((a) =>
+      listOf(input({ ...buy, turn: turn({ skillPt }) })).flatMap((a) =>
         a.kind === 'buy-skills' ? a.names : [],
       );
     expect(names(1000)).toEqual(['필수', '핵심']);
@@ -181,7 +186,7 @@ describe('스킬 구입', () => {
     const family: BudgetSkills = { ...tiers, lower: (id) => (id === '1' ? ['2'] : []) };
     const both = { ...buy, tiers: family, state: withHints(hint('1'), hint('2')) };
     const names = (skillPt: number, gradeOf2 = gradeOf) =>
-      trainingAdvice(input({ ...both, gradeOf: gradeOf2, turn: turn({ skillPt }) })).flatMap((a) =>
+      listOf(input({ ...both, gradeOf: gradeOf2, turn: turn({ skillPt }) })).flatMap((a) =>
         a.kind === 'buy-skills' ? a.names : [],
       );
     expect(names(270)).toEqual(['필수']);
@@ -251,7 +256,7 @@ describe('남은 핵심 이벤트', () => {
   const deck = { ...state().deck, supports: ['s1', 's3'] };
   const base = { state: state({ deck }), events, skills, gradeOf };
   it('덱의 카드가 핵심 스킬을 줄 때만. 화면 값이 없어도 된다', () => {
-    expect(trainingAdvice(input({ ...base, turn: null }))).toEqual([
+    expect(listOf(input({ ...base, turn: null }))).toEqual([
       { kind: 'key-events', supportId: 's1', names: ['필수'] },
     ]);
     expect(kinds({ ...base, state: state() })).toEqual([]);
@@ -277,7 +282,7 @@ describe('남은 핵심 이벤트', () => {
       supports: [{ id: '20009', file: { items: chain } as unknown as TrainingEventsFile }],
     });
     const at = (seen: TrainingState['seen'], reads: TrainingState['reads'] = {}) =>
-      trainingAdvice(
+      listOf(
         input({
           state: state({ deck: { ...state().deck, supports: ['20009'] }, seen, reads }),
           events: index,
@@ -293,15 +298,15 @@ describe('남은 핵심 이벤트', () => {
     const unsure = { [second!.id]: { eventId: second!.id, at: 1, key: 'e1' } };
     expect(at(unsure, { [second!.id]: { sure: false, got: [] } } as never)).toEqual([]);
   });
-  it('최대 두 개, 끝난 육성은 없음', () => {
+  it('알림은 추천 아래, 끝난 육성은 없음', () => {
     const all = { ...base, targetStats: targets, turn: turn({ energy: 30 }) };
-    expect(kinds(all)).toEqual(['low-energy', 'stat-gap']);
+    expect(kinds(all)).toEqual(['rest', 'stat-gap', 'key-events']);
     expect(kinds({ ...all, state: state({ deck, ended: true }) })).toEqual([]);
   });
 });
 
 describe('종류별로 끄기', () => {
-  it('끈 종류의 자리는 다음 추천이 채우고, 모두 끄면 없다', () => {
+  it('끈 종류는 추천과 알림에서 모두 빠지고, 모두 끄면 없다', () => {
     const x = input({
       state: withHints(hint('2')),
       skills,
@@ -310,9 +315,9 @@ describe('종류별로 끄기', () => {
       targetStats: targets,
       turn: turn({ energy: 30, skillPt: 1000 }),
     });
-    const kinds = (...off: AdviceGroup[]) => trainingAdvice(x, new Set(off)).map((a) => a.kind);
-    expect(kinds()).toEqual(['low-energy', 'stat-gap']);
-    expect(kinds('stats')).toEqual(['low-energy', 'buy-skills']);
+    const kinds = (...off: AdviceGroup[]) => listOf(x, new Set(off)).map((a) => a.kind);
+    expect(kinds()).toEqual(['rest', 'stat-gap', 'buy-skills']);
+    expect(kinds('stats')).toEqual(['rest', 'buy-skills']);
     expect(kinds('condition')).toEqual(['stat-gap', 'buy-skills']);
     expect(kinds('condition', 'skills')).toEqual(['stat-gap']);
     expect(kinds('compare')).toEqual(kinds());
@@ -326,7 +331,7 @@ describe('종류별로 끄기', () => {
       gradeOf,
       turn: turn({ turn: 73, skillPt: 1000 }),
     });
-    expect(trainingAdvice(x)).toHaveLength(1);
-    expect(trainingAdvice(x, new Set(['skills']))).toEqual([]);
+    expect(listOf(x)).toHaveLength(1);
+    expect(listOf(x, new Set(['skills']))).toEqual([]);
   });
 });

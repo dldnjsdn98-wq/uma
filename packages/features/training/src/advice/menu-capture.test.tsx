@@ -18,6 +18,7 @@ import type { RgbaImage } from '@uma/vision';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
 import { watchFrame } from '../frame-watch.ts';
+import { m } from '../messages.ts';
 import { OverlayView } from '../Overlay.tsx';
 import type { OverlaySnapshot } from '../overlay-model.ts';
 import type * as StateNs from '../state.ts';
@@ -32,11 +33,12 @@ vi.mock('../data.ts', async () => {
     deckEvents: signal(null),
     scenarios: signal([]),
     loadFailed: signal({ base: false, events: false }),
+    races: signal([]),
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
-    names: { card: () => undefined, support: () => undefined },
+    names: { card: () => undefined, support: () => undefined, supportName: () => undefined },
   };
 });
 vi.mock('@uma/workers/vision', async () => {
@@ -241,7 +243,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       evalTurns: 8,
     });
     expect(snap!.advice!.map((a) => [a.title, a.reason])).toEqual([
-      ['근성', '우정 쌓을 서포트 2명 · 실패 4%'],
+      ['근성', '우정 쌓을 서포트 2명, 실패 4%, 모자란 근성을 가장 많이 채워요'],
+      ['파워', '실패율은 2%로 더 낮지만 쌓을 우정이 적어요'],
     ]);
     await setAdviceGroup('condition', true);
   }, 30_000);
@@ -257,8 +260,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       await read(name);
       const advice = snap!.advice ?? [];
       const told = advice
-        .filter((a) => a.reason.includes('우정 훈련'))
-        .flatMap((a) => a.title.split(', '));
+        .filter((a) => a.kind === 'press' || a.reason.includes('우정 훈련'))
+        .flatMap((a) => a.title.replace(' 눌러 보기', '').split(', '));
       expect(told.sort()).toEqual(names.filter((_, k) => want.friendshipButtons[k]).sort());
       // 친구 카드는 이 캡처에 없다
       const low = want.partners.filter(
@@ -266,7 +269,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       ).length;
       const pressed = names[TRAININGS.indexOf(want.selected as (typeof TRAININGS)[number])];
       const row = advice.find((a) => a.kind === 'training' && a.title === pressed);
-      expect(row?.reason.match(/쌓을 서포트 (\d)명/)?.[1]).toBe(low >= 2 ? String(low) : undefined);
+      // 이유는 40자에 맞춰 줄지만 ⓘ에는 모두 남는다
+      expect(!!row?.help.includes(m.advice.training.help.bond)).toBe(low >= 2);
       const { island } = want;
       expect(snap!.scenario).toEqual(
         island

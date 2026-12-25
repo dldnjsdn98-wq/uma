@@ -65,7 +65,7 @@ export const m = {
   now: { event: '이벤트 선택지', last: '지난 이벤트', hints: '받은 힌트' },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
-  mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<
+  mood: { best: '최상', good: '양호', normal: '보통', bad: '저조', worst: '최악' } as Record<
     string,
     string
   >,

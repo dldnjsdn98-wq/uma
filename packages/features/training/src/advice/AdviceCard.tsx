@@ -1,4 +1,4 @@
-import { HelpIcon, Icon } from '@uma/ui';
+import { Badge, HelpIcon, Icon } from '@uma/ui';
 import { m } from '../messages.ts';
 import { STAT_KEYS } from '@uma/domain/training';
 import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
@@ -13,15 +13,18 @@ interface AdviceCardProps {
 }
 
 /**
- * 추천 행동(TRN-13): 훈련 비교가 먼저, 시나리오 값, 그다음 할 일·짧은 이유·ⓘ. 제목은 부르는 쪽이 붙인다.
+ * 추천 행동(TRN-13): 이번 턴의 추천과 대안, 훈련 비교, 시나리오 값, 알림 순서. 제목은 부르는 쪽이 붙인다.
  * 앱 창과 오버레이·버블이 같이 쓴다(값만 받아 그림). 없으면 자리도 없다
  */
 export function AdviceCard({ items, compare, scenario }: AdviceCardProps) {
+  const turn = items.filter((a) => a.role || a.first);
+  const notes = items.filter((a) => !turn.includes(a));
   return (
     <>
+      {turn.length > 0 && <AdviceList items={turn} />}
       {compare && <CompareTable compare={compare} />}
       {scenario && <Scenario plan={scenario} />}
-      {items.length > 0 && <AdviceList items={items} />}
+      {notes.length > 0 && <AdviceList items={notes} />}
     </>
   );
 }
@@ -49,11 +52,18 @@ function AdviceList({ items }: { items: readonly AdviceView[] }) {
   return (
     <ul class="training-advice" aria-label={m.advice.title}>
       {items.map((a) => (
-        <li key={`${a.kind}:${a.title}`}>
-          <Icon name={a.icon} size={16} />
+        <li key={`${a.role ?? ''}:${a.kind}:${a.title}`}>
+          {a.role ? (
+            <Badge tone={a.role === 'pick' ? 'accent' : 'neutral'}>{m.advice[a.role]}</Badge>
+          ) : (
+            <Icon name={a.icon} size={16} />
+          )}
           <span class="training-advice__text">
             <strong>{a.title}</strong>
-            <span class="uma-muted uma-num">{a.reason}</span>
+            {a.scope && <span class="uma-muted uma-num">{a.scope}</span>}
+            <span class={`training-advice__reason uma-num${a.role ? '' : ' uma-muted'}`}>
+              {a.reason}
+            </span>
           </span>
           <HelpIcon label={`${a.title}: ${m.advice.why}`}>{a.help}</HelpIcon>
         </li>
