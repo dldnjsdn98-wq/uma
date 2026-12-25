@@ -8,6 +8,9 @@ const object = (stat: string) => stat + (/[성능탯]$/.test(stat) ? '을' : '�
 const n = (v: number) => v.toLocaleString('ko-KR');
 const man = (v: number) => `${n(v / 10_000)}만`;
 
+const raceCost = (cost: number | null) =>
+  cost == null ? '체력 소모는 아직 몰라요' : `이겨도 체력을 기본 ${cost} 써요`;
+
 export const advice = {
   title: '추천',
   toggle: '추천 보기',
@@ -70,6 +73,11 @@ export const advice = {
     last: '맞는 레이스는 이번 턴뿐이에요',
     /** 레이스가 훈련보다 먼저인 시나리오 */
     first: '우정 훈련 2명이 안 되면 레이스로 성적 Pt를 모아요',
+    entry: '출주표에 넣은 레이스예요',
+    entryNamed: (name: string) => `${name}. 출주표에 넣은 레이스예요`,
+    lowEnergy: (e: number) => `체력이 ${e}%로 낮아요`,
+    entryStreak: '앞 턴에도 출주표가 있어요. 이어 나가면 의욕이나 스탯이 떨어질 수 있어요',
+    entryHelp: (cost: number | null) => `출전 조건은 보지 않았어요. ${raceCost(cost)}`,
     weak: '눌러 본 훈련에 우정·핵심 힌트가 없어요',
     /** 팬 수 기준의 턴 */
     until: { 51: '시니어 2월 전반', 55: '시니어 4월 전반', 72: '시니어 12월 후반' } as Record<
@@ -79,9 +87,7 @@ export const advice = {
     milestone: (until: string, fans: number) => `${until}까지 팬 ${man(fans)}이 필요해요`,
     milestoneHelp: '고유 스킬 레벨이 오르는 팬 수예요. 이미 채웠는지는 화면에서 읽지 못해요',
     help: (names: string, cost: number | null) =>
-      `기본 적성이 A 이상인 레이스: ${names}. 출전 조건은 보지 않았어요. ${
-        cost == null ? '체력 소모는 아직 몰라요' : `이겨도 체력을 기본 ${cost} 써요`
-      }`,
+      `기본 적성이 A 이상인 레이스: ${names}. 출전 조건은 보지 않았어요. ${raceCost(cost)}`,
     streak:
       '레이스를 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요. 몇 번째인지는 세지 못해요',
   },
@@ -98,6 +104,8 @@ export const advice = {
     title: (stats: string) => `${stats} 눌러 보기`,
     friendship: '무지개 테두리가 떴어요. 눌러서 상승량을 확인해 보세요',
     hint: (names: string) => `힌트 표시가 떴어요. 남은 핵심: ${names}`,
+    /** 인자작 */
+    anyHint: (names: string) => `힌트 표시가 떴어요. 못 받은 힌트: ${names}`,
   },
   training: {
     friendship: (c: number | null) => (c != null && c > 1 ? `우정 훈련 ${c}명` : '우정 훈련'),
@@ -109,6 +117,7 @@ export const advice = {
     anyStat: '스탯',
     /** 이유가 채우는 양뿐인데 실패할 수 있음 */
     fillBut: (sum: number) => `모자란 스탯을 ${sum}만큼 채우지만`,
+    skillPtBut: (pt: number) => `스킬 Pt를 ${pt} 받지만`,
     /** 문장을 맺는 말 */
     end: {
       plan: '이번에 건설 계획을 채워요',
@@ -119,6 +128,10 @@ export const advice = {
       bond: '클래식 6월까지 쌓아 두면 좋아요',
       hint: '남은 핵심 힌트를 받을 수도 있어요',
       fill: (sum: number) => `모자란 스탯을 ${sum}만큼 채워요`,
+      /** 인자작 */
+      anyHint: (names: string) => `못 받은 힌트 ${names}`,
+      mostSkillPt: '스킬 Pt가 가장 많아요',
+      skillPt: (pt: number) => `스킬 Pt를 ${pt} 받아요`,
     },
     /** 대안: 추천보다 실패율이 낮음. 그 값을 적는다 */
     lowerFail: (rate: number) => `실패율은 ${rate}%로 더 낮지만`,
@@ -129,6 +142,7 @@ export const advice = {
         d == null ? '우정 훈련이지만' : `우정 서포트가 ${d}명 더 있지만`,
       bond: (d: number | null) => `우정 쌓을 서포트가 ${d}명 많지만`,
       hint: () => '핵심 힌트를 받을 수도 있지만',
+      anyHint: '못 받은 힌트를 받을 수도 있지만',
       fill: (d: number | null) => `모자란 스탯을 ${d} 더 채우지만`,
       skillPt: (d: number | null) => `스킬 Pt가 ${d} 많지만`,
     },
@@ -138,6 +152,7 @@ export const advice = {
       friendship: '우정 훈련 서포트가 적어요',
       bond: '쌓을 우정이 적어요',
       hint: '핵심 힌트가 없어요',
+      anyHint: '힌트 표시가 없어요',
       fill: '모자란 스탯은 덜 채워요',
       skillPt: '스킬 Pt가 적어요',
     },
@@ -148,6 +163,8 @@ export const advice = {
       bond: '클래식 6월까지는 게이지가 주황색이 아닌 서포트가 2명 이상 있는 훈련으로 우정을 쌓아요',
       hint: (names: string) =>
         `!는 힌트를 줄 수 있다는 표시예요. 어느 스킬이 나올지는 알 수 없어요. 남은 핵심: ${names}`,
+      anyHint: (names: string) =>
+        `!는 힌트를 줄 수 있다는 표시예요. 어느 스킬이 나올지는 알 수 없어요. 못 받은 힌트: ${names}`,
     },
   },
   statGap: {
@@ -172,6 +189,8 @@ export const advice = {
     fail: (failEnd: string) => `공략이 권하지만 ${failEnd}`,
     help: (name: string) => `시나리오 공략: ${name}`,
   },
+  /** 추천의 ⓘ에 붙는다 */
+  factorRun: '인자작이라 목표 스탯 대신 못 받은 힌트를 먼저 봐요',
   /** 이 시나리오에서는: 추천의 ⓘ 끝에 붙는다. 읽지 못하는 값은 여기에만 적는다 */
   scenario: {
     common: '시나리오 공략은 아직 반영하지 않고 공통 순서로 골랐어요',

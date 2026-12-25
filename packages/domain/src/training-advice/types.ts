@@ -81,6 +81,10 @@ export interface AdviceInput {
   aptitudes?: Aptitudes | null;
   /** 이번 턴의 기믹 가운데 보이는 것(사용자가 고친 값). actions = 그 턴에 할 행동(앞이 추천, 뒤가 대안) */
   gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
+  /** 인자작이면 목표 스탯을 쓰지 않고 못 받은 힌트를 모두 센다 */
+  factorRun?: boolean;
+  /** 출주표: 사용자가 나가기로 정한 레이스(턴마다 하나) */
+  entries?: readonly { turn: number; raceId: string }[];
 }
 
 export interface StatGap {
@@ -107,7 +111,7 @@ export const ADVICE_GROUPS = [
 ] as const;
 export type AdviceGroup = (typeof ADVICE_GROUPS)[number];
 
-/** 훈련에서 받을 수 있는 핵심 힌트. supportId = 주는 카드(하나로 좁혀졌을 때만), names = 남은 필수·핵심 힌트 */
+/** 훈련에서 받을 수 있는 핵심 힌트. supportId = 주는 카드(하나로 좁혀졌을 때만), names = 남은 필수·핵심 힌트(인자작이면 남은 힌트 모두) */
 export interface HintReason {
   supportId: string | null;
   names: string[];
@@ -148,6 +152,17 @@ export const TRAINING_POINTS = [
 ] as const;
 export type TrainingPoint = (typeof TRAINING_POINTS)[number];
 
+/** 인자작: 힌트가 우정보다 먼저다. 목표를 쓰지 않아 채우는 양은 늘 없고, 그 자리를 스킬 Pt가 대신한다 */
+export const FACTOR_POINTS: readonly TrainingPoint[] = [
+  'plan',
+  'fail',
+  'hint',
+  'friendship',
+  'bond',
+  'fill',
+  'skillPt',
+];
+
 /** 고유 스킬 레벨이 오르는 팬 수 기준. 총 팬 수를 읽지 못해 모자란지는 모른다 */
 export interface FanMilestone {
   /** 이 턴까지 */
@@ -176,6 +191,19 @@ export interface RaceChoice {
   distance: DistanceType;
   /** 이번 턴의 맞는 레이스(등급 순) */
   names: string[];
+}
+
+/** 출주표에 넣은 이번 턴의 레이스. 사용자가 정한 것이라 적성이나 등급으로 거르지 않는다 */
+export interface RaceEntry {
+  kind: 'race';
+  why: 'entry';
+  /** 레이스 자료를 못 불러왔으면 null */
+  name: string | null;
+  cost: number | null;
+  /** 체력이 낮으면 그 체력 */
+  lowEnergy: number | null;
+  /** 이어 나가면 불이익이 있을 수 있음. table = 앞 턴도 출주표에 있음, unknown = 앞 턴이 레이스였는지 모름 */
+  streak: 'table' | 'unknown' | null;
 }
 
 /** 시나리오가 공통 순서에서 바꾸는 것. 시나리오 하나 = `scenarios/`의 파일 하나. 없는 칸은 공통 순서다 */
@@ -228,6 +256,7 @@ type Action =
   /** 무인도: 건설 Pt를 올리지 않고 다음 턴의 섬 특훈을 기다림(대안에만) */
   | { kind: 'outing'; why: 'save' }
   | RaceChoice
+  | RaceEntry
   /**
    * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식
    * 합숙이 시작되면 특훈권이 사라짐, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
@@ -245,8 +274,8 @@ type Action =
       facts: TrainingFacts;
       /** 이번 턴에 눌러 본 훈련 수 */
       seen: number;
-      /** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채움. 스탯 = 그 스탯도 가장 많이 채움, all = 합만 */
-      fillsMost: StatName | 'all' | null;
+      /** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채움. 스탯 = 그 스탯도 가장 많이 채움, all = 합만. 인자작이면 스킬 Pt가 가장 많음 */
+      fillsMost: StatName | 'all' | 'skillPt' | null;
       /** 눌러 본 훈련 가운데 혼자 실패율이 0%(나머지도 모두 읽음) */
       onlySafe: boolean;
       /** 눌러 본 다른 훈련보다 모든 점에서 낫거나 같음 */

@@ -3,7 +3,7 @@
  *
  * 점수로 합치지 않고 위에서부터 견준다. 한 줄에서 하나로 좁혀지면 그 줄이 이유다. 여럿이 똑같이 앞서면 그것들만
  * 다음 줄에서 견주고, 끝까지 좁혀지지 않으면 권하지 않는다:
- * 시나리오 공략 → 못 받은 필수·핵심 힌트 → 뒤 단계의 핵심 힌트 → 낮은 체력 → 낮은 의욕 → 목표에 모자란 스탯.
+ * 시나리오 공략 → 못 받은 필수·핵심 힌트(인자작이면 못 받은 힌트 모두) → 뒤 단계의 핵심 힌트 → 낮은 체력 → 낮은 의욕 → 목표에 모자란 스탯.
  * 덱에서 정한 선택지(TRN-11)가 있으면 그것이 답이므로 권하지 않는다.
  */
 import type { EventReward } from '@uma/schema/data';
@@ -16,13 +16,16 @@ import type { TrainingState } from './session.ts';
 import { similarity, textKey, type Mood, type StatName } from './text.ts';
 import { learnedSkills } from './views.ts';
 
+/** 이유에 든 스킬 가운데 가장 높은 등급. any = 필수·핵심이 아닌 것뿐(인자작에만) */
+export type HintGrade = 'required' | 'core' | 'any';
+
 export type ChoiceReason =
   /** 시나리오 기믹 공략(GDE-04)이 권하는 선택지. name = 공략 이름 */
   | { kind: 'guide'; name: string }
   /** 아직 못 받은 스킬의 힌트. 필수가 하나라도 있으면 grade는 required이고 names의 앞이 필수다 */
-  | { kind: 'hint'; grade: 'required' | 'core'; names: string[] }
+  | { kind: 'hint'; grade: HintGrade; names: string[] }
   /** 연속 이벤트가 이어져 뒤 단계의 필수·핵심 스킬이 남는다. grade는 names의 앞의 것 */
-  | { kind: 'chain'; grade: 'required' | 'core'; names: string[] }
+  | { kind: 'chain'; grade: HintGrade; names: string[] }
   | { kind: 'energy'; energy: number; gain: number }
   | { kind: 'mood'; mood: Mood }
   /** 목표에 모자란 스탯을 채우는 양(많이 채우는 순) */
@@ -51,6 +54,8 @@ export interface ChoiceAdviceInput {
   mood: Mood | null;
   /** 목표에 모자란 스탯(`shortfalls`). 목표의 주자가 아니거나 모르면 null */
   gaps: readonly { stat: StatName; gap: number }[] | null;
+  /** 인자작이면 필수·핵심이 아니어도 못 받은 힌트를 모두 세고, 스탯은 보지 않는다 */
+  factorRun?: boolean;
 }
 
 /** 훈련이 실패할 수 있는 체력. 추천 행동(TRN-13)의 `FAIL_ENERGY`와 같은 근거다 */
@@ -194,34 +199,45 @@ function guideChoice(i: ChoiceAdviceInput, ev: IndexedEvent, options: Option[]) 
   return null;
 }
 
-/** 못 받은 필수·핵심 스킬 id → 이름. 이미 받은 힌트와 배운 스킬은 뺀다 */
+/** 0 = 필수, 1 = 핵심, 2 = 나머지 */
+type Rank = 0 | 1 | 2;
+type Wanted = ReadonlyMap<string, { name: string; rank: Rank }>;
+const GRADE_NAMES = ['required', 'core', 'any'] as const;
+
+/** 못 받은 필수·핵심 스킬(인자작이면 못 받은 스킬 모두) id → 이름. 이미 받은 힌트와 배운 스킬은 뺀다 */
 function wanted(i: ChoiceAdviceInput) {
   const learned = learnedSkills(i.state, i.tiers);
-  return (rewards: Rewards): Map<string, { name: string; required: boolean }> => {
-    const out = new Map<string, { name: string; required: boolean }>();
+  /** 불리한 스킬은 받을 것이 아니다 */
+  const weak = (id: string, name: string) =>
+    BAD_SKILLS.has(name) || name.endsWith('×') || i.tiers?.byId(id)?.harm === 'penalty';
+  return (rewards: Rewards): Map<string, { name: string; rank: Rank }> => {
+    const out = new Map<string, { name: string; rank: Rank }>();
     for (const r of rewards) {
       if ((r.type !== 'skillHint' && r.type !== 'skill') || !r.skillId) continue;
       const grade = i.gradeOf(r.skillId);
-      if (grade !== 'required' && grade !== 'core') continue;
+      const key = grade === 'required' || grade === 'core';
+      if (!key && (!i.factorRun || weak(r.skillId, r.nameKo))) continue;
       if (learned.has(r.skillId) || (i.state.hints[r.skillId]?.hintLv ?? 0) > 0) continue;
       if (i.excluded?.has(r.skillId)) continue;
-      out.set(r.skillId, { name: r.nameKo, required: grade === 'required' });
+      out.set(r.skillId, {
+        name: r.nameKo,
+        rank: grade === 'required' ? 0 : key ? 1 : 2,
+      });
     }
     return out;
   };
 }
-/** 필수를 앞에 둔 이름 */
-const namesOf = (skills: ReadonlyMap<string, { name: string; required: boolean }>) =>
-  [...skills.values()].sort((a, b) => Number(b.required) - Number(a.required)).map((s) => s.name);
+/** 필수, 핵심 순의 이름 */
+const namesOf = (skills: Wanted) =>
+  [...skills.values()].sort((a, b) => a.rank - b.rank).map((s) => s.name);
 
-const hasRequired = (skills: ReadonlyMap<string, { required: boolean }>) =>
-  [...skills.values()].some((s) => s.required);
-const gradeName = (skills: ReadonlyMap<string, { required: boolean }>) =>
-  hasRequired(skills) ? 'required' : 'core';
+const hasRequired = (skills: Wanted) => [...skills.values()].some((s) => s.rank === 0);
+const gradeName = (skills: Wanted) =>
+  GRADE_NAMES[Math.min(...[...skills.values()].map((s) => s.rank))]!;
 
 type Rule = (i: ChoiceAdviceInput, ev: IndexedEvent, left: Option[]) => Step | null;
 
-/** 필수 힌트가 많은 쪽 → 핵심 힌트가 많은 쪽 → 결과가 갈리지 않는 쪽 */
+/** 필수 힌트가 많은 쪽 → 핵심 힌트가 많은 쪽 → (인자작) 나머지 힌트가 많은 쪽 → 결과가 갈리지 않는 쪽 */
 const hintStep: Rule = (i, ev, left) => {
   const want = wanted(i);
   const later = laterSkills(i, ev);
@@ -231,7 +247,11 @@ const hintStep: Rule = (i, ev, left) => {
       const got = want(rewards);
       if (!o.harm.chainEnds) return got;
       for (const id of later.keys()) got.delete(id);
-      return hasRequired(later) && !hasRequired(got) ? want([]) : got;
+      // 인자작은 하나라도 더 받는 것이 목적이라, 끊어서 잃는 것이 더 많아도 이득이 아니다
+      const loses = i.factorRun
+        ? compare(count(later), count(got)) > 0
+        : hasRequired(later) && !hasRequired(got);
+      return loses ? want([]) : got;
     };
     // 갈리는 결과는 함께 받지 못한다: 가장 많이 받는 결과로 센다
     const each = o.results.map(pick);
@@ -258,10 +278,8 @@ const hintStep: Rule = (i, ev, left) => {
     branched: (o) => !row(o).sure,
   };
 };
-const count = (skills: ReadonlyMap<string, { required: boolean }>) => {
-  const required = [...skills.values()].filter((s) => s.required).length;
-  return [required, skills.size - required];
-};
+const count = (skills: Wanted) =>
+  [0, 1, 2].map((rank) => [...skills.values()].filter((s) => s.rank === rank).length);
 /** 앞 칸부터 견준다 */
 const compare = (a: readonly number[], b: readonly number[]) =>
   a.map((v, k) => v - b[k]!).find((d) => d !== 0) ?? 0;
@@ -327,8 +345,8 @@ const moodStep: Rule = ({ mood }, _, left) => {
 };
 
 /** 목표에 모자란 스탯을 더 채우는 쪽. 다른 선택지가 체력을 많이 아끼거나 의욕을 지키면 분명히 낫다고 하지 않는다 */
-const statStep: Rule = ({ gaps }, _, left) => {
-  if (!gaps?.length) return null;
+const statStep: Rule = ({ gaps, factorRun }, _, left) => {
+  if (factorRun || !gaps?.length) return null;
   const fills = (o: Option) =>
     gaps
       .map(({ stat, gap }) => {

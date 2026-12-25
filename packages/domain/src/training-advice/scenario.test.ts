@@ -91,6 +91,7 @@ const short = (c: TurnChoice | null) => {
     case 'press':
       return `press:${c.stats.join(',')}`;
     case 'race':
+      if (c.why === 'entry') return 'race:entry';
       return `race:${c.milestone ? `${c.milestone.turn}/${c.milestone.fans}` : c.why}`;
     default:
       return `${c!.kind}:${(c as { why: string }).why}`;
@@ -231,7 +232,7 @@ describe('레이스', () => {
     const goal = { text: null, status: 'short' as const, fansLeft: 100 };
     const risky = (turn: number) => {
       const { pick } = trainingAdvice(input('climax', { turn, goal }, []));
-      return pick?.kind === 'race' ? pick.streakRisk : undefined;
+      return pick?.kind === 'race' && pick.why !== 'entry' ? pick.streakRisk : undefined;
     };
     expect([23, 24, 47, 48, 71, 72].map(risky)).toEqual([true, false, true, false, true, false]);
   });

@@ -25,11 +25,13 @@ export function hintUnread(menus: readonly TrainingMenuRead[], stat: StatName): 
   return !read?.partners || read.partners.some((p) => p.hint == null);
 }
 
-/** 카드들이 훈련 힌트로 주는 스킬 가운데 못 받은 필수·핵심 */
+/** 카드들이 훈련 힌트로 주는 스킬 가운데 못 받은 필수·핵심. 인자작이면 못 받은 것 모두(필수·핵심이 앞) */
 function keyHints(i: AdviceInput, cards: readonly string[]): string[] {
   const given = new Set(cards.flatMap((id) => i.support?.(id)?.hintSkills ?? []));
   return (i.missing ?? [])
-    .filter((x) => x.training && given.has(x.skillId) && isKey(i, x.skillId))
+    .filter((x) => x.training && given.has(x.skillId))
+    .filter((x) => i.factorRun || isKey(i, x.skillId))
+    .sort((a, b) => Number(isKey(i, b.skillId)) - Number(isKey(i, a.skillId)))
     .flatMap((x) => i.skills?.byId(x.skillId)?.name ?? []);
 }
 

@@ -1,5 +1,5 @@
 /** 선택지 추천(TRN-15) → 표시용 값(직렬화 가능). 앱 화면과 오버레이·버블이 같은 값을 쓴다 */
-import { STAT_KEYS, type ChoiceAdvice, type StatName } from '@uma/domain/training';
+import { STAT_KEYS, type ChoiceAdvice, type HintGrade, type StatName } from '@uma/domain/training';
 import { m } from './messages.ts';
 
 export interface ChoiceAdviceView {
@@ -28,8 +28,8 @@ const object = (s: StatName) => {
 };
 
 /** "핵심 '발판' 외 2개" */
-const skillsText = (grade: 'required' | 'core', count: number) => (name: string) =>
-  `${m.choice.grade[grade]} '${name}'${count > 1 ? ` 외 ${count - 1}개` : ''}`;
+const skillsText = (grade: HintGrade, count: number) => (name: string) =>
+  `${grade === 'any' ? '' : `${m.choice.grade[grade]} `}'${name}'${count > 1 ? ` 외 ${count - 1}개` : ''}`;
 
 /** 해로운 효과. 없으면 null */
 function harmText({ chainEnds, statuses: [status] }: ChoiceAdvice['harm']): string | null {
