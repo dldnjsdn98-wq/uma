@@ -66,15 +66,25 @@ export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
  * 나왔거나 영상 둘 이상이 같은 것만 쓴다. 사람이 영상을 보고 확인한 것은 아니다)
  * - [무인도 G] https://www.youtube.com/watch?v=BxZTbWN2iM0  - [무인도 H] https://www.youtube.com/watch?v=N7NIjn1gxjs
  * - [무인도 P] https://www.youtube.com/watch?v=L7zlNFfm8aY
+ * - [무인도 Q] https://www.youtube.com/watch?v=pYZWW6UG0Uo (꿈틀, 일본 서버)
+ *
+ * 2026-12-25 보탬: 사용자가 영상을 AI 둘로 따로 읽어 같은 답이 나온 것을 총괄이 전했다(합숙 때 사라짐, 계획을 채운 뒤 남기기, 책·사진집)
  */
 /** [G 14:06] 우정 훈련이 뜨기 시작하면 3명 이상일 때 쓴다(영상의 추천) */
 export const SPECIAL_FRIENDS = 3;
-/** [H 6:37] 평가회 직전에는 다음 계획에 쓰려고 남기되, 우정 5명 같은 좋은 자리면 쓴다(영상의 추천) */
-export const SPECIAL_FRIENDS_BEFORE_EVAL = 5;
+/** [H 2:22·6:26, P 17:37] 계획을 이미 채웠으면 다음 계획에 쓰려고 남기되, 우정 5명 같은 좋은 자리면 쓴다(영상의 추천) */
+export const SPECIAL_FRIENDS_WHEN_SAVING = 5;
 /** [G 10:37, H 1:15, P 10:22] 시니어 합숙 전까지는 한 장만 가질 수 있고 더 얻으면 사라진다. 한 장 남겨 합숙에 간다 [G 14:49, H 1:47]. 마지막 평가회(시니어 6월 후반) 뒤에는 건설이 없다 [G 14:49] */
 export const ONE_TICKET_LAST_TURN = 60;
-/** [H 8:27] 클래식 합숙 전에 다 쓴다(영상의 추천. 남긴 것이 사라지는지는 모른다). 합숙 직전의 마지막 턴 */
+/** [H 8:27, P 13:40·15:01] 클래식 합숙이 시작되면 특훈권이 사라지고, 합숙 중에는 쓰지도 얻지도 못한다. 시니어 합숙 때는 남는다 [P 26:03]. 합숙 직전의 마지막 턴 */
 export const LAST_TURN_BEFORE_CAMP = 36;
+/**
+ * [H 1:02] 바다의 집을 짓기 전에는 특훈권을 아끼지 않는다. [H 5:30] 지은 뒤에는 게이지를 덜 채우며 좋은 자리를 기다릴 수 있다.
+ * 바다의 집은 보통 두 번째 계획에서 짓는다. 지었는지는 화면으로 모르므로, 두 번째 평가회(24턴) 뒤에만 기다리기를 대안으로 낸다
+ */
+export const SAVE_FROM_TURN = 25;
+/** [Q 7:50] 터커 외출 뒤 책을 고르면 오르는 건설 Pt. 사진집은 오르지 않는다. 특훈권을 든 채 선을 넘으면 사진집 [G 8:02, P 10:24, H 6:02] */
+export const BOOK_PT = 80;
 
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
 export const LAST_YEAR_TURN = 72;
