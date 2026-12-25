@@ -30,6 +30,7 @@ import {
   recoveryValue,
   statProfile,
   valuationOf,
+  ZONE_KEYS,
   type GoalData,
   type GoalSkill,
   type ValuationContext,
@@ -369,6 +370,55 @@ describe('발동 구간', () => {
     expect(conditionZones('remain_distance<=200', c)).toEqual([{ start: 2000, end: 2200 }]);
     expect(conditionZones('is_finalcorner==1&corner!=0', c)).toEqual([{ start: 1550, end: 1844 }]);
     expect(conditionZones('is_last_straight==1', c)).toEqual([{ start: 1844, end: 2200 }]);
+  });
+
+  it('구간의 앞뒤 일부와 직선(D238)', () => {
+    // 무작위가 붙은 키와 같은 구간이다
+    for (const part of ['firsthalf', 'laterhalf', 'firstquarter'])
+      for (const id of [0, 1, 2, 3])
+        expect(conditionZones(`phase_${part}==${id}`, c)).toEqual(
+          conditionZones(`phase_${part}_random==${id}`, c),
+        );
+    expect(conditionZones('phase_firsthalf==1', c)).toEqual([{ start: 367, end: 917 }]);
+    expect(conditionZones('phase_laterhalf==1', c)).toEqual([{ start: 917, end: 1467 }]);
+    expect(conditionZones('phase_firstquarter==2', c)).toEqual([{ start: 1467, end: 1558.5 }]);
+    // 직선과 겹치는 곳만
+    expect(conditionZones('phase_straight_random==1', c)).toEqual([
+      { start: 367, end: 520 },
+      { start: 900, end: 1250 },
+    ]);
+    expect(conditionZones('phase_first_half_straight_random==1', c)).toEqual([
+      { start: 367, end: 520 },
+      { start: 900, end: 917 },
+    ]);
+    expect(conditionZones('phase_latter_half_straight_random==1', c)).toEqual([
+      { start: 917, end: 1250 },
+    ]);
+    // 종반(1467~1833)은 모두 코너라 발동할 곳이 없다
+    expect(conditionZones('phase_straight_random==2', c)).toEqual([]);
+  });
+
+  it('추정 코스는 직선을 몰라 구간까지만 좁힌다', () => {
+    const est = analyzeCourse(null, {
+      distance: 2400,
+      ground: 1,
+      turn: 1,
+      trackId: null,
+      trackName: null,
+    });
+    expect(conditionZones('phase_straight_random==1', est)).toEqual([{ start: 400, end: 1600 }]);
+    expect(conditionZones('phase_first_half_straight_random==1', est)).toEqual([
+      { start: 400, end: 1000 },
+    ]);
+    expect(conditionZones('phase_latter_half_straight_random==1', est)).toEqual([
+      { start: 1000, end: 1600 },
+    ]);
+  });
+
+  it('ZONE_KEYS의 키는 모두 구간으로 바뀐다', () => {
+    const all = JSON.stringify([{ start: 0, end: 2200 }]);
+    for (const key of ZONE_KEYS)
+      expect(JSON.stringify(conditionZones(`${key}==1`, c)), key).not.toBe(all);
   });
 
   it('분기는 합집합, 위치와 무관한 조건은 구간을 줄이지 않는다', () => {
