@@ -40,7 +40,7 @@ import { hasChoices, isChoiceText } from './choices.ts';
 import { isMyEventId } from './my-events.ts';
 import { matchScenario } from './scenario.ts';
 import { areSkillPlates, placeSkillLine, statusDiscounts, SURE_NAME } from './skill-line.ts';
-import { parseHintText, similarity, textKey } from './text.ts';
+import { parseHintText, parseMood, similarity, textKey } from './text.ts';
 import { turnTracker } from './turns.ts';
 
 /** 같은 힌트 결과를 다시 읽은 것으로 보는 간격(ms). 같은 턴·같은 스킬·같은 +n일 때만 */
@@ -338,6 +338,16 @@ function titleMatches(r: Replay, e: EntryOf<'event'>, choices: readonly string[]
   return { title, found: [] as readonly EventMatch[], mine: null as MyMatch };
 }
 
+/** 이벤트가 떴을 때의 체력과 의욕. 같은 이벤트를 다시 읽은 것이면 처음 읽은 값이 먼저다 */
+function eventCondition(
+  e: EntryOf<'event'>,
+  before: CurrentEvent | null,
+): Pick<CurrentEvent, 'energy' | 'mood'> {
+  const energy = before?.energy ?? e.energy;
+  const mood = before?.mood ?? parseMood(e.moodText);
+  return { ...(energy != null ? { energy } : {}), ...(mood ? { mood } : {}) };
+}
+
 function applyEvent(r: Replay, entry: EntryOf<'event'>): void {
   // 자료에 없는 이벤트의 선택지가 모두 스킬 이름이면 결과 창의 이름판이다(D209)
   const plates = areSkillPlates(entry.choices.filter(isChoiceText), r.ctx.skills);
@@ -361,10 +371,12 @@ function applyEvent(r: Replay, entry: EntryOf<'event'>): void {
   if (!found.length && !myEventId && !r.eventAssign.has(e.key) && isStillOn(r, e)) {
     const last = r.current!;
     last.at = e.at;
+    Object.assign(last, eventCondition(e, last));
     // 이 사건의 결과 창에서 읽은 힌트도 읽던 이벤트의 것이다
     if (last.eventId) r.reads.set(e.key, { eventId: last.eventId, sure: !!last.sure });
     return;
   }
+  const same = r.current?.key === e.key || (!!eventId && eventId === repeatedEvent(r, e));
   r.current = {
     key: e.key,
     eventId,
@@ -373,8 +385,9 @@ function applyEvent(r: Replay, entry: EntryOf<'event'>): void {
     at: e.at,
     ...(eventId && sure ? { sure } : {}),
     myEventId,
-    // 같은 기록의 갱신이면 받아 둔 결과 문구는 이어 간다
-    results: r.current?.key === e.key ? (r.current.results ?? []) : [],
+    // 같은 기록의 갱신이거나 같은 화면을 새 기록으로 다시 읽은 것이면 받아 둔 결과 문구는 이어 간다
+    results: same ? (r.current?.results ?? []) : [],
+    ...eventCondition(e, same ? r.current : null),
   };
   r.eventTurn = r.turns.lastTurn();
   if (eventId || myEventId) r.lost = null;

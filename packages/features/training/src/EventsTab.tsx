@@ -73,8 +73,9 @@ function OwnerBlock({ o }: { o: OwnerEvents }) {
               <Checkbox
                 checked={e.seen}
                 onChange={(v) => markEvent(e.id, v)}
-                label={<span class={e.seen ? 'uma-muted' : ''}>{eventName(e)}</span>}
+                label={<span class={e.seen || e.gone ? 'uma-muted' : ''}>{eventName(e)}</span>}
               />
+              {e.gone && <Badge tone="neutral">{m.missing.gone}</Badge>}
               <span class="training-spacer" />
               {e.hints.map((h) => {
                 const g = gradeOf(profile, h.skillId);

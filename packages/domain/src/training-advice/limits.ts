@@ -4,12 +4,23 @@
  *
  * - [트레이닝] 인벤 「트레이닝 A to Z」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265601
  * - [휴식] 인벤 「우마무스메 휴식과 외출」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265596
+ * - [실패율] 인벤 282510 https://uma.inven.co.kr/dataninfo/guide/?bidx=282510 (2026-12-25 확인)
  * - [개선문] 인벤 「개선문 시나리오 공략」 https://uma.inven.co.kr/dataninfo/guide/?bidx=301688
+ * - [일정] 인벤 「URA 주요 스케줄 표」 https://uma.inven.co.kr/dataninfo/guide/?bidx=274906 (2026-12-25 확인)
  * - [원정] GameTora 「Project L'Arc」 https://gametora.com/umamusume/project-larc
+ *
+ * 시나리오마다 다른 규칙의 출처는 `scenarios/`의 파일마다 있다
  */
+import type { FanMilestone, Turns } from './types.ts';
 
 /** [트레이닝] "현재 체력이 50 이하가 되면 트레이닝에 실패할 확률이 발생합니다". [휴식]도 50 이하를 휴식할 때로 본다 */
 export const FAIL_ENERGY = 50;
+/**
+ * [실패율] "개인적으로는 실패율 10%까지가 안전선이라 생각하며, 일반적으로는 20%까지는 꽤 눌러볼 법한 수치". 글쓴이가 취향이라고 밝힌
+ * 숫자라 ⓘ에 공략을 따른다고 적는다. 같은 글의 "어설픈 훈련하다가는 망할 확률만 올라간다"에 따라, 체력이 낮을 때는 우정 훈련·핵심 힌트·
+ * 건설 계획에만 쓴다
+ */
+export const SAFE_FAIL = 10;
 
 /** [휴식] 휴식은 체력을 30·50·70 가운데 하나만큼 회복한다 */
 const REST_MIN_GAIN = 30;
@@ -35,9 +46,7 @@ export const FRIENDSHIP_BANDS: readonly (string | null)[] = ['orange', 'max'];
  */
 export const FRIEND_TYPE = 'friend';
 
-/** 턴 범위(양 끝 포함). 한 해 24턴, 한 달 2턴 */
-type Turns = readonly [from: number, to: number];
-const within = (ranges: readonly Turns[], turn: number) =>
+export const within = (ranges: readonly Turns[], turn: number) =>
   ranges.some(([a, b]) => turn >= a && turn <= b);
 
 /** [트레이닝] 합숙은 클래식·시니어 7~8월, 준비는 그 앞 6월 */
@@ -53,24 +62,43 @@ export const inCampMonths = (turn: number) => within(CAMP, turn);
 export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
 
 /**
- * 7~8월이 보통의 여름 합숙인 시나리오. [원정] 개선문까지 나온 "다른 시나리오"는 모두 그렇다.
- * 개선문은 원정으로 바뀌고, 그 뒤의 시나리오는 확인하지 못해 뺐다
+ * 무인도: 우정 훈련이 이만큼 모이면 섬 특훈을 쓴다. 게임위드 499493(일본 서버) "基本的には友情トレが2~3人以上発動しているタイミングを
+ * 狙おう"
  */
-const CAMP_SCENARIOS: ReadonlySet<string> = new Set([
-  'ura',
-  'aoharu',
-  'climax',
-  'grand-live',
-  'grand-masters',
-]);
-export const hasSummerCamp = (scenarioId: string | null) =>
-  scenarioId != null && CAMP_SCENARIOS.has(scenarioId);
-
-/** [개선문] "휴식이나 일반 외출은 누르지 않는다". 합숙 전 체력은 기믹 카드가 알린다 */
-export const avoidsRest = (scenarioId: string | null) => scenarioId === 'larc';
+export const SPECIAL_FRIENDS = 2;
+/**
+ * 특훈권을 한 장만 가질 수 있는 마지막 턴(시니어 6월 후반의 마지막 평가회). 같은 글 "島トレ券は終盤の最終評価会後を除いて1枚まで
+ * しか所持できない"
+ */
+export const ONE_TICKET_LAST_TURN = 60;
 
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
 export const LAST_YEAR_TURN = 72;
 
-/** 한 번에 보이는 추천 수(TRN-13) */
-export const ADVICE_MAX = 2;
+/**
+ * 레이스를 권하는 근거: [일정] "육성 목표 외의 레이스를 최소 3~4회 이상 출주해 스킬 Pt와 팬 수를 확보해".
+ * 등급별 보상, 연속 출전의 불이익, 출전 조건은 읽은 글에 없어 쓰지 않는다
+ */
+/** 맞는 적성은 A 이상(카드의 기본값). 출처의 기준이 아니라 우리가 고른 선이고 ⓘ에 적는다 */
+export const RACE_APTITUDE = 7;
+
+/**
+ * 고유 스킬 레벨이 오르는 총 팬 수(시니어 2월 전반, 4월 전반, 12월 후반). GameTora의 URA Finals, Aoharu Hai, Grand Live,
+ * Grand Masters, U.A.F., Great Food Festival, Run! Mecha Umamusume, Design Your Island 글이 모두 같다
+ * (https://gametora.com/umamusume/ 아래 ura-finals 등, 2026-12-25 확인). 인벤 279969도 아오하루에서 "6, 7, 12만"이라고 한다
+ */
+export const FAN_MILESTONES: readonly FanMilestone[] = [
+  { turn: 51, fans: 60_000 },
+  { turn: 55, fans: 70_000 },
+  { turn: 72, fans: 120_000 },
+];
+/** 같은 글: 더트 적성이 높고 잔디 적성이 낮으면(하루 우라라, 스마트 팔콘) 40,000·60,000·80,000 */
+export const DIRT_FAN_MILESTONES: readonly FanMilestone[] = [
+  { turn: 51, fans: 40_000 },
+  { turn: 55, fans: 60_000 },
+  { turn: 72, fans: 80_000 },
+];
+/** '낮은 잔디 적성'의 숫자는 출처에 없다. 보기로 든 스마트 팔콘의 잔디 적성(E)까지로 본다 */
+export const LOW_TURF = 3;
+/** 팬 수 기준을 말하기 시작하는 턴(클래식 7월 전반). 출처의 기준이 아니라 우리가 고른 때다 */
+export const FANS_FROM_TURN = 37;

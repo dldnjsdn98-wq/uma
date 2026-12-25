@@ -1,9 +1,44 @@
 /**
- * 시나리오마다 다른 훈련 메뉴의 값(TRN-13 3단계). 시나리오 하나 = `scenarios/`의 파일 하나이고 여기에 이어 준다.
- * 추천 규칙은 한국어 공략이나 게임 화면에서 근거를 확인한 것만 둔다(지시서 T21 결정 기록)
+ * 시나리오마다 다른 규칙과 훈련 메뉴의 값(TRN-13 3·4단계). 시나리오 하나 = `scenarios/`의 파일 하나이고 여기에 이어 준다.
+ * 원문을 직접 읽어 확인한 것만 둔다(지시서 T21 결정 기록)
  */
-import { islandDeadline, islandPlan, type IslandPlan } from './scenarios/island.ts';
-import type { AdviceRule, TrainingMenuRead } from './types.ts';
+import { aoharu } from './scenarios/aoharu.ts';
+import { climax } from './scenarios/climax.ts';
+import { daihoshoku } from './scenarios/daihoshoku.ts';
+import { grandLive } from './scenarios/grand-live.ts';
+import { grandMasters } from './scenarios/grand-masters.ts';
+import {
+  island,
+  islandDeadline,
+  islandPlan,
+  islandSpecial,
+  type IslandPlan,
+} from './scenarios/island.ts';
+import { larc } from './scenarios/larc.ts';
+import { legends } from './scenarios/legends.ts';
+import { mecha } from './scenarios/mecha.ts';
+import { uaf } from './scenarios/uaf.ts';
+import { ura } from './scenarios/ura.ts';
+import type { AdviceInput, ScenarioStyle, TrainingMenuRead } from './types.ts';
+
+const STYLES: ReadonlyMap<string | null, ScenarioStyle> = new Map([
+  ['ura', ura],
+  ['aoharu', aoharu],
+  ['climax', climax],
+  ['grand-live', grandLive],
+  ['grand-masters', grandMasters],
+  ['larc', larc],
+  ['uaf', uaf],
+  ['daihoshoku', daihoshoku],
+  ['mecha', mecha],
+  ['legends', legends],
+  ['mujinto', island],
+]);
+/** 규칙이 있는 시나리오 */
+export const STYLED_SCENARIOS = [...STYLES.keys()] as string[];
+
+/** 이 시나리오가 공통 순서에서 바꾸는 것. 모르는 시나리오와 새 시나리오는 null(공통 순서) */
+export const styleOf = (scenarioId: string | null) => STYLES.get(scenarioId) ?? null;
 
 /** 화면에서 읽은 시나리오 값 */
 export type ScenarioPlan = IslandPlan;
@@ -11,5 +46,9 @@ export type ScenarioPlan = IslandPlan;
 export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan | null =>
   islandPlan(menus);
 
-/** 시나리오 마감 */
-export const SCENARIO_RULES: readonly AdviceRule[] = [islandDeadline];
+/** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트 */
+export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
+  islandSpecial(i, friends);
+
+/** 시나리오 마감까지 여유가 없음 */
+export const scenarioDeadline = (i: AdviceInput) => islandDeadline(i);

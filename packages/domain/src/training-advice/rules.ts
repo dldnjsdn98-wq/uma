@@ -1,61 +1,69 @@
 /**
- * 추천 규칙(TRN-13). 규칙 하나 = 함수 하나이고, 근거가 되는 값이 하나라도 없으면 null을 낸다.
- * 더하거나 빼려면 `ADVICE_RULES`만 고친다. 앞에 있는 규칙이 먼저다
+ * 추천의 근거(TRN-13). 근거 하나 = 함수 하나이고, 필요한 값이 하나라도 없으면 null을 낸다.
+ * 무엇이 먼저인지는 `turn-choice.ts`가 정한다
  */
-import { hintRows, remainingEvents, type HintRow, type Mood } from '../training/index.ts';
 import {
-  avoidsRest,
+  eventHints,
+  eventStatus,
+  hintRows,
+  learnedSkills,
+  type HintRow,
+  type Mood,
+} from '../training/index.ts';
+import {
   beforeCamp,
   CAMP_READY_ENERGY,
   FAIL_ENERGY,
-  hasSummerCamp,
   inCampMonths,
   LAST_YEAR_TURN,
+  within,
 } from './limits.ts';
-import { SCENARIO_RULES } from './scenario.ts';
+import { styleOf } from './scenario.ts';
 import {
   STAT_KEYS,
   type Advice,
-  type AdviceGroup,
   type AdviceInput,
   type AdviceRule,
   type AdviceTurn,
   type StatGap,
 } from './types.ts';
 
-/** 쉬거나 외출할 수 있는 턴. 레이스 날(남은 턴 0), 파이널즈, 시기를 모르는 턴은 뺀다 */
-function freeTurn(i: AdviceInput): AdviceTurn | null {
+/** 턴을 쓰는 행동을 고를 수 있는 턴. 레이스 날(남은 턴 0), 파이널즈, 시기를 모르는 턴은 뺀다 */
+export function freeTurn(i: AdviceInput): AdviceTurn | null {
   const t = i.turn;
-  if (!t || t.turn <= 0 || t.turn > LAST_YEAR_TURN || t.turnsLeft === 0) return null;
-  return avoidsRest(i.scenarioId) ? null : t;
+  return !t || t.turn <= 0 || t.turn > LAST_YEAR_TURN || t.turnsLeft === 0 ? null : t;
+}
+/** 쉬거나 외출할 수 있는 턴 */
+const restTurn = (i: AdviceInput) => (styleOf(i.scenarioId)?.refill ? null : freeTurn(i));
+
+/** 체력이 낮아 훈련이 실패할 수 있으면 그 체력 */
+export function lowEnergy(i: AdviceInput): number | null {
+  const e = restTurn(i)?.energy;
+  return e != null && e <= FAIL_ENERGY ? e : null;
 }
 
-/** 체력이 낮아 훈련이 실패할 수 있음 */
-export const lowEnergy: AdviceRule = (i) => {
-  const t = freeTurn(i);
-  return t?.energy != null && t.energy <= FAIL_ENERGY
-    ? { kind: 'low-energy', energy: t.energy }
-    : null;
-};
+/** 여름 합숙 직전인데 체력에 여유가 있으면 그 체력 */
+export function campReady(i: AdviceInput): number | null {
+  const t = restTurn(i);
+  if (!t || !styleOf(i.scenarioId)?.camp || !beforeCamp(t.turn)) return null;
+  return t.energy != null && t.energy <= CAMP_READY_ENERGY ? t.energy : null;
+}
 
-/** 여름 합숙 직전인데 체력에 여유가 있음 */
-export const campReady: AdviceRule = (i) => {
+/** 휴식 없이 체력을 채워 두는 턴인데 체력에 여유가 있으면 그 체력. 휴식이 없는 시나리오에만 있다 */
+export function refillEnergy(i: AdviceInput): number | null {
   const t = freeTurn(i);
-  if (!t || !hasSummerCamp(i.scenarioId) || !beforeCamp(t.turn)) return null;
-  return t.energy != null && t.energy <= CAMP_READY_ENERGY
-    ? { kind: 'before-camp', energy: t.energy }
-    : null;
-};
+  if (t?.energy == null || !within(styleOf(i.scenarioId)?.refill ?? [], t.turn)) return null;
+  return t.energy <= CAMP_READY_ENERGY ? t.energy : null;
+}
 
 const LOW_MOODS: readonly (Mood | null)[] = ['bad', 'worst'];
 /** 의욕이 보통보다 낮음. 7~8월에는 외출이 없을 수 있어, 합숙을 아는 시나리오에서만 휴식으로 권한다 */
-export const lowMood: AdviceRule = (i) => {
-  const t = freeTurn(i);
+export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
+  const t = restTurn(i);
   if (!t?.mood || !LOW_MOODS.includes(t.mood)) return null;
   const camp = inCampMonths(t.turn);
-  if (camp && !hasSummerCamp(i.scenarioId)) return null;
-  return { kind: 'low-mood', mood: t.mood, camp };
-};
+  return camp && !styleOf(i.scenarioId)?.camp ? null : { mood: t.mood, camp };
+}
 
 /**
  * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 낸다. 목표의 주자를 키울
@@ -82,12 +90,6 @@ export const statGap: AdviceRule = (i) => {
   return first ? { kind: 'stat-gap', first, second: second ?? null } : null;
 };
 
-/** 이미 얻은 스킬과 그 아래 단계(◎를 배웠으면 ○는 살 것이 아니다) */
-function ownedSkills(i: AdviceInput): Set<string> {
-  const got = Object.keys(i.state.acquired).filter((id) => i.state.acquired[id]!.acquired);
-  return new Set(got.flatMap((id) => [id, ...(i.tiers?.lower(id) ?? [])]));
-}
-
 export const isKey = (i: AdviceInput, id: string) => {
   const g = i.gradeOf(id);
   return g === 'required' || g === 'core';
@@ -99,7 +101,7 @@ function affordable(i: AdviceInput): string[] {
   const tiers = i.tiers;
   // 스킬 계열을 모르면 상위 단계의 비용이 실제보다 싸게 나온다
   if (left == null || !tiers) return [];
-  const owned = ownedSkills(i);
+  const owned = learnedSkills(i.state, i.tiers);
   const rank = (r: HintRow) => (i.gradeOf(r.skillId) === 'required' ? 0 : 1);
   const picked: HintRow[] = [];
   for (;;) {
@@ -134,11 +136,15 @@ export const buySkills: AdviceRule = (i) => (isFinals(i) ? null : buy(i, false))
 export const keyEvents: AdviceRule = (i) => {
   if (!i.events || isFinals(i)) return null;
   const s = i.state;
-  const owned = ownedSkills(i);
+  const owned = learnedSkills(i.state, i.tiers);
   let best: Extract<Advice, { kind: 'key-events' }> | null = null;
-  for (const o of remainingEvents(s, i.events)) {
+  // 못 받은 힌트(TRN-14)와 같은 판정: 못 읽었어도 지나갔거나 끊긴 이벤트는 남은 것이 아니다
+  const status = eventStatus(s, i.events);
+  for (const o of i.events.owners) {
     if (o.owner.kind !== 'support' || !s.deck.supports.includes(o.owner.id)) continue;
-    const names = o.remainingHintSkills
+    const left = o.events.filter((e) => !s.seen[e.event.id] && status(e) === 'left');
+    const names = [...new Set(left.flatMap((e) => eventHints(e.event).map((h) => h.skillId)))]
+      .filter((id) => id != null)
       .filter((id) => !owned.has(id) && isKey(i, id))
       .flatMap((id) => i.skills?.byId(id)?.name ?? []);
     if (names.length > (best?.names.length ?? 0))
@@ -146,21 +152,3 @@ export const keyEvents: AdviceRule = (i) => {
   }
   return best;
 };
-
-/**
- * 규칙 목록(앞이 먼저). 한 줄에서는 하나만 낸다: 체력·의욕을 함께 말하면 두 자리를 다 쓴다.
- * 기믹은 이미 기믹 카드(TRN-08)가 같은 화면에 알리므로 넣지 않는다
- */
-export const ADVICE_RULES: readonly (
-  | { group: AdviceGroup; rules: readonly AdviceRule[] }
-  /** 우정 훈련 → 우정 쌓기 → 핵심 힌트(`trainings.ts`) */
-  | { group: 'trainings' }
-)[] = [
-  { group: 'condition', rules: [lowEnergy, campReady, lowMood] },
-  { group: 'skills', rules: [buyBeforeEnd] },
-  { group: 'scenario', rules: SCENARIO_RULES },
-  { group: 'trainings' },
-  { group: 'stats', rules: [statGap] },
-  { group: 'skills', rules: [buySkills] },
-  { group: 'events', rules: [keyEvents] },
-];

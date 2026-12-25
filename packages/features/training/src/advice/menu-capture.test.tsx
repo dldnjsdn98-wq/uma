@@ -18,6 +18,7 @@ import type { RgbaImage } from '@uma/vision';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
 import { watchFrame } from '../frame-watch.ts';
+import { m } from '../messages.ts';
 import { OverlayView } from '../Overlay.tsx';
 import type { OverlaySnapshot } from '../overlay-model.ts';
 import type * as StateNs from '../state.ts';
@@ -32,11 +33,12 @@ vi.mock('../data.ts', async () => {
     deckEvents: signal(null),
     scenarios: signal([]),
     loadFailed: signal({ base: false, events: false }),
+    races: signal([]),
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
-    names: { card: () => undefined, support: () => undefined },
+    names: { card: () => undefined, support: () => undefined, supportName: () => undefined },
   };
 });
 vi.mock('@uma/workers/vision', async () => {
@@ -166,22 +168,24 @@ const lastMenus = (events: RecognitionEvent[]) =>
   (['speed', 'stamina'] as const).map((stat) =>
     events.findLast((e) => e.type === 'training-menu' && e.selected === stat)!,
   );
-/** 프레임 하나씩. panel = 그때 우리 패널이 덮은 자리(0~1) */
-async function play(frames: { name: string; panel?: NormRect }[]): Promise<void> {
+/** 프레임 하나씩. panel·bubble = 그때 우리 창이 덮은 자리(0~1) */
+async function play(
+  frames: { name: string; panel?: NormRect; bubble?: NormRect }[],
+): Promise<void> {
   const { arraySource } = await import('@uma/capture');
   const loaded = new Map<string, RgbaImage>();
   for (const { name } of frames) if (!loaded.has(name)) loaded.set(name, await load(name));
-  let panel: NormRect | undefined;
+  let windows: NormRect[] = [];
   const source: FrameSource = arraySource(
     frames.map((f) => async () => {
-      panel = f.panel;
+      windows = [f.panel, f.bubble].flatMap((r) => (r ? [r] : []));
       return loaded.get(f.name)!;
     }),
     { intervalMs: 400 },
   );
   // 캡처가 끝난 것을 화면 공유가 끝난 것으로 알리지 않는다
   const { onEnded: _, ...open } = source;
-  await S.startLive({ ...open, occlusions: () => (panel ? [panel] : []) } as FrameSource);
+  await S.startLive({ ...open, occlusions: () => windows } as FrameSource);
   await pipe.done;
 }
 const set = (k: 'a' | 'b') => TRAININGS.map((t) => `tablet_train_${k}_${t}.jpg`);
@@ -239,11 +243,39 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       evalTurns: 8,
     });
     expect(snap!.advice!.map((a) => [a.title, a.reason])).toEqual([
-      ['근성', '우정 쌓을 서포트 2명 · 실패 4%'],
+      ['근성', '우정 쌓을 서포트 2명, 실패 4%, 모자란 근성을 가장 많이 채워요'],
+      ['파워', '실패율은 2%로 더 낮지만 쌓을 우정이 적어요'],
     ]);
     await setAdviceGroup('condition', true);
   }, 30_000);
 
+  /** 캡처 한 장만 읽었을 때의 [추천, 대안]. 체력과 의욕의 추천은 껐다 */
+  const TOLD: Record<string, string[]> = {
+    'tablet_menu130_01.jpg': ['스피드'],
+    'tablet_menu130_05.jpg': [],
+    'tablet_menu130_08.jpg': ['섬 특훈', '스피드'],
+    'tablet_menu130_09.jpg': ['섬 특훈', '스태미나'],
+    'tablet_menu130_10.jpg': ['근성'],
+    'tablet_menu130_11.jpg': ['파워'],
+    'tablet_menu130_14.jpg': ['섬 특훈', '스태미나'],
+    'tablet_menu130_16.jpg': ['섬 특훈'],
+    'tablet_menu130_18.jpg': ['섬 특훈', '스피드'],
+    'tablet_menu130_19.jpg': ['섬 특훈', '스피드 눌러 보기'],
+    'tablet_menu130_22.jpg': [],
+    'tablet_menu130_23.jpg': ['스태미나'],
+    'tablet_menu130_24.jpg': ['스태미나 눌러 보기'],
+    'tablet_menu130_25.jpg': ['섬 특훈', '스피드'],
+    'tablet_menu130_26.jpg': ['섬 특훈', '스태미나 눌러 보기'],
+    'tablet_menu130_27.jpg': ['섬 특훈', '스피드 눌러 보기'],
+  };
+  /** 섬 특훈을 우정 때문에 권하는 캡처와 단추의 인원 */
+  const SPECIAL_FRIENDS: Record<string, number> = {
+    'tablet_menu130_18.jpg': 2,
+    'tablet_menu130_19.jpg': 2,
+    'tablet_menu130_25.jpg': 3,
+    'tablet_menu130_26.jpg': 2,
+    'tablet_menu130_27.jpg': 2,
+  };
   it.each(Object.entries(truth130.menus))(
     'APK 130 %s: 우정 훈련·쌓을 서포트·무인도 값이 추천까지 이어진다',
     async (name, want) => {
@@ -254,17 +286,22 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       screenDate.text = '주니어급 7월 전반';
       await read(name);
       const advice = snap!.advice ?? [];
-      const told = advice
-        .filter((a) => a.reason.includes('우정 훈련'))
-        .flatMap((a) => a.title.split(', '));
-      expect(told.sort()).toEqual(names.filter((_, k) => want.friendshipButtons[k]).sort());
+      const turn = advice.filter((a) => a.role);
+      expect(turn.map((a) => a.title)).toEqual(TOLD[name]);
+      // 단추의 `우정 n명`이 이유까지 이어진다. 적지 않은 캡처의 섬 특훈은 다음 특훈권 때문이다
+      const special = turn.find((a) => a.kind === 'special');
+      const n = SPECIAL_FRIENDS[name];
+      if (special)
+        expect(special.reason).toBe(n ? m.advice.special.friendship(n) : m.advice.special.expiring);
+      else expect(n).toBeUndefined();
       // 친구 카드는 이 캡처에 없다
       const low = want.partners.filter(
         (p) => p.type !== 'none' && !p.friendship && ['blue', 'green'].includes(p.band),
       ).length;
       const pressed = names[TRAININGS.indexOf(want.selected as (typeof TRAININGS)[number])];
       const row = advice.find((a) => a.kind === 'training' && a.title === pressed);
-      expect(row?.reason.match(/쌓을 서포트 (\d)명/)?.[1]).toBe(low >= 2 ? String(low) : undefined);
+      // 이유는 40자에 맞춰 줄지만 ⓘ에는 모두 남는다
+      expect(!!row?.help.includes(m.advice.training.help.bond)).toBe(low >= 2);
       const { island } = want;
       expect(snap!.scenario).toEqual(
         island
@@ -296,6 +333,12 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
   it('못 읽은 칸이 나중에 읽히면(같은 key) 그 줄이 채워진다', async () => {
     await read(...set('b').slice(0, 2));
     const sent = (pipe.events as RecognitionEvent[]).findLast((e) => e.type === 'training-menu')!;
+    // 다 읽은 뒤에 일부가 가려진 채 다시 와도 읽은 값은 남는다(D225)
+    pipe.send({ ...sent, failRate: null });
+    expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
+    // 처음부터 못 읽었으면 나중에 읽은 값으로 채운다
+    const { menuReads } = await import('./menu-reads.ts');
+    menuReads.value = menuReads.value.filter((x) => x.selected !== sent.selected);
     pipe.send({ ...sent, failRate: null });
     expect(table()[1]).toEqual(['스태' + bond(1), '못 읽음']);
     pipe.send(sent);
@@ -369,6 +412,22 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       },
       30_000,
     );
+    it('버블이 [돌아간다]까지 덮어도 화살표가 없어진 것으로 안다. 잠깐 안 보이는 것으로는 비우지 않는다(D235)', async () => {
+      const panel: NormRect = [0.1, 0, 0.85, 0.3];
+      const bubble: NormRect = [0.005, 0.91, 0.071, 0.045];
+      const both = (n: number, name: string) =>
+        times(n, name, panel).map((f) => ({ ...f, bubble }));
+      const run = async (frames: Parameters<typeof play>[0]) => {
+        await play([...pressed, ...both(4, speed), ...frames]);
+        const n = await seen();
+        S.stopLive();
+        await S.startSession({ trainee: STILL });
+        return n;
+      };
+      expect(await run([])).toBe(2);
+      expect(await run([...both(2, MAIN), ...both(2, speed)])).toBe(2);
+      expect(await run(both(3, MAIN))).toBe(0);
+    }, 30_000);
     it('턴을 읽을 수 있는 자리에 떠 있으면 메뉴에서 비우지 않는다', async () => {
       await play([...pressed, ...times(4, speed, [0.1, 0.2, 0.85, 0.3])]);
       expect(await seen()).toBe(2);

@@ -2,10 +2,10 @@
  * 훈련 메뉴 읽기(T21 2단계): 고른 훈련, 상승량, 실패율. 게임은 고른 훈련 하나의 값만 보여 준다.
  * 글자 인식 엔진 없이 색과 모양으로만 읽는다. 자리는 HUD 스탯 칸과 게임 열 폭에서 구한다(태블릿·폴드 실측).
  */
-import { TRAINING_STATS, type RecognitionEvent } from '@uma/schema/capture';
+import { TRAINING_STATS, type IslandSpecial, type RecognitionEvent } from '@uma/schema/capture';
 import { binarizeForOcr, readDigits, readGains, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
-import { readIsland } from './training-island.ts';
+import { readIsland, readSpecial, type SpecialRead } from './training-island.ts';
 import { readButtonMarks, readPartners } from './training-partners.ts';
 import { attempt, covered, region } from './training-region.ts';
 
@@ -22,11 +22,15 @@ function column(frame: AnalyzedFrame) {
  */
 const BACK_BUTTON = { x: 0.07, width: 0.1, white: [0.093, 0.027], text: 0.058, height: 0.012 };
 
-/** 훈련 메뉴인지('돌아간다' 단추가 있다). 우리 오버레이가 그 자리를 덮었으면 null */
-export async function inTrainingMenu(
+/**
+ * 훈련 메뉴인지. 'in'·'out' = '돌아간다' 단추로 앎. 우리 오버레이가 그 자리를 덮었으면 고른 훈련의 '결정' 화살표로 본다(D230):
+ * 화살표가 있으면 'in', 화살표가 뜨는 줄이 다 보이는데 없으면 'gone'(훈련을 바꿔 누르는 순간일 수도 있어 이어지는지 봐야
+ * 한다, D235), 그 줄까지 덮였으면 null
+ */
+export async function menuState(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-): Promise<boolean | null> {
+): Promise<'in' | 'out' | 'gone' | null> {
   const a = frame.info.area;
   const unit = Math.min(a.width, (a.height * 9) / 16);
   const strip = (up: number): Rect => ({
@@ -42,11 +46,31 @@ export async function inTrainingMenu(
     return n / (data.length / 4);
   };
   const { white, text } = BACK_BUTTON;
-  if ([...white, text].some((up) => covered(frame, strip(up)))) return null;
+  if ([...white, text].some((up) => covered(frame, strip(up)))) return anyConfirm(frame, ctx);
   for (const up of white)
-    if ((await share(up, (r, g, b) => Math.min(r, g, b) >= 220)) < 0.9) return false;
+    if ((await share(up, (r, g, b) => Math.min(r, g, b) >= 220)) < 0.9) return 'out';
   const brown = await share(text, (r, g, b) => r < 190 && r - b >= 40 && g < r);
-  return brown >= 0.1 && brown <= 0.7;
+  return brown >= 0.1 && brown <= 0.7 ? 'in' : 'out';
+}
+
+/** 화살표가 이만큼(프레임) 이어서 없어야 메뉴를 나온 것이다 */
+const GONE_FRAMES = 3;
+
+/** 훈련 메뉴 안에 있는지를 프레임마다 이어서 본다. 모르는 동안은 앞의 판단을 두고, 다른 화면을 거치면 지운다(D231) */
+export function createMenuWatch() {
+  let inside = false;
+  let gone = 0;
+  return async (frame: AnalyzedFrame, ctx: RecognizerContext): Promise<boolean> => {
+    if (frame.kindChanged) {
+      inside = false;
+      gone = 0;
+    }
+    const state = await menuState(frame, ctx);
+    gone = state === 'gone' ? gone + 1 : 0;
+    if (state === 'in') inside = true;
+    else if (state === 'out' || gone >= GONE_FRAMES) inside = false;
+    return inside;
+  };
 }
 
 /** 훈련 단추 다섯의 배치. 첫 단추의 가운데와 간격(열 폭 대비) */
@@ -67,6 +91,47 @@ const LAYOUTS: readonly MenuLayout[] = [
 ];
 /** 고른 단추 아래의 노란 '결정' 화살표 자리: 가운데에서 좌우, 아래 끝에서의 높이 */
 const CONFIRM = { half: 0.05, up: 0.17, height: 0.09 };
+/** '결정' 화살표의 노랑 */
+const isConfirm = (r: number, g: number, b: number) => r >= 225 && g >= 180 && b <= 110;
+/**
+ * 화살표가 뜨는 줄 전체에서, 화살표 하나의 폭 안에 노랑이 가장 많은 비율. 섬 특훈까지 메뉴는 모두 0.43 이상이고 육성 메인·
+ * 훈련 장면·이벤트는 0.17 이하다. 그 사이면 모른다
+ */
+const CONFIRM_ROW = { x: 0.04, width: 0.92, on: 0.35, off: 0.22 };
+
+async function anyConfirm(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<'in' | 'gone' | null> {
+  // 줄의 일부가 덮였어도 고른 단추가 보이면 메뉴다
+  if (await selectedButton(frame, ctx)) return 'in';
+  const c = column(frame);
+  const row: Rect = {
+    x: c.left + CONFIRM_ROW.x * c.unit,
+    y: c.bottom - (CONFIRM.up + CONFIRM.height) * c.unit,
+    width: CONFIRM_ROW.width * c.unit,
+    height: CONFIRM.height * c.unit,
+  };
+  if (covered(frame, row, 0)) return null;
+  const { data, width, height } = await ctx.analyzer.crop(frame.info.id, row, 4096);
+  const columns = Array.from({ length: width }, (_, x) => {
+    let n = 0;
+    for (let y = 0; y < height; y++) {
+      const i = (y * width + x) * 4;
+      if (isConfirm(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
+    }
+    return n / height;
+  });
+  const span = Math.round((width * 2 * CONFIRM.half) / CONFIRM_ROW.width);
+  let sum = 0;
+  let best = 0;
+  columns.forEach((v, x) => {
+    sum += v - (columns[x - span] ?? 0);
+    best = Math.max(best, sum / span);
+  });
+  return best >= CONFIRM_ROW.on ? 'in' : best <= CONFIRM_ROW.off ? 'gone' : null;
+}
+
 /** 고른 단추 위 말풍선에서 "실패율" 뒤의 숫자 자리 */
 const FAIL_RATE = { width: 0.095, height: 0.04 };
 /** 상승량이 뜨는 줄(스탯 칸 윗변 기준)과 숫자 높이 */
@@ -112,7 +177,7 @@ async function confirmAt(
     const { data } = await ctx.analyzer.crop(frame.info.id, rect, 60);
     let n = 0;
     for (let k = 0; k < data.length; k += 4)
-      if (data[k]! >= 225 && data[k + 1]! >= 180 && data[k + 2]! <= 110) n++;
+      if (isConfirm(data[k]!, data[k + 1]!, data[k + 2]!)) n++;
     share.push(n / (data.length / 4));
   }
   const best = share.indexOf(Math.max(...share));
@@ -182,7 +247,10 @@ type MenuEvent = Extract<RecognitionEvent, { type: 'training-menu' }>;
 type MenuRead = Pick<MenuEvent, 'gains' | 'skillPt' | 'failRate'>;
 
 /** 추천(TRN-13)에 쓰는 선택 칸 */
-type MenuExtras = Pick<MenuEvent, 'partners' | 'hintButtons' | 'friendshipButtons' | 'island'>;
+type MenuExtras = Pick<
+  MenuEvent,
+  'partners' | 'hintButtons' | 'friendshipButtons' | 'island' | 'islandSpecial'
+>;
 
 async function menuExtras(
   frame: AnalyzedFrame,
@@ -228,6 +296,40 @@ function watchRing(ring: Ring, seen: boolean | null | undefined, at: number): bo
   }
   if (ring.lit) return true;
   return ring.misses >= RING_MISSES && at - ring.since >= RING_MISS_MS ? false : null;
+}
+
+/** [섬 특훈] 단추를 메뉴에 있는 동안 이어서 본다: 고른 훈련과 상관없다 */
+function createSpecialWatch() {
+  let last: SpecialRead | null = null;
+  let known: IslandSpecial | null = null;
+  let badge: number | null = null;
+  /** 배지가 안 보인 것은 우정 테두리처럼 여러 번 본 뒤에 정한다 */
+  let ring = newRing();
+  return (now: SpecialRead | null, at: number): IslandSpecial | null => {
+    const before = last;
+    last = now;
+    // 가려졌거나 바뀌는 중이면 앞서 정한 것을 둔다
+    if (!now) return known;
+    const same = before?.state === now.state;
+    if (!same) {
+      badge = null;
+      ring = newRing();
+    }
+    const shown = watchRing(ring, now.badge === null ? null : now.badge !== 'absent', at);
+    // 이어진 두 프레임에서 같아야 한다
+    if (!same) return known;
+    if (typeof now.badge === 'number' && now.badge === before.badge) badge = now.badge;
+    const was = known?.state === now.state ? known.hint : null;
+    known =
+      now.state === 'ready'
+        ? {
+            state: now.state,
+            friends: badge ?? (shown === false ? 0 : null),
+            hint: seenMark(was, seenMark(before.hint, now.hint)),
+          }
+        : { state: now.state, friends: null, hint: null };
+    return known;
+  };
 }
 
 type Partners = NonNullable<MenuExtras['partners']>;
@@ -289,6 +391,7 @@ function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
     now.hintButtons?.map((v, i) => seenMark(before.hintButtons?.[i] ?? null, v)) ??
     before.hintButtons;
   const friendshipButtons = now.friendshipButtons ?? before.friendshipButtons;
+  const islandSpecial = now.islandSpecial ?? before.islandSpecial;
   // '앞으로 n pt'와 '계획 달성!'은 함께 있을 수 없다: 서로 다르게 읽히면 앞의 것을 섞지 않는다
   const { island: was } = before;
   const swapped =
@@ -299,23 +402,38 @@ function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
     ...(hintButtons && { hintButtons }),
     ...(friendshipButtons && { friendshipButtons }),
     ...(island && { island }),
+    ...(islandSpecial && { islandSpecial }),
   };
 }
 
 /** 모르는 칸이 남았는지. 가려져 아예 없는 칸은 창을 치우면 읽을 수 있다 */
-function unsure({ partners, hintButtons, friendshipButtons, island }: MenuExtras): boolean {
+function unsure({
+  partners,
+  hintButtons,
+  friendshipButtons,
+  island,
+  islandSpecial,
+}: MenuExtras): boolean {
   const { left: _left, goal: _goal, ...rest } = island ?? {};
   return (
     !partners ||
     partners.some((p) => Object.values(p).includes(null)) ||
     [...(hintButtons ?? [null]), ...(friendshipButtons ?? [null])].includes(null) ||
     Object.values(rest).includes(null) ||
+    (islandSpecial?.state === 'ready' &&
+      (islandSpecial.friends === null || islandSpecial.hint === null)) ||
     (island?.done === false && (island.left === null || island.goal === null))
   );
 }
 
 /** 진단 로그 한 줄: 우정 단추, `!`, 얼굴 수, 무인도 칸. 숫자와 정해진 낱말만 적는다 */
-function extrasLine({ partners, hintButtons, friendshipButtons, island }: MenuExtras): string {
+function extrasLine({
+  partners,
+  hintButtons,
+  friendshipButtons,
+  island,
+  islandSpecial,
+}: MenuExtras): string {
   const bits = (xs?: (boolean | null)[]) =>
     xs?.map((v) => (v === null ? 'n' : v ? '1' : '0')).join('') ?? '-';
   const n = (v: number | string | boolean | null | undefined) =>
@@ -324,7 +442,7 @@ function extrasLine({ partners, hintButtons, friendshipButtons, island }: MenuEx
   const isle = island
     ? `gain=${n(island.gain)} left=${n(island.left)} goal=${n(island.goal)} done=${n(island.done)} eval=${n(island.evalTurns)}`
     : 'island=-';
-  return `ring=${bits(friendshipButtons)} hint=${bits(hintButtons)} faces=${partners?.length ?? '-'}${faces?.length ? ` [${faces.join(' ')}]` : ''} ${isle}`;
+  return `ring=${bits(friendshipButtons)} hint=${bits(hintButtons)} faces=${partners?.length ?? '-'}${faces?.length ? ` [${faces.join(' ')}]` : ''} ${isle}${islandSpecial ? ` special=${islandSpecial.state}/${n(islandSpecial.friends)}/${n(islandSpecial.hint)}` : ''}`;
 }
 
 /** 고른 훈련 하나를 읽는 횟수: 두 번 같아야 내고, 못 읽은 칸이 있으면 이만큼까지 더 읽는다 */
@@ -340,6 +458,7 @@ const complete = (r: MenuRead) => ![...r.gains, r.skillPt, r.failRate].includes(
 export function trainingMenuRecognizer(): ScreenRecognizer {
   let visit = 0;
   let inside = false;
+  const watch = createMenuWatch();
   let selected: number | null = null;
   let reads = 0;
   /** 같은 값이 이어서 나온 횟수 */
@@ -357,6 +476,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let sentExtras = '';
   /** 우정 테두리: 단추는 메뉴에 있는 동안, 얼굴은 훈련을 고른 동안 */
   let buttonRings: Ring[] = [];
+  let watchSpecial = createSpecialWatch();
   let faceRings: Ring[] = [];
   const start = (i: number | null) => {
     selected = i;
@@ -377,6 +497,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     extraReads++;
     const before = extras;
     extras = (await attempt(ctx, 'menu extras', () => menuExtras(frame, ctx, at))) ?? {};
+    const special = at.layout.camp
+      ? null
+      : watchSpecial(await attempt(ctx, 'menu special', () => readSpecial(frame, ctx)), frame.at);
     const { partners, friendshipButtons } = extras;
     const buttons = friendshipButtons?.map((v, i) =>
       watchRing((buttonRings[i] ??= newRing()), v, frame.at),
@@ -394,6 +517,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         ...(faces && { partners: faces }),
       }),
     );
+    if (special) known = { ...known, islandSpecial: special };
   };
   /** 선택 칸이 새로 정해졌으면 같은 값에 붙여 다시 낸다 */
   const emit = (ctx: RecognizerContext, base: MenuEvent): RecognitionEvent[] => {
@@ -409,11 +533,12 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     kinds: ['training-hud'],
     async recognize(frame, ctx) {
       if (frame.kindChanged) inside = false;
-      const menu = (await inTrainingMenu(frame, ctx)) ?? inside;
+      const menu = await watch(frame, ctx);
       if (menu && !inside) {
         visit++;
         start(null);
         buttonRings = [];
+        watchSpecial = createSpecialWatch();
       }
       inside = menu;
       if (!menu) return [];
@@ -423,8 +548,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       const now = at.index;
       if (now !== selected) start(now);
       if (done || reads >= MAX_READS) {
-        if (!event || extraReads >= MAX_EXTRA_READS || !unsure(known)) return [];
-        await readExtras(frame, ctx, at);
+        // 더 읽지 않아도, 값을 내지 못한 프레임에서 정해진 칸이 남아 있을 수 있다(D232)
+        if (event && extraReads < MAX_EXTRA_READS && unsure(known))
+          await readExtras(frame, ctx, at);
         return update(frame, ctx);
       }
       const cells = await gainCells(frame, ctx);

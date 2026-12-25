@@ -1,13 +1,20 @@
 /** 추천 → 표시용 값(직렬화 가능). 앱 화면과 오버레이·버블이 같은 값을 쓴다 */
 import type { IconName } from '@uma/schema';
-import type { Advice, TrainingReason } from '@uma/domain/training-advice';
+import type { Advice, TurnChoice, TurnPlan } from '@uma/domain/training-advice';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
 import { m } from '../messages.ts';
+import { choiceText } from './choice-text.ts';
 
 export interface AdviceView {
-  kind: Advice['kind'];
+  kind: Advice['kind'] | TurnChoice['kind'];
+  /** 이번 턴의 추천·대안. 턴을 쓰지 않는 알림이면 없음 */
+  role?: 'pick' | 'alt';
+  /** 추천보다 위에 둘 알림 */
+  first?: true;
   icon: IconName;
   title: string;
+  /** 다섯 훈련을 다 눌러 보지 않았음 */
+  scope?: string;
   reason: string;
   /** ⓘ */
   help: string;
@@ -18,66 +25,10 @@ const list = (names: readonly string[]) => m.advice.more(names[0]!, names.length
 
 type SupportName = (id: string) => string | undefined;
 
-const reasonText = (r: TrainingReason, supportName: SupportName): string => {
-  const t = m.advice.training;
-  if (r.kind === 'friendship') return t.friendship(r.count);
-  if (r.kind === 'bond') return t.bond(r.count, r.more);
-  return r.supportId
-    ? t.hintFrom(supportName(r.supportId) ?? m.unknownCard, list(r.names))
-    : t.hint(list(r.names));
-};
-
+/** 턴을 쓰지 않는 알림 */
 export function adviceView(a: Advice, supportName: SupportName): AdviceView {
   const t = m.advice;
   switch (a.kind) {
-    case 'low-energy':
-      return {
-        kind: a.kind,
-        icon: 'activity',
-        title: t.lowEnergy.title,
-        reason: t.lowEnergy.reason(a.energy),
-        help: t.lowEnergy.help,
-      };
-    case 'before-camp':
-      return {
-        kind: a.kind,
-        icon: 'calendar',
-        title: t.beforeCamp.title,
-        reason: t.beforeCamp.reason(a.energy),
-        help: t.beforeCamp.help,
-      };
-    case 'low-mood':
-      return {
-        kind: a.kind,
-        icon: 'activity',
-        title: a.camp ? t.lowMood.campTitle : t.lowMood.title,
-        reason: t.lowMood.reason(m.mood[a.mood] ?? a.mood),
-        help: a.camp ? t.lowMood.campHelp : t.lowMood.help,
-      };
-    case 'training':
-      return {
-        kind: a.kind,
-        icon: a.reasons[0]?.kind === 'hint' ? 'info' : 'users',
-        title: statName(a.stat),
-        reason: [
-          ...a.reasons.map((r) => reasonText(r, supportName)),
-          t.training.fail(a.failRate),
-        ].join(' · '),
-        help: a.reasons.map((r) => t.training.help[r.kind]).join('. '),
-      };
-    case 'friendship-buttons':
-      return {
-        kind: a.kind,
-        icon: 'users',
-        title: a.stats.map(statName).join(', '),
-        reason: [
-          t.training.friendshipUnseen,
-          ...(a.hint
-            ? [t.training.hintAt(a.hint.stats.map(statName).join(', '), list(a.hint.names))]
-            : []),
-        ].join(' · '),
-        help: [t.training.help.friendship, ...(a.hint ? [t.training.help.hint] : [])].join('. '),
-      };
     case 'island-plan':
       return {
         kind: a.kind,
@@ -87,14 +38,6 @@ export function adviceView(a: Advice, supportName: SupportName): AdviceView {
           ? t.island.fills(a.fills.map(statName).join(', '))
           : t.island.pace[a.pace],
         help: t.island.help,
-      };
-    case 'hint-buttons':
-      return {
-        kind: a.kind,
-        icon: 'info',
-        title: a.stats.map(statName).join(', '),
-        reason: t.training.hint(list(a.names)),
-        help: t.training.help.hint,
       };
     case 'stat-gap':
       return {
@@ -122,4 +65,38 @@ export function adviceView(a: Advice, supportName: SupportName): AdviceView {
         help: t.keyEvents.help,
       };
   }
+}
+
+const ICONS: Record<TurnChoice['kind'], IconName> = {
+  rest: 'activity',
+  outing: 'map',
+  race: 'trophy',
+  press: 'search',
+  special: 'star',
+  training: 'target',
+};
+
+/** 화면에 놓을 순서: 파이널즈의 스킬 구입 → 추천 → 대안 → 알림 */
+export function planViews(
+  { first, pick, alt, notes, scenario }: TurnPlan,
+  /** full = 긴 이름(알림), short = 이유에 넣을 짧은 이름 */
+  support: { full: SupportName; short: SupportName },
+): AdviceView[] {
+  const choice = (c: TurnChoice, role: 'pick' | 'alt'): AdviceView => ({
+    kind: c.kind,
+    role,
+    icon: ICONS[c.kind],
+    ...choiceText(c, support.short),
+  });
+  // 시나리오 추천을 껐으면 시나리오를 말하지 않는다
+  const { common, line, styles } = m.advice.scenario;
+  const rule = scenario && styles[scenario];
+  const note = scenario === undefined ? [] : [rule ? line(rule) : common];
+  const top = pick && choice(pick, 'pick');
+  return [
+    ...(first ? [{ ...adviceView(first, support.full), first: true as const }] : []),
+    ...(top ? [{ ...top, help: [top.help, ...note].join('. ') }] : []),
+    ...(alt ? [choice(alt, 'alt')] : []),
+    ...notes.map((a) => adviceView(a, support.full)),
+  ];
 }

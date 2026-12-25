@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from '@uma/ui';
 import type { RunnersData } from '../data.ts';
 import { newRunner } from '../model.ts';
 import type { PhotoRead } from '../recognize/photo.ts';
@@ -153,4 +154,80 @@ it('[바꾸기]의 저장이 실패하면 아무것도 바뀌지 않고 다시 �
   fireEvent.click(button('[2] 가 바꾸기'));
   await settle();
   expect(runner).toMatchObject(changed);
+});
+
+describe('이어서 읽기', () => {
+  const X: PhotoRead = {
+    ...photo,
+    stats: { speed: 1400, stamina: 700, power: 1200, guts: null, wit: null },
+    cardIds: ['2'],
+  };
+  const Y: PhotoRead = {
+    ...photo,
+    stats: { speed: 1100, stamina: 900, power: 1300, guts: null, wit: null },
+    aptitudes: { dirt: 7 },
+    skills: { exact: ['10'], guess: [], unknown: [] },
+    cardIds: ['3'],
+  };
+  const said = () => toast.visible.value.map((t) => t.message);
+  beforeEach(() => {
+    runner = newRunner('r', '주자', null);
+    toast.clear();
+  });
+  async function readNext(...photos: PhotoRead[]) {
+    mocks.readFiles.mockResolvedValueOnce(photos);
+    fireEvent.click(button('사진에서 읽기'));
+    await settle();
+  }
+
+  it('카드를 안 고른 주자에 다른 우마무스메의 사진을 이어 읽으면 앞의 확인 안 한 값을 비운다', async () => {
+    render(<Harness />);
+    await readNext(X);
+    expect(runner).toMatchObject({ skillIds: ['9'], aptitudes: { turf: 8 } });
+    // 스탯이 없어도 후보로 가른다
+    await readNext({ ...Y, stats: { ...before.stats, speed: null, guts: null } });
+    expect(runner).toMatchObject({ skillIds: ['10'], aptitudes: { dirt: 7 } });
+    expect(runner.stats.speed).toBeNull();
+  });
+
+  it('서랍을 닫았다 열어도, 같은 카드의 다른 주자여도 스탯으로 가른다', async () => {
+    render(<Harness />);
+    await readNext(X);
+    cleanup();
+    render(<Harness />);
+    await readNext({ ...Y, cardIds: [] });
+    expect(runner).toMatchObject({ skillIds: ['10'], stats: { speed: 1100, stamina: 900 } });
+    runner = { ...runner, cardId: '3' };
+    refresh();
+    await readNext({ ...X, cardIds: ['3'] });
+    expect(runner).toMatchObject({ skillIds: ['9'], stats: { speed: 1400, stamina: 700 } });
+  });
+
+  it('같은 주자의 다음 장은 이어 붙이고, 직접 넣었거나 확인한 값은 남긴다', async () => {
+    runner = { ...runner, skillIds: ['5'], stats: { ...runner.stats, guts: 800 } };
+    render(<Harness />);
+    await readNext(X);
+    await readNext({ ...X, cardIds: [], skills: Y.skills });
+    expect(runner.skillIds).toEqual(['5', '9', '10']);
+    await readNext(Y);
+    expect(runner.skillIds).toEqual(['5', '10']);
+    expect(runner.stats).toMatchObject({ speed: 1100, guts: 800 });
+  });
+
+  it('다시 읽어 바뀐 값도 센다. 그대로면 새 값이 없다고 알린다', async () => {
+    render(<Harness />);
+    await readNext(X);
+    await readNext({ ...X, stats: { ...X.stats, speed: 1408 }, aptitudes: { turf: 7 } });
+    expect(runner).toMatchObject({ stats: { speed: 1408 }, aptitudes: { turf: 7 } });
+    expect(said()).toEqual(['5개 읽음. 맞는지 확인하세요', '2개 읽음. 맞는지 확인하세요']);
+    await readNext({ ...X, stats: { ...X.stats, speed: 1408 }, aptitudes: { turf: 7 } });
+    expect(said().at(-1)).toBe('새로 읽은 값이 없어요');
+  });
+
+  it('섞인 사진은 아무것도 넣지 않는다', async () => {
+    render(<Harness />);
+    await readNext(X, { ...Y, cardIds: ['2'] });
+    expect(mocks.saveRunner).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toContain('사진이 섞여');
+  });
 });

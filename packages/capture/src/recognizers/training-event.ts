@@ -12,6 +12,7 @@ import {
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import { cleanOcrText } from './factor.ts';
+import { energyCovered, energyOverrun, readHp, type ReadCache } from './training-hud.ts';
 import { similarity } from './support-name.ts';
 import { HINT_RESULT, inheritReader } from './training-inherit.ts';
 import {
@@ -181,6 +182,51 @@ function titleDiff(a: TitleView, b: TitleView): { mean: number; max: number } {
   return { mean: n ? sum / n : 0, max };
 }
 
+/** 이벤트에 들어왔을 때의 체력과 의욕. 한 번 정해지면 그대로 둔다 */
+interface Condition {
+  cache: ReadCache;
+  /** 앞 프레임에서 읽은 체력: 두 번 같아야 정한다(막대가 차오르는 중일 수 있다) */
+  hp: number | null;
+  energy?: number;
+  moodText?: string;
+  tries: number;
+}
+/** 체력과 의욕을 읽어 보는 횟수. 덮인 프레임은 세지 않는다 */
+const CONDITION_READS = 6;
+
+/** 아직 모르는 체력과 의욕을 한 번 더 읽는다. 새로 정해진 것이 있으면 true */
+async function readCondition(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  c: Condition,
+): Promise<boolean> {
+  if (c.tries >= CONDITION_READS || (c.energy !== undefined && c.moodText !== undefined))
+    return false;
+  const slot = region(frame, 'mood');
+  const mood = slot && { ...slot, x: slot.x + (await energyOverrun(frame, ctx)) };
+  const wantsHp = c.energy === undefined && !energyCovered(frame);
+  const wantsMood = c.moodText === undefined && !!mood && !covered(frame, mood);
+  if (!wantsHp && !wantsMood) return false;
+  c.tries++;
+  let found = false;
+  if (wantsHp) {
+    const { energy } = await readHp(frame, ctx, c.cache, null, false);
+    if (energy !== null && energy === c.hp) {
+      c.energy = energy;
+      found = true;
+    }
+    c.hp = energy;
+  }
+  if (wantsMood) {
+    const { text } = await readRegion(frame, ctx, mood, { white: true });
+    if (text) {
+      c.moodText = text;
+      found = true;
+    }
+  }
+  return found;
+}
+
 /** 이벤트 하나(같은 key)를 읽는 동안 모은 것 */
 interface EventReads {
   titleView: TitleView | null;
@@ -205,6 +251,7 @@ interface EventReads {
   /** 대화창을 마지막으로 읽은 때(frame.at) */
   hintAt: number;
   hintSeen: Set<string>;
+  condition: Condition;
 }
 
 const newReads = (): EventReads => ({
@@ -223,6 +270,7 @@ const newReads = (): EventReads => ({
   hintReads: 0,
   hintAt: 0,
   hintSeen: new Set(),
+  condition: { cache: new Map(), hp: null, tries: 0 },
 });
 
 /**
@@ -359,7 +407,8 @@ async function titleReplaced(
   reads: EventReads,
   rect: Rect,
   view: TitleView,
-  title: string,
+  /** 지금 이벤트의 제목으로 읽은 것들 */
+  titles: readonly string[],
 ): Promise<boolean> {
   if (!reads.titleView || titleDiff(view, reads.titleView).max <= TITLE_CHANGED) {
     reads.other = { title: null, tries: 0 };
@@ -376,7 +425,7 @@ async function titleReplaced(
   const r = await readRegion(frame, ctx, uncovered(frame, rect), { white: true });
   const before = reads.other.title;
   const now = r.text && voteKey(r.text);
-  const other = now && !sameTitle(title, now) ? now : null;
+  const other = now && !titles.some((t) => sameTitle(t, now)) ? now : null;
   reads.other = { title: other, tries: reads.other.tries + 1, view, at: frame.at };
   ctx.debug?.(`UmaCapture title again tries=${reads.other.tries} new=${other ? 1 : 0}`);
   return !!other && !!before && sameTitle(before, other);
@@ -471,9 +520,11 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       let unsettled = false;
       const open = uncovered(frame, tr);
       const visible = visibleShare(tr, open);
-      if (!done && !changed && reads.titles.length && visible < reads.visible - LESS_VISIBLE) {
-        // 창이 띠를 더 덮었다: 잘린 글자는 늘 똑같이 잘못 읽혀, 조금씩 다르게 읽힌 맞는 제목을 표에서 이긴다(D210)
-      } else if (!done && reads.tries < MAX_TEXT_READS) {
+      // 창이 띠를 더 덮었다: 잘린 글자는 늘 똑같이 잘못 읽혀, 조금씩 다르게 읽힌 맞는 제목을 표에서 이긴다(D210).
+      // 표에 넣지는 않아도 다음 이벤트로 바뀌었는지는 본다(D228)
+      const less =
+        !done && !changed && !!reads.titles.length && visible < reads.visible - LESS_VISIBLE;
+      if (!less && !done && reads.tries < MAX_TEXT_READS) {
         const { text } = await readRegion(frame, ctx, open, { white: true });
         if (changed && reads.titles.length) {
           // 띠의 그림이 달라져도 글자가 그대로면 같은 이벤트다(D178). 못 읽었으면 바뀌는 중일 수 있어 다음에 정한다
@@ -490,12 +541,13 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       } else {
         // 다 읽은 뒤에도 제목이 바뀌면 다음 이벤트
         const title = v0.value;
+        const titles = less ? reads.titles : title ? [title] : [];
         const next =
           reads.titleView &&
           (title
             ? await attempt(ctx, 'event title', async () => {
                 if (!changed) {
-                  const replaced = await titleReplaced(frame, ctx, reads, tr, view, title);
+                  const replaced = await titleReplaced(frame, ctx, reads, tr, view, titles);
                   unsettled = !!reads.other.title;
                   return replaced;
                 }
@@ -546,7 +598,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       if (unsure && (v.votes < AGREE || v.conflict)) return hints;
       unsure = false;
       const { choices } = reads;
-      const e: RecognitionEvent = {
+      const eventNow = (): RecognitionEvent => ({
         type: 'training-event',
         at: frame.at,
         key,
@@ -554,12 +606,28 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         titleRaw: v.tally.map((t) => t.value),
         choices,
         votes: { title: v.votes, total: v.total },
-      };
-      const sig = contentKey(e);
-      if (sig === last || (!v.value && !choices.length)) return hints;
+        ...(reads.condition.energy !== undefined && { energy: reads.condition.energy }),
+        ...(reads.condition.moodText !== undefined && { moodText: reads.condition.moodText }),
+      });
+      let e = eventNow();
+      if (!v.value && !choices.length) return hints;
+      let sig = contentKey(e);
+      if (sig === last) {
+        // 제목과 선택지를 다 낸 뒤에만 읽는다: 그것들이 체력과 의욕을 기다리지 않게
+        const ready = (reads.choiceReads >= 2 || showing) && !unsettled;
+        if (
+          !ready ||
+          !(await attempt(ctx, `condition key=${key}`, () =>
+            readCondition(frame, ctx, reads.condition),
+          ))
+        )
+          return hints;
+        e = eventNow();
+        sig = contentKey(e);
+      }
       last = sig;
       ctx.debug?.(
-        `UmaCapture event key=${key} title_len=${v.value?.length ?? 0} votes=${v.votes}/${v.total} choices=${choices.length}`,
+        `UmaCapture event key=${key} title_len=${v.value?.length ?? 0} votes=${v.votes}/${v.total} choices=${choices.length} hp=${reads.condition.energy ?? 'n'} mood_len=${reads.condition.moodText?.length ?? 'n'}`,
       );
       return [e, ...hints];
     },

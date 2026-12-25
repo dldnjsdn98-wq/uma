@@ -15,5 +15,12 @@ export * from './deck-skills.ts';
 export * from './my-events.ts';
 export * from './skill-outlines.ts';
 export * from './planned-choices.ts';
-export { EVENT_OVER_MS } from './event-progress.ts';
+export { EVENT_OVER_MS, eventStatus, type EventStatus } from './event-progress.ts';
 export * from './missing-hints.ts';
+export {
+  BAD_STATUSES,
+  choiceAdvice,
+  type ChoiceAdvice,
+  type ChoiceAdviceInput,
+  type ChoiceReason,
+} from './choice-advice.ts';

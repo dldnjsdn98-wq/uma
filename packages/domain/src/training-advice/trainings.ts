@@ -1,23 +1,21 @@
 /**
- * 훈련마다의 이유와 표시(TRN-13 3단계). 우정 훈련 → 우정 쌓기 → 핵심 힌트 순서로 훈련을 하나씩 고르고, 같은 훈련이면
- * 한 줄로 모은다. 점수로 합치지 않는다. 화면에서 읽은 칸이 없으면 아무것도 내지 않는다
+ * 눌러 본 훈련에서 아는 것(추천의 근거)과 비교 표의 표시(TRN-13 3단계). 화면에서 읽은 칸이 없으면 아무것도 내지 않는다.
+ * 무엇이 나은지는 `turn-choice.ts`가 정한다
  */
 import type { StatName } from '../training/index.ts';
-import { bondCount, friendshipCount, friendshipOf } from './bond.ts';
-import type { TrainingComparison, TrainingMarks } from './compare.ts';
-import { deckKeyHints, hintedTrainings, hintReason } from './hint.ts';
+import { bondCount, friendshipCount, friendshipMore, friendshipOf } from './bond.ts';
+import { isRead, type TrainingComparison, type TrainingMarks } from './compare.ts';
+import { deckKeyHints, hintedTrainings, hintReason, hintUnread } from './hint.ts';
 import { BOND_MIN } from './limits.ts';
+import { shortfalls } from './rules.ts';
 import {
   STAT_KEYS,
-  type Advice,
   type AdviceGroup,
   type AdviceInput,
+  type TrainingFacts,
   type TrainingMenuRead,
-  type TrainingReason,
+  type TrainingPoint,
 } from './types.ts';
-
-/** 못 읽은 실패율은 100%보다 뒤 */
-const UNREAD_FAIL = 101;
 
 type Off = ReadonlySet<AdviceGroup>;
 
@@ -25,8 +23,6 @@ type Off = ReadonlySet<AdviceGroup>;
 const latest = (i: AdviceInput): TrainingMenuRead[] => [
   ...new Map((i.menus ?? []).map((r) => [r.selected, r])).values(),
 ];
-
-type Row = Extract<Advice, { kind: 'training' }>;
 
 /** 이번 턴에 읽은 것에서 아는 훈련들 */
 function known(i: AdviceInput, off: Off) {
@@ -37,63 +33,83 @@ function known(i: AdviceInput, off: Off) {
     hinted: off.has('hints') ? [] : hintedTrainings(menus),
   };
 }
-type Known = ReturnType<typeof known>;
 
-function rowOf(i: AdviceInput, off: Off, read: TrainingMenuRead, k: Known): Row {
-  const reasons: TrainingReason[] = [];
-  if (k.friendly.includes(read.selected))
-    reasons.push({ kind: 'friendship', count: friendshipCount(read) || null });
-  const b = off.has('bond') ? null : bondCount(read, i.turn?.turn ?? 0);
-  if (b && b.bond >= BOND_MIN) reasons.push({ kind: 'bond', count: b.bond, more: b.more });
-  const hint = k.hinted.includes(read.selected) ? hintReason(i, read) : null;
-  if (hint) reasons.push(hint);
-  return { kind: 'training', stat: read.selected, reasons, failRate: read.failRate };
-}
-
-/** 이유 안에서의 순서: 서포트가 많은 쪽, 힌트는 누구인지 아는 쪽 */
-const weight = (r: TrainingReason) => (r.kind === 'hint' ? (r.supportId ? 1 : 0) : (r.count ?? 0));
-
-/** 이 이유로 말할 훈련. 같으면 실패율이 낮은 쪽(못 읽었으면 뒤로) */
-function pick(rows: readonly Row[], kind: TrainingReason['kind']): Row | undefined {
-  return rows
-    .flatMap((row) => {
-      const reason = row.reasons.find((r) => r.kind === kind);
-      return reason ? [{ row, weight: weight(reason) }] : [];
-    })
-    .sort(
-      (a, b) =>
-        b.weight - a.weight || (a.row.failRate ?? UNREAD_FAIL) - (b.row.failRate ?? UNREAD_FAIL),
-    )[0]?.row;
+export interface PressedTrainings {
+  facts: TrainingFacts[];
+  /** 아직 안 눌러 본 우정 훈련 */
+  friendly: StatName[];
+  /** 다섯 훈련이 우정 훈련인지, 핵심 힌트가 남았으면 `!`가 떴는지도 모두 앎 */
+  allKnown: boolean;
+  /** 아직 안 눌러 본, `!`가 뜬 훈련. 덱에 핵심 힌트가 안 남았으면 null */
+  hinted: { stats: StatName[]; names: string[] } | null;
 }
 
 /**
- * 눌러 본 우정 훈련 → 안 눌러 본 우정 훈련(모두) → 우정 쌓기 → 핵심 힌트. 턴을 모르면 지난 턴의 값일 수 있어 내지 않는다
+ * 눌러 본 훈련마다 아는 것(`STAT_KEYS` 순)과, 단추로 아는 안 눌러 본 훈련. 턴을 모르면 지난 턴의 값일 수 있어 내지 않는다
+ * @param deadline 평가회까지 여유가 없을 때 이번에 계획을 채우는 훈련(`islandDeadline`)
  */
-export function trainingRows(i: AdviceInput, off: Off): Advice[] {
+export function trainingFacts(
+  i: AdviceInput,
+  off: Off,
+  deadline: { evalTurns: number; fills: readonly StatName[] } | null,
+): PressedTrainings {
+  if (!i.turn) return { facts: [], friendly: [], allKnown: false, hinted: null };
   const k = known(i, off);
-  if (!i.turn || !k.menus.length) return [];
-  const rows = k.menus.map((r) => rowOf(i, off, r, k));
-  const unseen = (stats: readonly StatName[]) =>
-    stats.filter((s) => !k.menus.some((r) => r.selected === s));
+  const short = off.has('stats') ? null : shortfalls(i);
   const names = deckKeyHints(i);
-
-  const friendly = unseen(k.friendly);
-  const both = names.length ? friendly.filter((s) => k.hinted.includes(s)) : [];
-  const hint = pick(rows, 'hint');
-  // 우정 훈련으로 이미 말한 훈련은 되풀이하지 않는다
-  const hinted = hint || !names.length ? [] : unseen(k.hinted).filter((s) => !both.includes(s));
-  const out: (Advice | undefined | false)[] = [
-    pick(rows, 'friendship'),
-    friendly.length > 0 && {
-      kind: 'friendship-buttons',
-      stats: friendly,
-      hint: both.length ? { stats: both, names } : null,
-    },
-    pick(rows, 'bond'),
-    hint,
-    hinted.length > 0 && { kind: 'hint-buttons', stats: hinted, names },
-  ];
-  return [...new Set(out.filter((x) => !!x))];
+  const facts = STAT_KEYS.flatMap((stat): TrainingFacts[] => {
+    const read = k.menus.find((r) => r.selected === stat);
+    if (!read) return [];
+    const friendship = k.friendly.includes(stat);
+    const b = off.has('bond') ? null : bondCount(read, i.turn!.turn);
+    const readable = isRead(read.gains) && read.failRate != null;
+    const fills: TrainingFacts['fills'] = {};
+    if (readable)
+      for (const g of short ?? [])
+        fills[g.stat] = Math.min(g.gap, read.gains[STAT_KEYS.indexOf(g.stat)]!);
+    const friends = friendship ? friendshipCount(read) || null : null;
+    const unknown: TrainingPoint[] = [];
+    const miss = (p: TrainingPoint, yes: boolean) => yes && unknown.push(p);
+    miss('fail', read.failRate == null);
+    miss(
+      'friendship',
+      !off.has('bond') &&
+        (friendship
+          ? friends == null || friendshipMore(read)
+          : friendshipOf(k.menus, stat) == null),
+    );
+    miss('bond', !off.has('bond') && (!b || b.more));
+    miss('hint', !off.has('hints') && names.length > 0 && hintUnread(k.menus, stat));
+    miss('fill', !!short?.length && !readable);
+    miss('skillPt', read.skillPt == null);
+    return [
+      {
+        stat,
+        plan: deadline?.fills.includes(stat) ? deadline.evalTurns : null,
+        friendship,
+        friends,
+        bond: b && b.bond >= BOND_MIN ? b.bond : 0,
+        bondMore: !!b && b.bond >= BOND_MIN && b.more,
+        hint: k.hinted.includes(stat) ? hintReason(i, read) : null,
+        fill: short && readable ? Object.values(fills).reduce((sum, x) => sum + x, 0) : null,
+        fills,
+        skillPt: read.skillPt,
+        failRate: read.failRate,
+        unknown,
+      },
+    ];
+  });
+  const pressed = facts.map((f) => f.stat);
+  const unseen = (stats: readonly StatName[]) => stats.filter((s) => !pressed.includes(s));
+  const hinted = names.length ? unseen(k.hinted) : [];
+  return {
+    facts,
+    friendly: unseen(k.friendly),
+    allKnown: STAT_KEYS.every(
+      (s) => friendshipOf(k.menus, s) != null && !(names.length && hintUnread(k.menus, s)),
+    ),
+    hinted: hinted.length ? { stats: hinted, names } : null,
+  };
 }
 
 /** 비교 표에 우정·`!`를 더한다. 읽은 칸이 없으면 받은 그대로다 */

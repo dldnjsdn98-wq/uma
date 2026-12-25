@@ -14,6 +14,7 @@ import {
   extraCandidates,
   factorBenefit,
   factorEligible,
+  penalizedBy,
   priorityTargets,
   type AcquireRoute,
   type ExtraCandidate,
@@ -31,6 +32,7 @@ import { RENTAL_SLOT, type DeckState } from './store.ts';
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
 const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
 
+/** 덱 화면 계산의 입력. 보유·날짜·일정 보정처럼 답을 바꾸는 것이 바뀌면 새 객체를 만든다(useMemo의 의존으로 쓴다) */
 export interface DesignContext {
   data: DeckData;
   profile: GoalProfile;
@@ -106,7 +108,12 @@ export function computeDesign(ctx: DesignContext): Design {
   // 우선순위 중 흰 인자로 남길 수 있는 스킬이 하나도 없으면 목표 점수 기준을 쓴다
   const guide =
     found &&
-    priorityTargets(found.prioritizedSkillIds, data.index, factorEligible(data.index)).length
+    priorityTargets(
+      found.prioritizedSkillIds,
+      data.index,
+      factorEligible(data.index),
+      penalizedBy(profile),
+    ).length
       ? found
       : null;
   const result = designFactorDeck(

@@ -1,6 +1,8 @@
-import type { TrainingIsland, TrainingPartner } from '@uma/schema/capture';
+import type { IslandSpecial, TrainingIsland, TrainingPartner } from '@uma/schema/capture';
+import type { Race } from '@uma/schema/data';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BudgetSkills } from '../budget/index.ts';
+import type { DistanceType } from '../race/index.ts';
 import {
   STAT_KEYS,
   type EventIndex,
@@ -16,7 +18,7 @@ export { STAT_KEYS };
 
 export type AdviceTurn = Pick<
   TurnSnapshot,
-  'turn' | 'turnsLeft' | 'stats' | 'skillPt' | 'mood' | 'energy'
+  'turn' | 'turnsLeft' | 'stats' | 'skillPt' | 'mood' | 'energy' | 'goal'
 >;
 
 /** 훈련 메뉴에서 읽은 값 하나(인식 사건 `training-menu`의 값). 선택 칸은 없으면 '모름' */
@@ -33,12 +35,24 @@ export interface TrainingMenuRead {
   /** 훈련 단추 다섯의 무지개 테두리(우정 훈련). 가려졌으면 null */
   friendshipButtons?: readonly (boolean | null)[];
   island?: TrainingIsland;
+  /** [섬 특훈] 단추 */
+  islandSpecial?: IslandSpecial;
 }
 
 export interface AdviceSupport {
   /** 카드 유형(훈련 또는 friend·group) */
   type: string;
   hintSkills: readonly string[];
+}
+
+/** 카드의 기본 적성(1 = G … 7 = A, 8 = S) */
+export interface Aptitudes {
+  turf: number;
+  dirt: number;
+  short: number;
+  mile: number;
+  middle: number;
+  long: number;
 }
 
 export interface AdviceInput {
@@ -62,6 +76,9 @@ export interface AdviceInput {
   /** 못 받은 힌트(`missingHints`) */
   missing?: readonly MissingHint[];
   support?: (id: string) => AdviceSupport | undefined;
+  /** 육성 일정이 있는 레이스와 육성마 카드의 적성(7 = A). 못 읽었으면 없음 */
+  races?: readonly Race[];
+  aptitudes?: Aptitudes | null;
 }
 
 export interface StatGap {
@@ -72,11 +89,12 @@ export interface StatGap {
 }
 
 /**
- * 켜고 끄는 단위(사용자 선택). condition = 휴식·합숙 전 회복·외출, bond = 우정 훈련·우정 쌓기, hints = 훈련의 `!`,
+ * 켜고 끄는 단위(사용자 선택). condition = 휴식·합숙 전 회복·외출, race = 목표의 팬 수를 채우는 레이스, bond = 우정 훈련·우정 쌓기, hints = 훈련의 `!`,
  * scenario = 시나리오 값, stats = 모자란 스탯, skills = 스킬 구입, events = 남은 이벤트, compare = 훈련 비교 표
  */
 export const ADVICE_GROUPS = [
   'condition',
+  'race',
   'bond',
   'hints',
   'scenario',
@@ -87,29 +105,153 @@ export const ADVICE_GROUPS = [
 ] as const;
 export type AdviceGroup = (typeof ADVICE_GROUPS)[number];
 
-/** 훈련을 말하는 이유 하나 */
-export type TrainingReason =
-  /** count = 우정 훈련을 켜는 서포트 수. 얼굴을 못 읽었으면 null */
-  | { kind: 'friendship'; count: number | null }
-  /** more = 색을 모르는 게이지가 있어 더 많을 수 있음 */
-  | { kind: 'bond'; count: number; more: boolean }
-  /** supportId = 힌트를 주는 카드(하나로 좁혀졌을 때만). names = 그 카드(모르면 덱)에 남은 필수·핵심 힌트 */
-  | { kind: 'hint'; supportId: string | null; names: string[] };
+/** 훈련에서 받을 수 있는 핵심 힌트. supportId = 주는 카드(하나로 좁혀졌을 때만), names = 남은 필수·핵심 힌트 */
+export interface HintReason {
+  supportId: string | null;
+  names: string[];
+}
 
-/** 추천 하나. 문구는 화면이 만든다 */
-export type Advice =
-  | { kind: 'low-energy'; energy: number }
-  | { kind: 'before-camp'; energy: number }
-  /** camp = 합숙 중(외출이 없고 휴식이 의욕도 올린다) */
-  | { kind: 'low-mood'; mood: Mood; camp: boolean }
-  /** 눌러 본 훈련 하나와 그 이유 모두(중요한 순). failRate를 못 읽었으면 null */
-  | { kind: 'training'; stat: StatName; reasons: TrainingReason[]; failRate: number | null }
-  /** 아직 안 눌러 본 우정 훈련들. hint = 그 가운데 `!`도 뜬 훈련과 덱에 남은 필수·핵심 힌트 */
+/** 눌러 본 훈련 하나에서 아는 것. 끈 종류와 모르는 것은 0·null·false */
+export interface TrainingFacts {
+  stat: StatName;
+  /** 평가회까지 여유가 없는데 이번에 건설 계획을 채움. 평가회까지 남은 턴 */
+  plan: number | null;
+  friendship: boolean;
+  /** 우정 훈련을 켜는 서포트 수. 얼굴을 못 읽었으면 null */
+  friends: number | null;
+  /** 우정을 쌓을 서포트 수(2명 이상일 때만). more = 못 읽은 얼굴이 있어 더 많을 수 있음 */
+  bond: number;
+  bondMore: boolean;
+  hint: HintReason | null;
+  /** 목표에 모자란 스탯을 채우는 양의 합. 목표를 쓸 수 없거나 상승량·실패율을 못 읽었으면 null */
+  fill: number | null;
+  /** 스탯마다 채우는 양(모자란 스탯만) */
+  fills: Partial<Record<StatName, number>>;
+  skillPt: number | null;
+  /** % */
+  failRate: number | null;
+  /** 못 읽었거나 덜 읽은 점. 이것이 있으면 모든 점에서 앞선다고 하지 않는다 */
+  unknown: TrainingPoint[];
+}
+
+/** 훈련끼리 견주는 점. 앞이 먼저다 */
+export const TRAINING_POINTS = [
+  'plan',
+  'fail',
+  'friendship',
+  'bond',
+  'hint',
+  'fill',
+  'skillPt',
+] as const;
+export type TrainingPoint = (typeof TRAINING_POINTS)[number];
+
+/** 고유 스킬 레벨이 오르는 팬 수 기준. 총 팬 수를 읽지 못해 모자란지는 모른다 */
+export interface FanMilestone {
+  /** 이 턴까지 */
+  turn: number;
+  fans: number;
+}
+
+export interface RaceChoice {
+  kind: 'race';
+  /**
+   * goal = 목표의 팬 수가 모자람, first = 시나리오가 훈련보다 레이스를 먼저 둠, fans = 팬 수 기준이 남음,
+   * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음, lonely = 우정 훈련의 서포트가 모자람,
+   * quiet = 훈련이 마땅치 않을 때 외출보다 나은 레이스
+   */
+  why: 'goal' | 'first' | 'fans' | 'weak' | 'lonely' | 'quiet';
+  /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
+  last: boolean;
+  /** goal: 모자란 팬 수 */
+  fansLeft: number | null;
+  /** fans: 다음 기준 */
+  milestone: FanMilestone | null;
+  /** 이기면 쓰는 체력. 확인하지 못한 시나리오면 null */
+  cost: number | null;
+  terrain: Race['terrain'];
+  distance: DistanceType;
+  /** 이번 턴의 맞는 레이스(등급 순) */
+  names: string[];
+}
+
+/** 시나리오가 공통 순서에서 바꾸는 것. 시나리오 하나 = `scenarios/`의 파일 하나. 없는 칸은 공통 순서다 */
+export interface ScenarioStyle {
+  /**
+   * 7~8월이 보통의 여름 합숙이다. [원정] 개선문까지 나온 "다른 시나리오"는 모두 그렇다. 개선문은 원정으로 바뀌고, 그 뒤의
+   * 시나리오는 확인하지 못했다
+   */
+  camp?: true;
+  /** 휴식과 일반 외출을 하지 않는다. 이 턴에만 체력을 채운다 */
+  refill?: readonly Turns[];
+  /** 레이스에 나갈 수 없는 턴 */
+  noRace?: readonly Turns[];
+  /** 우정 훈련의 서포트가 이보다 적으면 레이스가 훈련보다 먼저 */
+  raceBelow?: number;
+  /** 훈련보다 먼저 둘 레이스의 가장 낮은 등급 */
+  firstRace?: Race['grade'];
+  /** 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없을 때 대안으로 낼 레이스의 가장 낮은 등급 */
+  weakRace?: Race['grade'];
+  /** 우정 훈련의 서포트가 이보다 적으면 레이스나 외출이 대안 */
+  lonelyBelow?: number;
+  /** 누를 이유가 있는 훈련이 없으면 맞는 레이스가 외출보다 먼저, 있으면 대안 */
+  quietRace?: true;
+  /** 고유 스킬이 총 팬 수로 오름 */
+  fans?: true;
+  /** 이기면 쓰는 체력 */
+  raceCost?: number;
+  /** 체력이 낮을 때 실패율 0%인 지능이 휴식의 대안 */
+  witInstead?: true;
+}
+
+/** 턴 범위(양 끝 포함). 한 해 24턴, 한 달 2턴 */
+export type Turns = readonly [from: number, to: number];
+
+/** 이번 턴에 할 수 있는 행동 하나와 그 이유 */
+export type TurnChoice =
+  /** minFail = 눌러 본 훈련의 가장 낮은 실패율. 안 눌러 봤거나 못 읽었으면 null */
+  | { kind: 'rest'; why: 'energy'; energy: number; minFail: number | null }
+  | { kind: 'rest'; why: 'camp'; energy: number }
+  /** 합숙 중에는 외출이 없고 휴식이 의욕도 올린다 */
+  | { kind: 'rest'; why: 'mood'; mood: Mood }
+  /** low = 의욕이 낮음, weak = 훈련이 약한 턴(시나리오 규칙) */
+  | { kind: 'outing'; why: 'low' | 'weak'; mood: Mood }
+  /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출 */
+  | { kind: 'outing'; why: 'refill'; energy: number }
+  | RaceChoice
+  /**
+   * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴,
+   * spare = 우정이 더 많은 훈련이 있어 특훈권을 아껴도 됨(다른 대안이 없을 때의 대안).
+   * soon = 다음 특훈권이 이번이나 다음 훈련에 나옴. friends = 단추의 `우정 n명`. hint = 단추의 `!`
+   */
   | {
-      kind: 'friendship-buttons';
-      stats: StatName[];
-      hint: { stats: StatName[]; names: string[] } | null;
+      kind: 'special';
+      why: 'friendship' | 'expiring' | 'spare';
+      friends: number | null;
+      hint: boolean;
+      soon: boolean;
     }
+  /** 아직 안 눌러 본 훈련을 눌러 보기: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
+  | { kind: 'press'; why: 'friendship' | 'hint'; stats: StatName[]; names: string[] }
+  | {
+      kind: 'training';
+      facts: TrainingFacts;
+      /** 이번 턴에 눌러 본 훈련 수 */
+      seen: number;
+      /** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채움. 스탯 = 그 스탯도 가장 많이 채움, all = 합만 */
+      fillsMost: StatName | 'all' | null;
+      /** 눌러 본 훈련 가운데 혼자 실패율이 0%(나머지도 모두 읽음) */
+      onlySafe: boolean;
+      /** 눌러 본 다른 훈련보다 모든 점에서 낫거나 같음 */
+      best: boolean;
+      /** 휴식 대신 낼 수 있음(실패율 0%인 지능) */
+      instead?: true;
+      /** 대안일 때: 추천보다 나은 점(by = 그 차이)과 못한 점 */
+      versus?: { better: TrainingPoint; by: number | null; worse: TrainingPoint };
+    };
+
+/** 턴을 쓰지 않는 알림 하나. 문구는 화면이 만든다 */
+export type Advice =
   /**
    * 무인도: 평가회 전에 건설 계획을 채울 여유가 없음. fills = 눌러 본 훈련 가운데 이번에 채우는 것.
    * pace = 눌러 본 훈련의 양으로 매 턴 지을 때: short 남은 턴 안에 어려움, exact 남은 턴을 모두 써야 채움,
@@ -121,8 +263,6 @@ export type Advice =
       fills: StatName[];
       pace: 'short' | 'exact' | 'ticket';
     }
-  /** 아직 안 눌러 본, `!`가 뜬 훈련들. names = 덱에 남은 필수·핵심 힌트 */
-  | { kind: 'hint-buttons'; stats: StatName[]; names: string[] }
   | { kind: 'stat-gap'; first: StatGap; second: StatGap | null }
   /** names = 지금 Pt로 함께 살 수 있는 핵심 스킬. ending = 파이널즈 */
   | { kind: 'buy-skills'; skillPt: number; names: string[]; ending: boolean }

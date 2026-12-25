@@ -1,6 +1,7 @@
 /**
  * 육성 도우미 문구(docs/05 6장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
+import { be } from './josa.ts';
 import { advice } from './advice/messages.ts';
 
 export const m = {
@@ -64,7 +65,7 @@ export const m = {
   now: { event: '이벤트 선택지', last: '지난 이벤트', hints: '받은 힌트' },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
-  mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<
+  mood: { best: '최상', good: '양호', normal: '보통', bad: '저조', worst: '최악' } as Record<
     string,
     string
   >,
@@ -148,6 +149,31 @@ export const m = {
     maybeMissed: '놓침 확인 필요',
     left: (names: readonly string[]) => `남은 이벤트: ${names.join(', ')}`,
     noneLeft: '남은 이벤트에는 없어요',
+  },
+  /** 이벤트 선택지 추천(TRN-15). 이유는 한 문장, 40자까지(`choice-advice-view.ts`가 이름을 줄인다) */
+  choice: {
+    mark: '추천',
+    guide: (name: string) => `시나리오 공략 '${name}'의 추천 선택지예요`,
+    grade: { required: '필수', core: '핵심' },
+    hint: (skills: string) => `못 받은 ${skills} 힌트를 주는 선택지예요`,
+    hintBranched: (skills: string) => `${skills} 힌트를 줄 수 있어요. 결과가 갈려요`,
+    /** maybe = 힌트를 못 받을 수도 있음 */
+    hintBut: (skills: string, maybe: boolean, harm: string) =>
+      `${skills} 힌트를 ${maybe ? '줄 수 있지만' : '주지만'} ${harm}`,
+    hintMaybeEnds: (skills: string) => `${skills} 힌트도, 연속 이벤트도 결과에 달렸어요`,
+    hintRisks: (skills: string, name: string) => `${skills} 힌트, 끊김과 '${name}' 위험이 있어요`,
+    guideBut: (harm: string) => `시나리오 공략이 권하지만 ${harm}`,
+    harm: {
+      ends: (sure: boolean) => (sure ? '연속 이벤트가 끊겨요' : '연속 이벤트가 끊길 수 있어요'),
+      status: (name: string) => `'${name}' 위험이 있어요`,
+      both: (name: string) => `이벤트가 끊기고 '${name}' 위험도 있어요`,
+    },
+    chain: (skills: string) => `연속 이벤트가 이어져 ${skills} 힌트가 남아요`,
+    chainBranched: (skills: string) => `${skills} 힌트가 남아 있어 덜 끊기는 쪽이에요`,
+    energy: (now: number, gain: number) => `체력이 ${now}%예요. 체력을 ${gain} 회복하는 선택지예요`,
+    mood: (mood: string) => `의욕이 ${be(mood)}. 의욕을 올려 주는 선택지예요`,
+    stat: (stat: string, gain: number) => `목표에 모자란 ${stat} ${gain} 채우는 선택지예요`,
+    stats: (stats: string) => `목표에 모자란 ${stats} 가장 많이 채워요`,
   },
   missing: {
     title: '못 받은 힌트',
@@ -295,6 +321,8 @@ export const m = {
     unknown: '알 수 없음',
     noIndividuals: '인자 평가에 저장한 개체가 없어요',
     nothing: '이 기록에는 넘길 정보가 없어요',
+    loading: '기록을 읽는 중',
+    notReady: '자료를 불러오지 못해 연결할 수 없어요',
     done: (name: string) => `${name}에 연결했어요`,
     failed: '연결하지 못했어요',
     noScenario: '시나리오 모름',

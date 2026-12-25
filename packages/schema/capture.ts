@@ -433,10 +433,41 @@ export interface TrainingIsland {
   evalTurns: number | null;
 }
 
+/**
+ * 시나리오 '무인도'의 훈련 메뉴 오른쪽 아래 [섬 특훈] 단추(TRN-13). 건설 계획(`TrainingIsland`)이 없는 때에도 보이므로 따로 둔다
+ */
+export interface IslandSpecial {
+  /** 'locked' = 아직 잠김(회색 `?`), 'none' = 섬 특훈권이 없음(어두운 단추), 'ready' = 있음(밝은 단추). 장수는 모른다 */
+  state: 'locked' | 'none' | 'ready';
+  /**
+   * 단추 위 `우정 n명`. 배지가 없으면 0. 'ready'가 아니면 게임이 보여 주지 않으므로 null이다(0명이라는 뜻이 아니다).
+   * 배지는 반짝이므로 없다는 것은 여러 번 본 뒤에 정한다. 못 읽었으면 null
+   */
+  friends: number | null;
+  /** 단추의 `!`(힌트). 'ready'가 아니거나 못 읽었으면 null */
+  hint: boolean | null;
+}
+
 /** `training-hud`의 칸별 확인 횟수 */
 export interface HudAgree {
   stats: number[];
   skillPt: number;
+}
+
+/**
+ * 육성 HUD 위쪽의 `목표` 칸(TRN-13 4단계). 읽은 그대로다. 어느 레이스인지, 무엇이 모자란지는 domain이 해석한다.
+ * 훈련 메뉴에서도 같은 자리에 보인다
+ */
+export interface HudGoal {
+  /** 윗줄 원문(예: "팬을 5000명 모은다", "킨코상에서 3착 이내"). 못 읽었으면 null */
+  text: string | null;
+  /**
+   * 아랫줄. 'done' = "목표 달성!", 'entry' = "출전 조건 달성!", 'short' = "달성 조건 앞으로 n명", 'none' = 아랫줄이 없음.
+   * 무언가 적혀 있는데 모르면 null이다('none'이 아니다)
+   */
+  status: 'done' | 'entry' | 'short' | 'none' | null;
+  /** 'short'일 때 모자란 팬 수. 못 읽었거나 다른 상태면 null */
+  fansLeft: number | null;
 }
 
 export type TrainingRecognitionEvent =
@@ -460,6 +491,8 @@ export type TrainingRecognitionEvent =
        * 세지 않는다. 크게 바뀐 값을 받아들일지 상태 계산이 이것으로 확인한다(D108). 없으면 알 수 없음
        */
       agree?: HudAgree;
+      /** 위쪽의 `목표` 칸. 가려졌거나 둘 다 못 읽었으면 칸이 없다(= 모름) */
+      goal?: HudGoal;
     }
   | {
       type: 'training-event';
@@ -473,6 +506,12 @@ export type TrainingRecognitionEvent =
       choices: string[];
       /** 제목 표: 득표/전체 */
       votes: { title: number; total: number };
+      /**
+       * 그 이벤트에 들어왔을 때의 체력(0~100)과 의욕 원문. 뜻은 `training-hud`와 같다. 가려졌거나 못 읽었으면 칸이 없다.
+       * 제목과 선택지를 낸 뒤에 읽어 같은 key로 다시 낸다. 한 번 정해지면 결과로 체력이 바뀌어도 그 이벤트 동안 그대로다
+       */
+      energy?: number | null;
+      moodText?: string | null;
     }
   | {
       type: 'training-hint';
@@ -541,6 +580,8 @@ export type TrainingRecognitionEvent =
       friendshipButtons?: (boolean | null)[];
       /** 시나리오 무인도의 칸. 다른 시나리오이거나 그 자리가 가려졌으면 칸이 없다 */
       island?: TrainingIsland;
+      /** [섬 특훈] 단추. 다른 시나리오이거나, 섬 합숙이라 단추가 없거나, 가려졌거나 또렷하지 않으면 칸이 없다 */
+      islandSpecial?: IslandSpecial;
     }
   | {
       type: 'training-start';

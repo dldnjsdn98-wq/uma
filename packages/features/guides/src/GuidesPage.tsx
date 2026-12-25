@@ -167,7 +167,7 @@ function GuidesView({
       </div>
       <GuideDrawer
         item={open}
-        catalog={data.catalog}
+        data={data}
         eventName={event.name}
         title={(i) => itemTitle(data.catalog, i)}
         onClose={() => setOpenId(null)}

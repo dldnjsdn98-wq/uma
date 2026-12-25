@@ -33,11 +33,12 @@ vi.mock('../data.ts', async () => {
     deckEvents: signal(null),
     scenarios: signal([]),
     loadFailed: signal({ base: false, events: false }),
+    races: signal([]),
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
-    names: { card: () => undefined, support: () => undefined },
+    names: { card: () => undefined, support: () => undefined, supportName: () => undefined },
   };
 });
 vi.mock('@uma/workers/vision', () => ({
@@ -183,6 +184,36 @@ describe('보이고 숨는 때', () => {
     cover.value = 'hud';
     expect(kinds()).toEqual(['stat-gap']);
   });
+  it('패널이 목표 칸을 덮어 그 뒤로 읽지 못해도 이번 턴의 레이스 추천은 남고, 턴이 바뀌면 없다', async () => {
+    const data = await import('../data.ts');
+    const { items } = (await import('../../../../data/generated/races.json')).default;
+    const cards = (await import('../../../../data/generated/cards.json')).default.items;
+    const card = cards.find((c) => c.id === STILL);
+    data.races.value = items as unknown as typeof data.races.value;
+    data.catalog.value = { card: () => card, support: () => undefined } as never;
+    try {
+      const at = { dateText: '클래식급 5월 전반', turnsLeft: 6 };
+      const goal = { text: '팬을 5000명 모은다', status: 'short', fansLeft: 3752 };
+      readHud({ ...at, goal }, 2);
+      watchFrame('training-hud', null);
+      expect(A.adviceNow.value[0]).toMatchObject({ kind: 'race', role: 'pick' });
+      // 덮인 HUD는 목표 칸 없이 온다
+      for (let i = 0; i < 5; i++) watchFrame('training-hud', 'hud');
+      readHud(at, 2);
+      readHud(at, 3);
+      expect(cover.value).toBe('hud');
+      expect(A.adviceNow.value[0]).toMatchObject({
+        kind: 'race',
+        reason: expect.stringContaining('3,752명') as string,
+      });
+      watchFrame('training-hud', null);
+      readHud({ dateText: '클래식급 5월 후반', turnsLeft: 5 }, 4);
+      expect(kinds()).not.toContain('race');
+    } finally {
+      data.races.value = [];
+      data.catalog.value = null;
+    }
+  });
   it('프레임 순서: 덮음 → 보임, 이벤트 → 다시 덮음 → 숨음, HUD를 읽으면 → 보임', () => {
     const frames = (n: number, ...f: Parameters<typeof watchFrame>) => {
       for (let i = 0; i < n; i++) watchFrame(...f);
@@ -326,7 +357,7 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
   it('두 개를 눌러 본 뒤부터 견주고, 모자란 스탯은 비교가 대신한다', () => {
     press('b', 'speed');
     expect(A.compareNow.value).toBeNull();
-    expect(kinds()).toEqual(['low-energy', 'stat-gap']);
+    expect(kinds()).toEqual(['rest', 'stat-gap']);
     press('b', ...ALL.slice(1));
     expect(
       A.compareNow.value!.rows.map((r) => r.status === 'read' && [r.fill, r.failRate]),
@@ -338,7 +369,11 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
       [13, 0],
     ]);
     expect(A.compareNow.value!.most).toEqual(['guts']);
-    expect(kinds()).toEqual(['low-energy']);
+    // 지능만 실패율이 0%라 훈련이 추천이고, 체력이 낮아 휴식이 대안이다
+    expect(A.adviceNow.value.map((a) => [a.role, a.title])).toEqual([
+      ['pick', '지능'],
+      ['alt', '휴식'],
+    ]);
   });
   it('목표의 주자가 아니면 상승량과 실패율만 보인다', () => {
     S.editDeck({ trainee: '100101' });
@@ -410,13 +445,13 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     await A.setAdviceOn(false);
     expect(A.compareNow.value).toBeNull();
   });
-  it('비교만 끄면 모자란 스탯이 돌아오고, 읽은 값은 계속 기록한다(D169)', async () => {
+  it('비교 표만 끄면 추천은 그대로고 모자란 스탯이 돌아오며, 읽은 값은 계속 기록한다(D169)', async () => {
     press('b', 'speed', 'guts');
-    expect(kinds()).toEqual(['low-energy']);
+    expect(kinds()).toEqual(['rest', 'training']);
     await A.setAdviceGroup('compare', false);
     expect(A.compareNow.value).toBeNull();
     expect('compare' in published.at(-1)!).toBe(false);
-    expect(kinds()).toEqual(['low-energy', 'stat-gap']);
+    expect(kinds()).toEqual(['rest', 'training', 'stat-gap']);
     press('b', 'wit');
     expect(M.menuReads.value).toHaveLength(3);
     // 끈 동안 누른 것도 켜면 바로 보인다
@@ -478,7 +513,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
       expect.objectContaining({
         kind: 'training',
         title: '근성',
-        reason: '우정 쌓을 서포트 2명 이상 · 실패 4%',
+        reason: '우정 쌓을 서포트 2명 이상, 실패 4%예요',
       }),
     ]);
   });
@@ -521,6 +556,18 @@ describe('우정·힌트·시나리오(3단계)', () => {
     render(<OverlayView snap={snap} clickThrough={false} />);
     expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
   });
+  it('[섬 특훈] 단추는 훈련마다가 아니라 이번 턴에 마지막으로 읽은 것을 쓴다', () => {
+    const special = () => M.menuReads.value.at(-1)!.islandSpecial;
+    const ready = { state: 'ready', friends: 2, hint: null } as const;
+    note(menu('speed', { islandSpecial: ready }));
+    note(menu('guts', { islandSpecial: { state: 'ready', friends: null, hint: true } }));
+    expect(special()).toEqual({ state: 'ready', friends: 2, hint: true });
+    const none = { state: 'none', friends: null, hint: null } as const;
+    note(menu('wit', { islandSpecial: none }));
+    // 단추가 가려진 채 앞의 훈련을 다시 눌러도 옛 값으로 돌아가지 않는다
+    note(menu('speed', {}));
+    expect(special()).toEqual(none);
+  });
   it('같은 턴에 가려진 채 다시 누르면 앞서 읽은 값을 쓴다', () => {
     note(menu('guts', full));
     note(menu('guts', { gains: [6, 0, 6, 18, 0], hintButtons: [null, true, null, false, null] }));
@@ -548,7 +595,11 @@ describe('우정·힌트·시나리오(3단계)', () => {
       partners: [{ friendship: true }, { friendship: false }],
       friendshipButtons: [true, false, false, true, false],
     });
-    expect(A.adviceNow.value.map((a) => a.title)).toEqual(['근성', '스피드']);
+    expect(A.adviceNow.value.map((a) => a.title)).toEqual([
+      '근성',
+      '스피드 눌러 보기',
+      '스피드가 가장 모자람',
+    ]);
     watchFrame('training-hud', null);
     readHud({ dateText: '클래식급 4월 후반' }, 2);
     watchFrame('training-hud', null);
@@ -556,6 +607,65 @@ describe('우정·힌트·시나리오(3단계)', () => {
     note(lit(false));
     expect(M.menuReads.value[0]!.friendshipButtons).toEqual(none);
     expect(A.adviceNow.value.some((a) => a.reason.includes('우정 훈련'))).toBe(false);
+  });
+  it('같은 턴에 가려진 채 다시 누르면 못 읽은 칸만 앞의 값으로 채운다(D225)', () => {
+    note(menu('speed', { ...full, gains: [17, 0, 3, 0, 0], failRate: 3 }));
+    note(
+      menu('speed', {
+        gains: [18, 0, null, 0, 0],
+        skillPt: null,
+        failRate: null,
+        partners: [
+          { ...face, band: null, bond: null, hint: null },
+          { ...full.partners[1]!, type: null },
+          full.partners[2]!,
+        ],
+        island: { gain: null, left: null, evalTurns: null },
+      }),
+    );
+    expect(M.menuReads.value).toHaveLength(1);
+    expect(M.menuReads.value[0]).toMatchObject({
+      gains: [18, 0, 3, 0, 0],
+      skillPt: 6,
+      failRate: 3,
+      partners: full.partners,
+      island: full.island,
+    });
+    note(menu('wit'));
+    expect(A.compareNow.value!.rows[0]).toMatchObject({ status: 'read', failRate: 3 });
+  });
+  it('무인도의 남은 양은 목표와 짝으로 잇고, 채웠으면 잇지 않는다(D225)', () => {
+    const island = (x: object) =>
+      menu('guts', { island: { gain: 60, evalTurns: 3, ...x } as never });
+    const now = () => M.menuReads.value[0]!.island;
+    note(island({ left: 30, goal: 'plan', done: false }));
+    note(island({ left: null, goal: null, done: null }));
+    expect(now()).toEqual({ gain: 60, left: 30, goal: 'plan', done: false, evalTurns: 3 });
+    note(island({ left: 30, goal: null }));
+    expect(now()).toMatchObject({ left: 30, goal: 'plan' });
+    note(island({ left: 10, goal: null }));
+    expect(now()).toMatchObject({ left: 10, goal: null });
+    note(island({ left: null, goal: null, done: true }));
+    expect(now()).toMatchObject({ left: null, goal: null, done: true });
+  });
+  it('새 턴의 것으로 밝혀지면 이어 쓴 상승량·실패율도 버린다(D225)', () => {
+    note(menu('guts', full));
+    watchFrame('training-hud', null);
+    note(menu('guts', { gains: [null, 0, 9, 20, 0], skillPt: null, failRate: null }));
+    readHud({ dateText: '클래식급 4월 후반' }, 2);
+    watchFrame('training-hud', null);
+    expect(M.menuReads.value[0]).toMatchObject({
+      gains: [null, 0, 9, 20, 0],
+      skillPt: null,
+      failRate: null,
+    });
+    // 이 턴에 다시 누르면 이 턴에 읽은 값만 잇는다
+    note(menu('guts', { gains: [4, 0, null, 20, 0], failRate: 5, skillPt: null }));
+    expect(M.menuReads.value[0]).toMatchObject({
+      gains: [4, 0, 9, 20, 0],
+      skillPt: null,
+      failRate: 5,
+    });
   });
   it('턴 글자보다 먼저 온 새 턴의 값에는 앞 턴의 우정이 섞이지 않는다', () => {
     note(menu('guts', full));
@@ -575,8 +685,8 @@ describe('우정·힌트·시나리오(3단계)', () => {
       M.clearTrainingMenu();
       note({ ...x, ...(island ? { island } : {}) } as TrainingMenuRead);
       const told = A.adviceNow.value
-        .filter((a) => a.reason.includes('우정 훈련'))
-        .flatMap((a) => a.title.split(', '));
+        .filter((a) => a.kind === 'press' || a.reason.includes('우정 훈련'))
+        .flatMap((a) => a.title.replace(' 눌러 보기', '').split(', '));
       const want = names.filter((_, k) => x.friendshipButtons[k]);
       expect(told.sort(), file).toEqual(want.sort());
       seen += want.length;
@@ -598,7 +708,10 @@ describe('우정·힌트·시나리오(3단계)', () => {
     );
     expect(Object.keys(A.compareNow.value!).sort()).toEqual(['most', 'rows']);
     expect(A.compareNow.value!.rows.some((r) => 'marks' in r)).toBe(false);
-    expect(kinds()).toEqual([]);
+    // 우정·힌트는 말하지 않고, 두 훈련의 상승량만 견준다
+    expect(A.adviceNow.value.map((a) => a.reason)).toEqual([
+      '모자란 스탯을 29만큼 채우지만 실패 4%예요',
+    ]);
     const { container } = render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
     expect(rowNames()).toEqual(['스피', '스태', '파워', '근성', '지능']);
     expect(container.querySelector('.training-compare--marked')).toBeNull();
@@ -625,7 +738,7 @@ describe('보일 추천 고르기', () => {
 
   it('기본은 모두 켜짐. 하나를 끄면 바로 반영되고 오버레이도 따른다', async () => {
     readHud({ energy: 30 });
-    expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['low-energy', 'stat-gap']);
+    expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['rest', 'stat-gap']);
     await open();
     for (const g of ADVICE_GROUPS) expect(box(g).checked).toBe(true);
     fireEvent.click(box('condition'));
