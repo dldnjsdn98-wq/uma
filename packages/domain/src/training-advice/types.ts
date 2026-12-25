@@ -1,5 +1,5 @@
 import type { IslandSpecial, TrainingIsland, TrainingPartner } from '@uma/schema/capture';
-import type { Race } from '@uma/schema/data';
+import type { GimmickAction, Race } from '@uma/schema/data';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BudgetSkills } from '../budget/index.ts';
 import type { DistanceType } from '../race/index.ts';
@@ -79,6 +79,8 @@ export interface AdviceInput {
   /** 육성 일정이 있는 레이스와 육성마 카드의 적성(7 = A). 못 읽었으면 없음 */
   races?: readonly Race[];
   aptitudes?: Aptitudes | null;
+  /** 이번 턴의 기믹 가운데 보이는 것(사용자가 고친 값). actions = 그 턴에 할 행동(앞이 추천, 뒤가 대안) */
+  gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
 }
 
 export interface StatGap {
@@ -159,7 +161,7 @@ export interface RaceChoice {
    * goal = 목표의 팬 수가 모자람, first = 시나리오가 훈련보다 레이스를 먼저 둠, fans = 팬 수 기준이 남음,
    * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음
    */
-  why: 'goal' | 'first' | 'fans' | 'weak';
+  why: 'goal' | 'first' | 'fans' | 'weak' | 'gimmick';
   /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
   last: boolean;
   /** goal: 모자란 팬 수 */
@@ -202,19 +204,24 @@ export interface ScenarioStyle {
 /** 턴 범위(양 끝 포함). 한 해 24턴, 한 달 2턴 */
 export type Turns = readonly [from: number, to: number];
 
-/** 이번 턴에 할 수 있는 행동 하나와 그 이유 */
-export type TurnChoice =
+/** 이번 턴에 할 수 있는 행동 하나와 그 이유. gimmick = 이 행동을 권하는 이번 턴 기믹의 이름(GDE-04) */
+export type TurnChoice = Action & { gimmick?: string };
+
+/** why가 gimmick이면 기믹이 권해서이고 다른 이유는 없다 */
+type Action =
   /** minFail = 눌러 본 훈련의 가장 낮은 실패율. 안 눌러 봤거나 못 읽었으면 null */
   | { kind: 'rest'; why: 'energy'; energy: number; minFail: number | null }
   | { kind: 'rest'; why: 'camp'; energy: number }
+  | { kind: 'rest'; why: 'gimmick' }
+  | { kind: 'outing'; why: 'gimmick' }
   /** 합숙 중에는 외출이 없고 휴식이 의욕도 올린다 */
   | { kind: 'rest'; why: 'mood'; mood: Mood }
   | { kind: 'outing'; why: 'low'; mood: Mood }
-  /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출 */
-  | { kind: 'outing'; why: 'refill'; energy: number }
+  /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출. 기믹이 권하는데 체력을 못 읽었으면 null */
+  | { kind: 'outing'; why: 'refill'; energy: number | null }
   | RaceChoice
   /** 아직 안 눌러 본 훈련을 눌러 보기: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
-  | { kind: 'press'; why: 'friendship' | 'hint'; stats: StatName[]; names: string[] }
+  | { kind: 'press'; why: 'friendship' | 'hint' | 'gimmick'; stats: StatName[]; names: string[] }
   | {
       kind: 'training';
       facts: TrainingFacts;

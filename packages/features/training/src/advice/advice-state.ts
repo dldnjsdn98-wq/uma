@@ -13,9 +13,10 @@ import {
   type AdviceGroup,
   type AdviceInput,
 } from '@uma/domain/training-advice';
+import { activeGimmicks } from '@uma/domain/guides';
 import { latestTurn, resolveScenario } from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { activeGuideTargets } from '@uma/feature-guides/selectors';
+import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
 import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
 import { missingRaw } from '../missing-state.ts';
@@ -97,10 +98,12 @@ const input = computed<AdviceInput | null>(() => {
   const s = state.value;
   if (s.ended) return null;
   const profile = activeGoalProfile.value;
+  const scenarioId = resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null;
+  const turn = turnNow.value;
   return {
     state: s,
-    turn: turnNow.value,
-    scenarioId: resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null,
+    turn,
+    scenarioId,
     trainee: s.deck.trainee,
     runnerCardId: profile?.goal?.runnerCardId ?? null,
     targetStats: activeGuideTargets.value?.stats ?? null,
@@ -112,6 +115,12 @@ const input = computed<AdviceInput | null>(() => {
     missing: missingRaw.value,
     support: (id) => catalog.value?.support(id),
     races: races.value,
+    // 추천 선택을 모두 숨긴 기믹은 카드도 나오지 않는다(`gimmickCards`)
+    gimmicks: activeGimmicks(scenarioGimmicks.value ?? [], {
+      scenarioId,
+      turn: turn && turn.turn > 0 ? turn.turn : null,
+      screen: null,
+    }).filter((g) => g.choices.length > 0),
     aptitudes: (s.deck.trainee && catalog.value?.card(s.deck.trainee)?.aptitudes) || null,
   };
 });

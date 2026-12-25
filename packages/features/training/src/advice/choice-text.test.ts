@@ -71,6 +71,22 @@ describe('이유', () => {
       '눌러 본 훈련에 우정·핵심 힌트가 없어요. 잔디·중거리 적성이 맞아요',
     ],
     [
+      { kind: 'outing', why: 'gimmick', gimmick: '합숙 직전 체력 회복' },
+      '외출',
+      '공략이 권하는 때예요: 합숙 직전 체력 회복',
+    ],
+    [
+      { kind: 'rest', why: 'gimmick', gimmick: '아주 긴 이름'.repeat(6) },
+      '휴식',
+      '공략이 권하는 때예요: 아주 긴 이름아주 긴 이름아주 긴 이름아주 긴…',
+    ],
+    [
+      { kind: 'press', why: 'gimmick', stats: ['wit'], names: [], gimmick: '지침' },
+      '지능 눌러 보기',
+      '공략이 권하는 때예요: 지침',
+    ],
+    [{ ...training({ failRate: 12 }), gimmick: '지침' }, '스피드', '공략이 권하지만 실패 12%예요'],
+    [
       race({ why: 'fans', milestone: { turn: 51, fans: 60_000 } }),
       '레이스',
       '시니어 2월 전반까지 팬 6만이 필요해요',

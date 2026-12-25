@@ -57,10 +57,11 @@ export function refillEnergy(i: AdviceInput): number | null {
 }
 
 const LOW_MOODS: readonly (Mood | null)[] = ['bad', 'worst'];
+export const isLowMood = (mood: Mood | null) => LOW_MOODS.includes(mood);
 /** 의욕이 보통보다 낮음. 7~8월에는 외출이 없을 수 있어, 합숙을 아는 시나리오에서만 휴식으로 권한다 */
 export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
   const t = restTurn(i);
-  if (!t?.mood || !LOW_MOODS.includes(t.mood)) return null;
+  if (!t?.mood || !isLowMood(t.mood)) return null;
   const camp = inCampMonths(t.turn);
   return camp && !styleOf(i.scenarioId)?.camp ? null : { mood: t.mood, camp };
 }
