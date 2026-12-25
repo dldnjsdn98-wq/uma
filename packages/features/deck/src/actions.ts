@@ -1,6 +1,7 @@
 /**
  * 저장 상태 바꾸기와 intent 처리. 화면과 intent가 같은 함수를 쓴다.
  */
+import { effect } from '@preact/signals';
 import { IntentError } from '@uma/core';
 import type { IntentPayload } from '@uma/schema';
 import { goalList } from '@uma/feature-goal/selectors';
@@ -79,16 +80,23 @@ export async function handleDesignFor(payload: IntentPayload<'deck.designFor'>):
   navigate('/deck');
 }
 
-/** 한 목표의 인자작 덱에서 뺄 스킬 목록을 바꾼다. 지워진 목표의 목록과 빈 목록은 남기지 않는다 */
+/** 이번 실행에서 본 목표. 지운 목표는 앱을 끌 때까지 되돌릴 수 있으므로 그동안 목록을 남긴다(D261) */
+const seenGoals = new Set<string>();
+export const watchGoals = () =>
+  effect(() => {
+    for (const g of goalList.value) seenGoals.add(g.id);
+  });
+
+/** 한 목표의 인자작 덱에서 뺄 스킬 목록을 바꾼다. 빈 목록과 예전 실행에서 지운 목표의 목록은 남기지 않는다 */
 export function withFactorExcluded(
   all: DeckState['factorExcluded'],
   goalId: string,
   skillIds: readonly string[],
-  goalIds: readonly string[],
 ): DeckState['factorExcluded'] {
   const next = { ...all, [goalId]: [...skillIds] };
+  const keep = new Set([...seenGoals, goalId]);
   return Object.fromEntries(
-    Object.entries(next).filter(([id, list]) => list.length > 0 && goalIds.includes(id)),
+    Object.entries(next).filter(([id, list]) => list.length > 0 && keep.has(id)),
   );
 }
 
@@ -100,8 +108,7 @@ export async function handleSetFactorExcluded({
 }: IntentPayload<'deck.setFactorExcluded'>): Promise<void> {
   const fail = (why: string) => new IntentError(why, 'deck.setFactorExcluded');
   if (!/^\d+$/.test(skillId)) throw fail(`잘못된 스킬 id: ${skillId}`);
-  const goalIds = goalList.value.map((g) => g.id);
-  if (!goalIds.includes(goalId)) throw fail(`없는 목표: ${goalId}`);
+  if (!goalList.value.some((g) => g.id === goalId)) throw fail(`없는 목표: ${goalId}`);
   if (!deckState.loaded.value) await deckState.reload();
   const list = deckState.value.value.factorExcluded[goalId] ?? [];
   if (list.includes(skillId) === excluded) return;
@@ -110,7 +117,6 @@ export async function handleSetFactorExcluded({
       s.factorExcluded,
       goalId,
       toggleId(s.factorExcluded[goalId] ?? [], skillId, excluded),
-      goalIds,
     ),
   }));
 }

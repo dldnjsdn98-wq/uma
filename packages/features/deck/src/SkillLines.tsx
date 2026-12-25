@@ -7,7 +7,6 @@ import type {
 } from '@uma/domain/deck';
 import { kinOf } from '@uma/domain/factors';
 import type { IconName } from '@uma/schema';
-import { goalList } from '@uma/feature-goal/selectors';
 import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
 import { save, withFactorExcluded } from './actions.ts';
 import { parentCardNames, skillName, supportLabel } from './labels.ts';
@@ -165,7 +164,6 @@ export function ExcludedSkills({ ctx }: { ctx: DesignContext }) {
           s.factorExcluded,
           goalId,
           keep(s.factorExcluded[goalId]),
-          goalList.value.map((g) => g.id),
         ),
       };
     });
