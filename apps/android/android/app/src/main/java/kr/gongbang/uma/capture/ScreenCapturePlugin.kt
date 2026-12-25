@@ -29,28 +29,54 @@ class ScreenCapturePlugin : Plugin() {
         CaptureSession.addEndListener(onEnd)
     }
 
+    /** 허락 창이 떠 있는 동안의 시작 요청들. 첫 요청이 창을 띄우고 나머지는 같은 답을 받는다(메인 스레드) */
+    private val asking = ArrayList<PluginCall>()
+
     override fun handleOnDestroy() {
         CaptureSession.removeEndListener(onEnd)
     }
 
     @PluginMethod
     fun start(call: PluginCall) {
-        if (CaptureSession.running || CaptureSession.pending) {
+        main.post { ask(call) }
+    }
+
+    /**
+     * 이미 공유 중이면 그 공유를 함께 쓴다. 허락 창은 한 번에 하나만 띄운다: Capacitor는 마지막 요청만 기억해
+     * 창을 겹쳐 띄우면 앞 요청이 영영 답을 받지 못한다
+     */
+    private fun ask(call: PluginCall) {
+        if (CaptureSession.joinable) {
             call.resolve(JSObject().put("started", true))
             return
         }
-        val mpm = context.getSystemService(MediaProjectionManager::class.java)
-        startActivityForResult(call, mpm.createScreenCaptureIntent(), "onConsent")
+        asking.add(call)
+        if (asking.size > 1) return
+        try {
+            val mpm = context.getSystemService(MediaProjectionManager::class.java)
+            startActivityForResult(call, mpm.createScreenCaptureIntent(), "onConsent")
+        } catch (e: Exception) {
+            answer { it.reject(START_FAILED, e) }
+        }
+    }
+
+    private fun answer(reply: (PluginCall) -> Unit) {
+        val calls = asking.toList()
+        asking.clear()
+        calls.forEach(reply)
     }
 
     @ActivityCallback
     private fun onConsent(call: PluginCall?, result: ActivityResult) {
-        if (call == null) return
+        // 화면이 다시 만들어져 요청을 잃었다: 받을 쪽이 없으니 시작하지 않는다
+        if (call == null) return answer { it.resolve(JSObject().put("started", false)) }
         val data = result.data
         if (result.resultCode != Activity.RESULT_OK || data == null) {
-            call.resolve(JSObject().put("started", false))
+            answer { it.resolve(JSObject().put("started", false)) }
             return
         }
+        // 화면이 다시 만들어지는 사이 다른 허락으로 이미 시작했다
+        if (CaptureSession.joinable) return answer { it.resolve(JSObject().put("started", true)) }
         val opts = CaptureOptions.of(
             call.getInt("maxWidth"),
             call.getDouble("fps"),
@@ -60,13 +86,13 @@ class ScreenCapturePlugin : Plugin() {
             call.getDouble("keepAliveMs")?.toLong(),
             call.getBoolean("areaCandidates"),
         )
-        CaptureSession.starting()
+        val session = CaptureSession.starting()
         try {
-            ScreenCaptureService.start(context, result.resultCode, data, opts)
-            call.resolve(JSObject().put("started", true))
+            ScreenCaptureService.start(context, session, result.resultCode, data, opts)
+            answer { it.resolve(JSObject().put("started", true)) }
         } catch (e: Exception) {
-            CaptureSession.ended("error")
-            call.reject("캡처를 시작하지 못했어요", e)
+            CaptureSession.ended(session, "error")
+            answer { it.reject(START_FAILED, e) }
         }
     }
 
@@ -74,8 +100,9 @@ class ScreenCapturePlugin : Plugin() {
     fun nextFrame(call: PluginCall) {
         val afterSeq = call.getInt("afterSeq") ?: 0
         val timeoutMs = (call.getInt("timeoutMs") ?: 1500).coerceIn(50, 10_000).toLong()
-        if (!CaptureSession.running && !CaptureSession.pending) {
-            call.resolve(JSObject())
+        if (!CaptureSession.active) {
+            // 종료 알림(ended)을 듣기 전에 끝났을 수 있다: 물어볼 때마다 끝났다고 답한다
+            call.resolve(JSObject().put("ended", CaptureSession.lastEnd))
             return
         }
         CaptureSession.flow.onRequest(SystemClock.elapsedRealtime())
@@ -142,5 +169,9 @@ class ScreenCapturePlugin : Plugin() {
     @PluginMethod
     fun isRunning(call: PluginCall) {
         call.resolve(JSObject().put("running", CaptureSession.running))
+    }
+
+    private companion object {
+        const val START_FAILED = "캡처를 시작하지 못했어요"
     }
 }

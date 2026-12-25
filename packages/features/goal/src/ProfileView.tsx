@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import type { Goal, GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { raceContext } from '@uma/domain/race';
-import { intents, todayKst } from '@uma/runtime';
+import { intents, navigate, todayKst } from '@uma/runtime';
 import {
   Badge,
   Button,
@@ -17,7 +17,6 @@ import {
   StatRow,
   Switch,
   toast,
-  Tooltip,
 } from '@uma/ui';
 import { editGoal, saveFailed } from './actions.ts';
 import { RailLegend } from './RailLegend.tsx';
@@ -56,23 +55,26 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
         </Badge>
       )}
       {r.banned.length > 0 && (
-        <Badge title={r.banned.join(', ')}>{m.summary.banned(r.banned.length)}</Badge>
+        <span class="goal-help">
+          <Badge>{m.summary.banned(r.banned.length)}</Badge>
+          <HelpIcon label={m.summary.bannedList} placement="bottom">
+            {r.banned.join(', ')}
+          </HelpIcon>
+        </span>
       )}
       {profile.guide && profile.guide.skillCount > 0 && (
-        <Tooltip
-          content={m.summary.guideHelp(
-            profile.guide.guideKey,
-            profile.guide.skillCount,
-            profile.guide.accelMin,
-            profile.guide.referenceStamina,
-          )}
-        >
-          <span tabIndex={0} data-testid="goal-guide-badge">
-            <Badge tone="accent" icon="map">
-              {m.summary.guide}
-            </Badge>
-          </span>
-        </Tooltip>
+        <span class="goal-help" data-testid="goal-guide-badge">
+          <Badge tone="accent" icon="map">
+            {m.summary.guide}
+          </Badge>
+          <HelpIcon label={m.summary.guide} placement="bottom">
+            {m.summary.guideHelp(
+              profile.guide.skillCount,
+              profile.guide.accelMin,
+              profile.guide.referenceStamina,
+            )}
+          </HelpIcon>
+        </span>
       )}
       {profile.course.estimated && <Badge>{m.summary.courseEstimated}</Badge>}
     </div>
@@ -263,6 +265,7 @@ export function ProfileView({
         <CourseRail
           label={m.summary.rail(profile.race.name)}
           length={profile.course.distance}
+          endTick
           format={(x) => `${x}m`}
           segments={rail.segments}
           slopes={rail.slopes}
@@ -277,14 +280,20 @@ export function ProfileView({
       </div>
       <div class="goal-row goal-row--spread">
         <StatsPanel profile={profile} />
-        <Button
-          variant="ghost"
-          size="sm"
-          icon="flask"
-          onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(saveFailed)}
-        >
-          {m.stats.openStamina}
-        </Button>
+        <div class="goal-row">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="flask"
+            onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(saveFailed)}
+          >
+            {m.stats.openStamina}
+          </Button>
+          {/* 완성 주자 분석(T20). 기능끼리는 경로로만 잇는다 */}
+          <Button variant="ghost" size="sm" icon="trophy" onClick={() => navigate('/runners')}>
+            {m.stats.checkRunner}
+          </Button>
+        </div>
       </div>
       <section class="goal-section" aria-labelledby="goal-top">
         <div class="goal-row goal-row--spread">

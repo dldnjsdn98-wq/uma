@@ -19,6 +19,7 @@ export {
   type OpenCv,
   type OrbTemplateView,
 } from './orb.ts';
+export { createPhotoMatcher } from './photo-matcher.ts';
 export * from './stitch.ts';
 export * from './ocr.ts';
 export * from './native-ocr.ts';
@@ -27,8 +28,11 @@ export * from './unreleased.ts';
 export * from './limit-break.ts';
 export * from './track.ts';
 export * from './factor.ts';
+export * from './factor-rows.ts';
 export * from './analyzer.ts';
 export { createLshIndex, hamming, type LshIndex, type LshOptions } from './lsh.ts';
 export * from './text.ts';
+export { readDigits, type DigitRead } from './digits.ts';
+export { readGains, readWhiteDigit, type Gain } from './gains.ts';
 export * from './layout.ts';
 export * from './photo-limit-break.ts';

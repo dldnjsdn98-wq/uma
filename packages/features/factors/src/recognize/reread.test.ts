@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { OcrLang, OcrLine, RgbaImage } from '@uma/vision';
+import { OcrResetError, type OcrLang, type OcrLine, type RgbaImage } from '@uma/vision';
 import type { ColumnPrep, PixelBackend } from './prepare.ts';
 import { recognizeFactorImages } from './recognize.ts';
 
@@ -57,6 +57,44 @@ describe('신뢰도가 낮은 칸을 한국어·영어로 다시 읽기', () => 
   });
   it('신뢰도를 모르는 엔진(음수)이면 읽은 칸은 다시 읽지 않는다', async () => {
     expect((await read([line('스피드', -1)], [])).langs).toEqual(['kor']);
+  });
+  it('다른 작업의 취소로 끊기면 한 번 더 읽고, 또 끊겨도 다음 칸은 영어로 읽는다(D77)', async () => {
+    const cell = { stars: 2, color: null, row: 0, strip: img };
+    const two = {
+      ...card,
+      cells: [cell, { ...cell, row: 1 }],
+      spans: [
+        [0, 10],
+        [11, 20],
+      ],
+    } as unknown as ColumnPrep;
+    const run = async (resets: number) => {
+      const langs: (OcrLang | undefined)[] = [];
+      const { rows } = await recognizeFactorImages([img], {
+        columns: 1,
+        pixels: pixels(two),
+        ocr: {
+          recognize: async (_i, o) => {
+            langs.push(o?.lang);
+            const kor = [line('가나다', 40, 5), line('라마바', 40, 15)];
+            if (o?.psm === 6) return { text: '', lines: kor };
+            if (o?.lang === 'kor') return { text: '가나다', lines: [line('가나다', 40)] };
+            if (resets-- > 0) throw new OcrResetError();
+            return { text: 'Shadow Break', lines: [line('Shadow Break', 90)] };
+          },
+          dispose: async () => undefined,
+        },
+      });
+      return { names: rows.map((r) => r.name), langs };
+    };
+    expect(await run(1)).toEqual({
+      names: ['Shadow Break', 'Shadow Break'],
+      langs: ['kor', 'kor+eng', 'kor+eng', 'kor+eng'],
+    });
+    expect(await run(2)).toEqual({
+      names: ['가나다', 'Shadow Break'],
+      langs: ['kor', 'kor+eng', 'kor+eng', 'kor', 'kor+eng'],
+    });
   });
   it('영어 데이터를 못 불러오면 한국어 결과를 쓴다(카드·목록 모두)', async () => {
     expect((await read([line('스태미나', 70)], new Error('404'))).name).toBe('스태미나');

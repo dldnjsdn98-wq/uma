@@ -16,6 +16,7 @@ import { Badge, Button, Checkbox, Field, HelpIcon, Input, Segmented, Select, toa
 import { setDraft } from './actions.ts';
 import { characterAt, type PlannerCtx } from './context.ts';
 import { apt, grade, m } from './messages.ts';
+import { adviceSummary } from './TreeNode.tsx';
 
 interface NodeFieldsProps {
   ctx: PlannerCtx;
@@ -106,6 +107,7 @@ export function CorrectionInfo({ ctx, ev }: { ctx: PlannerCtx; ev: NodeEvaluatio
         <HelpIcon>{m.node.geneHelp}</HelpIcon>
       </div>
       <CorrectionTable ev={ev} />
+      {ev.preparation && <small>{adviceSummary(ev.preparation)}</small>}
       {(ctx.evaluation.warnings.get(ev.index) ?? []).map((w, k) => (
         <Badge key={k} tone={w.code === 'shortage' ? 'warn' : 'danger'} icon="warning">
           {m.warning(w)}

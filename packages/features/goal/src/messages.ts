@@ -2,9 +2,26 @@
  * 목표 화면 문구(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사, 메시지는 한 줄,
  * 가운뎃점 나열·화살표 금지, 값이 들어가는 문구는 함수.
  */
+import { conditionKeyLabel, hasConditionLabel } from '@uma/domain/skills';
 import type { GradeReason, SkillCategory, SkillGrade, StatKeyName } from '@uma/schema/goal';
 
 const n1 = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
+
+/**
+ * 레이스 중 조건의 이름 셋까지: "(순위 비율, 추월 중 등)". 스킬 도감과 같은 이름을 쓰고 단위 괄호는 뺀다.
+ * 이름이 없는 키는 원문을 보이지 않고 "등"으로만 알린다. 적을 이름이 없으면 빈 문자열
+ */
+function conditionNames(keys: readonly string[]): string {
+  const real = keys.filter((k) => k !== 'always');
+  const names = [
+    ...new Set(
+      real.filter(hasConditionLabel).map((k) => conditionKeyLabel(k).replace(/\(.*\)$/, '')),
+    ),
+  ];
+  if (names.length === 0) return '';
+  const more = names.length > 3 || real.some((k) => !hasConditionLabel(k));
+  return `(${names.slice(0, 3).join(', ')}${more ? ' 등' : ''})`;
+}
 
 export const m = {
   title: '목표',
@@ -15,11 +32,17 @@ export const m = {
   edit: '수정',
   remove: '삭제',
   removeConfirm: (name: string) => `'${name}' 목표를 삭제할까요?`,
-  removed: '삭제됨',
+  /** 목표가 둘 이상일 때의 삭제 창 제목 */
+  removeMany: '삭제할 목표',
+  removeCount: (n: number) => `${n}개 삭제`,
+  selectAll: '모두 선택',
+  current: '지금 목표',
+  removed: (names: readonly string[]) =>
+    names.length === 1 ? `'${names[0]}' 삭제됨` : `목표 ${names.length}개 삭제됨`,
+  undo: '되돌리기',
   saved: '저장됨',
   switched: (name: string) => `'${name}'으로 전환됨`,
   activate: '전환',
-  active: '현재 목표',
   loadFailed: '목표 데이터를 불러오지 못했어요',
   computeFailed: '목표를 계산하지 못했어요. 다시 시도하거나 목표를 수정하세요',
   retry: '다시 시도',
@@ -111,10 +134,11 @@ export const m = {
     ended: '종료',
     debuffBan: '디버프 금지',
     banned: (n: number) => `금지 스킬 ${n.toLocaleString('ko-KR')}개`,
+    bannedList: '금지 스킬 목록',
     guide: '공략 기준',
-    guideHelp: (key: string, n: number, accel: number | null, stamina: number | null) =>
+    guideHelp: (n: number, accel: number | null, stamina: number | null) =>
       [
-        `${key} 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
+        `목표 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
         accel != null ? `종반 가속은 ${accel}개 이상을 기준으로 해요.` : '',
         stamina != null
           ? `필요 회복은 공략 스태미나 ${stamina.toLocaleString('ko-KR')} 기준이에요.`
@@ -147,6 +171,7 @@ export const m = {
     } satisfies Record<StatKeyName, string>,
     recovery: '필요 회복',
     openStamina: '온존 계산 열기',
+    checkRunner: '주자 점검',
     ruleMin: (pct: number) => `균형 규칙 ${pct}% 이상`,
     recoveryUnit: '%',
     recoveryHelp: (r: {
@@ -248,10 +273,14 @@ export const m = {
         return '본체 고유 스킬이라 그 카드로 육성할 때만 얻어요';
       case 'runner':
         return '육성할 우마무스메의 고유 스킬이에요';
+      case 'runner-trigger': {
+        const names = r.kinds.map((k) => (k === 'unique' ? '고유' : '진화')).join('와 ');
+        return `육성할 우마무스메의 ${names} 스킬이 발동하려면 필요해요`;
+      }
       case 'scenario':
         return '시나리오 전용이라 구입이나 인자로 얻을 수 없어요';
       case 'dynamic':
-        return `레이스 중에 정해지는 조건이 있어요(${r.keys.slice(0, 3).join(', ')})`;
+        return `레이스 중에 정해지는 조건이 있어요${conditionNames(r.keys)}`;
       case 'measured':
         return `실측 마신차 ${n1(r.lengths)}마신(일본판 참고값)`;
       case 'estimated':

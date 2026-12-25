@@ -56,6 +56,7 @@ const SEARCH: Record<string, unknown> = {
     null,
     { type: 'common', detail: [ev(`${HL('새')}해 다짐`, ...COMMON.content)] },
     { type: 'common', detail: 'x' },
+    { type: 'common', detail: [ev('\uFFFD\uFFFD 다짐', ...COMMON.content)] },
     { type: 'other', detail: [ev('버림')] },
     {
       type: 'scard',
@@ -83,6 +84,7 @@ function fakeCache() {
       cache.requests++;
       return entry(DETAIL[code]);
     },
+    canSearch: () => true,
     async search(keyword: string) {
       searched.push(keyword);
       return entry(SEARCH[keyword] ?? []);

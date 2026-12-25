@@ -3,6 +3,7 @@
  */
 import { todayKst, type CardView } from '@uma/data';
 import { STATUS_DISCOUNTS } from '@uma/domain/budget';
+import { kinOf } from '@uma/domain/factors';
 import { isListed } from '@uma/domain/kr-release';
 import { krDates } from '@uma/feature-shell/selectors';
 import { guideItems, guideTargetsFor, presetMainDeck, type GuideTargets } from '@uma/domain/guides';
@@ -13,6 +14,7 @@ import {
   extraCandidates,
   factorBenefit,
   factorEligible,
+  penalizedBy,
   priorityTargets,
   type AcquireRoute,
   type ExtraCandidate,
@@ -30,6 +32,7 @@ import { RENTAL_SLOT, type DeckState } from './store.ts';
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
 const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
 
+/** 덱 화면 계산의 입력. 보유·날짜·일정 보정처럼 답을 바꾸는 것이 바뀌면 새 객체를 만든다(useMemo의 의존으로 쓴다) */
 export interface DesignContext {
   data: DeckData;
   profile: GoalProfile;
@@ -50,9 +53,11 @@ export interface Design extends FactorDeckResult {
   /** 가계도 계획의 목표 스킬(있으면) */
   targetSkills: readonly string[];
   extra: readonly ExtraCandidate[];
-  /** 필수(도감 + 덮어쓰기 + 계획) */
+  /** 필수(도감 + 덮어쓰기 + 계획). 인자작에서 뺀 스킬은 없다 */
   mustSkills: ReadonlySet<string>;
   bookmarkSkills: ReadonlySet<string>;
+  /** 이 목표의 인자작에서 빠진 스킬(뺀 스킬과 같은 계열) */
+  excludedSkills: ReadonlySet<string>;
 }
 
 /** 지금 인자작 대상(가계도 계획이 우선) */
@@ -90,6 +95,12 @@ export function computeDesign(ctx: DesignContext): Design {
   );
   const required = union(ctx.skillRequired, state.required);
   const bookmarked = union(ctx.skillBookmarks, state.bookmarked);
+  // 직접 뺀 것이라 필수·북마크·계획보다 앞선다. 인자작 덱에서만 빠진다(FAC-12).
+  // ○를 빼도 ◎가 대상으로 남지 않게 겹침 판정과 같은 기준의 계열을 함께 뺀다. 예전 전역 제외는 그 id만 뺀다
+  const excluded = new Set([
+    ...state.excluded,
+    ...(state.factorExcluded[profile.goal.id] ?? []).flatMap((x) => kinOf(x, data.index)),
+  ]);
   const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
   const main = mainRoutes(ctx);
   // profile을 넘기면 공략의 분류(초반 가속·회복)를 실제 스킬로 펼친다
@@ -97,7 +108,12 @@ export function computeDesign(ctx: DesignContext): Design {
   // 우선순위 중 흰 인자로 남길 수 있는 스킬이 하나도 없으면 목표 점수 기준을 쓴다
   const guide =
     found &&
-    priorityTargets(found.prioritizedSkillIds, data.index, factorEligible(data.index)).length
+    priorityTargets(
+      found.prioritizedSkillIds,
+      data.index,
+      factorEligible(data.index),
+      penalizedBy(profile),
+    ).length
       ? found
       : null;
   const result = designFactorDeck(
@@ -113,7 +129,7 @@ export function computeDesign(ctx: DesignContext): Design {
       mainSkills: new Set(main.keys()),
       required,
       bookmarked,
-      excluded: new Set(state.excluded),
+      excluded,
       targetSkills,
       weighting: state.weighting,
       discount: state.shrewd ? SHREWD_DISCOUNT : 0,
@@ -132,8 +148,9 @@ export function computeDesign(ctx: DesignContext): Design {
     guide,
     trainee,
     targetSkills,
-    mustSkills: new Set([...required, ...targetSkills]),
+    mustSkills: new Set([...required, ...targetSkills].filter((x) => !excluded.has(x))),
     bookmarkSkills: bookmarked,
+    excludedSkills: excluded,
     extra: extraCandidates(result, result.candidates, result.skills, {
       traineeCharacterId: trainee?.characterId ?? null,
     }),
@@ -164,8 +181,8 @@ export interface CompareRow {
   main: readonly AcquireRoute[];
   required: boolean;
   bookmarked: boolean;
-  /** 필수인데 덱으로 챙길 수 없는 이유(DECK-07 상태 중 금지·불일치·고유·상위) */
-  conflict: Extract<RequiredState, 'banned' | 'mismatch' | 'unique' | 'upper'> | null;
+  /** 필수인데 덱으로 챙길 수 없는 이유(DECK-07 상태 중 금지·불일치·고유·계승·상위) */
+  conflict: Extract<RequiredState, 'banned' | 'mismatch' | 'unique' | 'parent' | 'upper'> | null;
   /** 시나리오 전용 등 구입·인자 밖 경로 */
   scenario: boolean;
 }
@@ -184,7 +201,7 @@ const BODY_KINDS: ReadonlySet<AcquireRoute['kind']> = new Set([
   'evolution',
   'cardEvent',
 ]);
-const CONFLICTS = new Set(['banned', 'mismatch', 'unique', 'upper']);
+const CONFLICTS = new Set(['banned', 'mismatch', 'unique', 'parent', 'upper']);
 
 const BENEFIT_ORDER: Record<FactorBenefit, number> = {
   priority: 0,

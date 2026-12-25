@@ -43,7 +43,10 @@ export const storedRecord = <T = Record<string, unknown>>(page: Page, store: str
     store,
   ) as Promise<T | undefined>;
 
-/** 목표 화면에서 대회 목표를 새로 만들어 저장한다. 이름을 주면 상단 칩에 보일 때까지 기다린다 */
+/**
+ * 목표 화면에서 대회 목표를 새로 만들고 저장이 끝날 때까지 기다린다. 상단 칩은 저장보다 먼저 바뀌므로,
+ * 칩만 보고 새로고침하면 목표가 사라질 수 있다(#275). 대화상자는 저장이 끝나야 닫힌다.
+ */
 export async function saveNewGoal(page: Page, competitionId: string, name?: string) {
   await page.getByRole('button', { name: '새 목표' }).first().click();
   const dialog = page.getByRole('dialog', { name: '새 목표' });
@@ -51,4 +54,17 @@ export async function saveNewGoal(page: Page, competitionId: string, name?: stri
   if (name) await dialog.getByLabel('이름').fill(name);
   await dialog.getByRole('button', { name: '저장' }).click();
   if (name) await expect(page.getByTestId('goal-chip')).toContainText(name);
+  await expect(dialog).toBeHidden();
+}
+
+/** 열려 있는 새 개체 편집기(#/factors/new)에 텍스트로 인자(별 2개씩)를 넣고 저장한다 */
+export async function saveIndividual(page: Page, name: string, factors: readonly string[]) {
+  await page.getByRole('textbox', { name: '개체 이름' }).fill(name);
+  await page.getByRole('button', { name: '텍스트로 추가' }).click();
+  await page
+    .getByRole('textbox', { name: '텍스트로 추가' })
+    .fill(factors.map((f) => `${f} 2`).join('\n'));
+  await page.getByRole('button', { name: '추가', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page).toHaveURL(/#\/factors\/f/);
 }

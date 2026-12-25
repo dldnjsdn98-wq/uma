@@ -34,6 +34,7 @@ export function ImportCard(props: {
       <div class="android-import__row uma-num">
         {M.counts(s.counts.cards, s.counts.supports, s.counts.factors)}
       </div>
+      {s.reroll && <div class="android-import__row uma-num">{s.reroll}</div>}
       {s.diag && <div class="android-import__diag uma-muted uma-num">{s.diag}</div>}
     </section>
   );

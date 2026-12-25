@@ -1,15 +1,25 @@
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { matchEventTitle, summarizeChoice } from '@uma/domain/training';
+import {
+  choiceLabels,
+  hasChoices,
+  matchEventTitle,
+  plannedNow,
+  choiceHints,
+  summarizeChoice,
+} from '@uma/domain/training';
 import { Badge, Button, Chip, ChipGroup, EmptyState } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { deckEvents, names } from './data.ts';
 import { m } from './messages.ts';
 import { describeChoice, gradeOf, isImportant, ownerLabel } from './model.ts';
 import { MyEventView } from './MyEvents.tsx';
+import { choiceNow } from './overlay-state.ts';
+import { ChoiceMark, PlannedMark } from './PlannedMarks.tsx';
+import { plannedFirst, plannedView } from './planned-view.ts';
 import { EventPickDialog } from './Review.tsx';
 import { assignEvent, myEventDraft, myEventIndex, requestSaveEvent, state } from './state.ts';
 
-/** 이벤트 선택지 탭: 지금 이벤트의 선택지 결과(데이터 → 내 기록 순). 못 찾으면 저장·직접 고르기 */
+/** 이벤트 하나: 지금 이벤트의 선택지 결과(데이터 → 내 기록 순). 못 찾으면 저장·직접 고르기 */
 export function HelperTab() {
   const s = state.value;
   const d = deckEvents.value;
@@ -31,17 +41,23 @@ export function HelperTab() {
       }}
     />
   );
+  // 훈련 이름·이야기처럼 고를 것이 없으면 못 찾은 것으로 알리지 않는다(D141). 선택지를 못 읽었을 수도 있어 저장은 남긴다
+  const quiet = !hasChoices(cur.choices);
   if (!ev)
     return (
       <>
         <EmptyState
-          icon="warning"
-          title={`${m.helper.unmatched}: ${cur.title ?? ''}`}
+          icon={quiet ? 'info' : 'warning'}
+          title={`${quiet ? m.helper.noChoice : m.helper.unmatched}: ${cur.title ?? ''}`}
           action={
             <span class="training-bar">
               {/* 처음 보는 이벤트 기록(TRN-10): 자동 저장하지 않고 사용자가 누를 때만 */}
               {myEventDraft.value && (
-                <Button variant="primary" icon="plus" onClick={() => requestSaveEvent()}>
+                <Button
+                  variant={quiet ? 'secondary' : 'primary'}
+                  icon="plus"
+                  onClick={() => requestSaveEvent()}
+                >
                   {m.myEvents.saveThis}
                 </Button>
               )}
@@ -52,6 +68,9 @@ export function HelperTab() {
         {picker}
       </>
     );
+  const planned = d && plannedNow(s, d.index);
+  const labels = choiceLabels(ev, cur);
+  const advice = choiceNow.value;
   const others =
     d && cur.title ? matchEventTitle(d.index, cur.title).filter((x) => x.id !== ev.event.id) : [];
   return (
@@ -70,19 +89,24 @@ export function HelperTab() {
         </Button>
       </div>
       <ul class="training-rows">
-        {ev.event.choices.map((c) => {
+        {plannedFirst(ev.event.choices, (c) => c.index === planned?.choiceIndex).map((c) => {
           const sum = summarizeChoice(c);
           const effects = describeChoice(sum);
+          const label = labels[ev.event.choices.indexOf(c)] ?? m.helper.choice(c.index);
           return (
             <li key={c.index} class="training-choice">
+              {planned?.choiceIndex === c.index && <PlannedMark planned={plannedView(planned)} />}
+              {advice?.choiceIndex === c.index && <ChoiceMark reason={advice.reason} />}
               <span class="training-choice__label">
-                <strong>{c.label ?? m.helper.choice(c.index)}</strong>
+                <strong>{label}</strong>
                 {sum.branched && <Badge tone="neutral">{m.helper.branched}</Badge>}
               </span>
-              <ChipGroup label={c.label ?? m.helper.choice(c.index)}>
+              <ChipGroup label={label}>
                 {effects.map((t) => {
-                  const hint = sum.hints.find((h) => t.includes(h.name));
-                  const imp = hint && isImportant(gradeOf(profile, hint.skillId));
+                  // 조건이 붙은 칩 하나에 힌트가 여럿일 수 있다
+                  const imp = choiceHints(sum).some(
+                    (h) => t.includes(h.name) && isImportant(gradeOf(profile, h.skillId)),
+                  );
                   return (
                     <Chip key={t} {...(imp ? { icon: 'star' as const } : {})}>
                       {t}
@@ -94,7 +118,6 @@ export function HelperTab() {
           );
         })}
       </ul>
-      {d?.attribution && <p class="uma-muted">{d.attribution}</p>}
       {picker}
     </div>
   );

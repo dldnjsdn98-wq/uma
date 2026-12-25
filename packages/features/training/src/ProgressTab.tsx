@@ -23,13 +23,14 @@ import {
   toast,
   type Column,
 } from '@uma/ui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { m } from './messages.ts';
-import { fmtNum, statTotal, turnLabel } from './model.ts';
+import { fmtNum, snapshotLabel, statTotal } from './model.ts';
+import { TurnStats } from './TurnStats.tsx';
 import { canSendFactors, sendFactors, setTurn, state } from './state.ts';
 
 const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[] => [
-  { key: 'turn', header: m.turn, cell: (r) => turnLabel(r.turn), sortValue: (r) => r.turn },
+  { key: 'turn', header: m.turn, cell: (r) => snapshotLabel(r), sortValue: (r) => r.turn },
   ...STAT_KEYS.map((k, i) => ({
     key: k,
     header: m.statsShort[i]!,
@@ -38,7 +39,10 @@ const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[
       <span>
         {fmtNum(r.stats[i])}
         {r.delta[i] ? (
-          <span class="uma-muted"> {r.delta[i]! > 0 ? `+${r.delta[i]}` : r.delta[i]}</span>
+          <span class="uma-muted training-delta">
+            {' '}
+            {r.delta[i]! > 0 ? `+${r.delta[i]}` : r.delta[i]}
+          </span>
         ) : null}
       </span>
     ),
@@ -50,8 +54,8 @@ const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[
     cell: (r) =>
       !r.action || r.action.kind === 'unknown'
         ? m.timeline.unknown
-        : r.action.kind === 'rest'
-          ? m.timeline.rest
+        : r.action.kind !== 'train'
+          ? m.timeline[r.action.kind]
           : m.timeline.train(m.stats[STAT_KEYS.indexOf(r.action.stat)]!),
   },
   {
@@ -63,7 +67,7 @@ const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[
   },
 ];
 
-/** 진행 탭: 스탯 그래프, 목표 비중, 턴 표(고치기), 결과 인자 */
+/** 진행 탭: 지금 스탯, 스탯 그래프, 목표 비중, 턴 표(고치기), 결과 인자 */
 export function ProgressTab() {
   const rows = timeline(state.value);
   // 고른 스탯은 탭이 기억한다(새 육성으로 넘어가 그래프가 잠깐 없어져도 그대로)
@@ -71,6 +75,7 @@ export function ProgressTab() {
   const [edit, setEdit] = useState<TimelineRow | null>(null);
   return (
     <div class="training-stack">
+      <TurnStats />
       {rows.length > 1 && <StatChart rows={rows} stat={stat} onStat={setStat} />}
       <GoalProgress />
       <Table
@@ -81,7 +86,7 @@ export function ProgressTab() {
         empty={<EmptyState icon="activity" title={m.noTurn} />}
       />
       <FactorsPanel />
-      <TurnEditor row={edit} onClose={() => setEdit(null)} />
+      {edit && <TurnEditor row={edit} onClose={() => setEdit(null)} />}
     </div>
   );
 }
@@ -149,22 +154,16 @@ function GoalProgress() {
 }
 
 /** 그 턴의 스탯·스킬 Pt 고치기 */
-function TurnEditor({ row, onClose }: { row: TimelineRow | null; onClose: () => void }) {
-  const [vals, setVals] = useState<string[]>([]);
-  useEffect(() => {
-    if (row)
-      setVals([
-        ...row.stats.map((v) => (v == null ? '' : String(v))),
-        row.skillPt == null ? '' : String(row.skillPt),
-      ]);
-  }, [row]);
-  if (!row) return null;
+function TurnEditor({ row, onClose }: { row: TimelineRow; onClose: () => void }) {
+  const [vals, setVals] = useState<string[]>(() =>
+    [...row.stats, row.skillPt].map((v) => (v == null ? '' : String(v))),
+  );
   const num = (s: string | undefined) => (s && /^\d+$/.test(s) ? Number(s) : null);
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`${turnLabel(row.turn)} ${m.timeline.edit}`}
+      title={`${snapshotLabel(row)} ${m.timeline.edit}`}
       size="sm"
       footer={
         <Button

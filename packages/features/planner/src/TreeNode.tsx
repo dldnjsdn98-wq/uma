@@ -124,15 +124,9 @@ export function TreeNode({
             </span>
           )}
           {ev && ev.status !== 'registered' && (
-            <small class="pln-clip" title={m.node.correction}>
-              {correctionSummary(ev)}
-            </small>
+            <small class="pln-clip">{correctionSummary(ev)}</small>
           )}
-          {ev?.preparation && (
-            <small class="pln-clip" title={m.node.seedAdvice}>
-              {adviceSummary(ev.preparation)}
-            </small>
-          )}
+          {ev?.preparation && <small class="pln-clip">{adviceSummary(ev.preparation)}</small>}
         </div>
       </div>
     </div>

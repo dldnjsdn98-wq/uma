@@ -36,6 +36,16 @@ export function applyRecognized(
   return { individual: touched(ind, factors), duplicates, added: fresh.length };
 }
 
+/** 인식한 줄을 더하기만 한다(누구 것인지 물어본 사진, D167) */
+export const addRecognized = (
+  ind: FactorIndividual,
+  rows: readonly RecognizedRow[],
+  catalog: FactorCatalog,
+): FactorIndividual => {
+  const fresh = rows.map((r) => suggestFactorName({ ...r, id: createId('r') }, catalog));
+  return touched(ind, mergeFactors([...ind.factors, ...fresh], catalog).factors);
+};
+
 /** 텍스트 줄 추가(FAC-04) */
 export function addText(
   ind: FactorIndividual,

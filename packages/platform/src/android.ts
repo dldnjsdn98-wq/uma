@@ -114,6 +114,7 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
       latest.set(page, data);
       send(page, data);
     },
+    onOutlinesLost: (cb) => bridge.overlay.onOutlinesLost?.(cb) ?? (() => {}),
     async setOutlines(outlines) {
       try {
         return (await bridge.overlay.setOutlines?.(cleanOutlines(outlines))) ?? false;

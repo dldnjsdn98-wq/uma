@@ -90,15 +90,16 @@ export default function StaminaPage() {
     <>
       <PageHeader
         title={m.title}
-        extra={<HelpIcon label={m.title}>{m.help}</HelpIcon>}
+        // 버튼 설명도 여기에 둔다: 폰 폭에서는 버튼 옆에 아이콘을 더 둘 자리가 없다
+        extra={
+          <HelpIcon label={m.title} placement="bottom">
+            {profile ? `${m.help}. ${m.fromGoalHelp}` : m.help}
+          </HelpIcon>
+        }
         actions={
           <>
             {profile && (
-              <Button
-                icon="target"
-                onClick={() => void fillFromGoal(profile)}
-                title={m.fromGoalHelp}
-              >
+              <Button icon="target" onClick={() => void fillFromGoal(profile)}>
                 {m.fromGoal}
               </Button>
             )}

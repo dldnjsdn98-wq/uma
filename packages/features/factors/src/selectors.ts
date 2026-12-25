@@ -3,11 +3,13 @@
  * 개체를 더하려면 intent `factors.addIndividual`을 보낸다.
  */
 import { computed, type ReadonlySignal } from '@preact/signals';
-import type { FactorIndividual } from '@uma/schema/factors';
+import type { MergedRaising } from '@uma/domain/factors';
+import type { FactorIndividual, FactorRaising, FactorRaisingInput } from '@uma/schema/factors';
 import type { GoalProfile } from '@uma/schema/goal';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { scoreAll, sortScored, type ScoredIndividual } from './model.ts';
-import { catalog, ensureCatalog, guideStatsFor, individuals, loaded } from './state.ts';
+import { previewRaising } from './raising.ts';
+import { catalog, ensureCatalog, guideStatsFor, individuals, loaded, raisings } from './state.ts';
 
 export type { ScoredIndividual } from './model.ts';
 
@@ -43,4 +45,20 @@ export const factorIndividuals: {
     );
   },
   active: computed(() => factorIndividuals.scored(activeGoalProfile.value)),
+};
+
+/** 개체를 키운 정보(FAC-12). 넣거나 바꾸려면 intent `factors.linkRaising`을 보낸다 */
+export const factorRaisings: {
+  /** 처음 불러오기가 끝났는지. 끝나기 전에는 byId가 undefined여도 '없음'이 아니다 */
+  ready: ReadonlySignal<boolean>;
+  byId(individualId: string): FactorRaising | undefined;
+  /** 연결하면 될 값과, 보낼 쪽이 몰라서 앞의 값이 남는 칸(묻는 창에 보일 것, D170) */
+  preview(individualId: string, raising: FactorRaisingInput): MergedRaising;
+} = {
+  ready: computed(() => raisings.value !== null),
+  byId: (id) => raisings.value?.get(id),
+  preview: (id, raising) =>
+    previewRaising(raisings.value?.get(id), raising, (p) =>
+      individuals.value.some((i) => i.id === p),
+    ),
 };

@@ -1,19 +1,28 @@
 import type { CandidateAlternative, ScreenLayout } from '@uma/schema/capture';
+import { majorityVote } from '@uma/vision';
 import type { ScreenRecognizer } from '../registry.ts';
 import { alternativesOf } from './ownership.ts';
-import { region } from './training-region.ts';
+import { attempt, covered, readRegion, region, voteKey } from './training-region.ts';
 
 /** 시작 화면에서 그림 대조를 하는 프레임 수(ORB는 비싸다) */
 const START_MATCH_FRAMES = 3;
+/** 서포트 칸을 이 폭까지 키워 대조한다: 태블릿에서는 88px이라 특징점이 모자라 못 찾는 카드가 있었다(D84) */
+const SUPPORT_WIDTH = 210;
+/**
+ * 서포트 칸의 특징점 상한. 키운 작은 그림에서 기본값(6000)이면 약한 점까지 4000개쯤 뽑아 시간만 는다. 실기기 카드 67장을 이
+ * 크기로 줄여 원본·압축·흐림으로 재면 2000개로도 모두 맞고 일치 수가 1% 안팎만 다르다(D138)
+ */
+const SUPPORT_FEATURES = { min: 2000, max: 2000, pxPerFeature: 1 };
 
 /**
  * 육성 시작 확인 화면(TRN-01): 육성마·서포트 6장·부모 2명 그림을 ORB로 대조한다.
- * 칸 위치는 regions 'trainee'·'support0'~'support5'·'parent0'·'parent1'.
+ * 칸 위치는 regions 'trainee'·'support0'~'support5'·'parent0'·'parent1', 시나리오 이름은 'scenario'(한 줄).
  */
 export function trainingStartRecognizer(): ScreenRecognizer {
   let segment = 0;
   let frames = 0;
   let slots = new Map<string, Map<string, number>>();
+  let scenarios: string[] = [];
   const add = (slot: string, hits: { id: string; count: number }[]) => {
     const m = slots.get(slot) ?? new Map<string, number>();
     slots.set(slot, m);
@@ -35,26 +44,50 @@ export function trainingStartRecognizer(): ScreenRecognizer {
         segment++;
         frames = 0;
         slots = new Map();
+        scenarios = [];
       }
       if (frames >= START_MATCH_FRAMES) return [];
-      frames++;
       const layout: ScreenLayout | null = frame.info.layout;
       const names = Object.keys(layout?.regions ?? {});
+      const found: [slot: string, hits: { id: string; count: number }[]][] = [];
       const match = async (slot: string, kind: 'cards' | 'supports') => {
         const rect = region(frame, slot);
-        if (!rect) return;
-        const groups = await ctx.analyzer.match(frame.info.id, rect, kind);
+        if (!rect || covered(frame, rect)) return;
+        const groups = await ctx.analyzer.match(
+          frame.info.id,
+          rect,
+          kind,
+          kind === 'supports'
+            ? { minWidth: SUPPORT_WIDTH, featureBudget: SUPPORT_FEATURES }
+            : undefined,
+        );
         // 칸 안에서 가장 많이 맞은 묶음 하나
         const g = groups
           .map((x) => ({ x, top: Math.max(0, ...x.hits.map((h) => h.count)) }))
           .sort((a, b) => b.top - a.top)[0];
-        if (g) add(slot, g.x.hits);
+        if (g) found.push([slot, g.x.hits]);
       };
-      if (names.includes('trainee')) await match('trainee', 'cards');
-      for (let i = 0; i < 6; i++)
-        if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
-      for (let i = 0; i < 2; i++)
-        if (names.includes(`parent${i}`)) await match(`parent${i}`, 'cards');
+      // 대조기는 한 종류의 색인만 들고 있어 종류가 바뀔 때마다 새로 만든다: 종류끼리 묶고, 다음 프레임은 앞에서 끝난
+      // 종류부터 한다(프레임마다 세 번 → 한 번, D138)
+      const cards = async () => {
+        for (const slot of ['trainee', 'parent0', 'parent1'])
+          if (names.includes(slot)) await match(slot, 'cards');
+      };
+      const supports = async () => {
+        for (let i = 0; i < 6; i++)
+          if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
+      };
+      for (const group of frames % 2 ? [supports, cards] : [cards, supports]) await group();
+      const title = region(frame, 'scenario');
+      const read =
+        title && !covered(frame, title)
+          ? await attempt(ctx, 'start scenario', () => readRegion(frame, ctx, title))
+          : null;
+      // 모든 칸을 대조한 뒤에 센다: 중간에 오류가 나면 이 프레임은 없던 것으로 하고 다음 프레임에서 다시 한다(D68)
+      frames++;
+      for (const [slot, hits] of found) add(slot, hits);
+      if (read?.text) scenarios.push(read.text);
+      const scenario = majorityVote(scenarios, voteKey).value;
       const e = {
         type: 'training-start' as const,
         at: frame.at,
@@ -62,11 +95,12 @@ export function trainingStartRecognizer(): ScreenRecognizer {
         trainee: alts('trainee'),
         supports: [0, 1, 2, 3, 4, 5].map((i) => alts(`support${i}`)),
         parents: [0, 1].map((i) => alts(`parent${i}`)),
+        ...(scenario ? { scenario } : {}),
       };
       const top = (a: CandidateAlternative[]) =>
         a[0] ? `${a[0].id}:${a[0].score.toFixed(2)}` : 'n';
       ctx.debug?.(
-        `UmaCapture start key=${e.key} frame=${frames} trainee=${top(e.trainee)} supports=${e.supports.map(top).join(',')} parents=${e.parents.map(top).join(',')}`,
+        `UmaCapture start key=${e.key} frame=${frames} trainee=${top(e.trainee)} supports=${e.supports.map(top).join(',')} parents=${e.parents.map(top).join(',')} scenario_len=${scenario?.length ?? 0}`,
       );
       return [e];
     },

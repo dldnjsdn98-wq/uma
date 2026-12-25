@@ -1,7 +1,7 @@
 import type { Resources, ServerDates } from '@uma/schema/data';
 import type { IconName } from '@uma/schema';
 import { RESOURCE_KEYS, isZero } from '@uma/domain/income';
-import { Badge, Tooltip } from '@uma/ui';
+import { Badge } from '@uma/ui';
 import type { EventRow } from './event-rows.ts';
 import { m } from './messages.ts';
 import { estimatedTip } from './model.ts';
@@ -14,34 +14,43 @@ const ICON: Record<(typeof RESOURCE_KEYS)[number], IconName> = {
 };
 
 /**
- * 보상을 아이콘 + 숫자로(쥬얼, 육성마 티켓, 서포트 티켓, 무지개 조각). 이름은 툴팁(title).
- * rankBased면 '랭크 기준' 툴팁, reward가 null이면 '보상 미확인'.
+ * 보상을 아이콘 + 숫자로(쥬얼, 육성마 티켓, 서포트 티켓, 무지개 조각).
+ * 목록에서는 이름이 툴팁(title)뿐이라 폰에서 못 읽는다. 상세에서는 `named`로 이름을 글자로 적는다(D63).
+ * rankBased면 '랭크 기준' 배지, reward가 null이면 '보상 미확인'.
  */
 export function ResourceBadges({
   reward,
   rankBased = false,
+  named = false,
 }: {
   reward: Resources | null;
   rankBased?: boolean;
+  named?: boolean;
 }) {
   if (reward === null) return <Badge tone="warn">{m.reward.unknown}</Badge>;
   if (isZero(reward)) return null;
-  const badges = (
-    <span class="future-rewards" tabIndex={rankBased ? 0 : undefined}>
+  return (
+    <span class="future-rewards">
       {RESOURCE_KEYS.filter((k) => reward[k] !== 0).map((k) => (
-        <Badge key={k} icon={ICON[k]} title={m.res[k]}>
-          {m.n(reward[k])}
+        <Badge key={k} icon={ICON[k]} title={named ? undefined : m.res[k]}>
+          {named ? `${m.res[k]} ${m.n(reward[k])}` : m.n(reward[k])}
         </Badge>
       ))}
       {rankBased && <Badge tone="accent">{m.reward.rankBased}</Badge>}
     </span>
   );
-  return rankBased ? <Tooltip content={m.reward.rankBased}>{badges}</Tooltip> : badges;
 }
 
 /** 보상 칸: 픽업 행은 무료 연차, 일정은 재화 */
-export function RewardCell({ r }: { r: Pick<EventRow, 'freePulls' | 'reward' | 'rankBased'> }) {
-  if (r.freePulls === null) return <ResourceBadges reward={r.reward} rankBased={r.rankBased} />;
+export function RewardCell({
+  r,
+  named,
+}: {
+  r: Pick<EventRow, 'freePulls' | 'reward' | 'rankBased'>;
+  named?: boolean;
+}) {
+  if (r.freePulls === null)
+    return <ResourceBadges reward={r.reward} rankBased={r.rankBased} named={named} />;
   return r.freePulls > 0 ? <Badge tone="accent">{m.plan.free(r.freePulls)}</Badge> : null;
 }
 
@@ -60,7 +69,10 @@ export function PhoneResources({ value }: { value: Resources }) {
   );
 }
 
-/** '예상' 배지. 툴팁은 예상일의 근거(기본 모델/사용자 보정) */
+/**
+ * '예상' 배지. 툴팁은 예상일의 근거(기본 모델/사용자 보정)라 폰에서 못 읽는다.
+ * 줄을 눌러 여는 상세에는 근거를 글자로 적는다(`estimatedTip`, D63).
+ */
 export function EstimatedBadge({
   dates,
   icon,

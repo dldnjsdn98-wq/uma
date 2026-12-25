@@ -1,24 +1,37 @@
 /** 육성 HUD 인식(TRN-02): 시기·남은 턴·스탯·스킬 Pt·의욕·체력 */
 import type { RecognitionEvent } from '@uma/schema/capture';
 import {
-  barFill,
   binarizeForOcr,
   findLightBands,
+  measureBar,
   regionSignature,
   signatureMaxDiff,
   stripHorizontalLines,
+  type BarSpan,
   type Rect,
+  type RgbaImage,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
+  attempt,
   CHANGED,
   contentKey,
+  covered,
   fixDigits,
   readRegion,
   region,
-  toNumber,
   voteKey,
 } from './training-region.ts';
+import { createGoalReader } from './training-goal.ts';
+import { createMenuWatch } from './training-menu.ts';
+import {
+  createNumberReader,
+  PT_RULE,
+  STAT_RULE,
+  TURNS_RULE,
+  type NumberRule,
+  type NumberValue,
+} from './training-number.ts';
 
 /**
  * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
@@ -54,17 +67,49 @@ export function energyFromText(
   return Math.abs(best - bar) <= 6 ? best : null;
 }
 
+/** 줄어들 부분이 막대의 이만큼(%)은 돼야 미리보기로 본다. 채운 부분 끝의 번진 한두 열은 미리보기가 아니다 */
+const PREVIEW_MIN = 3;
+
 /**
- * 막대 비율 보정: 97 이상은 가득, 3 이하는 빔, 그 사이는 1 뺀다. 채운 부분 끝의 둥근 머리 때문에 막대만 재면 1~1.5 높게 나온다
- * (실기기 APK 108 85→86·90→91, 폴드 80→81). 글자를 읽으면 글자가 우선
+ * 훈련을 고른 화면의 지금 체력(%). 훈련을 고르면 줄어들 만큼이 막대에 어두운 갈색으로 남고(빈 칸은 회색), 글자도 훈련 뒤의
+ * 값을 보여 준다(실기기 APK 120: 실제 100 → 80). 지금 체력 = 채운 부분 + 줄어들 부분. 미리보기가 없으면 null
  */
-export const snapBar = (v: number): number => (v >= 97 ? 100 : v <= 3 ? 0 : v - 1);
+export function energyInPreview(img: RgbaImage, bar: BarSpan): number | null {
+  const y0 = Math.floor(img.height * 0.35);
+  const n = Math.max(1, Math.ceil(img.height * 0.6) - y0);
+  let dark = 0;
+  for (let x = bar.x; x < bar.x + bar.width; x++) {
+    let sat = 0;
+    let val = 0;
+    for (let y = y0; y < y0 + n; y++) {
+      const o = (y * img.width + x) * 4;
+      const [r, g, b] = [img.data[o]!, img.data[o + 1]!, img.data[o + 2]!];
+      sat += Math.max(r, g, b) - Math.min(r, g, b);
+      val += Math.max(r, g, b);
+    }
+    if (sat / n >= 50 && val / n >= 60 && val / n < 180) dark++;
+  }
+  // 전체 길이는 `measureBar`와 같게: 안쪽 폭 + 둥근 끝이 덮는 자리
+  const full = bar.width + img.height * 0.2;
+  if ((dark / full) * 100 < PREVIEW_MIN) return null;
+  const now = (bar.fill / 100) * full + dark;
+  return now >= bar.width - 2 ? 100 : Math.round((now / full) * 100);
+}
 
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
-type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
+export type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
 
-const HUD_TEXT = ['date', 'turns', 'mood'] as const;
-const HUD_NUM = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4', 'pt'] as const;
+const HUD_TEXT = ['date', 'mood'] as const;
+const HUD_STATS = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4'] as const;
+
+/**
+ * 숫자가 칸 끝에 닿으면 잘린 조각과 구별할 수 없어 조금 넓혀 자른다: 스탯은 숫자 밑동이 칸 아래 끝에 닿고,
+ * 남은 턴은 두 자리일 때 앞의 1이 왼쪽 끝에 걸린다(실기기 태블릿: 10 → 0)
+ */
+function numberCell(name: string, r: Rect): Rect {
+  if (name === 'turns') return { ...r, x: r.x - r.width * 0.12, width: r.width * 1.12 };
+  return name === 'pt' ? r : { ...r, height: r.height * 1.2 };
+}
 
 /**
  * 체력 글자: 막대 아래 테두리에 걸친 "현재 / 최대"(가운데 30~75%, 막대 높이 0.5~1.35). 테두리 줄을 지우고 한 줄 OCR.
@@ -96,20 +141,61 @@ async function readEnergyText(
   return text;
 }
 
+/** 체력 칸이 덮였는지. 체력 글자는 막대 아래로 조금 걸친다 */
+export const energyCovered = (frame: AnalyzedFrame): boolean => {
+  const r = region(frame, 'energy');
+  return !!r && covered(frame, { ...r, height: r.height * 1.35 });
+};
+
+/** 막대를 찾는 폭: 최대 체력이 늘면 오른쪽으로 길어진다(100 → 108에서 9%) */
+const barWindow = (er: Rect): Rect => ({
+  ...er,
+  x: Math.max(0, er.x - er.width * 0.1),
+  width: er.width * 1.35,
+});
+
 /**
- * 체력: 막대 안 "100/100" 글자가 있으면 그것(실기기: 막대 비율은 끝 둥근 모서리 때문에 99로 읽혔다), 없으면 막대 비율.
- * bar·text는 진단용
+ * 체력(최대치 대비 %): 막대 안 "98/108" 글자가 있으면 그것, 없으면 막대 비율. 막대 양 끝이 뚜렷하지 않으면 틀린 값 대신
+ * 비운다(D119). bar·text는 진단용
  */
-async function readHp(
+export async function readHp(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   cache: ReadCache,
+  last: number | null,
+  menu: boolean,
 ): Promise<{ energy: number | null; bar: number | null; text: string | null }> {
   const er = region(frame, 'energy');
   if (!er) return { energy: null, bar: null, text: null };
-  const bar = barFill(await ctx.analyzer.crop(frame.info.id, er, 400));
-  const text = await readEnergyText(frame, ctx, er, cache);
-  return { energy: energyFromText(text, bar) ?? snapBar(bar), bar, text };
+  const win = barWindow(er);
+  const img = await ctx.analyzer.crop(frame.info.id, win, 600);
+  const span = measureBar(img);
+  if (!span) return { energy: null, bar: null, text: null };
+  const now = energyInPreview(img, span);
+  if (now !== null) {
+    // 메인에서 읽은 값과 가까우면 그 값(막대는 1~2 어긋난다)
+    const energy = last != null && Math.abs(last - now) <= 6 ? last : now;
+    return { energy, bar: span.fill, text: null };
+  }
+  // 훈련 메뉴의 막대와 글자는 훈련 뒤의 값이다. 지능처럼 회복하는 훈련은 채운 부분이 늘어나 지금 값을 알 수 없으니
+  // 메인에서 읽은 값을 그대로 둔다(메뉴에서는 체력이 바뀌지 않는다, D137)
+  if (menu) return { energy: last, bar: span.fill, text: null };
+  const k = win.height / img.height;
+  const inner: Rect = { ...er, x: win.x + span.x * k, width: span.width * k };
+  const text = await readEnergyText(frame, ctx, inner, cache);
+  return { energy: energyFromText(text, span.fill) ?? span.fill, bar: span.fill, text };
+}
+
+/** 체력 막대가 최대 체력 100일 때의 끝에서 얼마나 길어졌는지. 의욕 단추가 그만큼 오른쪽으로 밀린다. 막대를 못 찾으면 0 */
+export async function energyOverrun(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<number> {
+  const er = region(frame, 'energy');
+  if (!er || energyCovered(frame)) return 0;
+  const win = barWindow(er);
+  const img = await ctx.analyzer.crop(frame.info.id, win, 600);
+  const span = measureBar(img);
+  if (!span) return 0;
+  const end = win.x + ((span.x + span.width) * win.width) / img.width;
+  return Math.max(0, Math.min(er.width * 0.25, end - er.x - er.width));
 }
 
 /**
@@ -141,23 +227,37 @@ async function turnsBody(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<
   return { x: r.x, y: top + best.y / k, width: r.width, height: best.height / k };
 }
 
+type Hp = Awaited<ReturnType<typeof readHp>>;
+
+/** 목표 칸 읽기를 미루는 프레임 수 */
+const GOAL_WAIT = 2;
+
 /** 육성 HUD(TRN-02): 시기·남은 턴·스탯 5종·스킬 Pt·의욕·체력 막대. 힌트 문구가 떠 있는 화면에서도 읽는다 */
 export function trainingHudRecognizer(): ScreenRecognizer {
-  // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다
+  // 시기 글자가 바뀌면 새 key(턴마다 기록 하나). 영역 서명이 같으면 다시 읽지 않는다.
+  // 데뷔 전에는 시기 글자가 늘 같아 남은 턴으로도 가른다(D106). 남은 턴을 잘못 읽어 key가 늘어도 상태 계산이 같은 턴으로 모은다
   let segment = 0;
   const cache: ReadCache = new Map();
+  const numbers = createNumberReader();
   let last = '';
+  /** 목표를 뺀 마지막 사건 */
+  let lastRest = '';
+  /** 값이 이어서 바뀐 프레임 수 */
+  let busy = 0;
   let dateKey = '';
+  let lastHp: Hp = { energy: null, bar: null, text: null };
+  const inMenu = createMenuWatch();
+  const readGoal = createGoalReader();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
     async recognize(frame, ctx) {
-      const read = async (name: string, numeric: boolean) => {
-        const rect = name === 'turns' ? await turnsBody(frame, ctx) : region(frame, name);
-        if (!rect) return null;
+      const read = async (name: string) => {
+        const rect = region(frame, name);
         const prev = cache.get(name);
+        // 우리 패널이 덮은 칸은 읽지 않고 앞의 값을 지킨다(D85)
+        if (!rect || covered(frame, rect)) return prev?.text ?? null;
         const r = await readRegion(frame, ctx, rect, {
-          numeric,
           skipIf: prev?.sig ?? null,
           // 기분 단추는 색 바탕 위 흰(크림색) 글씨
           white: name === 'mood',
@@ -167,11 +267,30 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         if (r.text !== null || !prev) cache.set(name, { sig: r.sig, text: r.text });
         return r.text ?? prev?.text ?? null;
       };
+      const readNumber = async (name: string, rule: NumberRule) => {
+        const slot = region(frame, name);
+        // 가려진 칸의 값은 이 화면에서 읽은 것이 아니다(agree 0): 새 육성에서도 앞 육성의 값이 남는다(D126)
+        const unread = () => ({ value: numbers.last(name).value, agree: 0 });
+        if (!slot || covered(frame, slot)) return unread();
+        const rect = name === 'turns' ? await turnsBody(frame, ctx) : slot;
+        if (!rect || covered(frame, rect)) return unread();
+        return numbers.read(frame, ctx, name, numberCell(name, rect), rule);
+      };
       const texts: Record<string, string | null> = {};
-      for (const n of HUD_TEXT) texts[n] = await read(n, false);
-      for (const n of HUD_NUM) texts[n] = await read(n, true);
-      const hp = await readHp(frame, ctx, cache);
-      const dk = voteKey(texts['date'] ?? '');
+      for (const n of HUD_TEXT) texts[n] = await read(n);
+      const turns = await readNumber('turns', TURNS_RULE);
+      // 남은 턴은 앞의 값으로 메우지 않는다: 턴이 넘어갔는데 앞 턴으로 적힌다(D106)
+      const turnsLeft = turns.agree > 0 ? turns.value : null;
+      const stats: NumberValue[] = [];
+      for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
+      const skillPt = await readNumber('pt', PT_RULE);
+      const menu = await inMenu(frame, ctx);
+      const hp = energyCovered(frame)
+        ? lastHp
+        : await readHp(frame, ctx, cache, lastHp.energy, menu);
+      lastHp = hp;
+      const date = voteKey(texts['date'] ?? '');
+      const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
       if (dk && dk !== dateKey) {
         if (dateKey) segment++;
         dateKey = dk;
@@ -181,20 +300,31 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         at: frame.at,
         key: `h${segment}`,
         dateText: texts['date'] ?? null,
-        turnsLeft: toNumber(texts['turns'] ?? null, 99),
-        stats: [0, 1, 2, 3, 4].map((i) => toNumber(texts[`stat${i}`] ?? null, 2000)),
-        skillPt: toNumber(texts['pt'] ?? null, 9999),
+        turnsLeft,
+        stats: stats.map((v) => v.value),
+        skillPt: skillPt.value,
         moodText: texts['mood'] ?? null,
         energy: hp.energy,
+        agree: { stats: stats.map((v) => v.agree), skillPt: skillPt.agree },
       };
-      const sig = contentKey(e);
+      // 목표 글자는 다른 값이 그대로인 프레임에서 읽는다: 바뀐 턴·스탯이 글자 인식을 기다리지 않게. 계속 바뀌면 더 미루지 않는다
+      const rest = contentKey(e);
+      const quiet = rest === lastRest;
+      busy = quiet ? 0 : busy + 1;
+      // 덧붙이는 칸이다: 여기서 난 오류로 나머지 값을 잃지 않는다
+      const goal = await attempt(ctx, 'goal', () =>
+        readGoal(frame, ctx, quiet || busy > GOAL_WAIT),
+      );
+      const full: RecognitionEvent = goal ? { ...e, goal } : e;
+      const sig = contentKey(full);
       if (sig === last) return [];
       last = sig;
+      lastRest = rest;
       // 진단(숫자만): 글자 원문은 남기지 않고 길이만
       ctx.debug?.(
-        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'}`,
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}`,
       );
-      return [e];
+      return [full];
     },
   };
 }

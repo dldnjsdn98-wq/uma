@@ -204,6 +204,11 @@ describe('텍스트·병합', () => {
         nameMethod: 'fuzzy',
       },
     );
+    // 끝의 ○와 글자 하나를 함께 놓침(D168)
+    expect(suggestFactorName({ name: '가을 우미무스메', reviewed: false }, catalog)).toMatchObject({
+      name: '가을 우마무스메○',
+      nameMethod: 'fuzzy',
+    });
     expect(
       suggestFactorName({ name: '전혀 다른 글자', reviewed: false }, catalog).nameMethod,
     ).toBeUndefined();

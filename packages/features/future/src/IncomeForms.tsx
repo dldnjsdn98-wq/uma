@@ -6,7 +6,7 @@ import type { Resources } from '@uma/schema/data';
 import { ZERO, type IncomeEntry } from '@uma/domain/income';
 import { Badge, Button, Drawer, EmptyState, Field, Input } from '@uma/ui';
 import { m } from './messages.ts';
-import type { FutureData } from './model.ts';
+import { estimatedTip, type FutureData } from './model.ts';
 import { futureOverridesStore, type FutureOverride } from './store.ts';
 import { DateField, ResourceFields } from './fields.tsx';
 import { changedFields, editIncomeId } from './overrides.ts';
@@ -95,6 +95,12 @@ export function EditIncomeDrawer({
         <div class="future-stack">
           {entry.rankBased && <Badge tone="warn">{m.overrides.editRank}</Badge>}
           <DateField label={m.income.date} value={date.value} onChange={(v) => (date.value = v)} />
+          {entry.estimated && item && (
+            <dl class="future-dl">
+              <dt>{m.badge.basis}</dt>
+              <dd>{estimatedTip(item.dates)}</dd>
+            </dl>
+          )}
           <ResourceFields value={reward.value} onChange={(v) => (reward.value = v)} />
           <Badge icon="info">{m.overrides.editHelp}</Badge>
         </div>

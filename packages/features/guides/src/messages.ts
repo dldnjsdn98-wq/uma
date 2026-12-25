@@ -1,6 +1,7 @@
 /**
  * 공략 모음 문구(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사, 메시지는 한 줄, 값이 들어가는 문구는 함수.
  */
+import type { SkillConflict } from '@uma/domain/guides';
 import type { GuidePace } from '@uma/schema/data';
 
 export const m = {
@@ -43,13 +44,12 @@ export const m = {
     purpose: { main: '본육성', factor: '인자작' },
     rental: '대여',
     targets: '노리는 스킬',
-    unresolved: '스킬 데이터와 맞추지 못한 이름이에요. 표시만 하고 목표와 덱에는 넣지 않아요',
-    category: '특정 스킬이 아닌 분류예요. 우선순위에서 목표에 맞는 스킬로 펼쳐요',
     owned: (n: number, total: number) => `보유 ${n}/${total}`,
   },
   actions: {
     goal: '목표로 설정',
-    goalHelp: '이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요',
+    goalHelpLabel: '목표로 설정 도움말',
+    goalHelp: '이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요. 데이터에 없는 스킬은 넣지 않아요',
     deck: '덱 설계',
     deckNoRunner: '목표에 주자를 정하면 덱을 설계할 수 있어요',
     goalSet: (name: string) => `'${name}' 목표로 설정됨`,
@@ -110,6 +110,19 @@ export const m = {
     remove: '삭제',
     deleted: '삭제됨',
     saveFailed: '저장하지 못했어요',
+  },
+  evidence: {
+    articles: (n: number) => `글 ${n}개 참고`,
+    server: { jp: '일본 서버 기준', kr: '한국 서버 기준' },
+  },
+  skills: {
+    rest: (n: number, conflicts: number) =>
+      conflicts ? `나머지 ${n}개, 어긋남 ${conflicts}개` : `나머지 ${n}개`,
+    conflict: {
+      banned: '대회 금지 스킬',
+      mismatch: '대회 조건과 안 맞음',
+      'no-zone': '이 코스에서 발동 안 함',
+    } satisfies Record<SkillConflict, string>,
   },
   goalName: (event: string, runner: string) => `${event} ${runner}`,
   command: {

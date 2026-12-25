@@ -75,6 +75,8 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
 
   return (
     <div class="factors-page">
+      {/* 화면의 큰 글자 자리는 이름 칸이라 제목은 소리로만 읽는다 */}
+      <h1 class="uma-visually-hidden">{rm.title}</h1>
       <div class="factors-row factors-row--spread">
         <div class="factors-row factors-grow">
           <Button variant="ghost" icon="chevron-left" onClick={() => navigate(REROLL_PATH)}>
@@ -258,10 +260,5 @@ function roundColumns(reroll: FactorReroll, goalCount: number): Column<RerollRes
 function LackingGoals({ result }: { result: RerollResult }) {
   const lacking = result.goals.filter((g) => g.status !== 'met');
   if (!lacking.length) return null;
-  return (
-    <span title={lacking.map((g) => `${g.name}: ${goalStatus(g.status)}`).join('\n')}>
-      {lacking.map((g) => rm.lack(g.name, g.actual, g.stars)).join(', ')}
-    </span>
-  );
+  return <span>{lacking.map((g) => rm.lack(g.name, g.actual, g.stars)).join(', ')}</span>;
 }
-const goalStatus = (s: RerollResult['goals'][number]['status']) => (s === 'met' ? '' : rm.goal[s]);

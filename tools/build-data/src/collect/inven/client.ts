@@ -3,8 +3,7 @@
  *
  * 수집 매너
  * - 동시 요청 1개(순차 await), 요청 사이 1.1초 이상 지연, 실패 시 지수 대기 후 최대 3회.
- * - 캐시 우선: 캐시에 있으면 요청하지 않는다. `refresh`는 목록만 다시 받아 새 항목만(차분) 받고,
- *   `refreshAll`일 때만 상세·검색까지 다시 받는다.
+ * - 캐시 우선: 캐시에 있으면 요청하지 않는다. `refreshAll`이면 캐시가 있어도 다시 받는다.
  * - User-Agent는 일반 문자열, 요청에 개인정보·쿠키를 넣지 않는다.
  *
  * 캐시(`tools/build-data/cache/inven/`, gitignore)는 응답 원문과 받은 시각만 담는다.
@@ -36,7 +35,6 @@ export interface InvenCacheOptions {
   dir?: string;
   /** false면 네트워크를 쓰지 않는다(캐시 없으면 오류) */
   online?: boolean;
-  refresh?: boolean;
   refreshAll?: boolean;
   log?: (msg: string) => void;
 }
@@ -44,7 +42,6 @@ export interface InvenCacheOptions {
 export class InvenCache {
   readonly dir: string;
   private readonly online: boolean;
-  private readonly refresh: boolean;
   private readonly refreshAll: boolean;
   private readonly log: (msg: string) => void;
   private last = 0;
@@ -55,12 +52,11 @@ export class InvenCache {
     this.dir = opts.dir ?? DEFAULT_CACHE;
     this.online = opts.online ?? true;
     this.refreshAll = opts.refreshAll ?? false;
-    this.refresh = (opts.refresh ?? false) || this.refreshAll;
     this.log = opts.log ?? (() => {});
   }
 
   listPage(): Promise<CacheEntry<string>> {
-    return this.cached('list.json', this.refresh, { url: INVEN_PAGE }, async () => {
+    return this.cached('list.json', this.refreshAll, { url: INVEN_PAGE }, async () => {
       const res = await this.send(INVEN_PAGE, { method: 'GET' });
       return res.text();
     });
@@ -81,11 +77,20 @@ export class InvenCache {
     );
   }
 
-  search(keyword: string): Promise<CacheEntry<unknown>> {
+  private searchFile(keyword: string): string {
     const key = createHash('sha256').update(keyword).digest('hex').slice(0, 16);
+    return `search/${key}.json`;
+  }
+
+  /** 네트워크를 쓰거나 받아 둔 검색이면 true */
+  canSearch(keyword: string): boolean {
+    return this.online || fs.existsSync(path.join(this.dir, this.searchFile(keyword)));
+  }
+
+  search(keyword: string): Promise<CacheEntry<unknown>> {
     const body = new URLSearchParams({ keyword });
     return this.cached(
-      `search/${key}.json`,
+      this.searchFile(keyword),
       this.refreshAll,
       { keyword },
       async () => {

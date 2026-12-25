@@ -46,14 +46,30 @@ const factorData = factorFiles();
 /** 현재 데이터 사전 */
 const currentCatalog = buildFactorCatalog({ skills: skillsFile.items, ...factorData });
 /**
- * 현행 데이터 재현 사전: 현행 skills.json은 일본어 이름만 있는 스킬 222개도 한국어 제공(localized)으로 표시했다
- * (T01 데이터가 고침). 그래서 일본어 이름 인자가 현행에서는 스킬 판정을 받았다.
+ * 현행 데이터 재현 사전: 현행은 일본어 이름과 한국 미출시 카드의 영문 이름도 한국어 제공(localized)으로 표시했다
+ * (T01 데이터가 고침, D143~D145). 그래서 그 이름의 인자도 판정을 받았다. 표시만 현행 값으로 되돌린다.
  */
-const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/;
+const legacySkills = new Map(
+  readJson<{ skills: { id: number; localized: boolean }[] }>(
+    'legacy/dist/data/skills.json',
+  ).skills.map((s) => [String(s.id), s.localized]),
+);
+const legacyFactors = new Map(
+  readJson<{ entries: { name: string; localized: boolean }[] }>(
+    'legacy/dist/data/factor-details.json',
+  ).entries.map((f) => [f.name, f.localized]),
+);
 const catalog = buildFactorCatalog({
-  skills: skillsFile.items.map((s) => ({ ...s, localized: s.localized || JAPANESE.test(s.name) })),
-  ...factorData,
+  skills: skillsFile.items.map((s) => ({ ...s, localized: legacySkills.get(s.id)! })),
+  details: factorData.details.map((f) => ({ ...f, localized: legacyFactors.get(f.name)! })),
+  catalog: factorData.catalog,
 });
+
+/** 현행은 확인된 이름으로 봤지만 지금 데이터는 미확인으로 보는 이름 */
+const unconfirmed = new Set([
+  ...skillsFile.items.filter((s) => !s.localized && legacySkills.get(s.id)).map((s) => s.name),
+  ...factorData.details.filter((f) => !f.localized && legacyFactors.get(f.name)).map((f) => f.name),
+]);
 
 function contexts(eventId: string, style: RunningStyle) {
   const comp = competitionById.get(eventId)!;
@@ -130,8 +146,8 @@ describe('인자 평가 골든', () => {
     });
   });
 
-  it('현재 데이터·판정과의 차이는 설명된 것뿐이다(일본어 이름 스킬 제외, 근간 거리·자기 페널티·디버프 금지·먼저 발동할 분기 불일치)', () => {
-    const tally = { japanese: 0, basis: 0, penalty: 0, debuff: 0, blocked: 0 };
+  it('현재 데이터·판정과의 차이는 설명된 것뿐이다(한국어로 확인되지 않은 이름 제외, 근간 거리·자기 페널티·디버프 금지·먼저 발동할 분기 불일치)', () => {
+    const tally = { unconfirmed: 0, basis: 0, penalty: 0, debuff: 0, blocked: 0 };
     for (const c of golden.cases) {
       const { legacy, current, judgeWithoutFollow } = contexts(
         c.eventId,
@@ -143,14 +159,13 @@ describe('인자 평가 골든', () => {
       b.forEach((row, k) => {
         const was = a[k]!;
         if (row.status === was.status && row.category === was.category) return;
-        const skill = was.known?.skill;
-        expect(skill, `${row.name}: 스킬이 아닌 인자의 판정이 바뀜`).toBeDefined();
-        if (!row.known?.skill) {
-          // 한국어 이름이 없는 스킬은 이제 사전의 스킬 판정 대상이 아니다
-          expect(JAPANESE.test(row.name)).toBe(true);
-          tally.japanese++;
+        if (unconfirmed.has(row.name)) {
+          // 한국어로 확인되지 않은 이름은 이제 사전에 없다
+          tally.unconfirmed++;
           return;
         }
+        const skill = was.known?.skill;
+        expect(skill, `${row.name}: 스킬이 아닌 인자의 판정이 바뀜`).toBeDefined();
         const item = index.byId(skill!.id)!;
         const j = current.judge(item)!;
         if (j.reason === 'penalty') tally.penalty++;
@@ -161,6 +176,6 @@ describe('인자 평가 골든', () => {
         else throw new Error(`${row.name}: 설명되지 않는 차이 ${was.status} → ${row.status}`);
       });
     }
-    expect(tally.japanese + tally.basis + tally.penalty + tally.debuff).toBeGreaterThan(0);
+    expect(tally.unconfirmed + tally.basis + tally.penalty + tally.debuff).toBeGreaterThan(0);
   });
 });

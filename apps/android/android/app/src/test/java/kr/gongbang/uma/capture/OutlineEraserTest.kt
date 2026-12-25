@@ -40,7 +40,7 @@ class OutlineEraserTest {
         g.dispose()
     }
 
-    private fun draw(screen: BufferedImage, shapes: List<OutlineShape>) {
+    private fun draw(screen: BufferedImage, shapes: List<OutlineShape>, alpha: Float = this.alpha) {
         val g = screen.createGraphics()
         g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
         for (s in shapes) {
@@ -105,5 +105,23 @@ class OutlineEraserTest {
         draw(img.b, edge)
         assertEquals(1, OutlineEraser.erase(img, edge, alpha, 200, 200))
         assertTrue(img.all().all { it == 0xFFEEEEEE.toInt() })
+    }
+
+    @Test
+    fun `클릭 통과 패널과 나눠 더 옅은 테두리(0점55)도 찍힌 것만 메운다`() {
+        val src = fixture()
+        val clean = scaled(src, 1440, src.height * 1440 / src.width)
+        val plain = Img(scaled(clean, 720, clean.height / 2))
+        assertEquals(0, OutlineEraser.erase(plain, shapes, 0.55f, clean.width, clean.height))
+        draw(clean, shapes, 0.55f)
+        assertEquals(2, OutlineEraser.erase(Img(scaled(clean, 720, clean.height / 2)), shapes, 0.55f, clean.width, clean.height))
+    }
+
+    @Test
+    fun `바탕이 회색이어도 찍히지 않은 테두리로 잘못 보지 않는다`() {
+        for (a in listOf(0.8f, 0.55f)) {
+            val img = Img(BufferedImage(1440, 3360, BufferedImage.TYPE_INT_ARGB).also { b -> for (y in 0 until b.height) for (x in 0 until b.width) b.setRGB(x, y, 0xFF787878.toInt()) })
+            assertEquals(0, OutlineEraser.erase(img, shapes, a, 1440, 3360))
+        }
     }
 }

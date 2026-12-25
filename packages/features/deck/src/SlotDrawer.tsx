@@ -4,18 +4,9 @@ import type { SupportView } from '@uma/data';
 import type { DeckCandidate, DeckRow } from '@uma/domain/deck';
 import { PERF_GROUP_KEYS } from '@uma/domain/support-perf';
 import { ASSET_BASE } from '@uma/runtime';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Drawer,
-  ImageCard,
-  Select,
-  Stat,
-  StatRow,
-  Tooltip,
-} from '@uma/ui';
+import { Badge, Button, Checkbox, Drawer, ImageCard, Select, Stat, StatRow } from '@uma/ui';
 import { save } from './actions.ts';
+import { ChosenEvents } from './cases/ChosenEvents.tsx';
 import { rarityLabel, skillName } from './labels.ts';
 import { m } from './messages.ts';
 import { isUnsetInDeck, type Design, type DesignContext } from './model.ts';
@@ -239,15 +230,10 @@ export function SlotDrawer({
     >
       <div class="deck-stack">
         <CardSummary support={support} candidate={candidate} row={row} unset={unset} />
+        <ChosenEvents ctx={ctx} cardId={cardId} />
         <TargetSkills ctx={ctx} design={design} candidate={candidate} row={row} />
         {row && <ScoreParts row={row} />}
-        {candidate && !owned && (
-          <Tooltip content={m.perf.notOwned}>
-            <span tabIndex={0} class="uma-muted">
-              {m.perf.notOwned}
-            </span>
-          </Tooltip>
-        )}
+        {candidate && !owned && <p class="uma-muted">{m.perf.notOwned}</p>}
       </div>
     </Drawer>
   );

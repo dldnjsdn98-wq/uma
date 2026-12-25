@@ -5,7 +5,8 @@ import { FactorReroll } from '@uma/schema/factors';
 import { createMediaStore, createMemoryBackend, createStorage } from '@uma/storage';
 import { buildFactorCatalog } from '@uma/domain/factors';
 import { factorsBackupSlice, type FactorDeps } from '../actions.ts';
-import { draftStore, individualsStore, prefsStore } from '../store.ts';
+import { draftStore, individualsStore, prefsStore, raisingsStore } from '../store.ts';
+import { markEdited } from './edit.ts';
 import { addRerollRound } from './actions.ts';
 import { rerollsStore } from './store.ts';
 
@@ -17,12 +18,13 @@ const catalog = buildFactorCatalog({
 
 async function setup() {
   const storage = createStorage(createMemoryBackend());
-  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore]);
+  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore, raisingsStore]);
   const deps: FactorDeps = {
     individuals: storage.keyed(individualsStore),
     prefs: storage.single(prefsStore),
     draft: storage.single(draftStore),
     rerolls: storage.keyed(rerollsStore),
+    raisings: storage.keyed(raisingsStore),
     media: createMediaStore(storage),
     now: () => new Date('2026-12-22T00:00:00Z'),
   };
@@ -77,6 +79,155 @@ describe('factors.addRerollRound', () => {
     expect(rows(await get(rerollId), 1)).toEqual([['근성', 2, false]]);
     await add({ rerollId, round: 1, complete: false, factors: [{ name: '지능', stars: 1 }] });
     expect((await get(rerollId)).rounds[0]!.complete).toBe(true);
+  });
+
+  describe('줄 번호가 있는 화면 줄(D157)', () => {
+    const line = (row: number, name: string, stars?: 1 | 2 | 3) => ({
+      name,
+      ...(stars ? { stars } : {}),
+      position: { image: 0, column: 0, row },
+    });
+
+    it.each([false, true])(
+      '덜 읽은 회차를 다시 보내면 같은 번호의 잘못 읽은 이름을 바꾼다(다시 보낸 것이 끝까지: %s)',
+      async (complete) => {
+        const { add, get } = await setup();
+        const { rerollId } = await add({
+          round: 1,
+          complete: false,
+          factors: [line(0, '스피드', 1), line(1, '엉뚱한이름', 3), line(5, '근성', 2)],
+        });
+        // 별은 이름이 같을 때만 물려받는다
+        await add({
+          rerollId,
+          round: 1,
+          complete,
+          factors: [line(0, '스피드'), line(1, '파워'), line(2, '지능', 2)],
+        });
+        expect(rows(await get(rerollId), 1)).toEqual([
+          ['근성', 2, false],
+          ['스피드', 1, false],
+          ['파워', null, false],
+          ['지능', 2, false],
+        ]);
+      },
+    );
+
+    it('사용자가 확인했거나 고친 줄은 값을 그대로 두고, 같은 번호의 새 줄을 더하지 않는다(D221)', async () => {
+      const { deps, add, get } = await setup();
+      const { rerollId } = await add({
+        round: 0,
+        complete: false,
+        factors: [line(0, '스피드', 1), line(1, '파워', 3)],
+      });
+      const b = await get(rerollId);
+      const [first, second] = b.rounds[0]!.factors;
+      first!.reviewed = true;
+      second!.origin = 'manual';
+      await deps.rerolls.put(rerollId, b);
+      await add({
+        rerollId,
+        round: 0,
+        complete: false,
+        factors: [line(0, '근성', 2), line(1, '지능', 2)],
+      });
+      expect(rows(await get(rerollId), 0)).toEqual([
+        ['스피드', 1, true],
+        ['파워', 3, false],
+      ]);
+    });
+
+    describe('고친 줄을 다시 읽음(D221)', () => {
+      type Line = ReturnType<typeof line> & { raw?: string };
+      const read = (row: number, name: string, raw = name): Line => ({
+        ...line(row, name, 2),
+        raw,
+      });
+      /** 처음 읽은 줄들에서 fixed를 고친 뒤 again을 다시 보낸 이름들 */
+      const resend = async (first: Line[], fixed: Record<string, string>, again: Line[]) => {
+        const { deps, add, get } = await setup();
+        const { rerollId } = await add({ round: 1, complete: false, factors: first });
+        const b = await get(rerollId);
+        const round = b.rounds[0]!;
+        round.factors = markEdited(
+          round.factors,
+          round.factors.map((f) => ({ ...f, name: fixed[f.name] ?? f.name })),
+        );
+        await deps.rerolls.put(rerollId, b);
+        await add({ rerollId, round: 1, complete: true, factors: again });
+        return rows(await get(rerollId), 1)
+          .map((r) => r[0])
+          .sort();
+      };
+
+      it('원문이 늘어나도, 아주 달라져도 한 줄로 남는다', async () => {
+        const first = [read(0, '스피드'), read(1, '근성'), read(2, '엉퀴멍퀴')];
+        for (const raw of ['엉퀴멍퀴 / 엉퀴명퀴', '직서가소'])
+          expect(
+            await resend(first, { 엉퀴멍퀴: '파워' }, [
+              read(0, '스피드'),
+              read(1, '근성'),
+              read(2, '엉퀴멍퀴', raw),
+            ]),
+          ).toEqual(['근성', '스피드', '파워']);
+      });
+
+      it('줄 번호가 밀렸으면 그 번호에 온 다른 줄을 버리지 않는다', async () => {
+        const first = [read(0, '스피드'), read(2, '엉퀴멍퀴')];
+        // 고친 줄은 사실 3번이다: 원문으로, 또는 바르게 읽힌 이름으로 알아본다
+        for (const moved of [read(3, '엉퀴멍퀴', '엉퀴멍퀴 / 엉퀴명퀴'), read(3, '파워')])
+          expect(
+            await resend(first, { 엉퀴멍퀴: '파워' }, [
+              read(0, '스피드'),
+              read(1, '근성'),
+              read(2, '지능'),
+              moved,
+            ]),
+          ).toEqual(['근성', '스피드', '지능', '파워']);
+      });
+
+      it('이웃 줄의 글자가 원문에 섞였어도 이웃 줄을 버리지 않는다', async () => {
+        const first = [read(0, '스피드'), read(2, '엉퀴멍퀴', '엉퀴멍퀴 / 지능')];
+        expect(
+          await resend(first, { 엉퀴멍퀴: '파워' }, [
+            read(0, '스피드'),
+            read(1, '근성'),
+            read(2, '엉퀴명퀴', '엉퀴명퀴 / 엉퀴멍퀴'),
+            read(3, '지능'),
+          ]),
+        ).toEqual(['근성', '스피드', '지능', '파워']);
+      });
+
+      it('앞서 다른 번호로 읽은 줄이 고친 줄의 번호로 와도 남는다', async () => {
+        const first = [read(1, '지능'), read(2, '엉퀴멍퀴')];
+        expect(
+          await resend(first, { 엉퀴멍퀴: '파워' }, [read(1, '근성'), read(2, '지능')]),
+        ).toEqual(['근성', '지능', '파워']);
+      });
+    });
+
+    it('사진에서 읽은 줄과 다른 곳에서 온 줄의 번호와는 견주지 않는다', async () => {
+      const { deps, add, get } = await setup();
+      const { rerollId } = await add({
+        round: 0,
+        complete: false,
+        source: 'other',
+        factors: [line(0, '스피드', 1)],
+      });
+      const b = await get(rerollId);
+      b.rounds[0]!.factors.push({
+        id: 'photo',
+        name: '파워',
+        stars: 3,
+        reviewed: false,
+        origin: 'ocr',
+        sources: ['사진 1 · 1열'],
+        position: { image: 0, column: 0, row: 0 },
+      });
+      await deps.rerolls.put(rerollId, b);
+      await add({ rerollId, round: 0, complete: false, factors: [line(0, '근성', 2)] });
+      expect(rows(await get(rerollId), 0).map((r) => r[0])).toEqual(['스피드', '파워', '근성']);
+    });
   });
 
   it('사용자가 확인한 줄은 다시 읽어도 바꾸지 않는다', async () => {

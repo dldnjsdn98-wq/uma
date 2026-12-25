@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+/** 폰에서도 읽을 수 있는 설명(D63): title이 아니라 글자나 눌러 여는 도움말로 두고, 같은 설명은 한 번만 둔다 */
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import type { DeckCase, EventPick } from '@uma/domain/deck';
+import { CaseItem } from './cases/CaseItem.tsx';
+import { FactorTab } from './FactorTab.tsx';
+import { ctxOf, data } from './fixture.test-util.ts';
+import { computeDesign } from './model.ts';
+import { MissingSkills } from './SkillLines.tsx';
+import { DEFAULT_DECK_STATE } from './store.ts';
+
+afterEach(cleanup);
+
+const ctx = ctxOf(DEFAULT_DECK_STATE);
+const design = computeDesign(ctx);
+
+describe('폰에서도 읽는 설명(D63)', () => {
+  it('못 얻는 이유는 목록 위에 상태마다 한 번만 둔다', () => {
+    const line = (skillId: string, status: 'rental' | 'inherit') =>
+      ({ skillId, status, grade: 'core', must: false, cards: [] }) as const;
+    const targets = [line('1', 'rental'), line('2', 'rental'), line('3', 'inherit')];
+    const { container } = render(<MissingSkills data={data} targets={targets} onPick={() => {}} />);
+    expect(screen.getAllByText('보유하지 않은 카드에만 있어요. 대여 칸 후보예요')).toHaveLength(1);
+    expect(
+      screen.getAllByText('서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요'),
+    ).toHaveLength(1);
+    expect(screen.queryByText('자리 부족')).toBeNull();
+    expect(container.querySelector('[title]')).toBeNull();
+  });
+
+  const pick: EventPick = {
+    eventId: 'e',
+    eventName: '이벤트',
+    step: 1,
+    choiceIndex: 0,
+    label: '선택',
+    kind: 'choice',
+    skills: [],
+    mayEndChain: true,
+  };
+  const slot = (cardId: string, over: Partial<DeckCase['slots'][number]['option']> = {}) => ({
+    cardId,
+    owned: false,
+    rental: false,
+    alternatives: [],
+    option: { skills: ['1'], picks: [], unconfirmed: [], ...over },
+  });
+  const show = (slots: DeckCase['slots']) =>
+    render(
+      <CaseItem
+        data={data}
+        design={design}
+        item={{ skills: ['1'], givenUp: [], slots }}
+        partial={false}
+        open
+        onOpenChange={() => {}}
+        onApply={() => {}}
+      />,
+    );
+  it('경우: 끊길 수 있음, 선택지 미확인, 적용할 수 없는 이유', () => {
+    const both = { picks: [pick], unconfirmed: ['1'] };
+    const { container } = show([slot('30001', both), slot('30002', both)]);
+    expect(screen.getAllByText(/다음 이벤트가 안 나올 수 있어요/)).toHaveLength(1);
+    expect(screen.getAllByText(/어느 선택지인지 자료가 없어요/)).toHaveLength(1);
+    expect(screen.getAllByText(/대여는 한 장뿐/)).toHaveLength(1);
+    expect(container.querySelector('[title]')).toBeNull();
+  });
+  it('해당하는 카드가 없으면 설명도 두지 않는다', () => {
+    show([slot('30001')]);
+    expect(screen.queryByText('끊길 수 있음')).toBeNull();
+    expect(screen.queryByText('선택지 미확인')).toBeNull();
+  });
+
+  it('공략 기준: 내부 키가 아니라 공략 이름과 기준을 도움말에 적는다', () => {
+    const guide = { guideKey: 'cm39/campaign', prioritySource: 'lists' };
+    const guides = [{ key: 'cm39/campaign', title: '주자별 공략' }];
+    render(
+      <FactorTab
+        ctx={{ ...ctx, data: { ...data, guides: guides as never } }}
+        design={{ ...design, guide: guide as never }}
+      />,
+    );
+    // 폰에서 누르기: 터치 뒤 click만 온다
+    const help = screen.getByRole('button', { name: /^목표 핵심 스킬/ });
+    const text = document.getElementById(help.getAttribute('aria-describedby')!)!;
+    expect(text.hidden).toBe(true);
+    fireEvent.pointerDown(help, { pointerType: 'touch' });
+    fireEvent.click(help);
+    expect(text.hidden).toBe(false);
+    expect(text.textContent).toContain('‘주자별 공략’의 필수·추천 순서');
+    expect(document.body.innerHTML).not.toContain('cm39/campaign');
+  });
+});

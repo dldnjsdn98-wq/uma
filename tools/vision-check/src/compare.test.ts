@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createOrbMatcher, planStitch, type OpenCv } from '@uma/vision';
+import { createPhotoMatcher, planStitch, type OpenCv } from '@uma/vision';
 import { collectionScreenshot, scoreOwnership } from '../../../fixtures/vision/collection.mjs';
 import { stitchScenarios } from '../../../fixtures/vision/synth.mjs';
 import { loadCvForTest, readTemplatesForTest } from './support.ts';
@@ -48,8 +48,8 @@ describe('보유 대조: 현행 대비', () => {
     cards: readTemplatesForTest('cards'),
     supports: readTemplatesForTest('supports'),
   };
-  const matcher = () => createOrbMatcher(cv);
-  const m = { current: null as ReturnType<typeof createOrbMatcher> | null };
+  const matcher = () => createPhotoMatcher(cv);
+  const m = { current: null as ReturnType<typeof createPhotoMatcher> | null };
 
   for (const c of cases) {
     it(`${c.scenario.name}: 정답 후보가 현행 이상`, async () => {

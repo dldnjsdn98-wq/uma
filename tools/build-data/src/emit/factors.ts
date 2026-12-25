@@ -3,7 +3,7 @@ import * as S from '@uma/schema/data';
 import { buildAffinity, buildFactorCatalog, buildFactorDetails } from '../steps/misc';
 import { GT, legacy, type BuildContext } from './context';
 
-export function emitFactors({ emit }: BuildContext): void {
+export function emitFactors({ emit }: BuildContext, unreleased: ReadonlySet<string>): void {
   const aff = legacy('affinity.json');
   emit('affinity.json', S.AffinityFile, {
     schemaVersion: 1,
@@ -31,6 +31,6 @@ export function emitFactors({ emit }: BuildContext): void {
       sources: [{ name: `${GT} 인자 효과`, url: fdet.source, checkedAt: fdet.checkedAt }],
       notes: [...(fdet.notes ?? [])],
     },
-    items: buildFactorDetails(fdet),
+    items: buildFactorDetails(fdet, unreleased),
   });
 }

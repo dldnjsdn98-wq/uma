@@ -1,0 +1,163 @@
+/**
+ * 스킬을 고르고, 확인하고, 배우는 과정(T03 D196·D188)을 태블릿 실기기 캡처로 지킨다.
+ * 고르기만 한 줄은 배운 것이 아니고, 완료 창을 보거나 표시만 남은 줄을 봐야 배운 것이다.
+ */
+import path from 'node:path';
+import sharp from 'sharp';
+import { afterAll, describe, expect, it } from 'vitest';
+import {
+  arraySource,
+  createCapturePipeline,
+  createRecognizerRegistry,
+  loadScreenProfiles,
+  localAnalyzer,
+  registerTrainingRecognizers,
+  type RecognitionEvent,
+} from '@uma/capture';
+import type { NormRect } from '@uma/schema/capture';
+import { createFrameAnalyzer, type RgbaImage } from '@uma/vision';
+import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
+
+type Skill = Extract<RecognitionEvent, { type: 'training-skill' }>;
+
+async function load(name: string): Promise<RgbaImage> {
+  const { data, info } = await sharp(
+    path.join(ROOT, 'fixtures/capture/tablet', `tablet_${name}.jpg`),
+  )
+    .resize({ width: 720, height: 1148, fit: 'fill' })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
+}
+/** 상자 안을 from 그림의 같은 가로 자리, 세로 dy만큼 떨어진 곳에서 옮겨 온다 */
+function pasted(
+  to: RgbaImage,
+  from: RgbaImage,
+  box: { x: number; y: number; width: number; height: number },
+  dy = 0,
+): RgbaImage {
+  const data = new Uint8ClampedArray(to.data);
+  for (let y = box.y; y < box.y + box.height; y++) {
+    const at = ((y + dy) * from.width + box.x) * 4;
+    data.set(from.data.subarray(at, at + box.width * 4), (y * to.width + box.x) * 4);
+  }
+  return { ...to, data };
+}
+const hangul = (s: string | null) => (s ?? '').replace(/[^가-힣]/g, '');
+
+describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => {
+  const ocr = nodeOcr();
+  afterAll(() => ocr.dispose());
+
+  async function run(
+    images: RgbaImage[],
+    occlusionsAt: (frame: number) => NormRect[] = () => [],
+  ): Promise<Skill[]> {
+    const registry = createRecognizerRegistry();
+    registerTrainingRecognizers(registry);
+    const events: RecognitionEvent[] = [];
+    let index = -1;
+    await createCapturePipeline({
+      source: arraySource(
+        images.map((image, k) => async () => {
+          index = k;
+          return image;
+        }),
+        { intervalMs: 400 },
+      ),
+      analyzer: localAnalyzer(
+        createFrameAnalyzer({
+          matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+          templates: async () => [],
+        }),
+      ),
+      profiles: loadScreenProfiles(),
+      registry,
+      ocr,
+      occlusions: () => occlusionsAt(index),
+      sampler: { fps: 3, skipSimilar: false },
+      onEvent: (e) => events.push(e),
+    }).run();
+    return events.flatMap((e) => (e.type === 'training-skill' ? [e] : []));
+  }
+  /** key마다 마지막 값 */
+  const last = (events: Skill[]) => [...new Map(events.map((e) => [e.key, e])).values()];
+  const brief = (e: Skill) => [hangul(e.name), e.hintLv, e.cost, e.acquired ?? false];
+  const NAMES = ['정신력', '내면의짐승'];
+
+  it('고르기만 한 줄은 배운 것이 아니다. 힌트 Lv은 남고 Pt는 모른다', async () => {
+    const picked = await load('skill_buy_selected');
+    const events = await run([picked, picked, picked]);
+    expect(events.some((e) => e.acquired)).toBe(false);
+    expect(last(events).map(brief)).toEqual(NAMES.map((n) => [n, 3, null, false]));
+  }, 60_000);
+
+  it('확인 창을 보고 완료 창이 뜨면 배운 것으로 한 번 낸다. 스킬 화면의 줄과 key가 다르다', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const events = await run([picked, picked, confirm, confirm, done, done, done]);
+    const learned = events.filter((e) => e.acquired);
+    expect(learned.map(brief)).toEqual(NAMES.map((n) => [n, null, null, true]));
+    const rows = new Set(events.filter((e) => !e.acquired).map((e) => e.key));
+    expect(learned.some((e) => rows.has(e.key))).toBe(false);
+    expect(new Set(learned.map((e) => e.key)).size).toBe(2);
+  }, 60_000);
+
+  it('확인 창에서 취소하고 돌아오면 배운 것이 없다. 다시 확인하면 그때의 것만 낸다', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    expect((await run([picked, confirm, confirm, picked, picked])).some((e) => e.acquired)).toBe(
+      false,
+    );
+    // 취소한 뒤 확인 창을 놓치고 완료 창만 보면 이름을 모른다
+    expect((await run([picked, confirm, picked, done, done])).some((e) => e.acquired)).toBe(false);
+    // 스킬 화면을 거치지 않은 창은 보지 않는다
+    expect(await run([confirm, confirm, done, done])).toEqual([]);
+  }, 60_000);
+
+  it('완료 창을 놓쳐도 표시만 남은 줄을 보면 배운 것으로 낸다', async () => {
+    const [picked, after] = [await load('skill_buy_selected'), await load('skill_buy_after')];
+    const learned = last(
+      (await run([picked, picked, after, after, after])).filter((e) => e.acquired),
+    );
+    expect(learned.map(brief)).toEqual(NAMES.map((n) => [n, null, null, true]));
+  }, 60_000);
+
+  it('고르기 전에 읽은 Pt는 고른 뒤에도 남고, 리셋하면 다시 살 수 있는 줄로 낸다', async () => {
+    const plain = await load('skill_top');
+    const picked = await load('skill_buy_selected');
+    // 둘째 줄(카드 597)의 오른쪽에 고른 줄(카드 531)의 단추와 표시를 옮긴다
+    const chosen = pasted(plain, picked, { x: 480, y: 600, width: 165, height: 80 }, 531 - 597);
+    const events = await run([plain, plain, chosen, chosen, plain, plain]);
+    const row = events.filter((e) => hangul(e.name).startsWith('반짝이는'));
+    expect(row.some((e) => e.acquired)).toBe(false);
+    expect(new Set(row.map((e) => e.key)).size).toBe(1);
+    expect(brief(row.at(-1)!)).toEqual(['반짝이는별의보드빌', 3, 140, false]);
+    // 고른 채로 처음 보고 나서 리셋한 줄도 Pt를 읽는다
+    const reset = await run([chosen, chosen, plain, plain, plain]);
+    const seen = reset.filter((e) => hangul(e.name).startsWith('반짝이는'));
+    expect(brief(seen.at(-1)!)).toEqual(['반짝이는별의보드빌', 3, 140, false]);
+  }, 60_000);
+
+  it('우리 창이 − 단추를 덮으면 배운 것으로 굳히지 않고, 덮인 이름은 내지 않는다', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const minus: NormRect = [485 / 720, 585 / 1148, 40 / 720, 40 / 1148];
+    expect((await run([picked, picked], () => [minus])).some((e) => e.acquired)).toBe(false);
+    const second: NormRect = [0.2, 280 / 1148, 0.5, 60 / 1148];
+    const learned = (
+      await run([picked, confirm, confirm, done], (k) => (k === 1 || k === 2 ? [second] : []))
+    ).filter((e) => e.acquired);
+    expect(learned.map((e) => hangul(e.name))).toEqual(['정신력']);
+  }, 60_000);
+});

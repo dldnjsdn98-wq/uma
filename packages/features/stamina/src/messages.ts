@@ -14,7 +14,8 @@ export const m = {
   retry: '다시 시도',
   saveFailed: '저장하지 못했어요',
   fromGoal: '목표 값 넣기',
-  fromGoalHelp: '현재 목표의 코스, 각질, 마장, 기준 스태미나와 근성을 넣어요',
+  fromGoalHelp:
+    "'목표 값 넣기'는 현재 목표의 코스, 각질, 마장, 온존 모드와 기준 스태미나, 근성을 넣어요",
   filled: '목표 값을 넣었어요',
   filledNoCourse: '목표 코스를 찾지 못해 코스와 마장은 그대로 두고 나머지만 넣었어요',
   courseMissing: '저장된 코스가 데이터에 없어 기본 코스로 바꿨어요',

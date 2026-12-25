@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorCriteria } from '@uma/schema/factors';
 import { splitStars } from '@uma/domain/factors';
@@ -24,19 +24,18 @@ function parseRequired(text: string): FactorCriteria['required'] | null {
 }
 
 /** 판정 기준(FAC-08). 대회·각질은 목표에서 온다 */
-export function CriteriaDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export const CriteriaDialog = ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+  open ? <CriteriaForm onClose={onClose} /> : null;
+
+/** 열 때마다 새로 만든다. 연 뒤에 effect로 채우면 그 사이에 넣은 값이 지워진다(D156) */
+function CriteriaForm({ onClose }: { onClose: () => void }) {
   const c = prefs.value.value.criteria;
   const [minSkills, setMinSkills] = useState(String(c.minSkills));
   const [minHidden, setMinHidden] = useState(String(c.minHidden));
-  const [required, setRequired] = useState('');
+  const [required, setRequired] = useState(() =>
+    c.required.map((r) => `${r.name} ${r.stars}`).join('\n'),
+  );
   const [error, setError] = useState<string | undefined>();
-  useEffect(() => {
-    if (!open) return;
-    setMinSkills(String(c.minSkills));
-    setMinHidden(String(c.minHidden));
-    setRequired(c.required.map((r) => `${r.name} ${r.stars}`).join('\n'));
-    setError(undefined);
-  }, [open]);
 
   const save = async () => {
     const req = parseRequired(required);
@@ -50,7 +49,7 @@ export function CriteriaDialog({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
       title={m.criteriaDialog.title}
       footer={

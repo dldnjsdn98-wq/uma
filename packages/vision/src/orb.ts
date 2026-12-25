@@ -9,7 +9,7 @@
  *  5) inlier 수 내림차순 정렬 후 35px 이내 결과를 같은 위치의 대안으로 묶음
  */
 import { photoMatchScale, type GrayImage, type RgbaImage } from './image.ts';
-import { groupByPosition, type CandidateGroup, type MatchHit } from './group.ts';
+import { groupByPosition, type CandidateGroup, type PlacedHit } from './group.ts';
 import { createLshIndex, type LshIndex } from './lsh.ts';
 
 // OpenCV.js는 타입 선언이 없어 느슨하게 받는다(주입 계약: @techstark/opencv-js 5.x 모듈 객체).
@@ -43,6 +43,8 @@ export interface MatchParams {
   minInlierRatio: number;
   /** 같은 위치로 묶는 거리(px, 축소된 이미지 기준) */
   groupRadius: number;
+  /** 자른 영역이 이 폭(px)보다 좁으면 이만큼 키워 대조한다(카드 한 장만 든 작은 칸, 분석기 match) */
+  minWidth?: number;
 }
 
 /** 현행(legacy ownership-worker) 파라미터 */
@@ -161,7 +163,7 @@ const enumValue = (v: unknown): number =>
   typeof v === 'number' ? v : ((v as { value?: number } | undefined)?.value ?? 0);
 
 /** 사진에서 뽑은 특징점. descriptors(cv.Mat)는 받은 쪽이 delete한다 */
-interface PhotoFeatures {
+export interface PhotoFeatures {
   /** 입력 → 처리 이미지 배율(1 이하) */
   scale: number;
   count: number;
@@ -191,7 +193,11 @@ function toScaledGray(cv: OpenCv, image: RgbaImage | GrayImage, scale: number): 
   return gray;
 }
 
-function detectFeatures(cv: OpenCv, image: RgbaImage | GrayImage, p: MatchParams): PhotoFeatures {
+export function detectFeatures(
+  cv: OpenCv,
+  image: RgbaImage | GrayImage,
+  p: MatchParams,
+): PhotoFeatures {
   const scale = Math.min(1, p.maxWidth / image.width);
   const gray = toScaledGray(cv, image, scale);
   const kp = new cv.KeyPointVector();
@@ -229,20 +235,20 @@ function detectFeatures(cv: OpenCv, image: RgbaImage | GrayImage, p: MatchParams
 }
 
 /** 정렬·묶기(축소 좌표에서) 뒤 좌표를 입력 기준으로 되돌린다 */
-const toResult = (hits: MatchHit[], f: PhotoFeatures, p: MatchParams): MatchResult => ({
+export const toResult = (hits: PlacedHit[], f: PhotoFeatures, p: MatchParams): MatchResult => ({
   groups: groupByPosition(hits, p.groupRadius).map((g) => rescale(g, f.scale)),
   scale: f.scale,
   keypoints: f.count,
 });
 
 /** 좋은 매치의 좌표쌍(x, y를 이어 붙임): 템플릿 좌표 → 사진 좌표 */
-interface PointPairs {
+export interface PointPairs {
   template: number[];
   photo: number[];
 }
 
 /** RANSAC을 통과한 변환 */
-interface Homography {
+export interface Homography {
   count: number;
   ratio: number;
   /** inlier 사진 좌표의 평균 */
@@ -258,7 +264,7 @@ interface Homography {
  * RANSAC homography를 구해 inlier 조건을 통과하면 read로 결과를 만든다.
  * matrix·mask는 WASM 메모리를 가리키므로 read 안에서만 쓴다.
  */
-function withHomography<T>(
+export function withHomography<T>(
   cv: OpenCv,
   pairs: PointPairs,
   p: MatchParams,
@@ -329,7 +335,7 @@ export function createOrbMatcher(cv: OpenCv, base?: Partial<MatchParams>): Featu
       };
       check();
       const photo = detectFeatures(cv, image, p);
-      const hits: MatchHit[] = [];
+      const hits: PlacedHit[] = [];
       const matcher = new cv.BFMatcher(cv.NORM_HAMMING, false);
       try {
         const mats = descriptorMats(templates);
@@ -360,7 +366,7 @@ function matchOne(
   ref: OpenCv,
   photo: PhotoFeatures,
   p: MatchParams,
-): MatchHit | null {
+): PlacedHit | null {
   if (photo.descriptors.rows < 2 || t.count < 2) return null;
   const good: PointPairs = { template: [], photo: [] };
   const pairs = new cv.DMatchVectorVector();
@@ -383,12 +389,20 @@ function matchOne(
     pairs.delete();
   }
   if (good.template.length / 2 < p.minGoodMatches) return null;
-  return withHomography(cv, good, p, ({ count, ratio, x, y, matrix }) => {
-    const hit: MatchHit = { id: t.id, count, ratio, x, y };
-    const box = t.w && t.h ? projectBox(matrix, t.w, t.h) : null;
-    if (box) hit.box = box;
-    return hit;
-  });
+  return withHomography(cv, good, p, (h) => toHit(t, h, good));
+}
+
+/** 위치는 inlier 평균. 템플릿 크기를 알면 카드 사각형(box)도 붙인다. pairs는 homography를 구한 매치 */
+export function toHit(
+  t: OrbTemplateView,
+  { count, ratio, x, y, matrix, mask }: Homography,
+  pairs: PointPairs,
+): PlacedHit {
+  const points = pairs.photo.filter((_, i) => mask[i >> 1]);
+  const hit: PlacedHit = { id: t.id, count, ratio, x, y, points };
+  const box = t.w && t.h ? projectBox(matrix, t.w, t.h) : null;
+  if (box) hit.box = box;
+  return hit;
 }
 
 /** homography(3×3, 행 우선)로 점을 옮긴다. 무한히 먼 점이면 null */
@@ -487,7 +501,7 @@ export function createPooledOrbMatcher(cv: OpenCv, base?: Partial<MatchParams>):
       } finally {
         photo.descriptors.delete();
       }
-      const hits: MatchHit[] = [];
+      const hits: PlacedHit[] = [];
       for (const [ti, pairs] of goods) {
         if (pairs.template.length / 2 < p.minGoodMatches) continue;
         const t = templates[ti]!;

@@ -1,0 +1,70 @@
+{
+  "skills": {
+    "tablet_skills_brief_top.jpg": {
+      "brief": true,
+      "skillPt": 281,
+      "rowStep": 291,
+      "cardHeight": 253,
+      "rows": [
+        {
+          "name": "스칼렛 릴리의 고양",
+          "hintLv": null,
+          "cost": null,
+          "cardTop": 1150,
+          "acquired": true
+        },
+        {
+          "name": "Joy to the World",
+          "hintLv": 2,
+          "cost": 160,
+          "cardTop": 1441
+        },
+        {
+          "name": "계속 계속 반짝여서",
+          "hintLv": 1,
+          "cost": 180,
+          "cardTop": 1732,
+          "evolvable": true
+        },
+        {
+          "name": "빠져나갈 준비",
+          "hintLv": 3,
+          "cost": 126,
+          "cardTop": 2024
+        }
+      ]
+    },
+    "tablet_skills_brief_mid.jpg": {
+      "brief": true,
+      "skillPt": 281,
+      "rowStep": 291,
+      "cardHeight": 253,
+      "rows": [
+        {
+          "name": "직선 주파",
+          "hintLv": 2,
+          "cost": 144,
+          "cardTop": 1122
+        },
+        {
+          "name": "스태미나 이터",
+          "hintLv": 3,
+          "cost": 112,
+          "cardTop": 1413
+        },
+        {
+          "name": "미련 없음",
+          "hintLv": 3,
+          "cost": 112,
+          "cardTop": 1705
+        },
+        {
+          "name": "충동",
+          "hintLv": 3,
+          "cost": 224,
+          "cardTop": 1996
+        }
+      ]
+    }
+  }
+}

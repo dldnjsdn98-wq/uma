@@ -1,0 +1,440 @@
+`4-인자-주자.txt`
+기준: main `76c53102` (2026-12-25)
+
+## A. 결함
+
+### 1. 안드로이드 등 신뢰도 음수(`-1`)를 내는 OCR 엔진에서 인식 후 저장·임시 저장·재획득 회차 저장이 스키마 검증에 막혀 전부 실패
+- **심각도**: 높음 / **확신**: 높음
+- **파일:줄**:
+  - `packages/features/factors/src/recognize/recognize.ts:131-143, 151, 196`
+  - `packages/schema/factors.ts:101`
+  - `packages/features/factors/src/actions.ts:91, 121`
+  - `packages/features/factors/src/reroll/actions.ts:96`
+- **인용**:
+```ts
+// packages/features/factors/src/recognize/recognize.ts:131-143, 151
+      // 음수는 신뢰도를 모른다는 뜻(안드로이드 ML Kit 일부): 낮다고 보지 않는다
+      if (line.confidence >= 0) weakest[k] = Math.min(weakest[k]!, line.confidence);
+    }
+    for (let k = 0; k < cells.length; k++) {
+      const had = texts[k]!;
+      if (had && weakest[k]! >= REREAD_BELOW) continue;
+      check(opts.signal);
+      const r = await readBoth(ctx, cells[k]!.strip, 7);
+      const text = r.text.trim();
+      const confidence = r.lines[0]?.confidence ?? 0;
+      if (had && (!isNameLike(text) || confidence <= weakest[k]!)) continue;
+      texts[k] = text;
+      conf[k] = confidence;
+    }
+  }
+  const rows = cells.map((c, k): RecognizedRow => ({
+    ...
+    confidence: Math.round(conf[k]!),
+```
+```ts
+// packages/features/factors/src/recognize/recognize.ts:196
+      confidence: Math.round(line.confidence),
+```
+```ts
+// packages/schema/factors.ts:101
+  confidence: z.number().min(0).max(100).optional(),
+```
+- **재현 예**:
+  - 이 상태에서: 안드로이드 ML Kit처럼 신뢰도를 모를 때 `line.confidence = -1`을 반환하는 OCR 엔진이 연결된 상태(`recognize.ts:131` 주석과 `reread.test.ts`가 명시적으로 가정하는 환경).
+  - 이렇게 하면:
+    1) `blockColumn` 경로(1열이거나 별 줄이 3개 미만인 사진)에서 사진을 인식하거나(`mergeRows`가 `Math.min(...words.map((w) => w.confidence))` = `-1`을 유지), `cardColumn` 경로에서 1차 PSM 6에 비어 있던 칸(`had === ''`)을 PSM 7로 다시 읽어 `conf[k] = -1`이 된다.
+    2) 인식된 `RecognizedRow`에 `confidence: -1`이 그대로 들어가며, 이후 `suggestFactorName`·`mergeFactors`·`applyRecognized`·`addRecognized`·`normalizeForSave` 어느 곳에서도 이를 거르지 않는다.
+    3) 인자 편집기에서 `저장`(`saveIndividual` → `FactorIndividual.parse`) 또는 `임시 저장`(`saveDraft` → `FactorIndividual.parse`)을 누르거나, 재획득 회차 서랍(`RoundDrawer`)에서 사진 인식을 끝내 `updateReroll` → `FactorReroll.parse`가 실행된다.
+  - 이 값이 나와야 하는데: 신뢰도를 모르는 줄은 `confidence`를 생략해 정상 저장되어야 한다(`actions.ts:176-177`, `legacy-import.ts:92`에서는 범위 밖 신뢰도를 생략함).
+  - 이 값이 나온다: `FactorEntry`의 `confidence: z.number().min(0).max(100).optional()` 검증이 `-1` 때문에 `ZodError`를 던져 저장·임시 저장이 실패하고, 재획득 회차 사진 인식에서는 인식 결과 자체가 저장되지 않고 버려진다.
+- **고칠 방향**: `cardColumn`과 `blockColumn`에서 `RecognizedRow`를 만들 때 `c`가 유한하고 `0 <= c <= 100`일 때만 `confidence: Math.round(c)`를 넣고, 음수 등 범위 밖이면 필드를 생략한다.
+
+---
+
+### 2. 인자 평가 편집기에서 사용자가 직접 수정·확인한 인자가 사진 재인식 시 삭제되거나 충돌·미확인으로 덮어씌워짐
+- **심각도**: 높음 / **확신**: 높음
+- **파일:줄**:
+  - `packages/features/factors/src/editor.ts:24-37, 40-47, 86-114`
+  - `packages/domain/src/factors/parse.ts:198-204`
+- **인용**:
+```ts
+// packages/features/factors/src/editor.ts:24-37
+const isOcr = (f: FactorEntry) =>
+  f.origin === 'ocr' || f.sources.some((s) => s.startsWith('사진 '));
+
+/** 인식 결과 반영: 이전 인식 행을 새 후보로 바꾸고 한 개체 안에서 합친다 */
+export function applyRecognized(
+  ind: FactorIndividual,
+  rows: readonly RecognizedRow[],
+  catalog: FactorCatalog,
+): { individual: FactorIndividual; duplicates: number; added: number } {
+  const kept = ind.factors.filter((f) => !isOcr(f));
+  const fresh = rows.map((r) => suggestFactorName({ ...r, id: createId('r') }, catalog));
+  const { factors, duplicates } = mergeFactors([...kept, ...fresh], catalog);
+  return { individual: touched(ind, factors), duplicates, added: fresh.length };
+}
+```
+```ts
+// packages/features/factors/src/editor.ts:95-111
+      const next: FactorEntry = { ...f };
+      ...
+      if (patch.name !== undefined) next.name = patch.name.trim().slice(0, 200);
+      if (patch.stars !== undefined) next.stars = patch.stars;
+      ...
+      const want = patch.reviewed ?? (changed ? false : f.reviewed);
+      next.reviewed = want && !!next.name && isValidStars(next.stars) && !next.conflict;
+      return next;
+```
+```ts
+// packages/domain/src/factors/parse.ts:198-204
+    const variants = [...new Set([...(old.variants ?? [old.stars]), ...(f.variants ?? [f.stars])])];
+    if (variants.length > 1) {
+      merged.stars = null;
+      merged.variants = variants;
+      merged.reviewed = false;
+      merged.conflict = true;
+    } else merged.reviewed = old.reviewed && f.reviewed;
+```
+- **재현 예**:
+  - (경우 1 — OCR 줄 수정 후 재인식)
+    - 이 상태에서: 사진 1을 인식해 `{ name: '터다지키', stars: 1, origin: 'ocr', sources: ['사진 1 · 1열'], reviewed: false }`가 생성되었고, 사용자가 `ChipEditDialog`에서 이름을 `'터다지기'`, 별을 `3★`, 확인됨(`reviewed: true`)으로 고쳤다(`updateEntry`는 `origin`과 `sources`를 바꾸지 않음).
+    - 이렇게 하면: 사진 2를 추가하고 `인식` 버튼을 눌러 `useRecognize` → `applyRecognized`가 실행된다.
+    - 이 값이 나와야 하는데: "사용자가 직접 고친 값은 화면에서 읽은 값이 덮지 않는다" 규칙에 따라 사용자가 고친 `'터다지기 3★ (확인됨)'`이 유지되어야 한다(재획득 쪽 `reroll/edit.ts:47, 139-155`는 `isUserRow`/`markEdited`로 보존함).
+    - 이 값이 나온다: 수정한 줄도 여전히 `isOcr(f) === true`이므로 `kept`에서 통째로 삭제되고, 새 OCR 오인식 값(`'터다지키'`, `1★`, `reviewed: false`)으로 덮어씌워진다.
+  - (경우 2 — 직접 입력·확인한 줄과 OCR 줄이 같은 이름일 때)
+    - 이 상태에서: 사용자가 직접 `'터다지기'`, `3★`, `reviewed: true`, `origin: 'manual'`을 입력·확인해 두었다.
+    - 이렇게 하면: 사진을 인식(`applyRecognized` 또는 `addRecognized`)했는데 OCR이 `'터다지기'`를 `2★`(또는 별 미인식 `null`)로 읽는다.
+    - 이 값이 나와야 하는데: 사용자가 직접 고치고 확인한 `3★ (확인됨)`이 유지되어야 한다.
+    - 이 값이 나온다: `mergeFactors([...kept, ...fresh], catalog)`가 두 줄을 합치면서 `stars: null, conflict: true, reviewed: false`로 덮어쓴다(별이 `3★`로 같아도 `old.reviewed && f.reviewed` 때문에 `reviewed`가 `false`로 풀린다).
+- **고칠 방향**: `updateEntry`에서 사용자가 수정·확인한 행은 편집 표시(예: `origin: 'manual'` 또는 `reroll/edit.ts`의 `markEdited`와 같은 규칙)를 남겨 `isOcr`에서 제외하고, `applyRecognized`/`addRecognized`에서 사용자가 이미 수정·확인한 동일 이름 인자에 대해 미확인 OCR 행이 별·확인 상태를 덮어쓰지 않도록 보호한다.
+
+---
+
+### 3. 재획득 실시간 검토에서 회차를 수동 선택한 뒤 같은 회차가 자동 인식되면 서로 다른 두 페이지가 같은 회차 번호로 전송·병합되어 데이터가 덮어씌워짐
+- **심각도**: 높음 / **확신**: 높음
+- **파일:줄**:
+  - `packages/features/import/src/reroll-review.ts:55-78, 126-131, 159-160`
+  - `packages/features/import/src/reroll-state.ts:72-97`
+- **인용**:
+```ts
+// packages/features/import/src/reroll-review.ts:61-78
+  return groups.map((g) => {
+    if (g.id !== id) return g;
+    if (g.pages.some((p) => p.key === e.key))
+      return { ...g, pages: g.pages.map((p) => (p.key === e.key ? { ...p, ...read } : p)) };
+    const page: RerollPage = {
+      key: e.key,
+      ...read,
+      chosen: null,
+      ...
+    };
+    return { ...g, pages: [...g.pages, page].sort((a, b) => a.page.index - b.page.index) };
+  });
+}
+
+export const roundOf = (p: RerollPage): number | null => p.round ?? p.chosen;
+```
+```ts
+// packages/features/import/src/reroll-review.ts:126-131, 159-160
+export function freeRounds(g: RerollGroup, p: RerollPage): number[] {
+  const used = new Set(g.pages.flatMap((x) => (x.key === p.key ? [] : [roundOf(x)])));
+  return Array.from({ length: p.page.count }, (_, i) => p.page.count - 1 - i).filter(
+    (r) => !used.has(r),
+  );
+}
+...
+export const toSend = (g: RerollGroup): RerollPage[] =>
+  g.join === 'ask' ? [] : g.pages.filter((p) => isPicked(p) && p.sent !== contentOf(p));
+```
+- **재현 예**:
+  - 이 상태에서: 같은 묶음(`1:1`)에 페이지 A(`key: '1:0'`, `page: { index: 0, count: 2 }`, `round: null`)가 먼저 도착해 사용자가 회차 드롭다운에서 `0`(기존 인자)을 수동 선택했다(`chosen: 0`).
+  - 이렇게 하면: 이어서 같은 묶음에 다른 페이지 B(`key: '1:1'`, `page: { index: 1, count: 2 }`)가 회차 자동 인식(`round: 0`)과 함께 도착하고, 사용자가 `2개 회차 보내기`를 누른다.
+  - 이 값이 나와야 하는데: 페이지 A의 수동 선택 `chosen: 0`이 자동 인식된 페이지 B의 `round: 0`과 충돌하므로 자동 해제되거나 전송이 차단되어, 서로 다른 두 페이지가 같은 회차 번호(`0`)로 전송되지 않아야 한다.
+  - 이 값이 나온다: `applyReroll`이 기존 페이지들의 `chosen`을 정리하지 않아 페이지 A·B 모두 `roundOf === 0`이 된다(`RerollPanel.tsx:88-96`에서 페이지 A의 `<Select>`는 `value="0"`이지만 `freeRounds` 목록에는 `0`이 빠져 표시도 어긋난다). `toSend(g)`가 두 페이지를 모두 반환해 `sendReroll`이 같은 `rerollId`의 `round: 0`으로 A를 보낸 직후 B를 보내고, 받는 쪽 `addRerollRound` → `mergeRound`에서 0회차 데이터가 B로 덮어씌워지거나 섞인다. (또한 `join: 'same'`으로 앞 묶음에 이어 붙일 때도 `freeRounds`가 현재 `g.pages`만 보므로 앞 묶음과 같은 회차 번호를 중복 선택할 수 있다.)
+- **고칠 방향**: `applyReroll`에서 `e.round !== null`인 사건이 들어오면 같은 대상 묶음의 다른 페이지 가운데 `chosen === e.round`인 선택을 `null`로 초기화하고, `freeRounds`와 `toSend`의 중복 회차 검사를 `targetOf`를 공유하는 묶음 전체 기준으로 수행한다.
+
+---
+
+### 4. 인자 편집기에서 같은 이름의 인자를 추가·수정해 충돌이 생기면 칩 수정 창에서 충돌 해소 및 확인이 불가능함
+- **심각도**: 중간 / **확신**: 높음
+- **파일:줄**:
+  - `packages/features/factors/src/FactorEditor.tsx:166-170, 259-267`
+  - `packages/features/factors/src/editor.ts:86-114`
+  - `packages/domain/src/factors/evaluate.ts:350`
+  - `packages/features/factors/src/ChipEditDialog.tsx:128-132`
+- **인용**:
+```tsx
+// packages/features/factors/src/FactorEditor.tsx:166-169
+  const ev = scored?.evaluation;
+  const classified = ev?.rows.find((r) => r.id === editing) ?? null;
+  // 분류가 붙은 줄이 아니라 저장된 줄을 고친다(자동 분류가 '고른 분류'로 저장되지 않게)
+  const editRow = ind.factors.find((f) => f.id === editing);
+```
+```ts
+// packages/features/factors/src/editor.ts:91-94
+  return touched(
+    ind,
+    ind.factors.map((f) => {
+      if (f.id !== id) return f;
+```
+- **재현 예**:
+  - 이 상태에서: 개체에 `{ id: 'r1', name: '스피드', stars: 2, reviewed: true }`가 있고, 사용자가 `인자 추가`로 빈 줄 `r2`를 만들어 이름을 `'스피드'`, 별을 `3★`로 입력해 적용했다(또는 기존 다른 줄의 이름을 `'스피드'`로 수정했다).
+  - 이렇게 하면: `updateEntry`가 `mergeFactors`를 호출하지 않으므로 `ind.factors`에는 `r1`(2★)과 `r2`(3★) 두 줄이 그대로 남는다. 반면 화면의 `FactorGrid`는 `evaluateIndividual`이 내부에서 `mergeFactors`로 합친 `ev.rows`를 그리므로 `스피드 ☆☆☆ ?`(충돌, `id: 'r1'`) 칩 하나만 보인다. 사용자가 충돌을 풀려고 이 칩을 클릭한다.
+  - 이 값이 나와야 하는데: 충돌 안내(`variants: [2, 3]`)가 보이고, 별을 골라 `적용`하면 두 중복 줄이 하나로 합쳐져 충돌이 해소되어야 한다(`RoundDrawer.tsx:78`은 수정마다 `mergeFactors`를 실행함).
+  - 이 값이 나온다: `ChipEditDialog`는 합쳐지지 않은 원본 `editRow = r1`(`stars: 2, reviewed: true, conflict: undefined`)을 받으므로 충돌 안내(`row.conflict && row.variants`)가 뜨지 않으며, `2★`로 `적용`을 눌러도 숨어 있는 `r2`(3★)가 그대로 남아 `evaluateIndividual`이 즉시 다시 `conflict: true, stars: null`로 되돌린다. `3★`로 맞춰도 `r2.reviewed === false`이면 합쳐진 `reviewed`가 계속 `false`로 남아 저장 전까지 충돌/미확인을 풀 수 없다.
+- **고칠 방향**: `updateEntry`(또는 이름 변경·적용 경로)에서 같은 정규화 이름의 중복 줄을 합치되 사용자가 방금 적용한 줄의 별·확인 상태를 우선하고, `FactorEditor`의 삭제도 같은 이름의 숨은 중복 줄까지 함께 정리하도록 맞춘다.
+
+---
+
+### 5. 재획득 실시간 검토에서 앞 묶음의 합치기 결정을 미룬 채 뒤 묶음을 '앞 묶음에 이어서'로 보내면 같은 육성이 두 묶음으로 쪼개지고 고아 묶음이 생김
+- **심각도**: 중간 / **확신**: 높음
+- **파일:줄**:
+  - `packages/features/import/src/reroll-review.ts:159-167, 206-215`
+  - `packages/features/import/src/reroll-state.ts:72-97`
+  - `packages/features/import/src/RerollPanel.tsx:169-179`
+- **인용**:
+```ts
+// packages/features/import/src/reroll-review.ts:159-167
+/** 지금 보낼 쪽: 골랐고, 보낸 뒤로 바뀌었고, 묶음을 물어보는 중이 아니다 */
+export const toSend = (g: RerollGroup): RerollPage[] =>
+  g.join === 'ask' ? [] : g.pages.filter((p) => isPicked(p) && p.sent !== contentOf(p));
+
+/** 이 묶음을 담을 묶음: '앞 묶음과 같음'이면 앞으로 거슬러 간다 */
+export function targetOf(s: RerollReview, id: string): RerollGroup {
+  let i = s.findIndex((g) => g.id === id);
+  while (i > 0 && s[i]!.join === 'same') i--;
+  return s[i]!;
+}
+```
+```tsx
+// packages/features/import/src/RerollPanel.tsx:169-170
+      {target.id === group.id && group.rerollId && (
+        <div class="import-results__bar">
+```
+- **재현 예**:
+  - 이 상태에서: 재획득 검토에 묶음 1(`join: 'first'`, 이미 전송돼 `rerollId: 'rr1'`), 묶음 2(`join: 'ask'`, 미결정), 묶음 3(`join: 'ask'`)이 쌓여 있다.
+  - 이렇게 하면:
+    1) 사용자가 묶음 2는 아직 결정하지 않은 상태에서 묶음 3의 `앞 묶음에 이어서`(`join: 'same'`)를 누르고 `보내기`를 실행한다.
+    2) 이어서 묶음 2에도 `앞 묶음에 이어서`(`join: 'same'`)를 누르고 다시 `보내기`를 실행한다.
+  - 이 값이 나와야 하는데: 묶음 2가 아직 `ask` 상태일 때는 묶음 3이 임시 새 묶음으로 전송되지 않도록 막고, 최종적으로 묶음 1·2·3이 모두 `'rr1'` 하나로 합쳐져야 한다.
+  - 이 값이 나온다:
+    1) `toSend(묶음 3)`은 묶음 3의 `join`만 검사하므로 전송이 허용된다. `targetOf(s, 묶음 3)`은 아직 `join: 'ask'`인 묶음 2(`rerollId: null`)를 반환해 새 비교 묶음 `'rr2'`를 만들고, `묶음 2.rerollId = 'rr2'`, `묶음 3` 페이지들에 `sent`를 기록한다.
+    2) 이후 묶음 2를 `same`으로 바꾸면 묶음 2와 묶음 3의 `targetOf`가 모두 묶음 1(`'rr1'`)로 바뀐다. 묶음 2만 `'rr1'`로 전송되고, 묶음 3은 `p.sent === contentOf(p)`라 `'rr1'`로 다시 전송되지 않으며, `'rr2'`는 묶음 2에서 `target.id !== group.id`가 되어 `비교 보기` 버튼마저 사라진 고아 묶음으로 남는다.
+- **고칠 방향**: `toSend`가 전체 `RerollReview`를 받아 `targetOf(s, g.id).join === 'ask'`이면 빈 배열을 반환하게 하여, 앞선 대상 묶음이 결정되기 전에는 `same`으로 이어진 뒤 묶음을 보낼 수 없게 막는다.
+
+---
+
+### 6. 수동 가계도 평가(`evaluateTree`)와 한 칸 추천(`recommendSlot`)에서 한쪽 부모가 실제 개체일 때 반대쪽 보유 부모의 대여 추론이 누락되어 정상 가계도에 `two-rentals`(불가) 오경고 발생
+- **심각도**: 중간 / **확신**: 높음
+- **파일:줄**:
+  - `packages/domain/src/lineage/evaluate.ts:143-145, 231-251`
+  - (비교: `packages/domain/src/lineage/foundations.ts:172, 184`, `packages/domain/src/lineage-search/precise-space.ts:157`)
+- **인용**:
+```ts
+// packages/domain/src/lineage/evaluate.ts:143-145
+    if (hidden.has(childOf(n.index)) || hasAncestor(n.index, (j) => !!placed.get(j)?.individual)) {
+      hidden.add(n.index);
+      continue;
+    }
+```
+```ts
+// packages/domain/src/lineage/evaluate.ts:231-249
+function inferRentals(placed: Placed, { isOwned, base }: EvaluateContext): RentalStage[] {
+  const ownedAt = (i: number) => {
+    const p = placed.get(i);
+    return !!p && (!!p.individual || isOwned(p.card.id));
+  };
+  const stages: RentalStage[] = [];
+  for (const [i, { card, individual }] of placed) {
+    if (!i || individual || borrowedBy(stages, i)) continue;
+    const registered = base?.rentalStages.some(
+      (r) => r.position === i && base.cardAt(i) === card.id,
+    );
+    const other = i === 1 ? 2 : 1;
+    const ownParentRental =
+      (i === 1 || i === 2) &&
+      parentsOf(i).every((j) => placed.has(j) && !ownedAt(j)) &&
+      ownedAt(other) &&
+      parentsOf(other).some(ownedAt);
+    if (!isOwned(card.id) || registered || ownParentRental) stages.push(rentalStage(i));
+  }
+  return stages;
+}
+```
+- **재현 예**:
+  - 이 상태에서: 부모 2번 칸에 실제 보유 개체(`individualId: 'f1'`)를 배치했고(`placeNodes`가 5·6번 칸을 `hidden`에 넣어 `placed`에서 제외함), 부모 1번 칸에는 보유 카드 A, 그 아래 조부모 3·4번 칸에는 미보유 카드 B·C를 배치했다.
+  - 이렇게 하면: `evaluateTree`를 실행하거나, 1번 칸에서 다른 보유 카드 D로 `recommendSlot`을 실행한다(`base`에 1번 대여가 있었더라도 `D !== base.cardAt(1)`이므로 `registered`는 `false`).
+  - 이 값이 나와야 하는데: 자동 설계(`buildLineage`, `foundations.ts:172, 184`)가 정상 허용하는 것처럼 부모 2번은 이미 완성된 실제 개체이므로 부모 1번을 1회 대여(`rentalStage(1)`)로 추론해 유효(`valid: true`) 판정이 나와야 한다.
+  - 이 값이 나온다: 부모 2번 아래 5·6번이 `placed`에 없어 `parentsOf(2).some(ownedAt)`가 `false`가 된다. 그 결과 부모 1번이 대여로 추론되지 않고 3·4번이 각각 대여로 추론되어 1번 칸에 `two-rentals` 경고(`status: 'blocked'`)가 발생하고 `recommendSlot`의 보유 부모 후보들이 `valid: false`로 잘못 막힌다.
+- **고칠 방향**: `evaluate.ts:247`의 조건을 `(!!placed.get(other)?.individual || parentsOf(other).some(ownedAt))`로 수정한다.
+
+---
+
+### 7. 공개 도메인 API `buildObjective`에 `affinity`를 넘기고 선택 인자 `pool`을 생략하면 정밀 탐색의 상한(`slotBound`)이 실제 점수를 과소평가해 최적 해를 가지치기로 버림
+- **심각도**: 중간 / **확신**: 높음
+- **파일:줄**:
+  - `packages/domain/src/lineage-search/objective.ts:82-84, 242, 266-280, 302-306`
+  - `packages/domain/src/lineage-search/precise.ts:198-201`
+- **인용**:
+```ts
+// packages/domain/src/lineage-search/objective.ts:82-84, 242, 266-280
+  affinity?: AffinityIndex;
+  /** 후보 풀(카드·실제 개체). 있으면 도달 가능 상한으로 스킬을 정규화하고 출처 없는 목표를 뺀다 */
+  pool?: readonly TopEntry[];
+...
+  const maxFactor = pool ? parentFactorMax(runner, pool, affinity) : () => 1;
+...
+  const boundFactor = (
+    entry: TopEntry,
+    slot: number,
+    top?: readonly (TopEntry | null | undefined)[],
+  ) => {
+    if (!affinity) return 1;
+    if (slot <= 2) return maxFactor(entry);
+    if (top?.[slot <= 4 ? 1 : 2]) {
+      const t = [...top];
+      t[slot] = entry;
+      return affinityFactor(slotAffinity(t, slot, affinity), slot);
+    }
+    return (
+      maxFactor(entry) * ((1 + AFFINITY_REF.parent / 100) / (1 + AFFINITY_REF.grandparent / 100))
+    );
+  };
+```
+```ts
+// packages/domain/src/lineage-search/precise.ts:198-201
+    if (alternatives.length && space.bound(nodes) <= best()) {
+      count.scorePruned++;
+      return;
+    }
+```
+- **재현 예**:
+  - 이 상태에서: `ObjectiveInput`에서 선택 인자인 `pool`을 생략하고 `affinity`를 넘겨 `buildObjective({ weights: { affinity: 0, skill: 1, red: 0, newTraining: 0 }, runner, race, output, targets: [{ id: 's1', name: 'S', value: 1, cards: ['C'] }], isOwned, affinity })`를 만든 뒤 `preciseSearch`에 전달한다(`scale.ceiling = 1`, `maxFactor = () => 1`).
+  - 이렇게 하면: 카드 C가 부모 1번 칸에서 상성 합 100(`pair(R, C) + triple(R, C, G1) + triple(R, C, G2) = 100`, 전체 상성 `aff.base = 150`)을 얻을 때 실제 평가 배율은 `affinityFactor(100, 1) = (1 + 1.0) / (1 + 0.5) = 4/3 ≈ 1.333`, 실제 `evaluate().total`은 `100 × (0.4 × 4/3) = 53.33`이다. 이미 찾은 비교 해(예: 3★ 실제 개체 등)의 점수가 `45`인 상태에서 `preciseSearch`가 카드 C 가지를 탐색한다.
+  - 이 값이 나와야 하는데: `slotBound` 계약(`types.ts:37`)대로 `space.bound(nodes)`는 실제 점수(`53.33`) 이상이어야 하므로 가지치기되지 않고 카드 C 해가 채택되어야 한다.
+  - 이 값이 나온다: `maxFactor`가 `() => 1`이므로 `slotBound(C, 1)`이 배율 `1`로 계산되어 `space.bound(nodes) = 1e-3 × 150 + 40 = 40.15 <= 45`가 되고, `precise.ts:198`에서 최적 해인 카드 C 가지가 가지치기로 버려진다. (플래너 UI가 항상 `pool`을 넘기는지는 이 묶음 밖이라 별도 확인이 필요하지만, 공개 도메인 계약 자체의 상한 위반이다.)
+- **고칠 방향**: `affinity`가 있을 때 `pool`이 생략되면 `maxFactor`를 `() => 1`로 두지 말고(또는 `preciseSearch`/`createPreciseSpace`가 보유한 `p.pool`로 상한 배율을 계산하게 전달하거나), `pool` 미전달 시 `boundFactor`가 과소평가하지 않는 안전 상한을 쓰도록 고친다.
+
+---
+
+### 8. 정밀 탐색 준비(`createPreciseSpace`)가 후보 수백 개일 때 취소·시간 예산을 확인하지 않고 동기적으로 수십만 개 조부모 캐시와 수천만 번 스킬 계산을 수행함
+- **심각도**: 중간 / **확신**: 높음
+- **파일:줄**:
+  - `packages/domain/src/lineage-search/precise-space.ts:65-105`
+  - `packages/domain/src/lineage-search/precise.ts:136`
+  - `packages/domain/src/lineage-search/batch.ts:67-74`
+- **인용**:
+```ts
+// packages/domain/src/lineage-search/precise-space.ts:65-79, 98-105
+  const gpCache = new Map<string, { e: TopEntry; points: number; gain: number }[]>();
+  const gpList = (parent: TopEntry, slot: number) => {
+    const key = parent.key + ':' + slot;
+    let list = gpCache.get(key);
+    if (!list) {
+      list = domains[slot]!.filter((e) => e.card.characterId !== parent.card.characterId)
+        .map((e) => {
+          const points = triple(parent, e);
+          return { e, points, gain: affinityWeight * points + bonus(e, slot, parent) };
+        })
+        .sort((a, b) => b.gain - a.gain || a.e.key.localeCompare(b.e.key));
+      gpCache.set(key, list);
+    }
+    return list;
+  };
+  ...
+  const parentPotential = (e: TopEntry, i: number) => {
+    const [a, b] = parentsOf(i);
+    return affinityWeight * pair(runner, e) + bonus(e, i) + gpBest(e, a) + gpBest(e, b);
+  };
+  for (const i of [1, 2]) {
+    const pot = new Map(domains[i]!.map((e) => [e.key, parentPotential(e, i)]));
+    domains[i]!.sort((a, b) => pot.get(b.key)! - pot.get(a.key)! || a.key.localeCompare(b.key));
+  }
+```
+- **재현 예**:
+  - 이 상태에서: 육성 카드 300장 + 실제 보유 개체 200개(`FACTOR_LIMITS.individuals = 200`)로 후보 풀이 ~500개이고, 전달 가능 목표 스킬이 80개인 상태로 정밀 탐색(`preciseSearch`) 또는 여러 주자 비교(`candidateBatch`, 주자당 예산 `1500ms`)를 실행한다.
+  - 이렇게 하면: `preciseSearch`가 DFS를 시작하기도 전에 `createPreciseSpace`를 동기 호출하며, 102~105줄의 부모 정렬이 `domains[1]`·`domains[2]`의 비개체 부모 ~300개 전체에 대해 4개 조부모 칸(3·4·5·6)의 `gpList`를 즉시 모두 계산·캐시한다.
+  - 이 값이 나와야 하는데: 같은 캐릭터의 다른 의상과 잠기지 않은 조부모 칸(3·4·5·6)은 상성·도메인이 같으므로 중복 계산하지 않고, 시간 예산·취소 신호를 지키며 탐색을 시작해야 한다.
+  - 이 값이 나온다: 캐시 키가 `parent.key + ':' + slot`이라 의상·칸마다 중복 생성되어 약 `300 × 4 × 500 = 600,000`개 객체를 한 번에 할당하고, 각 항목마다 `objective.slotBonus` 안의 `deliverable.reduce(...)`를 돌려 약 4,800만 회 스킬 계산을 `yield`·`cancelled()`·`budgetMs` 검사 없이 동기 수행한다. `candidateBatch`에서는 주자 후보마다 이 동기 준비가 처음부터 반복된다.
+- **고칠 방향**: `gpCache` 키를 `(parent.card.characterId, 도메인 시그니처)`로 공유해 중복 생성을 줄이고, `slotBonus`/`slotBound`용 후보별 스킬 기여도를 미리 테이블화해 `O(1)` 조회로 바꾸며, 정렬용 준비 단계를 지연 계산하거나 중단 조건을 확인할 수 있게 나눈다.
+
+---
+
+### 9. 실시간 인식 인자 검토 행(`LiveRows.tsx`)에서 인자 이름 수정 시 공백 입력과 전체 삭제가 불가능함
+- **심각도**: 낮음 / **확신**: 높음
+- **파일:줄**:
+  - `packages/features/import/src/LiveRows.tsx:142-149`
+- **인용**:
+```tsx
+// packages/features/import/src/LiveRows.tsx:142-149
+        <Input
+          value={name ?? ''}
+          placeholder={m.live.unnamed}
+          aria-label={m.live.factorName}
+          onChange={(v) =>
+            v.trim() && (live.value = editFactor(live.value, row.key, { name: v.trim() }))
+          }
+        />
+```
+- **재현 예**:
+  - 이 상태에서: 실시간 인자 검토 목록(`LiveRows`)에서 오인식된 인자 이름을 `'가을 우마무스메○'`처럼 띄어쓰기가 있는 이름으로 고치려 하거나, 기존 텍스트를 전부 지우고 새로 입력하려 한다.
+  - 이렇게 하면: `'가을'` 뒤에 스페이스바를 누르거나(`v = '가을 '`), 전체 선택 후 Backspace를 누른다(`v = ''`).
+  - 이 값이 나와야 하는데: 공백이 정상 입력되어 `'가을 우마무스메○'`을 타이핑할 수 있고, 빈 문자열로 지울 수도 있어야 한다(`RerollPanel.tsx:48`은 입력 중 원본 문자열을 유지하고 전송 시 `trim()`함).
+  - 이 값이 나온다: 스페이스를 누르면 즉시 `v.trim()`(`'가을'`)이 제어 `value`로 덮여 공백이 매번 지워지고, 전체 삭제 시 `v.trim()`이 falsy라 `editFactor`가 호출되지 않아 직전 문자열이 그대로 되돌아온다.
+- **고칠 방향**: `onChange`에서는 `v`를 그대로 `editFactor`에 저장하고, `live-review.ts`의 `factorName`/`payloadOf`에서 전송·판정 시 `trim()`을 적용한다.
+
+---
+
+## B. 의심
+
+1. **사전 구축 시 `raceNames`가 `factor-details.json`·`factor-catalog.json`의 검증 상태를 덮어쓸 가능성**
+   - 위치: `packages/domain/src/factors/catalog.ts:171-181`
+   - 이유: `src.details`와 `src.catalog.items`를 넣은 뒤 `src.catalog.raceNames`를 순회하며 `put({ name, category: 'race', evidence: RACE_EVIDENCE, verified: false })`를 호출한다. `assign`은 `null`이 아닌 필드를 모두 덮어쓰므로, `raceNames`에 포함된 레이스명이 `details`나 `catalog.items`에 `verified: true`로 이미 등록되어 있다면 `verified: false`로 강등되고 `unconditional: true` 항목이 `'pending'`으로 바뀐다.
+   - 확인에 필요한 파일: 게임 자료 `factor-details.json`, `factor-catalog.json` (`raceNames`와 `details`/`items`의 교집합 여부).
+
+2. **다른 주자 분석 시 `required-guide` 사유 스킬의 등급 복원 누락 가능성**
+   - 위치: `packages/domain/src/runner-analysis/missing.ts:17-27`, `packages/schema/goal.ts:218`
+   - 이유: 목표 주자와 다른 주자의 `runner-trigger` 스킬을 재판정할 때 `gradeSkill`에 `required: has(v, 'required-user')`, `recommended: has(v, 'guide')`만 넘기고 `required-guide`는 반영하지 않는다. 공략 필수 스킬에 `guide` 사유가 함께 붙지 않는 구조라면 등급이 잘못 내려갈 수 있다.
+   - 확인에 필요한 파일: `packages/domain/src/goal/grade.ts` 및 `required-guide` 사유를 부여하는 목표 프로필 생성 코드.
+
+3. **앱 시작 직후 `/factors/new` 진입 시 `reconcileFactors`와 `EDIT_OWNER` 사진 추가 간 경합 가능성**
+   - 위치: `packages/features/factors/src/actions.ts:220-231`, `packages/features/factors/src/index.ts:62-65`, `packages/features/factors/src/store.ts:67-71`
+   - 이유: `setup()`에서 `void reconcileFactors(...)`를 기다리지 않고 비동기로 실행하며, `reconcileFactors`의 `live` 집합에는 저장된 개체와 `DRAFT_ID`만 있고 `EDIT_OWNER`(`'factors:edit'`)는 포함되지 않는다. 앱 시작 직후 `/factors/new`에서 사진을 추가할 때 아직 끝나지 않은 `reconcileFactors`가 방금 추가한 사진의 `EDIT_OWNER` 참조를 해제할 수 있다.
+   - 확인에 필요한 파일: `@uma/runtime`의 앱 부팅·`setup()` 완료 시점과 라우터 마운트 순서 코드.
+
+4. **주자 헤더 인식(`header.ts`)에서 화면 가장자리에 가까운 초록 띠를 자를 때 범위 초과 좌표 전달 가능성**
+   - 위치: `packages/features/runners/src/recognize/header.ts:90-92, 137, 156`
+   - 이유: `namePlate`와 `listRect`는 이미지 경계(`0`, `img.width`, `img.height`)를 검사·클램프하지만, `readStats`, `readAptitudes`, `isSkillTab`은 `at(frame, ...)` 결과를 경계 검사 없이 `cropRgba`에 넘긴다. `cropRgba`가 경계 밖 좌표를 클램프하지 않으면 잘린 스크린샷이나 오탐 초록 띠에서 예외나 왜곡된 버퍼가 나올 수 있다.
+   - 확인에 필요한 파일: `packages/vision`의 `cropRgba` 구현.
+
+---
+
+## C. 설계 의견
+
+1. **인자 편집 상태의 단일 진실 원천 정리 (`FactorEditor`의 원본 행 vs `evaluateIndividual`의 병합 행, 그리고 편집 보호 규칙 통합)**
+   - 걸리는 점: `FactorEditor`는 저장용 `ind.factors`(병합 전)와 화면 표시용 `ev.rows`(평가 중 `mergeFactors`로 병합 후)가 어긋나 있어 결함 #4 같은 UI/데이터 불일치가 발생하고, 사용자 수정 보호(`markEdited`/`isUserRow`)도 `reroll/edit.ts`에만 있고 `editor.ts`에는 빠져 결함 #2가 생겼다.
+   - 얻는 것: 편집·병합·사용자 수정 보호 규칙이 한곳으로 모여 일반 개체 편집기와 재획득 회차 서랍의 동작이 일관되고, 숨은 중복 행으로 인한 충돌 고착이 사라진다.
+   - 드는 것: `editor.ts`의 편집 함수들에 `catalog`를 전달하고, `FactorEntry`의 사용자 수정 출처 규칙을 `reroll/edit.ts`와 맞춰 정리하는 리팩터링 비용.
+
+2. **가계도 대여·보유·실제 개체 잠금 규칙의 중복 구현 통합**
+   - 걸리는 점: 부모/조부모 대여 가능 여부와 실제 개체 배치 시 조부모 생략 규칙이 `lineage/foundations.ts`, `lineage/evaluate.ts`, `lineage-search/beam.ts`, `lineage-search/precise-space.ts` 네 곳에 각기 따로 구현되어 있다. 결함 #6도 `foundations.ts`·`precise-space.ts`에는 반영된 실제 개체 조건이 `evaluate.ts`에만 빠지면서 생겼다.
+   - 얻는 것: 자동 탐색·정밀 탐색·수동 가계도 평가·한 칸 추천이 항상 같은 가능/불가 판정을 내고, 규칙 변경 시 한 곳만 고치면 된다.
+   - 드는 것: `Placed`/`PartialNodes`/`TopEntry`처럼 파일마다 조금씩 다른 노드 표현 위에 공통 판정 어댑터를 두는 작업.
+
+3. **정밀 탐색의 준비 비용(`createPreciseSpace`)과 단건 검증(`precise.ts:148`)의 구조 분리**
+   - 걸리는 점: `createPreciseSpace`가 후보 정렬을 위해 조부모 캐시를 동기·전수 생성하고, `precise.ts:148`의 `validate`는 후보 조합 1개를 검증할 때마다 `buildLineage`가 `searchPreparedSteps` 전체(개체 제외 패스 포함)를 다시 돌린다.
+   - 얻는 것: 후보가 수백 개일 때 초기 멈춤과 메모리 사용량이 크게 줄고, `candidateBatch`처럼 같은 후보 풀로 여러 주자를 비교할 때 공통 계산을 재사용할 수 있다.
+   - 드는 것: `gpCache` 키 정규화·지연 계산화 및 `lineage-search` ↔ `lineage` 간 단건 배치 검증 진입점 추가.
+
+---
+
+## D. 읽지 못했거나 대충 본 파일
+
+없음 (`4-인자-주자.txt` 1~22,564줄 전체와 하단 시험 이름 목록까지 빠짐없이 읽고 A·B 전 항목을 원본 코드와 재대조했습니다).
+
+---
+
+## 지운 항목
+
+없음 (1단계 A 9건·B 4건 모두 원본 코드, 호출 경로, 실행 추적, 하단 시험 이름 목록 재확인에서 반박되지 않아 유지함. 단, 재확인 과정에서 발견한 줄 번호 오차 3곳—A2 `parse.ts:195-205`→`198-204`, A5 `RerollPanel.tsx:168-179`→`169-179`, A9 `LiveRows.tsx:141-148`→`142-149`—을 원본 줄 번호에 맞게 바로잡음.)

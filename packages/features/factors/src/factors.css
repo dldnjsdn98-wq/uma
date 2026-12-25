@@ -108,6 +108,8 @@
   min-width: 4.5rem;
 }
 .factors-nowrap {
+  /* 안에 숨긴 글자(uma-visually-hidden)가 표 밖으로 나가 화면 스크롤을 늘리지 않게 */
+  position: relative;
   white-space: nowrap;
 }
 .factors-info {
@@ -128,4 +130,83 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 비교표 칸의 판정 표시와 표의 범례(폰에서는 title을 읽을 수 없어 글자로 둔다, D63) */
+.factors-mark {
+  margin-left: var(--uma-space-1);
+}
+.factors-legend {
+  margin: 0;
+}
+.factors-legend + * {
+  margin-top: var(--uma-space-2);
+}
+
+/* 키운 정보(FAC-12): 요약 줄과 고르는 칸 */
+.factors-raising {
+  display: grid;
+  gap: var(--uma-space-1);
+  margin: 0;
+}
+.factors-raising > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--uma-space-2);
+}
+.factors-raising dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.factors-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.factors-slot {
+  display: grid;
+  justify-items: center;
+  gap: var(--uma-space-1);
+  padding: 0;
+  border: 0; /* uma-style-ok: 브라우저 기본 버튼 테두리 제거 */
+  background: none; /* uma-style-ok: 브라우저 기본 버튼 바탕 제거 */
+  color: inherit; /* uma-style-ok: 글자색은 바깥을 따른다 */
+  font: inherit; /* uma-style-ok: 글꼴은 바깥을 따른다 */
+  cursor: pointer;
+}
+/* 낮은 화면(가로로 든 폰에서 키보드가 올라옴): 고르는 동안 검색과 결과만 남긴다(D88) */
+@media (max-height: 35rem) {
+  .factors-raise--picking > :not(.factors-raise__picker) {
+    display: none;
+  }
+}
+
+/* 겹침 표: 이름과 얻는 곳을 낱말 단위로 줄바꿈해 빼는 단추가 칸 밖으로 밀리지 않게(D174). 배지와 단추는 한 줄로 둔다 */
+.factors-overlap th,
+.factors-overlap td {
+  white-space: normal;
+  word-break: keep-all;
+}
+.factors-overlap td > :is(button, .uma-badge) {
+  white-space: nowrap;
+}
+
+/* 재획득 인자별 표(FAC-11): 폰에서는 짧은 표기로 바꾸고 칸 여백을 줄여 다섯 회차를 한 화면에 */
+.factors-phone {
+  display: none;
+}
+@media (max-width: 640px) {
+  .factors-wide {
+    display: none;
+  }
+  .factors-phone {
+    display: revert;
+  }
+  .factors-matrix th,
+  .factors-matrix td {
+    padding-inline: var(--uma-space-1);
+  }
+  .factors-matrix td:first-child {
+    white-space: normal;
+  }
 }

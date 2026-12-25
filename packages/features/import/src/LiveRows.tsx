@@ -26,7 +26,15 @@ import { live, ownedNow } from './live-state.ts';
 import { m } from './messages.ts';
 
 /** RGBA 썸네일(메모리) */
-function Thumb({ img, label }: { img?: RgbaPixels | undefined; label: string }) {
+export function Thumb({
+  img,
+  label,
+  class: cls = 'import-live__thumb',
+}: {
+  img?: RgbaPixels | undefined;
+  label: string;
+  class?: string;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
@@ -40,9 +48,9 @@ function Thumb({ img, label }: { img?: RgbaPixels | undefined; label: string }) 
     );
   }, [img]);
   return img ? (
-    <canvas ref={ref} class="import-live__thumb" role="img" aria-label={label} />
+    <canvas ref={ref} class={cls} role="img" aria-label={label} />
   ) : (
-    <span class="import-live__thumb" />
+    <span class={cls} />
   );
 }
 
@@ -116,7 +124,7 @@ export function OwnRowView({ row, target }: { row: OwnRow; target: 'cards' | 'su
   );
 }
 
-const STAR_OPTIONS = [1, 2, 3].map((n) => ({ value: String(n), label: '★'.repeat(n) }));
+export const STAR_OPTIONS = [1, 2, 3].map((n) => ({ value: String(n), label: '★'.repeat(n) }));
 
 export function FactorRowView({ row }: { row: FactorRow }) {
   const s = live.value;

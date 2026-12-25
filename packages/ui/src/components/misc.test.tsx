@@ -149,6 +149,98 @@ describe('HelpIcon', () => {
     fireEvent.keyDown(btn, { key: 'Escape' });
     expect(tip.hidden).toBe(true);
   });
+
+  describe('입력 방식별', () => {
+    const setup = () => {
+      render(
+        <>
+          <HelpIcon>설명</HelpIcon>
+          <span>바깥</span>
+          <button>다음</button>
+        </>,
+      );
+      const btn = screen.getByRole('button', { name: '도움말' });
+      const tip = screen.getByRole('tooltip', { hidden: true });
+      return { btn, anchor: btn.parentElement!, tip };
+    };
+    const pointer = (el: Element, type: string, pointerType: string) =>
+      act(() => {
+        // enter·leave는 버블하지 않는다
+        const bubbles = !/enter|leave/.test(type);
+        const e = new MouseEvent(type, { bubbles, composed: true });
+        Object.defineProperty(e, 'pointerType', { value: pointerType });
+        el.dispatchEvent(e);
+      });
+    /** 초점이 키보드로 왔는지(:focus-visible)는 브라우저가 정한다. jsdom에서는 정해 준다 */
+    const focus = (btn: HTMLElement, visible: boolean) => {
+      const matches = btn.matches.bind(btn);
+      vi.spyOn(btn, 'matches').mockImplementation((q) =>
+        q === ':focus-visible' ? visible : matches(q),
+      );
+      act(() => btn.focus());
+    };
+    /** 크롬이 터치 한 번에 보내는 사건 순서(실제 브라우저에서 적어 옴). 가짜 마우스 사건과 초점이 섞여 있다 */
+    const tap = (btn: HTMLElement, anchor: Element) => {
+      for (const t of ['pointerenter', 'pointerdown', 'pointerleave'])
+        pointer(t === 'pointerdown' ? btn : anchor, t, 'touch');
+      act(() => void anchor.dispatchEvent(new MouseEvent('mouseenter')));
+      fireEvent.mouseDown(btn);
+      if (document.activeElement !== btn) focus(btn, false);
+      fireEvent.click(btn);
+    };
+
+    it('터치: 누르면 열리고 다시 누르면 닫힌다', () => {
+      const { btn, anchor, tip } = setup();
+      const states = Array.from({ length: 4 }, () => (tap(btn, anchor), !tip.hidden));
+      expect(states).toEqual([true, false, true, false]);
+      tap(btn, anchor);
+      pointer(screen.getByText('바깥'), 'pointerdown', 'touch');
+      pointer(screen.getByText('바깥'), 'pointercancel', 'touch'); // 스크롤이 시작됐다
+      expect(tip.hidden).toBe(false);
+      pointer(screen.getByText('바깥'), 'pointerdown', 'touch');
+      pointer(screen.getByText('바깥'), 'pointerup', 'touch');
+      expect(tip.hidden).toBe(true);
+    });
+
+    it('마우스: 올리면 열리고 벗어나면 닫힌다. 누르면 벗어나도 남는다', () => {
+      const { btn, anchor, tip } = setup();
+      pointer(anchor, 'pointerenter', 'mouse');
+      expect(tip.hidden).toBe(false);
+      pointer(anchor, 'pointerleave', 'mouse');
+      expect(tip.hidden).toBe(true);
+      pointer(anchor, 'pointerenter', 'mouse');
+      fireEvent.click(btn);
+      pointer(anchor, 'pointerleave', 'mouse');
+      expect(tip.hidden).toBe(false);
+    });
+
+    it('키보드: 초점이 오면 열리고 떠나면 닫힌다', () => {
+      const { btn, tip } = setup();
+      focus(btn, true);
+      expect(tip.hidden).toBe(false);
+      act(() => btn.blur());
+      expect(tip.hidden).toBe(true);
+    });
+
+    it('눌러 고정한 것은 초점이 다른 요소로 가면 닫히고, 창을 바꿀 때는 남는다(D75)', () => {
+      const { btn, tip } = setup();
+      focus(btn, false);
+      fireEvent.click(btn);
+      // 창을 바꾸면 blur는 오지만 activeElement는 그대로다(크롬에서 적어 옴)
+      fireEvent.blur(btn, { relatedTarget: null });
+      expect(tip.hidden).toBe(false);
+      act(() => screen.getByRole('button', { name: '다음' }).focus());
+      expect(tip.hidden).toBe(true);
+    });
+
+    it('눌러 고정한 것은 문서 끝에서 브라우저 쪽으로 나가도 닫힌다(D81)', () => {
+      const { btn, tip } = setup();
+      focus(btn, false);
+      fireEvent.click(btn);
+      act(() => btn.blur()); // relatedTarget 없이 activeElement가 비워진다
+      expect(tip.hidden).toBe(true);
+    });
+  });
 });
 
 describe('Shadow DOM 안(크롬 확장 패널)', () => {

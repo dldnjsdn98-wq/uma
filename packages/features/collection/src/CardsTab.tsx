@@ -18,7 +18,7 @@ import { m } from './messages.ts';
 import { saveCards } from './owned-state.ts';
 import type { OwnedFilter } from './ownership.ts';
 import { Sentinel, useProgressive } from './progressive.tsx';
-import { releaseBadge } from './release-badge.tsx';
+import { releaseBadge, releaseNote } from './release-badge.tsx';
 import { ownership } from './selectors.ts';
 
 type View = 'costume' | 'character';
@@ -119,7 +119,7 @@ function CostumeTile({ card, owned }: { card: CardView; owned: boolean }) {
       owned={owned}
       selected={owned}
       onClick={() => saveCards([card.id], !owned)}
-      overlay={releaseBadge(card.dates)}
+      overlay={releaseBadge(card.dates, owned)}
     />
   );
 }
@@ -163,6 +163,11 @@ function CharacterDrawer({
   ownedIds: ReadonlySet<string>;
   onClose: () => void;
 }) {
+  const notes = row.ids.flatMap((id) => {
+    const card = byId.get(id)!;
+    const text = releaseNote(card.dates);
+    return text ? [{ id, title: card.display.title, text }] : [];
+  });
   return (
     <Drawer
       docked
@@ -195,6 +200,16 @@ function CharacterDrawer({
           );
         })}
       </div>
+      {notes.length > 0 && (
+        <ul class="collection-notes" aria-label={m.release.label}>
+          {notes.map((n) => (
+            <li key={n.id}>
+              <span>{n.title}</span>
+              <span class="uma-muted">{n.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Drawer>
   );
 }

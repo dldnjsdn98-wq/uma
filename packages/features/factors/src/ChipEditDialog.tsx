@@ -18,6 +18,7 @@ import {
 import { Button, Checkbox, Dialog, Field, Input, Select } from '@uma/ui';
 import { removeEntry, updateEntry } from './editor.ts';
 import { m } from './messages.ts';
+import { om } from './origin/messages.ts';
 
 /** 분류 근거에서 주소(URL)를 빼고 설명만 남긴다(출처 링크는 인자 도감에서 본다) */
 export function evidenceText(evidence: string): string {
@@ -36,12 +37,15 @@ export function ChipEditDialog({
   row,
   classified,
   catalog,
+  origin,
   onClose,
   onChange,
 }: {
   row: FactorEntry;
   classified: ClassifiedFactor | null;
   catalog: FactorCatalog;
+  /** 얻을 수 있는 길(FAC-12). 개체 화면에서 키운 정보가 있을 때만 */
+  origin?: string;
   onClose: () => void;
   onChange: (next: (ind: FactorIndividual) => FactorIndividual) => void;
 }) {
@@ -129,6 +133,11 @@ export function ChipEditDialog({
         {classified && (
           <p class="uma-muted">
             {m.chip.reason}: {describeRowReason(classified.reason)}
+          </p>
+        )}
+        {origin && (
+          <p class="uma-muted">
+            {om.origin}: {origin}
           </p>
         )}
         {known && <KnownInfo known={known} userCategory={classified?.customCategory === true} />}

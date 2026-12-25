@@ -287,6 +287,14 @@ describe('선택지 파서: 분기·조건·선택지 없음', () => {
     ])
       expect(parseChoiceHtml(choice(label, '체력+10'), 0).choice!.kind, label).toBe('choice');
   });
+  it('커밋된 원본에 깨진 글자(U+FFFD)가 없다', () => {
+    for (const kind of ['chara', 'support', 'common'])
+      expect(
+        JSON.stringify(readJson(path.join(KR_EVENTS_DIR, `${kind}.json`))).split('\uFFFD').length -
+          1,
+        kind,
+      ).toBe(0);
+  });
   it('커밋된 원본에서 한 이벤트에 선택지와 조건이 섞이지 않는다', () => {
     const mixed = ['chara', 'support', 'common'].flatMap((kind) => {
       const { items }: KrEventsSource = readJson(path.join(KR_EVENTS_DIR, `${kind}.json`));
@@ -645,5 +653,75 @@ describe('보정 표(overrides.json)', () => {
     expect(
       EventOverridesFile.safeParse(readJson(path.join(KR_EVENTS_DIR, 'overrides.json'))).success,
     ).toBe(true);
+  });
+});
+
+describe('콜론 없는 조건 줄(결과 분기)', () => {
+  const outcomes = (...lines: string[]) =>
+    parseChoiceHtml(
+      `<div class="word">A</div><div class="reward">${lines.map((l) => `<div>${l}</div>`).join('')}</div>`,
+      0,
+    ).choice!.outcomes.map((o) => [o.when, o.rewards.length, o.raw]);
+
+  it('조건 아래 줄을 그 조건의 결과로 나눈다(앞의 것은 늘 받는 것)', () => {
+    expect(
+      outcomes(
+        '지능+3',
+        '하이세이코의 지침 게이지+1',
+        '<br>하이세이코의 인도 미소지 시 :',
+        '하이세이코의 우정도+1',
+        '<br>정열 존 상태일 때',
+        '스킬 Pt+5~6',
+        '<br>외출 이벤트 해금 + 정열 존 상태가 아닐 때',
+        '『정열 존: 전설을 구현한 자』 획득',
+      ),
+    ).toEqual([
+      [null, 1, ['하이세이코의 지침 게이지+1']],
+      ['하이세이코의 인도 미소지 시', 1, []],
+      ['정열 존 상태일 때', 1, []],
+      ['외출 이벤트 해금 + 정열 존 상태가 아닐 때', 1, []],
+    ]);
+    expect(outcomes('컨디션+1', '<br>시나리오 링크 시', '모든 경기 Lv+1')).toEqual([
+      [null, 1, []],
+      ['시나리오 링크 시', 0, ['모든 경기 Lv+1']],
+    ]);
+  });
+
+  it('조건으로 시작하면 늘 받는 결과가 없다', () => {
+    for (const [a, b] of [
+      ['컨디션 최상', '컨디션 저조 또는 최악'],
+      ['컨디션 저조 이상', '컨디션 최악'],
+      ['「Desire」 이벤트에서 1번째 선택지 선택', '「Desire」 이벤트에서 다른 선택지 선택'],
+      ['스마트 팔콘 편성 시', '스마트 팔콘 미편성 시'],
+    ] as const)
+      expect(outcomes(a, '체력+20', `<br>${b}`, '체력+5')).toEqual([
+        [a, 1, []],
+        [b, 1, []],
+      ]);
+    expect(
+      outcomes('근성+15', '<br>「② 가면」이벤트에서 1번째 선택지 선택 후 성공 시', '스킬 Pt+30'),
+    ).toEqual([
+      [null, 1, []],
+      ['「② 가면」이벤트에서 1번째 선택지 선택 후 성공 시', 1, []],
+    ]);
+  });
+
+  it('조건이 아닌 문구는 원문으로 남는다', () => {
+    expect(
+      outcomes(
+        '다음 턴 편성 서포트 카드의 특기율 상승+20',
+        '벚꽃상, 야스다 기념 승리 시 히든 이벤트 발생',
+        '『정열 존: 전설을 구현한 자』 획득',
+      ),
+    ).toEqual([
+      [
+        null,
+        1,
+        [
+          '다음 턴 편성 서포트 카드의 특기율 상승+20',
+          '벚꽃상, 야스다 기념 승리 시 히든 이벤트 발생',
+        ],
+      ],
+    ]);
   });
 });

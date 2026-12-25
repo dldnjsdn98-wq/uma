@@ -65,14 +65,34 @@ test('육성 도우미: 녹화 영상을 열어 화면을 인식한다', async (
   await pickVideo(fixture('synthetic-training.webm'));
   await win.evaluate(() => (location.hash = '#/training'));
   await expect(win.getByRole('heading', { level: 1, name: '육성 도우미' })).toBeVisible();
-  // 연결 단추는 육성을 시작해야 나온다. 덱은 비워 둔다.
-  await win.getByRole('button', { name: '육성 시작' }).click();
-  await win.getByRole('dialog').getByRole('button', { name: '시작' }).click();
+  // 빈 화면에서 바로 연다. 육성은 영상을 열면 저절로 시작된다(B4).
   await win.getByRole('button', { name: '녹화 영상' }).click();
-  // 첫 프레임은 인식 준비(OCR 불러오기) 때문에 10초쯤 걸린다
+  // 첫 프레임을 다 읽을 때까지는 준비 중(OCR 불러오기 때문에 10초쯤 걸린다, D36)
+  await expect(win.getByText('인식 준비 중')).toBeVisible();
+  // 읽기 전에는 진행 탭이 비어 있고, 읽으면 머리에 지금 턴이 나온다
+  await win.getByRole('tab', { name: '진행' }).click();
   const noHud = win.getByText('아직 HUD를 읽지 못했어요');
-  await expect(win.getByText('인식 중')).toBeVisible();
   await expect(noHud).toBeVisible();
-  await expect(noHud).toBeHidden({ timeout: 60_000 });
+  await expect(win.getByText('인식 중')).toBeVisible({ timeout: 60_000 });
+  await expect(win.locator('.training-head').first()).toContainText(
+    /(주니어|클래식|시니어) \d+월/,
+    { timeout: 60_000 },
+  );
+  await expect(noHud).toBeHidden();
   await expect(win.getByText('화면 공유가 끝났어요')).toHaveCount(0);
+
+  // 끝낸 뒤 새 육성을 시작해도 새 기록이 닫히지 않고, 다시 열어도 두 기록이 모두 남는다(D99, 실제 IndexedDB)
+  for (let runs = 2; runs <= 4; runs++) {
+    await win.getByRole('button', { name: '육성 끝내기' }).click();
+    await win.getByRole('button', { name: '새 육성 시작' }).click();
+    await expect(win.getByRole('button', { name: '육성 끝내기' })).toBeVisible();
+    await win.getByRole('tab', { name: '기록' }).click();
+    await expect(win.getByRole('table').getByRole('row')).toHaveCount(runs + 1);
+  }
+  // 저장과 저장소 알림이 모두 지나간 뒤에도 그대로다
+  await win.waitForTimeout(2000);
+  await expect(win.getByText('진행 중인 육성이 없어요')).toHaveCount(0);
+  await win.reload();
+  await win.getByRole('tab', { name: '기록' }).click();
+  await expect(win.getByRole('table').getByRole('row')).toHaveCount(5);
 });
