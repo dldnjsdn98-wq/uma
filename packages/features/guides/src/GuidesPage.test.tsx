@@ -4,6 +4,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { createDataClient } from '@uma/data';
+import { guideProfile, type GuideItem } from '@uma/domain/guides';
+import { buildSkillIndex } from '@uma/domain/skills';
 import type * as DataNs from './data.ts';
 
 // jsdom에서는 `@uma/data/node`의 import.meta.url이 파일 주소가 아니라서 직접 읽는다(테스트는 저장소 루트에서 돈다)
@@ -11,6 +13,25 @@ const client = createDataClient({
   fetchJson: async (rel) =>
     JSON.parse(await readFile(path.resolve('packages/data/generated', rel), 'utf8')),
 });
+const [skillIndex, skillDetails] = await Promise.all([
+  client.load('skillIndex'),
+  client.load('skillDetails'),
+]);
+const skills = buildSkillIndex(skillIndex, skillDetails).all;
+const details = new Map(skillDetails.items.map((d) => [d.id, d]));
+/** 화면이 읽는 것과 같은 계산(파일만 fs로 읽는다) */
+async function realProfile(item: GuideItem) {
+  const comp = competitions.items.find((c) => c.id === item.guide.eventId)!;
+  const { course } = await client.course(comp.courseKey!);
+  const card = item.runner && catalog.card(item.runner.cardId);
+  return guideProfile(item, {
+    skills,
+    details,
+    competitions: competitions.items,
+    course,
+    runnerSkillIds: card ? [...card.skills.unique, ...card.skills.evolution] : [],
+  });
+}
 const [guides, competitions, catalog, scenarios, gimmicks] = await Promise.all([
   client.guides(),
   client.load('competitions'),
@@ -20,12 +41,14 @@ const [guides, competitions, catalog, scenarios, gimmicks] = await Promise.all([
 ]);
 const loadGuidesData = vi.fn();
 const loadScenarioData = vi.fn();
+const loadGuideProfile = vi.fn();
 const setGoalFrom = vi.fn();
 const designDeckFrom = vi.fn();
 vi.mock('./data.ts', async (orig) => ({
   ...(await orig<typeof DataNs>()),
   loadGuidesData,
   loadScenarioData,
+  loadGuideProfile,
 }));
 vi.mock('./actions.ts', () => ({
   canSetGoal: () => true,
@@ -60,6 +83,7 @@ describe('공략 화면(GDE-01·02)', () => {
   beforeEach(() => {
     loadGuidesData.mockResolvedValue({ guides, competitions: competitions.items, catalog });
     loadScenarioData.mockResolvedValue({ scenarios: scenarios.items, gimmicks: gimmicks.items });
+    loadGuideProfile.mockImplementation(realProfile);
     setGoalFrom.mockResolvedValue(true);
     designDeckFrom.mockResolvedValue(true);
   });
@@ -158,14 +182,62 @@ describe('공략 화면(GDE-01·02)', () => {
       catalog,
     });
     show('cm39', 'open=cm39/campaign:group-closer');
-    const chips = within(await screen.findByRole('group', { name: '필수 스킬' }));
-    expect(chips.getByText('힐 스킬').textContent).toBe('힐 스킬 (분류 — 목표에 맞는 스킬로 펼침)');
-    expect(chips.getByText('없는 스킬').textContent).toBe('없는 스킬 (데이터 없음)');
+    const list = within(await screen.findByRole('region', { name: '필수 스킬' }));
+    expect(list.getByText('힐 스킬').textContent).toBe('힐 스킬 (분류 — 목표에 맞는 스킬로 펼침)');
+    expect(list.getByText('없는 스킬').textContent).toBe('없는 스킬 (데이터 없음)');
     fireEvent.click(screen.getByRole('button', { name: '목표로 설정 도움말' }));
     const help = await screen.findByRole('tooltip');
     expect(help.textContent).toContain('이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요');
     expect(screen.getByRole('dialog').querySelector('[title*="요"]')).toBeNull();
     expect(setGoalFrom).not.toHaveBeenCalled();
+  });
+
+  it('스킬마다 이유 한 줄, 공략마다 근거 한 줄을 보인다(GDE-05)', async () => {
+    show('cm40', 'open=cm40/campaign:109701');
+    const required = within(await screen.findByRole('region', { name: '필수 스킬' }));
+    await waitFor(() =>
+      expect(required.getByText('충동').closest('li')!.textContent).toBe(
+        '충동공략 2위예요. 이 주자의 고유와 진화 스킬이 발동하려면 필요해요',
+      ),
+    );
+    expect(screen.getByTestId('guide-evidence').textContent).toBe(
+      '글 9개 참고, 일본 서버 기준, 확인 2026-12-23',
+    );
+    // 우선순위는 앞 5개만 펼치고, 번호가 이미 순위라 이유에서 되풀이하지 않는다
+    const priority = within(screen.getByRole('region', { name: '스킬 우선순위' }));
+    expect(priority.getAllByRole('listitem')).toHaveLength(5);
+    expect(priority.queryByText(/공략 \d+위/)).toBeNull();
+    fireEvent.click(priority.getByRole('button', { name: '나머지 78개' }));
+    await waitFor(() => expect(priority.getAllByRole('listitem')).toHaveLength(83));
+    expect(priority.getAllByRole('list')[1]!.getAttribute('start')).toBe('6');
+  });
+
+  it('계산을 못 읽어도 공략과 순위는 보인다', async () => {
+    loadGuideProfile.mockRejectedValue(new Error('끊김'));
+    show('cm40', 'open=cm40/campaign:109701');
+    const required = within(await screen.findByRole('region', { name: '필수 스킬' }));
+    expect(required.getByText('충동').closest('li')!.textContent).toBe('충동공략 2위예요');
+  });
+
+  it('공략의 추천이 앱의 판정과 어긋나면 알리고, 빼지는 않는다', async () => {
+    const example = structuredClone(guides);
+    const bannedSkill = skills.find((s) => s.name === '혜안')!;
+    const closer = example.flatMap((g) => g.groups).find((g) => g.id === 'closer')!;
+    // 금지 스킬, 장거리 전용 스킬(2200m는 중거리), 정상 스킬. 접힌 줄에도 하나 둔다
+    const long = skills.find((s) => s.name === '장거리 직선○')!;
+    const refs = [bannedSkill, long].map((s) => ({ id: s.id, name: s.name }));
+    closer.recommended = [...refs, ...closer.priority.slice(0, 6), refs[1]!];
+    loadGuidesData.mockResolvedValue({
+      guides: example,
+      competitions: competitions.items,
+      catalog,
+    });
+    show('cm39', 'open=cm39/campaign:group-closer');
+    const list = within(await screen.findByRole('region', { name: '추천 스킬' }));
+    expect(await list.findByText('대회 금지 스킬')).toBeTruthy();
+    expect(list.getAllByText('대회 조건과 안 맞음')).toHaveLength(1);
+    expect(list.getByText(bannedSkill.name)).toBeTruthy();
+    expect(list.getByRole('button', { name: '나머지 4개, 어긋남 1개' })).toBeTruthy();
   });
 
   it.each([
