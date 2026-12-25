@@ -45,10 +45,13 @@ vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
 const pipelineOpts = vi.hoisted(() => [] as Record<string, unknown>[]);
 /** 다음 파이프라인의 run()(없으면 끝나지 않음) */
 const runs = vi.hoisted(() => ({ next: null as Promise<void> | null }));
+const exits = vi.hoisted(() => [] as CaptureNs.MenuExitOptions[]);
 vi.mock('@uma/capture', async (orig) => ({
   ...(await orig<typeof CaptureNs>()),
+  menuExitRecognizer: (o: CaptureNs.MenuExitOptions) => (exits.push(o), {}),
   createCapturePipeline: (o: Record<string, unknown>) => {
     pipelineOpts.push(o);
+    (o.registry as CaptureNs.RecognizerRegistry).instantiate();
     // 실제처럼 끊을 때까지 돌고, 끊으면 소스도 멈춘다
     return {
       run: () => runs.next ?? new Promise(() => {}),
@@ -1035,11 +1038,12 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
     const read = (...list: Row[]) => list.forEach((r) => o.onEvent(ev(r)));
     read(...rows);
     let clock = Date.now();
-    return {
+    const t = {
       first: S.activeId.value!,
       read,
       menuReads: () => menu.menuReads.value.map((x) => [x.selected, x.turn]),
-      press: (selected: string, gains: (number | null)[] = [10, null, 5, null, null], pt = 3) =>
+      /** 훈련 하나를 읽음. 프레임은 끝나지 않았다 */
+      menu: (selected: string, gains: (number | null)[] = [10, 0, 5, 0, 0], pt = 3) =>
         o.onEvent({
           type: 'training-menu',
           at: 0,
@@ -1067,6 +1071,19 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
           choices: [],
           votes: { title: 2, total: 2 },
         }),
+      /** 패널이 떠 있는 채 훈련 메뉴를 나옴(D147) */
+      left: (seen: { date: boolean; turns: boolean }) => exits.at(-1)!.onLeft(seen),
+      /** 패널이 턴·스탯 자리를 덮은 프레임 */
+      cover: () =>
+        o.onFrame(
+          {
+            kind: 'training-hud',
+            area: { x: 0, y: 0, width: 720, height: 1148 },
+            occlusions: [{ x: 0, y: 0, width: 720, height: 1148 }],
+            layout: { regions: { date: [0, 0, 0.3, 0.05] } },
+          },
+          { processed: 1 },
+        ),
       /** 육성 메인이 ms 동안 이어짐 */
       stay: (ms: number, kind = 'training-hud') => {
         for (const step of [0, ms]) {
@@ -1075,6 +1092,14 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
           o.onFrame({ kind, area: { x: 0, y: 0, width: 720, height: 1148 } }, { processed: 1 });
           t.mockRestore();
         }
+      },
+    };
+    return {
+      ...t,
+      /** 훈련을 눌러 읽힌 프레임 하나 */
+      press: (...a: Parameters<typeof t.menu>) => {
+        t.menu(...a);
+        t.stay(0);
       },
     };
   };
@@ -1247,6 +1272,49 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
     t.stay(3000);
     await moved(t.first);
     expect(S.state.value.menus).toEqual({});
+    S.stopLive();
+  });
+
+  it('턴이 넘어간 프레임에서 훈련과 턴 글자 중 어느 것이 먼저 와도 앞 턴의 기록은 그대로다(D240)', async () => {
+    const T10: Row = ['h0', 10, [165, 141, 164, 83, 127], 207];
+    const T9: Row = ['h1', 9, [175, 141, 169, 83, 127], 210];
+    const speed = (turn: number) =>
+      S.state.value.menus[turn]?.find((r) => r.selected === 'speed')?.gains;
+    await import('./advice/advice-state.ts');
+    for (const menuFirst of [true, false]) {
+      const t = await begin(T10);
+      t.stay(0);
+      t.press('speed');
+      t.stay(500);
+      if (menuFirst) t.menu('speed', [25, 0, 9, 0, 0]);
+      t.read(T9);
+      if (!menuFirst) t.menu('speed', [25, 0, 9, 0, 0]);
+      t.stay(500);
+      expect(speed(2)).toEqual([10, 0, 5, 0, 0]);
+      expect(speed(3)).toEqual([25, 0, 9, 0, 0]);
+      expect(t.menuReads()).toEqual([['speed', 3]]);
+      expect(timeline(S.state.value).find((x) => x.turn === 3)?.action).toEqual({
+        kind: 'train',
+        stat: 'speed',
+      });
+      S.stopLive();
+    }
+  });
+
+  it('패널이 턴 글자를 덮은 채 메뉴를 나왔다 들어오면, 턴을 다시 읽을 때까지 적지 않는다(D240)', async () => {
+    const t = await begin(['h0', 10, [165, 141, 164, 83, 127], 207]);
+    t.stay(0);
+    t.press('speed');
+    t.stay(500);
+    t.left({ date: false, turns: false });
+    t.menu('speed', [25, 0, 9, 0, 0]);
+    t.cover();
+    expect(S.state.value.menus[2]![0]!.gains).toEqual([10, 0, 5, 0, 0]);
+    // 패널을 걷으면 새 턴을 읽는다
+    t.read(['h1', 9, [175, 141, 169, 83, 127], 210]);
+    t.stay(500);
+    expect(S.state.value.menus[2]![0]!.gains).toEqual([10, 0, 5, 0, 0]);
+    expect(S.state.value.menus[3]![0]!.gains).toEqual([25, 0, 9, 0, 0]);
     S.stopLive();
   });
 

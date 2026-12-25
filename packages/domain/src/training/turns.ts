@@ -298,9 +298,12 @@ export function turnTracker() {
         : (date?.turn ?? lastTurn ?? UNKNOWN_TURN);
     if (turn !== UNKNOWN_TURN) lastTurn = turn;
     const prev = turns.get(turn);
-    const stats = STAT_KEYS.map((_, i) => acceptStat(i, e, turn, prev?.stats[i] ?? null));
-    const pt = acceptPt(e, turn, prev?.skillPt ?? null);
+    // 사용자가 고친 칸만 그대로(칸별). 오독 판정의 직전 값으로도 쓰지 않는다: 다음 턴의 맞는 값이 버려졌다(D241)
     const ef = prev?.editedFields;
+    const stats = STAT_KEYS.map((_, i) =>
+      ef?.stats[i] ? prev!.stats[i]! : acceptStat(i, e, turn, prev?.stats[i] ?? null),
+    );
+    const pt = ef?.skillPt ? prev!.skillPt : acceptPt(e, turn, prev?.skillPt ?? null);
     // 데뷔 전의 남은 턴은 턴에서 나온다(0·44처럼 잘못 읽은 값을 보이지 않게)
     const left = !before
       ? e.turnsLeft
@@ -311,9 +314,8 @@ export function turnTracker() {
       turn,
       dateText: e.dateText ?? prev?.dateText ?? null,
       turnsLeft: left ?? prev?.turnsLeft ?? null,
-      // 사용자가 고친 칸만 그대로(칸별)
-      stats: stats.map((v, i) => (ef?.stats[i] ? prev!.stats[i]! : v)),
-      skillPt: ef?.skillPt ? prev!.skillPt : pt,
+      stats,
+      skillPt: pt,
       mood: ef?.mood ? prev!.mood : (parseMood(e.moodText) ?? prev?.mood ?? null),
       energy: e.energy ?? prev?.energy ?? null,
       ...mergeGoal(e.goal, prev?.goal),
