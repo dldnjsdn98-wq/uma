@@ -15,6 +15,7 @@ import { cleanOcrText } from './factor.ts';
 import { energyCovered, energyOverrun, readHp, type ReadCache } from './training-hud.ts';
 import { similarity } from './support-name.ts';
 import { HINT_RESULT, inheritReader } from './training-inherit.ts';
+import { menuState } from './training-menu.ts';
 import {
   AGREE,
   attempt,
@@ -481,6 +482,8 @@ export function trainingEventRecognizer(): ScreenRecognizer {
   let windows: readonly Rect[] = [];
   /** 패널을 띄운 채 다른 화면에서 막 왔다: 제목이 두 번 같게 읽힐 때까지 알리지 않는다 */
   let unsure = false;
+  /** 바로 앞 프레임이 이벤트로 잘못 보인 훈련 메뉴였다: 다음 이벤트는 화면이 새로 바뀐 것으로 본다 */
+  let menu = false;
   const reset = () => {
     segment++;
     reads = newReads();
@@ -499,13 +502,20 @@ export function trainingEventRecognizer(): ScreenRecognizer {
     id: 'training:event',
     // 인자 계승은 HUD가 없어 `other`로 보인다. 앞뒤 이벤트의 결과 창과 겹쳐 세지 않게 여기서 함께 본다
     kinds: ['training-event', 'training-hud', 'other'],
-    async recognize(frame, ctx) {
+    async recognize(input, ctx) {
+      const left = menu;
+      // 우리 창이 육성 화면의 탐침을 덮으면 파란 이름 띠의 훈련 메뉴가 이벤트로 보인다(D327)
+      menu =
+        input.info.kind === 'training-event' &&
+        !!input.info.occlusions?.length &&
+        (await attempt(ctx, 'event menu', () => menuState(input, ctx))) === 'in';
+      const frame = left && !menu ? { ...input, kindChanged: true } : input;
       if (frame.info.kind === 'other')
         return (
           (await attempt(ctx, 'inherit', () => inherit.read(frame, ctx, reads.hintSeen))) ?? []
         );
       const inherited = inherit.leave();
-      if (frame.info.kind !== 'training-event') {
+      if (menu || frame.info.kind !== 'training-event') {
         // 육성 메인을 거쳤으면 앞 이벤트의 결과 창은 끝났다
         reads.hintSeen = new Set();
         return [];
