@@ -1,0 +1,135 @@
+/**
+ * 추천·대안의 제목과 이유(TRN-13 4단계). 이유는 한 문장, 40자(공백 포함)를 넘지 않는다. 넘으면 덜 중요한 것부터 뺀다.
+ * 순수 계산
+ */
+import type { TurnChoice } from '@uma/domain/training-advice';
+import { STAT_KEYS, type StatName } from '@uma/domain/training';
+import { m } from '../messages.ts';
+
+export const REASON_MAX = 40;
+/** 이유에 넣는 카드·스킬 이름의 길이 */
+const NAME_MAX = 9;
+
+const statName = (s: StatName) => m.stats[STAT_KEYS.indexOf(s)]!;
+const cut = (name: string) => (name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1)}…` : name);
+const list = (names: readonly string[]) => m.advice.more(cut(names[0]!), names.length - 1);
+const moodName = (mood: string) => m.mood[mood] ?? mood;
+
+export interface ChoiceText {
+  title: string;
+  reason: string;
+  help: string;
+  scope?: string;
+}
+
+type Training = Extract<TurnChoice, { kind: 'training' }>;
+
+function trainingReason(c: Training, support: (id: string) => string | undefined): string {
+  const t = m.advice.training;
+  const { facts: f, versus } = c;
+  if (versus) {
+    // 실패할 수 있거나 실패율을 모르면 그것을 꼭 알린다
+    const worse =
+      versus.worse === 'fail' || f.failRate !== 0 ? t.failEnd(f.failRate) : t.worse[versus.worse];
+    return `${t.better[versus.better](versus.by)} ${worse}`;
+  }
+  if (
+    f.fill &&
+    f.failRate !== 0 &&
+    !c.best &&
+    !f.friendship &&
+    !f.bond &&
+    !f.hint &&
+    f.plan == null
+  )
+    return `${t.fillBut(f.fill)} ${t.failEnd(f.failRate)}`;
+  // 앞이 중요하다. 첫 이유와 실패율은 빼지 않는다
+  const facts = [
+    ...(f.plan != null ? [t.plan(f.plan)] : []),
+    ...(f.friendship ? [t.friendship(f.friends)] : []),
+    ...(f.bond ? [t.bond(f.bond, f.bondMore)] : []),
+    ...(f.hint?.supportId ? [`${cut(support(f.hint.supportId) ?? m.unknownCard)} 힌트`] : []),
+  ];
+  const risk = f.failRate === 0 ? [] : [t.fail(f.failRate)];
+  const end =
+    f.plan != null
+      ? t.end.plan
+      : c.best
+        ? t.end.best
+        : c.fillsMost
+          ? t.end.most(c.fillsMost === 'all' ? t.anyStat : statName(c.fillsMost))
+          : c.onlySafe
+            ? t.end.safe
+            : f.friendship
+              ? t.end.friendship
+              : f.bond
+                ? t.end.bond
+                : f.hint
+                  ? t.end.hint
+                  : t.end.fill(f.fill ?? 0);
+  for (let keep = facts.length; ; keep--) {
+    const text = [...facts.slice(0, keep), ...risk, end].join(', ');
+    if (text.length <= REASON_MAX) return text;
+    // 첫 이유와 실패율만으로도 길면 맺는 말을 뺀다
+    if (keep <= 1) return [...facts.slice(0, 1), t.failEnd(f.failRate)].join(', ');
+  }
+}
+
+export function choiceText(c: TurnChoice, support: (id: string) => string | undefined): ChoiceText {
+  const t = m.advice;
+  switch (c.kind) {
+    case 'rest':
+      return {
+        title: t.rest.title,
+        reason:
+          c.why === 'mood'
+            ? t.rest.mood(moodName(c.mood))
+            : c.why === 'camp'
+              ? t.rest.camp(c.energy)
+              : c.minFail
+                ? t.rest.energyFail(c.energy, c.minFail)
+                : t.rest.energy(c.energy),
+        help: t.rest.help[c.why],
+      };
+    case 'outing':
+      return {
+        title: t.outing.title,
+        reason: t.outing.reason(moodName(c.mood)),
+        help: t.outing.help,
+      };
+    case 'race': {
+      const fit = t.race.fit(t.race.terrain[c.terrain], t.race.distance[c.distance]);
+      const more = c.names.slice(0, 3).join(', ');
+      return {
+        title: t.race.title,
+        reason: `${t.race.fans(c.fansLeft)}. ${c.last ? t.race.last : fit}`,
+        help: t.race.help(c.names.length > 3 ? t.more(more, c.names.length - 3) : more),
+      };
+    }
+    case 'press':
+      return {
+        title: t.press.title(c.stats.map(statName).join(', ')),
+        reason: c.why === 'friendship' ? t.press.friendship : t.press.hint(list(c.names)),
+        help:
+          c.why === 'friendship'
+            ? t.training.help.friendship
+            : t.training.help.hint(c.names.join(', ')),
+      };
+    case 'training': {
+      const { facts: f, seen } = c;
+      const h = t.training.help;
+      return {
+        title: statName(f.stat),
+        reason: trainingReason(c, support),
+        ...(seen < STAT_KEYS.length ? { scope: t.scope(seen) } : {}),
+        help: [
+          h.scope,
+          ...(f.plan != null ? [t.island.help] : []),
+          ...(f.friendship ? [h.friendship] : []),
+          ...(f.bond ? [h.bond] : []),
+          ...(f.hint ? [h.hint(f.hint.names.join(', '))] : []),
+        ].join('. '),
+      };
+    }
+  }
+}

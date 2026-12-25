@@ -1,7 +1,7 @@
 /** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
 import type { TrainingScenario } from '@uma/schema/data';
 import type { BudgetSkills } from '../budget/index.ts';
-import type { HudAgree } from '@uma/schema/capture';
+import type { HudAgree, HudGoal } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
 import type { Mood, StatName, StatValues } from './text.ts';
@@ -62,6 +62,8 @@ export type TrainingEntryBody =
       skillPt: number | null;
       moodText: string | null;
       energy: number | null;
+      /** 목표 칸. 가려졌거나 못 읽었으면 없음 */
+      goal?: HudGoal;
       /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
       agree?: HudAgree;
     }
@@ -131,6 +133,8 @@ export interface TurnSnapshot {
   skillPt: number | null;
   mood: Mood | null;
   energy: number | null;
+  /** 이 턴에 읽은 목표 칸. 앞 턴의 것을 이어 쓰지 않는다(팬 수가 달라진다). 옛 기록이나 못 읽은 턴에는 없음 */
+  goal?: HudGoal;
   at: number;
   /** 사용자가 고친 칸이 있으면 true */
   edited: boolean;

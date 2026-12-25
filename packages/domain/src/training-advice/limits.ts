@@ -5,6 +5,7 @@
  * - [트레이닝] 인벤 「트레이닝 A to Z」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265601
  * - [휴식] 인벤 「우마무스메 휴식과 외출」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265596
  * - [개선문] 인벤 「개선문 시나리오 공략」 https://uma.inven.co.kr/dataninfo/guide/?bidx=301688
+ * - [일정] 인벤 「URA 주요 스케줄 표」 https://uma.inven.co.kr/dataninfo/guide/?bidx=274906 (2026-12-25 확인)
  * - [원정] GameTora 「Project L'Arc」 https://gametora.com/umamusume/project-larc
  */
 
@@ -72,5 +73,9 @@ export const avoidsRest = (scenarioId: string | null) => scenarioId === 'larc';
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
 export const LAST_YEAR_TURN = 72;
 
-/** 한 번에 보이는 추천 수(TRN-13) */
-export const ADVICE_MAX = 2;
+/**
+ * 레이스를 권하는 근거: [일정] "육성 목표 외의 레이스를 최소 3~4회 이상 출주해 스킬 Pt와 팬 수를 확보해".
+ * 레이스의 체력 소모, 등급별 보상, 연속 출전의 불이익, 출전 조건은 읽은 글에 없어 쓰지 않는다
+ */
+/** 맞는 적성은 A 이상(카드의 기본값). 출처의 기준이 아니라 우리가 고른 선이고 ⓘ에 적는다 */
+export const RACE_APTITUDE = 7;

@@ -2,6 +2,7 @@
  * 턴별 스냅숏: HUD 인식을 턴에 적고(자릿수를 잃은 오독은 버림), 사용자가 고친 칸은 이후 HUD로 덮지 않는다.
  * `replay`가 기록 순서대로 부른다
  */
+import { mergeGoal } from './hud-goal.ts';
 import type { TrainingEntry, TurnSnapshot } from './session-types.ts';
 import { DEBUT_TURN, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
 
@@ -315,6 +316,7 @@ export function turnTracker() {
       skillPt: ef?.skillPt ? prev!.skillPt : pt,
       mood: ef?.mood ? prev!.mood : (parseMood(e.moodText) ?? prev?.mood ?? null),
       energy: e.energy ?? prev?.energy ?? null,
+      ...mergeGoal(e.goal, prev?.goal),
       at: e.at,
       edited: prev?.edited ?? false,
       ...(ef ? { editedFields: ef } : {}),

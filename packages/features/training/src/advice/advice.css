@@ -20,6 +20,17 @@
   min-width: 0;
 }
 
+/* 이유는 제목 아랫줄. 추천·대안의 이름표 너비를 맞춘다 */
+.training-advice__reason {
+  flex-basis: 100%;
+}
+.training-advice > li > .uma-badge {
+  flex: none;
+}
+.training-advice + .training-compare {
+  margin-top: var(--uma-space-2);
+}
+
 /* 훈련 비교: 패널 300에서 여덟 칸이 한 줄 */
 .training-compare {
   container-type: inline-size;
@@ -35,7 +46,8 @@
 .training-scenario {
   margin: 0;
 }
-:is(.training-compare, .training-scenario) + :is(.training-advice, .training-scenario) {
+:is(.training-compare, .training-scenario, .training-advice)
+  + :is(.training-advice, .training-scenario) {
   margin-top: var(--uma-space-2);
 }
 .training-compare table {

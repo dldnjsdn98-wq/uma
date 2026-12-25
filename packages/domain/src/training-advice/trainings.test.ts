@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { TrainingPartner } from '@uma/schema/capture';
 import type { MissingHint, SkillDictionary, StatName, TrainingState } from '../training/index.ts';
+import { scenarioDeadline } from './scenario.ts';
 import {
   ADVICE_GROUPS,
   compareTrainings,
   markComparison,
   scenarioPlan,
   trainingAdvice,
+  type Advice,
   type AdviceGroup,
   type AdviceInput,
   type TrainingMenuRead,
+  type TurnChoice,
 } from './index.ts';
 
 const face = (
@@ -70,8 +73,26 @@ const input = (menus: TrainingMenuRead[], x: Partial<AdviceInput> = {}): AdviceI
   ...x,
 });
 const at = (turn: number): Partial<AdviceInput> => ({ turn: { ...input([]).turn!, turn } });
-const advise = (menus: TrainingMenuRead[], x?: Partial<AdviceInput>, ...off: AdviceGroup[]) =>
-  trainingAdvice(input(menus, x), new Set(off));
+/** 훈련의 근거를 읽기 쉬운 목록으로 */
+const brief = (c: TurnChoice | Advice) => {
+  if (c.kind !== 'training') return c;
+  const { stat, failRate, friendship, friends, bond, bondMore, hint } = c.facts;
+  return {
+    kind: c.kind,
+    stat,
+    failRate,
+    reasons: [
+      ...(friendship ? [{ kind: 'friendship' as const, count: friends }] : []),
+      ...(bond ? [{ kind: 'bond' as const, count: bond, more: bondMore }] : []),
+      ...(hint ? [{ kind: 'hint' as const, ...hint }] : []),
+    ],
+  };
+};
+/** 추천, 대안, 알림 순 */
+const advise = (menus: TrainingMenuRead[], x?: Partial<AdviceInput>, ...off: AdviceGroup[]) => {
+  const { pick, alt, notes } = trainingAdvice(input(menus, x), new Set(off));
+  return [pick, alt, ...notes].filter((c) => c != null).map(brief);
+};
 const buttons = (...stats: StatName[]) =>
   (['speed', 'stamina', 'power', 'guts', 'wit'] as const).map((s) => stats.includes(s));
 
@@ -133,8 +154,10 @@ describe('우정', () => {
 describe('순서와 묶기', () => {
   const friendly = read('power', { failRate: 9, partners: [face('power', 'orange')] });
   const build = read('speed', { partners: [face('wit'), face('guts'), face('friend')] });
-  it('우정 훈련이 쌓기보다 먼저다', () => {
-    expect(advise([build, friendly])).toMatchObject([{ stat: 'power' }, { stat: 'speed' }]);
+  it('우정 훈련이 쌓기보다 먼저지만, 실패할 수 있는 훈련은 0%인 훈련보다 뒤다', () => {
+    const safe = { ...friendly, failRate: 0 };
+    expect(advise([build, safe])).toMatchObject([{ stat: 'power' }, { stat: 'speed' }]);
+    expect(advise([build, friendly])).toMatchObject([{ stat: 'speed' }, { stat: 'power' }]);
   });
   it('한 훈련에 이유가 겹치면 한 줄이다', () => {
     const both = read('power', {
@@ -158,13 +181,13 @@ describe('순서와 묶기', () => {
   it('서포트가 많은 쪽, 같으면 실패율이 낮은 쪽', () => {
     const two = [face('wit'), face('guts')];
     const guts = read('guts', { failRate: 5, partners: two });
-    expect(advise([guts, build])).toMatchObject([{ stat: 'speed' }]);
+    expect(advise([guts, build])[0]).toMatchObject({ stat: 'speed' });
     for (const failRate of [20, null])
-      expect(advise([read('wit', { failRate, partners: two }), guts])).toMatchObject([
-        { stat: 'guts' },
-      ]);
+      expect(
+        advise([read('wit', { failRate, partners: two }), { ...guts, failRate: 0 }])[0],
+      ).toMatchObject({ stat: 'guts' });
   });
-  it('체력이 먼저, 모자란 스탯이 나중이다', () => {
+  it('체력이 낮으면 실패율이 0%인 훈련이 없을 때만 휴식이 먼저다. 모자란 스탯은 알림이다', () => {
     const x: Partial<AdviceInput> = {
       trainee: 't',
       runnerCardId: 't',
@@ -173,7 +196,11 @@ describe('순서와 묶기', () => {
     expect(advise([build], x).map((a) => a.kind)).toEqual(['training', 'stat-gap']);
     expect(
       advise([build], { ...x, turn: { ...input([]).turn!, energy: 30 } }).map((a) => a.kind),
-    ).toEqual(['low-energy', 'training']);
+    ).toEqual(['training', 'rest', 'stat-gap']);
+    const risky = { ...build, failRate: 12 };
+    expect(
+      advise([risky], { ...x, turn: { ...input([]).turn!, energy: 30 } }).map((a) => a.kind),
+    ).toEqual(['rest', 'training', 'stat-gap']);
   });
 });
 
@@ -182,7 +209,7 @@ describe('힌트', () => {
     read(stat, { partners: [face(type, 'blue', { hint: true })], hintButtons: buttons(stat) });
   const hintOf = (menus: TrainingMenuRead[], x?: Partial<AdviceInput>) => {
     const [a] = advise(menus, x);
-    return a?.kind === 'training' ? a.reasons.find((r) => r.kind === 'hint') : a;
+    return a && 'reasons' in a ? a.reasons.find((r) => r.kind === 'hint') : a;
   };
 
   it('유형과 덱으로 하나로 좁혀지면 그 카드와 남은 핵심 힌트를 말한다', () => {
@@ -239,7 +266,12 @@ describe('힌트', () => {
   it('안 눌러 본 훈련은 단추로 알고, 여럿이면 모두 말한다', () => {
     const menus = [read('speed', { partners: [], hintButtons: buttons('stamina', 'guts') })];
     expect(advise(menus)).toEqual([
-      { kind: 'hint-buttons', stats: ['stamina', 'guts'], names: ['스킬 a', '스킬 b', '스킬 c'] },
+      {
+        kind: 'press',
+        why: 'hint',
+        stats: ['stamina', 'guts'],
+        names: ['스킬 a', '스킬 b', '스킬 c'],
+      },
     ]);
     expect(advise(menus, { gradeOf: () => null })).toEqual([]);
   });
@@ -308,7 +340,7 @@ describe('비교 표의 표시와 시나리오', () => {
 
 it('새 칸이 하나도 없으면 전과 똑같다', () => {
   const menus = [read('speed'), read('wit', { failRate: 9 })];
-  expect(advise(menus)).toEqual(trainingAdvice(input([])));
+  expect(trainingAdvice(input(menus))).toEqual(trainingAdvice(input([])));
   const c = compareTrainings(menus, null)!;
   expect(markComparison(c, input(menus), new Set())).toStrictEqual(c);
 });
@@ -320,7 +352,7 @@ describe('무지개 테두리(APK 130)', () => {
     friendship: boolean | null,
   ) => ({ ...face(type, band), friendship }) as TrainingPartner;
   const reasonsOf = (menus: TrainingMenuRead[], x?: Partial<AdviceInput>) =>
-    advise(menus, x).flatMap((a) => (a.kind === 'training' ? a.reasons : []));
+    advise(menus, x).flatMap((a) => ('reasons' in a ? a.reasons : []));
 
   it('색이 아니라 테두리로 안다: 파란 그룹 카드도, 유형이 달라도 우정 훈련이다', () => {
     expect(reasonsOf([read('stamina', { partners: [lit('group', 'blue', true)] })])).toEqual([
@@ -384,7 +416,7 @@ describe('무지개 테두리(APK 130)', () => {
     ]) {
       expect(advise(menus)).toMatchObject([
         { kind: 'training', stat: 'stamina', reasons: [{ kind: 'friendship', count: null }] },
-        { kind: 'friendship-buttons', stats: ['power'] },
+        { kind: 'press', why: 'friendship', stats: ['power'] },
       ]);
       const c = markComparison(compareTrainings(menus, null)!, input(menus), new Set());
       expect(c.rows.map((r) => r.marks?.friendship ?? false)).toEqual(buttons('stamina', 'power'));
@@ -405,28 +437,28 @@ describe('무지개 테두리(APK 130)', () => {
     ];
     expect(advise(menus)).toMatchObject([
       { kind: 'training', stat: 'speed' },
-      { kind: 'friendship-buttons', stats: ['power', 'wit'], hint: null },
+      { kind: 'press', why: 'friendship', stats: ['power', 'wit'] },
     ]);
     expect(advise(menus, {}, 'bond')).toEqual([]);
   });
-  it('안 눌러 본 훈련에 우정과 `!`가 겹치면 한 줄로 모은다', () => {
+  it('눌러 본 훈련이 우정이 아니면 안 눌러 본 우정 훈련을 먼저 눌러 보라고 한다', () => {
     const menus = [
       read('speed', {
-        partners: [],
-        friendshipButtons: buttons('power', 'wit'),
-        hintButtons: buttons('power', 'guts'),
+        partners: [lit('wit', 'blue', false), lit('guts', 'blue', false)],
+        friendshipButtons: buttons('power'),
+        hintButtons: buttons('guts'),
       }),
     ];
-    const names = ['스킬 a', '스킬 b', '스킬 c'];
-    expect(advise(menus)).toEqual([
-      {
-        kind: 'friendship-buttons',
-        stats: ['power', 'wit'],
-        hint: { stats: ['power'], names },
-      },
-      { kind: 'hint-buttons', stats: ['guts'], names },
+    expect(advise(menus)).toMatchObject([
+      { kind: 'press', why: 'friendship', stats: ['power'] },
+      { kind: 'training', stat: 'speed' },
     ]);
-    expect(advise(menus, { gradeOf: () => null })).toMatchObject([{ hint: null }]);
+    // 힌트만 뜬 훈련은 쌓기보다 뒤라 대안이다
+    const hintOnly = [{ ...menus[0]!, friendshipButtons: buttons() }];
+    expect(advise(hintOnly)).toMatchObject([
+      { kind: 'training', stat: 'speed' },
+      { kind: 'press', why: 'hint', stats: ['guts'] },
+    ]);
   });
   it('표에도 안 눌러 본 우정 훈련이 붙는다', () => {
     const menus = [
@@ -448,8 +480,7 @@ describe('무인도 평가회', () => {
     goal: Goal = 'plan',
   ) => read(stat, { island: { gain, left, evalTurns, goal, done: false } });
   const done = read('speed', { island: { gain: 84, left: null, evalTurns: 1, done: true } });
-  const plan = (...menus: TrainingMenuRead[]) =>
-    advise(menus).find((a) => a.kind === 'island-plan');
+  const plan = (...menus: TrainingMenuRead[]) => scenarioDeadline(input(menus)) ?? undefined;
 
   it('눌러 본 훈련의 양으로 채우는 데 걸리는 턴이 남은 턴보다 적지 않을 때만 알린다', () => {
     // 남은 양 210, 가장 많이 오르는 84로 세 턴
@@ -498,7 +529,11 @@ describe('무인도 평가회', () => {
   });
   it('우정 훈련보다 먼저이고, 시나리오를 끄면 없다', () => {
     const menus = [{ ...at('speed', 84, 0, 1), friendshipButtons: buttons('speed') }];
-    expect(advise(menus).map((a) => a.kind)).toEqual(['island-plan', 'training']);
-    expect(advise(menus, {}, 'scenario').map((a) => a.kind)).toEqual(['training']);
+    expect(trainingAdvice(input(menus)).pick).toMatchObject({ facts: { plan: 1 } });
+    // 이번에 채우는 훈련을 추천했으면 알림으로 되풀이하지 않는다
+    expect(advise(menus).map((a) => a.kind)).toEqual(['training']);
+    expect(trainingAdvice(input(menus), new Set(['scenario'] as const)).pick).toMatchObject({
+      facts: { plan: null },
+    });
   });
 });
