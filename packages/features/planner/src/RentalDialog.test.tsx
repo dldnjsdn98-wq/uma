@@ -16,10 +16,13 @@ const platform = { kind: 'web', has: () => false } as unknown as Parameters<
 let stop = () => {};
 /** 켜 두면 저장소 쓰기가 실패한다 */
 let broken = false;
+/** 있으면 저장소 쓰기가 이것을 기다린다 */
+let slow: Promise<void> | null = null;
 beforeAll(async () => {
   const backend = createMemoryBackend();
   const put = backend.put.bind(backend);
-  backend.put = (...args) => (broken ? Promise.reject(new Error('disk')) : put(...args));
+  backend.put = (...args) =>
+    broken ? Promise.reject(new Error('disk')) : Promise.resolve(slow).then(() => put(...args));
   initRuntime({ storage: createStorage(backend), platform });
   ({ stop } = await startFeatures([planner]));
   await plannerState.reload();
@@ -159,6 +162,51 @@ describe('대여 이력 저장 실패(D279)', () => {
     kept();
     expect(messages()).toEqual(['대여 이력은 50개까지예요. 안 쓰는 이력을 지우세요']);
     expect(plannerState.value.value.rentals).toHaveLength(50);
+  });
+
+  describe('저장을 기다리는 동안', () => {
+    let release = () => {};
+    const hold = () => void (slow = new Promise((r) => (release = r)));
+    const finish = async () => {
+      slow = null;
+      await settle(() => release());
+    };
+
+    it('새 이력에서 이어 고친 내용을 지우지 않는다', async () => {
+      await start([]);
+      hold();
+      await save();
+      await settle(() => fireEvent.input(name(), { target: { value: '새 이력 2' } }));
+      await settle(() => fireEvent.input(skills(2), { target: { value: '회복' } }));
+      await finish();
+      expect([name().value, skills(1).value, skills(2).value]).toEqual([
+        '새 이력 2',
+        '가속',
+        '회복',
+      ]);
+      // 다시 저장하면 새로 만들지 않고 같은 이력을 고친다
+      await save();
+      const { rentals } = plannerState.value.value;
+      expect(rentals.map((r) => r.name)).toEqual(['새 이력 2']);
+      expect(rentals[0]!.record.skills[2]).toEqual(['회복']);
+    });
+
+    it('다른 이력을 고르면 그 이력에 머문다', async () => {
+      await start([structuredClone(saved)]);
+      hold();
+      await save();
+      await choose('r1');
+      await finish();
+      expect(name().value).toBe('저장한 이력');
+      expect(plannerState.value.value.rentals).toHaveLength(2);
+    });
+  });
+
+  it('이름을 비우고 저장하면 붙은 이름이 보인다', async () => {
+    await start([]);
+    await settle(() => fireEvent.input(name(), { target: { value: '' } }));
+    await save();
+    expect(name().value).toBe('대여 이력 1');
   });
 
   it('지우지 못하면 고른 이력을 그대로 둔다', async () => {
