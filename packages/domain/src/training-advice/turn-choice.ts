@@ -331,6 +331,9 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice 
   if (!ask) return base;
   // 안 눌러 본 우정 훈련은 기믹이 있어도 추천이나 대안에 남는다
   const lit = lined.trainings.find((c) => c.kind === 'press' && c.why === 'friendship');
+  // 기다리는 외출은 이유와 함께 두고 기믹도 권한다고 알린다
+  if (ask.kind === 'outing' && alt?.kind === 'outing' && alt.why === 'save')
+    return { pick, alt: { ...alt, gimmick: ask.gimmick } };
   // 특훈권을 곧 잃는다는 것도 남는다
   const kept = losing(alt) || (!!lit && lit === alt);
   if (pick && same(ask, pick)) {

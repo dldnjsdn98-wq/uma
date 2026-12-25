@@ -109,8 +109,19 @@ export function islandTucker(i: AdviceInput): 'book' | 'photo' | null {
   const state = (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []).at(-1)?.state;
   if (state === 'none') return 'book';
   if (state !== 'ready') return null;
-  // 계획을 채우는 것이 특훈권보다 먼저이고, 클래식 합숙이 시작되면 특훈권은 어차피 사라진다
-  if (islandDeadline(i) || lastTurnBefore(i, LAST_TURN_BEFORE_CAMP)) return 'book';
+  // 클래식 합숙이 시작되면 특훈권은 어차피 사라진다
+  if (lastTurnBefore(i, LAST_TURN_BEFORE_CAMP)) return 'book';
+  // 평가회 턴에는 남은 턴이 보이지 않는다. 책으로 계획을 채울 마지막 기회일 수 있어 사진집을 권하지 않는다
+  if (plan.evalTurns == null) return null;
+  // 평가회가 빠듯하면 계획을 채우는 것이 특훈권보다 먼저다. 책으로도 못 채우면 특훈권을 지킨다
+  const deadline = islandDeadline(i);
+  if (deadline) {
+    const fills = plan.gains.some(
+      (g) => g.goal === 'plan' && g.gain != null && g.left != null && g.gain + g.left <= BOOK_PT,
+    );
+    if (fills) return 'book';
+    if (deadline.pace !== 'short') return null;
+  }
   const tickets = plan.gains.filter((g) => g.goal === 'ticket');
   const to = (tickets.length ? tickets : plan.gains).filter(
     (g) => g.goal && g.gain != null && g.left != null,

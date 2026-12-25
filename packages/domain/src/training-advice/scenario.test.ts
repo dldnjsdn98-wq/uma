@@ -460,11 +460,15 @@ describe('무인도의 섬 특훈', () => {
     // 계획을 채우는 것이 특훈권보다 먼저이고, 클래식 합숙이 시작되면 특훈권은 어차피 사라진다
     const last = isle({ gain: 50, left: 30, goal: 'plan', evalTurns: 1 });
     expect(tucker(last)).toMatchObject({ tucker: 'book' });
+    // 책으로도 계획을 못 채우면 특훈권을 지킨다
+    const far = { gain: 50, left: 30, evalTurns: 1 };
+    expect(tucker(isle(far), { turn: 47 })).toMatchObject({ tucker: 'photo' });
     expect(tucker(isle({ gain: 50, left: 30 }), { turn: 36 })).toMatchObject({ tucker: 'book' });
     // 선까지 얼마인지 모르거나, 채웠거나, 단추를 모르거나, 건설이 끝났거나, 시나리오를 껐으면 말하지 않는다
     for (const c of [
       tucker(isle({ gain: 90, left: 0 })),
       tucker(isle({ goal: 'plan' })),
+      tucker(isle({ gain: 70, left: 0, goal: 'plan', evalTurns: null })),
       tucker(isle(DONE, NONE)),
       tucker({ ...isle(), islandSpecial: undefined }),
       tucker(isle({}, NONE), { turn: 66 }),
