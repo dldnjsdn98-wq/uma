@@ -2459,3 +2459,44 @@ describe('이벤트가 아닌 곳에서 나온 힌트(D206 인자 계승, 훈련
     expect(s.hints['200762']!.hintLv).toBe(3);
   });
 });
+
+describe('이벤트가 떴을 때의 체력과 의욕(TRN-15)', () => {
+  const event = (key: string, more: object, title = '모퉁이에선 조심할게요!') =>
+    E(key, { kind: 'event', title, choices: [], ...more } as TrainingEntryBody);
+
+  it('인식 사건의 칸을 넘기고, 없으면 만들지 않는다', () => {
+    const base = {
+      type: 'training-event' as const,
+      at: 0,
+      key: 'e1',
+      title: '제목',
+      titleRaw: [] as string[],
+      choices: [] as string[],
+      votes: { title: 1, total: 1 },
+    };
+    expect(entryFromRecognition(base)!.body).toEqual({ kind: 'event', title: '제목', choices: [] });
+    expect(
+      entryFromRecognition({ ...base, energy: null, moodText: null })!.body,
+    ).not.toHaveProperty('energy');
+    const read = entryFromRecognition({ ...base, energy: 0, moodText: '보통' });
+    expect(read!.body).toMatchObject({ energy: 0, moodText: '보통' });
+  });
+
+  it('제목 뒤에 읽혀도 붙고, 그 이벤트 동안은 처음 읽은 값이다. 다른 이벤트로 이어지지 않는다', () => {
+    const hud0 = hud('h', '클래식급 4월 후반', [300, 200, 250, 150, 220]);
+    const read = { energy: 30, moodText: '부조' };
+    const log = [
+      hud0,
+      event('event:e1', {}),
+      event('event:e1', read),
+      event('event:e1', { energy: 60 }),
+    ];
+    expect(replay(log, ctx).current).toMatchObject({ energy: 30, mood: 'bad' });
+    // 패널을 덮었다 걷어 새 기록으로 온 같은 이벤트
+    expect(replay([...log, event('event:e2', { energy: 60 })], ctx).current).toMatchObject({
+      energy: 30,
+    });
+    const next = replay([...log, event('event:e3', {}, '비 오는 날의 약속')], ctx).current!;
+    expect([next.energy, next.mood]).toEqual([undefined, undefined]);
+  });
+});

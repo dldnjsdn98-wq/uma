@@ -18,11 +18,23 @@ type EventEntry = Extract<TrainingEntry, { kind: 'event' }>;
 /** 이벤트 하나에 남길 앞선 제목 수 */
 const EARLIER_TITLES = 4;
 
+/** 이벤트의 체력과 의욕: 앞서 읽은 것이 먼저 */
+function condition(before: EventEntry, now: EventEntry): Pick<EventEntry, 'energy' | 'moodText'> {
+  const energy = before.energy ?? now.energy;
+  const moodText = before.moodText ?? now.moodText;
+  return { ...(energy != null ? { energy } : {}), ...(moodText ? { moodText } : {}) };
+}
+
 /** 같은 화면(key)의 이벤트를 다시 읽음. 뒤에 잘못 읽은 제목이 맞는 제목을 지우지 않게 앞의 것을 남긴다(D210) */
 function mergeEvent(before: EventEntry, now: EventEntry): EventEntry {
   const titles = [before.title, ...(now.earlier ?? []), ...(before.earlier ?? [])];
   const earlier = [...new Set(titles)].filter((t): t is string => !!t && t !== now.title);
-  return earlier.length ? { ...now, earlier: earlier.slice(0, EARLIER_TITLES) } : now;
+  return {
+    ...now,
+    ...(earlier.length ? { earlier: earlier.slice(0, EARLIER_TITLES) } : {}),
+    // 체력과 의욕은 이벤트가 떴을 때의 값이다: 처음 읽은 것을 그대로 둔다
+    ...condition(before, now),
+  };
 }
 
 type Hud = Extract<TrainingEntry, { kind: 'hud' }>;

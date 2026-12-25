@@ -1,7 +1,8 @@
 /**
  * 육성 도우미 문구(docs/05 6장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
-import { advice, be } from './advice/messages.ts';
+import { be } from './josa.ts';
+import { advice } from './advice/messages.ts';
 
 export const m = {
   advice,

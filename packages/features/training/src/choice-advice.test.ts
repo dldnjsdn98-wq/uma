@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BAD_STATUSES, type ChoiceAdvice, type ChoiceReason } from '@uma/domain/training';
 import type { EventReward, TrainingEvent } from '@uma/schema/data';
+import { m } from './messages.ts';
 import { choiceAdviceView, REASON_MAX } from './choice-advice-view.ts';
 
 const ROOT = join(import.meta.dirname, '../../../data/generated/events');
@@ -50,12 +51,15 @@ describe('선택지 추천의 이유', () => {
     expect(say({ kind: 'energy', energy: 42, gain: 10 })).toBe(
       '체력이 42%예요. 체력을 10 회복하는 선택지예요',
     );
-    expect(say({ kind: 'mood', mood: 'worst' })).toBe(
-      '의욕이 최악이에요. 의욕을 올려 주는 선택지예요',
-    );
+    expect(say({ kind: 'mood', mood: 'worst' })).toBe(m.choice.mood(m.mood.worst!));
     expect(say({ kind: 'stat', fills: [{ stat: 'wit', gain: 20 }] })).toBe(
       '목표에 모자란 지능을 20 채우는 선택지예요',
     );
+  });
+
+  it('의욕 이름의 받침에 맞춘다', () => {
+    expect(m.choice.mood('부조')).toBe('의욕이 부조예요. 의욕을 올려 주는 선택지예요');
+    expect(m.choice.mood('최악')).toBe('의욕이 최악이에요. 의욕을 올려 주는 선택지예요');
   });
 
   it('실제 스킬 이름을 모두 넣어도 40자를 넘지 않는다', () => {

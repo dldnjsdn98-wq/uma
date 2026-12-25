@@ -1,11 +1,10 @@
 /** 추천 행동 문구(TRN-13). `m.advice`로 쓴다. 이유의 길이는 `choice-text.ts`가 맞춘다 */
+import { be } from '../josa.ts';
+
 /** 스탯 이름 + 이·가(근성·지능만 받침이 있다) */
 const subject = (stat: string) => stat + (/[성능]$/.test(stat) ? '이' : '가');
 /** 스탯 이름 + 을·를 */
 const object = (stat: string) => stat + (/[성능탯]$/.test(stat) ? '을' : '를');
-/** 낱말 + 예요·이에요 */
-export const be = (word: string) =>
-  word + ((word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0 ? '이에요' : '예요');
 const n = (v: number) => v.toLocaleString('ko-KR');
 
 export const advice = {

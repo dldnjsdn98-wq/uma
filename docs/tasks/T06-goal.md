@@ -185,3 +185,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - 되돌리기 정보는 메모리에만 둔다. 앱을 다시 켜면 되돌릴 수 없다.
   - 가득 찬 목록(30개): 지운 뒤 새 목표를 만들어 자리가 찼어도 모두 되돌린다. 이때 30개를 넘을 수 있다. 되돌리려고 다른 목표를 지우거나 일부만 되돌리지 않는다.
   - 잇달아 지우면 알림이 따로 뜨고, 어떤 순서로 되돌려도 원래 순서가 된다.
+- (후속) **빠져 있던 위치 조건(D238, 2026-12-25)**: `phase_firsthalf`·`phase_laterhalf`·`phase_firstquarter`와 `phase_straight_random`·`phase_first_half_straight_random`·`phase_latter_half_straight_random`을 발동 구간으로 바꿨다. 추정 코스는 직선을 몰라 구간(phase)까지만 좁힌다.
+  - `lastspurt`는 넣지 않았다. 데이터에는 `==2`만 있고, 한국어 설명이 있는 스킬은 모두 '여력이 충분하면'이라고 적혀 있다. 위치 조건 `is_lastspurt==1`과 함께 쓰인 스킬도 있어 위치가 아니라 상태다.
+  - 가치 계산은 구간의 길이를 쓰지 않고 발동할 곳이 있는지만 본다. 그래서 순위는 발동할 곳이 없어진 스킬에서만 바뀐다.
+  - 새 위치 키가 데이터에 들어오면 `zone-keys.test.ts`가 실패한다. 아직 구간으로 바꾸지 않은 `straight_front_type`·`furlong`·`up_slope_random_later_half`는 그 시험의 목록에 이유와 함께 적었다.
