@@ -224,6 +224,22 @@ describe('이어서 읽기', () => {
     expect(said().at(-1)).toBe('새로 읽은 값이 없어요');
   });
 
+  it('[값만 넣기]로 넣은 뒤 고른 카드의 다음 장을 읽으면 이어 붙인다(D281)', async () => {
+    // 앞서 카드 없이 읽은 것이 있어도, [값만 넣기]를 고른 값은 지금 카드의 것으로 본다
+    for (const first of [[], [{ ...X, cardIds: ['7'] }]]) {
+      runner = newRunner('r', '주자', null);
+      render(<Harness />);
+      if (first.length > 0) await readNext(...first);
+      pickCard('1');
+      await readNext({ ...X, cardIds: ['2'] });
+      fireEvent.click(button('값만 넣기'));
+      await settle();
+      await readNext({ ...X, cardIds: ['1'], skills: Y.skills });
+      expect(runner).toMatchObject({ cardId: '1', skillIds: ['9', '10'], stats: X.stats });
+      cleanup();
+    }
+  });
+
   it('섞인 사진은 아무것도 넣지 않는다', async () => {
     render(<Harness />);
     await readNext(X, { ...Y, cardIds: ['2'] });
