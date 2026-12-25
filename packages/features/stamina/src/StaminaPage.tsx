@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { persisted } from '@uma/runtime';
-import { simulateStamina } from '@uma/domain/goal';
+import { simulateStamina, staminaInputOf } from '@uma/domain/goal';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import type { Course } from '@uma/schema/data';
 import { Button, Collapsible, EmptyState, HelpIcon, PageHeader, Skeleton, toast } from '@uma/ui';
 import { loadBase, loadCourse, type StaminaBase } from './data.ts';
 import { AdjustPanel, BuildPanel, CoursePanel, EffectsPanel, RandomPanel } from './InputPanels.tsx';
 import { m } from './messages.ts';
-import { detailChanges, toStaminaInput } from './model.ts';
+import { detailChanges } from './model.ts';
 import { ResultPanel, VerdictBar } from './ResultPanel.tsx';
 import { DEFAULT_FORM, staminaStore, type StaminaForm } from './store.ts';
 import { useGoalFill } from './useGoalFill.ts';
@@ -74,7 +74,7 @@ export default function StaminaPage() {
   const result = useMemo(
     () =>
       course && course.courseKey === form.courseKey
-        ? simulateStamina(toStaminaInput(form, course))
+        ? simulateStamina(staminaInputOf(course, form))
         : null,
     [form, course],
   );
