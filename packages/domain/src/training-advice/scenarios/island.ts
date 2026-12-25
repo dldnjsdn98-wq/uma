@@ -3,7 +3,7 @@
  * 근거를 확인하지 못해 말하지 않는다. 근거는 게임 화면이다(docs/reviews/2026-12-24-APK130-실기기-점검.md)
  */
 import type { StatName } from '../../training/index.ts';
-import type { AdviceRule, TrainingMenuRead } from '../types.ts';
+import type { Advice, AdviceInput, TrainingMenuRead } from '../types.ts';
 
 export interface IslandGain {
   stat: StatName;
@@ -53,7 +53,7 @@ function turnsTo(goal: 'ticket' | 'plan', { gains }: IslandPlan): number | null 
  * 평가회 전에 계획을 채울 여유가 없음. 몇 턴 전부터라는 수는 근거가 없어, 화면의 값으로 걸리는 턴을 세어 견준다. 완성까지
  * 남은 양을 모르면 특훈권까지로 견준다: 완성은 그보다 멀어서, 특훈권까지도 빠듯하면 계획은 더 빠듯하다
  */
-export const islandDeadline: AdviceRule = (i) => {
+export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-plan' }> | null => {
   const plan = i.turn ? islandPlan(i.menus ?? []) : null;
   if (!plan || plan.done || plan.evalTurns == null) return null;
   const toPlan = turnsTo('plan', plan);

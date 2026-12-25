@@ -3,7 +3,7 @@
  * 추천 규칙은 한국어 공략이나 게임 화면에서 근거를 확인한 것만 둔다(지시서 T21 결정 기록)
  */
 import { islandDeadline, islandPlan, type IslandPlan } from './scenarios/island.ts';
-import type { AdviceRule, TrainingMenuRead } from './types.ts';
+import type { AdviceInput, TrainingMenuRead } from './types.ts';
 
 /** 화면에서 읽은 시나리오 값 */
 export type ScenarioPlan = IslandPlan;
@@ -11,5 +11,5 @@ export type ScenarioPlan = IslandPlan;
 export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan | null =>
   islandPlan(menus);
 
-/** 시나리오 마감 */
-export const SCENARIO_RULES: readonly AdviceRule[] = [islandDeadline];
+/** 시나리오 마감까지 여유가 없음 */
+export const scenarioDeadline = (i: AdviceInput) => islandDeadline(i);

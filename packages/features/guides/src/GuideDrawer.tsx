@@ -1,30 +1,22 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import type { CatalogView } from '@uma/data';
-import { itemTargets, STAT_KEYS } from '@uma/domain/guides';
-import { ASSET_BASE } from '@uma/runtime';
-import type { GuideDeckPreset, GuideSkillRef } from '@uma/schema/data';
-import {
-  Badge,
-  Button,
-  Chip,
-  ChipGroup,
-  Drawer,
-  HelpIcon,
-  ImageCard,
-  Stat,
-  StatRow,
-} from '@uma/ui';
+import { guideEvidence, itemTargets, STAT_KEYS } from '@uma/domain/guides';
+import { ASSET_BASE, useLoad } from '@uma/runtime';
+import type { GuideDeckPreset } from '@uma/schema/data';
+import { Badge, Button, Chip, Drawer, HelpIcon, ImageCard, Stat, StatRow } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { canDesignDeck, canSetGoal, designDeckFrom, setGoalFrom } from './actions.ts';
+import { loadGuideProfile, type GuidesData } from './data.ts';
 import { ExternalLink } from './ExternalLink.tsx';
 import { deckRequest, type GuideItem } from './model.ts';
 import { m } from './messages.ts';
+import { skillBasis, SkillList, type SkillBasis } from './SkillList.tsx';
 
 export interface GuideDrawerProps {
   item: GuideItem | null;
-  catalog: CatalogView;
+  data: Pick<GuidesData, 'catalog' | 'competitions'>;
   /** 대회 이름(목표 이름에 쓴다) */
   eventName: string;
   /** 항목 제목: 주자 이름 또는 '선행 공통' */
@@ -32,19 +24,8 @@ export interface GuideDrawerProps {
   onClose: () => void;
 }
 
-/** 스킬 하나로 정해지지 않은 이름의 짧은 설명: 분류이거나, 스킬 데이터에 없는 이름 */
-function RefNote({ skill }: { skill: GuideSkillRef }) {
-  if (!skill.category && skill.id != null) return null;
-  return (
-    <span class="uma-muted">
-      {' '}
-      ({skill.category ? m.targets.categoryShort : m.targets.unresolvedShort})
-    </span>
-  );
-}
-
 /** 공략 목표 값(v3): 있을 때만 숫자 한 줄 + 우선순위 */
-function Targets({ item }: { item: GuideItem }) {
+function Targets({ item, basis }: { item: GuideItem; basis: SkillBasis }) {
   const t = itemTargets(item);
   const stats = STAT_KEYS.filter((k) => t.stats[k] != null);
   const priority = item.runner?.priority.length ? item.runner.priority : item.group.priority;
@@ -70,42 +51,14 @@ function Targets({ item }: { item: GuideItem }) {
           </StatRow>
         </section>
       )}
-      {priority.length > 0 && (
-        <section>
-          <h3>{m.targets.priority}</h3>
-          <ol class="guides-list" data-testid="guide-priority">
-            {priority.map((s, i) => (
-              <li key={`${i}-${s.name}`}>
-                {s.name}
-                <RefNote skill={s} />
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      <SkillList
+        label={m.targets.priority}
+        list={priority}
+        basis={basis}
+        ordered
+        testId="guide-priority"
+      />
     </>
-  );
-}
-
-function Skills({ label, list }: { label: string; list: readonly GuideSkillRef[] }) {
-  if (!list.length) return null;
-  return (
-    <section>
-      <h3>{label}</h3>
-      <ChipGroup label={label}>
-        {list.map((s) => (
-          <Chip
-            key={s.id ?? s.name}
-            icon={s.category ? 'filter' : s.id == null ? 'help' : undefined}
-          >
-            <span>
-              {s.name}
-              <RefNote skill={s} />
-            </span>
-          </Chip>
-        ))}
-      </ChipGroup>
-    </section>
   );
 }
 
@@ -195,26 +148,43 @@ function GuideActions({
   );
 }
 
+/** 근거 한 줄: 참고한 글의 수, 기준 서버, 확인한 날짜 */
+function Evidence({ item }: { item: GuideItem }) {
+  const { articles, server, checkedAt } = guideEvidence(item.guide);
+  const parts = [
+    articles > 0 && m.evidence.articles(articles),
+    server && m.evidence.server[server],
+    checkedAt && m.checkedAt(checkedAt),
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <span class="uma-muted uma-num" data-testid="guide-evidence">
+      {parts.join(', ')}
+    </span>
+  );
+}
+
 /** 상세 본문: 그룹 메모·주자 조건·목표 값·스킬 목록·편성·원문 */
 function GuideBody({
   item,
-  catalog,
+  data,
   preset,
   onSelectPreset,
 }: {
   item: GuideItem;
-  catalog: CatalogView;
+  data: GuideDrawerProps['data'];
   /** 고른 편성 */
   preset: GuideDeckPreset | null;
   onSelectPreset: (id: string) => void;
 }) {
+  // 계산을 기다리지 않고 공략부터 보인다. 못 읽으면 이유는 공략 순위만 말한다
+  const profile = useLoad(() => loadGuideProfile(item, data)).data ?? null;
+  const basis = useMemo(() => skillBasis(item, profile), [item, profile]);
   return (
     <div class="guides-detail" data-testid="guide-detail">
       <div class="guides-row">
         {item.runner && <span class="uma-strong">{item.guide.title}</span>}
-        {item.guide.checkedAt && (
-          <span class="uma-muted uma-num">{m.checkedAt(item.guide.checkedAt)}</span>
-        )}
+        <Evidence item={item} />
       </div>
       {item.group.note && <p class="guides-text">{item.group.note}</p>}
       {item.runner?.condition && (
@@ -226,11 +196,11 @@ function GuideBody({
           )}
         </section>
       )}
-      <Targets item={item} />
-      <Skills label={m.detail.required} list={item.group.required} />
-      <Skills label={m.detail.recommended} list={item.group.recommended} />
-      <Skills label={m.detail.conditional} list={item.group.conditional} />
-      <Skills label={m.detail.parentSkills} list={item.group.parentSkills} />
+      <Targets item={item} basis={basis} />
+      <SkillList label={m.detail.required} list={item.group.required} basis={basis} />
+      <SkillList label={m.detail.recommended} list={item.group.recommended} basis={basis} />
+      <SkillList label={m.detail.conditional} list={item.group.conditional} basis={basis} />
+      <SkillList label={m.detail.parentSkills} list={item.group.parentSkills} basis={basis} />
       {item.presets.length > 0 && (
         <section>
           <h3>{m.detail.presets}</h3>
@@ -238,7 +208,7 @@ function GuideBody({
             <Preset
               key={p.id}
               preset={p}
-              catalog={catalog}
+              catalog={data.catalog}
               selected={p.id === preset?.id}
               onSelect={() => onSelectPreset(p.id)}
             />
@@ -261,7 +231,7 @@ function GuideBody({
 }
 
 /** 공략 상세(GDE-02): 그룹 메모·주자 조건·스킬 목록·편성·원문 + 목표 설정·덱 설계 */
-export function GuideDrawer({ item, catalog, eventName, title, onClose }: GuideDrawerProps) {
+export function GuideDrawer({ item, data, eventName, title, onClose }: GuideDrawerProps) {
   // 고른 편성은 항목마다 따로(다른 공략을 열면 첫 편성으로)
   const [picked, setPicked] = useState<{ item: string; preset: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -296,8 +266,9 @@ export function GuideDrawer({ item, catalog, eventName, title, onClose }: GuideD
     >
       {item && (
         <GuideBody
+          key={item.id}
           item={item}
-          catalog={catalog}
+          data={data}
           preset={preset}
           onSelectPreset={(id) => setPicked({ item: item.id, preset: id })}
         />

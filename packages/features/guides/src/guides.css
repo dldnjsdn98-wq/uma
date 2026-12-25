@@ -49,6 +49,12 @@
   margin: 0;
   padding-left: var(--uma-space-4);
 }
+/* 스킬 우선순위 번호(GDE-05): 두 자리까지 줄을 맞춘다 */
+.guides-no {
+  flex: none;
+  min-width: 1.5rem;
+  text-align: right;
+}
 .guides-link {
   display: inline-flex;
   align-items: center;

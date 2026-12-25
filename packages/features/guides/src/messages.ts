@@ -1,6 +1,7 @@
 /**
  * 공략 모음 문구(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사, 메시지는 한 줄, 값이 들어가는 문구는 함수.
  */
+import type { SkillConflict } from '@uma/domain/guides';
 import type { GuidePace } from '@uma/schema/data';
 
 export const m = {
@@ -109,6 +110,19 @@ export const m = {
     remove: '삭제',
     deleted: '삭제됨',
     saveFailed: '저장하지 못했어요',
+  },
+  evidence: {
+    articles: (n: number) => `글 ${n}개 참고`,
+    server: { jp: '일본 서버 기준', kr: '한국 서버 기준' },
+  },
+  skills: {
+    rest: (n: number, conflicts: number) =>
+      conflicts ? `나머지 ${n}개, 어긋남 ${conflicts}개` : `나머지 ${n}개`,
+    conflict: {
+      banned: '대회 금지 스킬',
+      mismatch: '대회 조건과 안 맞음',
+      'no-zone': '이 코스에서 발동 안 함',
+    } satisfies Record<SkillConflict, string>,
   },
   goalName: (event: string, runner: string) => `${event} ${runner}`,
   command: {

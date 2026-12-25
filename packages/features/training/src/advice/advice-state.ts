@@ -16,7 +16,7 @@ import {
 import { latestTurn, resolveScenario } from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets } from '@uma/feature-guides/selectors';
-import { catalog, deckEvents, names, scenarios, skills, tiers } from '../data.ts';
+import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
 import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
 import { missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
@@ -31,7 +31,7 @@ import {
   state,
 } from '../state.ts';
 import { menuReads, settleTrainingMenu } from './menu-reads.ts';
-import { adviceView, type AdviceView } from './view.ts';
+import { planViews, type AdviceView } from './view.ts';
 
 /** 사용자가 끈 추천 종류 */
 export const adviceOff = computed<ReadonlySet<AdviceGroup>>(() => {
@@ -111,6 +111,8 @@ const input = computed<AdviceInput | null>(() => {
     menus: menuReads.value,
     missing: missingRaw.value,
     support: (id) => catalog.value?.support(id),
+    races: races.value,
+    aptitudes: (s.deck.trainee && catalog.value?.card(s.deck.trainee)?.aptitudes) || null,
   };
 });
 
@@ -136,13 +138,12 @@ export const scenarioNow = computed(() =>
   input.value?.turn && !adviceOff.value.has('scenario') ? scenarioPlan(menuReads.value) : null,
 );
 
-export const adviceNow = computed<AdviceView[]>(() => {
-  if (!input.value) return [];
-  const all = trainingAdvice(input.value, adviceOff.value);
-  const compare = compareNow.value;
-  if (!compare) return all.map((a) => adviceView(a, names.support));
-  // 비교를 보이는 동안에는 하나만. 비교에 목표 칸이 있으면 모자란 스탯은 그것이 대신한다
-  const filled = compare.rows.some((r) => r.status === 'read' && r.fill != null);
-  const list = all.filter((a) => !(filled && a.kind === 'stat-gap')).slice(0, 1);
-  return list.map((a) => adviceView(a, names.support));
-});
+/** 이번 턴의 추천과 대안, 턴을 쓰지 않는 알림 */
+export const adviceNow = computed<AdviceView[]>(() =>
+  input.value
+    ? planViews(trainingAdvice(input.value, adviceOff.value), {
+        full: names.support,
+        short: names.supportName,
+      })
+    : [],
+);

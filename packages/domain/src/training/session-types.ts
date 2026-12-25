@@ -1,7 +1,7 @@
 /** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
 import type { TrainingScenario } from '@uma/schema/data';
 import type { BudgetSkills } from '../budget/index.ts';
-import type { HudAgree } from '@uma/schema/capture';
+import type { HudAgree, HudGoal } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
 import type { Mood, StatName, StatValues } from './text.ts';
@@ -62,6 +62,8 @@ export type TrainingEntryBody =
       skillPt: number | null;
       moodText: string | null;
       energy: number | null;
+      /** 목표 칸. 가려졌거나 못 읽었으면 없음 */
+      goal?: HudGoal;
       /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
       agree?: HudAgree;
     }
@@ -71,6 +73,9 @@ export type TrainingEntryBody =
       choices: readonly string[];
       /** 같은 화면(key)에서 앞서 읽은 다른 제목(최근 것이 앞). 새 제목으로 못 찾을 때 쓴다(D210) */
       earlier?: readonly string[];
+      /** 이벤트가 떴을 때의 체력(0~100)과 의욕 원문. 못 읽었으면 생략 */
+      energy?: number;
+      moodText?: string;
     }
   | { kind: 'hint'; text: string | null }
   | {
@@ -131,6 +136,8 @@ export interface TurnSnapshot {
   skillPt: number | null;
   mood: Mood | null;
   energy: number | null;
+  /** 이 턴에 읽은 목표 칸. 앞 턴의 것을 이어 쓰지 않는다(팬 수가 달라진다). 옛 기록이나 못 읽은 턴에는 없음 */
+  goal?: HudGoal;
   at: number;
   /** 사용자가 고친 칸이 있으면 true */
   edited: boolean;
@@ -193,6 +200,9 @@ export interface CurrentEvent {
   myEventId?: string | null;
   /** 이 이벤트가 떠 있는 동안 읽은 결과 문구("…의 힌트 Lv이 N 올랐다" 등). 저장 초안에 쓴다 */
   results?: string[];
+  /** 이벤트가 떴을 때의 체력(0~100)과 의욕. 못 읽었으면 생략(턴 기록의 값은 훈련이나 휴식 전의 것일 수 있다) */
+  energy?: number;
+  mood?: Mood;
 }
 
 export interface TrainingState {

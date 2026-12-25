@@ -14,7 +14,7 @@ import {
   type SkillDictionary,
   type TrainingDeck,
 } from '@uma/domain/training';
-import type { TrainingScenario } from '@uma/schema/data';
+import type { Race, TrainingScenario } from '@uma/schema/data';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { DATA_BASE } from '@uma/runtime';
 
@@ -25,6 +25,8 @@ export const catalog = signal<CatalogView | null>(null);
 export const skills = signal<SkillDictionary | null>(null);
 /** 육성 시나리오(이름·출시일, DOM-08). 덱 설정의 시나리오 선택지 */
 export const scenarios = signal<readonly TrainingScenario[]>([]);
+/** 육성 일정이 있는 레이스(추천의 레이스, TRN-13). 못 읽었으면 빈 목록 */
+export const races = signal<readonly Race[]>([]);
 /** 스킬 계열(상위·하위 단계): 힌트 표 필요 Pt를 구입장(T13)과 같은 규칙으로 계산할 때 쓴다 */
 export const tiers = signal<SkillIndex | null>(null);
 /** 스킬 이름 목록(결과 인자 OCR 보정에도 쓴다) */
@@ -52,8 +54,13 @@ export function loadBase(): Promise<void> {
     dataClient()
       .load('skillDetails')
       .catch(() => undefined),
+    // 못 읽으면 레이스를 추천하지 않을 뿐이다
+    dataClient()
+      .load('races')
+      .catch(() => null),
   ])
-    .then(([view, index, scenarioFile, details]) => {
+    .then(([view, index, scenarioFile, details, raceFile]) => {
+      if (raceFile) races.value = raceFile.items.filter((r) => r.schedule.length);
       if (scenarioFile) scenarios.value = scenarioFile.items;
       catalog.value = view;
       tiers.value = buildSkillIndex(index, details);
