@@ -7,6 +7,7 @@ import { goalList } from '@uma/feature-goal/selectors';
 import { navigate, persisted } from '@uma/runtime';
 import { toast } from '@uma/ui';
 import { m } from './messages.ts';
+import { deckTab } from './view.ts';
 import { EMPTY_SLOTS, deckStore, toggleId, type DeckState } from './store.ts';
 
 export const deckState = persisted(deckStore);
@@ -32,6 +33,14 @@ export const save = (patch: Parameters<typeof updateDeck>[0]) =>
       return false;
     },
   );
+
+/** 필수 켜고 끄기. 끌 때는 가계도 계획의 목표 스킬에서도 뺀다(남으면 필수가 풀리지 않는다, D268) */
+export const setRequired = (skillId: string, on: boolean) =>
+  save(({ required, plan }) => ({
+    required: toggleId(required, skillId, on),
+    plan:
+      plan && !on ? { ...plan, targetSkills: toggleId(plan.targetSkills, skillId, false) } : plan,
+  }));
 
 /** 가계도가 넘긴 계획 적용: 인자작 대상과 목표 스킬. 직접 고정한 카드는 비운다 */
 function applyPlan(cardId: string, targetSkills: readonly string[] = []) {
@@ -66,6 +75,7 @@ export async function handleDesignFor(payload: IntentPayload<'deck.designFor'>):
     await updateDeck({ mainDeck: main });
     toast.success(m.mainDeckApplied);
   }
+  deckTab.value = 'factor';
   navigate('/deck');
 }
 

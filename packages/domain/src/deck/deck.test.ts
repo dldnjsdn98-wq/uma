@@ -12,6 +12,7 @@ import {
   fixedScore,
   fixedSkillValues,
   goalSkillValues,
+  guideDeckTargets,
   DECK_CORE,
   UPPER_SHARE,
   PRIORITY_TAIL,
@@ -190,6 +191,52 @@ describe('balancedDeck', () => {
     const cards = [cand('1', { skills: sk('a'), step: 0, perf: low, rentalPerf: FULL })];
     const r = balancedDeck(cards, [val('a', 10)]);
     expect(r.slots[5]).toMatchObject({ cardId: '1', rental: true, step: 4 });
+  });
+
+  it('대여 칸은 덱에 든 보유 카드 가운데 이득이 가장 큰 카드에 쓴다(D266)', () => {
+    const at = (n: number) => ({ hint: n, pt: 0, training: 0 });
+    const cards = [
+      cand('1', { skills: sk('a'), step: 3, perf: at(94), rentalPerf: at(100) }),
+      cand('2', { skills: sk('b'), step: 0, perf: at(0), rentalPerf: at(84) }),
+    ];
+    const opts = {
+      slots: 2,
+      sameTypePenalty: 0,
+      weights: { skill: 50, hint: 50, pt: 0, training: 0 },
+    };
+    const r = balancedDeck(cards, [val('a', 10), val('b', 10)], opts);
+    expect(r.slots.map((s) => [s!.cardId, s!.rental])).toEqual([
+      ['1', false],
+      ['2', true],
+    ]);
+    // 스킬 50 + 50, 성능 94 × 0.5 + 84 × 0.5
+    expect(r.total).toBeCloseTo(189);
+    // 직접 고정한 보유 카드는 보유 칸에 그대로 둔다
+    const fixed = balancedDeck(cards, [val('a', 10), val('b', 10)], {
+      ...opts,
+      fixed: [{ cardId: '2', slot: 0 }],
+    });
+    expect(fixed.slots.map((s) => [s!.cardId, s!.rental])).toEqual([
+      ['2', false],
+      ['1', true],
+    ]);
+  });
+
+  it('본체가 이미 가진 필수는 시작 카드의 순위를 올리지 않는다(D267)', () => {
+    // 모두 같은 캐릭터라 한 장만 넣는다. 1번은 가장 희소한 필수 하나, 2번은 필수 둘을 새로 준다.
+    // 4번은 새로 주는 필수가 하나뿐인데, 본체가 가진 필수까지 세면 2번보다 앞서 시작 카드 자리를 차지한다
+    const card = (id: string, ...skills: string[]) =>
+      cand(id, { characterId: 'x', skills: sk(...skills) });
+    const cards = [
+      card('1', 'solo'),
+      card('2', 'a', 'b'),
+      card('3', 'a', 'b'),
+      card('4', 'a', 'own1', 'own2'),
+    ];
+    const must = ['own1', 'own2', 'solo', 'a', 'b'].map((id) => val(id, 1, true));
+    const r = balancedDeck(cards, must, { covered: ['own1', 'own2'], multiStart: 2 });
+    expect(r.requiredCovered).toBe(2);
+    expect(r.slots[0]!.cardId).toBe('2');
   });
 
   it('경로 계수: 이벤트 스킬을 낮게 본다', () => {
@@ -522,6 +569,33 @@ describe('goalSkillValues', () => {
     );
     const all = (id: string) => id !== 'g';
     expect(priorityTargets(['g'], weak, all, (id) => id === 'p')).toEqual(['w']);
+  });
+
+  it('제외·금지된 금색은 하위 흰 스킬로 펼치지 않고 가치도 넘기지 않는다(D265)', () => {
+    const index = buildSkillIndex(
+      file([
+        skillItem('w', { versions: ['g'] }),
+        skillItem('g', { rarity: 2, versions: ['w'], factorEligible: false }),
+        skillItem('x'),
+      ]),
+    );
+    const eligible = (id: string) => index.byId(id)!.factorEligible;
+    const skills = [valuation('g', 20), valuation('w', 1), valuation('x', 1)];
+    const pick = (p: GoalProfile, o = {}) => guideDeckTargets(['g', 'x'], p, index, eligible, o);
+    expect(pick(profile(skills))).toEqual(['w', 'x']);
+    const excluded = new Set(['g']);
+    expect(pick(profile(skills), { excluded })).toEqual(['x']);
+    const judgement = { verdict: 'banned', reason: 'banned', matches: 0, unknownKeys: [] } as const;
+    const banned = (id: string) =>
+      profile(skills.map((v) => (v.skillId === id ? { ...v, suitable: false, judgement } : v)));
+    expect(pick(banned('g'))).toEqual(['x']);
+    // 금색은 허용돼도 펼친 흰 스킬이 금지면 뺀다. 덱에서 직접 필수로 넣었으면 둔다
+    expect(pick(banned('w'))).toEqual(['x']);
+    expect(pick(banned('w'), { direct: new Set(['w']) })).toEqual(['w', 'x']);
+
+    const upper = (id: string) => index.upper(id);
+    const value = goalSkillValues(profile(skills), eligible, { upper, excluded });
+    expect(value.find((s) => s.id === 'w')!.value).toBe(DECK_CORE.boost);
   });
 
   it('수완가(스킬 Pt 할인)면 금색 구입 비용 비율만큼 더 넘긴다', () => {

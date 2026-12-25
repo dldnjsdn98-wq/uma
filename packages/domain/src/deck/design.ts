@@ -107,6 +107,8 @@ export interface DesignInput extends CandidateInput {
   required?: ReadonlySet<string>;
   bookmarked?: ReadonlySet<string>;
   excluded?: ReadonlySet<string>;
+  /** 덱에서 직접 필수로 넣은 스킬(`required` 가운데): 공략이 골랐으면 대회가 금지했어도 대상으로 둔다 */
+  direct?: ReadonlySet<string>;
   /** 이번 설계에서 반드시 남길 스킬(deck.designFor의 targetSkills) */
   targetSkills?: readonly string[];
   /** 기본 goal. fixed = 현행 고정 가중치(1000/60/40) */
@@ -157,6 +159,26 @@ export const penalizedBy =
   (profile: Pick<GoalProfile, 'skills' | 'index'>) =>
   (id: string): boolean =>
     profile.skills[profile.index[id] ?? -1]?.judgement.reason === 'penalty';
+
+/**
+ * 공략 우선순위에서 이 목표의 덱 대상을 고른다(`priorityTargets`). 뺀 스킬과 대회가 금지한 스킬은 넣지 않고,
+ * 그 스킬이 금색이면 하위 흰 스킬로도 펼치지 않는다(D265). `direct`(덱에서 직접 필수로 넣은 스킬)는 금지여도 둔다
+ */
+export function guideDeckTargets(
+  priority: readonly string[],
+  profile: Pick<GoalProfile, 'skills' | 'index'>,
+  index: SkillIndex,
+  eligible: (id: string) => boolean,
+  o: { excluded?: ReadonlySet<string>; direct?: ReadonlySet<string> } = {},
+): string[] {
+  const usable = (id: string) =>
+    !o.excluded?.has(id) &&
+    (!!o.direct?.has(id) ||
+      profile.skills[profile.index[id] ?? -1]?.judgement.verdict !== 'banned');
+  return priorityTargets(priority.filter(usable), index, eligible, penalizedBy(profile)).filter(
+    usable,
+  );
+}
 
 /** 상위 구입 비용 계산에 쓰는 힌트 Lv(흰 인자 계승·서포트 힌트 1회 = Lv1로 본다) */
 export const ASSUMED_HINT_LV = 1;
@@ -346,7 +368,7 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     upperShare: upperShareFor(input.index, input.discount ?? 0),
     core: input.core,
     priority: input.guidePriority?.length
-      ? priorityTargets(input.guidePriority, input.index, eligible, penalizedBy(profile))
+      ? guideDeckTargets(input.guidePriority, profile, input.index, eligible, input)
       : undefined,
   });
   const skills =
