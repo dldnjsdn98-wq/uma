@@ -45,6 +45,11 @@
   padding: var(--uma-space-1) var(--uma-space-6) var(--uma-space-6);
   color: var(--uma-text-muted);
 }
+/* 본문이 포커스를 받으면 바깥 테두리는 패널에 잘린다 */
+.uma-dialog__body:focus-visible,
+.uma-drawer__body:focus-visible {
+  outline-offset: -2px;
+}
 .uma-dialog__footer {
   display: flex;
   justify-content: flex-end;
