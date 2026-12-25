@@ -257,6 +257,10 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   return { line, trainings, facts, pressed, style, deadline, special, energy };
 }
 
+/** 지금 쓰지 않으면 특훈권을 잃음 */
+const losing = (c: TurnChoice | null) =>
+  c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring');
+
 /** 기믹을 보기 전의 추천과 대안 */
 function firstTwo(
   i: AdviceInput,
@@ -269,14 +273,14 @@ function firstTwo(
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
   const friendly = trainings.find((c) => c.kind === 'press' && c.why === 'friendship');
   // 특훈권을 곧 잃는 것은 그보다 먼저 알린다
-  const losing = special?.why === 'camp' || special?.why === 'expiring';
   const urgent = line.find(
     (c) => family(c) !== family(pick) && (c.kind === 'special' || completes(c)),
   );
-  if (losing && urgent && pick.kind !== 'special') return { pick, alt: urgent };
+  if (special && losing(special) && urgent && pick.kind !== 'special') return { pick, alt: urgent };
   if (friendly && friendly !== pick) return { pick, alt: friendly };
   // 체력이 낮으면 휴식이 대안이고, 휴식도 건설 Pt를 올리지 않는다
-  if (pick.kind === 'special' && energy == null && scenarioSave(i))
+  const rests = !off.has('condition') && !off.has('bond');
+  if (pick.kind === 'special' && energy == null && rests && scenarioSave(i))
     return { pick, alt: { kind: 'outing', why: 'save' } };
   const noRest = !!deadline && !!style.restBuildsNothing && pick.kind !== 'rest';
   const others = line.filter((c) => family(c) !== family(pick));
@@ -306,8 +310,12 @@ function firstTwo(
 
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
   const { pick, alt } = withGimmick(i, off);
-  const tucker = off.has('scenario') ? null : scenarioOuting(i);
-  const tell = (c: TurnChoice | null) => (tucker && c?.kind === 'outing' ? { ...c, tucker } : c);
+  const book = off.has('scenario') ? null : scenarioOuting(i);
+  const tell = (c: TurnChoice | null) => {
+    // 건설 Pt를 아끼려는 외출이면 늘 사진집이다
+    const tucker = c?.kind === 'outing' && c.why === 'save' ? 'photo' : book;
+    return tucker && c?.kind === 'outing' ? { ...c, tucker } : c;
+  };
   return { pick: tell(pick), alt: tell(alt) };
 }
 
@@ -323,20 +331,19 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice 
   if (!ask) return base;
   // 안 눌러 본 우정 훈련은 기믹이 있어도 추천이나 대안에 남는다
   const lit = lined.trainings.find((c) => c.kind === 'press' && c.why === 'friendship');
+  // 특훈권을 곧 잃는다는 것도 남는다
+  const kept = losing(alt) || (!!lit && lit === alt);
   if (pick && same(ask, pick)) {
     // 이미 추천이면 이유는 그대로 두고 기믹도 권한다고 알린다
-    const next = second && !same(second, pick) && !(lit && lit === alt) ? second : alt;
+    const next = second && !same(second, pick) && !kept ? second : alt;
     return { pick: { ...pick, gimmick: ask.gimmick }, alt: next };
   }
   // 때를 놓치면 안 되는 것과 체력은 기믹보다 앞선다. 추천할 것이 없는데 급하지 않은 기믹만 있으면 대안만 내지 않는다
-  const must =
-    !!pick &&
-    ((pick.kind === 'race' && pick.last) ||
-      completes(pick) ||
-      (pick.kind === 'special' && pick.why !== 'friendship'));
-  if (must || !fitsNow(i, off, ask))
-    return pick ? { pick, alt: lit && lit === alt ? alt : ask } : base;
-  const next = [without(lit, ask), second, pick, alt].find((c) => c && !same(c, ask));
+  const must = !!pick && ((pick.kind === 'race' && pick.last) || completes(pick) || losing(pick));
+  if (must || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
+  const next = [losing(alt) ? alt : null, without(lit, ask), second, pick, alt].find(
+    (c) => c && !same(c, ask),
+  );
   return { pick: ask, alt: next ?? null };
 }
 

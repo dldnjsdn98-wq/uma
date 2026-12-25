@@ -395,36 +395,55 @@ describe('무인도의 섬 특훈', () => {
     expect(at(isle(), 1, { turn: 65 })).toContain('special:friendship');
   });
   it('계획을 채웠으면 평가회 직전이 아니어도 5명이 아닌 한 다음 계획에 쓰려고 남긴다', () => {
-    const before = (friends: number) => at(isle({ ...DONE, evalTurns: 1 }, { friends }));
+    const before = (friends: number) =>
+      at(isle({ ...DONE, evalTurns: 1 }, { friends }), 1, { turn: 47 });
     expect(before(3)).toBe('speed / special:spare');
     expect(before(5)).toBe('special:friendship / speed');
-    for (const evalTurns of [2, 7, null])
-      expect(at(isle({ ...DONE, evalTurns }, { friends: 4 }))).toBe('speed / special:spare');
+    const done = (turn: number, evalTurns: number) =>
+      at(isle({ ...DONE, evalTurns }, { friends: 4 }), 1, { turn });
+    for (const [turn, left] of [
+      [23, 1],
+      [41, 7],
+      [46, 2],
+    ] as const)
+      expect(done(turn, left)).toBe('speed / special:spare');
+    // 바다의 집을 짓기 전에는 아끼지 않고, 클래식 합숙에서 끝나는 계획이면 다음 계획까지 가져가지 못한다
+    expect(done(18, 6)).toBe('special:friendship / speed');
+    expect(done(33, 3)).toBe('special:friendship / speed');
     // 클래식 합숙 전에는 남기지 않고, 마지막 평가회 뒤에는 남길 다음 계획이 없다
     expect(at(isle(DONE), 1, { turn: 36 })).toBe('special:camp / speed');
     expect(at(isle(DONE), 1, { turn: 65 })).toBe('special:friendship / speed');
   });
   it('이번 훈련으로 특훈권이 버려지는데 우정이 적으면, 외출로 기다리는 것을 대안으로 낸다', () => {
     const near = (x: Partial<TrainingIsland> = {}, friends: number | null = 1) =>
-      isle({ left: 0, ...x }, { friends });
-    expect(at(near())).toBe('special:expiring / outing:save');
-    expect(at(near({ goal: 'plan' }))).toBe('special:expiring / outing:save');
+      isle({ left: 0, goal: 'plan', ...x }, { friends });
+    const save = 'special:expiring / outing:save';
+    const train = 'special:expiring / speed';
+    expect(at(near())).toBe(save);
     const lit = { ...near(), friendshipButtons: [true, false, false, false, true] };
     expect(at(lit)).toBe('special:expiring / press:wit');
     expect(at({ ...near(), failRate: 12 }, 1, { energy: 40 })).toBe(
       'special:expiring / rest:energy',
     );
-    // 우정이 충분하거나 모르거나, 훈련해도 버려지지 않거나, 평가회가 가깝거나, 바다의 집을 짓기 전일 때
+    // 우정이 충분하거나 모르거나, 훈련해도 버려지지 않거나, 계획까지 얼마인지 모르거나, 평가회까지 남은 턴을 모를 때
     for (const read of [
       near({}, 3),
       near({}, null),
       near({ left: 90 }),
-      near({ evalTurns: 1 }),
+      near({ goal: 'ticket' }),
       near({ evalTurns: null }),
     ])
-      expect(at(read)).toBe('special:expiring / speed');
-    expect(at(near(), 1, { turn: 24 })).toBe('special:expiring / speed');
-    expect(at(near(), 1, { turn: 25 })).toBe('special:expiring / outing:save');
+      expect(at(read)).toBe(train);
+    expect(at(near({ evalTurns: 1 }))).toBe('speed / special:expiring');
+    // 바다의 집을 짓기 전, 다음 턴이 레이스 날, 휴식·외출이나 우정을 끔
+    expect(at(near(), 1, { turn: 24 })).toBe(train);
+    expect(at(near(), 1, { turn: 25 })).toBe(save);
+    expect(at(near(), 1, { turnsLeft: 1 })).toBe(train);
+    for (const off of ['condition', 'bond'] as const)
+      expect(at(near(), 1, {}, off)).not.toContain('save');
+    // 건설 Pt를 아끼는 외출이면 늘 사진집이다
+    const { alt } = trainingAdvice(input('mujinto', {}, [press('speed', 1, near())]));
+    expect(alt).toMatchObject({ why: 'save', tucker: 'photo' });
   });
   it('외출에는 터커 외출에서 고를 것을 함께 알린다', () => {
     const tucker = (read: Read, t: Partial<AdviceTurn> = {}, ...off: AdviceGroup[]) =>
@@ -438,6 +457,10 @@ describe('무인도의 섬 특훈', () => {
     expect(tucker(isle({ gain: 50, left: 30 }))).toMatchObject({ tucker: 'photo' });
     expect(tucker(isle({ gain: 51, left: 30 }))).toMatchObject({ tucker: 'book' });
     expect(tucker(isle({ gain: 80, left: 0 }))).toMatchObject({ tucker: 'photo' });
+    // 계획을 채우는 것이 특훈권보다 먼저이고, 클래식 합숙이 시작되면 특훈권은 어차피 사라진다
+    const last = isle({ gain: 50, left: 30, goal: 'plan', evalTurns: 1 });
+    expect(tucker(last)).toMatchObject({ tucker: 'book' });
+    expect(tucker(isle({ gain: 50, left: 30 }), { turn: 36 })).toMatchObject({ tucker: 'book' });
     // 선까지 얼마인지 모르거나, 채웠거나, 단추를 모르거나, 건설이 끝났거나, 시나리오를 껐으면 말하지 않는다
     for (const c of [
       tucker(isle({ gain: 90, left: 0 })),
@@ -446,8 +469,10 @@ describe('무인도의 섬 특훈', () => {
       tucker({ ...isle(), islandSpecial: undefined }),
       tucker(isle({}, NONE), { turn: 66 }),
       tucker(isle({}, NONE), {}, 'scenario'),
-    ])
-      (expect(c).toMatchObject({ kind: 'outing' }), expect(c).not.toHaveProperty('tucker'));
+    ]) {
+      expect(c).toMatchObject({ kind: 'outing' });
+      expect(c).not.toHaveProperty('tucker');
+    }
   });
   it('평가회 전에 계획을 채울 마지막 기회인 훈련은 섬 특훈보다 먼저다', () => {
     const chance = isle({ left: 0, goal: 'plan', evalTurns: 1 });
@@ -489,7 +514,9 @@ describe('무인도의 섬 특훈', () => {
     // 쉬라고 할 때는 계획을 채우는 훈련도 함께 보인다
     expect(at({ ...chance, failRate: 38 }, 1, low)).toBe('rest:energy / speed');
     const spare = isle({ ...DONE, evalTurns: 1 }, { friends: 4 });
-    expect(at({ ...spare, failRate: 40 }, 1, low)).toBe('rest:energy / special:spare');
+    expect(at({ ...spare, failRate: 40 }, 1, { ...low, turn: 47 })).toBe(
+      'rest:energy / special:spare',
+    );
   });
   it('체력을 몰라도 실패율이 높은 훈련은 섬 특훈보다 먼저 두지 않는다', () => {
     const none = { energy: null };
