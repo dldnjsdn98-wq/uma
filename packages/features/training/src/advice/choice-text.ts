@@ -22,11 +22,23 @@ export interface ChoiceText {
   scope?: string;
 }
 
+/** 기믹이 권해서일 뿐 다른 이유가 없을 때. 긴 이름은 줄인다 */
+function gimmickReason(name = ''): string {
+  const { reason } = m.advice.gimmick;
+  const room = REASON_MAX - reason('').length;
+  return reason(name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name);
+}
+
 type Training = Extract<TurnChoice, { kind: 'training' }>;
 
 function trainingReason(c: Training, support: (id: string) => string | undefined): string {
   const t = m.advice.training;
   const { facts: f, versus } = c;
+  const plain = f.plan == null && !f.friendship && !f.bond && !f.hint && !f.fill;
+  if (c.gimmick && plain && !versus)
+    return f.failRate === 0
+      ? gimmickReason(c.gimmick)
+      : m.advice.gimmick.fail(t.failEnd(f.failRate));
   // 이때 못한 점은 실패율이 아니다
   if (versus?.better === 'fail' && versus.worse !== 'fail')
     return `${t.lowerFail(f.failRate ?? 0)} ${t.worse[versus.worse]}`;
@@ -78,8 +90,9 @@ function trainingReason(c: Training, support: (id: string) => string | undefined
   }
 }
 
-function raceReason(c: RaceChoice): string {
+function raceReason(c: RaceChoice & { gimmick?: string }): string {
   const t = m.advice.race;
+  if (c.why === 'gimmick') return gimmickReason(c.gimmick);
   if (c.why === 'first') return t.first;
   if (c.milestone) return t.milestone(t.until[c.milestone.turn]!, c.milestone.fans);
   const fit = t.fit(t.terrain[c.terrain], t.distance[c.distance]);
@@ -88,9 +101,19 @@ function raceReason(c: RaceChoice): string {
 }
 
 export function choiceText(c: TurnChoice, support: (id: string) => string | undefined): ChoiceText {
+  const text = ownText(c, support);
+  const { help } = m.advice.gimmick;
+  return c.gimmick
+    ? { ...text, help: [text.help, help(c.gimmick)].filter((x) => x).join('. ') }
+    : text;
+}
+
+function ownText(c: TurnChoice, support: (id: string) => string | undefined): ChoiceText {
   const t = m.advice;
   switch (c.kind) {
     case 'rest':
+      if (c.why === 'gimmick')
+        return { title: t.rest.title, reason: gimmickReason(c.gimmick), help: '' };
       return {
         title: t.rest.title,
         reason:
@@ -104,6 +127,8 @@ export function choiceText(c: TurnChoice, support: (id: string) => string | unde
         help: t.rest.help[c.why],
       };
     case 'outing':
+      if (c.why === 'gimmick')
+        return { title: t.outing.title, reason: gimmickReason(c.gimmick), help: '' };
       return {
         title: t.outing.title,
         reason: c.why === 'refill' ? t.outing.refill(c.energy) : t.outing[c.why](moodName(c.mood)),
@@ -124,11 +149,18 @@ export function choiceText(c: TurnChoice, support: (id: string) => string | unde
     case 'press':
       return {
         title: t.press.title(c.stats.map(statName).join(', ')),
-        reason: c.why === 'friendship' ? t.press.friendship : t.press.hint(list(c.names)),
+        reason:
+          c.why === 'gimmick'
+            ? gimmickReason(c.gimmick)
+            : c.why === 'friendship'
+              ? t.press.friendship
+              : t.press.hint(list(c.names)),
         help:
-          c.why === 'friendship'
-            ? t.training.help.friendship
-            : t.training.help.hint(c.names.join(', ')),
+          c.why === 'gimmick'
+            ? t.training.help.scope
+            : c.why === 'friendship'
+              ? t.training.help.friendship
+              : t.training.help.hint(c.names.join(', ')),
       };
     case 'training': {
       const { facts: f, seen } = c;

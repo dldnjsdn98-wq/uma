@@ -214,6 +214,38 @@ describe('보이고 숨는 때', () => {
       data.catalog.value = null;
     }
   });
+  it('이번 턴의 기믹이 권하는 행동이 추천이 된다. 사용자가 고친 값을 따르고 추천 선택을 모두 숨기면 없다', async () => {
+    const guides = await import('@uma/feature-guides/selectors');
+    const list = guides.scenarioGimmicks as unknown as Signal<unknown>;
+    const { scenarios } = await import('../data.ts');
+    const { items } = (await import('../../../../data/generated/scenarios.json')).default;
+    scenarios.value = items as unknown as typeof scenarios.value;
+    const gimmick = (x: object = {}) => ({
+      key: 'k',
+      scenarioId: 'larc',
+      name: '내 기믹',
+      timing: { kind: 'turns', from: 31, to: 31 }, // 클래식급 4월 전반
+      choices: ['쉬기'],
+      actions: [{ kind: 'rest' }],
+      ...x,
+    });
+    const top = () => A.adviceNow.value.find((a) => a.role === 'pick');
+    try {
+      S.editDeck({ trainee: STILL, scenario: 'larc' });
+      readHud({ energy: 60 }, 1);
+      list.value = [gimmick()];
+      expect(top()).toMatchObject({ kind: 'rest', reason: '공략이 권하는 때예요: 내 기믹' });
+      list.value = [gimmick({ timing: { kind: 'turns', from: 32, to: 33 } })];
+      expect(top()).toBeUndefined();
+      list.value = [gimmick({ choices: [] })];
+      expect(top()).toBeUndefined();
+      list.value = [gimmick({ actions: [] })];
+      expect(top()).toBeUndefined();
+    } finally {
+      list.value = null;
+      scenarios.value = [];
+    }
+  });
   it('프레임 순서: 덮음 → 보임, 이벤트 → 다시 덮음 → 숨음, HUD를 읽으면 → 보임', () => {
     const frames = (n: number, ...f: Parameters<typeof watchFrame>) => {
       for (let i = 0; i < n; i++) watchFrame(...f);

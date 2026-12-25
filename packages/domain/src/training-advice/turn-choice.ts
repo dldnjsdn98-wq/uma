@@ -2,8 +2,9 @@
  * 이번 턴의 추천 하나와 대안 하나(TRN-13 4단계). 할 수 있는 행동을 한 줄로 세워 앞에서 고른다. 점수로 합치지 않으므로
  * 어느 줄에서 정해졌는지가 그대로 이유가 된다. 순서의 뜻은 지시서 T21 4단계에 있다
  */
-import { FAIL_ENERGY, inCampMonths, SAFE_FAIL } from './limits.ts';
-import { campReady, freeTurn, lowEnergy, lowMood, refillEnergy } from './rules.ts';
+import { gimmickChoices } from './gimmick.ts';
+import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, SAFE_FAIL } from './limits.ts';
+import { campReady, freeTurn, isLowMood, lowEnergy, lowMood, refillEnergy } from './rules.ts';
 import { raceForFans, raceForGoal, raceNow } from './race.ts';
 import { scenarioDeadline, styleOf } from './scenario.ts';
 import { trainingFacts, type PressedTrainings } from './trainings.ts';
@@ -166,7 +167,11 @@ export interface TurnAdvice {
 /** 훈련과 눌러 보기는 같은 종류의 행동이다 */
 const family = (c: TurnChoice) => (c.kind === 'press' ? 'training' : c.kind);
 
-export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
+/** 평가회까지 여유가 없는데 이번에 건설 계획을 채움 */
+const completes = (c: TurnChoice) => c.kind === 'training' && c.facts.plan != null;
+
+/** 할 수 있는 행동을 앞이 먼저인 한 줄로 세운다 */
+function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   // 할 수 없는 행동(휴식, 레이스)은 시나리오 추천을 꺼도 `rules.ts`와 `race.ts`가 뺀다
   const style: ScenarioStyle = (!off.has('scenario') && styleOf(i.scenarioId)) || {};
   const deadline = off.has('scenario') ? null : scenarioDeadline(i);
@@ -225,6 +230,15 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     ...tired,
     ...(race ? [race] : []),
   ];
+  return { line, trainings, facts, pressed, style };
+}
+
+/** 기믹을 보기 전의 추천과 대안 */
+function firstTwo(
+  i: AdviceInput,
+  off: ReadonlySet<AdviceGroup>,
+  { line, trainings, facts, pressed, style }: ReturnType<typeof lineUp>,
+): TurnAdvice {
   const [pick] = line;
   if (!pick) return { pick: null, alt: null };
 
@@ -247,4 +261,59 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     if (alt) return { pick, alt };
   }
   return { pick, alt: hinted ?? null };
+}
+
+export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
+  const lined = lineUp(i, off);
+  const base = firstTwo(i, off, lined);
+  if (off.has('scenario')) return base;
+  const { pick, alt } = base;
+  const best = [...lined.facts].sort(order)[0];
+  const [ask, second] = gimmickChoices(i, off, { ...lined, best }, (f) =>
+    asTraining(f, lined.facts),
+  );
+  if (!ask) return base;
+  // 안 눌러 본 우정 훈련은 기믹이 있어도 추천이나 대안에 남는다
+  const lit = lined.trainings.find((c) => c.kind === 'press' && c.why === 'friendship');
+  if (pick && same(ask, pick)) {
+    // 이미 추천이면 이유는 그대로 두고 기믹도 권한다고 알린다
+    const next = second && !same(second, pick) && !(lit && lit === alt) ? second : alt;
+    return { pick: { ...pick, gimmick: ask.gimmick }, alt: next };
+  }
+  // 때를 놓치면 안 되는 것과 체력은 기믹보다 앞선다. 추천할 것이 없는데 급하지 않은 기믹만 있으면 대안만 내지 않는다
+  const must = !!pick && ((pick.kind === 'race' && pick.last) || completes(pick));
+  if (must || !fitsNow(i, off, ask))
+    return pick ? { pick, alt: lit && lit === alt ? alt : ask } : base;
+  const next = [without(lit, ask), second, pick, alt].find((c) => c && !same(c, ask));
+  return { pick: ask, alt: next ?? null };
+}
+
+const RESTS: ReadonlySet<TurnChoice['kind']> = new Set(['rest', 'outing']);
+
+/** 눌러 보기에서 추천이 이미 말한 훈련을 뺀 것. 남는 것이 없으면 null */
+function without(c: TurnChoice | undefined, pick: TurnChoice): TurnChoice | null {
+  if (c?.kind !== 'press') return null;
+  const stats = pick.kind === 'press' ? c.stats.filter((s) => !pick.stats.includes(s)) : c.stats;
+  return stats.length ? { ...c, stats } : null;
+}
+
+/** 같은 행동인지. 훈련은 스탯까지 같아야 한다 */
+function same(a: TurnChoice, b: TurnChoice): boolean {
+  if (a.kind === 'training' && b.kind === 'training') return a.facts.stat === b.facts.stat;
+  if (a.kind === 'press' && b.kind === 'press') return `${a.stats}` === `${b.stats}`;
+  return a.kind === b.kind;
+}
+
+/**
+ * 지금 체력과 의욕에서 추천 자리에 둘 만한 행동인지. 아니면 대안으로만 알린다. 체력을 모르면 체력을 이유로 하거나 체력을 쓰는
+ * 행동을 앞에 두지 않는다. 휴식이 없는 시나리오에서도 같다
+ */
+function fitsNow(i: AdviceInput, off: ReadonlySet<AdviceGroup>, c: TurnChoice): boolean {
+  const { energy = null, mood = null } = i.turn ?? {};
+  if (c.kind === 'outing' && isLowMood(mood)) return true;
+  if (RESTS.has(c.kind)) return energy != null && energy <= CAMP_READY_ENERGY;
+  if (c.kind === 'training' && (c.facts.failRate ?? 0) > SAFE_FAIL) return false;
+  if (energy == null) return c.kind !== 'race';
+  if (off.has('condition') || !tiring(i)) return true;
+  return c.kind === 'training' && worthRisk(c);
 }

@@ -43,7 +43,10 @@ export const advice = {
   outing: {
     title: '외출',
     low: (mood: string) => `의욕이 ${be(mood)}. 외출하면 의욕이 오를 수 있어요`,
-    refill: (e: number) => `체력 ${e}%예요. 7월 원정 전에 외출로 채워 두세요`,
+    refill: (e: number | null) =>
+      e == null
+        ? '7월 원정 전에 외출로 체력을 채워 두세요'
+        : `체력 ${e}%예요. 7월 원정 전에 외출로 채워 두세요`,
     help: {
       low: '의욕은 훈련과 레이스에 영향을 줘요. 외출은 체력보다 의욕을 올리는 데 무게를 둬요',
       refill: '일반 외출이 아니라 사타케 메이와의 외출이에요',
@@ -145,6 +148,12 @@ export const advice = {
   keyEvents: {
     title: (card: string) => `${card} 이벤트 남음`,
     help: '남은 이벤트에서 얻을 수 있는 핵심 스킬이에요. 선택지에 따라 달라요',
+  },
+  /** 이번 턴의 기믹(공략)이 권하는 행동 */
+  gimmick: {
+    reason: (name: string) => `공략이 권하는 때예요: ${name}`,
+    fail: (failEnd: string) => `공략이 권하지만 ${failEnd}`,
+    help: (name: string) => `시나리오 공략: ${name}`,
   },
   /** 이 시나리오에서는: 추천의 ⓘ 끝에 붙는다. 읽지 못하는 값은 여기에만 적는다 */
   scenario: {
