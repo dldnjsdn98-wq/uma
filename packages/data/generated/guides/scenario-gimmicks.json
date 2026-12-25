@@ -210,6 +210,11 @@
         "사타케 메이와 외출",
         "휴식"
       ],
+      "actions": [
+        {
+          "kind": "outing"
+        }
+      ],
       "reason": "원정 첫 턴 휴식은 스탯·적성 포인트 손해가 크다",
       "source": "https://uma.inven.co.kr/dataninfo/guide/?bidx=301688",
       "checkedAt": "2026-12-14"

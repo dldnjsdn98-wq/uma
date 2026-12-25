@@ -25,6 +25,12 @@ describe('기믹 편집 저장 형식(guides.gimmickEdits v1)', () => {
     };
     const ok = (v: unknown) => gimmickEditsSchema.safeParse(v).success;
     expect(ok({ edits: { 'mujinto/a': edit }, added: [user] })).toBe(true);
+    // 그 턴에 할 행동은 나중에 더한 선택 칸이다(위 기록에는 없다)
+    const actions = [{ kind: 'training', stat: 'speed' }, { kind: 'rest' }];
+    expect(
+      ok({ edits: { 'mujinto/a': { ...edit, actions } }, added: [{ ...user, actions }] }),
+    ).toBe(true);
+    expect(ok({ edits: {}, added: [{ ...user, actions: [{ kind: 'sleep' }] }] })).toBe(false);
     expect(ok({ edits: { bad: edit }, added: [] })).toBe(false);
     expect(ok({ edits: { 'mujinto/a': { ...edit, reason: 'x'.repeat(81) } }, added: [] })).toBe(
       false,

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Course } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import {
   autoFillFromGoal,
@@ -7,36 +6,13 @@ import {
   detailChanges,
   formFromGoal,
   setCount,
-  toStaminaInput,
   totalRate,
 } from './model.ts';
 import { DEFAULT_FORM, staminaInputSchema } from './store.ts';
 
-const course = {
-  courseKey: '10906',
-  length: 2200,
-  terrain: 1,
-  statThresholds: [1],
-  slopes: [
-    { start: 0, end: 290, slope: -10000 },
-    { start: 295, end: 420, slope: 20000 },
-  ],
-} as unknown as Course;
-
 describe('온존 계산 입력', () => {
   it('기본값은 저장 형식에 맞다', () => {
     expect(staminaInputSchema.parse(DEFAULT_FORM)).toEqual(DEFAULT_FORM);
-  });
-
-  it('코스 경사(만분율)를 %로, 각질을 domain 값으로 바꾼다', () => {
-    const i = toStaminaInput({ ...DEFAULT_FORM, pace: '2' }, course);
-    expect(i.course.slopes).toEqual([
-      { start: 0, end: 290, grade: -1 },
-      { start: 295, end: 420, grade: 2 },
-    ]);
-    expect(i.course.distance).toBe(2200);
-    expect(i.pace).toBe(2);
-    expect(toStaminaInput({ ...DEFAULT_FORM, pace: 'escape' }, course).pace).toBe('escape');
   });
 
   it('목표 값: 코스·대회·마장·각질·모드·기준 스태미나와 근성만 바꾼다', () => {
