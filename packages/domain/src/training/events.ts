@@ -38,13 +38,20 @@ export function entryFromRecognition(
           skillPt: e.skillPt,
           moodText: e.moodText,
           energy: e.energy,
+          ...(e.goal ? { goal: e.goal } : {}),
           ...(e.agree ? { agree: e.agree } : {}),
         },
       };
     case 'training-event':
       return {
         key: `event:${e.key}`,
-        body: { kind: 'event', title: e.title, choices: [...e.choices] },
+        body: {
+          kind: 'event',
+          title: e.title,
+          choices: [...e.choices],
+          ...(e.energy != null ? { energy: e.energy } : {}),
+          ...(e.moodText ? { moodText: e.moodText } : {}),
+        },
       };
     case 'training-hint':
       return { key: `hint:${e.key}`, body: { kind: 'hint', text: e.text } };

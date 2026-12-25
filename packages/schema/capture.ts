@@ -433,6 +433,21 @@ export interface TrainingIsland {
   evalTurns: number | null;
 }
 
+/**
+ * 시나리오 '무인도'의 훈련 메뉴 오른쪽 아래 [섬 특훈] 단추(TRN-13). 건설 계획(`TrainingIsland`)이 없는 때에도 보이므로 따로 둔다
+ */
+export interface IslandSpecial {
+  /** 'locked' = 아직 잠김(회색 `?`), 'none' = 섬 특훈권이 없음(어두운 단추), 'ready' = 있음(밝은 단추). 장수는 모른다 */
+  state: 'locked' | 'none' | 'ready';
+  /**
+   * 단추 위 `우정 n명`. 배지가 없으면 0. 'ready'가 아니면 게임이 보여 주지 않으므로 null이다(0명이라는 뜻이 아니다).
+   * 배지는 반짝이므로 없다는 것은 여러 번 본 뒤에 정한다. 못 읽었으면 null
+   */
+  friends: number | null;
+  /** 단추의 `!`(힌트). 'ready'가 아니거나 못 읽었으면 null */
+  hint: boolean | null;
+}
+
 /** `training-hud`의 칸별 확인 횟수 */
 export interface HudAgree {
   stats: number[];
@@ -565,6 +580,8 @@ export type TrainingRecognitionEvent =
       friendshipButtons?: (boolean | null)[];
       /** 시나리오 무인도의 칸. 다른 시나리오이거나 그 자리가 가려졌으면 칸이 없다 */
       island?: TrainingIsland;
+      /** [섬 특훈] 단추. 다른 시나리오이거나, 섬 합숙이라 단추가 없거나, 가려졌거나 또렷하지 않으면 칸이 없다 */
+      islandSpecial?: IslandSpecial;
     }
   | {
       type: 'training-start';

@@ -33,11 +33,12 @@ vi.mock('../data.ts', async () => {
     deckEvents: signal(null),
     scenarios: signal([]),
     loadFailed: signal({ base: false, events: false }),
+    races: signal([]),
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
-    names: { card: () => undefined, support: () => undefined },
+    names: { card: () => undefined, support: () => undefined, supportName: () => undefined },
   };
 });
 vi.mock('@uma/workers/vision', () => ({
@@ -326,7 +327,7 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
   it('두 개를 눌러 본 뒤부터 견주고, 모자란 스탯은 비교가 대신한다', () => {
     press('b', 'speed');
     expect(A.compareNow.value).toBeNull();
-    expect(kinds()).toEqual(['low-energy', 'stat-gap']);
+    expect(kinds()).toEqual(['rest', 'stat-gap']);
     press('b', ...ALL.slice(1));
     expect(
       A.compareNow.value!.rows.map((r) => r.status === 'read' && [r.fill, r.failRate]),
@@ -338,7 +339,11 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
       [13, 0],
     ]);
     expect(A.compareNow.value!.most).toEqual(['guts']);
-    expect(kinds()).toEqual(['low-energy']);
+    // 지능만 실패율이 0%라 훈련이 추천이고, 체력이 낮아 휴식이 대안이다
+    expect(A.adviceNow.value.map((a) => [a.role, a.title])).toEqual([
+      ['pick', '지능'],
+      ['alt', '휴식'],
+    ]);
   });
   it('목표의 주자가 아니면 상승량과 실패율만 보인다', () => {
     S.editDeck({ trainee: '100101' });
@@ -410,13 +415,13 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     await A.setAdviceOn(false);
     expect(A.compareNow.value).toBeNull();
   });
-  it('비교만 끄면 모자란 스탯이 돌아오고, 읽은 값은 계속 기록한다(D169)', async () => {
+  it('비교 표만 끄면 추천은 그대로고 모자란 스탯이 돌아오며, 읽은 값은 계속 기록한다(D169)', async () => {
     press('b', 'speed', 'guts');
-    expect(kinds()).toEqual(['low-energy']);
+    expect(kinds()).toEqual(['rest', 'training']);
     await A.setAdviceGroup('compare', false);
     expect(A.compareNow.value).toBeNull();
     expect('compare' in published.at(-1)!).toBe(false);
-    expect(kinds()).toEqual(['low-energy', 'stat-gap']);
+    expect(kinds()).toEqual(['rest', 'training', 'stat-gap']);
     press('b', 'wit');
     expect(M.menuReads.value).toHaveLength(3);
     // 끈 동안 누른 것도 켜면 바로 보인다
@@ -478,7 +483,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
       expect.objectContaining({
         kind: 'training',
         title: '근성',
-        reason: '우정 쌓을 서포트 2명 이상 · 실패 4%',
+        reason: '우정 쌓을 서포트 2명 이상, 실패 4%예요',
       }),
     ]);
   });
@@ -548,7 +553,11 @@ describe('우정·힌트·시나리오(3단계)', () => {
       partners: [{ friendship: true }, { friendship: false }],
       friendshipButtons: [true, false, false, true, false],
     });
-    expect(A.adviceNow.value.map((a) => a.title)).toEqual(['근성', '스피드']);
+    expect(A.adviceNow.value.map((a) => a.title)).toEqual([
+      '근성',
+      '스피드 눌러 보기',
+      '스피드가 가장 모자람',
+    ]);
     watchFrame('training-hud', null);
     readHud({ dateText: '클래식급 4월 후반' }, 2);
     watchFrame('training-hud', null);
@@ -634,8 +643,8 @@ describe('우정·힌트·시나리오(3단계)', () => {
       M.clearTrainingMenu();
       note({ ...x, ...(island ? { island } : {}) } as TrainingMenuRead);
       const told = A.adviceNow.value
-        .filter((a) => a.reason.includes('우정 훈련'))
-        .flatMap((a) => a.title.split(', '));
+        .filter((a) => a.kind === 'press' || a.reason.includes('우정 훈련'))
+        .flatMap((a) => a.title.replace(' 눌러 보기', '').split(', '));
       const want = names.filter((_, k) => x.friendshipButtons[k]);
       expect(told.sort(), file).toEqual(want.sort());
       seen += want.length;
@@ -657,7 +666,10 @@ describe('우정·힌트·시나리오(3단계)', () => {
     );
     expect(Object.keys(A.compareNow.value!).sort()).toEqual(['most', 'rows']);
     expect(A.compareNow.value!.rows.some((r) => 'marks' in r)).toBe(false);
-    expect(kinds()).toEqual([]);
+    // 우정·힌트는 말하지 않고, 두 훈련의 상승량만 견준다
+    expect(A.adviceNow.value.map((a) => a.reason)).toEqual([
+      '모자란 스탯을 29만큼 채우지만 실패 4%예요',
+    ]);
     const { container } = render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
     expect(rowNames()).toEqual(['스피', '스태', '파워', '근성', '지능']);
     expect(container.querySelector('.training-compare--marked')).toBeNull();
@@ -684,7 +696,7 @@ describe('보일 추천 고르기', () => {
 
   it('기본은 모두 켜짐. 하나를 끄면 바로 반영되고 오버레이도 따른다', async () => {
     readHud({ energy: 30 });
-    expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['low-energy', 'stat-gap']);
+    expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['rest', 'stat-gap']);
     await open();
     for (const g of ADVICE_GROUPS) expect(box(g).checked).toBe(true);
     fireEvent.click(box('condition'));

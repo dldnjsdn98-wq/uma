@@ -15,7 +15,7 @@ import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import { MissingHints } from './MissingHints.tsx';
 import { fmtNum as num } from './model.ts';
-import { MissedSkills, PlannedMark } from './PlannedMarks.tsx';
+import { ChoiceMark, MissedSkills, PlannedMark } from './PlannedMarks.tsx';
 import type { OverlayDeckSlot, OverlaySnapshot } from './overlay-model.ts';
 
 export interface OverlayViewProps {
@@ -241,6 +241,7 @@ function EventSection({ event }: { event: NonNullable<Snap['event']> }) {
         {event.choices.map((c, i) => (
           <li key={i} class="training-choice">
             {c.planned && <PlannedMark planned={c.planned} />}
+            {c.advice && <ChoiceMark reason={c.advice} />}
             <span class="training-choice__label">
               {c.important && (
                 <Badge tone="accent" icon="star">

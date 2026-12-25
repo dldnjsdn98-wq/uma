@@ -210,6 +210,7 @@ describe('글자 해석', () => {
     expect(parseMood('최상')).toBe('best');
     expect(parseMood('좋음')).toBe('good');
     expect(parseMood('양호')).toBe('good');
+    expect(parseMood('저조')).toBe('bad');
     expect(parseMood('나쁨')).toBe('bad');
     expect(parseMood('최악')).toBe('worst');
     expect(parseMood('')).toBeNull();
@@ -516,6 +517,43 @@ describe('수동 수정 후 상태 일관', () => {
     const log = build(truthBodies());
     const shuffled = [...log].reverse();
     expect(replay(shuffled, ctx)).toEqual(replay(log, ctx));
+  });
+});
+
+describe('목표 칸(TRN-13 4단계)', () => {
+  const hud = (key: string, dateText: string, goal?: object) =>
+    E(key, {
+      kind: 'hud',
+      dateText,
+      turnsLeft: 9,
+      stats: [300, 300, 300, 300, 300],
+      skillPt: 10,
+      moodText: null,
+      energy: 80,
+      ...(goal ? { goal: goal as never } : {}),
+    });
+  const goals = (...log: TrainingEntry[]) => replay(log, ctx).turns.map((t) => t.goal);
+  const short = { text: '팬을 5000명 모은다', status: 'short', fansLeft: 3752 };
+  it('같은 턴에는 못 읽은 항목만 앞의 값으로 채운다', () => {
+    const SEP = '주니어급 9월 전반';
+    expect(goals(hud('h1', SEP, short), hud('h2', SEP))).toEqual([short]);
+    const partly = { text: null, status: null, fansLeft: null };
+    expect(goals(hud('h1', SEP, short), hud('h2', SEP, partly))).toEqual([short]);
+    const done = { text: null, status: 'done', fansLeft: null };
+    expect(goals(hud('h1', SEP, short), hud('h2', SEP, done))).toEqual([
+      { ...short, status: 'done', fansLeft: null },
+    ]);
+  });
+  it('같은 key로 다시 읽었는데 목표 칸이 가려졌어도 남고, 같은 key라도 남은 턴이 다르면 잇지 않는다', () => {
+    const SEP = '주니어급 9월 전반';
+    expect(goals(hud('h1', SEP, short), hud('h1', SEP))).toEqual([short]);
+    const first = hud('h1', SEP, short);
+    const next = { ...hud('h1', SEP), turnsLeft: 8 } as TrainingEntry;
+    expect(goals(first, next)).toEqual([undefined]);
+  });
+  it('턴이 바뀌면 앞 턴의 팬 수를 이어 쓰지 않는다', () => {
+    const log = [hud('h1', '주니어급 9월 전반', short), hud('h2', '주니어급 9월 후반')];
+    expect(goals(...log)).toEqual([short, undefined]);
   });
 });
 
@@ -2419,5 +2457,46 @@ describe('이벤트가 아닌 곳에서 나온 힌트(D206 인자 계승, 훈련
     const line = E('c1:skill:k1', { kind: 'skill-seen', name: '외장 탱크', hintLv: 3, cost: 126 });
     const s = replay([event, hint, line], ctx);
     expect(s.hints['200762']!.hintLv).toBe(3);
+  });
+});
+
+describe('이벤트가 떴을 때의 체력과 의욕(TRN-15)', () => {
+  const event = (key: string, more: object, title = '모퉁이에선 조심할게요!') =>
+    E(key, { kind: 'event', title, choices: [], ...more } as TrainingEntryBody);
+
+  it('인식 사건의 칸을 넘기고, 없으면 만들지 않는다', () => {
+    const base = {
+      type: 'training-event' as const,
+      at: 0,
+      key: 'e1',
+      title: '제목',
+      titleRaw: [] as string[],
+      choices: [] as string[],
+      votes: { title: 1, total: 1 },
+    };
+    expect(entryFromRecognition(base)!.body).toEqual({ kind: 'event', title: '제목', choices: [] });
+    expect(
+      entryFromRecognition({ ...base, energy: null, moodText: null })!.body,
+    ).not.toHaveProperty('energy');
+    const read = entryFromRecognition({ ...base, energy: 0, moodText: '보통' });
+    expect(read!.body).toMatchObject({ energy: 0, moodText: '보통' });
+  });
+
+  it('제목 뒤에 읽혀도 붙고, 그 이벤트 동안은 처음 읽은 값이다. 다른 이벤트로 이어지지 않는다', () => {
+    const hud0 = hud('h', '클래식급 4월 후반', [300, 200, 250, 150, 220]);
+    const read = { energy: 30, moodText: '부조' };
+    const log = [
+      hud0,
+      event('event:e1', {}),
+      event('event:e1', read),
+      event('event:e1', { energy: 60 }),
+    ];
+    expect(replay(log, ctx).current).toMatchObject({ energy: 30, mood: 'bad' });
+    // 패널을 덮었다 걷어 새 기록으로 온 같은 이벤트
+    expect(replay([...log, event('event:e2', { energy: 60 })], ctx).current).toMatchObject({
+      energy: 30,
+    });
+    const next = replay([...log, event('event:e3', {}, '비 오는 날의 약속')], ctx).current!;
+    expect([next.energy, next.mood]).toEqual([undefined, undefined]);
   });
 });
