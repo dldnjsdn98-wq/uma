@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import type { Signal } from '@preact/signals';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 
 vi.mock('./gimmick-actions.ts', async () => {
   const { signal } = await import('@preact/signals');
@@ -22,13 +23,35 @@ vi.mock('./data.ts', () => {
 });
 vi.mock('@uma/feature-shell/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { includeUnreleased: signal(true), krDates: (d: unknown) => d };
+  /** 일정 보정 흉내: 값이 있으면 모든 시나리오의 예상일을 그 날짜로 옮긴다 */
+  const moved = signal<string | null>(null);
+  return {
+    includeUnreleased: signal(true),
+    moved,
+    krDates: (d: object) => (moved.value ? { krDate: null, krEstimated: moved.value } : d),
+  };
 });
 
+const { includeUnreleased, moved } = (await import('@uma/feature-shell/selectors')) as unknown as {
+  includeUnreleased: Signal<boolean>;
+  moved: Signal<string | null>;
+};
 const { ScenarioTab } = await import('./ScenarioTab.tsx');
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  moved.value = null;
+  includeUnreleased.value = true;
+});
 
 describe('시나리오 기믹 화면(GDE-04)', () => {
+  it('화면을 연 채 일정 보정이 바뀌면 나온 시나리오 목록도 바뀐다(6-B3)', async () => {
+    includeUnreleased.value = false;
+    render(<ScenarioTab scenarioId="a" />);
+    expect(await screen.findByText('A 기믹 공략이 아직 없어요')).toBeTruthy();
+    await act(async () => void (moved.value = '2999-01-01'));
+    expect(screen.queryByText('A 기믹 공략이 아직 없어요')).toBeNull();
+  });
+
   it('편집 패널을 연 채 시나리오를 바꾸면 패널을 닫는다(이전 시나리오에 저장하지 않게)', async () => {
     const { rerender } = render(<ScenarioTab scenarioId="a" />);
     fireEvent.click(await screen.findByRole('button', { name: '기믹 추가' }));

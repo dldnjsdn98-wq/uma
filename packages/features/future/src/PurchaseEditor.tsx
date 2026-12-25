@@ -13,7 +13,10 @@ import { DateField, FieldGrid, NumberField } from './fields.tsx';
 export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
   const packages = futureData.value?.income.packages ?? [];
   const entries = plan.value.value.purchases;
-  const pkgId = useSignal<string>(packages[0]?.id ?? '');
+  /** 고른 패키지. 고르기 전(null)에는 첫 패키지다(자료가 화면보다 늦게 올 수 있다) */
+  const picked = useSignal<string | null>(null);
+  const currentPkg = () => picked.value ?? packages[0]?.id ?? '';
+  const pkgId = currentPkg();
   const from = useSignal<string | null>(null);
   const to = useSignal<string | null>(null);
   const count = useSignal<number | null>(null);
@@ -28,21 +31,21 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
   };
   const startEdit = (e: PurchaseEntryValue) => {
     editing.value = e.id;
-    pkgId.value = e.packageId;
+    picked.value = e.packageId;
     from.value = e.from;
     to.value = e.to;
     count.value = e.count;
   };
   const pkgOf = (id: string): FuturePackage | undefined => packages.find((p) => p.id === id);
   const save = (next: PurchaseEntryValue[]) => plan.update((c) => ({ ...c, purchases: next }));
-  const selected = pkgOf(pkgId.value);
+  const selected = pkgOf(pkgId);
   const periodic = selected?.effect.kind === 'dailyJewels';
   const invalid = !selected || (from.value !== null && to.value !== null && from.value > to.value);
   const add = () => {
     if (invalid || saving.value) return;
     const row = {
       id: editing.value ?? createId('buy-'),
-      packageId: pkgId.value,
+      packageId: pkgId,
       from: from.value,
       to: to.value,
       count: periodic ? count.value : null,
@@ -59,7 +62,7 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
     const done = () => {
       const same =
         editing.value === sent.edit &&
-        pkgId.value === row.packageId &&
+        currentPkg() === row.packageId &&
         from.value === row.from &&
         to.value === row.to &&
         count.value === sent.count;
@@ -85,8 +88,8 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
             <Select
               id={id}
               label={m.purchase.package}
-              value={pkgId.value}
-              onChange={(v) => (pkgId.value = v)}
+              value={pkgId}
+              onChange={(v) => (picked.value = v)}
               options={packages.map((p) => ({ value: p.id, label: p.name }))}
             />
           )}

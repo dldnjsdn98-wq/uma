@@ -78,7 +78,8 @@ export function togglePackage(
 
 /**
  * 미래시 날짜 해석. 한국 서버 일정 보정(설정)이 있으면 일본 날짜가 있는 항목의 예상일을 보정만큼 옮긴다.
- * 보정 시그널을 읽으므로 렌더·useMemo 안에서 부르면 보정이 바뀔 때 다시 계산된다.
+ * 보정 시그널을 읽으므로 렌더·computed 안에서 부르면 보정이 바뀔 때 다시 계산된다.
+ * useMemo 안에서 부르면 의존 배열에 `krCalibration.value`를 넣어야 한다.
  */
 export function dateResolver(
   data: FutureData,

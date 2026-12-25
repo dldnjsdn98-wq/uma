@@ -212,7 +212,7 @@ export function planOdds(
 
 /**
  * 두 픽업에 뽑기 횟수를 나눌 때 각 픽업 확보 확률 표(FUT-06).
- * steps=4면 0%·25%·50%·75%·100%를 A에 배정.
+ * steps=4면 0%·25%·50%·75%·100%를 A에 배정. 횟수가 적어 같은 배분이 되풀이되면 한 줄만 둔다.
  */
 export function allocationTable(
   a: { rule: GachaPoolRule; copies: number },
@@ -223,9 +223,10 @@ export function allocationTable(
 ): { pullsA: number; pullsB: number; probA: number; probB: number; both: number }[] {
   const da = model.distribution(a.rule, a.copies);
   const db = model.distribution(b.rule, b.copies);
-  const out = [];
+  const out: ReturnType<typeof allocationTable> = [];
   for (let i = 0; i <= steps; i++) {
     const pullsA = Math.round((totalPulls * i) / steps);
+    if (out.at(-1)?.pullsA === pullsA) continue;
     const pullsB = totalPulls - pullsA;
     const probA = successProbability(da, pullsA);
     const probB = successProbability(db, pullsB);
