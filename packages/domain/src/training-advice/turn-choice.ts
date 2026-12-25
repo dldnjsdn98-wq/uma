@@ -6,7 +6,13 @@ import { gimmickChoices } from './gimmick.ts';
 import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, SAFE_FAIL } from './limits.ts';
 import { campReady, freeTurn, isLowMood, lowEnergy, lowMood, refillEnergy } from './rules.ts';
 import { raceForFans, raceForGoal, raceNow } from './race.ts';
-import { scenarioDeadline, scenarioSpecial, styleOf } from './scenario.ts';
+import {
+  scenarioDeadline,
+  scenarioOuting,
+  scenarioSave,
+  scenarioSpecial,
+  styleOf,
+} from './scenario.ts';
 import { trainingFacts, type PressedTrainings } from './trainings.ts';
 import type { StatName } from '../training/index.ts';
 import {
@@ -263,12 +269,15 @@ function firstTwo(
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
   const friendly = trainings.find((c) => c.kind === 'press' && c.why === 'friendship');
   // 특훈권을 곧 잃는 것은 그보다 먼저 알린다
-  const losing = special?.why === 'expiring';
+  const losing = special?.why === 'camp' || special?.why === 'expiring';
   const urgent = line.find(
     (c) => family(c) !== family(pick) && (c.kind === 'special' || completes(c)),
   );
   if (losing && urgent && pick.kind !== 'special') return { pick, alt: urgent };
   if (friendly && friendly !== pick) return { pick, alt: friendly };
+  // 체력이 낮으면 휴식이 대안이고, 휴식도 건설 Pt를 올리지 않는다
+  if (pick.kind === 'special' && energy == null && scenarioSave(i))
+    return { pick, alt: { kind: 'outing', why: 'save' } };
   const noRest = !!deadline && !!style.restBuildsNothing && pick.kind !== 'rest';
   const others = line.filter((c) => family(c) !== family(pick));
   // 휴식을 빼면서 체력을 쓰는 레이스나 위험한 훈련을 대신 내지 않는다
@@ -296,6 +305,13 @@ function firstTwo(
 }
 
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
+  const { pick, alt } = withGimmick(i, off);
+  const tucker = off.has('scenario') ? null : scenarioOuting(i);
+  const tell = (c: TurnChoice | null) => (tucker && c?.kind === 'outing' ? { ...c, tucker } : c);
+  return { pick: tell(pick), alt: tell(alt) };
+}
+
+function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
   const lined = lineUp(i, off);
   const base = firstTwo(i, off, lined);
   if (off.has('scenario')) return base;
@@ -317,7 +333,7 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     !!pick &&
     ((pick.kind === 'race' && pick.last) ||
       completes(pick) ||
-      (pick.kind === 'special' && pick.why === 'expiring'));
+      (pick.kind === 'special' && pick.why !== 'friendship'));
   if (must || !fitsNow(i, off, ask))
     return pick ? { pick, alt: lit && lit === alt ? alt : ask } : base;
   const next = [without(lit, ask), second, pick, alt].find((c) => c && !same(c, ask));
