@@ -196,10 +196,15 @@ describe('세션 기록', () => {
     ]);
   });
 
-  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결·내 이벤트 기록 포함, TRN-09·10)', async () => {
+  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결·출주표·목적·내 이벤트 기록 포함, TRN-09·10)', async () => {
     const id = S.activeId.value!;
     S.setAcquired('200012', true);
     S.linkParent(0, 'ind-e2e');
+    S.setRaceEntries([
+      { turn: 33, raceId: '101101' },
+      { turn: 20, raceId: '100201' },
+    ]);
+    S.setPurpose('factor');
     const now = new Date().toISOString();
     const mine = {
       id: 'my-backup',
@@ -226,6 +231,13 @@ describe('세션 기록', () => {
     await S.openSession(id);
     expect(S.state.value.acquired['200012']).toEqual({ acquired: true, manual: true });
     expect(S.state.value.parentLinks).toEqual(['ind-e2e', null]);
+    expect(S.state.value).toMatchObject({
+      entries: [
+        { turn: 20, raceId: '100201' },
+        { turn: 33, raceId: '101101' },
+      ],
+      purpose: 'factor',
+    });
     // 내 이벤트 기록: 지운 뒤 가져오면 돌아온다
     await S.deleteMyEvent('my-backup');
     expect(S.myEvents.value.find((e) => e.id === 'my-backup')).toBeUndefined();
