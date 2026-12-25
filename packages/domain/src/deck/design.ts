@@ -340,7 +340,7 @@ function fixedFromProfile(
         matches: v.judgement.matches,
         required: must.has(v.skillId),
         bookmarked: !!input.bookmarked?.has(v.skillId),
-        guide: v.reasons.some((r) => r.code === 'guide' || r.code === 'required-guide'),
+        guide: v.reasons.some((r) => r.code === 'guide'),
         duplicate: duplicate.has(v.skillId),
         category: v.category,
       })),
