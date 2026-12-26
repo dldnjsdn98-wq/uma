@@ -132,6 +132,28 @@ describe('가져오기 카드 연결', () => {
     expect(sent).toEqual([['training.setPaused', { paused: false }]]);
     expect(isTrainingResume({ type: 'training-save-event' })).toBe(false);
   });
+
+  it('패널의 [AI에게 물어보기]를 누를 때만 training.askAi로 넘긴다(TRN-17)', () => {
+    let panel: (m: unknown) => void = () => {};
+    const overlay = {
+      show: vi.fn(async () => true),
+      setBadge: vi.fn(async () => {}),
+      setExpanded: vi.fn(async () => {}),
+      onMessage: vi.fn((cb: (m: unknown) => void) => {
+        panel = cb;
+        return () => {};
+      }),
+    };
+    wireBubble(
+      { overlay } as unknown as AndroidBridge,
+      { overlay: { publish: vi.fn() } } as unknown as Platform,
+    );
+    sent.length = 0;
+    panel({ type: 'ready' });
+    expect(sent).toEqual([]);
+    panel({ type: 'training-ask-ai' });
+    expect(sent).toEqual([['training.askAi', {}]]);
+  });
 });
 
 describe('이벤트 알림 방식(TRN-07)', () => {
