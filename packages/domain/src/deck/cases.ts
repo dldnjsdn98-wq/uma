@@ -35,6 +35,7 @@ export interface CaseInput {
   anyCard?: boolean;
   /**
    * 꼭 챙길·포기할 스킬. 한도를 넘어 줄일 때 여기에 맞는 상태부터 남기고, 여기에 맞는 가장 좋은 경우를 꼭 넣는다.
+   * `drop`이 있으면 그 스킬 없이 더 늘릴 수 없는 경우도 모두 찾는다.
    * 결과를 거르지는 않는다(`narrowCases`)
    */
   keep?: ReadonlySet<string>;
@@ -175,16 +176,15 @@ function search(groups: readonly (readonly Mode[])[], limit: number, keep: Bits,
   return { states: best.sort((a, b) => b.size - a.size), complete };
 }
 
-/** 정한 스킬(`keep`은 모두, `drop`은 없이)에 맞게 가장 많이 챙기는 상태. 맞는 것이 없으면 null */
-function bestState(modes: readonly Mode[], keep: Bits, drop: Bits): State | null {
-  const usable = modes.filter((m) => !(m.lo & drop.lo) && !(m.hi & drop.hi));
+/** `keep`을 모두 챙기면서 가장 많이 챙기는 상태. 없으면 null */
+function bestState(modes: readonly Mode[], keep: Bits): State | null {
   const at = (b: Bits) =>
     Array.from({ length: 2 * WORD }, (_, i) => i).filter((i) =>
       i < WORD ? b.lo & (1 << i) : b.hi & (1 << (i - WORD)),
     );
   const kept = new Set(at(keep));
   const { plays } = bestCover({
-    plays: groupModes(usable).flatMap((group, g) =>
+    plays: groupModes(modes).flatMap((group, g) =>
       group.map((item) => ({
         item,
         group: String(g),
@@ -267,20 +267,29 @@ export function findDeckCases(input: CaseInput): CaseResult {
   const keep = known(new Set([...(input.keep ?? [])].filter((id) => reachable.has(id))));
   const drop = known(input.drop);
   const none: Bits = { lo: 0, hi: 0 };
-  const found = search(groupModes(modes), input.limit ?? DEFAULT_LIMIT, keep, drop);
-  const { complete } = found;
-  let { states } = found;
-  const isKept = (s: State) => includes(s, keep) && !(s.lo & drop.lo) && !(s.hi & drop.hi);
-  /** 맞는 상태 중 가장 좋은 것이 목록에 없으면 더한다 */
-  const ensure = (best: State | null, fits: (s: State) => boolean) => {
-    if (!best || states.some((s) => fits(s) && s.size >= best.size)) return;
-    // 새로 찾은 것에 모두 들어 있는 것은 뺀다. 정한 스킬에 맞는 것을 맞지 않는 것으로 바꾸지는 않는다
-    const covers = (s: State) => includes(best, s) && (isKept(best) || !isKept(s));
-    states = [...states.filter((s) => !covers(s)), best].sort((a, b) => b.size - a.size);
+  const limit = input.limit ?? DEFAULT_LIMIT;
+  const isClean = (s: Bits) => !(s.lo & drop.lo) && !(s.hi & drop.hi);
+  let states: State[] = [];
+  /** 목록에 더한다. 스킬이 모두 들어 있는 것은 빼되, 포기한 스킬이 없는 경우를 있는 경우로 가리지는 않는다 */
+  const add = (next: State) => {
+    const covers = (a: State, b: State) => includes(a, b) && (isClean(a) || !isClean(b));
+    if (states.some((s) => covers(s, next))) return;
+    states = [...states.filter((s) => !covers(next, s)), next];
   };
-  // 다 찾았으면 가장 좋은 것은 이미 있다. 포기할 스킬이 있으면 더 챙기는 경우에 가려 빠졌을 수 있다
-  if (!complete) ensure(bestState(modes, none, none), () => true);
-  if (sizeOf(drop) || (!complete && sizeOf(keep))) ensure(bestState(modes, keep, drop), isKept);
+  /** `usable`로 얻는 경우를 더한다. 다 찾았으면 true. 다 찾지 못했으면 가장 많이 챙기는 경우를 따로 찾아 넣는다 */
+  const collect = (usable: readonly Mode[]) => {
+    const found = search(groupModes(usable), limit, keep, drop);
+    found.states.forEach(add);
+    if (found.complete) return true;
+    const bests = [bestState(usable, none), sizeOf(keep) ? bestState(usable, keep) : null];
+    for (const best of bests) if (best) add(best);
+    // 모두 챙기는 경우는 다른 경우를 모두 포함하므로 더 찾을 것이 없다
+    return bests[0]?.size === new Set(usable.flatMap((m) => m.option.skills)).size;
+  };
+  const full = collect(modes);
+  // 포기할 스킬까지 챙기는 경우에 가려 빠진 것이 있으므로, 그 스킬을 주지 않는 방법만으로도 찾는다
+  const complete = !sizeOf(drop) || collect(modes.filter(isClean)) ? full : false;
+  states.sort((a, b) => b.size - a.size);
 
   const cases = states
     .filter((s) => s.size > 0)
@@ -307,8 +316,7 @@ export function findDeckCases(input: CaseInput): CaseResult {
 
   return {
     cases,
-    // 모두 챙기는 경우는 다른 경우를 모두 포함하므로 더 찾을 것이 없다
-    complete: complete || states[0]?.size === reachable.size,
+    complete,
     unreachable: targets
       .filter((id) => !reachable.has(id))
       .map((skillId) => ({

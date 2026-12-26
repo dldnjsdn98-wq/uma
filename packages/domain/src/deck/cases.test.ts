@@ -354,7 +354,7 @@ describe('findDeckCases: 챙길 스킬로 카드 찾기(DECK-14)', () => {
     expect(find([half[0]!], ids).cases[0]!.skills).toHaveLength(31);
     expect(() => find(half, [...ids, 'over'])).toThrow(RangeError);
   });
-  it('한도를 넘겨도, 꼭 챙길·포기할 스킬을 정해도 첫 경우가 가장 많이 챙긴다', () => {
+  it('꼭 챙길·포기할 스킬을 정해도 첫 경우가 가장 많이 챙기고, 빠진 경우가 있으면 알린다', () => {
     let seed = 9;
     const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
     const ids = Array.from({ length: 12 }, (_, i) => `s${i}`);
@@ -391,16 +391,24 @@ describe('findDeckCases: 챙길 스킬로 카드 찾기(DECK-14)', () => {
         [new Set<string>(), drop],
         [keep, drop],
       ] as const) {
-        const best = Math.max(
-          0,
-          ...decks
-            .filter((x) => [...k].every((id) => !reachable.has(id) || x.has(id)))
-            .filter((x) => ![...d].some((id) => x.has(id)))
-            .map((x) => x.size),
+        // 포기한 스킬 없이 더 늘릴 수 없는 묶음 가운데, 꼭 챙길 스킬이 모두 든 것
+        const clean = decks.filter((x) => ![...d].some((id) => x.has(id)));
+        const key = (x: Iterable<string>) => [...x].sort().join();
+        const all = new Set(
+          clean
+            .filter((x) => x.size && [...k].every((id) => !reachable.has(id) || x.has(id)))
+            .filter((x) => !clean.some((y) => y.size > x.size && [...x].every((id) => y.has(id))))
+            .map(key),
         );
+        const best = Math.max(0, ...[...all].map((x) => x.split(',').length));
         for (const limit of [1, 2, 400]) {
           const r = find(cards, ids, { limit, keep: k, drop: d });
-          const first = narrowCases(r.cases, k, d)[0];
+          const shown = narrowCases(r.cases, k, d);
+          const first = shown[0];
+          // 다 찾았다고 알릴 때는 하나도 빠지지 않아야 한다
+          const got = shown.map((c) => key(c.skills)).sort();
+          if (r.complete) expect(got, `#${n} ${limit} 전부`).toEqual([...all].sort());
+          if (limit === 400) expect(r.complete).toBe(true);
           expect(first?.skills.length ?? 0, `#${n} ${limit}`).toBe(best);
           expect((first?.slots ?? []).filter((x) => !x.owned).length).toBeLessThanOrEqual(1);
           checked += best;
