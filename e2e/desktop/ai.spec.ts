@@ -46,8 +46,9 @@ test('키를 저장하고 물으면 main이 정해진 주소로 보내고, 화�
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     };
-    // 가상 화면에는 열쇠고리가 없다. 있는 것으로 하고 나머지 암호화는 실제로 한다.
+    // 가상 화면에는 열쇠고리가 없다. 있는 것으로 하고 나머지는 실제로 돌린다.
     safeStorage.getSelectedStorageBackend = () => 'gnome_libsecret';
+    safeStorage.isEncryptionAvailable = () => true;
   });
   const sent = () => app.evaluate(() => (globalThis as unknown as { __sent: string[] }).__sent);
   const ask = () =>

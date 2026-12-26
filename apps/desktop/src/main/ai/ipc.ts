@@ -7,12 +7,17 @@ import { createAiService } from './service.ts';
 
 /** AI에게 물어보기의 IPC. 화면에는 키를 돌려주는 채널이 없다. */
 
-/** 운영체제 암호화. 리눅스에서 열쇠고리가 없으면 고정된 암호로 감싸므로(basic_text) 쓰지 않는다 */
+/**
+ * 운영체제 암호화. 리눅스에서 열쇠고리가 없거나 꺼져 있으면 Electron은 누구나 아는 고정된 암호로 감싸므로 쓰지 않는다.
+ * 종류(backend)는 데스크톱 환경 이름으로 짐작한 것이고 비동기 쪽은 늘 쓸 수 있다고 답한다.
+ * 열쇠고리가 실제로 있는지는 isEncryptionAvailable만 알려 준다(Electron 45에서 확인).
+ */
 const osCipher: KeyCipher = {
   async available() {
     if (process.platform === 'linux') {
       const backend = safeStorage.getSelectedStorageBackend();
       if (backend === 'basic_text' || backend === 'unknown') return false;
+      if (!safeStorage.isEncryptionAvailable()) return false;
     }
     return safeStorage.isAsyncEncryptionAvailable();
   },
