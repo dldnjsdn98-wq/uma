@@ -112,6 +112,31 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+/* 넓으면 다섯 칸이 바깥 격자에 바로 놓인다 */
+.pln-rental__row {
+  display: contents;
+}
+/* 대화상자 안이 다섯 칸(약 38rem)보다 좁으면 한 명씩 묶어 쌓는다: 이름 / 의상 / 적인자·별 / 스킬 */
+.pln-rental-box {
+  container-type: inline-size;
+}
+@container (max-width: 40rem) {
+  .pln-rental {
+    display: block;
+  }
+  .pln-rental__row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--uma-space-2);
+    padding: var(--uma-space-3) 0;
+    /* uma-style-ok: 일곱 명을 가르는 레일선. uma-row는 글자색도 바꿔 넓은 화면의 모양이 달라진다 */
+    border-bottom: 1px solid var(--uma-line);
+  }
+  .pln-rental__row > :not(select) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+}
 .pln-list {
   max-height: 50vh;
   overflow: auto;
