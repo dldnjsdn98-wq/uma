@@ -19,9 +19,10 @@ export function AskAi({ view, onAsk, onSettings }: AskAiProps) {
       {view.state === 'answer' ? (
         <>
           <Answer view={view} />
-          {view.again && onAsk && (
-            <Button size="sm" onClick={onAsk}>
-              {t.again}
+          {view.failed && <span role="status">{view.failed}</span>}
+          {view.again && (onAsk || view.again === 'waiting') && (
+            <Button size="sm" loading={view.again === 'waiting'} onClick={onAsk}>
+              {view.again === 'waiting' ? t.waiting : t.again}
             </Button>
           )}
         </>

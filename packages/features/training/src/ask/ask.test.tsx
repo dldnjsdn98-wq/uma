@@ -278,7 +278,7 @@ describe('상황이 바뀌면', () => {
     expect(cancel).not.toHaveBeenCalled();
     expect(view()).toEqual({ state: 'waiting' });
     await reply({ pick: rest, alt: 0, reason: '' });
-    expect(view()).toMatchObject({ state: 'answer', title: '휴식', again: true });
+    expect(view()).toMatchObject({ state: 'answer', title: '휴식', again: 'ask' });
     await ask();
     expect(asked[1]!.input).toMatch(/^\d+\. 섬 특훈$/m);
     await reply({ pick: 1, alt: 0, reason: '' });
@@ -294,7 +294,7 @@ describe('상황이 바뀌면', () => {
     await ask();
     expect(asked).toHaveLength(1);
     change();
-    expect(view()).toMatchObject({ state: 'answer', title: '스피드 훈련', again: true });
+    expect(view()).toMatchObject({ state: 'answer', title: '스피드 훈련', again: 'ask' });
     render(
       <OverlayView snap={published.at(-1)!} clickThrough={false} onAskAi={() => void K.askAi()} />,
     );
@@ -303,6 +303,27 @@ describe('상황이 바뀌면', () => {
     await tick();
     expect(asked).toHaveLength(2);
     expect(asked[1]!.input).toContain(text);
+  });
+  it('다시 묻는 동안에도, 실패해도 앞의 답은 남는다', async () => {
+    await setUp();
+    await ask();
+    await reply({ pick: 1, alt: 0, reason: '' });
+    readHud({ energy: 40 }, 1);
+    await ask();
+    expect(view()).toMatchObject({ title: '스피드 훈련', again: 'waiting' });
+    await ask();
+    expect(asked).toHaveLength(2);
+    answer!({ ok: false, error: 'offline' });
+    await tick();
+    const failed = { title: '스피드 훈련', again: 'ask', failed: m.ask.error.offline };
+    expect(view()).toMatchObject(failed);
+    render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+    expect(screen.getByText(m.ask.error.offline)).toBeTruthy();
+    // 새 답을 받으면 바뀌고 이유는 사라진다
+    await ask();
+    await reply({ pick: 2, alt: 0, reason: '' });
+    expect(view()).toMatchObject({ title: '스태미나 훈련' });
+    expect(view()).not.toHaveProperty('failed');
   });
   it('이벤트 화면이 떠도 같은 턴이면 기다리고, 연결을 끊으면 멈춘다', async () => {
     await setUp();

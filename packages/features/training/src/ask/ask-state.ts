@@ -82,8 +82,17 @@ const situation = computed<Situation | null>(() => {
 /** 기다리는 질문. 상황이 바뀌면 null이 되고, 늦게 온 답은 버린다 */
 const waiting = signal<{ key: string } | null>(null);
 /** sent = 답을 받은 질문에 보낸 글 */
-type Outcome = { answer: AiAnswer; sent: string } | { error: AiError };
-type Result = { key: string } & Outcome;
+interface Answered {
+  answer: AiAnswer;
+  sent: string;
+}
+type Outcome = Answered | { error: AiError };
+/** 다시 묻다 실패하면 앞의 답(got)과 이유(error)가 함께 있다 */
+interface Result {
+  key: string;
+  got?: Answered | undefined;
+  error?: AiError;
+}
 /** 보내는 글 전체. 답을 받은 글과 다르면 그사이 값이 달라진 것이다 */
 const textOf = ({ system, input }: AskRequest) => JSON.stringify([system, input]);
 const result = signal<Result | null>(null);
@@ -100,14 +109,16 @@ const setupOf = ({ provider, model }: Situation): string | null => {
 export const askNow = computed<AskView | null>(() => {
   const s = situation.value;
   if (!s) return null;
-  if (waiting.value?.key === s.key) return { state: 'waiting' };
+  const r = result.value?.key === s.key ? result.value : null;
+  const answered = (again?: 'ask' | 'waiting') =>
+    r?.got && answerView(r.got.answer, planNow.value, { again, failed: r.error });
+  if (waiting.value?.key === s.key) return answered('waiting') ?? { state: 'waiting' };
   const setup = setupOf(s);
   if (setup) return { state: 'setup', text: setup };
-  const r = result.value;
-  if (r?.key !== s.key) return { state: 'ask' };
-  return 'answer' in r
-    ? answerView(r.answer, planNow.value, r.sent !== textOf(s.request))
-    : errorView(r.error);
+  return (
+    answered(r?.got?.sent !== textOf(s.request) ? 'ask' : undefined) ??
+    (r?.error ? errorView(r.error) : { state: 'ask' })
+  );
 });
 
 /** 앞의 질문이 끝난 뒤에 다음 것을 보낸다 */
@@ -118,7 +129,9 @@ export function askAi(): Promise<void> {
   const s = situation.value;
   const view = askNow.value;
   const open =
-    view?.state === 'ask' || view?.state === 'error' || (view?.state === 'answer' && view.again);
+    view?.state === 'ask' ||
+    view?.state === 'error' ||
+    (view?.state === 'answer' && view.again === 'ask');
   if (!s || !open) return queue;
   const mine = (waiting.value = { key: s.key });
   return (queue = queue.then(() => send(s, mine)));
@@ -129,7 +142,11 @@ async function send(s: Situation, mine: { key: string }): Promise<void> {
   const stale = () => waiting.value !== mine;
   const finish = (r: Outcome | null) => {
     if (stale()) return;
-    result.value = r && { key: s.key, ...r };
+    // 다시 물은 것이 실패해도 요금을 내고 받은 답은 지우지 않는다
+    const got = result.value?.key === s.key ? result.value.got : undefined;
+    if (!r) result.value = got ? { key: s.key, got } : null;
+    else if ('answer' in r) result.value = { key: s.key, got: r };
+    else result.value = { key: s.key, got, error: r.error };
     waiting.value = null;
   };
   if (!ai || !s.model || stale()) return finish(null);
