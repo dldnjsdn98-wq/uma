@@ -45,6 +45,7 @@ const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> 
   upper: { tone: 'neutral', icon: 'info' },
   deck: { tone: 'ok', icon: 'success' },
   body: { tone: 'ok', icon: 'success' },
+  choice: { tone: 'neutral', icon: 'info' },
   owned: { tone: 'neutral', icon: 'info' },
   rental: { tone: 'neutral', icon: 'info' },
   inherit: { tone: 'warn', icon: 'warning' },
@@ -116,6 +117,7 @@ function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
       <span class="uma-strong">{skillName(line.data, t.skillId)}</span>
       {/* 대상은 모두 핵심이라 필수만 표시한다 */}
       {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
+      {t.guide && <Badge icon="map">{m.guideSkill}</Badge>}
       <Badge {...missingLook(t.status)}>{m.status[t.status]}</Badge>
       <CardLinks {...line} cards={t.cards} />
     </li>

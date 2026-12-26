@@ -11,6 +11,7 @@ import type {
   UpdateChannel,
   UpdateStatus,
 } from './types.ts';
+import type { PlatformAi } from './ai.ts';
 import type { CaptureSourceInfo } from '@uma/schema/capture';
 
 export interface BridgeFileFilter {
@@ -89,8 +90,11 @@ export interface DesktopBridge {
     /** main이 보내는 상태 변경 */
     onState(cb: (s: OverlayState) => void): () => void;
   };
+  /** AI에게 물어보기(T23). 요청과 키는 main이 맡는다. 없으면(이전 preload) 기능을 켜지 않는다 */
+  ai?: Omit<PlatformAi, 'providers'>;
 }
 
+export { AI_PROVIDERS } from './ai.ts';
 export { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
 /** IPC 채널 이름(main·preload 공용) */
@@ -128,6 +132,12 @@ export const IPC = {
   overlayState: 'uma:overlay:state',
   /** main → 렌더러 오버레이 상태 알림 */
   overlayChanged: 'uma:overlay:changed',
+  aiHasKey: 'uma:ai:has-key',
+  aiSetKey: 'uma:ai:set-key',
+  aiClearKey: 'uma:ai:clear-key',
+  aiModels: 'uma:ai:models',
+  aiAsk: 'uma:ai:ask',
+  aiCancel: 'uma:ai:cancel',
 } as const;
 
 /** main이 preload에 앱 정보를 넘기는 명령줄 인자(sandbox preload는 app을 못 쓴다) */

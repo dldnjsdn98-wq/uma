@@ -122,16 +122,10 @@ jobs:
           UMA_VERSION_NAME: ${{ env.UMA_APP_VERSION }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      # 네트워크 권한이 없는지 빌드한 APK에서 직접 확인한다(라이브러리 매니페스트 병합으로 끼어들 수 있어 매니페스트 원본만으로는 모른다)
-      - name: No network permission in APK
-        run: |
-          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
-          apk=$(ls apps/android/android/app/build/outputs/apk/debug/*.apk | head -n1)
-          "$aapt2" dump permissions "$apk" | tee apk-permissions.txt
-          if grep -E "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)" apk-permissions.txt; then
-            echo "::error::APK에 네트워크 권한이 들어 있어요(AndroidManifest.xml의 tools:node=\"remove\" 확인)"
-            exit 1
-          fi
+      # 빌드한 APK에서 직접 확인한다(라이브러리의 매니페스트와 코드가 병합으로 끼어들 수 있어 소스만으로는 모른다):
+      # 권한이 허용 목록과 정확히 같은지, ML Kit의 통계 전송 구성 요소와 코드가 없는지
+      - name: APK permissions and no telemetry
+        run: apps/android/scripts/check-apk.sh "$(ls apps/android/android/app/build/outputs/apk/debug/*.apk | head -n1)"
 
       - name: APK summary
         id: apk

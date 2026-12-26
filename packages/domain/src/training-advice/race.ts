@@ -7,6 +7,7 @@ import { distanceType } from '../race/index.ts';
 import { DEBUT_TURN } from '../training/index.ts';
 import {
   DIRT_FAN_MILESTONES,
+  FAIL_ENERGY,
   FAN_MILESTONES,
   FANS_FROM_TURN,
   LAST_YEAR_TURN,
@@ -17,20 +18,46 @@ import {
 } from './limits.ts';
 import { freeTurn } from './rules.ts';
 import { styleOf } from './scenario.ts';
-import type { AdviceInput, FanMilestone, RaceChoice } from './types.ts';
+import type { AdviceInput, FanMilestone, RaceChoice, EntryChoice } from './types.ts';
 
 const GRADES: readonly Race['grade'][] = ['G1', 'G2', 'G3', 'OP', 'Pre-OP'];
+
+/** 레이스에 나갈 수 있는 턴 */
+const canRace = (i: AdviceInput, turn: number) =>
+  turn > DEBUT_TURN && turn <= LAST_YEAR_TURN && !within(styleOf(i.scenarioId)?.noRace ?? [], turn);
+
+/** 이번 턴의 출주표. 없거나 레이스를 고를 수 없는 턴이면 null */
+export function raceEntry(i: AdviceInput): EntryChoice | null {
+  const t = freeTurn(i);
+  const at = (turn: number) => i.state.entries.find((e) => e.turn === turn);
+  const entry = t && at(t.turn);
+  if (!entry || !canRace(i, t.turn)) return null;
+  return {
+    kind: 'race',
+    why: 'entry',
+    raceId: entry.raceId,
+    name: i.races?.find((r) => r.id === entry.raceId)?.nameKo ?? null,
+    cost: styleOf(i.scenarioId)?.raceCost ?? null,
+    lowEnergy: t.energy != null && t.energy <= FAIL_ENERGY ? t.energy : null,
+    streak: streakSafe(t.turn) ? null : at(t.turn - 1) ? 'table' : 'unknown',
+  };
+}
 
 /** 그 턴에 열리는, 마장과 거리의 적성이 모두 맞는 레이스(등급 순) */
 function fitting(i: AdviceInput, turn: number): Race[] {
   const apt = i.aptitudes;
-  if (!apt || turn <= DEBUT_TURN || turn > LAST_YEAR_TURN) return [];
-  if (within(styleOf(i.scenarioId)?.noRace ?? [], turn)) return [];
+  if (!apt || !canRace(i, turn)) return [];
   return (i.races ?? [])
     .filter((r) => r.schedule.some((s) => (s.year - 1) * 24 + (s.month - 1) * 2 + s.half === turn))
     .filter((r) => Math.min(apt[r.terrain], apt[distanceType(r.distance)]) >= RACE_APTITUDE)
     .sort((a, b) => GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade));
 }
+
+/** 이번 턴에 나갈 수 있는, 적성에 맞는 레이스(등급 순) */
+export const openRaces = (i: AdviceInput): Race[] => {
+  const t = freeTurn(i);
+  return t ? fitting(i, t.turn) : [];
+};
 
 /** 이번 턴의 맞는 레이스. 없으면 null */
 export function raceNow(

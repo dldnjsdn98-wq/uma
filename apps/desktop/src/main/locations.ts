@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { AI_KEYS_FILE } from './ai/keys.ts';
 import { CONFIG_FILE, type DesktopConfig } from './config.ts';
 
 /**
@@ -13,12 +14,13 @@ export const DATA_MARKER = '.uma-gongbang-data';
 /** 옮기는 중 표식. 복사가 끝까지 되면 지운다. 남아 있으면 반만 복사된 폴더다(실패했거나 도중에 꺼짐). */
 const MOVING_MARKER = '.uma-gongbang-moving';
 
-/** 옮길 때 빼는 것: 실행 중 잠금 파일, 설정 파일(늘 기본 폴더에 있다), 표식(복사가 끝난 뒤에 남긴다) */
+/** 옮길 때 빼는 것: 실행 중 잠금 파일, 설정·AI 키 파일(늘 기본 폴더에 있다), 표식(복사가 끝난 뒤에 남긴다) */
 const SKIP = new Set([
   'SingletonLock',
   'SingletonSocket',
   'SingletonCookie',
   CONFIG_FILE,
+  AI_KEYS_FILE,
   DATA_MARKER,
   MOVING_MARKER,
 ]);

@@ -17,4 +17,5 @@ ext {
 // T19: 앱 전용 의존성
 ext {
     mlkitKoreanVersion = '16.0.1'
+    orgJsonVersion = '20250517'
 }

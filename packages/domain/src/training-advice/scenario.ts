@@ -11,7 +11,10 @@ import {
   island,
   islandDeadline,
   islandPlan,
+  islandReady,
+  islandSave,
   islandSpecial,
+  islandTucker,
   type IslandPlan,
 } from './scenarios/island.ts';
 import { larc } from './scenarios/larc.ts';
@@ -49,6 +52,15 @@ export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan |
 /** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트(우정을 껐으면 null) */
 export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
   islandSpecial(i, friends);
+
+/** 시나리오에만 있는 행동을 지금 할 수 있음 */
+export const specialReady = (i: AdviceInput) => islandReady(i);
+
+/** 시나리오에만 있는 행동을 미루고 기다릴 만함 */
+export const scenarioSave = (i: AdviceInput) => islandSave(i);
+
+/** 시나리오의 외출에서 고를 것 */
+export const scenarioOuting = (i: AdviceInput) => islandTucker(i);
 
 /** 시나리오 마감까지 여유가 없음 */
 export const scenarioDeadline = (i: AdviceInput) => islandDeadline(i);

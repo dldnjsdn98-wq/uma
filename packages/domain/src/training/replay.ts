@@ -41,6 +41,7 @@ import { isMyEventId } from './my-events.ts';
 import { matchScenario } from './scenario.ts';
 import { areSkillPlates, placeSkillLine, statusDiscounts, SURE_NAME } from './skill-line.ts';
 import { parseHintText, parseMood, similarity, textKey } from './text.ts';
+import { cleanEntries } from './race-entries.ts';
 import { turnTracker } from './turns.ts';
 
 /** 같은 힌트 결과를 다시 읽은 것으로 보는 간격(ms). 같은 턴·같은 스킬·같은 +n일 때만 */
@@ -589,6 +590,8 @@ export function replay(
   const parentLinks: TrainingState['parentLinks'] = [null, null];
   const menus: TrainingState['menus'] = {};
   let planned: TrainingState['planned'] = [];
+  let raceEntries: TrainingState['entries'] = [];
+  let purpose: TrainingState['purpose'] = null;
   let ended = false;
 
   for (const e of log) {
@@ -625,6 +628,12 @@ export function replay(
         break;
       case 'plan-choices':
         planned = e.choices;
+        break;
+      case 'race-entries':
+        raceEntries = cleanEntries(e.entries);
+        break;
+      case 'set-purpose':
+        purpose = e.purpose === 'main' || e.purpose === 'factor' ? e.purpose : null;
         break;
       case 'factor':
         factors.set(e.key, {
@@ -663,5 +672,7 @@ export function replay(
     parentLinks,
     reads: readsByEvent(r),
     planned,
+    entries: raceEntries,
+    purpose,
   };
 }

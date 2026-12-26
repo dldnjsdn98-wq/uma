@@ -151,22 +151,38 @@ export function hasTargets(t: GuideTargets): boolean {
   );
 }
 
+/** 목표의 대회·각질에 맞는 공략 칸. 대회 목표가 아니면 빈 목록 */
+function itemsForGoal(guides: readonly GuideFile[], goal: Pick<Goal, 'target' | 'pace'>) {
+  const { target } = goal;
+  if (target.kind !== 'competition') return [];
+  return guideItems(guides.filter((g) => g.eventId === target.competitionId)).filter(
+    (i) => i.group.pace === goal.pace,
+  );
+}
+
+/** 목표에 쓸 수 있는 공략 파일(같은 대회·각질). 둘 이상이면 사용자가 고른다(Goal.guideKey) */
+export function guideChoices(
+  guides: readonly GuideFile[],
+  goal: Pick<Goal, 'target' | 'pace'>,
+): GuideFile[] {
+  return [...new Set(itemsForGoal(guides, goal).map((i) => i.guide))];
+}
+
 /**
  * 목표에 맞는 공략 값. 대회(competition) 목표만 대상이고, 공략의 대회·각질이 목표와 같아야 한다.
+ * 사용자가 공략을 골랐으면(guideKey) 그 공략 안에서만 고른다. 맞는 칸이 없으면 고르지 않은 것으로 본다.
  * 고르는 순서: 목표 주자의 공략 → 주자 한정 없는 각질 공략 → 같은 각질의 다른 주자 공략(그룹 값만).
  * 그 순서 안에서 목표 값을 정한 칸을 먼저 쓰고, 아무 칸도 정하지 않았으면 첫 칸(우선순위만 목록 순서).
  * 맞는 공략이 없으면 null.
  */
 export function guideTargetsFor(
   guides: readonly GuideFile[],
-  goal: Pick<Goal, 'target' | 'pace' | 'runnerCardId'>,
+  goal: Pick<Goal, 'target' | 'pace' | 'runnerCardId' | 'guideKey'>,
   options: GuideTargetsOptions = {},
 ): GuideTargets | null {
-  if (goal.target.kind !== 'competition') return null;
-  const eventId = goal.target.competitionId;
-  const items = guideItems(guides.filter((g) => g.eventId === eventId)).filter(
-    (i) => i.group.pace === goal.pace,
-  );
+  const matched = itemsForGoal(guides, goal);
+  const chosen = matched.filter((i) => i.guide.key === goal.guideKey);
+  const items = chosen.length ? chosen : matched;
   const runner = goal.runnerCardId;
   const ordered: GuideItem[] = [
     ...items.filter((i) => runner != null && i.runner?.cardId === runner),

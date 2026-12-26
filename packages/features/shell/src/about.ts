@@ -102,6 +102,7 @@ export const LIBRARY_LICENSES: readonly LibraryLicense[] = [
   { name: 'Zod', license: 'MIT', path: 'licenses/zod.txt' },
   { name: 'idb', license: 'ISC', path: 'licenses/idb.txt' },
   { name: 'fflate', license: 'MIT', path: 'licenses/fflate.txt' },
+  { name: 'regenerator-runtime', license: 'MIT', path: 'licenses/regenerator-runtime.txt' },
   // Chromium 등 번들 구성 요소 고지는 electron-builder가 설치 폴더에 LICENSES.chromium.html로 함께 넣는다
   {
     name: 'Electron(Chromium 포함)',
@@ -115,5 +116,68 @@ export const LIBRARY_LICENSES: readonly LibraryLicense[] = [
     path: 'licenses/electron-updater.txt',
     only: 'desktop',
   },
+  // 이름과 전문은 모음 파일 하나에 있다(tools/vite-static/licenses.ts)
+  {
+    name: 'electron-updater와 함께 쓰는 15개',
+    license: 'MIT · ISC · BlueOak-1.0.0',
+    path: 'licenses/electron-updater-deps.txt',
+    only: 'desktop',
+  },
+  // 데스크톱의 AI에게 물어보기(T23). SDK와, SDK가 끌어와 main 묶음에 실제로 들어가는 것
+  {
+    name: '@anthropic-ai/sdk',
+    license: 'Apache-2.0',
+    path: 'licenses/anthropic-sdk.txt',
+    only: 'desktop',
+  },
+  {
+    name: '@anthropic-ai/sdk(1.0 이전 부분)',
+    license: 'MIT',
+    path: 'licenses/anthropic-sdk-mit.txt',
+    only: 'desktop',
+  },
+  {
+    name: '@opentelemetry/api',
+    license: 'Apache-2.0',
+    path: 'licenses/opentelemetry-api.txt',
+    only: 'desktop',
+  },
+  {
+    name: 'standardwebhooks',
+    license: 'MIT',
+    path: 'licenses/standardwebhooks.txt',
+    only: 'desktop',
+  },
+  {
+    name: '@stablelib/base64',
+    license: 'MIT',
+    path: 'licenses/stablelib-base64.txt',
+    only: 'desktop',
+  },
+  {
+    name: 'fast-sha256',
+    license: 'Unlicense',
+    path: 'licenses/fast-sha256.txt',
+    only: 'desktop',
+  },
   { name: 'Capacitor', license: 'MIT', path: 'licenses/capacitor.txt', only: 'android' },
+  // 네이티브 라이브러리. 이름 목록이 APK와 다르면 Gradle 빌드가 멈춘다(apps/android/android/app/licenses.gradle)
+  {
+    name: 'AndroidX·Kotlin 등 62개',
+    license: 'Apache-2.0',
+    path: 'licenses/android-apache.txt',
+    only: 'android',
+  },
+  {
+    name: 'ML Kit·Google Play 서비스 11개',
+    license: '구글 약관',
+    path: 'licenses/android-google.txt',
+    only: 'android',
+  },
+  {
+    name: 'ML Kit에 든 오픈소스',
+    license: '항목마다 다름',
+    path: 'licenses/mlkit-third-party.txt',
+    only: 'android',
+  },
 ];

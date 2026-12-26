@@ -49,7 +49,8 @@ export const m = {
   actions: {
     goal: '목표로 설정',
     goalHelpLabel: '목표로 설정 도움말',
-    goalHelp: '이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요. 데이터에 없는 스킬은 넣지 않아요',
+    goalHelp:
+      '이 대회와 각질로 목표를 바꾸고, 이 공략과 필수 스킬을 넣어요. 데이터에 없는 스킬은 넣지 않아요',
     deck: '덱 설계',
     deckNoRunner: '목표에 주자를 정하면 덱을 설계할 수 있어요',
     goalSet: (name: string) => `'${name}' 목표로 설정됨`,

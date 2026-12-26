@@ -14,6 +14,7 @@
     "icon": "node scripts/make-icon.mjs"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@preact/preset-vite": "^2.10.6",
     "@uma/app": "workspace:*",
     "@uma/feature-training": "workspace:*",

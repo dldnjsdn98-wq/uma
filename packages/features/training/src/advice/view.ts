@@ -78,7 +78,7 @@ const ICONS: Record<TurnChoice['kind'], IconName> = {
 
 /** 화면에 놓을 순서: 파이널즈의 스킬 구입 → 추천 → 대안 → 알림 */
 export function planViews(
-  { first, pick, alt, notes, scenario }: TurnPlan,
+  { first, pick, alt, notes, scenario, factorRun }: TurnPlan,
   /** full = 긴 이름(알림), short = 이유에 넣을 짧은 이름 */
   support: { full: SupportName; short: SupportName },
 ): AdviceView[] {
@@ -86,12 +86,15 @@ export function planViews(
     kind: c.kind,
     role,
     icon: ICONS[c.kind],
-    ...choiceText(c, support.short),
+    ...choiceText(c, support.short, factorRun),
   });
   // 시나리오 추천을 껐으면 시나리오를 말하지 않는다
   const { common, line, styles } = m.advice.scenario;
   const rule = scenario && styles[scenario];
-  const note = scenario === undefined ? [] : [rule ? line(rule) : common];
+  const note = [
+    ...(factorRun ? [m.advice.factorRun] : []),
+    ...(scenario === undefined ? [] : [rule ? line(rule) : common]),
+  ];
   const top = pick && choice(pick, 'pick');
   return [
     ...(first ? [{ ...adviceView(first, support.full), first: true as const }] : []),

@@ -2,7 +2,13 @@
  * 추천·대안의 제목과 이유(TRN-13 4단계). 이유는 한 문장, 40자(공백 포함)를 넘지 않는다. 넘으면 덜 중요한 것부터 뺀다.
  * 순수 계산
  */
-import { SAFE_FAIL, type RaceChoice, type TurnChoice } from '@uma/domain/training-advice';
+import {
+  SAFE_FAIL,
+  type RaceChoice,
+  type EntryChoice,
+  type TrainingPoint,
+  type TurnChoice,
+} from '@uma/domain/training-advice';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
 import { m } from '../messages.ts';
 
@@ -31,7 +37,19 @@ function gimmickReason(name = ''): string {
 
 type Training = Extract<TurnChoice, { kind: 'training' }>;
 
-function trainingReason(c: Training, support: (id: string) => string | undefined): string {
+/** 인자작은 남은 힌트가 많아 앞의 것만 적는다 */
+const HELP_NAMES = 6;
+const hintHelp = (names: readonly string[], factor: boolean) => {
+  const h = m.advice.training.help;
+  if (!factor) return h.hint(names.join(', '));
+  return h.anyHint(m.advice.more(names.slice(0, HELP_NAMES).join(', '), names.length - HELP_NAMES));
+};
+
+function trainingReason(
+  c: Training,
+  support: (id: string) => string | undefined,
+  factor: boolean,
+): string {
   const t = m.advice.training;
   const { facts: f, versus } = c;
   const plain = f.plan == null && !f.friendship && !f.bond && !f.hint && !f.fill;
@@ -40,13 +58,17 @@ function trainingReason(c: Training, support: (id: string) => string | undefined
       ? gimmickReason(c.gimmick)
       : m.advice.gimmick.fail(t.failEnd(f.failRate));
   // 이때 못한 점은 실패율이 아니다
+  const worseText = (p: Exclude<TrainingPoint, 'fail'>) =>
+    factor && p === 'hint' ? t.worse.anyHint : t.worse[p];
   if (versus?.better === 'fail' && versus.worse !== 'fail')
-    return `${t.lowerFail(f.failRate ?? 0)} ${t.worse[versus.worse]}`;
+    return `${t.lowerFail(f.failRate ?? 0)} ${worseText(versus.worse)}`;
   if (versus && versus.better !== 'fail') {
     // 실패할 수 있거나 실패율을 모르면 그것을 꼭 알린다
     const worse =
-      versus.worse === 'fail' || f.failRate !== 0 ? t.failEnd(f.failRate) : t.worse[versus.worse];
-    return `${t.better[versus.better](versus.by)} ${worse}`;
+      versus.worse === 'fail' || f.failRate !== 0 ? t.failEnd(f.failRate) : worseText(versus.worse);
+    const better =
+      factor && versus.better === 'hint' ? t.better.anyHint : t.better[versus.better](versus.by);
+    return `${better} ${worse}`;
   }
   if (
     f.fill &&
@@ -58,30 +80,43 @@ function trainingReason(c: Training, support: (id: string) => string | undefined
     f.plan == null
   )
     return `${t.fillBut(f.fill)} ${t.failEnd(f.failRate)}`;
+  if (f.needPt != null && plain && f.skillPt && f.failRate !== 0)
+    return `${t.skillPtBut(f.skillPt)} ${t.failEnd(f.failRate)}`;
+  // Pt만 이유이면 다른 면에서 앞선다고 하지 않는다
+  if (!factor && plain && f.needPt && f.skillPt)
+    return c.fillsMost === 'skillPt' ? t.end.mostSkillPtShort : t.end.skillPt(f.skillPt);
   // 앞이 중요하다. 첫 이유와 실패율은 빼지 않는다
+  const hint = f.hint?.supportId ? [`${cut(support(f.hint.supportId) ?? m.unknownCard)} 힌트`] : [];
   const facts = [
     ...(f.plan != null ? [t.plan(f.plan)] : []),
+    ...(factor ? hint : []),
     ...(f.friendship ? [t.friendship(f.friends)] : []),
     ...(f.bond ? [t.bond(f.bond, f.bondMore)] : []),
-    ...(f.hint?.supportId ? [`${cut(support(f.hint.supportId) ?? m.unknownCard)} 힌트`] : []),
+    ...(factor ? [] : hint),
   ];
   const risk = f.failRate === 0 ? [] : [t.fail(f.failRate)];
   const end =
     f.plan != null
       ? t.end.plan
-      : c.best
-        ? t.end.best
-        : c.fillsMost
-          ? t.end.most(c.fillsMost === 'all' ? t.anyStat : statName(c.fillsMost))
-          : c.onlySafe
-            ? t.end.safe
-            : f.friendship
-              ? t.end.friendship
-              : f.bond
-                ? t.end.bond
-                : f.hint
-                  ? t.end.hint
-                  : t.end.fill(f.fill ?? 0);
+      : factor && f.hint
+        ? t.end.anyHint(list(f.hint.names))
+        : c.best
+          ? t.end.best
+          : c.fillsMost === 'skillPt'
+            ? t.end.mostSkillPt
+            : c.fillsMost
+              ? t.end.most(c.fillsMost === 'all' ? t.anyStat : statName(c.fillsMost))
+              : c.onlySafe
+                ? t.end.safe
+                : f.friendship
+                  ? t.end.friendship
+                  : f.bond
+                    ? t.end.bond
+                    : f.hint
+                      ? t.end.hint
+                      : f.needPt != null && !f.fill
+                        ? t.end.skillPt(f.skillPt ?? 0)
+                        : t.end.fill(f.fill ?? 0);
   for (let keep = facts.length; ; keep--) {
     const text = [...facts.slice(0, keep), ...risk, end].join(', ');
     if (text.length <= REASON_MAX) return text;
@@ -90,25 +125,43 @@ function trainingReason(c: Training, support: (id: string) => string | undefined
   }
 }
 
+const entryReason = ({ name }: EntryChoice): string => {
+  const t = m.advice.race;
+  if (!name) return t.entry;
+  const room = REASON_MAX - t.entryNamed('').length;
+  return t.entryNamed(name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name);
+};
+
 function raceReason(c: RaceChoice & { gimmick?: string }): string {
   const t = m.advice.race;
   if (c.why === 'gimmick') return gimmickReason(c.gimmick);
   if (c.why === 'first') return t.first;
   if (c.milestone) return t.milestone(t.until[c.milestone.turn]!, c.milestone.fans);
   const fit = t.fit(t.terrain[c.terrain], t.distance[c.distance]);
-  if (c.why === 'weak') return `${t[c.why]}. ${fit}`;
+  if (c.why === 'points') return t.points;
+  if (c.why === 'weak' || c.why === 'light') return `${t[c.why]}. ${fit}`;
   return `${t.fans(c.fansLeft)}. ${c.last ? t.last : fit}`;
 }
 
-export function choiceText(c: TurnChoice, support: (id: string) => string | undefined): ChoiceText {
-  const text = ownText(c, support);
-  const { help } = m.advice.gimmick;
-  return c.gimmick
-    ? { ...text, help: [text.help, help(c.gimmick)].filter((x) => x).join('. ') }
-    : text;
+/** @param factor 인자작의 순서로 골랐음(힌트가 필수·핵심만이 아니다) */
+export function choiceText(
+  c: TurnChoice,
+  support: (id: string) => string | undefined,
+  factor = false,
+): ChoiceText {
+  const text = ownText(c, support, factor);
+  const more = [
+    ...(c.tucker ? [m.advice.outing.tucker[c.tucker]] : []),
+    ...(c.gimmick ? [m.advice.gimmick.help(c.gimmick)] : []),
+  ];
+  return more.length ? { ...text, help: [text.help, ...more].filter((x) => x).join('. ') } : text;
 }
 
-function ownText(c: TurnChoice, support: (id: string) => string | undefined): ChoiceText {
+function ownText(
+  c: TurnChoice,
+  support: (id: string) => string | undefined,
+  factor: boolean,
+): ChoiceText {
   const t = m.advice;
   switch (c.kind) {
     case 'rest':
@@ -131,10 +184,27 @@ function ownText(c: TurnChoice, support: (id: string) => string | undefined): Ch
         return { title: t.outing.title, reason: gimmickReason(c.gimmick), help: '' };
       return {
         title: t.outing.title,
-        reason: c.why === 'refill' ? t.outing.refill(c.energy) : t.outing[c.why](moodName(c.mood)),
+        reason:
+          c.why === 'save'
+            ? t.outing.save
+            : c.why === 'refill'
+              ? t.outing.refill(c.energy)
+              : c.why === 'energy'
+                ? t.outing.energy(c.energy)
+                : t.outing.low(moodName(c.mood)),
         help: t.outing.help[c.why],
       };
     case 'race': {
+      if (c.why === 'entry')
+        return {
+          title: t.race.title,
+          reason: entryReason(c),
+          help: [
+            ...(c.lowEnergy != null ? [t.race.lowEnergy(c.lowEnergy)] : []),
+            ...(c.streak ? [c.streak === 'table' ? t.race.entryStreak : t.race.streak] : []),
+            t.race.entryHelp(c.cost),
+          ].join('. '),
+        };
       const names = c.names.slice(0, 3).join(', ');
       return {
         title: t.race.title,
@@ -163,28 +233,31 @@ function ownText(c: TurnChoice, support: (id: string) => string | undefined): Ch
             ? gimmickReason(c.gimmick)
             : c.why === 'friendship'
               ? t.press.friendship
-              : t.press.hint(list(c.names)),
+              : factor
+                ? t.press.anyHint(list(c.names))
+                : t.press.hint(list(c.names)),
         help:
           c.why === 'gimmick'
             ? t.training.help.scope
             : c.why === 'friendship'
               ? t.training.help.friendship
-              : t.training.help.hint(c.names.join(', ')),
+              : hintHelp(c.names, factor),
       };
     case 'training': {
       const { facts: f, seen } = c;
       const h = t.training.help;
       return {
         title: statName(f.stat),
-        reason: trainingReason(c, support),
+        reason: trainingReason(c, support, factor),
         ...(seen < STAT_KEYS.length ? { scope: t.scope(seen) } : {}),
         help: [
           h.scope,
           ...(f.failRate && f.failRate <= SAFE_FAIL ? [h.fail(SAFE_FAIL)] : []),
           ...(f.plan != null ? [t.island.help] : []),
+          ...(f.needPt ? [h.points(f.needPt)] : []),
           ...(f.friendship ? [h.friendship] : []),
           ...(f.bond ? [h.bond] : []),
-          ...(f.hint ? [h.hint(f.hint.names.join(', '))] : []),
+          ...(f.hint ? [hintHelp(f.hint.names, factor)] : []),
         ].join('. '),
       };
     }
