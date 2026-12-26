@@ -137,7 +137,13 @@ function readFans(img: RgbaImage, iconRight: number, unit: number): number | nul
   });
   // 맨 끝에 이어진 열이 '명'이다. 앞의 숫자와 붙어 보이면 폭이 넘는다
   const end = inked.lastIndexOf(true);
-  const last = inked.lastIndexOf(false, end) + 1;
+  let last = inked.lastIndexOf(false, end) + 1;
+  // 흐리면 'ㅁ'의 세로획 사이가 끊긴다: 폭이 모자라면 앞의 열까지 합쳐 본다. '명'인지는 모양으로 확인한다
+  while (end >= 0 && last > 0 && (end + 1 - last) / unit < UNIT_WIDTH[0]) {
+    const before = inked.lastIndexOf(true, last - 1);
+    if (before < 0) break;
+    last = inked.lastIndexOf(false, before) + 1;
+  }
   const width = (end + 1 - last) / unit;
   const first = inked.indexOf(true);
   if (end < 0 || first >= last || width < UNIT_WIDTH[0] || width > UNIT_WIDTH[1]) return null;
