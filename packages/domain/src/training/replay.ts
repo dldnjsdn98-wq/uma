@@ -650,6 +650,9 @@ export function replay(
       case 'end':
         ended = true;
         break;
+      case 'reopen':
+        ended = false;
+        break;
       default:
         break;
     }
