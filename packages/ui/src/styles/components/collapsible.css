@@ -28,3 +28,8 @@
 .uma-collapsible__body {
   padding: var(--uma-space-2) 0 var(--uma-space-4);
 }
+@media (pointer: coarse) {
+  .uma-collapsible__trigger {
+    min-height: var(--uma-touch-min);
+  }
+}

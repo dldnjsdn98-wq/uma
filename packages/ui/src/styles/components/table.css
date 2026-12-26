@@ -1,4 +1,7 @@
 .uma-table-wrap {
+  /* 안의 숨긴 글자(absolute)가 스크롤 상자를 빠져나가 페이지 아래에 빈 자리를 만들지 않게 */
+  position: relative;
+  min-width: 0;
   overflow: auto;
   border-top: 1px solid var(--uma-line);
 }
@@ -31,6 +34,23 @@
   color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
   font-weight: var(--uma-weight-strong);
+  /* 합친 테두리는 붙은 머리글을 따라오지 않아 칸 안에 줄을 긋는다 */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--uma-line);
+}
+/*
+ * 가로로 넘치지 않고 높이 제한도 없는 표: 스크롤 상자를 만들지 않아 머리글이 페이지를 따라 상단 바 아래에 붙는다.
+ * 드로어·대화상자 안에서는 그 본문의 맨 위에 붙는다.
+ */
+.uma-table-wrap--page {
+  overflow: visible;
+}
+.uma-shell-main .uma-table-wrap--page th {
+  top: var(--uma-topbar-h);
+}
+/* 키보드로 거슬러 올라갈 때 고른 행이 붙은 머리글에 가리지 않게 */
+.uma-table-wrap--page tbody :is(tr, a, button, input) {
+  scroll-margin-top: calc(var(--uma-topbar-h) + 36px);
 }
 .uma-table tbody tr:hover td {
   background: var(--uma-surface);
