@@ -156,11 +156,6 @@ export interface AndroidPlatformOptions {
   capture?: AndroidCaptureStartOptions;
 }
 
-/**
- * 안드로이드(Capacitor) 구현. 네이티브 일은 `AndroidBridge`(apps/android의 Kotlin 플러그인)가 한다.
- * - 파일 열기는 WebView의 파일 선택(input)을 그대로 쓰고, 저장은 시스템 문서 창(SAF)으로 한다.
- * - 오버레이(`Platform.overlay`)는 버블 + 접이식 패널. 권한 안내는 apps/android가 bridge로 직접 다룬다.
- */
 /** AI에게 물어보기(T23): 요청과 키는 네이티브가 맡고, 여기서는 답이 JSON인지만 확인한다 */
 const androidAi = (ai: AndroidAiBridge): PlatformAi => ({
   providers: AI_PROVIDERS,
@@ -180,6 +175,11 @@ const androidAi = (ai: AndroidAiBridge): PlatformAi => ({
   cancel: () => ai.cancel(),
 });
 
+/**
+ * 안드로이드(Capacitor) 구현. 네이티브 일은 `AndroidBridge`(apps/android의 Kotlin 플러그인)가 한다.
+ * - 파일 열기는 WebView의 파일 선택(input)을 그대로 쓰고, 저장은 시스템 문서 창(SAF)으로 한다.
+ * - 오버레이(`Platform.overlay`)는 버블 + 접이식 패널. 권한 안내는 apps/android가 bridge로 직접 다룬다.
+ */
 export function createAndroidPlatform(
   bridge: AndroidBridge,
   opts: AndroidPlatformOptions = {},
