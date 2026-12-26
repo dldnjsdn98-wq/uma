@@ -110,8 +110,9 @@ describe('지금 화면 저장', () => {
       await s.see(1, 0, 'other');
       await s.see(2, 500, 'training-event', true);
       expect(await s.keeper.save(s.put)).toEqual({ status: 'saved', ageMs: 0, exact: true });
+      // 화면 분할의 모르는 화면은 우리 앱인지 게임인지 몰라 남기지 않고, 더 앞의 것임을 알린다
       await s.see(3, 1000, 'other', true);
-      expect(await s.keeper.save(s.put)).toMatchObject({ exact: true });
+      expect(await s.keeper.save(s.put)).toEqual({ status: 'saved', ageMs: 500, exact: false });
       expect(await s.saved()).toEqual(['2', '2']);
     });
 

@@ -76,7 +76,7 @@ export function createFrameKeeper(deps: Partial<KeeperDeps> = {}): FrameKeeper {
   let fresh: Held | null = null;
   /** 앱이 곧 앞에 나오는지 기다려 보는 모르는 화면 */
   let waiting: Held | null = null;
-  /** last 뒤에 앱이 아닌 모르는 화면을 보았는지 */
+  /** last 뒤에 모르는 화면을 보았는지. 앱이 앞에 있었어도 화면 분할이면 게임일 수 있다 */
   let missed = false;
   let closed = false;
   const discard = (h: Held | null) => {
@@ -121,9 +121,8 @@ export function createFrameKeeper(deps: Partial<KeeperDeps> = {}): FrameKeeper {
         keep(held);
         return;
       }
-      if (held.front) return void discard(held);
       missed = true;
-      if (waiting) discard(held);
+      if (held.front || waiting) discard(held);
       else waiting = held;
     },
     async save(put) {
