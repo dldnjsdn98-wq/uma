@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# 빌드한 APK를 직접 확인한다(T19, T23). 라이브러리의 매니페스트와 코드가 병합으로 끼어들 수 있어 소스만으로는 모른다.
+#  1. 권한이 허용 목록과 정확히 같다(더 있어도, 빠져도 실패)
+#  2. ML Kit의 사용 통계를 서버로 보내는 구성 요소와 코드가 없다
+# 사용: ANDROID_HOME=… scripts/check-apk.sh <apk>
+set -euo pipefail
+
+apk=$1
+tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+fail=0
+error() {
+  echo "::error::$1"
+  fail=1
+}
+
+sort >"$work/allowed" <<'EOF'
+android.permission.FOREGROUND_SERVICE
+android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION
+android.permission.FOREGROUND_SERVICE_SPECIAL_USE
+android.permission.INTERNET
+android.permission.POST_NOTIFICATIONS
+android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+android.permission.SYSTEM_ALERT_WINDOW
+android.permission.VIBRATE
+kr.gongbang.uma.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+EOF
+"$tools/aapt2" dump permissions "$apk" | tee "$work/permissions"
+sed -nE "s/^uses-permission[^:]*: name='([^']+)'.*/\1/p" "$work/permissions" | sort -u >"$work/actual"
+if ! diff "$work/allowed" "$work/actual" >"$work/diff"; then
+  cat "$work/diff"
+  error "APK의 권한이 허용 목록과 달라요(< 빠짐, > 더 있음). 일부러 바꿨으면 scripts/check-apk.sh의 목록도 고치세요"
+fi
+
+"$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" >"$work/manifest"
+grep -q 'kr.gongbang.uma.MainActivity' "$work/manifest" || error "매니페스트를 읽지 못했어요"
+if grep -E 'com\.google\.android\.datatransport|"backend:' "$work/manifest"; then
+  error "통계 전송 구성 요소가 매니페스트에 있어요(tools:node=\"remove\" 확인)"
+fi
+
+unzip -q "$apk" '*.dex' -d "$work"
+for dex in "$work"/*.dex; do "$tools/dexdump" "$dex"; done | sed -nE "s/^ *Class descriptor *: '(.*)'/\1/p" >"$work/classes"
+grep -q '^Lkr/gongbang/uma/MainActivity;' "$work/classes" || error "dex를 읽지 못했어요"
+# CCTDestination은 보내지 않는 대역(app/src/main/java/com/google/…)이라 있어야 한다
+if grep '^Lcom/google/android/datatransport/cct/' "$work/classes" | grep -vE '/CCTDestination(\$Companion)?;$'; then
+  error "통계를 보내는 코드(transport-backend-cct)가 APK에 있어요(build.gradle의 exclude 확인)"
+fi
+
+[ "$fail" = 0 ] && echo "APK 확인: 권한 $(wc -l <"$work/actual" | tr -d ' ')개, 통계 전송 없음"
+exit "$fail"

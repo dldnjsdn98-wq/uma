@@ -56,6 +56,11 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.activity:activity:$rootProject.ext.androidxActivityVersion"
     implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
+    // ML Kit의 사용 통계를 서버로 보내는 유일한 코드(transport-backend-cct)를 빼고 빌드한다. ML Kit이 이름만 참조하는
+    // CCTDestination은 보내지 않는 대역을 앱에 둔다(com/google/android/datatransport/cct). CI가 APK에서 없는지 확인한다
+    configurations.configureEach {
+        exclude group: "com.google.android.datatransport", module: "transport-backend-cct"
+    }
     implementation "com.google.mlkit:text-recognition-korean:$rootProject.ext.mlkitKoreanVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"

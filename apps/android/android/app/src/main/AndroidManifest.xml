@@ -3,16 +3,15 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      권한(T19). 네트워크 권한(INTERNET)은 두지 않는다: 화면 프레임·사진은 기기 밖으로 나가지 않는다.
-      앱 화면은 APK 안 번들을 WebView가 직접 읽는다.
+      권한(T19). INTERNET은 'AI에게 물어보기'(TRN-17, T23)에만 쓴다: 사용자가 자기 API 키를 넣고 버튼을 누를 때만 정해진 두 곳으로
+      글자와 숫자를 보낸다. 화면 프레임·사진은 기기 밖으로 나가지 않는다. 앱 화면은 APK 안 번들을 WebView가 직접 읽는다.
       접근성 서비스·입력 주입 권한은 쓰지 않는다(게임 조작 금지).
     -->
     <!--
-      라이브러리가 끌고 오는 네트워크 권한을 병합에서 뺀다: ML Kit(text-recognition-korean)의 사용 통계 전송
-      (transport-backend-cct)이 INTERNET·ACCESS_NETWORK_STATE를 선언한다. 한국어 인식 모델은 APK에 번들돼
-      네트워크 없이 동작하고, 통계 전송은 권한이 없어 조용히 실패한다. CI(android.yml)가 빌드한 APK를 aapt2로 확인한다.
+      네트워크 상태 권한은 쓰지 않는다: 라이브러리(ML Kit의 전송 부품)가 끌고 와도 병합에서 뺀다. 한국어 인식 모델은 APK에 번들돼
+      네트워크 없이 동작한다. 허용한 권한과 정확히 같은지 CI가 빌드한 APK에서 확인한다(scripts/check-apk.sh).
     -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
@@ -32,6 +31,27 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+
+        <!--
+          ML Kit(글자 인식)의 사용 통계 전송을 막는다(T23): 전송 창구와 전송 예약을 병합에서 뺀다. 보내는 코드도 build.gradle에서
+          뺐다. 창구가 없으면 통계는 기기에 저장되지도 않고 버려진다. CI(android.yml)가 빌드한 APK에서 확인한다.
+        -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            tools:node="remove" />
+        <receiver
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            tools:node="remove" />
+        <!-- WebView는 APK 안의 화면만 연다: 시스템 WebView의 사용 통계와 주소 검사도 쓰지 않는다 -->
+        <meta-data
+            android:name="android.webkit.WebView.MetricsOptOut"
+            android:value="true" />
+        <meta-data
+            android:name="android.webkit.WebView.EnableSafeBrowsing"
+            android:value="false" />
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"

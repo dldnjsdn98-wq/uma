@@ -3,7 +3,7 @@
 폰에서 게임을 하는 동안 화면을 읽어 게임 위 버블·패널로 알려 주는 앱이다. 데스크톱·웹과 같은 공용 렌더러(`@uma/app`)를 Capacitor WebView에 띄우고, 안드로이드 전용 부분만 Kotlin 플러그인으로 만든다.
 
 - 화면은 **읽기만** 한다. 접근성 서비스·입력 주입·다른 앱 메모리 접근을 쓰지 않는다.
-- 프레임은 기기 메모리에서만 다루고 **저장·전송하지 않는다.** 앱에 네트워크 권한(INTERNET)이 없다(라이브러리가 끌고 오는 INTERNET·ACCESS_NETWORK_STATE도 매니페스트에서 `tools:node="remove"`로 빼고, CI가 빌드한 APK를 `aapt2 dump permissions`로 확인한다).
+- 프레임은 기기 메모리에서만 다루고 **저장·전송하지 않는다.** 인터넷(INTERNET)은 사용자가 자기 API 키를 넣고 [AI에게 물어보기]를 누를 때만 쓴다(TRN-17). ML Kit의 사용 통계 전송은 빌드에서 뺐고, CI가 빌드한 APK에서 권한 목록과 전송 코드가 없는지 확인한다(`scripts/check-apk.sh`).
 - minSdk 29(Android 10), targetSdk 37.
 
 | 구성                  | 위치                                                 | 하는 일                                                                                                                   |

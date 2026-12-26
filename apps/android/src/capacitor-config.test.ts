@@ -5,3 +5,11 @@ import config from '../capacitor.config.json';
 it('Capacitor SystemBars가 여백을 따로 주지 않는다', () => {
   expect(config.plugins.SystemBars.insetsHandling).toBe('disable');
 });
+
+// 앱에 INTERNET 권한이 있으므로(T23), 화면 코드가 CSP를 거치지 않고 아무 주소로나 보낼 수 있는 내장 플러그인은 끈다
+it('화면 코드가 네이티브로 HTTP 요청을 보낼 수 없다', () => {
+  expect(config.plugins.CapacitorHttp).toEqual({ disabled: true });
+  expect(config.plugins.CapacitorCookies).toEqual({ disabled: true });
+  expect(config.server).not.toHaveProperty('allowNavigation');
+  expect(config.server).not.toHaveProperty('url');
+});
