@@ -96,6 +96,15 @@ describe('지금 화면 저장', () => {
       expect(s.closed).toEqual([3, 2, 4]);
     });
 
+    it('앱이 앞에 나온 프레임이 늦게 와도, 그 바로 앞의 모르는 화면은 남기지 않는다', async () => {
+      const s = setup();
+      await s.see(1, 0, 'training-hud');
+      await s.see(2, 1000, 'other'); // 앱이 열리는 움직임
+      await s.see(3, 1000 + APP_OPENING_MS * 2, 'other', true);
+      await s.keeper.save(s.put);
+      expect(await s.saved()).toEqual(['1']);
+    });
+
     it('게임으로 알아본 화면은 앱이 앞에 있어도(화면 분할) 바로 남긴다', async () => {
       const s = setup();
       await s.see(1, 0, 'other');

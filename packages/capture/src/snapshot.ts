@@ -59,7 +59,7 @@ function encodePng(image: ImageBitmap): Promise<Blob> {
 
 /**
  * `Frame.appInFront`가 없는 소스는 온 프레임을 바로 남긴다. 있으면(안드로이드) 게임으로 알아본 프레임은 바로 남기고, 모르는
- * 화면(other)은 앱이 뒤에 있을 때 찍혔고 APP_OPENING_MS가 지나도록 앱이 앞에 나오지 않은 것만 남긴다
+ * 화면(other)은 앱이 뒤에 있을 때 찍혔고, APP_OPENING_MS 뒤의 프레임에서도 앱이 뒤에 있던 것만 남긴다
  */
 export function createFrameKeeper(deps: Partial<KeeperDeps> = {}): FrameKeeper {
   const { now, copy, encode }: KeeperDeps = {
@@ -87,11 +87,14 @@ export function createFrameKeeper(deps: Partial<KeeperDeps> = {}): FrameKeeper {
     discard(last);
     last = h;
   };
-  /** 기다리던 화면을 정한다: 충분히 지났으면 남기고, 그 전에 앱이 앞에 나왔으면 버린다 */
+  /**
+   * 기다리던 화면을 정한다: 앱이 뒤에 있는 채로 충분히 지났으면 남기고, 앱이 앞에 나왔으면 버린다. 프레임은 드문드문 와서,
+   * 앞에 나온 프레임과 시각이 멀어도 그 화면이 찍힌 직후에 앱이 열렸을 수 있다
+   */
   const decideWaiting = ({ at, appInFront }: Frame) => {
     if (!waiting) return;
-    if (at - waiting.frameAt >= APP_OPENING_MS) keep(waiting);
-    else if (appInFront) discard(waiting);
+    if (appInFront) discard(waiting);
+    else if (at - waiting.frameAt >= APP_OPENING_MS) keep(waiting);
     else return;
     waiting = null;
   };

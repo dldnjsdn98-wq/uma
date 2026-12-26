@@ -23,8 +23,12 @@ test('육성 도우미: 실시간 줄에서 누를 때만 지금 화면을 보�
   // 창은 앱에서 고르고, 그 창의 그림만 합성 그림으로 바꾼다
   await shareCanvas(win, 'now');
   await win.evaluate(() => (location.hash = '#/training'));
-  await win.getByRole('button', { name: '게임 화면 연결' }).click();
-  await win.getByRole('dialog').getByRole('listitem').first().click();
+  // 가상 화면에서는 창 목록이 가끔 빈다(capture.spec.ts): 비면 닫고 다시 연다
+  await expect(async () => {
+    await win.keyboard.press('Escape');
+    await win.getByRole('button', { name: '게임 화면 연결' }).click({ timeout: 2_000 });
+    await win.getByRole('dialog').getByRole('listitem').first().click({ timeout: 15_000 });
+  }).toPass({ timeout: 60_000 });
   await expect(win.getByText('인식 중', { exact: true })).toBeVisible({ timeout: 60_000 });
   expect(await savedScreens(win)).toEqual([]);
   await win.getByRole('button', { name: '지금 화면 저장', exact: true }).click();
