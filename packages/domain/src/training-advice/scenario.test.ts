@@ -315,6 +315,12 @@ describe('약한 턴', () => {
     expect(at(24, { races: [] })).toBe('rest:energy / speed');
     expect(at(24, {}, { mood: 'bad' })).not.toContain('recover');
     expect(at(24, {}, { energy: null })).not.toContain('recover');
+    expect(plan(input('mujinto', { turn: 24, energy: 40 }, risky), 'scenario')).toBe(
+      'rest:energy / speed',
+    );
+    // 목표의 팬 수가 모자라면 그것을 말한다
+    const goal = { text: null, status: 'short' as const, fansLeft: 5000 };
+    expect(at(48, {}, { goal })).toBe('race:goal / outing:energy');
     // 실패율이 0%인 훈련이 있으면 그것이 먼저다
     const safe = [press('wit', 1)];
     const { pick, alt } = trainingAdvice(input('mujinto', { turn: 24, energy: 40 }, safe));

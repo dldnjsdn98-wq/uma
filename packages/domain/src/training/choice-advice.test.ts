@@ -256,6 +256,8 @@ describe('선택지 추천(TRN-15): 체력, 의욕, 모자란 스탯', () => {
     expect(of({ energy: 80, gaps, ptGap: 100 })).toEqual([2, 'skillPt']);
     expect(of({ energy: 80, gaps, factorRun: true })).toEqual([2, 'skillPt']);
     expect(of({ energy: 80, gaps: [{ stat: 'speed', gap: 5 }] })).toEqual([2, 'skillPt']);
+    expect(of({ energy: 80, gaps: [{ stat: 'speed', gap: 300 }], ptGap: 0 })).toEqual([1, 'stat']);
+    expect(of({ energy: 80, gapsUnread: true })).toBeNull();
     // 체력을 모르거나 다른 이벤트면 전과 같다
     expect(of({ gaps })).toBeNull();
     expect(of({ energy: 80, gaps }, '첫 번째 이야기의 시작')).toBeNull();

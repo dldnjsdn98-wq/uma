@@ -57,6 +57,8 @@ export interface ChoiceAdviceInput {
   mood: Mood | null;
   /** 목표에 모자란 스탯(`shortfalls`). 목표의 주자가 아니거나 모르면 null */
   gaps: readonly { stat: StatName; gap: number }[] | null;
+  /** 목표 스탯을 쓰는 육성인데 지금 스탯을 못 읽어 `gaps`가 null임 */
+  gapsUnread?: boolean;
   /** 받은 힌트의 스킬을 사는 데 모자란 Pt(`pointGap`). 이벤트 화면에는 Pt가 없어 마지막에 읽은 값으로 센 것이다. 모르면 null */
   ptGap?: number | null;
   /** 인자작이면 필수·핵심이 아니어도 못 받은 힌트를 모두 세고, 스탯은 보지 않는다 */
@@ -434,7 +436,7 @@ const NEW_YEAR: ReadonlySet<string> = new Set(
  * 신년에 체력이 넉넉하면 체력을 아낀다고 보지 않고 Pt나 모자란 스탯을 고른다. 육성 실황 58편(17명, 2026-12-26,
  * `tools/live-runs/data`)에서 고르기 직전의 체력을 되짚은 것: 50보다 많은 88번은 Pt 66·체력 13·스탯 9, 50 이하 21번은 체력 17·Pt 4
  */
-const newYearStep: Rule = ({ energy, gaps, ptGap, factorRun }, ev, left) => {
+const newYearStep: Rule = ({ energy, gaps, gapsUnread, ptGap, factorRun }, ev, left) => {
   if (energy === null || energy <= LOW_ENERGY || !NEW_YEAR.has(textKey(ev.event.nameKo)))
     return null;
   const points = (o: Option) => sureGain(o, (r) => (r.type === 'skillPt' ? low(r) : 0));
@@ -444,8 +446,11 @@ const newYearStep: Rule = ({ energy, gaps, ptGap, factorRun }, ev, left) => {
       .filter((f) => f.gain > 0)
       .sort((a, b) => b.gain - a.gain);
   const total = (o: Option) => fills(o).reduce((n, f) => n + f.gain, 0);
-  const stats = ptGap ? null : near(left, total, CLEAR_STAT);
+  // Pt가 모자라지 않은 것을 알면 조금이라도 모자란 스탯을 채우는 쪽이 낫다
+  const stats = ptGap ? null : near(left, total, ptGap === 0 ? 1 : CLEAR_STAT);
   if (stats) return { best: stats, reason: (o) => ({ kind: 'stat', fills: fills(o) }) };
+  // 스탯이 얼마나 모자란지 모르면 Pt가 낫다고 하지 않는다
+  if (gapsUnread && !ptGap && !factorRun) return null;
   const best = near(left, points, CLEAR_PT);
   return best && { best, reason: (o) => ({ kind: 'skillPt', gain: points(o), short: !!ptGap }) };
 };
