@@ -75,8 +75,9 @@ export function useCases(
     [ctx.data, events, key],
   );
   const first = useSearch(input);
-  // 다 찾지 못했으면 정한 스킬에 맞는 경우를 먼저 남겨 다시 찾는다. 다 찾았으면 거르기만 하면 된다
-  const again = !!first.result && !first.result.complete && keep.size + drop.size > 0;
+  // 다 찾지 못했으면 정한 스킬에 맞는 경우를 먼저 남겨 다시 찾는다. 다 찾았으면 거르기만 하면 되지만,
+  // 포기할 스킬이 있으면 그 스킬까지 챙기는 경우에 가려 목록에 없는 것이 있을 수 있다
+  const again = !!first.result && ((!first.result.complete && keep.size > 0) || drop.size > 0);
   const focus = useMemo<CaseInput | null>(
     () => (again && input ? { ...input, keep, drop } : null),
     [input, again, [...keep].join(), [...drop].join()],
