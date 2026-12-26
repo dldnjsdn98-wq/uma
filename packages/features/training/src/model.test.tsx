@@ -461,6 +461,8 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
         clickThrough={false}
       />,
     );
+    // 덱은 접힌 채 시작한다
+    fireEvent.click(screen.getByRole('button', { name: `${m.deckSkills.row} 4` }));
     fireEvent.click(screen.getByRole('button', { name: '서포트30001' }));
     expect(screen.getByText('좋은 출발')).toBeTruthy();
     expect(screen.getByText(m.deckSkills.acquired)).toBeTruthy();

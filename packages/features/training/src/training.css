@@ -171,6 +171,7 @@
 
 /* 오버레이 창 */
 .training-overlay {
+  container: training-overlay / inline-size;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -203,6 +204,19 @@
   display: flex;
   gap: var(--uma-space-2);
   margin-left: auto;
+}
+/* 상태와 단추가 제목과 한 줄에 안 들어가는 폭: 제목은 화면 낭독기에만 남기고 한 줄로 둔다(D164의 두 줄 대신) */
+@container training-overlay (max-width: 19.5em) {
+  .training-overlay__head > strong:has(+ .uma-badge) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .training-overlay__tools {
+    gap: 0;
+  }
 }
 .training-overlay__body {
   flex: 1;
