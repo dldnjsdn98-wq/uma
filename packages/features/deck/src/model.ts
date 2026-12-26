@@ -189,9 +189,12 @@ export interface FixedDeck {
 
 export function designOf(ctx: DesignContext, { slots, skills }: FixedDeck): Design {
   const made = designInput(ctx);
+  // 고정한 카드에서 정해 둔 선택지는 추천을 찾을 때와 똑같이 지킨다(D341)
+  const chosenSkills = new Map(made.input.chosenSkills);
+  for (const [id, list] of skills) chosenSkills.set(id, [...(chosenSkills.get(id) ?? []), ...list]);
   const input: DesignInput = {
     ...made.input,
-    chosenSkills: skills,
+    chosenSkills,
     search: { ...made.input.search, fixed: fixedSlots(slots), fill: false },
   };
   const result = designFactorDeck(input, ctx.profile);
