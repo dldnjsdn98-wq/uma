@@ -417,3 +417,61 @@ describe('선택지 추천(TRN-15): 인자작', () => {
     expect(run(two, { gaps })).toBeNull();
   });
 });
+
+describe('선택지 추천(TRN-15): 스킬 Pt', () => {
+  const pt = (value: number, more: object = {}): EventReward =>
+    ({ type: 'skillPt', value, ...more }) as EventReward;
+  const two = (a: Outcome[], b: Outcome[]) => [event([a, b])];
+  const plain: Outcome[] = [[null, nothing]];
+  const short = { ptGap: 100 };
+
+  it('Pt가 모자랄 때만 10 이상 더 받는 쪽이다. 인자작이면 모자란지 몰라도 본다', () => {
+    const e = two([[null, pt(10)]], [[null, pt(20)]]);
+    expect(advise(e, short)).toMatchObject({
+      choiceIndex: 1,
+      reason: { kind: 'skillPt', gain: 20, short: true },
+    });
+    for (const ptGap of [0, null, undefined])
+      expect(advise(e, ptGap === undefined ? {} : { ptGap })).toBeNull();
+    expect(advise(e, { factorRun: true })).toMatchObject({
+      choiceIndex: 1,
+      reason: { short: false },
+    });
+    expect(advise(two([[null, pt(11)]], [[null, pt(20)]]), short)).toBeNull();
+  });
+  it('결과가 갈리면 가장 적게 받는 값으로, 확률로 받는 것은 빼고 견준다', () => {
+    const split: Outcome[] = [
+      ['성공 시', pt(45)],
+      ['실패 시', pt(5)],
+    ];
+    expect(picked(two(split, [[null, pt(15)]]), short)).toEqual([1, 'skillPt']);
+    expect(picked(two([[null, pt(30, { random: true })]], [[null, pt(10)]]), short)).toEqual([
+      1,
+      'skillPt',
+    ]);
+  });
+  it('힌트·체력·의욕·모자란 스탯이 먼저다', () => {
+    const gaps = [{ stat: 'speed' as const, gap: 300 }];
+    const rival = (r: EventReward) => two([[null, pt(30)]], [[null, r]]);
+    expect(picked(rival(hint('k1')), short)).toEqual([1, 'hint']);
+    expect(picked(rival(energy(10)), { ...short, energy: 40 })).toEqual([1, 'energy']);
+    expect(picked(rival({ type: 'mood', value: 1 }), { ...short, mood: 'bad' })).toEqual([
+      1,
+      'mood',
+    ]);
+    expect(picked(rival(stat('speed', 20)), { ...short, gaps })).toEqual([1, 'stat']);
+    // 목표에 필요 없는 스탯이면 Pt다
+    expect(picked(rival(stat('power', 20)), { ...short, gaps })).toEqual([0, 'skillPt']);
+  });
+  it('다른 선택지가 스탯이나 체력을 많이 주거나 의욕을 지키면 분명히 낫다고 하지 않는다', () => {
+    const rival = (r: EventReward) => two([[null, pt(30)]], [[null, r]]);
+    // 목표 스탯을 모르면 어느 스탯이든 쓸모가 있을 수 있다
+    expect(picked(rival(stat('power', 10)), short)).toBeNull();
+    expect(picked(rival(stat('power', 9)), short)).toEqual([0, 'skillPt']);
+    expect(picked(rival(stat('power', 10)), { factorRun: true })).toEqual([0, 'skillPt']);
+    expect(picked(rival(energy(10)), short)).toBeNull();
+    expect(picked(two([[null, pt(30), { type: 'mood', value: -1 }]], plain), short)).toBeNull();
+    expect(picked(two([[null, pt(30), bad]], plain), short)).toBeNull();
+    expect(picked(two([[null, pt(30), END]], plain), short)).toBeNull();
+  });
+});

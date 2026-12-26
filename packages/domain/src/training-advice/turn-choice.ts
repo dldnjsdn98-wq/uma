@@ -67,13 +67,9 @@ const covers = (a: TrainingFacts, b: TrainingFacts, points: readonly TrainingPoi
   // 둘 다 읽었는데 값이 없는 것은 목표를 쓸 수 없는 때의 채우는 양뿐이다
   points.every((p) => (valueOf(a, p, points) ?? 0) >= (valueOf(b, p, points) ?? 0));
 
-/** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채우는지. 가장 많이 채우는 스탯도 앞서면 그 스탯. 인자작이면 스킬 Pt로 본다 */
-function fillsMost(
-  f: TrainingFacts,
-  others: readonly TrainingFacts[],
-  factor: boolean,
-): Training['fillsMost'] {
-  if (factor) {
+/** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채우는지. 가장 많이 채우는 스탯도 앞서면 그 스탯. 채울 스탯이 없으면 스킬 Pt로 본다 */
+function fillsMost(f: TrainingFacts, others: readonly TrainingFacts[]): Training['fillsMost'] {
+  if (f.needPt != null && !f.fill) {
     const less = (x: TrainingFacts) => x.skillPt != null && x.skillPt < (f.skillPt ?? 0);
     return others.length > 0 && others.every(less) ? 'skillPt' : null;
   }
@@ -90,7 +86,7 @@ function asTraining(f: TrainingFacts, all: readonly TrainingFacts[], factor: boo
     kind: 'training',
     facts: f,
     seen: all.length,
-    fillsMost: fillsMost(f, others, factor),
+    fillsMost: fillsMost(f, others),
     onlySafe: f.failRate === 0 && others.length > 0 && others.every((x) => !!x.failRate),
     best: others.length > 0 && others.every((x) => covers(f, x, points) && !covers(x, f, points)),
   };
@@ -122,14 +118,14 @@ function against(
   };
 }
 
-/** 말할 이유가 있는 훈련. 채우는 양(인자작이면 스킬 Pt)은 둘 이상 눌러 봐야 견준다 */
-const hasReason = (f: TrainingFacts, all: readonly TrainingFacts[], factor: boolean) =>
+/** 말할 이유가 있는 훈련. 채우는 양과 스킬 Pt는 둘 이상 눌러 봐야 견준다 */
+const hasReason = (f: TrainingFacts, all: readonly TrainingFacts[]) =>
   f.plan != null ||
   f.friendship ||
   f.bond > 0 ||
   !!f.hint ||
   (!!f.fill && all.filter((x) => x.fill != null).length > 1) ||
-  (factor && !!f.skillPt && all.filter((x) => x.skillPt != null).length > 1);
+  (f.needPt != null && !!f.skillPt && all.filter((x) => x.skillPt != null).length > 1);
 
 /** 체력이 낮아도 휴식보다 먼저 할 만함: 실패율이 0%이거나, `SAFE_FAIL` 이하이고 우정 훈련·핵심 힌트·건설 계획이 있음 */
 const worthRisk = ({ facts: f }: Pick<Training, 'facts'>) =>
@@ -166,7 +162,7 @@ function factorLine(pressed: readonly TurnChoice[], press: readonly Press[]): Tu
 /** 훈련 줄에 설 것들(앞이 먼저): 눌러 본 훈련과, 단추로만 아는 안 눌러 본 훈련 */
 function trainingLine(i: AdviceInput, { facts, friendly, hinted }: PressedTrainings): TurnChoice[] {
   const factor = !!i.factorRun;
-  const pressed = facts.filter((f) => hasReason(f, facts, factor)).sort(orderBy(pointsOf(i)));
+  const pressed = facts.filter((f) => hasReason(f, facts)).sort(orderBy(pointsOf(i)));
   const press: Press[] = [];
   if (friendly.length) press.push({ kind: 'press', why: 'friendship', stats: friendly, names: [] });
   if (hinted) press.push({ kind: 'press', why: 'hint', ...hinted });
@@ -210,11 +206,13 @@ function weakTurn(
     !off.has('hints') &&
     allRead(facts, ['friendship', 'bond', 'hint']) &&
     facts.every((f) => f.plan == null && !f.friendship && !f.bond && !f.hint);
+  // 채울 스탯도 없고 Pt가 모자라면 그것이 레이스에 나갈 이유다(`limits.ts`의 [일정])
+  const points = allRead(facts, ['fill', 'skillPt']) && facts.every((f) => !!f.needPt && !f.fill);
   // 레이스는 체력을 쓴다
   if (!weak || off.has('race') || tiring(i)) return null;
   return (
     (style.fans ? raceForFans(i) : null) ??
-    (style.weakRace ? raceNow(i, 'weak', style.weakRace) : null)
+    (style.weakRace ? raceNow(i, points ? 'points' : 'weak', style.weakRace) : null)
   );
 }
 

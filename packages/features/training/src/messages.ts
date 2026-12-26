@@ -185,6 +185,8 @@ export const m = {
     mood: (mood: string) => `의욕이 ${be(mood)}. 의욕을 올려 주는 선택지예요`,
     stat: (stat: string, gain: number) => `목표에 모자란 ${stat} ${gain} 채우는 선택지예요`,
     stats: (stats: string) => `목표에 모자란 ${stats} 가장 많이 채워요`,
+    points: (gain: number) => `스킬 Pt를 ${gain} 받는 선택지예요`,
+    pointsShort: (gain: number) => `스킬을 살 Pt가 모자라요. ${gain} Pt를 받는 선택지예요`,
   },
   missing: {
     title: '못 받은 힌트',

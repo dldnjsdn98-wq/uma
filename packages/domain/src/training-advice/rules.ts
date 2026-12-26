@@ -18,6 +18,7 @@ import {
   LAST_YEAR_TURN,
   within,
 } from './limits.ts';
+import type { BudgetSkills } from '../budget/index.ts';
 import { styleOf } from './scenario.ts';
 import {
   STAT_KEYS,
@@ -92,7 +93,7 @@ export const statGap: AdviceRule = (i) => {
   return first ? { kind: 'stat-gap', first, second: second ?? null } : null;
 };
 
-export const isKey = (i: AdviceInput, id: string) => {
+export const isKey = (i: Pick<AdviceInput, 'gradeOf'>, id: string) => {
   const g = i.gradeOf(id);
   return g === 'required' || g === 'core';
 };
@@ -122,6 +123,37 @@ function affordable(i: AdviceInput): string[] {
   return picked
     .filter((r) => !picked.some((x) => tiers.lower(x.skillId).includes(r.skillId)))
     .map((r) => r.name);
+}
+
+/**
+ * 힌트를 받고 아직 안 배운 필수·핵심 스킬(인자작이면 뺀 것과 불리한 것 말고 모두)을 다 사는 데 모자란 Pt. 모자라지 않으면 0.
+ * 비용이나 Pt를 하나라도 모르면 null이다. 힌트를 못 받은 스킬과 애매하게 읽은 힌트는 넣지 않는다
+ */
+export function pointGap(
+  i: Pick<AdviceInput, 'state' | 'skills' | 'gradeOf' | 'factorRun' | 'excluded'> & {
+    tiers: BudgetSkills | null;
+    skillPt: number | null | undefined;
+  },
+): number | null {
+  const { tiers, skillPt } = i;
+  if (skillPt == null || !tiers) return null;
+  const owned = learnedSkills(i.state, tiers);
+  const wanted = (id: string) => {
+    if (!i.factorRun) return isKey(i, id);
+    const s = tiers.byId(id);
+    return !!s && s.harm !== 'penalty' && !s.name.endsWith('×') && !i.excluded?.has(id);
+  };
+  let need = 0;
+  for (;;) {
+    // 상위 단계의 비용에는 아직 안 산 하위 단계가 들어 있어, 하나를 셀 때마다 다시 센다
+    const next = hintRows(i.state, i.skills, { tiers, owned: [...owned] }).find(
+      (r) => r.hintLv > 0 && !r.uncertain && !owned.has(r.skillId) && wanted(r.skillId),
+    );
+    if (!next) return Math.max(0, need - skillPt);
+    if (next.cost == null) return null;
+    need += next.cost;
+    for (const id of [next.skillId, ...tiers.lower(next.skillId)]) owned.add(id);
+  }
 }
 
 const buy = (i: AdviceInput, ending: boolean): Advice | null => {

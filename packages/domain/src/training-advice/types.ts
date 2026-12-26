@@ -83,6 +83,8 @@ export interface AdviceInput {
   gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
   /** 인자작이면 목표 스탯을 쓰지 않고 못 받은 힌트를 모두 센다 */
   factorRun?: boolean;
+  /** 인자작 덱에서 뺀 스킬(같은 계열까지). 살 스킬로 세지 않는다 */
+  excluded?: ReadonlySet<string>;
 }
 
 export interface StatGap {
@@ -132,6 +134,8 @@ export interface TrainingFacts {
   /** 스탯마다 채우는 양(모자란 스탯만) */
   fills: Partial<Record<StatName, number>>;
   skillPt: number | null;
+  /** 스킬 Pt가 이 훈련을 고를 이유가 됨: 모자란 Pt(`pointGap`). 인자작이면 모자란지 몰라도 이유이고, 그때는 0. 아니면 null */
+  needPt: number | null;
   /** % */
   failRate: number | null;
   /** 못 읽었거나 덜 읽은 점. 이것이 있으면 모든 점에서 앞선다고 하지 않는다 */
@@ -172,9 +176,9 @@ export interface RaceChoice {
   kind: 'race';
   /**
    * goal = 목표의 팬 수가 모자람, first = 시나리오가 훈련보다 레이스를 먼저 둠, fans = 팬 수 기준이 남음,
-   * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음
+   * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음, points = weak이면서 채울 스탯도 없고 스킬 Pt가 모자람
    */
-  why: 'goal' | 'first' | 'fans' | 'weak' | 'gimmick';
+  why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'gimmick';
   /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
   last: boolean;
   /** goal: 모자란 팬 수 */
@@ -272,7 +276,7 @@ type Action =
       facts: TrainingFacts;
       /** 이번 턴에 눌러 본 훈련 수 */
       seen: number;
-      /** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채움. 스탯 = 그 스탯도 가장 많이 채움, all = 합만. 인자작이면 스킬 Pt가 가장 많음 */
+      /** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채움. 스탯 = 그 스탯도 가장 많이 채움, all = 합만. 채울 스탯이 없어 Pt로 고르면 skillPt = 스킬 Pt가 가장 많음 */
       fillsMost: StatName | 'all' | 'skillPt' | null;
       /** 눌러 본 훈련 가운데 혼자 실패율이 0%(나머지도 모두 읽음) */
       onlySafe: boolean;

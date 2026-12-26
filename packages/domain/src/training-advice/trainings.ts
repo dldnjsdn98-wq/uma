@@ -7,7 +7,7 @@ import { bondCount, friendshipCount, friendshipMore, friendshipOf } from './bond
 import { isRead, type TrainingComparison, type TrainingMarks } from './compare.ts';
 import { deckKeyHints, hintedTrainings, hintReason, hintUnread } from './hint.ts';
 import { BOND_MIN } from './limits.ts';
-import { shortfalls } from './rules.ts';
+import { pointGap, shortfalls } from './rules.ts';
 import {
   STAT_KEYS,
   type AdviceGroup,
@@ -57,6 +57,8 @@ export function trainingFacts(
   const k = known(i, off);
   const short = off.has('stats') ? null : shortfalls(i);
   const names = deckKeyHints(i);
+  const gap = off.has('skills') ? null : pointGap({ ...i, skillPt: i.turn.skillPt });
+  const needPt = i.factorRun ? (gap ?? 0) : gap || null;
   const facts = STAT_KEYS.flatMap((stat): TrainingFacts[] => {
     const read = k.menus.find((r) => r.selected === stat);
     if (!read) return [];
@@ -94,6 +96,7 @@ export function trainingFacts(
         fill: short && readable ? Object.values(fills).reduce((sum, x) => sum + x, 0) : null,
         fills,
         skillPt: read.skillPt,
+        needPt,
         failRate: read.failRate,
         unknown,
       },

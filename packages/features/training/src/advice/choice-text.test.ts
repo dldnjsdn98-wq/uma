@@ -25,6 +25,7 @@ const facts = (x: Partial<TrainingFacts> = {}): TrainingFacts => ({
   fill: null,
   fills: {},
   skillPt: 10,
+  needPt: null,
   failRate: 0,
   unknown: [],
   ...x,
@@ -276,6 +277,25 @@ describe('시나리오의 ⓘ', () => {
   });
 });
 
+describe('스킬 Pt가 모자랄 때', () => {
+  it('훈련의 이유가 되고, 모자란 양은 ⓘ에 적는다', () => {
+    const best = text(training({ needPt: 1280 }, { fillsMost: 'skillPt' }));
+    expect(best.reason).toBe('스킬 Pt가 가장 많아요. 스킬을 살 Pt가 모자라요');
+    expect(best.help).toContain('스킬 Pt가 1,280 모자라요');
+    expect(text(training({ needPt: 90, failRate: 3 })).reason).toBe(
+      '스킬 Pt를 10 받지만 실패 3%예요',
+    );
+    expect(text(training({ needPt: 90, fill: 18 }, { fillsMost: 'all' })).reason).toBe(
+      '모자란 스탯을 가장 많이 채워요',
+    );
+    // 인자작인데 모자란지 모르면 모자라다고 하지 않는다
+    expect(text(training({ needPt: 0 })).help).not.toContain('모자라요');
+    const points = text(race({ why: 'points' })).reason;
+    expect(points).toBe('스킬을 살 Pt가 모자라요. 레이스로도 Pt를 모을 수 있어요');
+    expect(points.length).toBeLessThanOrEqual(REASON_MAX);
+  });
+});
+
 describe('인자작의 이유', () => {
   const say = (c: TurnChoice) =>
     choiceText(c, (id) => (id === 's1' ? '타마모 크로스' : LONG), true);
@@ -286,9 +306,9 @@ describe('인자작의 이유', () => {
       training({ hint: { ...hint, supportId: null }, failRate: 3 }),
       '실패 3%, 못 받은 힌트 스킬 가 외 1개',
     ],
-    [training({}, { fillsMost: 'skillPt' }), '스킬 Pt가 가장 많아요'],
-    [training({}), '스킬 Pt를 10 받아요'],
-    [training({ failRate: 12 }), '스킬 Pt를 10 받지만 실패 12%예요'],
+    [training({ needPt: 0 }, { fillsMost: 'skillPt' }), '스킬 Pt가 가장 많아요'],
+    [training({ needPt: 0 }), '스킬 Pt를 10 받아요'],
+    [training({ failRate: 12, needPt: 0 }), '스킬 Pt를 10 받지만 실패 12%예요'],
     [
       training({ hint }, { versus: { better: 'hint', by: 1, worse: 'friendship' } }),
       '못 받은 힌트를 받을 수도 있지만 우정 훈련 서포트가 적어요',

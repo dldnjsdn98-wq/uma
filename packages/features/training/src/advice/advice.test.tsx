@@ -259,6 +259,57 @@ describe('보이고 숨는 때', () => {
     expect(pick()).toBe('스피드');
     expect(filled()[0]).toBe(30);
   });
+  it('받은 힌트를 살 Pt가 모자라면 스킬 Pt가 훈련과 선택지의 이유가 된다. Pt가 넉넉하면 아니다', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex, buildSkillDictionary } = await import('@uma/domain/training');
+    const skills = buildSkillDictionary([{ id: '203781', name: '충동', cost: 180 }]);
+    const choice = (index: number, value: number) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [{ type: 'skillPt', value }], raw: [] }],
+    });
+    const event = { id: 'e1', nameKo: '다른 이벤트', step: null, condition: null, jpRef: null };
+    const items = [{ ...event, choices: [choice(0, 10), choice(1, 30)] }];
+    const file = { items } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    data.skills.value = skills;
+    data.tiers.value = {
+      byId: (id: string) => skills.byId(id),
+      family: (id: string) => [id],
+      lower: () => [],
+    } as never;
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    profile.value = {
+      goal: goal(null),
+      index: { 203781: 0 },
+      skills: [{ grade: 'required' }],
+    } as unknown as GoalProfile;
+    try {
+      const press = () => {
+        const turn = latestTurn(S.state.value)!.turn;
+        const read = { gains: [0, 0, 0, 9, 0], failRate: 0 };
+        M.noteTrainingMenu({ ...read, selected: 'guts', skillPt: 3 }, turn);
+        M.noteTrainingMenu({ ...read, selected: 'wit', skillPt: 8 }, turn);
+      };
+      const pick = () => A.adviceNow.value.find((a) => a.role === 'pick')?.title;
+      S.setHint('203781', 1); // Lv1: 162 Pt
+      press();
+      expect(pick()).toBe('지능');
+      readHud({ skillPt: 162 });
+      expect(pick()).toBeUndefined();
+      readHud({ skillPt: 100 });
+      S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+      expect(choiceNow.value).toEqual({ choiceIndex: 1, reason: m.choice.pointsShort(30) });
+      readHud({ skillPt: 162 });
+      expect(choiceNow.value).toBeNull();
+    } finally {
+      data.deckEvents.value = null;
+      data.skills.value = null;
+      data.tiers.value = null;
+    }
+  });
   it('이벤트 선택지 추천도 육성 목적을 따른다: 본육성은 모자란 스탯, 인자작은 못 받은 힌트', async () => {
     const data = await import('../data.ts');
     const { choiceNow } = await import('../overlay-state.ts');
