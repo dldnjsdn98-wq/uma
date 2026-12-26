@@ -67,6 +67,8 @@ export type TrainingEntryBody =
       kind: 'hud';
       dateText: string | null;
       turnsLeft: number | null;
+      /** 남은 턴 0이 '실전'을 읽은 것이다. 옛 기록의 0에는 없다: 숫자를 잘못 읽은 것일 수 있다(D332) */
+      raceDay?: true;
       stats: StatValues;
       skillPt: number | null;
       moodText: string | null;

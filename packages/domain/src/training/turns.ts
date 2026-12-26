@@ -288,7 +288,9 @@ export function turnTracker() {
     const before = isBeforeDebut(e.dateText);
     // 데뷔 이전의 '실전'(남은 턴 0)은 데뷔전 날이다(D332). 옛 기록의 0은 잘못 읽은 것일 수 있어, 앞 턴이 멀면 믿지 않는다
     const debutDay =
-      before && e.turnsLeft === 0 && (lastTurn == null || lastTurn >= DEBUT_TURN - 2);
+      before &&
+      e.turnsLeft === 0 &&
+      (!!e.raceDay || lastTurn == null || lastTurn >= DEBUT_TURN - 2);
     const read = debutDay
       ? DEBUT_TURN
       : before

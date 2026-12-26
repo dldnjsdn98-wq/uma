@@ -938,9 +938,23 @@ describe('실기기 HUD·힌트 문구(APK 106 확인 결과)', () => {
       [11, 1],
       [12, 0],
     ]);
-    // 멀리 떨어진 턴의 0은 잘못 읽은 것이다
+    // 옛 기록에서 멀리 떨어진 턴의 0은 잘못 읽은 것이다
     const early = replay([day('a', a!, 9), day('b', a!, 0)], ctx);
     expect(early.turns.at(-1)).toMatchObject({ turn: 3, turnsLeft: 9 });
+    // 이제 인식기는 '실전'일 때만 0을 낸다: 여러 턴을 놓쳤어도 데뷔전 날이다
+    const read = entryFromRecognition({
+      type: 'training-hud',
+      at: 0,
+      key: 'h1',
+      dateText: '주니어급 데뷔 이전',
+      turnsLeft: 0,
+      stats: b!,
+      skillPt: null,
+      moodText: null,
+      energy: null,
+    })!;
+    const missed = replay([day('a', a!, 9), E(read.key, read.body)], ctx);
+    expect(missed.turns.at(-1)).toMatchObject({ turn: 12, turnsLeft: 0 });
   });
   it('시기를 못 읽어도 스탯은 남는다(패널이 "아직 HUD를 읽지 못했어요"로 남지 않게)', () => {
     const s = replay(
