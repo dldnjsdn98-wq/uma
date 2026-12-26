@@ -473,6 +473,7 @@ describe('설정', () => {
     const key = (await screen.findByLabelText(m.ask.settings.key)) as HTMLInputElement;
     for (const line of consent('claude')) expect(screen.getByText(line)).toBeTruthy();
     expect(consent('claude').join()).toContain('직접 고친 기믹 이름은 적은 그대로 나가요');
+    expect(consent('claude').join()).toContain('모델 목록을 받을 때');
     expect(consent('claude').join()).toContain('api.anthropic.com');
     expect(consent('gemini').join()).toMatch(/서비스 개선.*만 18세/);
     expect([key.disabled, key.type]).toEqual([true, 'password']);
