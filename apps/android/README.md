@@ -3,7 +3,7 @@
 폰에서 게임을 하는 동안 화면을 읽어 게임 위 버블·패널로 알려 주는 앱이다. 데스크톱·웹과 같은 공용 렌더러(`@uma/app`)를 Capacitor WebView에 띄우고, 안드로이드 전용 부분만 Kotlin 플러그인으로 만든다.
 
 - 화면은 **읽기만** 한다. 접근성 서비스·입력 주입·다른 앱 메모리 접근을 쓰지 않는다.
-- 프레임은 기기 메모리에서만 다루고 **저장·전송하지 않는다.** 인터넷(INTERNET)은 사용자가 자기 API 키를 넣고 [AI에게 물어보기]를 누를 때만 쓴다(TRN-17). ML Kit의 사용 통계 전송은 빌드에서 뺐고, CI가 빌드한 APK에서 권한 목록과 전송 코드가 없는지 확인한다(`scripts/check-apk.sh`).
+- 프레임은 기기 메모리에서만 다루고 **저장·전송하지 않는다.** 인터넷(INTERNET)은 사용자가 자기 API 키를 넣고 [AI에게 물어보기]를 누를 때만 쓴다(TRN-17). 시스템 WebView가 스스로 하는 연결도 막는다(`WebNetworkBlock`, D344). ML Kit의 사용 통계 전송은 빌드에서 뺐고, CI가 빌드한 APK에서 권한 목록과 전송 코드가 없는지 확인한다(`scripts/check-apk.sh`).
 - minSdk 29(Android 10), targetSdk 37.
 
 | 구성                  | 위치                                                 | 하는 일                                                                                                                   |
@@ -57,6 +57,30 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
 | 3    | 배터리 최적화 예외        | "배터리 최적화를 중지할까요?" 창               | **허용**. 삼성은 추가로 설정 > 배터리 > 백그라운드 사용 한도 > **사용 안 함 앱**에 "인자 공방"을 넣고, 절전 모드를 끈다 |
 | 4    | 화면 캡처 [시험] → [확인] | "화면을 녹화/전송하도록 허용할까요?" 시스템 창 | **전체 화면**을 고르고 시작(Android 14+는 매번 묻는다). 게임으로 가서 몇 초 있다가 돌아와 [확인]                        |
 | 5    | 버블 [띄우기]             | 화면 가장자리에 버블                           | 버블을 누르면 패널이 펼쳐진다                                                                                           |
+
+## 인터넷 연결 확인(D344)
+
+키가 없으면 앱은 인터넷에 아무것도 주고받지 않아야 한다. 주소 이름과 바이트 수만 적고, 기록 파일은 본 뒤 지운다.
+
+**바이트 수**: 아래를 앱을 앞으로 가져오기 전과 뒤에 한 번씩 부른다. `rb`(받음)와 `tb`(보냄)가 늘지 않아야 한다.
+
+```bash
+U=$(adb shell dumpsys package kr.gongbang.uma | grep -m1 -E 'userId=|appId=' | grep -oE '[0-9]+' | head -1)
+adb shell dumpsys netstats --poll > /dev/null; adb shell dumpsys netstats detail | grep -A 6 "uid=$U "
+```
+
+**어디로 가는지**(WebView 128 이상): WebView의 연결 기록을 켠다.
+
+1. `adb shell am start -a com.android.webview.SHOW_DEV_UI` → Flags → `net-log`를 Enabled로.
+2. `adb shell am force-stop kr.gongbang.uma` 뒤 앱을 열고, 다른 앱으로 갔다가 돌아오기를 두 번 한다. 앱을 닫는다.
+3. WebView DevTools의 Net logs에서 파일을 PC로 공유하고 이름만 뽑는다. 다 보면 파일을 지우고 Flags를 되돌린다.
+
+   ```bash
+   python3 -c "import re,sys; print(sorted(set(re.findall(r'https?://([\w.-]+)', open(sys.argv[1], encoding='utf-8').read()))))" 기록.json
+   ```
+
+- `localhost`와 `appassets.androidplatform.net`은 APK 안의 화면이다. 다른 이름이 WebView가 스스로 연결하려 한 곳이다. 막는 설정이 있으면 이름은 남아도 `ERR_PROXY_CONNECTION_FAILED`로 끝난다.
+- 바이트는 느는데 기록에 다른 이름이 없으면 WebView가 아니다. 총괄에 알린다.
 
 ## 확인 체크리스트(docs/07 "폰에서 할 일")
 
