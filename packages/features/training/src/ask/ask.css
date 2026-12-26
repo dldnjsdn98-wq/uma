@@ -19,6 +19,8 @@
 }
 .training-ask__answer > .uma-badge {
   flex: none;
+  justify-content: center;
+  min-width: 2.75em; /* 위의 '추천'·'대안' 이름표와 줄을 맞춘다 */
 }
 .training-ask__status:has(.training-ask__answer) {
   flex: 1;

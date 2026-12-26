@@ -119,6 +119,7 @@ describe('육성 도우미 FeatureModule', () => {
       'training.sessions',
       'training.settings',
       'training.myEvents',
+      'training.askUsage',
     ]);
   });
 });

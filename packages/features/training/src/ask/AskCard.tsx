@@ -15,6 +15,7 @@ export interface AskCardProps {
 export function AskCard({ view, onAsk, onSettings }: AskCardProps) {
   const error = view.state === 'error' ? view.error : null;
   const setup = view.state === 'model' || error === 'no-key' || error === 'bad-key';
+  const again = !!error || (view.state === 'done' && !!view.changed);
   const text =
     view.state === 'model'
       ? m.ask.model
@@ -34,9 +35,9 @@ export function AskCard({ view, onAsk, onSettings }: AskCardProps) {
           {m.ask.waiting}
         </Button>
       )}
-      {(view.state === 'ready' || error) && !setup && onAsk && (
+      {(view.state === 'ready' || again) && !setup && onAsk && (
         <Button size="sm" onClick={onAsk}>
-          {error ? m.ask.again : m.ask.action}
+          {again ? m.ask.again : m.ask.action}
         </Button>
       )}
       {setup && onSettings && (

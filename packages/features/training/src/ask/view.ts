@@ -17,6 +17,8 @@ export type AskView =
       unpressed?: true;
       /** 앱의 추천과 같음 */
       same?: true;
+      /** 물은 뒤에 읽거나 고친 값이 있음: 다시 물을 수 있다 */
+      changed?: true;
       reason?: string;
       alt?: string;
     };
@@ -32,13 +34,18 @@ function actionTitle(a: TurnAction): string {
   }
 }
 
-export function answerView(answer: AiAnswer, appPick: TurnPlan['pick'] | undefined): AskView {
+export function answerView(
+  answer: AiAnswer,
+  appPick: TurnPlan['pick'] | undefined,
+  changed: boolean,
+): AskView {
   const { pick, alt, reason } = answer;
   return {
     state: 'done',
     title: actionTitle(pick),
     ...(pick.kind === 'training' && !pick.pressed ? { unpressed: true } : {}),
     ...(appPick && isAction(appPick, pick) ? { same: true } : {}),
+    ...(changed ? { changed: true } : {}),
     ...(reason ? { reason } : {}),
     ...(alt ? { alt: actionTitle(alt) } : {}),
   };

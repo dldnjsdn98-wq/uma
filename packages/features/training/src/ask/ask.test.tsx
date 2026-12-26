@@ -311,6 +311,31 @@ describe('답을 버릴 때', () => {
     expect(state()).toBe('done');
   });
 
+  it('섬 특훈 단추를 늦게 읽은 것으로는 버리지 않는다', async () => {
+    await setUp();
+    press('speed');
+    const give = held();
+    void A.askAi();
+    await flush();
+    press('speed', { islandSpecial: { state: 'ready', friends: 2, hint: false } });
+    expect(state()).toBe('waiting');
+    await give(good());
+    expect(state()).toBe('done');
+  });
+
+  it('물은 뒤 체력을 새로 읽으면 답은 두고 다시 물을 수 있다', async () => {
+    await setUp();
+    await A.askAi();
+    expect(A.askNow.value).not.toHaveProperty('changed');
+    readHud('클래식급 4월 전반', { energy: 20 });
+    expect(A.askNow.value).toMatchObject({ state: 'done', changed: true });
+    render(<AskCard view={A.askNow.value!} onAsk={() => {}} />);
+    expect(screen.getByRole('button', { name: m.ask.again })).toBeTruthy();
+    await A.askAi();
+    expect(fake.asked).toHaveLength(2);
+    expect(A.askNow.value).not.toHaveProperty('changed');
+  });
+
   it('답을 받은 뒤 훈련을 더 눌러 보면 다시 물을 수 있고, 새 턴에는 보이지 않는다', async () => {
     await setUp();
     await A.askAi();
@@ -356,6 +381,23 @@ describe('오류', () => {
     await A.askAi();
     await flush();
     expect(A.askUsage.value).toMatchObject({ asks: 2, input: 150, cached: 10, output: 6 });
+  });
+
+  it('키 문제는 모델 목록을 다시 받으면 풀린다', async () => {
+    await setUp();
+    fake.answer = async () => ({ ok: false, error: 'bad-key' });
+    await A.askAi();
+    await A.loadAiModels('claude');
+    expect(state()).toBe('ready');
+  });
+
+  it('키를 지우지 못하면 알리고 모델 목록은 그대로 둔다', async () => {
+    await setUp();
+    await A.loadAiModels('claude');
+    const clear = vi.spyOn(ai, 'clearKey').mockRejectedValue(new Error());
+    expect(await A.clearAiKey('claude')).toBe(false);
+    expect(A.aiModels.value.claude).toEqual(MODELS);
+    clear.mockRestore();
   });
 
   it('모델 목록을 못 받으면 그 오류를 보이고 묻지 않는다. 던져도 멈추지 않는다', async () => {

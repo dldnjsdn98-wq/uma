@@ -69,7 +69,12 @@ export function loadAiModels(p: AiProvider): Promise<AiModels> {
       // 그사이 키가 바뀌었으면 옛 키의 목록이다
       if (loading[p] === mine) {
         delete loading[p];
-        aiModels.value = { ...aiModels.peek(), [p]: r };
+        batch(() => {
+          aiModels.value = { ...aiModels.peek(), [p]: r };
+          // 키가 통한다: 키 때문에 막혔던 질문을 다시 할 수 있다
+          const error = result.peek()?.error;
+          if (r.ok && (error === 'bad-key' || error === 'no-key')) result.value = null;
+        });
       }
       return r;
     });
@@ -102,12 +107,14 @@ export async function saveAiKey(
 
 /** 지우지 못했으면 false */
 export async function clearAiKey(p: AiProvider): Promise<boolean> {
-  forgetKey(p);
+  stopAsking();
   await getPlatform()
     .ai!.clearKey(p)
     .catch(() => undefined);
   await refreshAiKey(p);
-  return !aiKeys.peek()[p];
+  if (aiKeys.peek()[p]) return false;
+  forgetKey(p);
+  return true;
 }
 
 /** 고른 모델이 목록에서 사라졌는지. 목록을 받기 전에는 모른다 */
@@ -160,7 +167,10 @@ const question = computed<Question | null>(() => {
     provider,
     model,
     advice.turn.turn,
-    request.actions.map((a) => (a.kind === 'race' ? [a.entry, a.race?.id ?? null] : a)),
+    // 섬 특훈은 단추를 늦게 읽어 뒤늦게 생길 수 있다: 그것으로는 기다리던 답을 버리지 않는다
+    request.actions
+      .filter((a) => a.kind !== 'special')
+      .map((a) => (a.kind === 'race' ? [a.entry, a.race?.id ?? null] : a)),
     // 시나리오와 목적
     request.system,
     advice.trainee,
@@ -173,7 +183,8 @@ const question = computed<Question | null>(() => {
 const waiting = signal<Pick<Question, 'key' | 'session'> | null>(null);
 /** 마지막 질문의 결과. 같은 상황이면 다시 보내지 않고 이것을 보인다 */
 const result = signal<
-  | { key: string; answer: AiAnswer; error?: never }
+  /** sent = 보낸 이번 턴의 글. 그 뒤 값이 달라졌는지 견준다 */
+  | { key: string; answer: AiAnswer; sent: string; error?: never }
   | { key: string; error: AiError; answer?: never }
   | null
 >(null);
@@ -186,19 +197,20 @@ function stopAsking(): void {
     .catch(() => undefined);
 }
 
-/** 단추를 누름. 기다리는 중이거나 이 상황의 답이 이미 있으면 보내지 않는다 */
+/** 단추를 누름. 기다리는 중이거나 같은 값으로 받은 답이 있으면 보내지 않는다 */
 export async function askAi(): Promise<void> {
   const { ai } = getPlatform();
   const q = question.peek();
   if (!ai || !q?.model || waiting.peek()) return;
-  if (result.peek()?.key === q.key && result.peek()!.answer) return;
+  const last = result.peek();
+  if (last?.answer && last.key === q.key && last.sent === q.request.input) return;
   const { key, session, provider, model, request } = q;
   const mine = { key, session };
   batch(() => {
     waiting.value = mine;
     result.value = null;
   });
-  const done = (r: { answer: AiAnswer } | { error: AiError } | null) => {
+  const done = (r: { answer: AiAnswer; sent: string } | { error: AiError } | null) => {
     // 기다리는 동안 상황이 바뀌어 멈췄다: 늦게 온 답은 버린다
     if (waiting.peek() !== mine) return;
     batch(() => {
@@ -220,7 +232,7 @@ export async function askAi(): Promise<void> {
   noteUsage(session, r);
   if (!r.ok) return done(r.error === 'cancelled' ? null : { error: r.error });
   const answer = readAnswer(r.json, request);
-  done(answer ? { answer } : { error: 'bad-output' });
+  done(answer ? { answer, sent: input } : { error: 'bad-output' });
 }
 
 /** 앱의 추천 아래에 보일 것. 물어볼 수 없으면 null */
@@ -229,7 +241,7 @@ export const askNow = computed<AskView | null>(() => {
   if (!q) return null;
   if (waiting.value?.key === q.key) return { state: 'waiting' };
   const r = result.value?.key === q.key ? result.value : null;
-  if (r?.answer) return answerView(r.answer, planNow.value?.pick);
+  if (r?.answer) return answerView(r.answer, planNow.value?.pick, r.sent !== q.request.input);
   if (!q.model || aiModelGone.value) return { state: 'model' };
   return r?.error ? { state: 'error', error: r.error } : { state: 'ready' };
 });
