@@ -14,12 +14,13 @@ import { parseMood, replay } from '@uma/domain/training';
 import truthGoal from '../../../../../fixtures/capture/truth-goal.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
 import truth132 from '../../../../../fixtures/capture/tablet/truth-132.json';
+import truth143 from '../../../../../fixtures/capture/tablet/truth-143.json';
 import cards from '../../../../data/generated/cards.json';
 import races from '../../../../data/generated/races.json';
 import { planViews } from './view.ts';
 
 type Turn = [
-  set: 130 | 132,
+  set: 130 | 132 | 143,
   captures: string[],
   turn: number,
   turnsLeft: number,
@@ -56,7 +57,11 @@ const TURNS: Turn[] = [
 const GOALS = truthGoal.goals as Record<string, AdviceTurn['goal']>;
 /** 스틸 인 러브(잔디·마일·중거리 A). 덱은 모르는 것으로 두어 힌트의 이유는 나오지 않는다 */
 const STILL = cards.items.find((c) => c.id === '109701')!;
-const MENUS = { 130: truth130.menus, 132: truth132.menus } as unknown as Record<
+const MENUS = {
+  130: truth130.menus,
+  132: truth132.menus,
+  143: truth143.menus,
+} as unknown as Record<
   number,
   Record<string, TrainingMenuRead & { island: TrainingMenuRead['island'] | null }>
 >;
@@ -82,7 +87,11 @@ const SPECIAL: Record<string, [friends: number, hint: boolean]> = {
   '132/48': [1, true],
 };
 
-function adviceAt([set, captures, turn, turnsLeft, energy, mood, stats]: Turn) {
+/** veiled = 실패율을 못 읽은 것으로 볼 훈련 */
+function adviceAt(
+  [set, captures, turn, turnsLeft, energy, mood, stats]: Turn,
+  veiled: readonly string[] = [],
+) {
   const input: AdviceInput = {
     state: replay([]),
     turn: {
@@ -108,6 +117,7 @@ function adviceAt([set, captures, turn, turnsLeft, energy, mood, stats]: Turn) {
       const special = SPECIAL[`${set}/${turn}`];
       return {
         ...read,
+        ...(veiled.includes(c.slice(3)) ? { failRate: null } : {}),
         ...(island ? { island } : {}),
         islandSpecial: special
           ? { state: 'ready' as const, friends: special[0], hint: special[1] }
@@ -193,4 +203,51 @@ describe('실제 턴의 추천과 대안', () => {
       "
     `);
   });
+});
+
+/** APK 143의 합숙 두 턴(D337). 체력은 정답에 없어 모르는 것으로 둔다. 서포트의 얼굴도 정답에 없다 */
+describe('결함이 난 턴', () => {
+  const all = (turn: number) =>
+    ['speed', 'stamina', 'power', 'guts', 'wit'].map((s) => `${turn}_${s}`);
+  it.each([
+    [
+      38,
+      6,
+      [906, 658, 506, 418, 491],
+      ['speed', 'guts', 'wit'],
+      {
+        읽음: ['pick 지능: 우정 훈련, 모자란 지능을 가장 많이 채워요'],
+        '못 읽음': [
+          'pick 스피드, 근성, 지능 다시 눌러 보기: 실패율을 못 읽었어요. 다시 눌러 확인해 보세요',
+          'alt 파워: 모자란 스탯을 54만큼 채우지만 실패 3%예요',
+        ],
+      },
+    ],
+    [
+      39,
+      5,
+      [953, 671, 513, 423, 495],
+      ['guts', 'wit'],
+      {
+        읽음: [
+          'pick 지능: 눌러 본 훈련 중 혼자 실패율이 0%예요',
+          'alt 스태미나: 우정 훈련이지만 실패 27%예요',
+        ],
+        '못 읽음': [
+          'pick 근성, 지능 다시 눌러 보기: 실패율을 못 읽었어요. 다시 눌러 확인해 보세요',
+          'alt 스태미나: 우정 훈련, 실패 27%, 모자란 스태미나를 가장 많이 채워요',
+        ],
+      },
+    ],
+  ] as const)(
+    '%i턴: 못 읽은 것이 있으면 다시 눌러 보게 한다',
+    (turn, left, stats, veiled, want) => {
+      const t: Turn = [143, all(turn), turn, left, null, '최상', [...stats]];
+      const say = (v: readonly string[]) =>
+        adviceAt(t, v)
+          .filter((a) => a.role)
+          .map((a) => `${a.role} ${a.title}: ${a.reason}`);
+      expect({ 읽음: say([]), '못 읽음': say(veiled) }).toEqual(want);
+    },
+  );
 });
