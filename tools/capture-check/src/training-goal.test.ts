@@ -41,6 +41,54 @@ async function load(name: string, change: Change = 'none'): Promise<RgbaImage> {
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
 }
 
+/** 앱이 프레임을 넘길 때처럼 압축했다 푼 그림 */
+async function pressed({ width, height, data }: RgbaImage, quality: number): Promise<RgbaImage> {
+  const jpeg = await sharp(data, { raw: { width, height, channels: 4 } })
+    .removeAlpha()
+    .jpeg({ quality })
+    .toBuffer();
+  const out = await sharp(jpeg).ensureAlpha().raw().toBuffer();
+  return { width, height, data: new Uint8ClampedArray(out) };
+}
+
+const blueAt = (img: RgbaImage, x: number, y: number) => img.data[(y * img.width + x) * 4 + 2]!;
+/** 열 x0~x1에서 글자가 시작하는 줄 */
+function topOf(img: RgbaImage, x0: number, x1: number, from: number, to: number): number {
+  for (let y = from; y < to; y++)
+    for (let x = x0; x <= x1; x++) if (blueAt(img, x, y) < 110) return y;
+  throw new Error('글자가 없다');
+}
+/** 스탯 칸 아랫줄의 숫자 하나를 주황으로 물들여 x(소수 가능)에 놓는다 */
+function stamp(
+  to: Uint8ClampedArray,
+  from: RgbaImage,
+  [x0, x1]: readonly [number, number],
+  x: number,
+  top: number,
+) {
+  let bottom = 809;
+  while (
+    !Array.from({ length: x1 - x0 + 1 }, (_, i) => blueAt(from, x0 + i, bottom)).some(
+      (b) => b < 110,
+    )
+  )
+    bottom--;
+  const ink = (u: number, v: number) =>
+    u < x0 || u > x1 ? 0 : Math.min(1, (255 - blueAt(from, u, v)) / 235);
+  const left = Math.floor(x);
+  for (let v = -1; v < 17; v++)
+    for (let u = 0; u <= x1 - x0 + 1; u++) {
+      const at = x0 + u - (x - left);
+      const t = at - Math.floor(at);
+      const a =
+        ink(Math.floor(at), bottom - 11 + v) * (1 - t) +
+        ink(Math.floor(at) + 1, bottom - 11 + v) * t;
+      const i = ((top + v) * 720 + left + u) * 4;
+      if (a > 0.02)
+        [254, 94, 0].forEach((c, k) => (to[i + k] = Math.min(to[i + k]!, 255 - a * (255 - c))));
+    }
+}
+
 type Hud = Extract<RecognitionEvent, { type: 'training-hud' }>;
 async function hudOf(
   images: RgbaImage[],
@@ -168,11 +216,46 @@ describe('목표 칸: 화질이 나쁠 때', () => {
         if (goal.fansLeft !== null || want.fansLeft === null)
           expect(goal.fansLeft, name).toBe(want.fansLeft);
       }
-      // 거칠게 압축한 그림(실제 화면 공유에는 없다)에서는 주황 글자가 흐려져 모르는 일이 많다
-      expect(empty / names.length).toBeLessThan(change === 'jpeg' ? 0.5 : 0.02);
+      expect(empty / names.length).toBeLessThan(0.02);
     },
     60_000,
   );
+
+  it('앱이 넘기는 압축(JPEG 90)과 그보다 거친 85에서도 상태와 팬 수를 읽는다(D331)', async () => {
+    for (const quality of [90, 85])
+      for (const name of ['menu130_14', 'menu130_18', 'menu130_25', 'menu132_37_camp']) {
+        const key = `tablet/tablet_${name}.jpg`;
+        const goal = (await hudOf(still(await pressed(await load(key), quality)), fake)).at(
+          -1,
+        )!.goal!;
+        const { status, fansLeft } = goals[key]!;
+        expect(goal, `${name} ${quality}`).toMatchObject({ status, fansLeft });
+      }
+  }, 60_000);
+
+  it('둥근 숫자가 이어져 붙은 3,798명도 읽는다(D331)', async () => {
+    const base = await load('tablet/tablet_menu130_14.jpg');
+    const [max, camp] = [
+      await load('tablet/tablet_menu130_18.jpg'),
+      await load('tablet/tablet_menu132_37_camp.jpg'),
+    ];
+    let read = 0;
+    const shifts = [-0.5, -0.25, 0, 0.25, 0.5];
+    for (const shift of shifts) {
+      // 스탯 칸의 작은 "/1850"과 "/1739"에서 8과 9를 주황으로 물들여, 팬 수의 5와 2 자리에 놓는다
+      const data = new Uint8ClampedArray(base.data);
+      for (let y = 97; y < 113; y++) data.fill(255, (y * 720 + 540) * 4, (y * 720 + 558) * 4);
+      const top = topOf(base, 530, 537, 94, 116);
+      stamp(data, camp, [251, 258], 541 + shift, top);
+      stamp(data, max, [130, 138], 549 + shift, top);
+      const image = await pressed({ ...base, data }, 90);
+      const goal = (await hudOf(still(image), fake)).at(-1)!.goal!;
+      expect(goal.status).toBe('short');
+      expect([3798, null]).toContain(goal.fansLeft);
+      if (goal.fansLeft !== null) read++;
+    }
+    expect(read).toBe(shifts.length);
+  }, 60_000);
 
   it("숫자 뒤가 '명'이 아니면 팬 수로 내지 않는다", async () => {
     const image = await load('tablet/tablet_menu130_14.jpg');

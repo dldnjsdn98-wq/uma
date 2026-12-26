@@ -447,6 +447,12 @@ function extrasLine({
 
 /** 고른 훈련 하나를 읽는 횟수: 두 번 같아야 내고, 못 읽은 칸이 있으면 이만큼까지 더 읽는다 */
 const MAX_READS = 6;
+/**
+ * 그 뒤에도 못 읽은 칸이 있거나 값을 내지 못했으면 뜸하게 더 본다: 처음 여러 번은 말풍선과 숫자가 나타나는 동안에 다 쓰일 수
+ * 있다(D330)
+ */
+const LATE_READS = 24;
+const LATE_MS = 500;
 /** 뜻밖의 값은 이만큼 이어서 같아야 한다 */
 const CERTAIN = 4;
 /** 값을 낸 뒤에도 선택 칸에 모르는 것이 남았으면 이만큼까지 더 본다(고른 훈련마다) */
@@ -461,6 +467,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   const watch = createMenuWatch();
   let selected: number | null = null;
   let reads = 0;
+  let readAt = 0;
   /** 같은 값이 이어서 나온 횟수 */
   let same = 0;
   /** 바로 앞에 읽은 것과 마지막으로 낸 것 */
@@ -547,7 +554,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       if (!at) return [];
       const now = at.index;
       if (now !== selected) start(now);
-      if (done || reads >= MAX_READS) {
+      const late = reads >= MAX_READS;
+      if (done || reads >= LATE_READS || (late && frame.at - readAt < LATE_MS)) {
         // 더 읽지 않아도, 값을 내지 못한 프레임에서 정해진 칸이 남아 있을 수 있다(D232)
         if (event && extraReads < MAX_EXTRA_READS && unsure(known))
           await readExtras(frame, ctx, at);
@@ -556,6 +564,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       const cells = await gainCells(frame, ctx);
       if (!cells) return [];
       reads++;
+      readAt = frame.at;
       const read: MenuRead = {
         gains: cells.slice(0, 5),
         skillPt: cells[5]!,
