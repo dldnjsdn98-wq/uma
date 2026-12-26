@@ -363,7 +363,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     ...trainings.filter(weakest),
     ...(special && ranked?.rank === 'last' ? [special] : []),
   ];
-  return { line, trainings, facts, pressed, style, deadline, special, energy };
+  return { line, trainings, facts, pressed, style, deadline, special, rank: ranked?.rank, energy };
 }
 
 /** 지금 쓰지 않으면 특훈권을 잃음 */
@@ -374,11 +374,25 @@ const losing = (c: TurnChoice | null) =>
 function firstTwo(
   i: AdviceInput,
   off: ReadonlySet<AdviceGroup>,
-  { line, trainings, facts, pressed, style, deadline, special, energy }: ReturnType<typeof lineUp>,
+  {
+    line,
+    trainings,
+    facts,
+    pressed,
+    style,
+    deadline,
+    special,
+    rank,
+    energy,
+  }: ReturnType<typeof lineUp>,
 ): TurnAdvice {
   // 할 만한 것이 없고 훈련이 약하면 레이스다. 약한지는 쌓을 서포트까지 모두 읽었을 때만 안다
-  const pick =
-    line[0] ?? (weakTurn(i, off, style, pressed) && lightTurn(i, off, style, pressed)) ?? null;
+  // 레이스는 체력을 쓰므로 체력을 모르면 추천하지 않는다
+  const race =
+    i.turn?.energy != null && weakTurn(i, off, style, pressed)
+      ? lightTurn(i, off, style, pressed)
+      : null;
+  const pick = line[0] ?? race;
   if (!pick) return { pick: null, alt: null };
 
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
@@ -387,8 +401,10 @@ function firstTwo(
   const urgent = line.find(
     (c) => family(c) !== family(pick) && (c.kind === 'special' || completes(c)),
   );
-  if (special && losing(special) && urgent && pick.kind !== 'special') return { pick, alt: urgent };
+  const lose = special && losing(special) && urgent && pick.kind !== 'special';
+  if (lose && rank === 'first') return { pick, alt: urgent };
   if (friendly && friendly !== pick) return { pick, alt: friendly };
+  if (lose) return { pick, alt: urgent };
   // 체력이 낮으면 휴식이 대안이고, 휴식도 건설 Pt를 올리지 않는다
   const rests = !off.has('condition') && !off.has('bond');
   const save: TurnChoice | null =
@@ -398,6 +414,9 @@ function firstTwo(
   if (pick.kind === 'special' && save) return { pick, alt: save };
   const resting = (c: TurnChoice) =>
     c.kind === 'rest' || (c.kind === 'outing' && c.why === 'energy');
+  // 쉬라고 할 때는 평가회 전에 계획을 채울 마지막 기회인 훈련도 알린다
+  const fill = resting(pick) ? trainings.find(completes) : null;
+  if (fill) return { pick, alt: fill };
   const noRest = !!deadline && !!style.restBuildsNothing && !resting(pick);
   const others = line.filter((c) => family(c) !== family(pick));
   // 휴식을 빼면서 체력을 쓰는 레이스나 위험한 훈련을 대신 내지 않는다
@@ -411,9 +430,9 @@ function firstTwo(
     pick.kind === 'training' && !completes(pick)
       ? (weakTurn(i, off, style, pressed) ?? lightTurn(i, off, style, pressed))
       : null;
-  if (weak) return { pick, alt: weak };
-  // 우정이 적어 섬 특훈을 권하지 않았는데 훈련하면 특훈권이 버려진다
+  // 우정이 적어 섬 특훈을 권하지 않았는데 훈련이나 레이스를 하면 특훈권이 버려진다
   if (pick.kind === 'training' && !completes(pick) && save) return { pick, alt: save };
+  if (weak) return { pick, alt: weak };
   if (pick.kind === 'press')
     return { pick, alt: trainings.find((c) => c.kind === 'training') ?? null };
   if (pick.kind !== 'training') return { pick, alt: others.find((c) => c.kind === 'rest') ?? null };
@@ -483,7 +502,8 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice 
   if (ask.kind === 'outing' && alt?.kind === 'outing' && alt.why === 'save')
     return { pick, alt: { ...alt, gimmick: ask.gimmick } };
   // 특훈권을 곧 잃는다는 것도 남는다
-  const kept = losing(alt) || (!!lit && !!alt && same(lit, alt));
+  const lost = (c: TurnChoice | null) => losing(c) && lined.rank === 'first';
+  const kept = lost(alt) || (!!lit && !!alt && same(lit, alt));
   if (pick && same(ask, pick)) {
     // 이미 추천이면 이유는 그대로 두고 기믹도 권한다고 알린다
     const next = second && !same(second, pick) && !kept ? second : alt;
@@ -492,12 +512,10 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice 
   // 때를 놓치면 안 되는 것과 체력은 기믹보다 앞선다. 추천할 것이 없는데 급하지 않은 기믹만 있으면 대안만 내지 않는다
   const must =
     !!pick &&
-    ((pick.kind === 'race' && pick.why !== 'entry' && pick.last) ||
-      completes(pick) ||
-      losing(pick));
+    ((pick.kind === 'race' && pick.why !== 'entry' && pick.last) || completes(pick) || lost(pick));
   if (must || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
   const open = openPress(i, lined.trainings, ask);
-  const next = [losing(alt) ? alt : null, without(open, ask), second, pick, alt].find(
+  const next = [lost(alt) ? alt : null, without(open, ask), second, pick, alt].find(
     (c) => c && !same(c, ask),
   );
   return { pick: ask, alt: next ?? null };

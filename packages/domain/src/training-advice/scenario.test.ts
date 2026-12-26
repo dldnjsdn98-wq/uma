@@ -289,6 +289,9 @@ describe('약한 턴', () => {
     // 합숙, 낮은 체력, 인자작, 레이스나 우정을 끔
     expect(at(lone(5), { turn: 38 })).toBe('speed / -');
     expect(at(lone(5), { energy: 50 })).not.toContain('race');
+    // 체력을 모르면 대안까지만
+    expect(at(lone(5), { energy: null })).toBe('speed / race:light');
+    expect(at([press('speed', 0)], { energy: null }, { targetStats: null })).toBe('- / -');
     expect(at(lone(5), {}, { factorRun: true })).not.toContain('race:light');
     for (const off of ['race', 'bond'] as const)
       expect(at(lone(5), {}, {}, off)).not.toContain('race');
@@ -414,6 +417,12 @@ describe('무인도의 섬 특훈', () => {
     expect(by(20)).toEqual(['speed / -', alt, first, first, alt]);
     for (const turn of [30, 45, 60])
       expect(by(turn)).toEqual(['speed / -', 'speed / -', alt, first, alt]);
+    // 안 눌러 본 우정 훈련이 우정이 모자란 섬 특훈보다 먼저다
+    const lit = {
+      ...isle(near, { friends: 2 }),
+      friendshipButtons: [true, false, false, false, true],
+    };
+    expect(at(lit)).toBe('speed / press:wit');
     // 추천할 다른 것이 없으면 한 명이 모자라도 추천이다
     const alone = (turn: number, friends: number) =>
       plan(
@@ -500,7 +509,8 @@ describe('무인도의 섬 특훈', () => {
       expect(at(near(), 1, {}, off)).not.toContain('save');
     // 건설 Pt를 아끼는 외출이면 늘 사진집이다
     const { alt } = trainingAdvice(
-      input('mujinto', {}, [press('speed', 1, near())], { races: [] }),
+      // 레이스도 건설 Pt를 올려 특훈권이 버려질 수 있다
+      input('mujinto', {}, [press('speed', 1, near())]),
     );
     expect(alt).toMatchObject({ why: 'save', tucker: 'photo' });
   });
@@ -575,8 +585,8 @@ describe('무인도의 섬 특훈', () => {
     ];
     expect(plan(input('mujinto', low, pair, { races: [] }))).toBe('speed / -');
     // 쉬라고 할 때는 계획을 채우는 훈련도 함께 보인다
-    const early = { ...low, turn: 20 };
-    expect(at({ ...chance, failRate: 38 }, 1, early)).toBe('rest:energy / speed');
+    expect(at({ ...chance, failRate: 38 }, 1, { ...low, turn: 20 })).toBe('rest:energy / speed');
+    expect(at({ ...chance, failRate: 38 }, 1, low)).toBe('outing:energy / speed');
   });
   it('체력을 몰라도 실패율이 높은 훈련은 섬 특훈보다 먼저 두지 않는다', () => {
     const none = { energy: null };
