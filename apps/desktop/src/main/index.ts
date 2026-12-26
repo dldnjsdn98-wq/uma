@@ -89,6 +89,10 @@ app.on('child-process-gone', (_e, d) =>
 
 registerAppScheme();
 
+// Chromium은 세션이 생기자마자 Google(redirector.gvt1.com)에서 맞춤법 사전을 받는다. 창의 spellcheck: false로는
+// 막히지 않는다. 맞춤법 검사를 쓰지 않으므로 언어를 비워 받을 사전이 없게 한다(첫 세션보다 먼저 걸어야 한다).
+app.on('session-created', (s) => s.setSpellCheckerLanguages([]));
+
 // ── 부분 잇기 ───────────────────────────────────────────────────────────────
 /** 데이터 폴더를 옮기지 못했으면 메인 창이 처음 보일 때 한 번 알린다(예약은 지워져 다음 실행에는 없다) */
 let moveFailure = resolved.failed;
