@@ -78,6 +78,7 @@ export const advice = {
     lowEnergy: (e: number) => `체력이 ${e}%로 낮아요`,
     entryStreak: '앞 턴에도 출주표가 있어요. 이어 나가면 의욕이나 스탯이 떨어질 수 있어요',
     entryHelp: (cost: number | null) => `출전 조건은 보지 않았어요. ${raceCost(cost)}`,
+    points: '스킬을 살 Pt가 모자라요. 레이스로도 Pt를 모을 수 있어요',
     weak: '눌러 본 훈련에 우정·핵심 힌트가 없어요',
     /** 팬 수 기준의 턴 */
     until: { 51: '시니어 2월 전반', 55: '시니어 4월 전반', 72: '시니어 12월 후반' } as Record<
@@ -131,6 +132,8 @@ export const advice = {
       /** 인자작 */
       anyHint: (names: string) => `못 받은 힌트 ${names}`,
       mostSkillPt: '스킬 Pt가 가장 많아요',
+      /** 채울 스탯도 다른 이유도 없고 Pt가 모자람 */
+      mostSkillPtShort: '스킬 Pt가 가장 많아요. 스킬을 살 Pt가 모자라요',
       skillPt: (pt: number) => `스킬 Pt를 ${pt} 받아요`,
     },
     /** 대안: 추천보다 실패율이 낮음. 그 값을 적는다 */
@@ -159,6 +162,8 @@ export const advice = {
     help: {
       scope: '이번 턴에 눌러 본 훈련만 견줘요',
       fail: (max: number) => `실패율 ${max}%까지는 눌러 볼 만하다는 공략을 따라요`,
+      points: (gap: number) =>
+        `힌트를 받은 스킬을 모두 사려면 스킬 Pt가 적어도 ${n(gap)} 모자라요. 힌트를 못 받은 스킬은 넣지 않았어요`,
       friendship: '무지개 테두리가 뜬 훈련이에요. 우정 훈련은 스탯이 더 많이 올라요',
       bond: '클래식 6월까지는 게이지가 주황색이 아닌 서포트가 2명 이상 있는 훈련으로 우정을 쌓아요',
       hint: (names: string) =>

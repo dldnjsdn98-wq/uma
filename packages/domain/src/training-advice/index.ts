@@ -8,7 +8,7 @@ import { scenarioDeadline, styleOf } from './scenario.ts';
 import { chooseTurn, type TurnAdvice } from './turn-choice.ts';
 import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 
-export { shortfalls } from './rules.ts';
+export { pointGap, shortfalls } from './rules.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
 export { markComparison } from './trainings.ts';

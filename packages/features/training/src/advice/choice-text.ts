@@ -80,8 +80,11 @@ function trainingReason(
     f.plan == null
   )
     return `${t.fillBut(f.fill)} ${t.failEnd(f.failRate)}`;
-  if (factor && plain && f.skillPt && f.failRate !== 0)
+  if (f.needPt != null && plain && f.skillPt && f.failRate !== 0)
     return `${t.skillPtBut(f.skillPt)} ${t.failEnd(f.failRate)}`;
+  // Pt만 이유이면 다른 면에서 앞선다고 하지 않는다
+  if (!factor && plain && f.needPt && f.skillPt)
+    return c.fillsMost === 'skillPt' ? t.end.mostSkillPtShort : t.end.skillPt(f.skillPt);
   // 앞이 중요하다. 첫 이유와 실패율은 빼지 않는다
   const hint = f.hint?.supportId ? [`${cut(support(f.hint.supportId) ?? m.unknownCard)} 힌트`] : [];
   const facts = [
@@ -111,7 +114,7 @@ function trainingReason(
                     ? t.end.bond
                     : f.hint
                       ? t.end.hint
-                      : factor
+                      : f.needPt != null && !f.fill
                         ? t.end.skillPt(f.skillPt ?? 0)
                         : t.end.fill(f.fill ?? 0);
   for (let keep = facts.length; ; keep--) {
@@ -135,6 +138,7 @@ function raceReason(c: RaceChoice & { gimmick?: string }): string {
   if (c.why === 'first') return t.first;
   if (c.milestone) return t.milestone(t.until[c.milestone.turn]!, c.milestone.fans);
   const fit = t.fit(t.terrain[c.terrain], t.distance[c.distance]);
+  if (c.why === 'points') return t.points;
   if (c.why === 'weak') return `${t[c.why]}. ${fit}`;
   return `${t.fans(c.fansLeft)}. ${c.last ? t.last : fit}`;
 }
@@ -248,6 +252,7 @@ function ownText(
           h.scope,
           ...(f.failRate && f.failRate <= SAFE_FAIL ? [h.fail(SAFE_FAIL)] : []),
           ...(f.plan != null ? [t.island.help] : []),
+          ...(f.needPt ? [h.points(f.needPt)] : []),
           ...(f.friendship ? [h.friendship] : []),
           ...(f.bond ? [h.bond] : []),
           ...(f.hint ? [hintHelp(f.hint.names, factor)] : []),

@@ -55,6 +55,11 @@ describe('선택지 추천의 이유', () => {
     expect(say({ kind: 'energy', energy: 42, gain: 10 })).toBe(
       '체력이 42%예요. 체력을 10 회복하는 선택지예요',
     );
+    expect(say({ kind: 'skillPt', gain: 20, short: true })).toBe(
+      '마지막에 읽은 Pt로는 스킬값이 모자라요. 20 Pt를 받아요',
+    );
+    expect(say({ kind: 'skillPt', gain: 100, short: true }).length).toBeLessThanOrEqual(REASON_MAX);
+    expect(say({ kind: 'skillPt', gain: 20, short: false })).toBe('스킬 Pt를 20 받는 선택지예요');
     expect(say({ kind: 'mood', mood: 'worst' })).toBe(m.choice.mood(m.mood.worst!));
     expect(say({ kind: 'stat', fills: [{ stat: 'wit', gain: 20 }] })).toBe(
       '목표에 모자란 지능을 20 채우는 선택지예요',

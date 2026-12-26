@@ -3,7 +3,8 @@
  *
  * 점수로 합치지 않고 위에서부터 견준다. 한 줄에서 하나로 좁혀지면 그 줄이 이유다. 여럿이 똑같이 앞서면 그것들만
  * 다음 줄에서 견주고, 끝까지 좁혀지지 않으면 권하지 않는다:
- * 시나리오 공략 → 못 받은 필수·핵심 힌트(인자작이면 못 받은 힌트 모두) → 뒤 단계의 핵심 힌트 → 낮은 체력 → 낮은 의욕 → 목표에 모자란 스탯.
+ * 시나리오 공략 → 못 받은 필수·핵심 힌트(인자작이면 못 받은 힌트 모두) → 뒤 단계의 핵심 힌트 → 낮은 체력 → 낮은 의욕 → 목표에 모자란 스탯 →
+ * 스킬 Pt(모자랄 때. 인자작이면 늘).
  * 덱에서 정한 선택지(TRN-11)가 있으면 그것이 답이므로 권하지 않는다.
  */
 import type { EventReward } from '@uma/schema/data';
@@ -13,7 +14,7 @@ import { chainOrder, choiceResults, endsChain } from '../event-chain/index.ts';
 import { variesByCard, type EventIndex, type IndexedEvent } from './catalog.ts';
 import { cardOf, eventStatus, isOver } from './event-progress.ts';
 import type { TrainingState } from './session.ts';
-import { similarity, textKey, type Mood, type StatName } from './text.ts';
+import { similarity, STAT_KEYS, textKey, type Mood, type StatName } from './text.ts';
 import { learnedSkills } from './views.ts';
 
 /** 이유에 든 스킬 가운데 가장 높은 등급. any = 필수·핵심이 아닌 것뿐(인자작에만) */
@@ -29,7 +30,9 @@ export type ChoiceReason =
   | { kind: 'energy'; energy: number; gain: number }
   | { kind: 'mood'; mood: Mood }
   /** 목표에 모자란 스탯을 채우는 양(많이 채우는 순) */
-  | { kind: 'stat'; fills: { stat: StatName; gain: number }[] };
+  | { kind: 'stat'; fills: { stat: StatName; gain: number }[] }
+  /** 적어도 받는 스킬 Pt. short = 마지막에 읽은 Pt로는 핵심 스킬을 살 Pt가 모자람 */
+  | { kind: 'skillPt'; gain: number; short: boolean };
 
 export interface ChoiceAdvice {
   choiceIndex: number;
@@ -54,6 +57,8 @@ export interface ChoiceAdviceInput {
   mood: Mood | null;
   /** 목표에 모자란 스탯(`shortfalls`). 목표의 주자가 아니거나 모르면 null */
   gaps: readonly { stat: StatName; gap: number }[] | null;
+  /** 받은 힌트의 스킬을 사는 데 모자란 Pt(`pointGap`). 이벤트 화면에는 Pt가 없어 마지막에 읽은 값으로 센 것이다. 모르면 null */
+  ptGap?: number | null;
   /** 인자작이면 필수·핵심이 아니어도 못 받은 힌트를 모두 세고, 스탯은 보지 않는다 */
   factorRun?: boolean;
 }
@@ -65,6 +70,8 @@ const LOW_MOODS: readonly (Mood | null)[] = ['bad', 'worst'];
 const CLEAR_ENERGY = 5;
 /** 스탯은 이만큼 더 채워야 하고, 다른 선택지보다 체력을 이만큼 이상 덜 받으면(더 쓰면) 권하지 않는다 */
 const CLEAR_STAT = 10;
+/** 스킬 Pt도 이만큼은 더 받아야 한다. 출처가 없어 스탯과 같은 값으로 두었다 */
+const CLEAR_PT = 10;
 /** 결과가 운으로 갈리는 이름. 그 밖의 이름(컨디션별, 편성별, 앞 선택지별)은 정해져 있지만 앱이 모르는 조건이다 */
 const CHANCE = /^또는$|성공|실패/;
 /** 공략의 글자와 선택지 문구가 같다고 볼 비슷함 */
@@ -111,12 +118,12 @@ export function choiceAdvice(i: ChoiceAdviceInput): ChoiceAdvice | null {
   const options = optionsOf(ev);
   if (options.length < 2) return null;
 
-  const rules = [hintStep, chainStep, energyStep, moodStep, statStep];
+  const rules = [hintStep, chainStep, energyStep, moodStep, statStep, pointStep];
   const guided = guideChoice(i, ev, options);
   if (guided) return guided;
   let left = options;
   for (const rule of rules) {
-    const step = rule(i, ev, left);
+    const step = rule(i, ev, left, options);
     // 모두 같으면 이 줄로는 가릴 수 없다
     if (!step || step.best.length === left.length) continue;
     left = step.best;
@@ -238,7 +245,12 @@ const hasRequired = (skills: Wanted) => [...skills.values()].some((s) => s.rank 
 const gradeName = (skills: Wanted) =>
   GRADE_NAMES[Math.min(...[...skills.values()].map((s) => s.rank))]!;
 
-type Rule = (i: ChoiceAdviceInput, ev: IndexedEvent, left: Option[]) => Step | null;
+type Rule = (
+  i: ChoiceAdviceInput,
+  ev: IndexedEvent,
+  left: Option[],
+  all: readonly Option[],
+) => Step | null;
 
 /** 필수 힌트가 많은 쪽 → 핵심 힌트가 많은 쪽 → (인자작) 나머지 힌트가 많은 쪽 → 결과가 갈리지 않는 쪽 */
 const hintStep: Rule = (i, ev, left) => {
@@ -365,7 +377,8 @@ const sureGain = (o: Option, of: (r: EventReward) => number) =>
 const energyGain = (o: Option) => sureGain(o, (r) => (r.type === 'energy' ? low(r) : 0));
 const moodGain = (o: Option) => sureGain(o, (r) => (r.type === 'mood' ? low(r) : 0));
 /** 다른 선택지보다 의욕을 잃는지 */
-const losesMood = (pick: Option, left: Option[]) => left.some((o) => moodGain(o) > moodGain(pick));
+const losesMood = (pick: Option, left: readonly Option[]) =>
+  left.some((o) => moodGain(o) > moodGain(pick));
 const near = (left: Option[], gain: (o: Option) => number, gap: number) => {
   const top = Math.max(...left.map(gain));
   return top >= gap ? left.filter((o) => gain(o) > top - gap) : null;
@@ -386,15 +399,19 @@ const moodStep: Rule = ({ mood }, _, left) => {
   return best && { best, reason: () => ({ kind: 'mood', mood }) };
 };
 
+const statGain = (o: Option, stat: StatName) =>
+  sureGain(o, (r) => (r.type === 'stat' && (r.stat === stat || r.stat === 'all') ? low(r) : 0));
+/** 다른 선택지가 체력을 많이 아끼거나 의욕을 지킴 */
+const costsMore = (pick: Option, left: readonly Option[]) =>
+  left.some((o) => energyGain(o) - energyGain(pick) >= CLEAR_STAT) || losesMood(pick, left);
+
 /** 목표에 모자란 스탯을 더 채우는 쪽. 다른 선택지가 체력을 많이 아끼거나 의욕을 지키면 분명히 낫다고 하지 않는다 */
 const statStep: Rule = ({ gaps, factorRun }, _, left) => {
   if (factorRun || !gaps?.length) return null;
   const fills = (o: Option) =>
     gaps
       .map(({ stat, gap }) => {
-        const gain = sureGain(o, (r) =>
-          r.type === 'stat' && (r.stat === stat || r.stat === 'all') ? low(r) : 0,
-        );
+        const gain = statGain(o, stat);
         return { stat, gain: Math.min(gain, gap) };
       })
       .filter((f) => f.gain !== 0)
@@ -402,11 +419,53 @@ const statStep: Rule = ({ gaps, factorRun }, _, left) => {
   const total = (o: Option) => fills(o).reduce((n, f) => n + f.gain, 0);
   const best = near(left, total, CLEAR_STAT);
   if (!best) return null;
-  const [pick] = best;
-  const costly = (o: Option) => energyGain(o) - energyGain(pick!) >= CLEAR_STAT;
-  if (best.length === 1 && (left.some(costly) || losesMood(pick!, left))) return null;
+  if (best.length === 1 && costsMore(best[0]!, left)) return null;
   return {
     best,
     reason: (o) => ({ kind: 'stat', fills: fills(o).filter((f) => f.gain > 0) }),
   };
+};
+
+/**
+ * 스킬 Pt를 더 받는 쪽. 앞에서 빠진 것까지 모든 선택지와 견줘, 스탯을 많이 주거나(인자작은 스탯을 보지 않는다) 좋은 상태를
+ * 주거나 살 스킬의 힌트 Lv을 올리는(값이 싸진다) 것이 있으면 분명히 낫다고 하지 않는다
+ */
+const pointStep: Rule = (i, _, left, all) => {
+  const { ptGap, factorRun, gaps } = i;
+  if (!factorRun && !ptGap) return null;
+  const points = (o: Option) => sureGain(o, (r) => (r.type === 'skillPt' ? low(r) : 0));
+  const best = near(left, points, CLEAR_PT);
+  if (!best) return null;
+  if (best.length === 1) {
+    const pick = best[0]!;
+    // 어느 스탯이 오를지 모르거나 목표 스탯을 모르면 쓸모가 있을 수 있다
+    const anyStat = (o: Option) =>
+      sureGain(o, (r) =>
+        r.type === 'stat' && (r.stat === 'random' || r.stat === 'lastTrained')
+          ? low(r) * (r.count ?? 1)
+          : 0,
+      );
+    const stats = (o: Option) =>
+      anyStat(o) +
+      (gaps
+        ? gaps.reduce((n, g) => n + Math.min(g.gap, statGain(o, g.stat)), 0)
+        : STAT_KEYS.reduce((n, stat) => n + statGain(o, stat), 0));
+    const learned = learnedSkills(i.state, i.tiers);
+    const cheaper = (r: EventReward) => {
+      if (r.type !== 'skillHint' || !r.skillId) return false;
+      const lv = i.state.hints[r.skillId]?.hintLv ?? 0;
+      const grade = i.gradeOf(r.skillId);
+      const wanted = factorRun
+        ? !i.excluded?.has(r.skillId)
+        : grade === 'required' || grade === 'core';
+      return wanted && lv > 0 && lv < 5 && !learned.has(r.skillId);
+    };
+    const good = (r: EventReward) => r.type === 'status' && r.gain && !BAD_STATUSES.has(r.nameKo);
+    const gives = (o: Option, of: (r: EventReward) => boolean) => o.results.some((x) => x.some(of));
+    const lacks = (of: (r: EventReward) => boolean) =>
+      !gives(pick, of) && all.some((o) => gives(o, of));
+    const more = !factorRun && all.some((o) => stats(o) - stats(pick) >= CLEAR_STAT);
+    if (more || costsMore(pick, all) || lacks(cheaper) || lacks(good)) return null;
+  }
+  return { best, reason: (o) => ({ kind: 'skillPt', gain: points(o), short: !!ptGap }) };
 };

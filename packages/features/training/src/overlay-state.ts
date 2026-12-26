@@ -4,7 +4,7 @@
  */
 import { computed, effect, signal } from '@preact/signals';
 import { choiceAdvice, latestTurn, resolveScenario } from '@uma/domain/training';
-import { shortfalls } from '@uma/domain/training-advice';
+import { pointGap, shortfalls } from '@uma/domain/training-advice';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
@@ -68,13 +68,23 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
   if (!activeId.value || !adviceOn.value) return null;
   const s = state.value;
   const profile = activeGoalProfile.value;
+  const grade = (id: string) => gradeOf(profile, id);
   const advice = choiceAdvice({
     state: s,
     events: deckEvents.value?.index ?? null,
     tiers: tiers.value,
-    gradeOf: (id) => gradeOf(profile, id),
+    gradeOf: grade,
     excluded: excludedKin.value,
     gimmicks: gimmickNow.value,
+    ptGap: pointGap({
+      state: s,
+      skills: skills.value,
+      tiers: tiers.value,
+      gradeOf: grade,
+      factorRun: factorRun.value,
+      excluded: excludedKin.value,
+      skillPt: latestTurn(s)?.skillPt,
+    }),
     factorRun: factorRun.value,
     energy: s.current?.energy ?? null,
     mood: s.current?.mood ?? null,
