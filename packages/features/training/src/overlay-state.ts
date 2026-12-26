@@ -15,6 +15,7 @@ import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
+import { inheritNow } from './inherit/inherit-state.ts';
 import { excludedKin, factorRun, missingRaw } from './missing-state.ts';
 import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
@@ -118,6 +119,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     scenario: scenarioNow.value,
     missing: missingNow.value,
     choice: choiceNow.value,
+    inherit: inheritNow.value,
   }),
 );
 

@@ -880,6 +880,8 @@ describe('보일 추천 고르기', () => {
     expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['rest', 'stat-gap']);
     await open();
     for (const g of ADVICE_GROUPS) expect(box(g).checked).toBe(true);
+    // 계승 인자 선택(TRN-16)은 화면을 읽을 수 있을 때까지 숨긴다
+    expect(screen.queryByRole('switch', { name: m.inherit.setting })).toBeNull();
     fireEvent.click(box('condition'));
     await waitFor(() => expect(kinds()).toEqual(['stat-gap']));
     expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['stat-gap']);

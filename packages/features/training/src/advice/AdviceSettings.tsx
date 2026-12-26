@@ -1,5 +1,6 @@
 import { ADVICE_GROUPS } from '@uma/domain/training-advice';
 import { Checkbox, IconButton, Popover, Switch } from '@uma/ui';
+import { inheritReady, setUmaPlan, umaPlan } from '../inherit/inherit-state.ts';
 import { m } from '../messages.ts';
 import {
   adviceChoosable,
@@ -33,6 +34,13 @@ export function AdviceSettings() {
               label={m.advice.groups[g]}
             />
           ))}
+          {inheritReady && (
+            <Switch
+              checked={umaPlan.value}
+              onChange={(v) => void setUmaPlan(v)}
+              label={m.inherit.setting}
+            />
+          )}
         </div>
       </Popover>
     </span>
