@@ -598,6 +598,48 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
     expect(S.state.value.ended).toBe(true);
   });
 
+  it('[이어서 하기]: 읽은 시각을 지키고, 같은 이벤트의 보충과 눌러 본 훈련도 되살린다', async () => {
+    const { onEvent } = await begin();
+    const event = (energy?: number) => ({
+      type: 'training-event',
+      at: 0,
+      key: 'e1',
+      title: '남은 이벤트',
+      titleRaw: [],
+      choices: [],
+      votes: { title: 2, total: 2 },
+      ...(energy ? { energy } : {}),
+    });
+    S.reopenSession();
+    onEvent(event());
+    S.endSession();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(5_000);
+    onEvent(event(42));
+    onEvent({
+      type: 'training-hint',
+      at: 0,
+      key: 'n1',
+      text: '외장 탱크의 힌트 Lv이 올랐다',
+      raw: [],
+      votes: { text: 2, total: 2 },
+    });
+    onEvent({
+      type: 'training-menu',
+      selected: 'speed',
+      gains: [9, 0, 3, 0, 0],
+      skillPt: 2,
+      failRate: 0,
+    });
+    now.mockRestore();
+    S.reopenSession();
+    const find = (kind: string) => S.activeLog.value.filter((e) => e.kind === kind);
+    expect(find('event')).toMatchObject([{ energy: 42 }]);
+    expect(find('hint')).toMatchObject([{ at: 5_000 }]);
+    const turn = S.state.value.turns.at(-1)!.turn;
+    expect(S.state.value.menus[turn]).toMatchObject([{ selected: 'speed', skillPt: 2 }]);
+    S.stopLive();
+  });
+
   it('[이어서 하기]: 끝낸 뒤 새 육성을 읽기 시작했으면 그 값은 적지 않는다', async () => {
     const { onEvent, first } = await begin();
     const before = S.state.value.turns;
