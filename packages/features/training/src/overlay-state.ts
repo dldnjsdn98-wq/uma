@@ -11,6 +11,7 @@ import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/select
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
 import { adviceNow, adviceOn, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
@@ -125,6 +126,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     myEvents: myEventIndex.value,
     eventSaved: currentEventSaved.value,
     advice: adviceNow.value,
+    ask: askNow.value,
     compare: compareNow.value,
     scenario: scenarioNow.value,
     missing: missingNow.value,
@@ -143,6 +145,7 @@ export function wireOverlay(): (() => void) | undefined {
   // 데스크톱 오버레이 창의 [이 이벤트 저장](TRN-10): training 안에서만 쓰는 같은 출처 채널
   const offActions = listenOverlayActions((a) => {
     if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
+    if (a.type === 'ask-ai') void askAi();
     if (a.type === 'resume') void intents.send('training.setPaused', { paused: false });
   });
   const stop = effect(() => {

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { Badge, HelpIcon, Icon } from '@uma/ui';
 import { m } from '../messages.ts';
 import { STAT_KEYS } from '@uma/domain/training';
@@ -10,18 +11,21 @@ interface AdviceCardProps {
   items: readonly AdviceView[];
   compare?: TrainingComparison | null | undefined;
   scenario?: ScenarioPlan | null | undefined;
+  /** 앱의 추천 바로 아래에 둘 것(AI에게 물어보기, TRN-17) */
+  ask?: ComponentChildren;
 }
 
 /**
  * 추천 행동(TRN-13): 이번 턴의 추천과 대안, 훈련 비교, 시나리오 값, 알림 순서. 제목은 부르는 쪽이 붙인다.
  * 앱 창과 오버레이·버블이 같이 쓴다(값만 받아 그림). 없으면 자리도 없다
  */
-export function AdviceCard({ items, compare, scenario }: AdviceCardProps) {
+export function AdviceCard({ items, compare, scenario, ask }: AdviceCardProps) {
   const turn = items.filter((a) => a.role || a.first);
   const notes = items.filter((a) => !turn.includes(a));
   return (
     <>
       {turn.length > 0 && <AdviceList items={turn} />}
+      {ask}
       {compare && <CompareTable compare={compare} />}
       {scenario && <Scenario plan={scenario} />}
       {notes.length > 0 && <AdviceList items={notes} />}

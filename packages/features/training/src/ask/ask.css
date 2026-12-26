@@ -1,0 +1,54 @@
+/* 배치만(색·글꼴·모서리는 @uma/ui 토큰과 컴포넌트) */
+.training-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.training-advice + .training-ask,
+.training-ask + :is(.training-compare, .training-scenario, .training-advice) {
+  margin-top: var(--uma-space-2);
+}
+.training-ask__status:empty {
+  display: none;
+}
+.training-ask__answer {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.training-ask__answer > .uma-badge {
+  flex: none;
+}
+.training-ask__status:has(.training-ask__answer) {
+  flex: 1;
+}
+.training-ask__text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--uma-space-2);
+  min-width: 0;
+}
+.training-ask__line {
+  flex-basis: 100%;
+}
+.training-ask-settings {
+  display: grid;
+  gap: var(--uma-space-4);
+}
+.training-ask-settings ul {
+  display: grid;
+  gap: var(--uma-space-1);
+  margin: 0;
+  padding-left: var(--uma-space-4);
+}
+.training-ask-settings form {
+  display: grid;
+  gap: var(--uma-space-3);
+  justify-items: start;
+}
+.training-ask-settings form > .uma-field {
+  justify-self: stretch;
+}

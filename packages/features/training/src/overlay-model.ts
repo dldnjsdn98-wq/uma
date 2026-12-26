@@ -23,6 +23,7 @@ import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
 import type { AdviceView } from './advice/view.ts';
+import type { AskView } from './ask/view.ts';
 import type { InheritView } from './inherit/view.ts';
 import type { ChoiceAdviceView } from './choice-advice-view.ts';
 import type { DeckSlotView } from './deck-view.ts';
@@ -96,6 +97,8 @@ export interface OverlaySnapshot {
   missed?: MissedView[];
   /** 지금 할 만한 일(TRN-13, 최대 2). 없으면 생략 */
   advice?: AdviceView[];
+  /** AI에게 물어보기(TRN-17). 물어볼 수 없으면 생략 */
+  ask?: AskView;
   /** 이번 턴에 눌러 본 훈련 비교(TRN-13 2단계). 두 개 이상 눌러 보기 전에는 생략 */
   compare?: TrainingComparison;
   /** 시나리오의 값(TRN-13 3단계). 읽지 않았으면 생략 */
@@ -132,6 +135,7 @@ interface SnapshotInput {
   eventSaved?: boolean;
   cover?: TrainingCover;
   advice?: readonly AdviceView[];
+  ask?: AskView | null;
   compare?: TrainingComparison | null;
   scenario?: ScenarioPlan | null;
   missing?: readonly MissingHintView[];
@@ -161,6 +165,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.compare ? { compare: i.compare } : {}),
     ...(i.scenario ? { scenario: i.scenario } : {}),
     ...(i.advice?.length ? { advice: [...i.advice] } : {}),
+    ...(i.ask ? { ask: i.ask } : {}),
     ...(missed.length ? { missed: missedView(missed) } : {}),
   };
 }

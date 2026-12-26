@@ -57,6 +57,13 @@ const settingsSchema = z.object({
   adviceOff: z.array(z.string().max(40)).max(20).optional(),
   /** 우마플랜 구독 중(TRN-16). 사용자가 직접 켠다. 없으면 끔 */
   umaPlan: z.boolean().optional(),
+  /** AI에게 물어보기(TRN-17)에 쓸 제공자와 제공자마다 고른 모델. 키는 여기에 두지 않는다(`Platform.ai`가 기기에 암호화해 둔다) */
+  ai: z
+    .object({
+      provider: z.string().max(20),
+      models: z.record(z.string().max(20), z.string().max(200)),
+    })
+    .optional(),
   /** 턴이 있는 기록을 연 채 본 육성 시작 화면의 덱. 새 기록을 열 때 적고 지운다(D132) */
   nextDeck: z
     .object({
@@ -81,6 +88,19 @@ export const settingsStore = defineStore<TrainingSettings>({
   version: 1,
   schema: settingsSchema,
   defaults: () => ({ activeId: null, clickThrough: false }),
+});
+
+const count = z.number().int().min(0);
+/** 육성마다 AI에게 물은 횟수와 쓴 토큰(TRN-17). 최근 것만. 이 기기에서 쓴 양이라 백업에는 넣지 않는다 */
+export const askUsageStore = defineStore({
+  name: 'training.askUsage',
+  version: 1,
+  schema: z.object({
+    runs: z.array(
+      z.object({ id: z.string().max(60), asks: count, input: count, cached: count, output: count }),
+    ),
+  }),
+  defaults: () => ({ runs: [] }),
 });
 
 const myEventChoiceSchema = z

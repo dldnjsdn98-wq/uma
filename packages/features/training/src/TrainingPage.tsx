@@ -5,6 +5,9 @@ import type { FeaturePageProps } from '@uma/schema';
 import { Button, PageHeader, Panel, Tabs, toast } from '@uma/ui';
 import { AdviceCard } from './advice/AdviceCard.tsx';
 import { adviceNow, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { AskCard } from './ask/AskCard.tsx';
+import { AskSettings } from './ask/AskSettings.tsx';
+import { askAi, askNow } from './ask/ask-state.ts';
 import { InheritCard } from './inherit/InheritCard.tsx';
 import { inheritNow } from './inherit/inherit-state.ts';
 import { ConnectPanel } from './ConnectPanel.tsx';
@@ -52,6 +55,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
   const platform = usePlatform();
   const [tab, setTab] = useState<Tab>('now');
   const [deckOpen, setDeckOpen] = useState<'new' | 'edit' | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
   const { onConnect, onVideo, picker } = useCaptureSource();
   useEffect(() => void loadBase(), []);
   // 고치는 사이 새 육성으로 넘어갔다: 앞 육성의 덱과 출주표를 새 기록에 적지 않는다
@@ -80,7 +84,18 @@ export default function TrainingPage(_props: FeaturePageProps) {
       {/* 연결 단추는 한 화면에 하나만: 연결 전에는 가운데(ConnectPanel), 그 뒤에는 머리(UI 점검 #24, B4) */}
       <PageHeader
         title={m.title}
-        actions={hasSession ? <HeaderActions onConnect={onConnect} connectable={!waiting} /> : null}
+        actions={
+          (platform.ai || hasSession) && (
+            <>
+              {platform.ai && (
+                <Button variant="ghost" icon="settings" onClick={() => setAiOpen(true)}>
+                  {m.ask.settings.open}
+                </Button>
+              )}
+              {hasSession && <HeaderActions onConnect={onConnect} connectable={!waiting} />}
+            </>
+          )
+        }
       />
       <LoadNotice />
       {hasSession ? (
@@ -94,13 +109,25 @@ export default function TrainingPage(_props: FeaturePageProps) {
               <InheritCard view={inheritNow.value} />
             </Panel>
           )}
-          {(compareNow.value || scenarioNow.value || adviceNow.value.length > 0) && (
+          {(compareNow.value ||
+            scenarioNow.value ||
+            askNow.value ||
+            adviceNow.value.length > 0) && (
             <Panel class="training-stack">
               <h2 class="uma-strong">{m.advice.title}</h2>
               <AdviceCard
                 items={adviceNow.value}
                 compare={compareNow.value}
                 scenario={scenarioNow.value}
+                ask={
+                  askNow.value && (
+                    <AskCard
+                      view={askNow.value}
+                      onAsk={() => void askAi()}
+                      onSettings={() => setAiOpen(true)}
+                    />
+                  )
+                }
               />
             </Panel>
           )}
@@ -176,6 +203,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
         }}
       />
       <SourcePicker {...picker} />
+      <AskSettings open={aiOpen} onClose={() => setAiOpen(false)} />
     </div>
   );
 }
