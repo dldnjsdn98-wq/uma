@@ -40,10 +40,10 @@ function packageDir(from: string, name: string): string | null {
   }
 }
 /**
- * 라이브러리 라이선스 전문: [공개 이름, 찾기 시작할 패키지, 라이브러리].
+ * 라이브러리 라이선스 전문: [공개 이름, 찾기 시작할 패키지, 라이브러리, 파일 이름(기본 LICENSE)].
  * 시작 위치는 '패키지>라이브러리'처럼 이어 쓸 수 있다(signals가 번들에 넣는 signals-core는 signals 위치에서 찾는다).
  */
-const LIBRARY_LICENSE_SOURCES: readonly (readonly [string, string, string])[] = [
+const LIBRARY_LICENSE_SOURCES: readonly (readonly [string, string, string, string?])[] = [
   ['preact', 'packages/ui', 'preact'],
   ['preact-signals', 'packages/runtime', '@preact/signals'],
   ['preact-signals-core', 'packages/runtime>@preact/signals', '@preact/signals-core'],
@@ -53,13 +53,18 @@ const LIBRARY_LICENSE_SOURCES: readonly (readonly [string, string, string])[] = 
   ['fflate', 'packages/storage', 'fflate'],
   ['electron', 'apps/desktop', 'electron'],
   ['electron-updater', 'apps/desktop', 'electron-updater'],
+  ['anthropic-sdk', 'apps/desktop', '@anthropic-ai/sdk'],
+  ['anthropic-sdk-mit', 'apps/desktop', '@anthropic-ai/sdk', 'LICENSE-MIT'],
+  ['opentelemetry-api', 'apps/desktop>@anthropic-ai/sdk', '@opentelemetry/api'],
+  ['stablelib-base64', 'apps/desktop>@anthropic-ai/sdk>standardwebhooks', '@stablelib/base64'],
+  ['fast-sha256', 'apps/desktop>@anthropic-ai/sdk>standardwebhooks', 'fast-sha256'],
   ['capacitor', 'apps/android', '@capacitor/core'],
 ];
-function libraryLicenseFile(from: string, name: string): string {
+function libraryLicenseFile(from: string, name: string, file = 'LICENSE'): string {
   const [first, ...hops] = from.split('>');
   let base: string | null = join(ROOT, first!);
   for (const hop of [...hops, name]) base = base && packageDir(base, hop);
-  return join(base ?? join(ROOT, 'missing', name), 'LICENSE');
+  return join(base ?? join(ROOT, 'missing', name), file);
 }
 const TESS_CORE = join(WORKERS_NM, 'tesseract.js-core');
 export const STATIC_FILES: readonly { url: string; file: string }[] = [
@@ -76,9 +81,14 @@ export const STATIC_FILES: readonly { url: string; file: string }[] = [
   { url: 'assets/licenses/tesseract-js.txt', file: join(WORKERS_NM, 'tesseract.js/LICENSE.md') },
   { url: 'assets/licenses/tesseract-core.txt', file: join(TESS_CORE, 'LICENSE') },
   // 앱 라이브러리 라이선스 전문(설정 > 정보, shell의 LIBRARY_LICENSES와 같은 경로 — index.test.ts가 대조)
-  ...LIBRARY_LICENSE_SOURCES.map(([slug, from, name]) => ({
+  // npm 패키지에 전문이 없어 같은 프로젝트의 PyPI 배포본(standardwebhooks 1.4.2)에서 옮겼다
+  {
+    url: 'assets/licenses/standardwebhooks.txt',
+    file: join(ROOT, 'tools/vite-static/licenses/standardwebhooks.txt'),
+  },
+  ...LIBRARY_LICENSE_SOURCES.map(([slug, from, name, file]) => ({
     url: `assets/licenses/${slug}.txt`,
-    file: libraryLicenseFile(from, name),
+    file: libraryLicenseFile(from, name, file),
   })),
 ];
 
