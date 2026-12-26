@@ -211,7 +211,7 @@ export interface SkillDictionary {
   /** 이름 원문 → 스킬. 애매하면(같은 정도로 가까운 다른 이름) ambiguous */
   match(raw: string): SkillMatch | null;
   /** 어느 스킬 이름과든 조금이라도 닮았는지. 아니면 스킬 이름을 읽은 것이 아니다(D335) */
-  resembles(raw: string): boolean;
+  resembles?(raw: string): boolean;
 }
 
 export const SKILL_MATCH_MIN = 0.7;

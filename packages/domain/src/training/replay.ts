@@ -418,7 +418,7 @@ const isRepeat = (last: LastHint, now: LastHint): boolean =>
 const OUTSIDE_EVENT = /hint:(?:n|inherit)\d/;
 
 /** 스킬 이름과 전혀 닮지 않은 글자는 배경을 읽은 것이다: 확인할 줄로 만들지 않는다(D335). 사전이 없으면 모른다 */
-const mayBeSkill = (r: Replay, text: string): boolean => r.ctx.skills?.resembles(text) ?? true;
+const mayBeSkill = (r: Replay, text: string): boolean => r.ctx.skills?.resembles?.(text) ?? true;
 
 function applyHint(r: Replay, e: EntryOf<'hint'>): void {
   const from = eventKeyOfHint(e.key);
