@@ -15,6 +15,7 @@ import type * as StateNs from './state.ts';
 import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import { isFactorRun } from '@uma/domain/training';
+import { toast } from '@uma/ui';
 import { m } from './messages.ts';
 
 const nameOf = (id: string) => `카드${id}`;
@@ -211,6 +212,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  toast.clear();
   S.stopLive();
   for (const r of [...S.records.value]) await S.removeSession(r.id);
 });
@@ -331,7 +333,7 @@ describe('육성 도우미 화면', () => {
     await act(async () => void (await S.startSession()));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(S.state.value.purpose).toBeNull();
-    (await import('@uma/ui')).toast.clear();
+    toast.clear();
     // 새 기록에서 다시 열 수 있다
     fireEvent.click(btn(m.deck.edit));
     expect(screen.getByRole('dialog')).toBeTruthy();
@@ -397,6 +399,50 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn(m.hints.add));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('option', { name: /외장 탱크/ }));
     expect(S.state.value.hints['200762']!.hintLv).toBe(3);
+  });
+
+  it('힌트를 고치는 동안 줄의 순서를 두고, 떠났다 돌아오면 다시 정렬한다', () => {
+    S.setHint('200012', 2);
+    S.setHint('900001', 1);
+    show();
+    tab(m.tabs.now);
+    const order = () =>
+      within(screen.getByRole('table'))
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) =>
+          ['외장 탱크', '좋은 출발', '900001', '900002'].find((x) => r.textContent!.includes(x)),
+        );
+    expect(order()).toEqual(['외장 탱크', '좋은 출발', '900001']);
+    for (let i = 0; i < 3; i++) fireEvent.click(btn('900001 +1'));
+    expect(S.state.value.hints['900001']!.hintLv).toBe(4);
+    expect(order()).toEqual(['외장 탱크', '좋은 출발', '900001']);
+    // 그사이 받은 힌트는 맨 아래에
+    act(() => S.setHint('900002', 5));
+    expect(order()).toEqual(['외장 탱크', '좋은 출발', '900001', '900002']);
+    tab(m.tabs.progress);
+    tab(m.tabs.now);
+    expect(order()).toEqual(['외장 탱크', '900002', '900001', '좋은 출발']);
+  });
+
+  it('[육성 끝내기]를 잘못 눌러도 [이어서 하기]로 되살린다(D340)', async () => {
+    show();
+    fireEvent.click(btn(m.end));
+    expect(S.state.value.ended).toBe(true);
+    expect(screen.queryByRole('button', { name: m.end })).toBeNull();
+    // 새 기록으로 넘어갔다가 기록에서 다시 열어도 할 수 있다
+    const old = S.activeId.value!;
+    await act(async () => void (await S.startSession()));
+    expect(screen.queryByRole('button', { name: m.reopen })).toBeNull();
+    await act(() => S.openSession(old));
+    fireEvent.click(btn(m.reopen));
+    expect(S.state.value.ended).toBe(false);
+    expect(btn(m.end)).toBeTruthy();
+    // 바로 되돌리기: 누른 그 기록에만 듣는다
+    fireEvent.click(btn(m.end));
+    const note = toast.visible.value.find((t) => t.message === m.endDone)!;
+    act(() => note.action!.onClick());
+    expect(S.state.value.ended).toBe(false);
   });
 
   it("'확인 필요'인 힌트는 [맞음]으로 푼다. Lv은 그대로다(D198)", () => {
@@ -682,7 +728,6 @@ describe('육성 도우미 화면', () => {
 
   it('보내기에 실패하면 무엇이 안 됐는지 알린다(D5)', async () => {
     const { intents } = await import('@uma/runtime');
-    const { toast } = await import('@uma/ui');
     const fail = async () => {
       throw new Error('x');
     };
