@@ -37,6 +37,7 @@ export function AdviceSettings() {
           {inheritReady && (
             <Switch
               checked={umaPlan.value}
+              disabled={!adviceChoosable.value}
               onChange={(v) => void setUmaPlan(v)}
               label={m.inherit.setting}
             />

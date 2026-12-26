@@ -58,7 +58,9 @@ describe('본육성', () => {
     expect(both(up('dirt', 3), { hints: hints('k1') })).toEqual([1, 'core']);
     expect(both({ hints: hints('n1', 'n2', 'x') }, {})).toBe('same');
     expect(both({ stats: { speed: 30 } }, { stats: { speed: 10 } })).toBe('same');
-    expect(both({ stats: { speed: 10 } }, {}, { gaps: null })).toBe('same');
+    // 목표 스탯을 쓸 수 없는데 스탯이 다르면 비슷하다고 하지 않는다
+    expect(both({ stats: { speed: 10 } }, {}, { gaps: null })).toBe('no-stat');
+    expect(both({ hints: hints('n1') }, {}, { gaps: null })).toBe('same');
   });
   it('적성끼리는 무게를 두지 않는다: 오르는 단계의 합이 같으면 다음 기준이다', () => {
     expect(both(up('middle'), up('turf'))).toBe('same');
@@ -89,6 +91,18 @@ describe('본육성', () => {
       { point: 'stat', by: 5 },
     ]);
   });
+  it('합이 뒤져도 다른 후보에 없는 것은 나은 점으로 알린다. 못 읽은 줄이 있으면 없다고 하지 않는다', () => {
+    const [a, b] = [
+      { ...up('middle', 2), hints: hints('r1', 'r2') },
+      { ...up('turf'), hints: hints('r3') },
+    ];
+    expect(run(a, b)).toMatchObject({ pick: 0, reason: { by: 1, aptitudes: ['middle'] } });
+    expect(run(a, b).better[1]).toMatchObject([
+      { point: 'aptitude', aptitudes: ['turf'] },
+      { point: 'key', by: 1, skills: ['r3'] },
+    ]);
+    expect(run({ ...a, unread: true }, b).better[1]).toEqual([]);
+  });
   it('목표가 없으면 권하지 않는다', () => {
     expect(both({ hints: hints('r1') }, {}, { aims: null })).toBe('no-goal');
   });
@@ -116,6 +130,9 @@ describe('인자작', () => {
       }) as BudgetSkills;
     expect(both(x, {}, { ...factor, tiers: tiers('코너 회복×', null) })).toBe('same');
     expect(both(x, {}, { ...factor, tiers: tiers('소심', 'penalty') })).toBe('same');
+    // 자료에 없는 스킬도 세지 않는다
+    const none = { ...tiers('x', null), byId: () => undefined };
+    expect(both(x, {}, { ...factor, tiers: none })).toBe('same');
     expect(both(x, {}, { ...factor, tiers: tiers('추입 주저', 'debuff') })).toEqual([0, 'skill']);
   });
 });

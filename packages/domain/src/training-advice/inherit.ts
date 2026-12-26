@@ -47,7 +47,7 @@ export type InheritPoint = (typeof INHERIT_POINTS)[number] | (typeof INHERIT_FAC
 /** 한 후보가 다른 후보보다 나은 점 */
 export interface InheritEdge {
   point: InheritPoint;
-  /** 적어도 이만큼 많다 */
+  /** 적어도 이만큼 많다. `better`의 스킬과 적성은 다른 후보에 없는 것의 수 */
   by: number;
   /** 못 읽은 것이 있어 by보다 더 많을 수 있음 */
   more: boolean;
@@ -67,8 +67,11 @@ export type InheritDiff = { values: [number | null, number | null] } & (
 
 export interface InheritAdvice {
   pick: 0 | 1 | null;
-  /** 권하지 않는 까닭. same = 기준이 모두 같음, unread = 못 읽은 것 때문에 순서가 바뀔 수 있음, no-goal = 본육성인데 목표가 없음 */
-  why: 'same' | 'unread' | 'no-goal' | null;
+  /**
+   * 권하지 않는 까닭. same = 기준이 모두 같음, unread = 못 읽은 것 때문에 순서가 바뀔 수 있음,
+   * no-goal = 본육성인데 목표가 없음, no-stat = 나머지는 같고 스탯은 다른데 목표 스탯과 견줄 수 없음
+   */
+  why: 'same' | 'unread' | 'no-goal' | 'no-stat' | null;
   /** 고른 이유 */
   reason: InheritEdge | null;
   /** 후보마다 다른 후보보다 나은 점(기준 순) */
@@ -101,8 +104,10 @@ export function compareOffers(i: InheritInput, offers: InheritOffers): InheritAd
   /** 더 받을 수 있는 힌트 Lv */
   const room = (id: string) => (learned.has(id) ? 0 : Math.max(0, MAX_LEVEL - have(id)));
   const weak = (id: string) => {
-    const s = i.tiers?.byId(id);
-    return !!s && isWeakness({ name: s.name, harm: s.harm === 'penalty' ? 'penalty' : null });
+    if (!i.tiers) return false;
+    // 자료에 없는 스킬은 받을 만한지 모른다
+    const s = i.tiers.byId(id);
+    return !s || isWeakness({ name: s.name, harm: s.harm === 'penalty' ? 'penalty' : null });
   };
   const pointOf = (id: string): 'key' | 'core' | 'skill' | null => {
     if (i.factorRun) return i.excluded?.has(id) || weak(id) ? null : 'skill';
@@ -151,26 +156,34 @@ export function compareOffers(i: InheritInput, offers: InheritOffers): InheritAd
     return { point, ranges: [range(0), range(1)] as const };
   });
 
-  const edge = (k: 0 | 1, { point, ranges }: (typeof rows)[number]): InheritEdge[] => {
-    const o = k === 0 ? 1 : 0;
-    const by = ranges[k][0] - ranges[o][1];
-    if (!(by > 0)) return [];
-    return [
-      {
-        point,
-        by,
-        more: ranges[k][1] > ranges[k][0] || ranges[o][1] > ranges[o][0],
-        skills: fresh(k, point).filter((id) => !levels[o].has(id)),
-        aptitudes:
-          point === 'aptitude'
-            ? (i.aims ?? []).filter((key) => upOf(offers[k], key) > upOf(offers[o], key))
-            : [],
-      },
-    ];
+  type Row = (typeof rows)[number];
+  const rival = (k: 0 | 1) => (k === 0 ? 1 : 0);
+  /** 다른 후보에 없는 스킬과, 다른 후보보다 더 오르는 적성 */
+  const only = (k: 0 | 1, point: InheritPoint) => ({
+    skills: fresh(k, point).filter((id) => !levels[rival(k)].has(id)),
+    aptitudes:
+      point === 'aptitude'
+        ? (i.aims ?? []).filter((key) => upOf(offers[k], key) > upOf(offers[rival(k)], key))
+        : [],
+  });
+  const edge = (k: 0 | 1, { point, ranges }: Row): InheritEdge[] => {
+    const [mine, other] = [ranges[k], ranges[rival(k)]];
+    const by = mine[0] - other[1];
+    const more = mine[1] > mine[0] || other[1] > other[0];
+    return by > 0 ? [{ point, by, more, ...only(k, point) }] : [];
+  };
+  /** 합이 뒤져도 이쪽에만 있는 것은 나은 점이다. 다른 후보에 못 읽은 줄이 있으면 그쪽에도 있을 수 있다 */
+  const plus = (k: 0 | 1, row: Row): InheritEdge[] => {
+    if (row.point === 'level' || row.point === 'stat') return edge(k, row);
+    const has = only(k, row.point);
+    const by = has.skills.length + has.aptitudes.length;
+    return by > 0 && !offers[rival(k)].unread
+      ? [{ point: row.point, by, more: offers[k].unread, ...has }]
+      : [];
   };
   const better: InheritAdvice['better'] = [
-    rows.flatMap((r) => edge(0, r)),
-    rows.flatMap((r) => edge(1, r)),
+    rows.flatMap((r) => plus(0, r)),
+    rows.flatMap((r) => plus(1, r)),
   ];
   const base = { better, diff: diffOf(offers, levels, i, useful) };
   if (!i.factorRun && !i.aims) return { ...base, pick: null, why: 'no-goal', reason: null };
@@ -189,7 +202,9 @@ export function compareOffers(i: InheritInput, offers: InheritOffers): InheritAd
     if (reason) return { ...base, pick: side, why: null, reason };
     lean = side;
   }
-  return { ...base, pick: null, why: lean == null ? 'same' : 'unread', reason: null };
+  const skipped = !i.factorRun && !i.gaps && base.diff.some((d) => d.kind === 'stat');
+  const why = lean != null ? 'unread' : skipped ? 'no-stat' : 'same';
+  return { ...base, pick: null, why, reason: null };
 }
 
 function sum<T>(xs: readonly T[], of: (x: T) => Range): Range {

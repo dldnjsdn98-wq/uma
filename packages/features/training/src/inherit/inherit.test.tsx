@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { InheritAdvice, InheritEdge, InheritOffer } from '@uma/domain/training-advice';
+import type * as CaptureNs from '@uma/capture';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
 import type { GoalProfile } from '@uma/schema/goal';
@@ -43,6 +44,15 @@ vi.mock('@uma/workers/vision', () => ({
   frameAnalyzerClient: () => ({}),
 }));
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
+vi.mock('@uma/capture', async (orig) => ({
+  ...(await orig<typeof CaptureNs>()),
+  createCapturePipeline: () => ({
+    run: () => new Promise<void>(() => {}),
+    pause() {},
+    resume() {},
+    stop() {},
+  }),
+}));
 vi.mock('@uma/feature-guides/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { scenarioGimmicks: signal(null), activeGuideTargets: signal(null) };
@@ -192,6 +202,7 @@ describe('앱에 보이는 때', () => {
       skills: [{ grade: 'required' }],
     } as unknown as GoalProfile;
     await S.startSession({ trainee: '100101' });
+    await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
     I.inheritOffers.value = [offer('2', '3'), offer('1')];
     expect(I.inheritNow.value).toBeNull();
     await I.setUmaPlan(true);
@@ -199,8 +210,22 @@ describe('앱에 보이는 때', () => {
     S.setPurpose('factor');
     expect(I.inheritNow.value).toMatchObject({ pick: 0, title: '후보 1' });
     expect(S.state.value.hints).toEqual({});
-    I.inheritOffers.value = null;
+    // 추천 종류를 모두 꺼도 이 설정은 따로다. [추천 보기]를 끄면 없다
+    const A = await import('../advice/advice-state.ts');
+    const { ADVICE_GROUPS } = await import('@uma/domain/training-advice');
+    for (const g of ADVICE_GROUPS) await A.setAdviceGroup(g, false);
+    expect(I.inheritNow.value).not.toBeNull();
+    // 스킬 자료를 못 읽었으면 견주지 않는다
+    const { tiers } = await import('../data.ts');
+    const index = tiers.value;
+    tiers.value = null;
     expect(I.inheritNow.value).toBeNull();
+    tiers.value = index;
+    expect(I.inheritNow.value).not.toBeNull();
+    // 연결이 끊기면 비운다. 다시 연결해도 앞의 후보는 남지 않는다
+    S.stopLive();
+    expect(I.inheritNow.value).toBeNull();
+    expect(I.inheritOffers.value).toBeNull();
     const { AdviceSettings } = await import('../advice/AdviceSettings.tsx');
     render(<AdviceSettings />);
     fireEvent.click(screen.getByRole('button', { name: m.advice.choose }));
