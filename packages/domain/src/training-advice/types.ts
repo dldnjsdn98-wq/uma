@@ -199,6 +199,7 @@ export interface RaceChoice {
 export interface EntryChoice {
   kind: 'race';
   why: 'entry';
+  raceId: string;
   /** 레이스 자료를 못 불러왔으면 null */
   name: string | null;
   cost: number | null;

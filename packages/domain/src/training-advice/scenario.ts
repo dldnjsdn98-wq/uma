@@ -11,6 +11,7 @@ import {
   island,
   islandDeadline,
   islandPlan,
+  islandReady,
   islandSave,
   islandSpecial,
   islandTucker,
@@ -51,6 +52,9 @@ export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan |
 /** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트(우정을 껐으면 null) */
 export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
   islandSpecial(i, friends);
+
+/** 시나리오에만 있는 행동을 지금 할 수 있음 */
+export const specialReady = (i: AdviceInput) => islandReady(i);
 
 /** 시나리오에만 있는 행동을 미루고 기다릴 만함 */
 export const scenarioSave = (i: AdviceInput) => islandSave(i);

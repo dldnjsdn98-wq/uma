@@ -79,6 +79,10 @@ export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-
   return { kind: 'island-plan', evalTurns: plan.evalTurns, fills, pace };
 };
 
+/** 섬 특훈을 할 수 있음(밝은 단추). 나중에 읽은 것이 맞다 */
+export const islandReady = (i: AdviceInput): boolean =>
+  (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []).at(-1)?.state === 'ready';
+
 /** 다음 특훈권(게이지의 절반이나 끝)까지 걸리는 훈련. 채웠거나 모르면 null */
 const turnsToTicket = (plan: IslandPlan | null) =>
   plan && !plan.done ? (turnsTo('ticket', plan) ?? turnsTo('plan', plan)) : null;
@@ -142,9 +146,9 @@ export function islandSpecial(
 ): Extract<TurnChoice, { kind: 'special' }> | null {
   const { turn = 0 } = i.turn ?? {};
   if (turn <= 0) return null;
+  if (!islandReady(i)) return null;
   // 단추는 어느 훈련을 눌러도 같다. 나중에 읽은 것이 맞고, 못 읽은 칸만 앞에서 채운다
   const seen = (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []);
-  if (seen.at(-1)?.state !== 'ready') return null;
   const friends = seen.findLast((x) => x.friends != null)?.friends ?? null;
   const hint = seen.findLast((x) => x.hint != null)?.hint === true;
   const base = { kind: 'special' as const, friends, hint };
