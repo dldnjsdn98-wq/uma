@@ -35,6 +35,7 @@ export const m = {
     full: '윗세대 보기',
     recommend: '이 칸 추천',
     pick: '캐릭터 선택',
+    removeCard: (name: string) => `${name} 빼기`,
     empty: '비우기',
     move: '이동',
     moveHere: '여기로',

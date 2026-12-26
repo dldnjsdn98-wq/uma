@@ -4,12 +4,12 @@
  */
 import { computed, effect, signal, untracked } from '@preact/signals';
 import { targetAptitudeKeys } from '@uma/domain/goal';
-import { latestTurn } from '@uma/domain/training';
+import { latestTurn, resolveScenario } from '@uma/domain/training';
 import { compareOffers, shortfalls, type InheritOffers } from '@uma/domain/training-advice';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets } from '@uma/feature-guides/selectors';
 import { adviceChoosable } from '../advice/advice-state.ts';
-import { tiers } from '../data.ts';
+import { scenarios, tiers } from '../data.ts';
 import { stalled } from '../frame-watch.ts';
 import { m } from '../messages.ts';
 import { excludedKin, factorRun } from '../missing-state.ts';
@@ -62,6 +62,7 @@ export const inheritNow = computed<InheritView | null>(() => {
         return at != null && profile!.skills[at]?.guideRank != null;
       },
       gaps: shortfalls({
+        scenarioId: resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null,
         turn: latestTurn(s),
         targetStats: activeGuideTargets.value?.stats ?? null,
         runnerCardId: profile?.goal.runnerCardId ?? null,

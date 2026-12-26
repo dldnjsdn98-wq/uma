@@ -19,6 +19,7 @@ import {
   within,
 } from './limits.ts';
 import type { BudgetSkills } from '../budget/index.ts';
+import { comingStat } from './fixed.ts';
 import { styleOf } from './scenario.ts';
 import {
   STAT_KEYS,
@@ -73,11 +74,13 @@ export const usesTargets = (
 ): boolean => !i.factorRun && !!i.targetStats && !!i.runnerCardId && i.trainee === i.runnerCardId;
 
 /**
- * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 낸다. 목표의 주자를 키울
+ * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 내고, 앞으로 꼭 들어올 것(`comingStat`)은 뺀다. 목표의 주자를 키울
  * 때만 쓰고 인자작에는 쓰지 않는다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 null
  */
 export function shortfalls(
-  i: Pick<AdviceInput, 'turn' | 'targetStats' | 'runnerCardId' | 'trainee' | 'factorRun'>,
+  i: Pick<AdviceInput, 'turn' | 'targetStats' | 'runnerCardId' | 'trainee' | 'factorRun'> & {
+    scenarioId?: string | null;
+  },
 ): StatGap[] | null {
   if (!i.turn || !i.targetStats || !usesTargets(i)) return null;
   const gaps: StatGap[] = [];
@@ -86,7 +89,9 @@ export function shortfalls(
     if (target == null) continue;
     const value = i.turn.stats[k];
     if (value == null) return null;
-    if (value < target) gaps.push({ stat, value, target, gap: target - value });
+    const coming = comingStat(i.scenarioId, i.turn.turn, target);
+    const gap = target - value - coming;
+    if (gap > 0) gaps.push({ stat, value, target, gap, coming });
   }
   return gaps.sort((a, b) => b.gap - a.gap);
 }
@@ -140,9 +145,11 @@ export function pointGap(
   i: Pick<AdviceInput, 'state' | 'skills' | 'gradeOf' | 'factorRun' | 'excluded'> & {
     tiers: BudgetSkills | null;
     skillPt: number | null | undefined;
+    /** 앞으로 꼭 들어올 Pt(`comingPt`). 이것까지 쓰고도 모자란 만큼만 낸다 */
+    coming?: number;
   },
 ): number | null {
-  const { tiers, skillPt } = i;
+  const { tiers, skillPt, coming = 0 } = i;
   if (skillPt == null || !tiers) return null;
   const owned = learnedSkills(i.state, tiers);
   const wanted = (id: string) => {
@@ -158,7 +165,7 @@ export function pointGap(
       owned: [...owned],
       discount: MAX_DISCOUNT,
     }).find((r) => r.hintLv > 0 && !r.uncertain && !owned.has(r.skillId) && wanted(r.skillId));
-    if (!next) return Math.max(0, need - skillPt);
+    if (!next) return Math.max(0, need - skillPt - coming);
     if (next.cost == null) return null;
     need += next.cost;
     for (const id of [next.skillId, ...tiers.lower(next.skillId)]) owned.add(id);

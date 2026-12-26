@@ -12,7 +12,7 @@ describe('알림 문구', () => {
     [
       {
         kind: 'stat-gap',
-        first: { stat: 'wit', value: 1200, target: 1300, gap: 100 },
+        first: { stat: 'wit', value: 1200, target: 1300, gap: 100, coming: 0 },
         second: null,
       },
       ['지능이 가장 모자람', '100 남음'],

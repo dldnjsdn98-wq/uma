@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import { toast } from '@uma/ui';
@@ -230,6 +230,76 @@ describe('대여 이력 저장 실패(D279)', () => {
     await settle(() => fireEvent.click(screen.getByRole('button', { name: '삭제' })));
     expect(name().value).toBe('저장한 이력');
     expect(plannerState.value.value.rentals).toHaveLength(1);
+  });
+});
+
+describe('고른 의상 보기와 비우기', () => {
+  const row = (name = '대여 본체') => within(screen.getByRole('group', { name }));
+  const label = '스페셜 위크';
+  const pick = async (name: string) => {
+    const box = row(name).getByRole('combobox', { name });
+    await settle(() => fireEvent.mouseDown(box));
+    await settle(() => row(name).getByRole('option', { name: label }).click());
+  };
+
+  it('의상을 고르면 그 사람 묶음에만 이름이 보인다', async () => {
+    await open();
+    expect(screen.queryByText(label)).toBeNull();
+    await pick('조부모 1-1');
+    expect(row('조부모 1-1').getByText(label)).toBeTruthy();
+    expect(screen.getAllByText(label)).toHaveLength(1);
+  });
+
+  it('저장한 이력을 불러오면 이름이 보이고, 새 이력을 고르면 사라진다', async () => {
+    await open();
+    await choose('r1');
+    expect(row().getByText(label)).toBeTruthy();
+    await choose('');
+    expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it('비우고 저장하면 저장된 값도 빈다. 적인자와 스킬은 그대로다', async () => {
+    const full = structuredClone(saved);
+    full.record.cards[3] = card.id;
+    full.record.skills[3] = ['직선'];
+    await plannerState.set({ ...plannerState.value.value, rentals: [full] });
+    render(<Page />);
+    await choose('r1');
+    const name = '조부모 1-1';
+    await settle(() =>
+      row(name)
+        .getByRole('button', { name: `${label} 빼기` })
+        .click(),
+    );
+    expect(row(name).queryByText(label)).toBeNull();
+    await save();
+    expect(plannerState.value.value.rentals[0]!.record).toEqual({
+      ...full.record,
+      cards: saved.record.cards,
+    });
+  });
+
+  it('필수인 대여 본체를 비우고 저장하면 이유를 알리고 저장된 값은 그대로다', async () => {
+    await open();
+    await choose('r1');
+    await settle(() =>
+      row()
+        .getByRole('button', { name: `${label} 빼기` })
+        .click(),
+    );
+    await save();
+    expect(toast.visible.value.map((t) => t.message)).toEqual(['대여 본체를 고르세요']);
+    expect(plannerState.value.value.rentals[0]!.record.cards[0]).toBe(card.id);
+  });
+
+  it('목록에 없는 의상은 id로 보이고 비울 수 있다', async () => {
+    const gone = structuredClone(saved);
+    gone.record.cards[0] = '999999';
+    await plannerState.set({ ...plannerState.value.value, rentals: [gone] });
+    render(<Page />);
+    await choose('r1');
+    await settle(() => row().getByRole('button', { name: '999999 빼기' }).click());
+    expect(screen.queryByText('999999')).toBeNull();
   });
 });
 
