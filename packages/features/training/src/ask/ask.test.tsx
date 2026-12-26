@@ -15,6 +15,7 @@ import { postOverlayAction } from '../overlay-actions.ts';
 import { OverlayView } from '../Overlay.tsx';
 import type * as StateNs from '../state.ts';
 import type * as MenuNs from '../advice/menu-reads.ts';
+import type * as IndexNs from '../index.ts';
 import type * as AskNs from './ask-state.ts';
 
 vi.mock('../data.ts', async () => {
@@ -95,7 +96,7 @@ const platform = {
 let S: typeof StateNs;
 let M: typeof MenuNs;
 let K: typeof AskNs;
-let feature: (typeof import('../index.ts'))['default'];
+let feature: typeof IndexNs.default;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 beforeAll(async () => {

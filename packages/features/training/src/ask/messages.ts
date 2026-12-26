@@ -36,14 +36,17 @@ export const ask = {
   providers: { claude: 'Claude', gemini: 'Gemini' } satisfies Record<AiProvider, string>,
   notice: {
     title: '보내는 내용',
-    sent: ['보내요', '이번 턴에 읽은 숫자와 게임 안의 이름. 직접 고친 기믹 이름은 적은 그대로'],
+    sent: [
+      '보내요',
+      '이번 턴에 읽은 숫자와 게임 안의 이름, 목표 스탯, 육성 목적, 출주표. 직접 고친 기믹 이름은 적은 그대로',
+    ],
     kept: ['안 보내요', '화면 사진, 닉네임, 트레이너 ID, 보유 목록'],
     to: '받는 곳',
     hosts: {
       claude: 'Anthropic (api.anthropic.com)',
       gemini: 'Google (generativelanguage.googleapis.com)',
     } satisfies Record<AiProvider, string>,
-    when: ['언제', '[AI에게 물어보기]를 누를 때만'],
+    when: ['언제', '[AI에게 물어보기]를 누를 때만. 모델 목록을 받을 때는 키만 보내요'],
     cost: ['요금', '내 API 계정으로 나가요'],
     extra: {
       claude: [],
