@@ -33,6 +33,10 @@ class OverlayPrefs(ctx: Context) {
     var closeHintShown: Boolean
         get() = sp.getBoolean("closeHintShown", false)
         set(v) = sp.edit().putBoolean("closeHintShown", v).apply()
+    /** 앱 설정의 색 모드(system·light·dark). 앱 화면이 뜨기 전에도 패널이 맞는 색이게 기억한다 */
+    var colorMode: String
+        get() = sp.getString("colorMode", null) ?: "system"
+        set(v) = sp.edit().putString("colorMode", v).apply()
     var opacity: Float
         get() = sp.getFloat("opacity", 0.94f)
         set(v) = sp.edit().putFloat("opacity", v).apply()

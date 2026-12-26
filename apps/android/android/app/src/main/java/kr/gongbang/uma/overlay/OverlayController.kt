@@ -36,7 +36,8 @@ object OverlayController {
         val prefs = OverlayPrefs(app)
         val wm: WindowManager = app.getSystemService(WindowManager::class.java)
         val screen = OverlayScreen(app, wm)
-        val closeTarget = CloseTarget(app, wm, screen)
+        val theme = OverlayTheme(app, prefs)
+        val closeTarget = CloseTarget(app, wm, screen, theme)
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -141,9 +142,21 @@ object OverlayController {
         postStateToPanel()
     }
 
-    /** 패널(T15 오버레이)의 클릭 통과 단추와 안내 띠가 지금 상태를 보이게 한다 */
-    private fun postStateToPanel() =
-        postToPanel(JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).toString())
+    /** 패널(T15 오버레이)의 클릭 통과 단추와 안내 띠, 밝기가 지금 상태를 보이게 한다 */
+    private fun postStateToPanel() {
+        val e = env ?: return
+        postToPanel(
+            JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).put("dark", e.theme.dark).toString(),
+        )
+    }
+
+    /** 앱 설정의 색 모드(system·light·dark). 버블이 없을 때도 기억해 다음에 띄울 때 쓴다 */
+    fun setColorMode(ctx: Context, mode: String) {
+        val prefs = env?.prefs ?: OverlayPrefs(ctx.applicationContext)
+        if (prefs.colorMode == mode) return
+        prefs.colorMode = mode
+        repaint()
+    }
 
     fun permitted(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
@@ -160,7 +173,7 @@ object OverlayController {
         if (bubble != null) return true
         // 창 순서는 띄운 차례다. 빈 패널 창을 먼저 숨겨서 띄워, 펼친 패널이 버블을 덮지 않게 한다(덮으면 누를 수 없다)
         addPanel(e)
-        val b = BubbleWindow(e.app, e.screen, e.prefs)
+        val b = BubbleWindow(e.app, e.screen, e.theme, e.prefs)
         val touch = BubbleTouch(e.screen, b.params, e.prefs, bubbleActions(e, b))
         b.root.setOnTouchListener(touch)
         b.root.addOnAttachStateChangeListener(detachWatcher)
@@ -305,7 +318,7 @@ object OverlayController {
 
     private fun addPanel(e: Env) {
         dropPanel() // 앞서 버블을 띄우지 못해 남은 창이 있으면
-        val p = PanelWindow(e.app, e.screen, e.prefs)
+        val p = PanelWindow(e.app, e.screen, e.theme, e.prefs)
         val attached = { panel != null }
         val update = { updateLayout(p.root, p.params) }
         p.grip.setOnTouchListener(PanelMoveTouch(e.screen, p.params, e.prefs, attached, update, ::placeBubble))
@@ -422,11 +435,15 @@ object OverlayController {
 
     /**
      * 라이트·다크가 바뀌면 떠 있는 창도 새 색으로 칠한다. 바뀌는 동안의 프레임은 보내지 않는다: 옛 색의 패널이 찍힌 그림을
-     * 새 색으로 판정하면 '찍히지 않음'이 되어, 패널의 글자를 게임 화면으로 읽는다(D219)
+     * 새 색으로 판정하면 '찍히지 않음'이 되어, 패널의 글자를 게임 화면으로 읽는다(D219).
+     * 패널 안의 웹 화면은 시스템 밝기를 스스로 따라가지 못해(D342) 지금 밝기를 알려 준다
      */
     private fun repaint() {
         bubble?.paint(clickThrough)
-        if (panel?.paint() == true) hold.changed(SystemClock.elapsedRealtime())
+        if (panel?.paint() != true) return
+        hold.changed(SystemClock.elapsedRealtime())
+        snapshotOccluders()
+        postStateToPanel()
     }
 
     /** 끌기 시작할 때의 화면 크기 */
