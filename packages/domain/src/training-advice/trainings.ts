@@ -5,6 +5,7 @@
 import type { StatName } from '../training/index.ts';
 import { bondCount, friendshipCount, friendshipMore, friendshipOf } from './bond.ts';
 import { isRead, type TrainingComparison, type TrainingMarks } from './compare.ts';
+import { comingPt } from './fixed.ts';
 import { deckKeyHints, hintedTrainings, hintReason, hintUnread } from './hint.ts';
 import { BOND_MIN } from './limits.ts';
 import { pointGap, shortfalls, usesTargets } from './rules.ts';
@@ -57,7 +58,8 @@ export function trainingFacts(
   const k = known(i, off);
   const short = off.has('stats') ? null : shortfalls(i);
   const names = deckKeyHints(i);
-  const gap = off.has('skills') ? null : pointGap({ ...i, skillPt: i.turn.skillPt });
+  const coming = comingPt(i.scenarioId, i.turn.turn);
+  const gap = off.has('skills') ? null : pointGap({ ...i, skillPt: i.turn.skillPt, coming });
   // 스탯이 Pt보다 먼저다: 목표 스탯을 쓰는데 지금 스탯을 못 읽었으면 Pt만 보고 고르지 않는다
   const unread = !off.has('stats') && !short && usesTargets(i);
   const needPt = i.factorRun ? (gap ?? 0) : unread ? null : gap || null;
@@ -99,6 +101,7 @@ export function trainingFacts(
         fills,
         skillPt: read.skillPt,
         needPt,
+        ...(coming ? { comingPt: coming } : {}),
         failRate: read.failRate,
         unknown,
       },

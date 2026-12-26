@@ -19,7 +19,7 @@ import {
   type PickerOption,
 } from '@uma/ui';
 import { commit, setSettings } from './actions.ts';
-import { cardOption, cardThumb } from './card-options.tsx';
+import { cardOption } from './card-options.tsx';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
 import { DEFAULT_RACE, weightsOf } from './model.ts';
@@ -70,10 +70,7 @@ function RaceFields({ ctx, goalRace }: Pick<Props, 'ctx' | 'goalRace'>) {
   const { race } = ctx.inputs;
   const setRace = (p: Partial<LineageRace>) =>
     void setSettings((now) => ({ race: { ...(now.race ?? goalRace ?? DEFAULT_RACE), ...p } }));
-  const runnerOptions = useMemo<PickerOption[]>(
-    () => ctx.cards.map((c) => ({ ...cardOption(c), prefix: cardThumb(c) })),
-    [ctx.cards],
-  );
+  const runnerOptions = useMemo<PickerOption[]>(() => ctx.cards.map(cardOption), [ctx.cards]);
   return (
     <div class="pln-grid">
       <Field label={m.advanced.runner}>

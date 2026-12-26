@@ -2,8 +2,15 @@
  * 이번 턴의 추천 하나와 대안 하나(TRN-13 4단계). 할 수 있는 행동을 한 줄로 세워 앞에서 고른다. 점수로 합치지 않으므로
  * 어느 줄에서 정해졌는지가 그대로 이유가 된다. 순서의 뜻은 지시서 T21 4단계에 있다
  */
+import { energyAfter } from './fixed.ts';
 import { gimmickChoices } from './gimmick.ts';
-import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, SAFE_FAIL } from './limits.ts';
+import {
+  CAMP_READY_ENERGY,
+  FAIL_ENERGY,
+  inCampMonths,
+  RECOVER_REST_TURN,
+  SAFE_FAIL,
+} from './limits.ts';
 import { campReady, freeTurn, isLowMood, lowEnergy, lowMood, refillEnergy } from './rules.ts';
 import { raceEntry, raceForFans, raceForGoal, raceNow } from './race.ts';
 import {
@@ -316,6 +323,14 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
           },
         ]
       : [];
+  // 이 턴 뒤의 평가회가 체력을 채워 주면 쉬기보다 레이스가 먼저다(`limits.ts`의 RECOVER_REST_TURN)
+  const recover = off.has('scenario') ? 0 : energyAfter(i.scenarioId, turn);
+  const bridge =
+    energy != null && recover > 0 && !mood && !off.has('race') && turn !== RECOVER_REST_TURN
+      ? raceNow(i, 'recover')
+      : null;
+  // 목표의 팬 수가 모자라면 그것이 더 급한 이유다
+  if (bridge) tired.unshift(race ?? { ...bridge, recover });
   // 이유가 없어 추천하지 않을 훈련은 셈하지 않는다
   const safe = good.length > 0;
   // 실패율이 높은 훈련은 섬 특훈과 견주지 않는다. 읽은 우정이 더 많을 때만 섬 특훈을 뒤로 둔다: 덜 읽은 것 때문에 좋은

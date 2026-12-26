@@ -46,7 +46,7 @@ export function adviceView(a: Advice, supportName: SupportName): AdviceView {
         title: t.statGap.title(statName(a.first.stat)),
         reason:
           t.statGap.reason(a.first.gap) + (a.second ? t.statGap.next(statName(a.second.stat)) : ''),
-        help: t.statGap.help(a.first.target),
+        help: t.statGap.help(a.first.target, a.first.coming),
       };
     case 'buy-skills':
       return {

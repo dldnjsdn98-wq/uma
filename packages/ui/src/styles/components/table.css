@@ -81,6 +81,17 @@
 .uma-table__sort:hover {
   color: var(--uma-text);
 }
+/*
+ * 터치: 글자만이 아니라 머리글 칸 전체를 누를 수 있게 한다(칸이 sticky라 이 영역의 기준이 된다).
+ * 머리글 높이(36px)는 그대로 두고 위아래로 4px씩 더해 44px로 한다.
+ */
+@media (pointer: coarse) {
+  .uma-table__sort::before {
+    content: '';
+    position: absolute;
+    inset: calc((36px - var(--uma-touch-min)) / 2) 0;
+  }
+}
 /* 폰에서 다른 열 아래로 접힌 둘째 줄 */
 .uma-table__stack {
   display: none;

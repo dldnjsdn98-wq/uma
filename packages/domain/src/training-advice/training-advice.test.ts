@@ -103,8 +103,8 @@ describe('모자란 스탯', () => {
     expect(listOf(input({ targetStats: targets }))).toEqual([
       {
         kind: 'stat-gap',
-        first: { stat: 'speed', value: 600, target: 1850, gap: 1250 },
-        second: { stat: 'power', value: 550, target: 1700, gap: 1150 },
+        first: { stat: 'speed', value: 600, target: 1850, gap: 1245, coming: 5 },
+        second: { stat: 'power', value: 550, target: 1700, gap: 1145, coming: 5 },
       },
     ]);
   });
@@ -129,8 +129,10 @@ describe('모자란 스탯', () => {
     const at = (speed: number) => turn({ stats: [speed, 1200, 1700, 1300, 1300] });
     expect(kinds({ targetStats: targets, turn: at(1850) })).toEqual([]);
     expect(listOf(input({ targetStats: targets, turn: at(1800) }))).toMatchObject([
-      { first: { stat: 'speed', gap: 50 }, second: null },
+      { first: { stat: 'speed', gap: 45 }, second: null },
     ]);
+    // 육성 끝에 들어올 것으로 채워지면 모자라지 않다
+    expect(kinds({ targetStats: targets, turn: at(1845) })).toEqual([]);
   });
 });
 

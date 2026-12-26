@@ -1,0 +1,767 @@
+{
+  "note": "APK 143 실기기(OPD2413, 2026-12-26). 사용자 허락으로 공개. 원본 크기(1904×3040)이고 앱은 720×1148로 줄여 처리한다. 파일 이름의 수는 턴이다. 값은 화면을 눈으로 읽은 것이다. gains는 아래쪽 큰 숫자. turnsLeft는 왼쪽 위 칸의 숫자이고 레이스 날은 null에 badge가 실전. evalTurns 0은 턴 종료 후 평가회. 건설 Pt와 얼굴은 적지 않았다. null인 gains·failRate는 패널이 덮어 읽을 수 없는 것이 맞다. occlusions는 우리 버블·패널이 덮은 자리(화면 대비 비율)",
+  "occlusions": {
+    "bubble": [
+      0.0053,
+      0.7362,
+      0.0704,
+      0.0451
+    ],
+    "panel": [
+      0.1972,
+      0.1629,
+      0.5806,
+      0.5819
+    ]
+  },
+  "menus": {
+    "tablet_menu143_37_speed.jpg": {
+      "selected": "speed",
+      "camp": true,
+      "gains": [
+        23,
+        7,
+        4,
+        3,
+        2
+      ],
+      "skillPt": 12,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 7월 전반",
+      "turnsLeft": 7,
+      "evalTurns": 11,
+      "stats": [
+        893,
+        639,
+        462,
+        409,
+        483
+      ],
+      "currentPt": 839,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_37_stamina.jpg": {
+      "selected": "stamina",
+      "camp": true,
+      "gains": [
+        6,
+        27,
+        6,
+        10,
+        7
+      ],
+      "skillPt": 26,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 7월 전반",
+      "turnsLeft": 7,
+      "evalTurns": 11,
+      "stats": [
+        893,
+        639,
+        462,
+        409,
+        483
+      ],
+      "currentPt": 839,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_37_power.jpg": {
+      "selected": "power",
+      "camp": true,
+      "gains": [
+        11,
+        16,
+        37,
+        8,
+        7
+      ],
+      "skillPt": 37,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 7월 전반",
+      "turnsLeft": 7,
+      "evalTurns": 11,
+      "stats": [
+        893,
+        639,
+        462,
+        409,
+        483
+      ],
+      "currentPt": 839,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_37_guts.jpg": {
+      "selected": "guts",
+      "camp": true,
+      "gains": [
+        8,
+        5,
+        7,
+        19,
+        3
+      ],
+      "skillPt": 20,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 7월 전반",
+      "turnsLeft": 7,
+      "evalTurns": 11,
+      "stats": [
+        893,
+        639,
+        462,
+        409,
+        483
+      ],
+      "currentPt": 839,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_37_wit.jpg": {
+      "selected": "wit",
+      "camp": true,
+      "gains": [
+        12,
+        9,
+        6,
+        4,
+        18
+      ],
+      "skillPt": 24,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 7월 전반",
+      "turnsLeft": 7,
+      "evalTurns": 11,
+      "stats": [
+        893,
+        639,
+        462,
+        409,
+        483
+      ],
+      "currentPt": 839,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_38_speed.jpg": {
+      "selected": "speed",
+      "camp": true,
+      "gains": [
+        43,
+        12,
+        7,
+        5,
+        4
+      ],
+      "skillPt": 25,
+      "failRate": 4,
+      "hintButtons": [
+        true,
+        false,
+        true,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "date": "클래식급 7월 후반",
+      "turnsLeft": 6,
+      "evalTurns": 10,
+      "stats": [
+        906,
+        658,
+        506,
+        418,
+        491
+      ],
+      "currentPt": 886,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_38_stamina.jpg": {
+      "selected": "stamina",
+      "camp": true,
+      "gains": [
+        5,
+        25,
+        6,
+        9,
+        4
+      ],
+      "skillPt": 24,
+      "failRate": 2,
+      "hintButtons": [
+        true,
+        false,
+        true,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "date": "클래식급 7월 후반",
+      "turnsLeft": 6,
+      "evalTurns": 10,
+      "stats": [
+        906,
+        658,
+        506,
+        418,
+        491
+      ],
+      "currentPt": 886,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_38_power.jpg": {
+      "selected": "power",
+      "camp": true,
+      "gains": [
+        7,
+        11,
+        28,
+        4,
+        4
+      ],
+      "skillPt": 28,
+      "failRate": 3,
+      "hintButtons": [
+        true,
+        false,
+        true,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "date": "클래식급 7월 후반",
+      "turnsLeft": 6,
+      "evalTurns": 10,
+      "stats": [
+        906,
+        658,
+        506,
+        418,
+        491
+      ],
+      "currentPt": 886,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_38_guts.jpg": {
+      "selected": "guts",
+      "camp": true,
+      "gains": [
+        10,
+        9,
+        9,
+        24,
+        7
+      ],
+      "skillPt": 25,
+      "failRate": 5,
+      "hintButtons": [
+        true,
+        false,
+        true,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "date": "클래식급 7월 후반",
+      "turnsLeft": 6,
+      "evalTurns": 10,
+      "stats": [
+        906,
+        658,
+        506,
+        418,
+        491
+      ],
+      "currentPt": 886,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_38_wit.jpg": {
+      "selected": "wit",
+      "camp": true,
+      "gains": [
+        20,
+        11,
+        11,
+        9,
+        29
+      ],
+      "skillPt": 37,
+      "failRate": 0,
+      "hintButtons": [
+        true,
+        false,
+        true,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "date": "클래식급 7월 후반",
+      "turnsLeft": 6,
+      "evalTurns": 10,
+      "stats": [
+        906,
+        658,
+        506,
+        418,
+        491
+      ],
+      "currentPt": 886,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_39_speed.jpg": {
+      "selected": "speed",
+      "camp": true,
+      "gains": [
+        43,
+        13,
+        11,
+        5,
+        5
+      ],
+      "skillPt": 27,
+      "failRate": 29,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 8월 전반",
+      "turnsLeft": 5,
+      "evalTurns": 9,
+      "stats": [
+        953,
+        671,
+        513,
+        423,
+        495
+      ],
+      "currentPt": 913,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_39_stamina.jpg": {
+      "selected": "stamina",
+      "camp": true,
+      "gains": [
+        15,
+        64,
+        16,
+        23,
+        12
+      ],
+      "skillPt": 55,
+      "failRate": 27,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 8월 전반",
+      "turnsLeft": 5,
+      "evalTurns": 9,
+      "stats": [
+        953,
+        671,
+        513,
+        423,
+        495
+      ],
+      "currentPt": 913,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_39_power.jpg": {
+      "selected": "power",
+      "camp": true,
+      "gains": [
+        5,
+        10,
+        24,
+        4,
+        4
+      ],
+      "skillPt": 23,
+      "failRate": 28,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 8월 전반",
+      "turnsLeft": 5,
+      "evalTurns": 9,
+      "stats": [
+        953,
+        671,
+        513,
+        423,
+        495
+      ],
+      "currentPt": 913,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_39_guts.jpg": {
+      "selected": "guts",
+      "camp": true,
+      "gains": [
+        17,
+        7,
+        11,
+        28,
+        8
+      ],
+      "skillPt": 32,
+      "failRate": 31,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 8월 전반",
+      "turnsLeft": 5,
+      "evalTurns": 9,
+      "stats": [
+        953,
+        671,
+        513,
+        423,
+        495
+      ],
+      "currentPt": 913,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_39_wit.jpg": {
+      "selected": "wit",
+      "camp": true,
+      "gains": [
+        11,
+        5,
+        5,
+        4,
+        16
+      ],
+      "skillPt": 21,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 8월 전반",
+      "turnsLeft": 5,
+      "evalTurns": 9,
+      "stats": [
+        953,
+        671,
+        513,
+        423,
+        495
+      ],
+      "currentPt": 913,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu143_40_camp_panel.jpg": {
+      "selected": "speed",
+      "camp": true,
+      "gains": null,
+      "skillPt": 12,
+      "failRate": null,
+      "hintButtons": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "date": "클래식급 8월 후반",
+      "turnsLeft": 4,
+      "evalTurns": 8,
+      "stats": [
+        953,
+        671,
+        523,
+        423,
+        495
+      ],
+      "currentPt": 913,
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_menu143_48_speed.jpg": {
+      "selected": "speed",
+      "camp": false,
+      "gains": [
+        16,
+        0,
+        4,
+        0,
+        0
+      ],
+      "skillPt": 14,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "date": "클래식급 12월 후반",
+      "turnsLeft": 5,
+      "evalTurns": 0,
+      "stats": [
+        1208,
+        782,
+        707,
+        524,
+        604
+      ],
+      "currentPt": 1365,
+      "occlusions": [
+        "bubble"
+      ]
+    }
+  },
+  "main": {
+    "tablet_main143_fans.jpg": {
+      "date": "주니어급 7월 전반",
+      "turnsLeft": 13,
+      "raceDay": false,
+      "energy": 60,
+      "maxEnergy": 100,
+      "skillPt": 463,
+      "goal": {
+        "text": "팬을 5000명 모은다",
+        "status": "short",
+        "fansLeft": 3798
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_main143_raceday.jpg": {
+      "date": "주니어급 데뷔 이전",
+      "turnsLeft": null,
+      "raceDay": true,
+      "badge": "실전",
+      "energy": 40,
+      "maxEnergy": 100,
+      "skillPt": 363,
+      "goal": {
+        "text": "주니어급 데뷔전에 출전",
+        "status": "none",
+        "fansLeft": null
+      },
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    }
+  },
+  "learn": {
+    "tablet_learn143_confirm.jpg": {
+      "title": "confirm",
+      "names": [
+        "한줄기 질풍",
+        "투쟁심"
+      ],
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_learn143_done.jpg": {
+      "title": "done",
+      "icons": 2,
+      "occlusions": [
+        "bubble"
+      ]
+    }
+  }
+}
