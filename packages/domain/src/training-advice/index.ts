@@ -12,15 +12,17 @@ export { isKey, pointGap, shortfalls, usesTargets } from './rules.ts';
 export * from './actions.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
-export { markComparison, pressedFacts } from './trainings.ts';
+export { litTrainings, markComparison, pressedFacts } from './trainings.ts';
 export { scenarioPlan, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
 export {
   BOND_LAST_TURN,
   BOND_MIN,
+  DIRT_FAN_MILESTONES,
   FAIL_ENERGY,
   FAN_MILESTONES,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
+  SPECIAL_FRIENDS_WHEN_SAVING,
 } from './limits.ts';
 export { ADVICE_GROUPS, FACTOR_POINTS, TRAINING_POINTS } from './types.ts';
 export type {

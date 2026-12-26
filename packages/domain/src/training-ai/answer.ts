@@ -37,7 +37,7 @@ const FORBIDDEN =
 /** 주소나 꾸밈 글자는 이유에 필요 없다 */
 const ODD = /https?:|www\.|[<>`*_#[\]{}|\\]/;
 /** 앞에 붙은 영문까지: 'G1', 'Lv5', '3,752', '12.5%', '6만' */
-const NUMBERS = /[A-Za-z]*\d[\d,]*(?:\.\d+)?\s*[%만천백]?/g;
+const NUMBERS = /[A-Za-z]*\d[\d,]*(?:\.\d+)?(?:\s*%|[만천백](?!큼))?/g;
 
 const numbersIn = (text: string) =>
   (text.normalize('NFKC').match(NUMBERS) ?? []).map((x) => x.replace(/[\s,]/g, ''));

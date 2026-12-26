@@ -8,10 +8,12 @@
 import {
   BOND_LAST_TURN,
   BOND_MIN,
+  DIRT_FAN_MILESTONES,
   FAIL_ENERGY,
   FAN_MILESTONES,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
+  SPECIAL_FRIENDS_WHEN_SAVING,
 } from '../training-advice/index.ts';
 import { turnName } from './words.ts';
 
@@ -42,7 +44,8 @@ const ANSWER = [
   '이유의 숫자는 사용자의 글에 있는 값만 그대로 쓴다. 계산한 값, 확률, 점수, 승률은 쓰지 않는다. 행동의 번호도 쓰지 않는다.',
 ];
 
-const fans = FAN_MILESTONES.map((m) => `${turnName(m.turn)}까지 ${m.fans / 10_000}만`).join(', ');
+const fans = (list: typeof FAN_MILESTONES) =>
+  list.map((m) => `${turnName(m.turn)}까지 ${m.fans / 10_000}만`).join(', ');
 
 const COMMON = [
   '사용자가 출주표에 넣은 레이스는 사용자가 정한 것이라 가장 먼저다.',
@@ -66,7 +69,7 @@ const FACTOR = [
 
 /** 7~8월이 보통의 여름 합숙인 시나리오 */
 const CAMP = '6월에는 7월의 여름 합숙에 대비해 체력을 채워 둔다. 합숙 중에는 훈련이 강하다.';
-const FANS = `고유 스킬의 레벨은 총 팬 수로 오른다: ${fans}. 총 팬 수는 읽지 못해 채웠는지 모른다.`;
+const FANS = `고유 스킬의 레벨은 총 팬 수로 오른다: ${fans(FAN_MILESTONES)}. 더트 적성이 높고 잔디 적성이 낮은 육성마는 ${fans(DIRT_FAN_MILESTONES)}이다. 총 팬 수는 읽지 못해 채웠는지 모른다.`;
 
 /** 시나리오 id → 규칙 */
 const SCENARIOS: Readonly<Record<string, readonly string[]>> = {
@@ -77,7 +80,7 @@ const SCENARIOS: Readonly<Record<string, readonly string[]>> = {
   ],
   aoharu: ['육성 목표 밖의 레이스는 1~3회면 충분하다. 훈련이 먼저다.', CAMP, FANS],
   climax: [
-    '우정 훈련을 켜는 서포트가 2명이 안 되면 훈련보다 레이스가 먼저다.',
+    `체력이 ${FAIL_ENERGY}%보다 많고 G3 이상의 레이스가 있으면, 우정 훈련을 켜는 서포트가 2명이 안 될 때는 훈련보다 레이스가 먼저다.`,
     '보통 세 번 나가고 한 번은 쉬거나 훈련한다. 여름 합숙 중에는 훈련이 먼저다.',
     CAMP,
   ],
@@ -103,7 +106,8 @@ const SCENARIOS: Readonly<Record<string, readonly string[]>> = {
     '건설 Pt는 훈련과 레이스로 얻고 휴식으로는 얻지 못한다. 평가회 전에 건설 계획을 채운다.',
     `섬 특훈은 실패하지 않고 체력을 쓰지 않는다. 우정 훈련이 ${SPECIAL_FRIENDS}명 이상 모였을 때 쓰면 좋다.`,
     '특훈권은 시니어 6월까지 한 장만 가질 수 있어, 있는데 새로 얻으면 버려진다. 클래식 여름 합숙이 시작되면 사라진다.',
-    '계획을 이미 채웠으면 특훈권을 다음 계획에 남긴다. 시니어 여름 합숙 전에는 한 장을 남긴다.',
+    `클래식 여름 합숙 뒤로는 계획을 이미 채웠으면 특훈권을 다음 계획에 남긴다. 우정 훈련이 ${SPECIAL_FRIENDS_WHEN_SAVING}명 이상이면 써도 좋다.`,
+    '시니어 여름 합숙 전에는 한 장을 남긴다. 클래식 여름 합숙 전에는 남기지 않는다.',
     '우정 훈련이 적은 턴은 스킬 Pt가 적은 훈련보다 레이스가 낫다.',
     FANS,
   ],

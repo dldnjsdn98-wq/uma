@@ -6,6 +6,7 @@
 import {
   isAction,
   isKey,
+  litTrainings,
   pressedFacts,
   scenarioPlan,
   turnActions,
@@ -69,7 +70,8 @@ const UNKNOWN = '모름';
 const NAME_MAX = 40;
 const clean = (name: string) => {
   const one = name.replace(/[\p{C}\p{Z}]+/gu, ' ').trim();
-  return one.length > NAME_MAX ? `${one.slice(0, NAME_MAX)}…` : one;
+  const chars = [...one];
+  return chars.length > NAME_MAX ? `${chars.slice(0, NAME_MAX).join('')}…` : one;
 };
 const known = <T>(v: T | null | undefined, text: (v: T) => string) =>
   v == null ? UNKNOWN : text(v);
@@ -86,7 +88,7 @@ export function askRequest(i: AskInput): AskRequest | null {
   const turn = [
     ...section('육성', runLines(i)),
     ...section('이번 턴', turnLines(advice)),
-    ...section('눌러 본 훈련', trainingLines(advice)),
+    ...section('훈련', trainingLines(advice)),
     ...section('앱의 추천', toldLines(i, actions)),
   ];
   const choices = (line: (a: TurnAction, k: number) => string) =>
@@ -129,7 +131,9 @@ function turnLines(i: AdviceInput): string[] {
   const goal = t.goal?.status;
   const goalText =
     goal === 'short'
-      ? `팬 수가 ${known(t.goal!.fansLeft, (n) => `${n}명 `)}모자람`
+      ? t.goal!.fansLeft == null
+        ? '팬 수가 모자람(몇 명인지 모름)'
+        : `팬 수가 ${t.goal!.fansLeft}명 모자람`
       : goal
         ? GOAL[goal]
         : null;
@@ -158,6 +162,10 @@ function trainingLines(i: AdviceInput): string[] {
   const plan = scenarioPlan([...reads.values()]);
   return [
     ...pressedFacts(i).map((f) => trainingLine(f, reads.get(f.stat)!)),
+    ...litTrainings(i).map(
+      (x) =>
+        `${STAT_NAMES[x.stat]}(안 눌러 봄): ${[...(x.friendship ? ['우정 훈련'] : []), ...(x.hint ? ['힌트 표시'] : [])].join(', ')}`,
+    ),
     ...(plan?.done ? ['건설 계획: 이미 채움'] : []),
     ...(plan?.evalTurns != null ? [`평가회까지: ${plan.evalTurns}턴`] : []),
   ];
@@ -175,7 +183,11 @@ function trainingLine(f: TrainingFacts, read: TrainingMenuRead): string {
     `스킬 Pt ${f.skillPt ?? UNKNOWN}`,
     `실패율 ${known(f.failRate, (n) => `${n}%`)}`,
     ...(f.friendship
-      ? [`우정 훈련 ${known(f.friends, (n) => `${n}명${missed('friendship') ? ' 이상' : ''}`)}`]
+      ? [
+          f.friends == null
+            ? '우정 훈련(서포트가 몇 명인지 모름)'
+            : `우정 훈련 ${f.friends}명${missed('friendship') ? ' 이상' : ''}`,
+        ]
       : missed('friendship')
         ? [`우정 훈련인지 ${UNKNOWN}`]
         : []),

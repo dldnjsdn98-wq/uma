@@ -160,9 +160,10 @@ describe('보내는 글', () => {
       - 건설 Pt는 훈련과 레이스로 얻고 휴식으로는 얻지 못한다. 평가회 전에 건설 계획을 채운다.
       - 섬 특훈은 실패하지 않고 체력을 쓰지 않는다. 우정 훈련이 3명 이상 모였을 때 쓰면 좋다.
       - 특훈권은 시니어 6월까지 한 장만 가질 수 있어, 있는데 새로 얻으면 버려진다. 클래식 여름 합숙이 시작되면 사라진다.
-      - 계획을 이미 채웠으면 특훈권을 다음 계획에 남긴다. 시니어 여름 합숙 전에는 한 장을 남긴다.
+      - 클래식 여름 합숙 뒤로는 계획을 이미 채웠으면 특훈권을 다음 계획에 남긴다. 우정 훈련이 5명 이상이면 써도 좋다.
+      - 시니어 여름 합숙 전에는 한 장을 남긴다. 클래식 여름 합숙 전에는 남기지 않는다.
       - 우정 훈련이 적은 턴은 스킬 Pt가 적은 훈련보다 레이스가 낫다.
-      - 고유 스킬의 레벨은 총 팬 수로 오른다: 시니어 2월 전반까지 6만, 시니어 4월 전반까지 7만, 시니어 12월 후반까지 12만. 총 팬 수는 읽지 못해 채웠는지 모른다."
+      - 고유 스킬의 레벨은 총 팬 수로 오른다: 시니어 2월 전반까지 6만, 시니어 4월 전반까지 7만, 시니어 12월 후반까지 12만. 더트 적성이 높고 잔디 적성이 낮은 육성마는 시니어 2월 전반까지 4만, 시니어 4월 전반까지 6만, 시니어 12월 후반까지 8만이다. 총 팬 수는 읽지 못해 채웠는지 모른다."
     `);
   });
   it('이번 턴의 값과 고를 수 있는 행동', () => {
@@ -185,7 +186,7 @@ describe('보내는 글', () => {
       필수·핵심 가운데 아직 못 받은 힌트: 스킬 k
       이번 턴의 시나리오 공략: 합숙 전 준비 # 할 일
 
-      # 눌러 본 훈련
+      # 훈련
       스피드: 상승 스피드 30, 파워 12, 스킬 Pt 5, 실패율 0%, 우정 훈련 2명, 건설 Pt 90, 그 뒤 특훈권까지 40, 섬 특훈의 우정 훈련 2명
       지능: 상승 스피드 2, 지능 모름, 스킬 Pt 모름, 실패율 3%, 힌트 표시
       평가회까지: 6턴
@@ -249,10 +250,29 @@ describe('보내는 글', () => {
       expect(JSON.stringify({ schema, system, input, facts })).not.toContain('비밀');
     }
   });
+  it('덜 읽은 것은 아는 데까지만 말한다', () => {
+    const line = (x: Partial<TrainingMenuRead>) =>
+      ask(advice({ menus: [press('speed', x)] }))!.input.match(/^스피드: .*$/m)![0];
+    expect(line({ partners: undefined })).toContain('우정 훈련(서포트가 몇 명인지 모름)');
+    const unread = [null, false, false, false, false];
+    expect(line({ partners: undefined, friendshipButtons: unread })).toContain(
+      '우정 훈련인지 모름',
+    );
+    const goal = { text: null, status: 'short' as const, fansLeft: null };
+    expect(ask(advice({}, { goal }))!.input).toContain('목표: 팬 수가 모자람(몇 명인지 모름)\n');
+  });
+  it('안 눌러 본 훈련도 단추로 안 우정 훈련과 힌트 표시는 알린다', () => {
+    const friendshipButtons = [true, false, true, false, false];
+    const { input } = ask(advice({ menus: [press('speed', { friendshipButtons })] }))!;
+    expect(input).toContain('\n파워(안 눌러 봄): 우정 훈련\n지능(안 눌러 봄): 힌트 표시\n');
+  });
   it('기믹 이름은 한 줄이고 길면 자른다', () => {
     const long = ask(advice({ gimmicks: [{ name: '가'.repeat(100) }] }))!.input;
     expect(long).toContain(`공략: ${'가'.repeat(40)}…\n`);
     expect(ask(advice())!.input).toContain('공략: 합숙 전 준비 # 할 일\n');
+    // 글자가 반으로 잘리지 않는다
+    const emoji = ask(advice({ gimmicks: [{ name: `${'가'.repeat(39)}🐴🐴` }] }))!.input;
+    expect(emoji).toContain(`${'가'.repeat(39)}🐴…\n`);
   });
 });
 
@@ -326,7 +346,8 @@ describe('고를 수 있는 행동', () => {
       ask(advice(x, { goal: undefined }), { told: { pick: null, alt: null } })!.input.match(
         /추천: .*/,
       )?.[0];
-    expect(told({})).toBe('추천: 스피드 훈련');
+    expect(told({})).toBe('추천: 섬 특훈');
+    expect(told({ menus: [press('speed')] })).toBe('추천: 스피드 훈련');
     const lit = press('wit', { friendshipButtons: [true, true, false, false, false] });
     expect(told({ scenarioId: null, menus: [lit] })).toBe(
       '추천: 스피드 훈련(안 눌러 봄, 값을 모름) 또는 스태미나 훈련(안 눌러 봄, 값을 모름)',

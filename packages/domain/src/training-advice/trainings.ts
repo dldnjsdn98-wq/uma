@@ -121,6 +121,14 @@ export function trainingFacts(
 export const pressedFacts = (i: AdviceInput): TrainingFacts[] =>
   trainingFacts(i, new Set(), null).facts;
 
+/** 단추로만 아는, 안 눌러 본 훈련: 우정 훈련(무지개 테두리)이거나 `!`가 뜸 */
+export function litTrainings(i: AdviceInput) {
+  const { menus, friendly, hinted } = known(i, new Set());
+  return STAT_KEYS.filter((s) => !menus.some((r) => r.selected === s))
+    .map((stat) => ({ stat, friendship: friendly.includes(stat), hint: hinted.includes(stat) }))
+    .filter((x) => x.friendship || x.hint);
+}
+
 /** 비교 표에 우정·`!`를 더한다. 읽은 칸이 없으면 받은 그대로다 */
 export function markComparison(
   c: TrainingComparison,
