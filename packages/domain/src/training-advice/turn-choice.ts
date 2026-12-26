@@ -4,14 +4,16 @@
  */
 import { energyAfter } from './fixed.ts';
 import { gimmickChoices } from './gimmick.ts';
+import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, RECOVER_REST_TURN } from './limits.ts';
 import {
-  CAMP_READY_ENERGY,
-  FAIL_ENERGY,
-  inCampMonths,
-  RECOVER_REST_TURN,
-  SAFE_FAIL,
-} from './limits.ts';
-import { campReady, freeTurn, isLowMood, lowEnergy, lowMood, refillEnergy } from './rules.ts';
+  campReady,
+  freeTurn,
+  isLowMood,
+  lowEnergy,
+  lowMood,
+  raceOnly,
+  refillEnergy,
+} from './rules.ts';
 import { raceEntry, raceForFans, raceForGoal, raceNow } from './race.ts';
 import {
   scenarioDeadline,
@@ -52,7 +54,7 @@ const valueOf = (f: TrainingFacts, p: TrainingPoint, points: readonly TrainingPo
 /** 순서를 정할 때의 값. 실패율은 `SAFE_FAIL` 이하인지만 본다. 모르는 값은 가장 뒤 */
 const rankOf = (f: TrainingFacts, p: TrainingPoint, points: readonly TrainingPoint[]) =>
   p === 'fail' ? Number(isSafe(f)) : (valueOf(f, p, points) ?? -1);
-const isSafe = (f: TrainingFacts) => f.failRate != null && f.failRate <= SAFE_FAIL;
+const isSafe = (f: TrainingFacts) => f.failRate != null && f.failRate <= f.safeFail;
 
 /** 훈련끼리 견주는 순서 */
 const pointsOf = (i: AdviceInput): readonly TrainingPoint[] =>
@@ -75,6 +77,20 @@ const covers = (a: TrainingFacts, b: TrainingFacts, points: readonly TrainingPoi
   // 둘 다 읽었는데 값이 없는 것은 목표를 쓸 수 없는 때의 채우는 양뿐이다
   points.every((p) => (valueOf(a, p, points) ?? 0) >= (valueOf(b, p, points) ?? 0));
 
+/** 화면의 표에서도 a가 b보다 못한 점이 하나도 없음. 못 읽은 칸이 있으면 그렇다고 하지 않는다 */
+const looksBetter = (a: TrainingFacts, b: TrainingFacts) => {
+  const cells = ({ shown: s, skillPt, failRate }: TrainingFacts) => [
+    s.friends,
+    s.bond,
+    s.mark == null ? null : Number(s.mark),
+    s.gain,
+    skillPt,
+    failRate == null ? null : -failRate,
+  ];
+  const [x, y] = [cells(a), cells(b)];
+  return x.every((v, k) => v != null && y[k] != null && v >= y[k]);
+};
+
 /** 눌러 본 훈련 가운데 모자란 스탯을 가장 많이 채우는지. 가장 많이 채우는 스탯도 앞서면 그 스탯. 채울 스탯이 없으면 스킬 Pt로 본다 */
 function fillsMost(f: TrainingFacts, others: readonly TrainingFacts[]): Training['fillsMost'] {
   if (f.needPt != null && !f.fill) {
@@ -96,7 +112,9 @@ function asTraining(f: TrainingFacts, all: readonly TrainingFacts[], factor: boo
     seen: all.length,
     fillsMost: fillsMost(f, others),
     onlySafe: f.failRate === 0 && others.length > 0 && others.every((x) => !!x.failRate),
-    best: others.length > 0 && others.every((x) => covers(f, x, points) && !covers(x, f, points)),
+    best:
+      others.length > 0 &&
+      others.every((x) => covers(f, x, points) && !covers(x, f, points) && looksBetter(f, x)),
   };
 }
 
@@ -120,9 +138,15 @@ function against(
   if (!better || !worse) return null;
   const known =
     better !== 'friendship' || (f.friends != null && (!pick.friendship || pick.friends != null));
+  // 쌓을 서포트는 2명부터 세지만 말할 때는 화면의 인원으로 견준다
+  const { bond } = f.shown;
+  const by =
+    better === 'bond' && bond != null && pick.shown.bond != null
+      ? bond - pick.shown.bond
+      : diff(better, f, pick);
   return {
     ...asTraining(f, all, factor),
-    versus: { better, by: known ? diff(better, f, pick) : null, worse },
+    versus: { better, by: known ? by : null, worse },
   };
 }
 
@@ -144,8 +168,7 @@ const byPoints = (f: TrainingFacts, all: readonly TrainingFacts[]) =>
 
 /** 체력이 낮아도 휴식보다 먼저 할 만함: 실패율이 0%이거나, `SAFE_FAIL` 이하이고 우정 훈련·핵심 힌트·건설 계획이 있음 */
 const worthRisk = ({ facts: f }: Pick<Training, 'facts'>) =>
-  f.failRate === 0 ||
-  (f.failRate != null && f.failRate <= SAFE_FAIL && (f.friendship || !!f.hint || f.plan != null));
+  f.failRate === 0 || (isSafe(f) && (f.friendship || !!f.hint || f.plan != null));
 
 type Press = Extract<TurnChoice, { kind: 'press' }>;
 
@@ -319,7 +342,8 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
             kind: 'rest',
             why: 'energy',
             energy,
-            minFail: fails.length ? Math.min(...fails) : null,
+            // 못 읽은 훈련이 있으면 가장 낮은 실패율을 모른다
+            minFail: fails.length && fails.length === facts.length ? Math.min(...fails) : null,
           },
         ]
       : [];
@@ -336,7 +360,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   // 실패율이 높은 훈련은 섬 특훈과 견주지 않는다. 읽은 우정이 더 많을 때만 섬 특훈을 뒤로 둔다: 덜 읽은 것 때문에 좋은
   // 섬 특훈을 막지 않는다
   const fit = (f: TrainingFacts) =>
-    energy == null ? (f.failRate ?? 0) <= SAFE_FAIL : worthRisk({ facts: f });
+    energy == null ? (f.failRate ?? 0) <= f.safeFail : worthRisk({ facts: f });
   const friends = facts.filter(fit).map((f) => f.friends ?? 0);
   const ranked = off.has('scenario')
     ? null
@@ -381,6 +405,8 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   return { line, trainings, facts, pressed, style, deadline, special, rank: ranked?.rank, energy };
 }
 
+type LineUp = ReturnType<typeof lineUp>;
+
 /** 지금 쓰지 않으면 특훈권을 잃음 */
 const losing = (c: TurnChoice | null) =>
   c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring');
@@ -389,17 +415,7 @@ const losing = (c: TurnChoice | null) =>
 function firstTwo(
   i: AdviceInput,
   off: ReadonlySet<AdviceGroup>,
-  {
-    line,
-    trainings,
-    facts,
-    pressed,
-    style,
-    deadline,
-    special,
-    rank,
-    energy,
-  }: ReturnType<typeof lineUp>,
+  { line, trainings, facts, pressed, style, deadline, special, rank, energy }: LineUp,
 ): TurnAdvice {
   // 할 만한 것이 없고 훈련이 약하면 레이스다. 약한지는 쌓을 서포트까지 모두 읽었을 때만 안다
   // 레이스는 체력을 쓰므로 체력을 모르면 추천하지 않는다
@@ -481,10 +497,77 @@ function openPress(
   return said && friend ? (without(friend, hint) ?? undefined) : friend;
 }
 
+/**
+ * 눌러 봤는데 실패율을 못 읽은 훈련 가운데, 읽으면 추천을 바꿀 수 있는 것. 못 읽은 것은 줄의 뒤로 밀리므로 그대로 단정하지 않는다.
+ * 레이스, 섬 특훈, 의욕, 안 눌러 본 훈련이 먼저인 턴에는 묻지 않는다
+ */
+function reread(
+  i: AdviceInput,
+  facts: readonly TrainingFacts[],
+  pick: TurnChoice | null,
+): Press | null {
+  const resting = pick?.kind === 'rest' || pick?.kind === 'outing';
+  if (pick && pick.kind !== 'training' && !(resting && pick.why === 'energy')) return null;
+  // 기믹이 권한 훈련은 순서로 고른 것이 아니라 그 훈련의 실패율만 묻는다
+  if (pick?.gimmick && !(pick.kind === 'training' && pick.facts.failRate == null)) return null;
+  const order = orderBy(pointsOf(i));
+  // 본육성에서 스킬 Pt만 이유인 훈련은 다른 이유가 있는 훈련과 휴식의 뒤다
+  const points =
+    !!i.factorRun || !pick || (pick.kind === 'training' && byPoints(pick.facts, facts));
+  const stats = facts
+    .filter((f) => f.failRate == null)
+    .filter(
+      (f) =>
+        hasReason(f, facts) ||
+        (points && byPoints(f, facts)) ||
+        (!!pick && f.unknown.includes('fill')),
+    )
+    // 실패하지 않고 많이 채운다고 쳐도 추천보다 뒤면 물을 것이 없다
+    .filter(
+      (f) =>
+        pick?.kind !== 'training' ||
+        order(
+          { ...f, failRate: 0, fill: f.unknown.includes('fill') ? Infinity : f.fill },
+          pick.facts,
+        ) < 0,
+    )
+    .map((f) => f.stat);
+  return stats.length ? { kind: 'press', why: 'reread', stats, names: [] } : null;
+}
+
+/** 읽으면 바뀔 수 있는 훈련이 있으면 추천은 다시 눌러 보기, 대안은 읽은 것에서 고른 추천이다 */
+function withReread(
+  i: AdviceInput,
+  { facts, trainings, rank }: LineUp,
+  base: TurnAdvice,
+): TurnAdvice {
+  const { pick, alt } = base;
+  const again = reread(i, facts, pick);
+  if (!again) return base;
+  const asked = (c: TurnChoice | null) =>
+    c?.kind === 'training' && again.stats.includes(c.facts.stat);
+  const lit = openPress(i, trainings, pick);
+  // 꼭 남길 대안(안 눌러 본 우정 훈련, 곧 잃을 특훈권, 계획을 채울 마지막 기회)은 그대로 둔다
+  const kept =
+    !!alt && ((!!lit && same(lit, alt)) || (losing(alt) && rank === 'first') || completes(alt));
+  const next = kept || asked(pick) ? alt : pick;
+  return {
+    pick: { ...again, ...(asked(pick) && pick?.gimmick ? { gimmick: pick.gimmick } : {}) },
+    alt: asked(next) ? null : next,
+  };
+}
+
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
-  const { pick, alt } = withEntry(i, off);
+  // 레이스만 할 수 있는 날에는 고를 것이 없다
+  // 훈련을 눌러 봤으면 턴을 잘못 읽은 것이다
+  if (raceOnly(i) && !i.menus?.length) return { pick: null, alt: null };
+  const lined = lineUp(i, off);
+  const { pick, alt } = withReread(i, lined, withEntry(i, off, lined));
   const book = off.has('scenario') ? null : scenarioOuting(i);
+  // 특훈권이 곧 나오는지만 본다(우정 수와 관계없이)
+  const ticket = !off.has('scenario') && scenarioSpecial(i, null)?.choice.why === 'expiring';
   const tell = (c: TurnChoice | null) => {
+    if (ticket && c?.kind === 'race') return { ...c, ticket: true as const };
     // 건설 Pt를 아끼려는 외출이면 늘 사진집이다
     const tucker = c?.kind === 'outing' && c.why === 'save' ? 'photo' : book;
     return tucker && c?.kind === 'outing' ? { ...c, tucker } : c;
@@ -493,16 +576,15 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
 }
 
 /** 출주표에 있는 턴이면 그 레이스가 언제나 추천이고, 없었다면 추천했을 행동이 대안이다 */
-function withEntry(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
-  const base = withGimmick(i, off);
+function withEntry(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp): TurnAdvice {
+  const base = withGimmick(i, off, lined);
   const entry = off.has('race') ? null : raceEntry(i);
   if (!entry) return base;
   // 레이스를 추천했을 턴이면 다른 행동을 대안으로 낸다
   return { pick: entry, alt: base.pick?.kind === 'race' ? base.alt : base.pick };
 }
 
-function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
-  const lined = lineUp(i, off);
+function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp): TurnAdvice {
   const base = firstTwo(i, off, lined);
   if (off.has('scenario')) return base;
   const { pick, alt } = base;
@@ -561,7 +643,7 @@ function fitsNow(i: AdviceInput, off: ReadonlySet<AdviceGroup>, c: TurnChoice): 
   const { energy = null, mood = null } = i.turn ?? {};
   if (c.kind === 'outing' && isLowMood(mood)) return true;
   if (RESTS.has(c.kind)) return energy != null && energy <= CAMP_READY_ENERGY;
-  if (c.kind === 'training' && (c.facts.failRate ?? 0) > SAFE_FAIL) return false;
+  if (c.kind === 'training' && (c.facts.failRate ?? 0) > c.facts.safeFail) return false;
   if (energy == null) return c.kind !== 'race';
   if (off.has('condition') || !tiring(i)) return true;
   return c.kind === 'special' || (c.kind === 'training' && worthRisk(c));

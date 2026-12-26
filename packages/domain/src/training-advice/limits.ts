@@ -22,6 +22,14 @@ export const FAIL_ENERGY = 50;
  */
 export const SAFE_FAIL = 10;
 
+/**
+ * [실황] 무인도 본육성의 여름 합숙 마지막 턴(8월 후반)에는 우정 훈련의 실패율 11~17%를 모두 감수했다(6번, 4명. 상승 합 113~260). 합숙의 다른
+ * 턴에는 우정 훈련의 11~17%를 감수하지 않았다(2번). 합숙 밖에서는 우정 2명이어도 14번 가운데 4번, 1명이면 79번 가운데 5번이라 넓히지 않는다
+ */
+export const LAST_CAMP_FAIL = 17;
+/** 여름 합숙의 마지막 턴 */
+export const LAST_CAMP_TURNS: readonly number[] = [40, 64];
+
 /** [휴식] 휴식은 체력을 30·50·70 가운데 하나만큼 회복한다 */
 const REST_MIN_GAIN = 30;
 /**

@@ -153,6 +153,7 @@ export function choiceText(
   const text = ownText(c, support, factor);
   const more = [
     ...(c.tucker ? [m.advice.outing.tucker[c.tucker]] : []),
+    ...(c.ticket ? [m.advice.race.ticket] : []),
     ...(c.gimmick ? [m.advice.gimmick.help(c.gimmick)] : []),
   ];
   return more.length ? { ...text, help: [text.help, ...more].filter((x) => x).join('. ') } : text;
@@ -227,6 +228,12 @@ function ownText(
         help: [t.special.help, ...(c.hint ? [t.special.hint] : [])].join('. '),
       };
     case 'press':
+      if (c.why === 'reread')
+        return {
+          title: t.press.again(c.stats.map(statName).join(', ')),
+          reason: t.press.reread,
+          help: t.press.rereadHelp,
+        };
       return {
         title: t.press.title(c.stats.map(statName).join(', ')),
         reason:
@@ -253,7 +260,11 @@ function ownText(
         ...(seen < STAT_KEYS.length ? { scope: t.scope(seen) } : {}),
         help: [
           h.scope,
-          ...(f.failRate && f.failRate <= SAFE_FAIL ? [h.fail(SAFE_FAIL)] : []),
+          ...(f.failRate && f.failRate <= SAFE_FAIL
+            ? [h.fail(SAFE_FAIL)]
+            : f.failRate && f.failRate <= f.safeFail
+              ? [h.camp(f.safeFail)]
+              : []),
           ...(f.plan != null ? [t.island.help] : []),
           ...(f.needPt ? [h.points(f.needPt, f.comingPt ?? 0)] : []),
           ...(f.friendship ? [h.friendship] : []),

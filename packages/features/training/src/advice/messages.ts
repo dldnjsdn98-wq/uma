@@ -75,6 +75,7 @@ export const advice = {
     last: '맞는 레이스는 이번 턴뿐이에요',
     /** 레이스가 훈련보다 먼저인 시나리오 */
     first: '우정 훈련 2명이 안 되면 레이스로 성적 Pt를 모아요',
+    ticket: '레이스도 건설 Pt가 올라 지금 특훈권이 버려질 수 있어요',
     entry: '출주표에 넣은 레이스예요',
     entryNamed: (name: string) => `${name}. 출주표에 넣은 레이스예요`,
     lowEnergy: (e: number) => `체력이 ${e}%로 낮아요`,
@@ -107,6 +108,10 @@ export const advice = {
   },
   press: {
     title: (stats: string) => `${stats} 눌러 보기`,
+    again: (stats: string) => `${stats} 다시 눌러 보기`,
+    reread: '실패율을 못 읽었어요. 다시 눌러 확인해 보세요',
+    rereadHelp:
+      '실패율에 따라 추천이 바뀔 수 있어요. 버블이나 패널이 실패율을 가리지 않는지 봐 주세요',
     friendship: '무지개 테두리가 떴어요. 눌러서 상승량을 확인해 보세요',
     hint: (names: string) => `힌트 표시가 떴어요. 남은 핵심: ${names}`,
     /** 인자작 */
@@ -158,13 +163,14 @@ export const advice = {
       plan: '건설 계획은 못 채워요',
       friendship: '우정 훈련 서포트가 적어요',
       bond: '쌓을 우정이 적어요',
-      hint: '핵심 힌트가 없어요',
-      anyHint: '못 받은 힌트가 없어요',
+      hint: '이 훈련에는 핵심 힌트가 없어요',
+      anyHint: '이 훈련에는 받을 힌트가 없어요',
       fill: '모자란 스탯은 덜 채워요',
       skillPt: '스킬 Pt가 적어요',
     },
     help: {
       scope: '이번 턴에 눌러 본 훈련만 견줘요',
+      camp: (max: number) => `합숙 마지막 턴의 우정 훈련은 실패율 ${max}%까지 감수할 만하다고 봐요`,
       fail: (max: number) => `실패율 ${max}%까지는 눌러 볼 만하다는 공략을 따라요`,
       points: (gap: number, coming: number) =>
         `힌트를 받은 스킬을 모두 사려면 스킬 Pt가 적어도 ${n(gap)} 모자라요. ${coming ? `정해진 이벤트로 들어올 ${n(coming)}까지 셌어요. 레이스에 쓸 스킬은 기다리지 말고 사세요. ` : ''}힌트를 못 받은 스킬은 넣지 않았어요`,
