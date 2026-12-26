@@ -192,8 +192,8 @@ interface Harness {
   dialogs: { kind: string; win: unknown; opts: Record<string, unknown> }[];
   answers: { save: Dialog; open: Dialog; box: number };
   notifications: unknown[];
-  /** 리눅스 열쇠고리 종류 */
-  keyring: string;
+  /** 리눅스 열쇠고리: 데스크톱 환경으로 짐작한 종류와, 실제로 켜져 있는지 */
+  keyring: { backend: string; running: boolean };
   opened: string[];
   external: string[];
   protocolHandler: ((req: { url: string }) => Promise<Response>) | null;
@@ -228,7 +228,7 @@ async function boot(
     dialogs: [] as Harness['dialogs'],
     answers: { save: { canceled: true }, open: { canceled: true, filePaths: [] }, box: 1 },
     notifications: [] as unknown[],
-    keyring: 'gnome_libsecret',
+    keyring: { backend: 'gnome_libsecret', running: true },
     opened: [] as string[],
     external: [] as string[],
     protocolHandler: null,
@@ -314,7 +314,8 @@ async function boot(
     },
     // base64로 감싸는 가짜 암호화
     safeStorage: {
-      getSelectedStorageBackend: () => h.keyring,
+      getSelectedStorageBackend: () => h.keyring.backend,
+      isEncryptionAvailable: () => h.keyring.running,
       isAsyncEncryptionAvailable: () => Promise.resolve(true),
       encryptStringAsync: (t: string) => Promise.resolve(Buffer.from(btoa(t))),
       decryptStringAsync: (b: Buffer) =>
@@ -989,11 +990,17 @@ describe('AI IPC(T23)', () => {
     '열쇠고리가 없는 리눅스에서는 저장하지 않는다',
     async () => {
       const h = await boot();
-      h.keyring = 'basic_text';
-      expect(await h.call(IPC.aiSetKey, 'claude', KEY)).toEqual({
-        ok: false,
-        error: 'no-secure-storage',
-      });
+      for (const keyring of [
+        { backend: 'basic_text', running: true },
+        // XFCE·GNOME인데 열쇠고리 서비스가 꺼져 있다: 종류는 맞게 나오고 비동기 쪽은 쓸 수 있다고 답한다
+        { backend: 'gnome_libsecret', running: false },
+      ]) {
+        h.keyring = keyring;
+        expect(await h.call(IPC.aiSetKey, 'claude', KEY)).toEqual({
+          ok: false,
+          error: 'no-secure-storage',
+        });
+      }
       expect(existsSync(join(h.base, 'ai-keys.json'))).toBe(false);
     },
   );
