@@ -15,6 +15,7 @@ import {
   computeDesign,
   mainPresets,
   obtainableRows,
+  swapCards,
 } from './model.ts';
 import { buildSkillIndex } from '@uma/domain/skills';
 import type { SkillIndexFile } from '@uma/schema/data';
@@ -66,6 +67,11 @@ describe('저장 형식', () => {
     const { factorExcluded: _, ...v3 } = { ...DEFAULT_DECK_STATE, excluded: ['7'] };
     const v4 = deckStateSchema.parse(migrateValue(deckStore, v3, 3));
     expect(v4).toEqual({ ...v3, factorExcluded: {} });
+  });
+  it('v4 → v5: 고른 덱 없이 읽고 나머지는 그대로다', () => {
+    const { chosen: _, ...v4 } = { ...DEFAULT_DECK_STATE, required: ['1'] };
+    const v5 = deckStateSchema.parse(migrateValue(deckStore, v4, 4));
+    expect(v5).toEqual({ ...v4, chosen: {} });
   });
 });
 
@@ -535,6 +541,50 @@ describe('카드 상세(완료 기준 3)', () => {
     });
     expect(deckState.value.value.bookmarked).toEqual(['2']);
     expect(screen.getByText('서포트30002 [테스트]')).toBeTruthy();
+  });
+});
+
+describe('바꿔 넣을 카드', () => {
+  /** 30001과 같은 스킬을 주는 보유 카드 12장. 뒤로 갈수록 성능이 좋다 */
+  const swaps = (over: Partial<DeckState> = {}, hint = '1') => {
+    const base = data.catalog.support('30001')!;
+    const more = Array.from({ length: 12 }, (_, i) => ({
+      ...base,
+      id: String(30100 + i),
+      characterId: `30${i}`,
+      hintSkills: [hint],
+    }));
+    const ctx = ctxOf({
+      ...DEFAULT_DECK_STATE,
+      locked: ['30001', null, null, null, null, null],
+      ...over,
+    });
+    const design = computeDesign({
+      ...ctx,
+      ownership: { ...ctx.ownership, hasSupport: () => true },
+    });
+    const at = (n: number) => ({ hint: n, pt: n, training: n });
+    const candidates = [
+      ...design.candidates,
+      ...more.map((c, i) => ({
+        ...design.candidates.find((x) => x.id === '30001')!,
+        id: c.id,
+        characterId: c.characterId,
+        skills: [{ id: hint, route: 'hint' as const }],
+        perf: at(i),
+      })),
+    ];
+    const slots = design.slots.map((r, i) => (i === 0 ? r : null));
+    return swapCards({ ...design, slots, candidates }, 0);
+  };
+  it('같은 핵심을 주는 카드를 성능이 좋은 순으로 10장까지 보인다', () => {
+    const ids = swaps();
+    expect(ids).toHaveLength(10);
+    expect(ids.slice(0, 2)).toEqual(['30111', '30110']);
+    expect(swaps({}, '2')).toEqual([]);
+  });
+  it('핵심 표시가 없는 고정 가중치에서는 보이지 않는다', () => {
+    expect(swaps({ weighting: 'fixed' })).toEqual([]);
   });
 });
 

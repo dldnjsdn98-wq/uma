@@ -11,7 +11,7 @@ import {
   Skeleton,
   toast,
 } from '@uma/ui';
-import { deckState, save } from '../actions.ts';
+import { deckState, save, withChosen } from '../actions.ts';
 import { skillName, supportLabel } from '../labels.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { CaseItem } from './CaseItem.tsx';
@@ -27,12 +27,14 @@ type Decision = 'keep' | 'drop';
 const PAGE = 10;
 
 /** 경우를 덱에 적용한다. 저장했으면 되돌리기를 띄운다 */
-async function apply(c: DeckCase) {
-  const { locked, eventChoices } = deckState.value.value;
-  if (!(await save(applyCase(c)))) return;
+async function apply(c: DeckCase, goalId: string) {
+  const { locked, eventChoices, chosen } = deckState.value.value;
+  // 고른 덱보다 나중에 한 일이라 이쪽을 쓴다
+  const next = { ...applyCase(c), chosen: withChosen(chosen, goalId, null) };
+  if (!(await save(next))) return;
   toast.success(cm.applied, {
     duration: 8000,
-    action: { label: cm.undo, onClick: () => void save({ locked, eventChoices }) },
+    action: { label: cm.undo, onClick: () => void save({ locked, eventChoices, chosen }) },
   });
 }
 
@@ -102,6 +104,7 @@ function Unreachable({ data, items }: { data: Data; items: CaseResult['unreachab
 }
 
 function Cases({
+  goalId,
   data,
   design,
   result,
@@ -109,6 +112,7 @@ function Cases({
   keep,
   drop,
 }: {
+  goalId: string;
   data: Data;
   design: Design;
   result: CaseResult;
@@ -151,7 +155,7 @@ function Cases({
           partial={result.unreachable.length > 0}
           open={openKey === keyOf(c)}
           onOpenChange={(on) => setOpen(on ? keyOf(c) : '')}
-          onApply={() => void apply(c)}
+          onApply={() => void apply(c, goalId)}
         />
       ))}
       {shown.length > limit && (
@@ -231,6 +235,7 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
             <Narrow data={data} skills={contested} decisions={decisions} onDecide={decide} />
           )}
           <Cases
+            goalId={ctx.profile.goal.id}
             data={data}
             design={design}
             result={result}

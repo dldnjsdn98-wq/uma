@@ -87,7 +87,7 @@ function fillDeck(plan: SearchPlan, seed: Seed, rentOwned: boolean): Run {
     );
     start = null;
   }
-  while (draft.chosen.length < plan.slots) {
+  while (plan.fill && draft.chosen.length < plan.slots) {
     const best = bestChoice(plan, draft, rentOwned, start);
     if (!best) break;
     addChoice(plan, draft, best);
@@ -118,7 +118,8 @@ function mustSeeds(plan: SearchPlan): Seed[] {
  */
 function rentSeeds(plan: SearchPlan): Seed[] {
   const draft = startDraft(plan);
-  if (draft.rentals >= plan.rentalSlots || draft.chosen.length >= plan.slots) return [];
+  if (!plan.fill || draft.rentals >= plan.rentalSlots || draft.chosen.length >= plan.slots)
+    return [];
   const totals = new Map<string, number>();
   for (const row of plan.pool) {
     const { card } = row;

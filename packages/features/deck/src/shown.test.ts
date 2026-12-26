@@ -3,13 +3,16 @@ import { signal } from '@preact/signals';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LimitBreak } from '@uma/schema';
 import type { GoalProfile } from '@uma/schema/goal';
-import { initRuntime, startFeatures } from '@uma/runtime';
+import { initRuntime, intents, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage, migrateValue } from '@uma/storage';
 
 const fake = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 const of = (name: string) => fake.value[name] as never;
 vi.mock('@uma/feature-goal/selectors', () => ({
   activeGoalAdjustments: { value: null },
+  get goalList() {
+    return of('goals');
+  },
   get activeGoalProfile() {
     return of('profile');
   },
@@ -24,7 +27,8 @@ vi.mock('@uma/feature-collection/selectors', async (original) => ({
 const goal = signal<GoalProfile | null>(null);
 const status = signal('ready');
 const ssr = signal(new Map<string, LimitBreak>());
-fake.value = { profile: goal, status, ssr };
+const goals = signal([{ id: profile.goal.id, name: '목표', active: true }]);
+fake.value = { profile: goal, status, ssr, goals };
 
 import { deckState, save } from './actions.ts';
 import { ctxOf, profile } from './fixture.test-util.ts';
@@ -32,7 +36,13 @@ import deck from './index.ts';
 import { computeDesign } from './model.ts';
 import { deckSelection } from './selectors.ts';
 import { rememberShown, shownDeck } from './shown.ts';
-import { DEFAULT_DECK_STATE, setSlot, shownDeckStore, type DeckEventChoice } from './store.ts';
+import {
+  DEFAULT_DECK_STATE,
+  setSlot,
+  shownDeckStore,
+  type DeckEventChoice,
+  type DeckState,
+} from './store.ts';
 
 const storage = createStorage(createMemoryBackend());
 let stop = () => {};
@@ -139,5 +149,88 @@ describe('덱에서 불러올 인자작 덱(D113)', () => {
     await save({ eventChoices: [] });
     goal.value = { ...profile, goal: { ...profile.goal, name: '새 이름' } };
     expect(factorDeck()).toEqual(shown);
+  });
+
+  describe('[이 덱 쓰기]로 고른 덱', () => {
+    const slots = ['30002', '30001', null, null, null, '30003'];
+    const picked = [{ cardId: '30002', eventId: 'e2', choiceIndex: 1, skillIds: ['2'] }];
+    const g = profile.goal.id;
+    beforeEach(async () => {
+      goals.value = [{ id: g, name: '목표', active: true }];
+      await deckState.set({ ...DEFAULT_DECK_STATE });
+      await save({ chosen: { [g]: { slots, eventChoices: picked } } });
+    });
+
+    it('추천보다 앞서고, 앱을 다시 켜도 남는다', async () => {
+      view();
+      expect(deckSelection.value).toMatchObject({ factorDeck: slots, eventChoices: picked });
+      await deckState.reload();
+      expect(factorDeck()).toEqual(slots);
+    });
+
+    it('추천으로 바꾸면 화면에 보인 추천을 준다(고르는 동안에도 낡지 않는다)', async () => {
+      const shown = view();
+      await save({ chosen: {} });
+      expect(factorDeck()).toEqual(shown);
+    });
+
+    it('다른 목표에서는 쓰지 않고, 돌아오면 그대로다', () => {
+      goals.value = [
+        { id: g, name: '목표', active: false },
+        { id: 'g2', name: '다른 목표', active: true },
+      ];
+      expect(factorDeck()).not.toEqual(slots);
+      goals.value = [{ id: g, name: '목표', active: true }];
+      expect(factorDeck()).toEqual(slots);
+    });
+
+    it('보유·돌파·목표 조정·덱 설정이 바뀌어도 고른 덱을 그대로 준다', async () => {
+      ssr.value = new Map();
+      goal.value = { ...profile, goal: { ...profile.goal, pace: '4' } };
+      for (const patch of [
+        { basis: 'max' },
+        { includeLowerRarity: true },
+        { shrewd: true },
+        { weighting: 'fixed' },
+        { weights: { skill: 1, hint: 1, pt: 1, training: 1 } },
+        { required: ['4'] },
+        { bookmarked: ['4'] },
+        { factorExcluded: { [g]: ['1'] } },
+        { plan: null },
+      ] as const) {
+        await save(patch as Partial<DeckState>);
+        expect(factorDeck(), JSON.stringify(patch)).toEqual(slots);
+      }
+    });
+
+    it('대상을 바꾸거나 고정이 맞지 않으면 비우고, 맞는 고정이면 둔다', async () => {
+      await save({ locked: ['30002', null, null, null, null, null] });
+      expect(factorDeck()).toEqual(slots);
+      await save({ locked: ['30001', null, null, null, null, null] });
+      expect(deckState.value.value.chosen).toEqual({});
+      await save({ locked: Array(6).fill(null), chosen: { [g]: { slots, eventChoices: picked } } });
+      await save({ trainee: '100101' });
+      expect(deckState.value.value.chosen).toEqual({});
+    });
+
+    it('고정한 카드가 못 들어간 덱도 고를 수 있고, 다른 설정을 저장해도 지워지지 않는다', async () => {
+      const locked = ['30009', null, null, null, null, null];
+      await save({ locked });
+      await save({ chosen: { [g]: { slots, eventChoices: picked } } });
+      expect(factorDeck()).toEqual(slots);
+      await save({ shrewd: true });
+      await save({ locked: [...locked] });
+      expect(factorDeck()).toEqual(slots);
+      // 이번에 바꾼 칸이 맞으면 둔다
+      await save({ locked: ['30009', '30001', null, null, null, null] });
+      expect(factorDeck()).toEqual(slots);
+      await save({ locked: ['30001', null, null, null, null, null] });
+      expect(deckState.value.value.chosen).toEqual({});
+    });
+
+    it('가계도·공략에서 계획을 받으면 비운다', async () => {
+      await intents.send('deck.designFor', { cardId: '100101' });
+      expect(deckState.value.value.chosen).toEqual({});
+    });
   });
 });

@@ -79,6 +79,10 @@ export interface DeckSearchOptions {
   covered?: readonly string[];
   /** 먼저 넣을 카드(수동 지정). rental이면 대여 칸으로, slot은 보유 카드를 둘 칸(0부터, 대여 칸 제외) */
   fixed?: readonly { cardId: string; rental?: boolean; slot?: number }[];
+  /** `bestDeck`이 성능을 올리려고 덜 챙겨도 되는 핵심 수(필수와 공략 스킬은 그대로). 기본 0 */
+  coreLoss?: number;
+  /** false면 `fixed`만 놓고 남는 칸을 채우지 않는다. 기본 true */
+  fill?: boolean;
   /** 같은 분야 체감(분야 → 규칙). 없으면 체감 없음 */
   diminishing?: Readonly<Partial<Record<SkillCategory, Diminishing>>>;
   /** 목표 스탯 비중. statBalance > 0일 때 성능 묶음에 유형 보정 */

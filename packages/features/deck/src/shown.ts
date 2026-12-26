@@ -23,7 +23,8 @@ export interface DesignInputs {
  */
 export function designKey(i: DesignInputs): string {
   const { goal, adjustments, balance, statProfile, recovery, valuator } = i.profile;
-  const { factorExcluded, ...state } = i.state;
+  // 고른 덱은 추천을 바꾸지 않는다
+  const { factorExcluded, chosen: _, ...state } = i.state;
   // 다른 목표의 목록은 이 덱과 상관없다. 뺀 것이 없으면 v3에서 남긴 덱과 같은 글자가 된다
   const excluded = [...(factorExcluded[goal.id] ?? [])].sort();
   return JSON.stringify([

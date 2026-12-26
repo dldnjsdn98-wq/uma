@@ -35,14 +35,15 @@ function Loading({ data }: { data: DeckData | undefined }) {
   );
 }
 
-function DeckTabs({ ctx, design, retryEvents }: ShownDesign) {
-  // 육성 도우미가 화면과 같은 덱을 불러오게 남긴다(D113)
-  useEffect(() => rememberShown(ctx, ownership.all().ssr, design), [ctx, design]);
+function DeckTabs(shown: ShownDesign) {
+  const { ctx, design, best } = shown;
+  // 덱을 고르지 않았을 때 육성 도우미가 추천과 같은 덱을 불러오게 남긴다(D113)
+  useEffect(() => rememberShown(ctx, ownership.all().ssr, best), [ctx, best]);
   const tab = deckTab.value;
   const items = (Object.keys(m.tabs) as TabId[]).map((value) => ({ value, label: m.tabs[value] }));
   return (
     <Tabs items={items} value={tab} onChange={(t) => (deckTab.value = t)} label={m.title}>
-      {tab === 'factor' && <FactorTab ctx={ctx} design={design} retryEvents={retryEvents} />}
+      {tab === 'factor' && <FactorTab {...shown} />}
       {tab === 'main' && <MainTab ctx={ctx} />}
       {tab === 'compare' && <CompareTab ctx={ctx} design={design} />}
       {tab === 'perf' && <PerfTab ctx={ctx} initial={deckCardIds(design).slice(0, 2)} />}

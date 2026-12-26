@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { DeckSearch, DeckSearchResult } from '@uma/domain/deck';
+import type { DeckSearch, DeckSearchResult, OtherDeck } from '@uma/domain/deck';
 import { ownership } from '@uma/feature-collection/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { includeUnreleased, krCalibration } from '@uma/feature-shell/selectors';
@@ -8,7 +8,15 @@ import { todayKst } from '@uma/runtime';
 import { createWorkerClient } from '@uma/workers';
 import { deckState } from './actions.ts';
 import type { DeckData } from './data.ts';
-import { computeDesign, deckChoices, pickCards, type Design, type DesignContext } from './model.ts';
+import {
+  chosenDesign,
+  computeDesign,
+  designOf,
+  deckChoices,
+  pickCards,
+  type Design,
+  type DesignContext,
+} from './model.ts';
 import { useSupportEvents } from './useSupportEvents.ts';
 
 /** 지금 목표·보유·설정. 아직 없는 입력이 있으면 null */
@@ -56,34 +64,70 @@ function useContext(data: DeckData | undefined): DesignContext | null {
   );
 }
 
-const worker = createWorkerClient<{ best(search: DeckSearch): DeckSearchResult }>(
-  () => new Worker(new URL('./best.worker.ts', import.meta.url), { type: 'module' }),
-);
+type DeckApi = {
+  best(search: DeckSearch): DeckSearchResult;
+  others(input: { search: DeckSearch; first: DeckSearchResult }): OtherDeck[];
+};
+const makeWorker = () =>
+  createWorkerClient<DeckApi>(
+    () => new Worker(new URL('./best.worker.ts', import.meta.url), { type: 'module' }),
+  );
+const worker = makeWorker();
+const othersWorker = makeWorker();
 
-/** 화면에서 다 찾지 못한 덱을 Worker가 끝까지 찾는다. 찾기 전이거나 실패하면 null(화면에서 찾은 덱을 쓴다) */
-function useFullSearch(first: Design | null, exact: boolean): DeckSearchResult | null {
-  const [state, setState] = useState<{ of: Design; found: DeckSearchResult }>();
+/** `of`에 대해 Worker가 찾은 답. 찾기 전이거나 실패하면 null. `ask`가 없으면 찾지 않는다 */
+function useWorker<T>(
+  client: typeof worker,
+  of: Design | null,
+  ask: ((of: Design) => Promise<T>) | null,
+): T | null {
+  const [state, setState] = useState<{ of: Design; found: T }>();
+  const wanted = !!ask;
   useEffect(() => {
-    if (!first || !exact || first.proven) return;
+    if (!of || !ask) return;
     let alive = true;
-    const { candidates, skills, options } = first.search;
-    worker.call('best', { candidates, skills, options: { ...options, budget: undefined } }).then(
-      (found) => alive && setState({ of: first, found }),
+    ask(of).then(
+      (found) => alive && setState({ of, found }),
       () => undefined,
     );
     return () => {
       // 계산은 중간에 멈출 수 없다. 낡은 찾기는 Worker째 끝내고 다음에 새로 만든다
       alive = false;
-      worker.terminate();
+      client.terminate();
     };
-  }, [first, exact]);
-  return state && state.of === first ? state.found : null;
+  }, [of, wanted]);
+  return state && state.of === of ? state.found : null;
 }
+
+/** 화면에서 다 찾지 못한 덱을 끝까지 찾는다 */
+const askBest = ({ search }: Design) =>
+  worker.call('best', { ...search, options: { ...search.options, budget: undefined } });
+/** 추천과 다른 덱들. 덱을 찾는 데 쓰지 않는 값은 넘기지 않는다 */
+const askOthers = ({ search, ...d }: Design) =>
+  othersWorker.call('others', {
+    search,
+    first: {
+      slots: d.slots,
+      covered: d.covered,
+      required: d.required,
+      requiredCovered: d.requiredCovered,
+      missingRequired: d.missingRequired,
+      total: d.total,
+      proven: d.proven,
+    },
+  });
 
 export interface ShownDesign {
   ctx: DesignContext;
+  /** 지금 쓰는 덱: 고른 덱이 있으면 그 덱, 없으면 추천 */
   design: Design;
-  /** 덱 카드의 이벤트 선택지를 못 읽었으면, 다시 읽기 */
+  /** 추천 덱 */
+  best: Design;
+  /** 추천과 챙기는 스킬이 다른 덱(찾는 중이거나 없으면 빈 목록) */
+  others: readonly Design[];
+  /** 고른 덱이면 쓸 수 없게 된 카드들. 추천을 쓰는 중이면 null */
+  lost: readonly string[] | null;
+  /** 추천 덱의 이벤트 선택지를 못 읽었으면, 다시 읽기 */
   retryEvents: (() => void) | null;
 }
 
@@ -91,25 +135,41 @@ export interface ShownDesign {
 export function useDesign(data: DeckData | undefined): ShownDesign | null {
   const ctx = useContext(data);
   const first = useMemo(() => (ctx ? computeDesign(ctx) : null), [ctx]);
-  const found = useFullSearch(first, ctx?.state.weighting === 'goal');
-  const design = useMemo(
+  // 고정 가중치에는 핵심 대상이 없어 더 찾을 것도, 다른 덱도 없다
+  const goalMode = ctx?.state.weighting === 'goal';
+  const found = useWorker(worker, first, goalMode && !first?.proven ? askBest : null);
+  const deck = useMemo(
     () => (ctx && found ? computeDesign(ctx, found) : first),
     [ctx, first, found],
   );
-  const { events, error, retry } = useSupportEvents(
-    useMemo(() => (ctx && design ? pickCards(ctx, design) : []), [ctx, design]),
-  );
-  return useMemo(
+  const full = ctx?.state.locked.every(Boolean);
+  const raw = useWorker(othersWorker, deck, goalMode && !full ? askOthers : null);
+  const others = useMemo(
     () =>
-      ctx && design
-        ? {
-            ctx,
-            design: events
-              ? { ...design, choices: deckChoices(ctx, design, events.byCard) }
-              : design,
-            retryEvents: error ? retry : null,
-          }
-        : null,
-    [ctx, design, events, error],
+      ctx && raw
+        ? raw.map(({ slots }) =>
+            designOf(ctx, {
+              slots: slots.map((s) => s?.cardId ?? null),
+              skills: new Map(slots.flatMap((s) => (s ? [[s.cardId, s.skills]] : []))),
+            }),
+          )
+        : [],
+    [ctx, raw],
   );
+  const { events, error, retry } = useSupportEvents(
+    useMemo(() => (ctx && deck ? pickCards(ctx, deck) : []), [ctx, deck]),
+  );
+  return useMemo(() => {
+    if (!ctx || !deck) return null;
+    const best = events ? { ...deck, choices: deckChoices(ctx, deck, events.byCard) } : deck;
+    const chosen = chosenDesign(ctx, best);
+    return {
+      ctx,
+      design: chosen?.design ?? best,
+      best,
+      others,
+      lost: chosen?.lost ?? null,
+      retryEvents: error ? retry : null,
+    };
+  }, [ctx, deck, others, events, error]);
 }

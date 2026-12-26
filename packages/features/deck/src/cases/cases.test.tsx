@@ -181,6 +181,20 @@ describe('경우 보기', () => {
     expect(deckSelection.value!.eventChoices).toEqual([]);
   });
 
+  it('적용하면 이 목표에서 고른 덱을 비우고, 되돌리면 함께 돌아온다', async () => {
+    const slots = ['30002', '30001', null, null, null, null];
+    const chosen = { [ctxNow().profile.goal.id]: { slots, eventChoices: [] } };
+    const success = vi.spyOn(toast, 'success');
+    await deckState.set({ ...DEFAULT_DECK_STATE, required: ['2'], chosen });
+    await open();
+    await click(button('덱에 적용'));
+    expect(deckState.value.value.chosen).toEqual({});
+    expect(deckState.value.value.locked).toContain('30002');
+    await act(async () => success.mock.calls.at(-1)![1]!.action!.onClick());
+    await settle();
+    expect(deckState.value.value.chosen).toEqual(chosen);
+  });
+
   it('선택지 자료가 없으면 미확인으로, 주는 카드가 없으면 얻을 수 없는 스킬로 보여 준다', async () => {
     await want('4', '9');
     await open();

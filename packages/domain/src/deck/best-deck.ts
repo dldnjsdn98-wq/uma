@@ -11,6 +11,7 @@ import {
   assignRentals,
   evaluate,
   finish,
+  inSlotOrder,
   isRentable,
   planSearch,
   startDraft,
@@ -31,6 +32,9 @@ interface Scale {
   at: ReadonlyMap<string, number>;
   first: readonly number[];
   second: readonly number[];
+  /** 핵심 하나, 공략 스킬 하나의 점수 */
+  perCore: number;
+  perGuide: number;
 }
 
 function scaleOf(plan: SearchPlan): Scale {
@@ -56,6 +60,8 @@ function scaleOf(plan: SearchPlan): Scale {
         1,
     ),
     second: ids.map(() => 1),
+    perCore,
+    perGuide,
   };
 }
 
@@ -149,9 +155,14 @@ function swaps(plan: SearchPlan, scale: Scale, room: Room, deck: Deck, score: nu
   return out;
 }
 
-/** 점수를 지키면서 가중 합계를 더 오르지 않을 때까지 올린다 */
-function polish(plan: SearchPlan, scale: Scale, room: Room, start: Deck): Run {
-  const score = tally(scale, [...start.fixed, ...start.free]).score;
+/** 점수를 지키면서(핵심은 `coreLoss`개까지 덜 챙겨도 됨) 가중 합계를 더 오르지 않을 때까지 올린다 */
+function polish(plan: SearchPlan, scale: Scale, room: Room, start: Deck, coreLoss: number): Run {
+  const now = tally(scale, [...start.fixed, ...start.free]).score;
+  const cores = Math.floor((now % scale.perGuide) / scale.perCore);
+  // 덜 챙기기로 하면 필수·공략 수와 핵심 수만 본다
+  const score = coreLoss
+    ? now - (now % scale.perGuide) + Math.max(0, cores - coreLoss) * scale.perCore
+    : now;
   let deck = start;
   let run = arrange(plan, deck.fixed, deck.free);
   for (;;) {
@@ -187,7 +198,7 @@ export function bestDeck(
   const room: Room = {
     fixed,
     plays: plan.pool.map((row) => playOf(row, !row.card.owned)).filter((p) => !taken.has(p.group)),
-    slots: plan.slots - placed.chosen.length,
+    slots: plan.fill ? plan.slots - placed.chosen.length : 0,
     rentals: plan.rentalSlots - placed.rentals,
   };
   const { plays, proven } = bestCover({
@@ -197,5 +208,9 @@ export function bestDeck(
     budget: opts.budget,
   });
   const start = { fixed: plays.slice(0, fixed.length), free: plays.slice(fixed.length) };
-  return finish(plan, polish(plan, scale, room, start), proven);
+  return finish(
+    plan,
+    inSlotOrder(plan, polish(plan, scale, room, start, opts.coreLoss ?? 0)),
+    proven,
+  );
 }

@@ -4,12 +4,22 @@ import type { SupportView } from '@uma/data';
 import type { DeckCandidate, DeckRow } from '@uma/domain/deck';
 import { PERF_GROUP_KEYS } from '@uma/domain/support-perf';
 import { ASSET_BASE } from '@uma/runtime';
-import { Badge, Button, Checkbox, Drawer, ImageCard, Select, Stat, StatRow } from '@uma/ui';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Collapsible,
+  Drawer,
+  ImageCard,
+  Select,
+  Stat,
+  StatRow,
+} from '@uma/ui';
 import { save, setRequired } from './actions.ts';
 import { ChosenEvents } from './cases/ChosenEvents.tsx';
-import { rarityLabel, skillName } from './labels.ts';
+import { rarityLabel, skillName, supportLabel } from './labels.ts';
 import { m } from './messages.ts';
-import { isUnsetInDeck, type Design, type DesignContext } from './model.ts';
+import { isUnsetInDeck, swapCards, type Design, type DesignContext } from './model.ts';
 import { RENTAL_SLOT, setSlot, toggleId } from './store.ts';
 
 /** 칸 고정·해제: 고정한 카드는 해제, 덱에 든 카드는 그 칸에, 덱 밖 카드는 칸을 골라 고정한다 */
@@ -179,6 +189,32 @@ function TargetSkills({
   );
 }
 
+/** 이 칸에 넣어도 덱이 챙기는 핵심 스킬이 같은 카드 */
+function SwapCards({
+  data,
+  ids,
+  onPick,
+}: {
+  data: DesignContext['data'];
+  ids: readonly string[];
+  onPick: (cardId: string) => void;
+}) {
+  if (!ids.length) return null;
+  return (
+    <Collapsible title={m.swap.title(ids.length)}>
+      <ul class="deck-lines">
+        {ids.map((id) => (
+          <li key={id}>
+            <Button size="sm" variant="ghost" onClick={() => onPick(id)}>
+              {supportLabel(data, id)}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Collapsible>
+  );
+}
+
 /**
  * 카드 상세(DECK-08). 필수·북마크를 바꾸면 덱이 다시 계산되지만 이 패널은 카드 id로 열려 있어 닫히지 않는다
  * (현행 DECK-13 문제: 체크 하나에 전체가 다시 그려져 모달이 닫혔다).
@@ -187,12 +223,15 @@ export function SlotDrawer({
   ctx,
   design,
   cardId,
+  onPick,
   onClose,
 }: {
   ctx: DesignContext;
   design: Design;
   /** 열 카드. 덱 밖 카드(추가 후보·대여 후보)도 연다 */
   cardId: string | null;
+  /** 다른 카드의 상세 열기 */
+  onPick?: (cardId: string) => void;
   onClose: () => void;
 }) {
   // 고른 칸은 다른 카드를 열거나 닫아도 남는다
@@ -236,6 +275,9 @@ export function SlotDrawer({
         <ChosenEvents ctx={ctx} design={design} cardId={cardId} />
         <TargetSkills ctx={ctx} design={design} candidate={candidate} row={row} />
         {row && <ScoreParts row={row} />}
+        {row && lockedAt < 0 && onPick && (
+          <SwapCards data={ctx.data} ids={swapCards(design, slotIndex)} onPick={onPick} />
+        )}
         {candidate && !owned && <p class="uma-muted">{m.perf.notOwned}</p>}
       </div>
     </Drawer>
