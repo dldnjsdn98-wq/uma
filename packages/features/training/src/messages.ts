@@ -19,6 +19,9 @@ export const m = {
   resume: '다시 시작',
   openApp: '앱 열기',
   end: '육성 끝내기',
+  endDone: '육성을 끝냈어요',
+  endUndo: '되돌리기',
+  reopen: '이어서 하기',
   overlay: '오버레이',
   overlayOpen: '오버레이 열기',
   overlayClose: '오버레이 닫기',
@@ -92,7 +95,8 @@ export const m = {
     chart: '스탯 변화',
     action: '추정 행동',
     train: (s: string) => `${s} 훈련`,
-    rest: '휴식',
+    /** 화면의 변화만으로는 둘을 가릴 수 없다(D346) */
+    rest: '휴식·외출',
     race: '레이스',
     unknown: '—',
     edit: '고치기',
@@ -150,6 +154,9 @@ export const m = {
     pick: '이벤트 고르기',
     choice: (i: number) => `선택지 ${i + 1}`,
     branched: '확률',
+    /** 하나만 받는 결과들 */
+    branch: (n: number) => `갈래 ${n}`,
+    nothingMore: '더 없음',
     chainEnd: '연속 이벤트 종료',
   },
   /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */

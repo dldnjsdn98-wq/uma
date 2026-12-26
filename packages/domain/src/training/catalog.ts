@@ -325,6 +325,8 @@ export interface ChoiceSummary extends RewardSummary {
   kind: EventChoice['kind'];
   /** 여러 결과 가운데 하나만 받거나 분기 이름("성공 시" 등)이 있음 */
   branched: boolean;
+  /** 이 가운데 하나만 받는다(하나뿐이면 비어 있음). 위의 값은 이것을 모두 합친 범위다 */
+  branches: (RewardSummary & { when: string | null })[];
   /** 조건(원문)이 맞으면 위에 더해 받는 것 */
   extras: (RewardSummary & { when: string })[];
 }
@@ -398,6 +400,8 @@ export function summarizeChoice(choice: EventChoice): ChoiceSummary {
     kind: choice.kind,
     ...summarizeRewards(results),
     branched: results.length > 1 || results.some((o) => o.when !== null),
+    branches:
+      results.length > 1 ? results.map((o) => ({ when: o.when, ...summarizeRewards([o]) })) : [],
     extras: extras.map((o) => ({ when: o.when!, ...summarizeRewards([o]) })),
   };
 }
