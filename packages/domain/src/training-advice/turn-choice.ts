@@ -405,6 +405,8 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   return { line, trainings, facts, pressed, style, deadline, special, rank: ranked?.rank, energy };
 }
 
+type LineUp = ReturnType<typeof lineUp>;
+
 /** 지금 쓰지 않으면 특훈권을 잃음 */
 const losing = (c: TurnChoice | null) =>
   c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring');
@@ -413,17 +415,7 @@ const losing = (c: TurnChoice | null) =>
 function firstTwo(
   i: AdviceInput,
   off: ReadonlySet<AdviceGroup>,
-  {
-    line,
-    trainings,
-    facts,
-    pressed,
-    style,
-    deadline,
-    special,
-    rank,
-    energy,
-  }: ReturnType<typeof lineUp>,
+  { line, trainings, facts, pressed, style, deadline, special, rank, energy }: LineUp,
 ): TurnAdvice {
   // 할 만한 것이 없고 훈련이 약하면 레이스다. 약한지는 쌓을 서포트까지 모두 읽었을 때만 안다
   // 레이스는 체력을 쓰므로 체력을 모르면 추천하지 않는다
@@ -516,10 +508,20 @@ function reread(
 ): Press | null {
   const resting = pick?.kind === 'rest' || pick?.kind === 'outing';
   if (pick && pick.kind !== 'training' && !(resting && pick.why === 'energy')) return null;
+  // 기믹이 권한 훈련은 순서로 고른 것이 아니라 그 훈련의 실패율만 묻는다
+  if (pick?.gimmick && !(pick.kind === 'training' && pick.facts.failRate == null)) return null;
   const order = orderBy(pointsOf(i));
+  // 본육성에서 스킬 Pt만 이유인 훈련은 다른 이유가 있는 훈련과 휴식의 뒤다
+  const points =
+    !!i.factorRun || !pick || (pick.kind === 'training' && byPoints(pick.facts, facts));
   const stats = facts
     .filter((f) => f.failRate == null)
-    .filter((f) => hasReason(f, facts) || (!!pick && f.unknown.includes('fill')))
+    .filter(
+      (f) =>
+        hasReason(f, facts) ||
+        (points && byPoints(f, facts)) ||
+        (!!pick && f.unknown.includes('fill')),
+    )
     // 실패하지 않고 많이 채운다고 쳐도 추천보다 뒤면 물을 것이 없다
     .filter(
       (f) =>
@@ -533,10 +535,34 @@ function reread(
   return stats.length ? { kind: 'press', why: 'reread', stats, names: [] } : null;
 }
 
+/** 읽으면 바뀔 수 있는 훈련이 있으면 추천은 다시 눌러 보기, 대안은 읽은 것에서 고른 추천이다 */
+function withReread(
+  i: AdviceInput,
+  { facts, trainings, rank }: LineUp,
+  base: TurnAdvice,
+): TurnAdvice {
+  const { pick, alt } = base;
+  const again = reread(i, facts, pick);
+  if (!again) return base;
+  const asked = (c: TurnChoice | null) =>
+    c?.kind === 'training' && again.stats.includes(c.facts.stat);
+  const lit = openPress(i, trainings, pick);
+  // 꼭 남길 대안(안 눌러 본 우정 훈련, 곧 잃을 특훈권, 계획을 채울 마지막 기회)은 그대로 둔다
+  const kept =
+    !!alt && ((!!lit && same(lit, alt)) || (losing(alt) && rank === 'first') || completes(alt));
+  const next = kept || asked(pick) ? alt : pick;
+  return {
+    pick: { ...again, ...(asked(pick) && pick?.gimmick ? { gimmick: pick.gimmick } : {}) },
+    alt: asked(next) ? null : next,
+  };
+}
+
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
   // 레이스만 할 수 있는 날에는 고를 것이 없다
-  if (raceOnly(i)) return { pick: null, alt: null };
-  const { pick, alt } = withEntry(i, off);
+  // 훈련을 눌러 봤으면 턴을 잘못 읽은 것이다
+  if (raceOnly(i) && !i.menus?.length) return { pick: null, alt: null };
+  const lined = lineUp(i, off);
+  const { pick, alt } = withReread(i, lined, withEntry(i, off, lined));
   const book = off.has('scenario') ? null : scenarioOuting(i);
   // 특훈권이 곧 나오는지만 본다(우정 수와 관계없이)
   const ticket = !off.has('scenario') && scenarioSpecial(i, null)?.choice.why === 'expiring';
@@ -550,19 +576,16 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
 }
 
 /** 출주표에 있는 턴이면 그 레이스가 언제나 추천이고, 없었다면 추천했을 행동이 대안이다 */
-function withEntry(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
-  const base = withGimmick(i, off);
+function withEntry(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp): TurnAdvice {
+  const base = withGimmick(i, off, lined);
   const entry = off.has('race') ? null : raceEntry(i);
   if (!entry) return base;
   // 레이스를 추천했을 턴이면 다른 행동을 대안으로 낸다
   return { pick: entry, alt: base.pick?.kind === 'race' ? base.alt : base.pick };
 }
 
-function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
-  const lined = lineUp(i, off);
-  const sure = firstTwo(i, off, lined);
-  const again = reread(i, lined.facts, sure.pick);
-  const base = again ? { pick: again, alt: sure.pick } : sure;
+function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp): TurnAdvice {
+  const base = firstTwo(i, off, lined);
   if (off.has('scenario')) return base;
   const { pick, alt } = base;
   const best = [...lined.facts].sort(orderBy(pointsOf(i)))[0];

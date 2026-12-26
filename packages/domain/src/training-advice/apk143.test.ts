@@ -105,6 +105,35 @@ describe('실패율을 못 읽은 훈련(D337)', () => {
     const { pick } = at([hot(), menu('wit', { failRate: null })]);
     expect(pick).toMatchObject({ kind: 'training', facts: { stat: 'speed' } });
   });
+  it('추천한 훈련의 실패율을 못 읽었으면 같은 훈련을 대안으로 되풀이하지 않는다', () => {
+    const { pick, alt } = at([veiled]);
+    expect(pick).toMatchObject({ kind: 'press', why: 'reread', stats: ['speed'] });
+    expect(alt?.kind).not.toBe('training');
+  });
+  it('안 눌러 본 우정 훈련은 대안에 남는다', () => {
+    const lit = STATS.map((s) => s !== 'stamina' && s !== 'guts');
+    const { pick, alt } = at([
+      hot({ failRate: null, partners: friends(2), friendshipButtons: lit }),
+      menu('power', { partners: friends(1), friendshipButtons: lit }),
+    ]);
+    expect(pick).toMatchObject({ kind: 'press', why: 'reread', stats: ['speed'] });
+    expect(alt).toMatchObject({ kind: 'press', why: 'friendship', stats: ['wit'] });
+  });
+  it('출주표에 있는 턴에는 묻지 않고, 대안은 읽은 것에서 고른다', () => {
+    const entry = { turn: 20, raceId: '1' };
+    const state = { ...replay([]), entries: [entry] } as unknown as AdviceInput['state'];
+    const { pick, alt } = at([veiled, built], {}, { state });
+    expect(pick).toMatchObject({ kind: 'race', why: 'entry' });
+    expect(alt).toMatchObject({ kind: 'training', facts: { stat: 'power' } });
+  });
+  it('기믹이 권한 훈련을 못 읽었으면 그 훈련을 다시 눌러 보게 하고 기믹의 이름을 남긴다', () => {
+    const gimmicks = [
+      { name: '기믹', actions: [{ kind: 'training' as const, stat: 'speed' as const }] },
+    ];
+    const { pick } = at([veiled, built], {}, { gimmicks });
+    expect(pick).toMatchObject({ kind: 'press', why: 'reread', stats: ['speed'] });
+    expect(pick?.gimmick).toBe('기믹');
+  });
   it('추천도 이유도 없이 모두 못 읽었으면 묻지 않는다', () => {
     expect(at([menu('wit', { failRate: null })]).pick).toBeNull();
   });
@@ -119,8 +148,15 @@ describe('실패율을 못 읽은 훈련(D337)', () => {
 });
 
 it('데뷔전 턴에는 레이스만 할 수 있어 아무것도 권하지 않는다(D332)', () => {
-  const { pick, alt } = at([hot()], { turn: 12, turnsLeft: null, energy: 30 });
-  expect([pick, alt]).toEqual([null, null]);
+  for (const t of [
+    { turn: 12, turnsLeft: null },
+    { turn: 20, turnsLeft: 0 },
+  ]) {
+    const { pick, alt } = at([], { ...t, energy: 30, mood: 'worst' });
+    expect([pick, alt]).toEqual([null, null]);
+  }
+  // 훈련을 눌러 봤으면 남은 턴을 잘못 읽은 것이다
+  expect(at([hot()], { turnsLeft: 0 }).pick).toMatchObject({ facts: { stat: 'speed' } });
 });
 
 it('무인도 본육성은 합숙 마지막 턴에만 우정 훈련의 실패율 17%까지 감수한다', () => {
