@@ -477,7 +477,7 @@ export type TrainingRecognitionEvent =
       key: string;
       /** 시기 원문(예: "클래식급 4월 후반"). 해석은 domain */
       dateText: string | null;
-      /** 남은 턴(표시될 때) */
+      /** 남은 턴(표시될 때). 0 = 숫자 대신 '실전'이 적힌 날(레이스만 할 수 있다) */
       turnsLeft: number | null;
       /** 스피드·스태미나·파워·근성·지능 순. 못 읽은 칸은 null */
       stats: (number | null)[];

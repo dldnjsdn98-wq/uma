@@ -146,6 +146,34 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     expect(brief(seen.at(-1)!)).toEqual(['반짝이는별의보드빌', 3, 140, false]);
   }, 60_000);
 
+  it('확인 창의 카드가 덮였다가 보이면 그림이 그대로여도 읽는다(D333)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const second: NormRect = [0.2, 280 / 1148, 0.5, 60 / 1148];
+    const learned = (
+      await run([picked, confirm, confirm, confirm, done], (k) => (k === 1 ? [second] : []))
+    ).filter((e) => e.acquired);
+    expect(learned.map((e) => hangul(e.name))).toEqual(NAMES);
+  }, 60_000);
+
+  it('확인 창이 끝까지 덮였으면 스킬 화면에서 고른 줄로 채운다(D333)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const cards: NormRect = [0.1, 180 / 1148, 0.8, 600 / 1148];
+    const learned = (
+      await run([picked, picked, picked, confirm, confirm, done, done, done], (k) =>
+        k === 3 || k === 4 ? [cards] : [],
+      )
+    ).filter((e) => e.acquired);
+    expect(learned.map(brief)).toEqual(NAMES.map((n) => [n, null, null, true]));
+  }, 60_000);
+
   it('우리 창이 − 단추를 덮으면 배운 것으로 굳히지 않고, 덮인 이름은 내지 않는다', async () => {
     const [picked, confirm, done] = [
       await load('skill_buy_selected'),

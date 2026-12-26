@@ -23,9 +23,9 @@ import {
 
 /**
  * Pt 칸의 '획득 완료' 표시. 'picked' = 고르기만 한 줄: 표시 옆에 아직 − 단추가 있고 [취소]·[리셋]으로 풀린다(D196).
- * 'learned' = 정말 배운 줄: 단추와 말풍선이 없다
+ * 'learned' = 정말 배운 줄: 단추와 말풍선이 없다. 'covered' = 단추 자리가 덮여 둘 중 무엇인지 모른다
  */
-type SkillMark = 'none' | 'picked' | 'learned';
+type SkillMark = 'none' | 'picked' | 'learned' | 'covered';
 
 interface SkillRowTrack {
   names: string[];
@@ -180,7 +180,7 @@ async function readMark(
     height: size,
   };
   // 우리 창이 단추 자리를 덮었으면 배운 것으로 굳히지 않는다
-  if (covered(frame, minus)) return 'picked';
+  if (covered(frame, minus)) return 'covered';
   const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, minus, 4096), 6, 6);
   return Math.max(...sig) - Math.min(...sig) >= MINUS.spread ? 'picked' : 'learned';
 }
@@ -317,7 +317,10 @@ async function sameSkill(
  * 줄 위치는 프로필 regions의 'row0.name'·'row0.lv'·'row0.cost'와 다음 줄 'row1.name'(간격)으로 정한다.
  * 줄 카드 자리 'row0.card'가 있으면 카드 경계를 그림에서 찾아 줄 자리를 맞춘다(목록 중간에서 시작해도 읽는다).
  */
-export function trainingSkillsRecognizer(): ScreenRecognizer {
+export function trainingSkillsRecognizer(
+  /** 지금 고른 표시가 있는 줄(key → 이름)을 적어 둔다. 확인 창에서 이름을 못 읽었을 때 쓴다(D333) */
+  picked: Map<string, string> = new Map(),
+): ScreenRecognizer {
   let segment = 0;
   let offset = 0;
   let rows = new Map<number, SkillRowTrack>();
@@ -356,6 +359,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         segment++;
         offset = 0;
         rows = new Map();
+        picked.clear();
       } else if (scroll.ok) offset += scroll.dy;
       const found = await attempt(ctx, 'skill phase', () =>
         findRows(frame, ctx, list, layouts, kind),
@@ -367,6 +371,7 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         segment++;
         offset = 0;
         rows = new Map();
+        picked.clear();
       }
       const { name: n0, lv: lv0, cost: c0, card, step } = layouts[kind]!;
       if (typeof measured === 'number') {
@@ -456,6 +461,8 @@ export function trainingSkillsRecognizer(): ScreenRecognizer {
         });
         if (!nv.value) continue;
         const learned = t.mark === 'learned';
+        if (t.mark === 'picked' && isSure(nv)) picked.set(key, nv.value);
+        else if (!hidden && !moving) picked.delete(key);
         const e: RecognitionEvent = {
           type: 'training-skill',
           at: frame.at,

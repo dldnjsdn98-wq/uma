@@ -25,6 +25,8 @@ const MERGED_ASPECT = 0.95;
  */
 const MAX_ERROR = 0.2;
 const MIN_MARGIN = 0.07;
+/** 아주 작은 숫자(목표 칸, 높이 12px)의 기준: 둥근 숫자끼리 붙어 갈라 읽으면 맞는 본과도 0.24까지 벌어진다(D331) */
+const SMALL_LIMITS = { error: 0.25, margin: 0.06 };
 
 /** 0~9의 본: 폭/높이 비와 칸마다 잉크 비율(16진수 한 자리, 행 우선). 실기기 프레임의 숫자를 평균한 것 */
 const DIGITS: readonly { aspect: number; cells: string }[] = [
@@ -146,14 +148,15 @@ export function findBlobs(bin: RgbaImage): { blobs: Blob[]; label: Int32Array } 
   return { blobs, label };
 }
 
+/** 칸 가장자리에 닿지 않은 덩어리인지 */
+const isInner = (b: Blob, width: number, height: number) =>
+  b.left > PAD && b.top > PAD && b.right < width - PAD - 1 && b.bottom < height - PAD - 1;
+
 /** 숫자로 볼 덩어리(왼쪽부터). 칸 가장자리에서 잘린 조각·테두리·작은 글자는 뺀다 */
 function digitBlobs(blobs: readonly Blob[], width: number, height: number): Blob[] {
   const inner = blobs.filter(
     (b) =>
-      b.left > PAD &&
-      b.top > PAD &&
-      b.right < width - PAD - 1 &&
-      b.bottom < height - PAD - 1 &&
+      isInner(b, width, height) &&
       heightOf(b) >= (height - 2 * PAD) * MIN_HEIGHT &&
       widthOf(b) >= heightOf(b) * MIN_ASPECT,
   );
@@ -217,6 +220,7 @@ export function matchGlyph(
   templates: readonly GlyphTemplate[],
   cells: readonly number[],
   aspect: number,
+  limits = { error: MAX_ERROR, margin: MIN_MARGIN },
 ): { digit: number; sure: boolean } {
   const scored = templates
     .map((t, digit) => {
@@ -227,7 +231,7 @@ export function matchGlyph(
   const [first, second] = scored as [(typeof scored)[0], (typeof scored)[0]];
   return {
     digit: first.digit,
-    sure: first.error <= MAX_ERROR && second.error - first.error >= MIN_MARGIN,
+    sure: first.error <= limits.error && second.error - first.error >= limits.margin,
   };
 }
 
@@ -261,13 +265,74 @@ function isSlash(cells: readonly number[]): boolean {
   return s / (COLS * 2) <= 0.05;
 }
 
+/** '%'의 본(태블릿 캡처의 평균)과, 숫자 높이 대비 폭: 보통 메뉴와 섬 합숙(D203) */
+const PERCENT = parseGlyphs([
+  {
+    aspect: 1.05,
+    cells:
+      '1ce70097008ffe11ea00ceaf46f500ea4f4be300db5f9fb000afffef50004ffdff7a900463fffff60005fffdfc000afbf48f002dc5f48f005f72fced009e20cff7008a003981',
+  },
+])[0]!;
+const PERCENT_WIDTHS = [0.83, 1.05] as const;
+/** 붙어 보일 때 앞 숫자와의 사이(숫자 높이 대비) */
+const PERCENT_GAP = 0.06;
+
+/**
+ * 맨 끝의 '%'가 시작하는 열. 없으면 null. 흐리면 빗금과 동그라미뿐 아니라 앞의 숫자까지 한 덩어리로 붙으므로(1/4픽셀만
+ * 밀려도 그렇다, D330) 덩어리가 아니라 자리와 모양으로 찾는다
+ */
+function percentStart(bin: RgbaImage, blobs: readonly Blob[], height: number): number | null {
+  const inner = blobs.filter(
+    (b) => isInner(b, bin.width, bin.height) && heightOf(b) >= height * 0.3,
+  );
+  const right = Math.max(...inner.map((b) => b.right));
+  const top = Math.min(...inner.map((b) => b.top));
+  const bottom = Math.max(...inner.map((b) => b.bottom));
+  const inkAt = (x: number, y: number) => bin.data[(y * bin.width + x) * 4]! < 128;
+  let best = { error: MAX_ERROR, left: null as number | null };
+  for (const w of PERCENT_WIDTHS) {
+    const left = Math.round(right + 1 - w * height);
+    if (left <= PAD) continue;
+    const rowHasInk = (y: number) => {
+      for (let x = left; x <= right; x++) if (inkAt(x, y)) return true;
+      return false;
+    };
+    const box: Blob = { id: 0, left, right, top, bottom };
+    while (box.top < box.bottom && !rowHasInk(box.top)) box.top++;
+    while (box.bottom > box.top && !rowHasInk(box.bottom)) box.bottom--;
+    const cells = sampleCells(box, inkAt);
+    const diff =
+      PERCENT.cells.reduce((s, v, i) => s + Math.abs(v - cells[i]!), 0) / cells.length +
+      Math.abs(PERCENT.aspect - widthOf(box) / heightOf(box)) / 2;
+    if (diff < best.error) best = { error: diff, left };
+  }
+  return best.left;
+}
+
+/** from 열부터 오른쪽을 지운 그림 */
+function erasedFrom(bin: RgbaImage, from: number): RgbaImage {
+  const data = new Uint8ClampedArray(bin.data);
+  for (let y = 0; y < bin.height; y++)
+    data.fill(255, (y * bin.width + from) * 4, (y + 1) * bin.width * 4);
+  return { ...bin, data };
+}
+
 /**
  * `binarizeForOcr`의 결과(검은 글자·흰 바탕)에서 숫자를 읽는다. 숫자가 칸 끝에 닿지 않게 넉넉히 자른 칸이어야 한다.
- * percent: 뒤에 '%'가 붙는 칸이다. 숫자만큼 큰 '%'(섬 합숙)의 빗금을 숫자로 보지 않는다
+ * percent: 뒤에 '%'가 붙는 칸이다. 숫자만큼 크거나(섬 합숙) 숫자에 붙은 '%'를 숫자로 보지 않는다.
+ * small: 아주 작은 숫자라 기준을 늦춘다. 자릿수와 폭을 따로 확인하는 칸에만 쓴다
  */
-export function readDigits(bin: RgbaImage, { percent = false } = {}): DigitRead {
-  const { blobs, label } = findBlobs(bin);
-  const kept = digitBlobs(blobs, bin.width, bin.height);
+export function readDigits(bin: RgbaImage, { percent = false, small = false } = {}): DigitRead {
+  let { blobs, label } = findBlobs(bin);
+  let kept = digitBlobs(blobs, bin.width, bin.height);
+  if (percent && kept.length) {
+    const height = Math.max(...kept.map(heightOf));
+    const at = percentStart(bin, blobs, height);
+    if (at !== null) {
+      ({ blobs, label } = findBlobs(erasedFrom(bin, Math.round(at - PERCENT_GAP * height))));
+      kept = digitBlobs(blobs, bin.width, bin.height);
+    }
+  }
   const tail = kept.at(-1);
   if (percent && tail && isSlash(sampleCells(tail, (x, y) => label[y * bin.width + x] === tail.id)))
     kept.pop();
@@ -277,7 +342,12 @@ export function readDigits(bin: RgbaImage, { percent = false } = {}): DigitRead 
   for (const blob of kept) {
     const inkAt = (x: number, y: number) => label[y * bin.width + x] === blob.id;
     for (const b of splitMerged(blob, inkAt)) {
-      const m = matchGlyph(TEMPLATES, sampleCells(b, inkAt), widthOf(b) / heightOf(b));
+      const m = matchGlyph(
+        TEMPLATES,
+        sampleCells(b, inkAt),
+        widthOf(b) / heightOf(b),
+        small ? SMALL_LIMITS : undefined,
+      );
       text += m.digit;
       sure &&= m.sure;
     }
