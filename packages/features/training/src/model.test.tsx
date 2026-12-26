@@ -107,11 +107,12 @@ const log = [
 const state = replay(log, { events: index, skills });
 
 describe('육성 도우미 FeatureModule', () => {
-  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.saveUnknownEvent·setPaused', () => {
+  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.askAi·saveUnknownEvent·setPaused', () => {
     expect(validateFeatures([feature])).toEqual([]);
     expect(feature.nav).toEqual({ group: 'train' });
     // TRN-10: 오버레이·버블 [이 이벤트 저장]
     expect(Object.keys(feature.intents ?? {}).sort()).toEqual([
+      'training.askAi',
       'training.saveUnknownEvent',
       'training.setPaused',
     ]);
@@ -119,6 +120,8 @@ describe('육성 도우미 FeatureModule', () => {
       'training.sessions',
       'training.settings',
       'training.myEvents',
+      'training.ai',
+      'training.aiDevice',
     ]);
   });
 });

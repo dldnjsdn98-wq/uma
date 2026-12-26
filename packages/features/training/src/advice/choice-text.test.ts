@@ -124,6 +124,16 @@ describe('이유', () => {
       '체력 62%예요. 7월 원정 전에 외출로 채워 두세요',
     ],
     [
+      { kind: 'outing', why: 'energy', energy: 42 },
+      '외출',
+      '체력 42%예요. 외출이 남아 있으면 외출로 채워 두세요',
+    ],
+    [
+      race({ why: 'light', terrain: 'dirt' }),
+      '레이스',
+      '눌러 본 훈련에 우정과 스킬 Pt가 적어요. 더트·중거리 적성이 맞아요',
+    ],
+    [
       { kind: 'outing', why: 'save', tucker: 'photo' },
       '외출',
       '건설 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
@@ -358,6 +368,7 @@ describe('출주표의 레이스', () => {
   const entry = (x: Partial<EntryChoice> = {}): EntryChoice => ({
     kind: 'race',
     why: 'entry',
+    raceId: '1',
     name: '사츠키상',
     cost: null,
     lowEnergy: null,

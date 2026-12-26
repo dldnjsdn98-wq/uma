@@ -11,6 +11,7 @@ import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/select
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
 import { adviceNow, adviceOn, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
@@ -130,6 +131,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     missing: missingNow.value,
     choice: choiceNow.value,
     inherit: inheritNow.value,
+    ask: askNow.value,
   }),
 );
 
@@ -144,6 +146,7 @@ export function wireOverlay(): (() => void) | undefined {
   const offActions = listenOverlayActions((a) => {
     if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
     if (a.type === 'resume') void intents.send('training.setPaused', { paused: false });
+    if (a.type === 'ask-ai') void askAi();
   });
   const stop = effect(() => {
     const snap = snapshot.value;
