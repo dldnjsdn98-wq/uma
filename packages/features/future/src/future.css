@@ -112,10 +112,29 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 640px) {
-  .future-cal__day {
-    min-height: 3.5rem;
-  }
+.future-days__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.future-days__day {
+  width: 100%;
+  min-height: 4rem;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--uma-space-1);
+  padding: var(--uma-space-1) 0;
+}
+.future-days__icons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--uma-space-1);
+}
+.future-days__name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .future-opinion {
   flex-direction: column;
@@ -132,4 +151,8 @@
 .future-opinion__runners > span {
   flex-wrap: nowrap;
   gap: var(--uma-space-2);
+}
+.future-days__icons .uma-icon {
+  width: var(--uma-space-3);
+  height: var(--uma-space-3);
 }

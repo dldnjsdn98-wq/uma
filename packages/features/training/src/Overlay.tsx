@@ -17,7 +17,7 @@ import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import { MissingHints } from './MissingHints.tsx';
 import { fmtNum as num } from './model.ts';
-import { ChoiceMark, MissedSkills, PlannedMark } from './PlannedMarks.tsx';
+import { ChoiceMark, MissedList, PlannedMark } from './PlannedMarks.tsx';
 import type { OverlayDeckSlot, OverlaySnapshot } from './overlay-model.ts';
 
 export interface OverlayViewProps {
@@ -51,6 +51,43 @@ function Section({ title, children }: { title: string; children: ComponentChildr
   );
 }
 
+/** 접힌 채 시작하는 구역. 지금 고를 것이 아니라서 좁은 패널의 자리를 내준다 */
+type Folded = 'missed' | 'missing' | 'remaining' | 'deck';
+
+/**
+ * 접힌 채 시작하는 구역: 제목에 건수를 보인다. 펼친 것은 오버레이가 들고 있어(`useFolds`) 값이 바뀌거나 잠깐 없어졌다
+ * 다시 나와도 그대로다
+ */
+function Fold({
+  title,
+  count,
+  open,
+  onOpenChange,
+  children,
+}: {
+  title: string;
+  count: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ComponentChildren;
+}) {
+  return (
+    <section aria-label={title}>
+      <Collapsible title={`${title} ${count}`} open={open} onOpenChange={onOpenChange}>
+        {children}
+      </Collapsible>
+    </section>
+  );
+}
+
+function useFolds() {
+  const [opened, setOpened] = useState<Partial<Record<Folded, boolean>>>({});
+  return (k: Folded) => ({
+    open: !!opened[k],
+    onOpenChange: (open: boolean) => setOpened((o) => ({ ...o, [k]: open })),
+  });
+}
+
 /**
  * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 기믹, 새 힌트, 못 받은 힌트, 카드별 남은 이벤트, 덱.
  * 앱 창이 보낸 값만 그린다(저장소·캡처 없음). 구역은 레일선과 짧은 제목으로 나눈다
@@ -66,6 +103,7 @@ export function OverlayView({
   onAskAi,
   onOpenApp,
 }: OverlayViewProps) {
+  const fold = useFolds();
   return (
     <div class="training-overlay">
       <OverlayHead
@@ -132,19 +170,35 @@ export function OverlayView({
             <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
           )}
           {snap.event && <EventSection event={snap.event} />}
-          {snap.missed && <MissedSkills missed={snap.missed} />}
+          {!!snap.missed?.length && (
+            <Fold title={missedTitle(snap.missed)} count={snap.missed.length} {...fold('missed')}>
+              <MissedList missed={snap.missed} />
+            </Fold>
+          )}
           {snap.gimmicks && snap.gimmicks.length > 0 && (
             <Section title={m.gimmick.title}>
               <GimmickCards cards={snap.gimmicks} />
             </Section>
           )}
           {snap.hints.length > 0 && <HintsSection hints={snap.hints} />}
-          {!!snap.missing?.length && <MissingHints rows={snap.missing} />}
-          {snap.remaining.length > 0 && <RemainingSection rows={snap.remaining} />}
+          {!!snap.missing?.length && (
+            <Fold title={m.missing.title} count={snap.missing.length} {...fold('missing')}>
+              <MissingHints rows={snap.missing} />
+            </Fold>
+          )}
+          {snap.remaining.length > 0 && (
+            <Fold
+              title={m.tabs.events}
+              count={snap.remaining.reduce((n, r) => n + r.remaining, 0)}
+              {...fold('remaining')}
+            >
+              <RemainingList rows={snap.remaining} />
+            </Fold>
+          )}
           {snap.deck && snap.deck.length > 0 && (
-            <Section title={m.deckSkills.row}>
+            <Fold title={m.deckSkills.row} count={snap.deck.length} {...fold('deck')}>
               <OverlayDeck deck={snap.deck} />
-            </Section>
+            </Fold>
           )}
           {snap.attribution && <p class="uma-muted training-overlay__foot">{snap.attribution}</p>}
           {snap.diag && <p class="uma-muted uma-num training-overlay__foot">{snap.diag}</p>}
@@ -155,6 +209,10 @@ export function OverlayView({
 }
 
 type Snap = OverlaySnapshot;
+
+/** 하나라도 놓친 것이 확실하면 '놓친 스킬', 모두 확실하지 않으면 그렇다고 적는다 */
+const missedTitle = (missed: NonNullable<Snap['missed']>) =>
+  missed.some((x) => x.sure) ? m.planned.missed : m.planned.maybeMissed;
 
 /** 머리: 제목, 인식 상태, 클릭 통과·닫기 */
 function OverlayHead({
@@ -296,23 +354,21 @@ function HintsSection({ hints }: { hints: Snap['hints'] }) {
   );
 }
 
-function RemainingSection({ rows }: { rows: Snap['remaining'] }) {
+function RemainingList({ rows }: { rows: Snap['remaining'] }) {
   return (
-    <Section title={m.tabs.events}>
-      <ul class="training-rows">
-        {rows.map((r, i) => (
-          <li key={i} class="training-row">
-            <span class="training-row__main">{r.label}</span>
-            {r.important > 0 && (
-              <Badge tone="accent" icon="star">
-                {r.important}
-              </Badge>
-            )}
-            <span class="uma-muted">{m.events.remaining(r.remaining, r.total)}</span>
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <ul class="training-rows">
+      {rows.map((r, i) => (
+        <li key={i} class="training-row">
+          <span class="training-row__main">{r.label}</span>
+          {r.important > 0 && (
+            <Badge tone="accent" icon="star">
+              {r.important}
+            </Badge>
+          )}
+          <span class="uma-muted">{m.events.remaining(r.remaining, r.total)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

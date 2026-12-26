@@ -14,6 +14,10 @@ body {
 #overlay .training-overlay {
   height: 100%;
 }
+/* 오른쪽 아래 크기 손잡이(PanelWindow.kt, OverlayGeometry.HANDLE_TOUCH_DP = 48dp)가 마지막 줄을 덮지 않게 한다 */
+#overlay .training-overlay__body {
+  padding-bottom: 48px;
+}
 .android-import {
   display: grid;
   gap: var(--uma-space-1);

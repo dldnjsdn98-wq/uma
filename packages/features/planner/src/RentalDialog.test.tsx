@@ -232,3 +232,25 @@ describe('대여 이력 저장 실패(D279)', () => {
     expect(plannerState.value.value.rentals).toHaveLength(1);
   });
 });
+
+describe('개체 한 줄의 묶음과 읽는 순서', () => {
+  it('일곱 명이 각각 이름 붙은 묶음이고, 의상 → 적인자 → 별 → 스킬 순서다', async () => {
+    await open();
+    const rows = [
+      '대여 본체',
+      '본체 부모 1',
+      '본체 부모 2',
+      '조부모 1-1',
+      '조부모 1-2',
+      '조부모 2-1',
+      '조부모 2-2',
+    ];
+    for (const row of rows) {
+      const group = screen.getByRole('group', { name: row });
+      const names = [...group.querySelectorAll('input, select')].map((e) =>
+        e.getAttribute('aria-label'),
+      );
+      expect(names).toEqual([row, '남길 적인자', '별', '확인한 스킬(쉼표)']);
+    }
+  });
+});

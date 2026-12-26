@@ -16,6 +16,8 @@ export const fmtDate = (iso: string, ref?: string): string => {
   return ref && ref.slice(0, 4) === iso.slice(0, 4) ? md : `${String(y).slice(2)}년 ${md}`;
 };
 
+export const WEEK = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
 /** 그래프 가로축(1년 안): 연도 없이 `1월 6일` */
 export const fmtDay = (iso: string): string =>
   `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일`;
@@ -295,6 +297,11 @@ export const m = {
     prev: '이전 달',
     next: '다음 달',
     approx: '±7일',
+    count: (v: number) => `${n(v)}건`,
+    day: (date: string, v: number) => `${date}, 일정 ${n(v)}건`,
+    emptyDay: '표시할 일정이 없어요',
+    pastHidden: '지난 일정은 숨겨져 있어요',
+    endUnknown: '종료일 미확인',
   },
   opinions: {
     title: '유튜버 의견',
