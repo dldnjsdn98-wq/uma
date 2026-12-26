@@ -186,7 +186,8 @@ export const m = {
     stat: (stat: string, gain: number) => `목표에 모자란 ${stat} ${gain} 채우는 선택지예요`,
     stats: (stats: string) => `목표에 모자란 ${stats} 가장 많이 채워요`,
     points: (gain: number) => `스킬 Pt를 ${gain} 받는 선택지예요`,
-    pointsShort: (gain: number) => `스킬을 살 Pt가 모자라요. ${gain} Pt를 받는 선택지예요`,
+    /** 이벤트 화면에서는 지금 Pt를 읽지 못한다 */
+    pointsShort: (gain: number) => `마지막에 읽은 Pt로는 스킬값이 모자라요. ${gain} Pt를 받아요`,
   },
   missing: {
     title: '못 받은 힌트',

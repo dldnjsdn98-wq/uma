@@ -118,14 +118,21 @@ function against(
   };
 }
 
-/** 말할 이유가 있는 훈련. 채우는 양과 스킬 Pt는 둘 이상 눌러 봐야 견준다 */
+/** 말할 이유가 있는 훈련. 채우는 양은 둘 이상 눌러 봐야 견준다 */
 const hasReason = (f: TrainingFacts, all: readonly TrainingFacts[]) =>
   f.plan != null ||
   f.friendship ||
   f.bond > 0 ||
   !!f.hint ||
-  (!!f.fill && all.filter((x) => x.fill != null).length > 1) ||
-  (f.needPt != null && !!f.skillPt && all.filter((x) => x.skillPt != null).length > 1);
+  (!!f.fill && all.filter((x) => x.fill != null).length > 1);
+
+/** 스킬 Pt만 이유인 훈련. 둘 이상 눌러 보고, 채우는 양을 못 읽은 훈련이 없어야 한다 */
+const byPoints = (f: TrainingFacts, all: readonly TrainingFacts[]) =>
+  !hasReason(f, all) &&
+  f.needPt != null &&
+  !!f.skillPt &&
+  all.filter((x) => x.skillPt != null).length > 1 &&
+  !all.some((x) => x.unknown.includes('fill'));
 
 /** 체력이 낮아도 휴식보다 먼저 할 만함: 실패율이 0%이거나, `SAFE_FAIL` 이하이고 우정 훈련·핵심 힌트·건설 계획이 있음 */
 const worthRisk = ({ facts: f }: Pick<Training, 'facts'>) =>
@@ -162,7 +169,13 @@ function factorLine(pressed: readonly TurnChoice[], press: readonly Press[]): Tu
 /** 훈련 줄에 설 것들(앞이 먼저): 눌러 본 훈련과, 단추로만 아는 안 눌러 본 훈련 */
 function trainingLine(i: AdviceInput, { facts, friendly, hinted }: PressedTrainings): TurnChoice[] {
   const factor = !!i.factorRun;
-  const pressed = facts.filter((f) => hasReason(f, facts)).sort(orderBy(pointsOf(i)));
+  const order = orderBy(pointsOf(i));
+  const reasoned = facts.filter((f) => hasReason(f, facts));
+  const points = facts.filter((f) => byPoints(f, facts));
+  // 본육성은 스킬 Pt만 이유인 훈련을 다른 이유가 있는 훈련보다 늘 뒤에 둔다. 인자작은 Pt가 스탯의 자리를 대신한다
+  const pressed = factor
+    ? [...reasoned, ...points].sort(order)
+    : [...reasoned.sort(order), ...points.sort(order)];
   const press: Press[] = [];
   if (friendly.length) press.push({ kind: 'press', why: 'friendship', stats: friendly, names: [] });
   if (hinted) press.push({ kind: 'press', why: 'hint', ...hinted });
@@ -243,7 +256,10 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   const factor = !!i.factorRun;
   const inOrder = trainingLine(i, pressed);
   // 체력이 낮으면 휴식보다 먼저 할 만한 훈련만 휴식 앞에 선다. 안 눌러 본 것은 그런 훈련이 있을 때만 함께 선다
-  const good = inOrder.filter((c) => c.kind === 'training' && worthRisk(c));
+  // 본육성에서 스킬 Pt만 이유면 쉬는 것이 먼저다
+  const good = inOrder.filter(
+    (c) => c.kind === 'training' && worthRisk(c) && (factor || !byPoints(c.facts, facts)),
+  );
   const trainings =
     energy == null
       ? inOrder

@@ -294,7 +294,7 @@ describe('보이고 숨는 때', () => {
         M.noteTrainingMenu({ ...read, selected: 'wit', skillPt: 8 }, turn);
       };
       const pick = () => A.adviceNow.value.find((a) => a.role === 'pick')?.title;
-      S.setHint('203781', 1); // Lv1: 162 Pt
+      S.setHint('203781', 1); // Lv1: 162 Pt, 상태 할인까지 144
       press();
       expect(pick()).toBe('지능');
       readHud({ skillPt: 162 });

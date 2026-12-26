@@ -67,6 +67,11 @@ export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
   return camp && !styleOf(i.scenarioId)?.camp ? null : { mood: t.mood, camp };
 }
 
+/** 목표 스탯을 쓰는 육성인지: 목표의 주자를 키우는 본육성 */
+export const usesTargets = (
+  i: Pick<AdviceInput, 'targetStats' | 'runnerCardId' | 'trainee' | 'factorRun'>,
+): boolean => !i.factorRun && !!i.targetStats && !!i.runnerCardId && i.trainee === i.runnerCardId;
+
 /**
  * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 낸다. 목표의 주자를 키울
  * 때만 쓰고 인자작에는 쓰지 않는다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 null
@@ -74,8 +79,7 @@ export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
 export function shortfalls(
   i: Pick<AdviceInput, 'turn' | 'targetStats' | 'runnerCardId' | 'trainee' | 'factorRun'>,
 ): StatGap[] | null {
-  if (i.factorRun) return null;
-  if (!i.turn || !i.targetStats || !i.runnerCardId || i.trainee !== i.runnerCardId) return null;
+  if (!i.turn || !i.targetStats || !usesTargets(i)) return null;
   const gaps: StatGap[] = [];
   for (const [k, stat] of STAT_KEYS.entries()) {
     const target = i.targetStats[stat];
@@ -125,9 +129,12 @@ function affordable(i: AdviceInput): string[] {
     .map((r) => r.name);
 }
 
+/** 상태 할인의 가장 큰 값(수완가, %). 지금 할인을 받는지는 읽지 못한다 */
+const MAX_DISCOUNT = 10;
+
 /**
  * 힌트를 받고 아직 안 배운 필수·핵심 스킬(인자작이면 뺀 것과 불리한 것 말고 모두)을 다 사는 데 모자란 Pt. 모자라지 않으면 0.
- * 비용이나 Pt를 하나라도 모르면 null이다. 힌트를 못 받은 스킬과 애매하게 읽은 힌트는 넣지 않는다
+ * 상태 할인을 가장 크게 받는다고 보아 적어도 이만큼 모자라다. 비용이나 Pt를 하나라도 모르면 null이다. 힌트를 못 받은 스킬과 애매하게 읽은 힌트는 넣지 않는다
  */
 export function pointGap(
   i: Pick<AdviceInput, 'state' | 'skills' | 'gradeOf' | 'factorRun' | 'excluded'> & {
@@ -146,9 +153,11 @@ export function pointGap(
   let need = 0;
   for (;;) {
     // 상위 단계의 비용에는 아직 안 산 하위 단계가 들어 있어, 하나를 셀 때마다 다시 센다
-    const next = hintRows(i.state, i.skills, { tiers, owned: [...owned] }).find(
-      (r) => r.hintLv > 0 && !r.uncertain && !owned.has(r.skillId) && wanted(r.skillId),
-    );
+    const next = hintRows(i.state, i.skills, {
+      tiers,
+      owned: [...owned],
+      discount: MAX_DISCOUNT,
+    }).find((r) => r.hintLv > 0 && !r.uncertain && !owned.has(r.skillId) && wanted(r.skillId));
     if (!next) return Math.max(0, need - skillPt);
     if (next.cost == null) return null;
     need += next.cost;

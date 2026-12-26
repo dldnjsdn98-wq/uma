@@ -42,18 +42,18 @@ const learned = (id: string) => ({ acquired: { [id]: { acquired: true, manual: f
 describe('모자란 스킬 Pt', () => {
   const gap = (skillPt: number | null, ids: string[], x: object = {}) =>
     pointGap({ state: held(...ids), skills, tiers, gradeOf, skillPt, ...x });
-  it('힌트를 받은 필수·핵심 스킬을 모두 사는 값에서 지금 Pt를 뺀다. Lv1은 10% 싸다', () => {
-    expect(gap(50, ['2'])).toBe(40);
-    expect(gap(90, ['2'])).toBe(0);
+  it('힌트를 받은 필수·핵심 스킬을 모두 사는 값에서 지금 Pt를 뺀다. Lv1은 10%, 상태 할인은 많으면 10%다', () => {
+    expect(gap(50, ['2'])).toBe(30);
+    expect(gap(80, ['2'])).toBe(0);
     expect(gap(500, ['2'])).toBe(0);
     expect(gap(0, ['3'])).toBe(0);
     expect(gap(0, [])).toBe(0);
   });
   it('상위 단계의 비용에 든 하위 단계를 두 번 세지 않는다', () => {
-    expect(gap(0, ['1', '2'])).toBe(270);
-    expect(gap(0, ['2', '1'])).toBe(270);
+    expect(gap(0, ['1', '2'])).toBe(240);
+    expect(gap(0, ['2', '1'])).toBe(240);
     // 하위의 힌트가 없으면 제값이 든다
-    expect(gap(0, ['1'])).toBe(280);
+    expect(gap(0, ['1'])).toBe(250);
   });
   it('배운 스킬과 애매한 힌트는 빼고, 비용이나 Pt를 모르면 모른다고 한다', () => {
     expect(gap(0, ['2'], { state: { ...held('2'), ...learned('2') } })).toBe(0);
@@ -66,8 +66,8 @@ describe('모자란 스킬 Pt', () => {
   });
   it('인자작이면 등급을 보지 않고, 뺀 스킬과 불리한 스킬은 넣지 않는다', () => {
     const factorRun = { factorRun: true };
-    expect(gap(0, ['3', '4'], factorRun)).toBe(45);
-    expect(gap(0, ['3', '2'], { ...factorRun, excluded: new Set(['3']) })).toBe(90);
+    expect(gap(0, ['3', '4'], factorRun)).toBe(40);
+    expect(gap(0, ['3', '2'], { ...factorRun, excluded: new Set(['3']) })).toBe(80);
   });
 });
 
@@ -128,14 +128,14 @@ const brief = (...a: Parameters<typeof plan>) => {
   const { pick, alt } = plan(...a);
   return `${short(pick)} / ${short(alt)}`;
 };
-const RICH = { skillPt: 90 };
+const RICH = { skillPt: 80 };
 
 describe('본육성의 훈련', () => {
   /** 목표가 없는 스탯만 오르는 두 훈련 */
   const none = [press('guts', 20, 4), press('wit', 10, 9)];
   it('채울 스탯이 없으면 Pt가 모자랄 때만 Pt가 많은 훈련이다', () => {
     expect(brief(none)).toBe('wit / -');
-    expect(plan(none).pick).toMatchObject({ fillsMost: 'skillPt', facts: { needPt: 90 } });
+    expect(plan(none).pick).toMatchObject({ fillsMost: 'skillPt', facts: { needPt: 80 } });
     expect(brief(none, {}, RICH)).toBe('- / -');
     // Pt를 모르거나, 목표 스탯을 쓸 수 없을 때
     expect(brief(none, {}, { skillPt: null })).toBe('- / -');
@@ -164,6 +164,21 @@ describe('본육성의 훈련', () => {
         { energy: 40 },
       ),
     ).toBe('rest:energy / wit');
+  });
+  it('본육성은 Pt만 이유인 훈련을 다른 이유가 있는 훈련보다, 체력이 낮으면 휴식보다 뒤에 둔다', () => {
+    const safe = press('wit', 10, 9);
+    const fills = press('speed', 20, 4, { failRate: 12 });
+    expect(brief([fills, safe])).toMatch(/^speed /);
+    expect(brief(none, {}, { energy: 35 })).toBe('rest:energy / wit');
+    const factor = { factorRun: true };
+    expect(brief(none, factor, { energy: 35 })).toBe('wit / rest:energy');
+  });
+  it('목표 스탯을 쓰는데 스탯이나 상승량을 못 읽었으면 Pt만 보고 고르지 않는다', () => {
+    const two = [press('speed', 30, 4), press('wit', 10, 9)];
+    expect(brief(two, {}, { stats: [300, null, 300, 300, 300] })).toBe('- / -');
+    expect(brief([{ ...two[0]!, gains: [null, 0, 0, 0, 0] }, two[1]!])).toBe('- / -');
+    // 목표의 주자가 아니면 목표 스탯이 없는 것이다
+    expect(brief(two, { trainee: 'x' })).toBe('wit / -');
   });
   it('스킬 구입을 끄면 Pt를 이유로 쓰지 않는다', () => {
     expect(brief(none, {}, {}, 'skills')).toBe('- / -');

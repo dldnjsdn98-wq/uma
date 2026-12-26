@@ -7,7 +7,7 @@ import { bondCount, friendshipCount, friendshipMore, friendshipOf } from './bond
 import { isRead, type TrainingComparison, type TrainingMarks } from './compare.ts';
 import { deckKeyHints, hintedTrainings, hintReason, hintUnread } from './hint.ts';
 import { BOND_MIN } from './limits.ts';
-import { pointGap, shortfalls } from './rules.ts';
+import { pointGap, shortfalls, usesTargets } from './rules.ts';
 import {
   STAT_KEYS,
   type AdviceGroup,
@@ -58,7 +58,9 @@ export function trainingFacts(
   const short = off.has('stats') ? null : shortfalls(i);
   const names = deckKeyHints(i);
   const gap = off.has('skills') ? null : pointGap({ ...i, skillPt: i.turn.skillPt });
-  const needPt = i.factorRun ? (gap ?? 0) : gap || null;
+  // 스탯이 Pt보다 먼저다: 목표 스탯을 쓰는데 지금 스탯을 못 읽었으면 Pt만 보고 고르지 않는다
+  const unread = !off.has('stats') && !short && usesTargets(i);
+  const needPt = i.factorRun ? (gap ?? 0) : unread ? null : gap || null;
   const facts = STAT_KEYS.flatMap((stat): TrainingFacts[] => {
     const read = k.menus.find((r) => r.selected === stat);
     if (!read) return [];

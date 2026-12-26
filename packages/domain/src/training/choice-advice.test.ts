@@ -473,5 +473,28 @@ describe('선택지 추천(TRN-15): 스킬 Pt', () => {
     expect(picked(two([[null, pt(30), { type: 'mood', value: -1 }]], plain), short)).toBeNull();
     expect(picked(two([[null, pt(30), bad]], plain), short)).toBeNull();
     expect(picked(two([[null, pt(30), END]], plain), short)).toBeNull();
+    // 어느 스탯이 오를지 몰라도, 좋은 상태를 받아도 그렇다
+    const random = { type: 'stat', stat: 'random', count: 2, value: 5 } as EventReward;
+    const status = { type: 'status', nameKo: '훈련 능숙○', gain: true } as EventReward;
+    expect(picked(rival(random), { ...short, gaps: [] })).toBeNull();
+    for (const x of [short, { factorRun: true }]) expect(picked(rival(status), x)).toBeNull();
+  });
+  it('앞의 기준에서 빠진 선택지와도 견준다', () => {
+    const cost = energy(-20);
+    const three = event([
+      [[null, stat('speed', 20), pt(30), cost]],
+      [[null, stat('speed', 20), pt(10), cost]],
+      [[null, energy(10)]],
+    ]);
+    expect(picked([three], { ...short, gaps: [{ stat: 'speed', gap: 300 }] })).toBeNull();
+  });
+  it('살 스킬의 힌트 Lv을 올리는 선택지가 있으면 Pt로 고르지 않는다', () => {
+    const e = two([[null, pt(30)]], [[null, hint('k1')]]);
+    const held = [{ kind: 'set-hint', skillId: 'k1', hintLv: 1 }];
+    expect(advise(e, short, held)).toBeNull();
+    expect(picked(two([[null, pt(30)]], [[null, hint('s1')]]), short, held)).toEqual([
+      0,
+      'skillPt',
+    ]);
   });
 });
