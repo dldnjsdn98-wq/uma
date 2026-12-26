@@ -41,6 +41,7 @@ import { isMyEventId } from './my-events.ts';
 import { matchScenario } from './scenario.ts';
 import { areSkillPlates, placeSkillLine, statusDiscounts, SURE_NAME } from './skill-line.ts';
 import { parseHintText, parseMood, similarity, textKey } from './text.ts';
+import { cleanEntries } from './race-entries.ts';
 import { turnTracker } from './turns.ts';
 
 /** 같은 힌트 결과를 다시 읽은 것으로 보는 간격(ms). 같은 턴·같은 스킬·같은 +n일 때만 */
@@ -111,10 +112,10 @@ function rejectedKeys(log: readonly TrainingEntry[]): Set<string> {
   return rejected;
 }
 
-/** 덱 합치기. fillOnly(자동 인식)면 빈 칸만 채운다 */
+/** 덱 합치기. fillOnly(자동 인식)면 빈 칸만 채운다: 못 읽은 빈 칸(null)은 지우지 않는다. 사용자의 null은 비운 것이다(D239) */
 function mergeDeck(deck: TrainingDeck, d: Partial<TrainingDeck>, fillOnly: boolean): void {
   const put = <T>(cur: T | null, v: T | null | undefined) =>
-    v === undefined ? cur : fillOnly && cur != null ? cur : (v ?? cur);
+    v === undefined ? cur : fillOnly ? (cur ?? v) : v;
   deck.scenario = put(deck.scenario, d.scenario);
   deck.trainee = put(deck.trainee, d.trainee);
   d.supports?.forEach((v, i) => {
@@ -515,8 +516,11 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   if (e.hintLv == null && known && known.hintLv > 0) return;
   // 사용자가 정했거나 스킬 화면에서 또렷이 읽은 힌트는 흐린 읽기로 되돌리지 않는다(D208).
   // 이벤트 결과로만 센 힌트는 놓친 것이 있을 수 있어, Lv이 다르면 읽은 값을 쓰고 확인을 받는다
-  if (!sure && known && !known.uncertain && known.hintLv > 0)
-    if (known.manual || r.rows.has(id) || known.hintLv === hintLv) return;
+  // 사용자가 0으로 지운 것도 정한 것이다(D246)
+  if (!sure && known && !known.uncertain) {
+    if (known.manual) return;
+    if (known.hintLv > 0 && (r.rows.has(id) || known.hintLv === hintLv)) return;
+  }
   // 앞서 비용 없이 ○로 읽은 줄이 사실은 ◎였다: 그 힌트는 없던 것이다
   if (sure && found?.instead && r.rows.get(found.instead) === false) {
     r.hints.delete(found.instead);
@@ -586,6 +590,8 @@ export function replay(
   const parentLinks: TrainingState['parentLinks'] = [null, null];
   const menus: TrainingState['menus'] = {};
   let planned: TrainingState['planned'] = [];
+  let raceEntries: TrainingState['entries'] = [];
+  let purpose: TrainingState['purpose'] = null;
   let ended = false;
 
   for (const e of log) {
@@ -622,6 +628,12 @@ export function replay(
         break;
       case 'plan-choices':
         planned = e.choices;
+        break;
+      case 'race-entries':
+        raceEntries = cleanEntries(e.entries);
+        break;
+      case 'set-purpose':
+        purpose = e.purpose === 'main' || e.purpose === 'factor' ? e.purpose : null;
         break;
       case 'factor':
         factors.set(e.key, {
@@ -660,5 +672,7 @@ export function replay(
     parentLinks,
     reads: readsByEvent(r),
     planned,
+    entries: raceEntries,
+    purpose,
   };
 }

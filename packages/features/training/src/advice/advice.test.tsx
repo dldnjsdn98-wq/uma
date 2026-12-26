@@ -7,7 +7,7 @@ import type * as CaptureNs from '@uma/capture';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
-import type { GuideFile } from '@uma/schema/data';
+import type { GuideFile, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
@@ -61,7 +61,7 @@ vi.mock('@uma/feature-guides/selectors', async () => {
 });
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null) };
+  return { activeGoalProfile: signal(null), goalList: signal([]) };
 });
 
 /** 스틸 인 러브 */
@@ -212,6 +212,174 @@ describe('보이고 숨는 때', () => {
     } finally {
       data.races.value = [];
       data.catalog.value = null;
+    }
+  });
+  it('이번 턴이 출주표에 있으면 그 레이스가 추천이고, 지우면 없다', async () => {
+    const data = await import('../data.ts');
+    const { items } = (await import('../../../../data/generated/races.json')).default;
+    data.races.value = items as unknown as typeof data.races.value;
+    const { id, nameKo } = items[0]!;
+    try {
+      readHud({ energy: 30 });
+      S.setRaceEntries([{ turn: 31, raceId: id }]); // 클래식급 4월 전반
+      expect(A.adviceNow.value.slice(0, 2)).toMatchObject([
+        { kind: 'race', role: 'pick', reason: m.advice.race.entryNamed(nameKo) },
+        { kind: 'rest', role: 'alt' },
+      ]);
+      S.setRaceEntries([{ turn: 32, raceId: id }]);
+      expect(A.adviceNow.value[0]).toMatchObject({ kind: 'rest', role: 'pick' });
+    } finally {
+      data.races.value = [];
+    }
+  });
+  it('육성 목적이 인자작이면 목표 스탯을 쓰지 않는다. 추천의 ⓘ에 그렇다고 적는다', () => {
+    expect(kinds()).toEqual(['stat-gap']);
+    S.setPurpose('factor');
+    expect(kinds()).toEqual([]);
+    readHud({ energy: 30 });
+    expect(A.adviceNow.value).toMatchObject([
+      { kind: 'rest', help: expect.stringContaining(m.advice.factorRun) as string },
+    ]);
+    S.setPurpose('main');
+    expect(kinds()).toEqual(['rest', 'stat-gap']);
+  });
+  it('육성 목적을 바꾸면 훈련 추천의 순서가 바뀌고, 되돌리면 돌아온다', () => {
+    const turn = latestTurn(S.state.value)!.turn;
+    const read = { gains: [30, 0, 0, 0, 0], skillPt: 2, failRate: 0 };
+    M.noteTrainingMenu({ ...read, selected: 'speed' }, turn);
+    M.noteTrainingMenu({ ...read, selected: 'wit', gains: [5, 0, 0, 0, 5], skillPt: 9 }, turn);
+    const pick = () => A.adviceNow.value.find((a) => a.role === 'pick')?.title;
+    const filled = () => A.compareNow.value!.rows.map((r) => r.status === 'read' && r.fill);
+    expect(pick()).toBe('스피드');
+    expect(filled()[0]).toBe(30);
+    S.setPurpose('factor');
+    expect(pick()).toBe('지능');
+    expect(filled()[0]).toBeNull();
+    S.setPurpose('main');
+    expect(pick()).toBe('스피드');
+    expect(filled()[0]).toBe(30);
+  });
+  it('받은 힌트를 살 Pt가 모자라면 스킬 Pt가 훈련과 선택지의 이유가 된다. Pt가 넉넉하면 아니다', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex, buildSkillDictionary } = await import('@uma/domain/training');
+    const skills = buildSkillDictionary([{ id: '203781', name: '충동', cost: 180 }]);
+    const choice = (index: number, value: number) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [{ type: 'skillPt', value }], raw: [] }],
+    });
+    const event = { id: 'e1', nameKo: '다른 이벤트', step: null, condition: null, jpRef: null };
+    const items = [{ ...event, choices: [choice(0, 10), choice(1, 30)] }];
+    const file = { items } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    data.skills.value = skills;
+    data.tiers.value = {
+      byId: (id: string) => skills.byId(id),
+      family: (id: string) => [id],
+      lower: () => [],
+    } as never;
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    profile.value = {
+      goal: goal(null),
+      index: { 203781: 0 },
+      skills: [{ grade: 'required' }],
+    } as unknown as GoalProfile;
+    try {
+      const press = () => {
+        const turn = latestTurn(S.state.value)!.turn;
+        const read = { gains: [0, 0, 0, 9, 0], failRate: 0 };
+        M.noteTrainingMenu({ ...read, selected: 'guts', skillPt: 3 }, turn);
+        M.noteTrainingMenu({ ...read, selected: 'wit', skillPt: 8 }, turn);
+      };
+      const pick = () => A.adviceNow.value.find((a) => a.role === 'pick')?.title;
+      S.setHint('203781', 1); // Lv1: 162 Pt, 상태 할인까지 144
+      press();
+      expect(pick()).toBe('지능');
+      readHud({ skillPt: 162 });
+      expect(pick()).toBeUndefined();
+      readHud({ skillPt: 100 });
+      S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+      expect(choiceNow.value).toEqual({ choiceIndex: 1, reason: m.choice.pointsShort(30) });
+      readHud({ skillPt: 162 });
+      expect(choiceNow.value).toBeNull();
+    } finally {
+      data.deckEvents.value = null;
+      data.skills.value = null;
+      data.tiers.value = null;
+    }
+  });
+  it('이벤트 선택지 추천도 육성 목적을 따른다: 본육성은 모자란 스탯, 인자작은 못 받은 힌트', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const choice = (index: number, reward: object) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [reward], raw: [] }],
+    });
+    const event = {
+      id: 'e1',
+      nameKo: '다른 이벤트',
+      step: null,
+      condition: null,
+      jpRef: null,
+      choices: [
+        choice(0, { type: 'stat', stat: 'speed', value: 20 }),
+        // 목표의 필수·핵심이 아닌 스킬
+        choice(1, { type: 'skillHint', skillId: '1', nameKo: '좋은 출발', hintLv: 1 }),
+      ],
+    };
+    const file = { items: [event] } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    try {
+      S.editDeck({ supports: ['30001'] });
+      S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+      expect(choiceNow.value).toMatchObject({ choiceIndex: 0 });
+      S.setPurpose('factor');
+      expect(choiceNow.value).toEqual({
+        choiceIndex: 1,
+        reason: m.choice.hint("'좋은 출발'"),
+      });
+      S.setPurpose('main');
+      expect(choiceNow.value).toMatchObject({ choiceIndex: 0 });
+    } finally {
+      data.deckEvents.value = null;
+    }
+  });
+  it('이번 턴의 기믹이 권하는 행동이 추천이 된다. 사용자가 고친 값을 따르고 추천 선택을 모두 숨기면 없다', async () => {
+    const guides = await import('@uma/feature-guides/selectors');
+    const list = guides.scenarioGimmicks as unknown as Signal<unknown>;
+    const { scenarios } = await import('../data.ts');
+    const { items } = (await import('../../../../data/generated/scenarios.json')).default;
+    scenarios.value = items as unknown as typeof scenarios.value;
+    const gimmick = (x: object = {}) => ({
+      key: 'k',
+      scenarioId: 'larc',
+      name: '내 기믹',
+      timing: { kind: 'turns', from: 31, to: 31 }, // 클래식급 4월 전반
+      choices: ['쉬기'],
+      actions: [{ kind: 'rest' }],
+      ...x,
+    });
+    const top = () => A.adviceNow.value.find((a) => a.role === 'pick');
+    try {
+      S.editDeck({ trainee: STILL, scenario: 'larc' });
+      readHud({ energy: 60 }, 1);
+      list.value = [gimmick()];
+      expect(top()).toMatchObject({ kind: 'rest', reason: '공략이 권하는 때예요: 내 기믹' });
+      list.value = [gimmick({ timing: { kind: 'turns', from: 32, to: 33 } })];
+      expect(top()).toBeUndefined();
+      list.value = [gimmick({ choices: [] })];
+      expect(top()).toBeUndefined();
+      list.value = [gimmick({ actions: [] })];
+      expect(top()).toBeUndefined();
+    } finally {
+      list.value = null;
+      scenarios.value = [];
     }
   });
   it('프레임 순서: 덮음 → 보임, 이벤트 → 다시 덮음 → 숨음, HUD를 읽으면 → 보임', () => {
@@ -763,6 +931,8 @@ describe('보일 추천 고르기', () => {
     expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['rest', 'stat-gap']);
     await open();
     for (const g of ADVICE_GROUPS) expect(box(g).checked).toBe(true);
+    // 계승 인자 선택(TRN-16)은 화면을 읽을 수 있을 때까지 숨긴다
+    expect(screen.queryByRole('switch', { name: m.inherit.setting })).toBeNull();
     fireEvent.click(box('condition'));
     await waitFor(() => expect(kinds()).toEqual(['stat-gap']));
     expect(published.at(-1)!.advice!.map((a) => a.kind)).toEqual(['stat-gap']);

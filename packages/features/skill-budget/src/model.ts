@@ -17,6 +17,13 @@ export interface SkillInfo {
 }
 export type SkillLookup = (id: string) => SkillInfo | undefined;
 
+/**
+ * 스킬 획득 화면에 나올 수 있는 스킬. 계승 스킬은 자료에 비용이 아직 없어도 넣는다(화면에서 읽은 비용을 쓴다, D189).
+ * 비용 없는 나머지(고유·진화·시나리오)는 이 화면에서 살 수 없다. 고유와 이름이 같으면 계승이 골라진다
+ */
+export const isPurchasable = (s: { cost: number | null; inherited: boolean }): boolean =>
+  s.cost != null || s.inherited;
+
 /** 금색(레어) 스킬·계승기는 기본 필수 구매 */
 const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined): boolean =>
   !!s && (s.rarity === 2 || s.inherited);
@@ -24,9 +31,12 @@ const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined)
 const clampPt = (n: number) => Math.min(MAX_POINTS, Math.max(0, Math.round(n)));
 const clampHint = (n: number) => Math.min(5, Math.max(0, Math.round(n)));
 
+/** 새 행의 키 */
+export const newRowKey = () => createId('row');
+
 function newRow(o: Partial<StoredRow> & Pick<StoredRow, 'skillId' | 'name' | 'source'>): StoredRow {
   return {
-    key: createId('row'),
+    key: newRowKey(),
     options: o.skillId ? [o.skillId] : [],
     hintLv: null,
     cost: null,
@@ -110,10 +120,15 @@ export function mergeReads(
   return { state: { ...state, rows }, added, conflicts, owned };
 }
 
-/** 직접 추가(힌트 Lv0, 확인됨). 이미 있으면 null */
-export function addSkill(state: BudgetState, skill: SkillInfo): BudgetState | null {
+/** 직접 추가(힌트 Lv0, 확인됨). 이미 있으면 null. 저장할 때 두 번 불릴 수 있어 키는 밖에서 정한다 */
+export function addSkill(
+  state: BudgetState,
+  skill: SkillInfo,
+  key: string = newRowKey(),
+): BudgetState | null {
   if (state.rows.some((r) => r.skillId === skill.id)) return null;
   const row = newRow({
+    key,
     skillId: skill.id,
     name: skill.name,
     hintLv: 0,
@@ -199,7 +214,7 @@ export function applyImport(
   let updated = 0;
   const known = (id: string) => {
     const s = lookup(id);
-    if (!s || s.cost == null) {
+    if (!s || !isPurchasable(s)) {
       if (!unknown.includes(id)) unknown.push(id);
       return undefined;
     }

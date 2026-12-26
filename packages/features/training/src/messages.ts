@@ -3,9 +3,11 @@
  */
 import { be } from './josa.ts';
 import { advice } from './advice/messages.ts';
+import { inherit } from './inherit/messages.ts';
 
 export const m = {
   advice,
+  inherit,
   title: '육성 도우미',
   startManual: '직접 시작',
   connect: '게임 화면 연결',
@@ -52,7 +54,16 @@ export const m = {
     failed: '게임 화면을 연결하지 못했어요',
     pickTitle: '게임 창 고르기',
     pickEmpty: '캡처할 수 있는 창이 없어요',
-    privacy: '화면은 기기 안에서만 읽고 저장하지 않아요',
+    privacy: '화면은 기기 안에서만 읽어요. [지금 화면 저장]을 누를 때만 이 기기의 보관함에 남겨요',
+    snapshot: {
+      action: '지금 화면 저장',
+      name: '게임 화면',
+      saved: (sec: number) =>
+        sec < 5 ? '보관함에 저장했어요' : `${sec}초 전 화면을 보관함에 저장했어요`,
+      none: '저장할 게임 화면이 아직 없어요',
+      stale: '게임 화면이 한동안 오지 않아 저장하지 않았어요',
+      failed: '화면을 저장하지 못했어요',
+    },
   },
   tabs: {
     progress: '진행',
@@ -174,6 +185,9 @@ export const m = {
     mood: (mood: string) => `의욕이 ${be(mood)}. 의욕을 올려 주는 선택지예요`,
     stat: (stat: string, gain: number) => `목표에 모자란 ${stat} ${gain} 채우는 선택지예요`,
     stats: (stats: string) => `목표에 모자란 ${stats} 가장 많이 채워요`,
+    points: (gain: number) => `스킬 Pt를 ${gain} 받는 선택지예요`,
+    /** 이벤트 화면에서는 지금 Pt를 읽지 못한다 */
+    pointsShort: (gain: number) => `마지막에 읽은 Pt로는 스킬값이 모자라요. ${gain} Pt를 받아요`,
   },
   missing: {
     title: '못 받은 힌트',
@@ -224,6 +238,26 @@ export const m = {
     depth: ['최종 주자', '부모', '조부모', '증조부', '현조부'],
     save: '시작',
     apply: '반영',
+    moved: '새 육성으로 넘어가 고친 것을 반영하지 않았어요',
+  },
+  /** 육성 목적과 출주표 */
+  plan: {
+    purpose: '육성 목적',
+    purposes: { main: '본육성', factor: '인자작' },
+    entries: (n: number) => (n ? `출주표 ${n}개` : '출주표'),
+    filter: '레이스 거르기',
+    anyAptitude: '모든 적성',
+    minor: 'OP 이하도',
+    helpLabel: '출주표 도움말',
+    help: '일본 서버 일정이라 한국 서버에 없는 레이스가 있을 수 있어요',
+    loadPast: '지난 육성에서 불러오기',
+    pick: (turn: string) => `${turn} 레이스`,
+    race: (name: string, grade: string, terrain: string, distance: string) =>
+      `${grade} ${name} (${terrain} ${distance})`,
+    terrain: { turf: '잔디', dirt: '더트' },
+    distance: { short: '단거리', mile: '마일', middle: '중거리', long: '장거리' },
+    unknownRace: '알 수 없는 레이스',
+    noRaces: '맞는 레이스가 없어요',
   },
   myEvents: {
     list: '내 이벤트 기록',

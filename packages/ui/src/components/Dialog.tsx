@@ -3,7 +3,7 @@ import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { IconButton } from './Button.tsx';
 
-import { focusables, keepFocus, openLayerCount, pushLayer } from './layers.ts';
+import { focusables, initialFocusIn, keepFocus, openLayerCount, pushLayer } from './layers.ts';
 import { useUniqueId } from './uid.ts';
 
 /** 열린 층(대화상자·드로어·팝오버) 개수(테스트·디버그용) */
@@ -20,7 +20,7 @@ export interface DialogProps {
   closeOnBackdrop?: boolean;
   /** false면 ESC·배경·닫기 버튼으로 닫을 수 없다(진행 중 작업 등) */
   dismissible?: boolean;
-  /** 열릴 때 포커스할 요소. 없으면 첫 포커스 가능 요소 */
+  /** 열릴 때 포커스할 요소. 없으면 첫 포커스 가능 요소(본문이 내려가야 보이면 본문) */
   initialFocus?: RefObject<HTMLElement>;
   /** 제목 옆에 붙는 요소(HelpIcon 등) */
   titleExtra?: ComponentChildren;
@@ -67,14 +67,11 @@ function DialogInner({
     });
     // 처음 포커스: 지정 요소 → 본문 → 아래 버튼 → 닫기 버튼(제목 옆 도움말 아이콘은 건너뜀: 툴팁이 저절로 열리지 않게)
     const p = panel.current;
-    const pick = (sel: string) =>
-      p?.querySelector<HTMLElement>(sel)
-        ? focusables(p.querySelector<HTMLElement>(sel)!)[0]
-        : undefined;
+    const footerEl = p?.querySelector<HTMLElement>('.uma-dialog__footer');
     const target =
       initialFocus?.current ??
-      pick('.uma-dialog__body') ??
-      pick('.uma-dialog__footer') ??
+      initialFocusIn(p?.querySelector<HTMLElement>('.uma-dialog__body')) ??
+      (footerEl && focusables(footerEl)[0]) ??
       p?.querySelector<HTMLElement>('.uma-dialog__header button[aria-label="닫기"]') ??
       p;
     target?.focus();
@@ -107,7 +104,9 @@ function DialogInner({
           {titleExtra}
           {dismissible && <IconButton icon="close" label="닫기" size="sm" onClick={onClose} />}
         </div>
-        <div class="uma-dialog__body">{children}</div>
+        <div class="uma-dialog__body" tabIndex={-1}>
+          {children}
+        </div>
         {footer && <div class="uma-dialog__footer">{footer}</div>}
       </div>
     </div>

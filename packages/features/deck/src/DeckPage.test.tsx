@@ -2,8 +2,12 @@
 /** 덱 화면이 무엇을 기다리는지, 실패하면 무엇을 다시 시도하는지 */
 import { signal, type Signal } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import type * as DeckDomain from '@uma/domain/deck';
+import { bestDeck, otherDecks, type DeckSearch, type DeckSearchResult } from '@uma/domain/deck';
+import type { TrainingEvent } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
+import type { Design } from './model.ts';
 import type { DeckState } from './store.ts';
 
 const fake = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
@@ -28,15 +32,48 @@ vi.mock('@uma/feature-shell/selectors', async (original) => ({
   get krCalibration() {
     return of('calibration');
   },
+  get includeUnreleased() {
+    return of('upcoming');
+  },
   /** 보정하면 예상일을 그날로 당긴다 */
   krDates: (d: { krEstimated: string | null }) => {
     const to = (of('calibration') as { value: string | null }).value;
     return to && d.krEstimated ? { ...d, krEstimated: to } : d;
   },
 }));
-vi.mock('./data.ts', () => ({ loadDeckData: () => (of('load') as () => Promise<unknown>)() }));
+vi.mock('./data.ts', async (original) => ({
+  ...(await original<object>()),
+  loadDeckData: () => (of('load') as () => Promise<unknown>)(),
+  knownSupportEvents: (ids: string[]) =>
+    ids.length ? null : { byCard: new Map(), attribution: null },
+  loadSupportEvents: (ids: string[]) => (of('events') as (ids: string[]) => Promise<unknown>)(ids),
+}));
+const rememberShown = vi.hoisted(() => vi.fn());
+vi.mock('./shown.ts', () => ({ rememberShown }));
+vi.mock('@uma/workers', () => ({
+  createWorkerClient: () => ({
+    call: (name: string, input: unknown) =>
+      (of(name) as (input: unknown) => Promise<unknown>)(input),
+    terminate: () => {},
+  }),
+}));
+/** 화면에서 찾을 때만 살펴볼 양을 넘긴 것으로 한다 */
+const giveUp = vi.hoisted(() => ({ value: false }));
+vi.mock('@uma/domain/deck', async (original) => {
+  const real = await original<typeof DeckDomain>();
+  return {
+    ...real,
+    designFactorDeck: (...args: Parameters<typeof real.designFactorDeck>) => {
+      const d = real.designFactorDeck(...args);
+      return giveUp.value && !args[2] ? { ...d, proven: false, slots: d.slots.map(() => null) } : d;
+    },
+  };
+});
+const saveSpy = vi.hoisted(() => vi.fn((_: unknown) => Promise.resolve(true)));
 vi.mock('./actions.ts', () => ({
-  save: () => {},
+  save: saveSpy,
+  withChosen: (all: DeckState['chosen'], id: string, deck: DeckState['chosen'][string] | null) =>
+    deck ? { ...all, [id]: deck } : {},
   get deckState() {
     return of('deckState');
   },
@@ -45,8 +82,13 @@ vi.mock('./actions.ts', () => ({
 import DeckPage from './DeckPage.tsx';
 import { data, profile } from './fixture.test-util.ts';
 import { DEFAULT_DECK_STATE } from './store.ts';
+import { deckTab } from './view.ts';
 
 const load = vi.fn<() => Promise<unknown>>();
+const loadEvents = vi.fn<(ids: string[]) => Promise<unknown>>();
+const others = vi.fn<(s: { search: DeckSearch; first: DeckSearchResult }) => Promise<unknown>>();
+const best = vi.fn<(s: DeckSearch) => Promise<unknown>>();
+let state: Signal<DeckState>;
 const retryOwnership = vi.fn();
 let goal: ReturnType<typeof signal<GoalProfile | null>>;
 let status: ReturnType<typeof signal<string>>;
@@ -55,10 +97,17 @@ let ownershipError: ReturnType<typeof signal<unknown>>;
 let loaded: ReturnType<typeof signal<boolean>>;
 let ssr: Signal<Map<string, number>>;
 let calibration: Signal<string | null>;
+let upcoming: Signal<boolean>;
 
 beforeEach(() => {
   load.mockReset().mockResolvedValue(data);
   retryOwnership.mockReset();
+  rememberShown.mockReset();
+  loadEvents.mockReset().mockResolvedValue({ byCard: new Map(), attribution: null });
+  others.mockReset().mockReturnValue(new Promise(() => {}));
+  best.mockReset().mockReturnValue(new Promise(() => {}));
+  giveUp.value = false;
+  state = signal<DeckState>(DEFAULT_DECK_STATE);
   goal = signal(profile);
   status = signal('ready');
   ready = signal(true);
@@ -67,12 +116,17 @@ beforeEach(() => {
   const cards = new Set<string>();
   ssr = signal(new Map());
   calibration = signal<string | null>(null);
+  upcoming = signal(false);
   fake.value = {
     profile: goal,
     status,
     calibration,
+    upcoming,
     load,
-    deckState: { value: signal<DeckState>(DEFAULT_DECK_STATE), loaded },
+    deckState: { value: state, loaded },
+    events: loadEvents,
+    best,
+    others,
     ownership: {
       ready,
       error: ownershipError,
@@ -182,6 +236,230 @@ describe('덱 화면 상태', () => {
       expect(await options(5)).not.toContain('서포트30001');
       await step(() => void (calibration.value = '2026-01-01'));
       expect(await options(5)).toContain('서포트30001');
+    });
+  });
+
+  describe('이벤트 선택지(함께 고를 수 없는 스킬)', () => {
+    /** 30001이 한 이벤트의 두 선택지로 스킬 1·4를 준다. 30002는 이벤트로 스킬 2만 준다 */
+    const events = ({ id, skills }: { id: string; skills: string[] }) =>
+      [
+        {
+          id: `s${id}-1`,
+          nameKo: `갈림길 ${id}`,
+          step: null,
+          condition: null,
+          jpRef: null,
+          choices: skills.map((skillId, index) => ({
+            index,
+            label: `선택 ${skillId}`,
+            kind: 'choice',
+            outcomes: [
+              {
+                when: null,
+                raw: [],
+                rewards: [{ type: 'skillHint', skillId, nameKo: '', hintLv: 3 }],
+              },
+            ],
+          })),
+        },
+      ] as unknown as TrainingEvent[];
+    const all = new Map([
+      ['30001', events({ id: '30001', skills: ['1', '4'] })],
+      ['30002', events({ id: '30002', skills: ['2'] })],
+    ]);
+    const answer = async (ids: string[]) => ({
+      byCard: new Map(ids.flatMap((id) => (all.has(id) ? [[id, all.get(id)!]] : []))),
+      attribution: '출처',
+    });
+    beforeEach(() => {
+      deckTab.value = 'factor';
+      loadEvents.mockImplementation(answer);
+      const { catalog } = data;
+      const own: Record<string, string[]> = { '30001': ['1', '4'], '30002': ['2'] };
+      const supports = catalog.supports.map((s) =>
+        own[s.id] ? { ...s, hintSkills: [], eventSkills: own[s.id]! } : s,
+      );
+      const support = (id: string) => supports.find((s) => s.id === id);
+      const skillOptions = new Map([['30001', [['1'], ['4']]]]);
+      load.mockResolvedValue({ ...data, skillOptions, catalog: { ...catalog, supports, support } });
+      ssr.value = new Map([
+        ['30001', 4],
+        ['30002', 4],
+      ]);
+    });
+    const remembered = () => rememberShown.mock.lastCall![2] as Design;
+    const coverage = () => screen.getAllByText(/^\d+\/\d+$/)[0]!.textContent;
+
+    /** 덱을 찾고, 덱 카드의 선택지가 `n`개 정해질 때까지 */
+    const openWith = async (n: number) => {
+      await open();
+      await vi.waitFor(async () => {
+        await step(() => {});
+        expect(remembered().choices).toHaveLength(n);
+      });
+    };
+
+    it('함께 얻는 스킬만 세고, 고를 선택지는 덱에 든 카드의 이벤트만 읽어 정한다', async () => {
+      await openWith(2);
+      expect(loadEvents.mock.calls.map(([ids]) => ids)).toEqual([['30001', '30002']]);
+      // 스킬 1과 4는 함께 얻지 못한다: 1·2·3
+      expect(coverage()).toBe('3/4');
+      expect(screen.getAllByRole('button', { name: '선택지 1' })).toHaveLength(1);
+      // 1과 4 중 목표 점수가 높은 1을 고른다
+      expect(remembered().choices).toEqual([
+        { cardId: '30001', eventId: 's30001-1', choiceIndex: 0, skillIds: ['1'] },
+        // 선택지가 하나뿐이라 고를 것이 없다
+        { cardId: '30002', eventId: 's30002-1', choiceIndex: 0, skillIds: ['2'], auto: true },
+      ]);
+      await click('못 얻는 목표 스킬 1');
+      expect(screen.getAllByText('다른 선택지').length).toBeGreaterThan(0);
+    });
+
+    it('고정한 카드에서 이미 정한 선택지를 따른다', async () => {
+      const saved = { cardId: '30001', eventId: 's30001-1', choiceIndex: 1, skillIds: ['4'] };
+      state.value = {
+        ...DEFAULT_DECK_STATE,
+        locked: ['30001', null, null, null, null, null],
+        eventChoices: [saved],
+      };
+      await openWith(2);
+      expect(remembered().choices[0]).toEqual(saved);
+      expect(remembered().slots[0]!.cardId).toBe('30001');
+    });
+
+    it('이벤트를 못 읽어도 덱은 그대로고, 다시 시도하면 선택지가 붙는다', async () => {
+      loadEvents.mockRejectedValueOnce(new Error('끊김'));
+      await openWith(0);
+      expect(coverage()).toBe('3/4');
+      expect(remembered().choices).toEqual([]);
+      expect(screen.getByRole('alert').textContent).toContain('이벤트 선택지를 불러오지 못했어요');
+      await click('다시 시도');
+      expect(screen.queryByRole('alert')).toBeNull();
+      await vi.waitFor(async () => {
+        await step(() => {});
+        expect(remembered().choices).toHaveLength(2);
+      });
+    });
+  });
+
+  it('화면에서 다 찾지 못하면 Worker가 끝까지 찾은 덱으로 바꾼다', async () => {
+    deckTab.value = 'factor';
+    giveUp.value = true;
+    ssr.value = new Map([['30001', 4]]);
+    let finish = () => {};
+    best.mockImplementation(
+      (s) => new Promise((r) => (finish = () => r(bestDeck(s.candidates, s.skills, s.options)))),
+    );
+    await open();
+    expect(screen.getByRole('group', { name: /^추천 덱 0장/ })).toBeTruthy();
+    expect(best).toHaveBeenCalledTimes(1);
+    expect(best.mock.calls[0]![0].options.budget).toBeUndefined();
+    await step(() => finish());
+    expect(screen.getByRole('group', { name: /^추천 덱 [1-9]장/ })).toBeTruthy();
+  });
+
+  describe('추천 덱 고르기', () => {
+    /** 대여 한 칸으로 스킬 3이나 4를 고르게 한다 */
+    beforeEach(() => {
+      deckTab.value = 'factor';
+      const { catalog } = data;
+      const base = catalog.support('30003')!;
+      const supports = [
+        ...catalog.supports,
+        {
+          ...base,
+          id: '30004',
+          characterId: '2004',
+          hintSkills: ['4'],
+          display: { ...base.display, name: '서포트30004', label: '서포트30004 [테스트]' },
+        },
+      ];
+      const support = (id: string) => supports.find((s) => s.id === id);
+      load.mockResolvedValue({ ...data, catalog: { ...catalog, supports, support } });
+      ssr.value = new Map([
+        ['30001', 4],
+        ['30002', 4],
+      ]);
+      others.mockImplementation(({ search, first }) => Promise.resolve(otherDecks(search, first)));
+    });
+    const openAll = async () => {
+      await open();
+      await vi.waitFor(async () => {
+        await step(() => {});
+        screen.getByRole('heading', { name: '다른 추천 덱' });
+      });
+    };
+    const main = () =>
+      within(screen.getByRole('group', { name: /^추천 덱/ }))
+        .getAllByRole('img')
+        .map((el) => el.getAttribute('alt'))
+        .filter((alt) => alt?.startsWith('서포트'));
+    const other = () => within(screen.getByRole('group', { name: '추천 2' }));
+
+    it('차이와 스킬 목록을 보이고, 고르면 덱에 관한 것이 모두 그 덱 기준이 된다', async () => {
+      await openAll();
+      const rented = main().at(-1);
+      expect(other().getByText('더 얻음').parentElement!.textContent).toMatch(/스킬[34]/);
+      await step(() => void fireEvent.click(other().getByRole('button', { name: '스킬 보기' })));
+      expect(other().getAllByText('훈련 힌트').length).toBeGreaterThan(0);
+      expect(other().getByRole('region', { name: /^못 얻는 목표 스킬/ })).toBeTruthy();
+
+      await step(() => void fireEvent.click(other().getByRole('button', { name: '이 덱 쓰기' })));
+      const saved = saveSpy.mock.lastCall![0] as (s: DeckState) => Partial<DeckState>;
+      await step(() => void (state.value = { ...state.value, ...saved(state.value) }));
+      expect(state.value.chosen.g!.slots.filter(Boolean)).toHaveLength(3);
+      expect(main().at(-1)).not.toBe(rented);
+      expect(screen.getByText('고른 덱')).toBeTruthy();
+      expect(screen.getByText('추천과 다름')).toBeTruthy();
+      // 추천은 '추천 1'로 내려간다. 육성 도우미에 남기는 추천은 그대로다
+      expect(screen.getByRole('group', { name: '추천 1' })).toBeTruthy();
+      const best = rememberShown.mock.lastCall![2] as Design;
+      expect(best.slots.at(-1)!.cardId).not.toBe(state.value.chosen.g!.slots.at(-1));
+      await click('추천으로 바꾸기');
+      const back = saveSpy.mock.lastCall![0] as (s: DeckState) => Partial<DeckState>;
+      expect(back(state.value).chosen).toEqual({});
+    });
+
+    it('쓸 수 없게 된 카드를 알리고, 나머지 카드는 그대로 둔다', async () => {
+      const slots = ['30001', '30002', null, null, null, '30004'];
+      state.value = { ...DEFAULT_DECK_STATE, chosen: { g: { slots, eventChoices: [] } } };
+      await openAll();
+      expect(screen.queryByText(/쓸 수 없게 된 카드/)).toBeNull();
+      await step(() => void (ssr.value = new Map([['30001', 4]])));
+      expect(screen.getByText(/쓸 수 없게 된 카드가 있어요: 서포트30002/)).toBeTruthy();
+      expect(main()).toHaveLength(2);
+      expect(state.value.chosen.g!.slots).toEqual(slots);
+    });
+
+    it('미출시 카드가 든 덱을 골랐다가 미출시를 끄면, 덱을 바꾸지 않고 그 카드를 알린다', async () => {
+      const real = (await load()) as typeof data;
+      const later = { krDate: null, krEstimated: '2999-01-01', jpDate: '2026-01-01' };
+      const supports = real.catalog.supports.map((s) =>
+        s.id === '30004' ? { ...s, dates: { ...s.dates, ...later } } : s,
+      );
+      const support = (id: string) => supports.find((s) => s.id === id);
+      load.mockResolvedValue({ ...real, catalog: { ...real.catalog, supports, support } });
+      const slots = ['30001', '30002', null, null, null, '30004'];
+      state.value = { ...DEFAULT_DECK_STATE, chosen: { g: { slots, eventChoices: [] } } };
+      upcoming.value = true;
+      await open();
+      expect(screen.queryByText(/쓸 수 없게 된 카드/)).toBeNull();
+      expect(main()).toHaveLength(3);
+      await step(() => void (upcoming.value = false));
+      expect(screen.getByText(/쓸 수 없게 된 카드가 있어요: 서포트30004/)).toBeTruthy();
+      expect(state.value.chosen.g!.slots).toEqual(slots);
+    });
+
+    it('고정 가중치이거나 여섯 칸을 모두 고정했으면 덱 하나만 보인다', async () => {
+      state.value = { ...DEFAULT_DECK_STATE, weighting: 'fixed' };
+      await open();
+      await step(() => {});
+      expect(others).not.toHaveBeenCalled();
+      await step(
+        () => void (state.value = { ...DEFAULT_DECK_STATE, locked: Array(6).fill('30001') }),
+      );
+      expect(others).not.toHaveBeenCalled();
+      expect(screen.queryByRole('heading', { name: '다른 추천 덱' })).toBeNull();
     });
   });
 

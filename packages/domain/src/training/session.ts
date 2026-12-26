@@ -74,8 +74,14 @@ export function newRunEvidence(
 function afterStart(last: TurnSnapshot, hud: Hud, turn: number | null): 'yes' | 'unsure' | 'no' {
   if (turn == null) return 'unsure';
   // 새 육성의 첫 턴들을 못 읽고 지나왔을 수 있다: 값이 함께 줄었으면 새 육성이다
-  if (turn > last.turn) return droppedTogether(last, hud) === 'yes' ? 'yes' : 'no';
   const read = hud.stats.map((v, i) => (hud.agree?.stats[i] === 0 ? null : cleanStat(v)));
+  if (turn > last.turn) {
+    const seen = droppedTogether(last, hud);
+    if (seen !== 'unsure') return seen;
+    // 칸이 덮였을 뿐 하던 육성일 수도 있다: 읽은 칸이 있고 하나도 줄지 않았으면 이어진 것이다
+    const some = read.some((v) => v != null);
+    return some && read.every((v, i) => v == null || v >= (last.stats[i] ?? 0)) ? 'no' : 'unsure';
+  }
   const unread = hud.stats.filter((v, i) => v != null && read[i] == null).length;
   if (turn < last.turn)
     return read.filter((v) => v != null).length >= SAME_STATS ? 'yes' : 'unsure';

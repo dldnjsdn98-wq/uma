@@ -22,7 +22,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     name: 'GameTora',
     use: '한국어 명칭·출시일, 스킬·인자, 상성, 코스·레이스 목록, 챔피언스 미팅 일정',
     url: 'https://gametora.com/ko/umamusume',
-    checkedAt: '2026-12-24',
+    checkedAt: '2026-12-25',
     match: /gametora/i,
   },
   {
@@ -47,6 +47,12 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     match: /umamusume\.jp/,
   },
   {
+    name: '유튜브 미래시 영상',
+    use: '대회 코스, 유튜버 의견(AI가 정리)',
+    checkedAt: '2026-12-25',
+    match: /youtube\.com/,
+  },
+  {
     name: '사용자 시트 「말딸 미래시 계산기」',
     use: '미래시 수입원·계산 기준',
     checkedAt: '2026-12-10',
@@ -54,7 +60,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
   },
   {
     name: '시트가 인용한 공략·위키',
-    use: 'GameWith·kamigame·wikiru 등, 미래시 항목별 근거',
+    use: 'Game8·kamigame·wikiru 등, 미래시 항목별 근거',
     checkedAt: null,
     match: /^시트 출처$/,
   },
@@ -62,7 +68,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     name: '카카오게임즈 공식 안내',
     use: '대회 금지 스킬',
     checkedAt: '2026-10-28',
-    match: /카카오게임즈/,
+    match: /카카오게임즈|kakaogames/,
   },
   {
     name: '커뮤니티 공략(디시 등)',
@@ -71,10 +77,10 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     match: /커뮤니티|디시/,
   },
   {
-    name: 'GameWith·Game8·게임 내 표기',
+    name: 'Game8·게임 내 표기',
     use: '서포트 돌파 상한·가챠 확률 교차 확인',
     checkedAt: '2026-12-10',
-    match: /GameWith|Game8|가챠 제공 비율/i,
+    match: /Game8|가챠 제공 비율/i,
   },
 ];
 

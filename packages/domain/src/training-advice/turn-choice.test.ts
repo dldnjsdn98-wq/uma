@@ -88,7 +88,7 @@ const plan = (i: AdviceInput, ...off: AdviceGroup[]) => {
           ? `press:${c.stats.join(',')}`
           : c.kind === 'rest'
             ? `rest:${c.why}`
-            : c.kind === 'race' && c.last
+            : c.kind === 'race' && c.why !== 'entry' && c.last
               ? 'race!'
               : c.kind,
   );

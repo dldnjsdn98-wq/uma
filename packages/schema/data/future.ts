@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { FileMeta, IsoDate, NumericId, ServerDates, SourceRef } from './common';
+import { RunningStyle } from './margins';
 
 /**
- * 미래시 계산기 데이터(FUT, T14). 파일: future/{income,banners,events,gacha-rules}.json
+ * 미래시 계산기 데이터(FUT, T14). 파일: future/{income,banners,events,gacha-rules,opinions}.json
  * 한·일 격차 모델은 공용 kr-jp-offset.json을 쓴다(DOM-08).
  * 날짜 해석 순서(미래시 전용): krDate → krEstimated(시트·수집 단계에서 붙인 값) → 격차 모델(jpDate).
  */
@@ -300,6 +301,46 @@ export const FutureEventsFile = z
   .object({ schemaVersion: z.literal(1), meta: FileMeta, items: z.array(FutureEvent) })
   .strict();
 export type FutureEventsFile = z.infer<typeof FutureEventsFile>;
+
+/** 유튜버가 권한 주자. 의상까지 확실히 이어지는 카드만 cardId를 적는다 */
+export const FutureOpinionRunner = z
+  .object({ name: z.string(), cardId: NumericId.nullable(), styles: z.array(RunningStyle) })
+  .strict();
+export type FutureOpinionRunner = z.infer<typeof FutureOpinionRunner>;
+
+/** 픽업·일정에 붙는 유튜버 의견 한 줄(FUT-03·03b). 보여 주기만 하고 계산·정렬·기본값에는 쓰지 않는다 */
+export const FutureOpinion = z
+  .object({
+    /** 픽업(FutureBanner.id) 또는 일정(FutureEvent.id) */
+    target: z.object({ kind: z.enum(['banner', 'event']), id: z.string() }).strict(),
+    videoId: z.string(),
+    /** 영상 시각(초). 모르면 null */
+    at: z.number().int().min(0).nullable(),
+    /** 무엇에 대한 의견인가(카드 이름 등) */
+    subject: z.string().nullable(),
+    text: z.string().nullable(),
+    /** 추천 주자(영상에 적힌 순서, 순위 아님) */
+    runners: z.array(FutureOpinionRunner),
+    /** 영상이 전제하는 계정(추입 계정 등) */
+    basis: z.string().nullable(),
+    /** 이 날(한국)까지만 보인다 */
+    until: IsoDate.nullable(),
+  })
+  .strict();
+export type FutureOpinion = z.infer<typeof FutureOpinion>;
+export const FutureOpinionsFile = z
+  .object({
+    schemaVersion: z.literal(1),
+    meta: FileMeta,
+    videos: z.array(
+      z
+        .object({ id: z.string(), channel: z.string(), url: z.string(), publishedAt: IsoDate })
+        .strict(),
+    ),
+    items: z.array(FutureOpinion),
+  })
+  .strict();
+export type FutureOpinionsFile = z.infer<typeof FutureOpinionsFile>;
 
 /** 가챠 풀 규칙(FUT-06) */
 export const GachaPoolRule = z

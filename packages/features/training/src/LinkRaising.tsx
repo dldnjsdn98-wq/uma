@@ -112,7 +112,8 @@ export function LinkRaisingDialog({
     [list, trainee],
   );
   const { found, failed, retry } = useRecordState(recordId);
-  const raising = useMemo(() => found && raisingOf(found, id ?? ''), [found, id]);
+  // 부모는 개체 목록에 있는 것만 넘긴다: 목록이 늦게 오면 다시 만든다(D248)
+  const raising = useMemo(() => found && raisingOf(found, id ?? ''), [found, id, list]);
   // 키운 정보를 못 읽었으면 이미 있는지 모른다: 기다린다
   const ready = factorRaisings.ready.value;
   const send = async () => {

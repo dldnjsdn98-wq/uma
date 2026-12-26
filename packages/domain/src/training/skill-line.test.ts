@@ -132,6 +132,15 @@ describe('기록에서', () => {
     expect(run([blur('a'), ok, up]).hints['shadow']!.hintLv).toBe(4);
   });
 
+  it('사용자가 0으로 지운 힌트는 흐린 읽기로 되살아나지 않는다(D246)', () => {
+    const blur = (key: string) => line(key, '그림지 밟기', 1, null);
+    const off = E('m', { kind: 'set-hint', skillId: 'shadow', hintLv: 0 });
+    expect(run([blur('a'), off, blur('b')]).hints['shadow']).toBeUndefined();
+    // 또렷이 읽으면 받은 것이다
+    const clear = line('c', '그림자 밟기', 3, 126);
+    expect(run([blur('a'), off, clear]).hints['shadow']!.hintLv).toBe(3);
+  });
+
   it('함께 읽은 두 스킬이 할인 없음을 가리키면 Lv 최대를 바로잡는다(D207)', () => {
     const at = 1_000_000;
     const max = line('a', '품행방정', 1, 108, at);

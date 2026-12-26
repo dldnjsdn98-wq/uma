@@ -6,7 +6,7 @@
  */
 import type { SkillGrade } from '@uma/schema/goal';
 import { kinOf } from '../factors/index.ts';
-import type { SkillIndex } from '../skills/index.ts';
+import { isWeakness, type SkillIndex } from '../skills/index.ts';
 import { eventHints, type EventIndex } from './catalog.ts';
 import { eventStatus, type EventStatus } from './event-progress.ts';
 import { missedSkills } from './planned-choices.ts';
@@ -57,14 +57,15 @@ function sameSix(a: readonly (string | null)[], b: readonly (string | null)[]): 
 }
 
 /**
- * 지금 육성의 덱이 인자작 덱인지. 기록에는 덱의 출처가 없으므로, 인자작 덱과 같은 6장이거나 덱에서 불러온 선택지의 카드가
+ * 지금 육성이 인자작인지. 사용자가 육성 목적을 정했으면 그것을 따르고, 아니면 덱으로 짐작한다. 기록에는 덱의 출처가 없으므로, 인자작 덱과 같은 6장이거나 덱에서 불러온 선택지의 카드가
  * 모두 지금 덱에 있을 때만 그렇다고 본다. 본육성 덱과 같으면 아니거나 알 수 없다(불러온 뒤 카드를 손으로 바꿔도 선택지는
  * 기록에 남는다)
  */
 export function isFactorRun(
-  state: Pick<TrainingState, 'deck' | 'planned'>,
+  state: Pick<TrainingState, 'deck' | 'planned' | 'purpose'>,
   decks: { mainDeck: readonly (string | null)[]; factorDeck: readonly (string | null)[] } | null,
 ): boolean {
+  if (state.purpose) return state.purpose === 'factor';
   const { supports } = state.deck;
   if (decks && sameSix(supports, decks.mainDeck)) return false;
   if (decks && sameSix(supports, decks.factorDeck)) return true;
@@ -120,7 +121,7 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
   // 자기에게 불리한 스킬('코너 회복×' 등)은 받을 것이 아니다. 상대를 늦추는 스킬(debuff, '추입 주저' 등)은 남긴다
   const unwanted = (id: string) => {
     const s = skills.byId(id);
-    return !s || s.harm === 'penalty' || s.name.endsWith('×');
+    return !s || isWeakness(s);
   };
   const planned = new Set(
     // 자동·조건 단계는 사용자가 정한 것이 아니다(D66)

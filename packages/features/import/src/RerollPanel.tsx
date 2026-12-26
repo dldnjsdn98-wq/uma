@@ -13,6 +13,7 @@ import {
   gapsOf,
   isComplete,
   isPicked,
+  isUndecided,
   joinGroup,
   lineRanges,
   pickPage,
@@ -79,7 +80,7 @@ function PageRow({ group, page }: { group: RerollGroup; page: RerollPage }) {
         <div class="import-reroll__title">
           <Checkbox
             checked={isPicked(page)}
-            disabled={round === null || group.join === 'ask'}
+            disabled={round === null || isUndecided(reroll.value, group)}
             onChange={(on) => (reroll.value = pickPage(reroll.value, group.id, page.key, on))}
             label={<strong>{name}</strong>}
           />
@@ -89,7 +90,7 @@ function PageRow({ group, page }: { group: RerollGroup; page: RerollPage }) {
               value={page.chosen === null ? '' : String(page.chosen)}
               options={[
                 { value: '', label: m.reroll.choose },
-                ...freeRounds(group, page).map((r) => ({
+                ...freeRounds(reroll.value, group, page).map((r) => ({
                   value: String(r),
                   label: m.reroll.round(r),
                 })),
@@ -185,7 +186,7 @@ function Group({ group }: { group: RerollGroup }) {
 export function RerollPanel() {
   const groups = reroll.value;
   if (!groups.length) return null;
-  const n = groups.reduce((sum, g) => sum + toSend(g).length, 0);
+  const n = groups.reduce((sum, g) => sum + toSend(groups, g).length, 0);
   const send = async () => {
     const r = await sendReroll();
     if (r.ok) toast.success(r.text);

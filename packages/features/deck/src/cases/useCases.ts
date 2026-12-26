@@ -1,36 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { MAX_WANTED, type CaseInput, type CaseResult } from '@uma/domain/deck';
-import { loadSupportEvents, type SupportEvents } from '../data.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { cm } from './messages.ts';
 import { cardsNeedingEvents, caseCards } from './model.ts';
 import { searchCases } from './search.ts';
+import { useSupportEvents } from '../useSupportEvents.ts';
 
 /** 스킬이 많으면 상태를 덜 남긴다. 포기가 가장 적은 경우는 그대로 찾는다 */
 const limitFor = (wanted: number) => (wanted > 20 ? 200 : 400);
-
-/** 카드들의 이벤트를 읽는다. 읽는 중이면 null */
-export function useSupportEvents(ids: readonly string[]) {
-  const key = ids.join();
-  const [state, setState] = useState<{ key: string; events?: SupportEvents; error?: unknown }>();
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    loadSupportEvents(ids).then(
-      (events) => alive && setState({ key, events }),
-      (error: unknown) => alive && setState({ key, error }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [key, attempt]);
-  const now = state?.key === key ? state : undefined;
-  const retry = () => {
-    setState(undefined);
-    setAttempt((n) => n + 1);
-  };
-  return { events: now?.events ?? null, error: now?.error, retry };
-}
 
 /** 경우를 찾는다. 입력이 바뀌면 앞의 찾기는 버린다. 찾는 중이면 result가 null */
 function useSearch(input: CaseInput | null) {
@@ -98,8 +75,9 @@ export function useCases(
     [ctx.data, events, key],
   );
   const first = useSearch(input);
-  // 다 찾지 못했으면 정한 스킬에 맞는 경우를 먼저 남겨 다시 찾는다. 다 찾았으면 거르기만 하면 된다
-  const again = !!first.result && !first.result.complete && keep.size + drop.size > 0;
+  // 다 찾지 못했으면 정한 스킬에 맞는 경우를 먼저 남겨 다시 찾는다. 다 찾았으면 거르기만 하면 되지만,
+  // 포기할 스킬이 있으면 그 스킬까지 챙기는 경우에 가려 목록에 없는 것이 있을 수 있다
+  const again = !!first.result && ((!first.result.complete && keep.size > 0) || drop.size > 0);
   const focus = useMemo<CaseInput | null>(
     () => (again && input ? { ...input, keep, drop } : null),
     [input, again, [...keep].join(), [...drop].join()],

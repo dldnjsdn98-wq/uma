@@ -69,7 +69,7 @@ export function requiredSkillIds(item: GuideItem): string[] {
 }
 
 /**
- * 목표 전환 요청(goal.setActive): 공략의 대회 + 각질 + 필수 스킬 (+ 주자 한정 공략이면 주자).
+ * 목표 전환 요청(goal.setActive): 공략의 대회 + 각질 + 필수 스킬 + 이 공략 (+ 주자 한정 공략이면 주자).
  * 같은 대회·각질(·주자) 목표가 있으면 goal이 그것으로 전환하고 필수를 더한다(T06 계약).
  * 주자를 넣어야 목표에 맞는 공략(`guideTargetsFor`)이 그 주자의 공략 값을 고른다.
  */
@@ -83,6 +83,7 @@ export function goalRequest(
     name,
     required: requiredSkillIds(item),
     ...(item.runner ? { runnerCardId: item.runner.cardId } : {}),
+    guideKey: item.guide.key,
   };
 }
 
@@ -156,6 +157,14 @@ export function eventOptions(
   );
 }
 
+/** 한 대회에 같은 주자나 '선입 공통'이 여러 공략에 있는 항목 id. 목록에서 공략 제목으로 구별한다 */
+export function repeatedItems(items: readonly GuideItem[]): Set<string> {
+  const keyOf = (i: GuideItem) => i.runner?.cardId ?? `pace-${i.group.pace}`;
+  const count = new Map<string, number>();
+  for (const i of items) count.set(keyOf(i), (count.get(keyOf(i)) ?? 0) + 1);
+  return new Set(items.filter((i) => count.get(keyOf(i))! > 1).map((i) => i.id));
+}
+
 /** 기본으로 고를 대회: 끝나지 않은 가장 가까운 대회, 없으면 가장 최근 대회 */
 export function defaultEvent(opts: readonly EventOption[]): string | null {
   const live = opts.filter((o) => !o.ended);
@@ -166,15 +175,18 @@ export function defaultEvent(opts: readonly EventOption[]): string | null {
  * "시나리오" 탭(GDE-04)의 시나리오 선택지와 기본 선택.
  * listed: 이미 출시 판정(DOM-08 isListed)을 통과한 시나리오. 최근 출시 순으로 돌려준다.
  * 기본 = 요청한 id → 기믹이 있는 가장 최근 시나리오 → 가장 최근 시나리오.
+ * '미출시 포함'이면 listed에 나오지 않은 시나리오도 있다. 기본은 나온 것(isOut)에서 먼저 고른다.
  */
 export function scenarioChoice(
   listed: readonly TrainingScenario[],
   gimmicks: readonly TimedGimmick[],
   requested: string | null,
+  isOut: (s: TrainingScenario) => boolean = () => true,
 ): { options: TrainingScenario[]; current: TrainingScenario | null } {
   const options = [...listed].sort((a, b) => b.order - a.order);
   const has = (s: TrainingScenario) => gimmicksFor(gimmicks, s.id).length > 0;
+  const byDefault = [...options.filter(isOut), ...options.filter((s) => !isOut(s))];
   const current =
-    options.find((s) => s.id === requested) ?? options.find(has) ?? options[0] ?? null;
+    options.find((s) => s.id === requested) ?? byDefault.find(has) ?? byDefault[0] ?? null;
   return { options, current };
 }

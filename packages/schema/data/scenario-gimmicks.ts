@@ -27,6 +27,26 @@ export const GimmickTiming = z.discriminatedUnion('kind', [
 ]);
 export type GimmickTiming = z.infer<typeof GimmickTiming>;
 
+/**
+ * 턴을 쓰는 행동 하나(GDE-04). 이번 턴 추천(TRN-13)과 견주려고 글로 적은 추천 선택과 따로 둔다.
+ * 이름은 `@uma/domain/training-advice`의 TurnChoice.kind와 같다. 훈련의 stat을 빼면 어느 훈련이든이다.
+ */
+export const GimmickAction = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('training'),
+      stat: z.enum(['speed', 'stamina', 'power', 'guts', 'wit']).optional(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('rest') }).strict(),
+  z.object({ kind: z.literal('outing') }).strict(),
+  z.object({ kind: z.literal('race') }).strict(),
+]);
+export type GimmickAction = z.infer<typeof GimmickAction>;
+
+/** 그 턴에 할 행동 1~2개. 앞이 추천, 뒤가 대안 */
+export const GimmickActions = z.array(GimmickAction).max(2);
+
 /** 기믹 하나 */
 export const ScenarioGimmick = z
   .object({
@@ -39,6 +59,11 @@ export const ScenarioGimmick = z
     timing: GimmickTiming,
     /** 추천 선택 1~3개(앞이 우선) */
     choices: z.array(z.string().min(1).max(40)).min(1).max(3),
+    /**
+     * 그 턴에 할 행동(턴 기믹만, 앞이 우선). 원문이 행동을 분명히 말할 때만 적는다.
+     * 기믹이 턴을 쓰지 않거나(스킬·적성 고르기, 팬 수 조건) 모호하면 뺀다
+     */
+    actions: GimmickActions.min(1).optional(),
     /** 이유 한 줄(ⓘ 툴팁) */
     reason: z.string().min(1).max(40),
     /** 원문 링크(요약 출처) */
@@ -46,7 +71,11 @@ export const ScenarioGimmick = z
     /** 내용을 확인한 날(KST) */
     checkedAt: IsoDate,
   })
-  .strict();
+  .strict()
+  .refine((g) => !g.actions || g.timing.kind === 'turns', {
+    message: 'actions는 턴 기믹에만 쓴다',
+    path: ['actions'],
+  });
 export type ScenarioGimmick = z.infer<typeof ScenarioGimmick>;
 
 export const ScenarioGimmicksFile = dataFile(ScenarioGimmick).superRefine((f, ctx) => {

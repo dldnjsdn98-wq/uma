@@ -11,6 +11,7 @@ import {
 } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { AdviceCard } from './advice/AdviceCard.tsx';
+import { InheritCard } from './inherit/InheritCard.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import { MissingHints } from './MissingHints.tsx';
@@ -107,6 +108,11 @@ export function OverlayView({
         />
       ) : (
         <div class="training-overlay__body">
+          {snap.inherit && (
+            <Section title={m.inherit.title}>
+              <InheritCard view={snap.inherit} />
+            </Section>
+          )}
           {(snap.compare || snap.scenario || !!snap.advice?.length) && (
             <Section title={m.advice.title}>
               <AdviceCard

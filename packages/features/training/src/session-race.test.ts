@@ -390,4 +390,108 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
     expect(S.state.value.deck.trainee).toBe('100301');
     expect(S.settings.value.value.activeId).toBe(S.activeId.value);
   });
+
+  describe('시작하거나 닫는 사이에 다른 기록을 열면 그 기록이 남는다(D242)', () => {
+    const two = async () => {
+      await S.startSession({ trainee: '100101' });
+      const b = S.activeId.value!;
+      await S.startSession({ trainee: '100201' });
+      const a = S.activeId.value!;
+      await settle();
+      return { a, b, count: S.records.value.length };
+    };
+    const expectOpen = async (id: string) => {
+      await settle();
+      expect(S.activeId.value).toBe(id);
+      expect(S.state.value.deck.trainee).toBe('100101');
+      expect(S.settings.value.value.activeId).toBe(id);
+    };
+
+    it('닫는 사이: 연결도 끊지 않는다', async () => {
+      const { b } = await two();
+      await connect();
+      await Promise.all([S.closeSession(), S.openSession(b)]);
+      await expectOpen(b);
+      expect(S.live.value).not.toBeNull();
+    });
+
+    it('시작하는 사이: 빈 기록을 남기지 않고, 고른 덱의 연결을 연 기록에 적지 않는다', async () => {
+      const { b, count } = await two();
+      const opened = vi.fn();
+      await Promise.all([S.startSession({ trainee: '100301' }, opened), S.openSession(b)]);
+      await expectOpen(b);
+      expect(opened).not.toHaveBeenCalled();
+      expect(S.records.value).toHaveLength(count);
+    });
+
+    it('자동으로 넘어가는 사이: 새 육성의 턴을 연 기록에 적지 않는다', async () => {
+      const { a, b } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      on(hud('h2', 11, NEW));
+      on(hud('h3', 10, NEW));
+      on(hud('h4', 9, NEW)); // 넘어가는 중에 와도
+      await S.openSession(b);
+      await expectOpen(b);
+      expect(turns()).toEqual([]);
+      expect(S.rolledFrom.value).toBeNull();
+      expect((await stored().get(a))!.log.some((e) => e.kind === 'hud')).toBe(true);
+      // 그 뒤에 읽은 턴은 연 기록에 적는다
+      on(hud('h5', 8, NEW));
+      expect(turns()).toEqual([4]);
+    });
+
+    it('닫는 사이에 새 육성을 알아봐도 닫는다', async () => {
+      const { count } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      on(hud('h2', 11, NEW));
+      const closing = S.closeSession();
+      on(hud('h3', 10, NEW));
+      await closing;
+      await settle();
+      expect(S.activeId.value).toBeNull();
+      expect(S.live.value).toBeNull();
+      expect(S.records.value).toHaveLength(count);
+    });
+
+    it('자동으로 넘어가는 사이에 [새 육성 시작]을 눌러도 기록은 하나이고 첫 턴이 남는다', async () => {
+      const { a, count } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      S.endSession();
+      on(hud('h2', 11, NEW));
+      on(hud('h3', 10, NEW));
+      await S.startNextRun();
+      await expectKept(1, [a]);
+      expect(turns()).toEqual([1, 2]);
+      expect(S.records.value).toHaveLength(count + 1);
+    });
+
+    it('시작 화면을 본 뒤 읽은 이벤트는 새 기록을 열지 못했으면 앞 기록에 남는다', async () => {
+      const { a, b } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      on({
+        type: 'training-start',
+        at: 0,
+        key: 's1',
+        trainee: [{ id: '107702', score: 0.85, count: 40 }],
+        supports: [[], [], [], [], [], []],
+        parents: [[], []],
+      });
+      on({
+        type: 'training-event',
+        at: 0,
+        key: 'e1',
+        title: '새 이벤트',
+        titleRaw: [],
+        choices: [],
+        votes: { title: 2, total: 2 },
+      });
+      await Promise.all([S.startSession(), S.openSession(b)]);
+      await expectOpen(b);
+      expect((await stored().get(a))!.log.some((e) => e.kind === 'event')).toBe(true);
+    });
+  });
 });

@@ -15,6 +15,7 @@ import { cleanOcrText } from './factor.ts';
 import { energyCovered, energyOverrun, readHp, type ReadCache } from './training-hud.ts';
 import { similarity } from './support-name.ts';
 import { HINT_RESULT, inheritReader } from './training-inherit.ts';
+import { menuState } from './training-menu.ts';
 import {
   AGREE,
   attempt,
@@ -113,27 +114,37 @@ const RESULT_LINGER_MS = 1000;
 /** 제목의 보이는 몫이 앞서 읽은 때보다 이만큼 넘게 줄었으면 같은 표에 넣지 않는다 */
 const LESS_VISIBLE = 0.05;
 
+/** 자르고 남은 자리를 쓸 만한 크기(제목 칸 높이 대비): 글자 서너 개의 폭, 글자가 읽히는 높이 */
+const OPEN_MIN = { width: 3, height: 0.5 };
+
 /**
  * 제목 칸에서 우리 버블·패널이 걸친 끝을 잘라 낸 자리. 창의 글자나 테두리가 섞이면 제목을 못 읽거나 잘못 읽는다(D197).
- * 창마다 오른쪽·위·아래 가운데 가장 많이 남는 쪽을 자른다. 왼쪽은 글자의 처음이라 자르지 않는다
+ * 창마다 오른쪽·위·아래 가운데 가장 많이 남는 쪽을 자른다. 왼쪽은 글자의 처음이라, 창이 왼쪽 끝에 닿아 다른 쪽이 거의
+ * 남지 않을 때만 자른다(D316). 실기기 캡처로 재면 창을 섞어 읽는 것보다 첫 글자 없이 읽는 쪽이 제목에 가깝다
  */
 function uncovered(frame: AnalyzedFrame, title: Rect): Rect {
   return (frame.info.occlusions ?? []).reduce((r, o) => {
     if (!coveredBy([o], r, 0)) return r;
     const [right, bottom] = [r.x + r.width, r.y + r.height];
     const cuts: Rect[] = [
-      { ...r, width: Math.max(1, o.x - r.x) },
-      { ...r, y: o.y + o.height, height: Math.max(1, bottom - o.y - o.height) },
-      { ...r, height: Math.max(1, o.y - r.y) },
-    ].filter((c) => c.x + c.width <= right && c.y >= r.y && c.y + c.height <= bottom);
-    return cuts.sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? r;
+      { ...r, width: o.x - r.x },
+      { ...r, y: o.y + o.height, height: bottom - o.y - o.height },
+      { ...r, height: o.y - r.y },
+    ];
+    const usable = (c: Rect) =>
+      c.width >= title.height * OPEN_MIN.width && c.height >= title.height * OPEN_MIN.height;
+    const [best] = cuts.filter(usable).sort((a, b) => b.width * b.height - a.width * a.height);
+    if (best) return best;
+    const x = o.x + o.width;
+    const tail = { ...r, x, width: right - x };
+    return usable(tail) ? tail : r;
   }, title);
 }
 
 /** 제목 띠에서 잘리지 않고 남은 몫(0~1) */
 function visibleShare(title: Rect, left: Rect): number {
   const band = title.width * TITLE_BAND;
-  const width = Math.min(band, left.x + left.width - title.x);
+  const width = Math.min(title.x + band, left.x + left.width) - left.x;
   return (Math.max(0, width) / band) * (left.height / title.height);
 }
 
@@ -471,6 +482,8 @@ export function trainingEventRecognizer(): ScreenRecognizer {
   let windows: readonly Rect[] = [];
   /** 패널을 띄운 채 다른 화면에서 막 왔다: 제목이 두 번 같게 읽힐 때까지 알리지 않는다 */
   let unsure = false;
+  /** 바로 앞 프레임이 이벤트로 잘못 보인 훈련 메뉴였다: 다음 이벤트는 화면이 새로 바뀐 것으로 본다 */
+  let menu = false;
   const reset = () => {
     segment++;
     reads = newReads();
@@ -489,13 +502,20 @@ export function trainingEventRecognizer(): ScreenRecognizer {
     id: 'training:event',
     // 인자 계승은 HUD가 없어 `other`로 보인다. 앞뒤 이벤트의 결과 창과 겹쳐 세지 않게 여기서 함께 본다
     kinds: ['training-event', 'training-hud', 'other'],
-    async recognize(frame, ctx) {
+    async recognize(input, ctx) {
+      const left = menu;
+      // 우리 창이 육성 화면의 탐침을 덮으면 파란 이름 띠의 훈련 메뉴가 이벤트로 보인다(D327)
+      menu =
+        input.info.kind === 'training-event' &&
+        !!input.info.occlusions?.length &&
+        (await attempt(ctx, 'event menu', () => menuState(input, ctx))) === 'in';
+      const frame = left && !menu ? { ...input, kindChanged: true } : input;
       if (frame.info.kind === 'other')
         return (
           (await attempt(ctx, 'inherit', () => inherit.read(frame, ctx, reads.hintSeen))) ?? []
         );
       const inherited = inherit.leave();
-      if (frame.info.kind !== 'training-event') {
+      if (menu || frame.info.kind !== 'training-event') {
         // 육성 메인을 거쳤으면 앞 이벤트의 결과 창은 끝났다
         reads.hintSeen = new Set();
         return [];

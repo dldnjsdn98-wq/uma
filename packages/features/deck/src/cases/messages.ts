@@ -46,7 +46,7 @@ export const cm = {
   unconfirmed: '선택지 미확인',
   unconfirmedHelp: '이벤트로 주지만 어느 선택지인지 자료가 없어요',
   auto: '자동 발생',
-  chosen: '정한 이벤트 선택지',
+  chosen: '고를 이벤트 선택지',
   chosenCount: (n: number) => `선택지 ${n}`,
   chosenGone: '이벤트 자료가 바뀌었어요. 카드를 다시 찾아 적용해 주세요',
   chainKeep: '뒤 이벤트에 필요',

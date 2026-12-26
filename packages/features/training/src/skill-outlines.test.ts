@@ -84,6 +84,12 @@ beforeEach(() => {
     source: {},
     pipeline: { stop() {}, pause() {}, resume() {} },
     conn: 'c',
+    keeper: {
+      hold: async () => {},
+      settle() {},
+      save: async () => ({ status: 'none' }),
+      close() {},
+    },
   } as never;
   S.paused.value = false;
   S.screenKind.value = 'training-skills';

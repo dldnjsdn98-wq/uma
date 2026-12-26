@@ -85,6 +85,31 @@ describe('createWorkerClient', () => {
     expect(made).toBe(1);
   });
 
+  it('보내지 못한 요청은 그 요청만 실패하고, 나중에 취소해도 Worker를 끝내지 않는다(D314)', async () => {
+    vi.useFakeTimers();
+    try {
+      const w = fakeWorker(handlers);
+      const c = createWorkerClient<Api>(() => w, { hardCancelMs: 100 });
+      const send = w.postMessage;
+      w.postMessage = (m: unknown) => {
+        structuredClone(m);
+        send(m as never);
+      };
+      const ac = new AbortController();
+      // 함수는 복제할 수 없다(DataCloneError)
+      const bad = { x: () => 1, y: 2 } as unknown as { x: number; y: number };
+      await expect(c.call('add', bad, { signal: ac.signal })).rejects.toMatchObject({
+        name: 'DataCloneError',
+      });
+      expect(c.pending).toBe(0);
+      ac.abort();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(w.alive()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('취소에 응답하지 않으면 강제 종료하고 다음 요청에서 새로 만든다', async () => {
     vi.useFakeTimers();
     const made: ReturnType<typeof fakeWorker>[] = [];
@@ -164,7 +189,10 @@ describe('createTemplateLoader', () => {
     const a = await l1.load('supports');
     expect(a.downloaded).toBe(true);
     expect(a.templates.length).toBeGreaterThan(300);
-    expect(await l1.load('supports')).toBe(a); // 같은 Worker: 메모리
+    // 같은 Worker: 메모리. 이번 요청에서 받은 것이 아니다(D315). 색인이 다시 만들어지지 않게 같은 배열이다
+    const again = await l1.load('supports');
+    expect(again.templates).toBe(a.templates);
+    expect(again.downloaded).toBe(false);
     // 앱 재시작(새 로더): 메타만 받고 .bin은 캐시
     const l2 = createTemplateLoader({ assetBase: 'http://app/assets', fetch: s.f, cache });
     const b = await l2.load('supports');

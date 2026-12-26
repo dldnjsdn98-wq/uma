@@ -37,6 +37,8 @@ export type IntentMap = {
           name?: string;
           required?: string[];
           runnerCardId?: string;
+          /** 목표에 쓸 공략(GuideFile.key). 있던 목표로 전환해도 이 공략으로 바꾼다 */
+          guideKey?: string;
         };
     result: void;
   };
@@ -186,6 +188,14 @@ export type IntentMap = {
     payload: { goalId: string; skillId: string; excluded: boolean };
     result: void;
   };
+
+  /**
+   * 사진 한 장을 보관함에 넣는다. 받는 쪽: screens — T10, 보내는 쪽: import(T04)·training(T15)의 [지금 화면 저장]
+   * - 사용자가 직접 요청한 때만 보낸다(자동 저장 금지, 명세 '개인정보').
+   * - 화면을 옮기지 않고 알림도 띄우지 않는다. 결과는 보낸 쪽이 알린다.
+   * - 이미지가 아니거나 너무 크거나 저장하지 못하면 IntentError. 그때 보관함은 그대로다.
+   */
+  'screens.add': { payload: { image: Blob; name?: string }; result: { id: string } };
 
   /** 샘플: T00 계약 시연용(features/_example). 실제 기능은 쓰지 않는다. */
   '_example.echo': { payload: { text: string }; result: { text: string; at: string } };
