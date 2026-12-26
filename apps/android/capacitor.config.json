@@ -2,6 +2,7 @@
   "appId": "kr.gongbang.uma",
   "appName": "인자 공방",
   "webDir": "dist",
+  "loggingBehavior": "none",
   "android": {
     "path": "android",
     "allowMixedContent": false,

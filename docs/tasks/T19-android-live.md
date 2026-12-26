@@ -48,7 +48,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 1. 실기기에서 게임 화면 캡처가 검은 화면 없이 되는지 확인(FLAG_SECURE 여부) — **가장 먼저 확인하고 결과를 결정 기록에 남긴다**
 2. 폰 육성 녹화 fixture 재생 시 힌트·이벤트 인식 정확도가 PC(T15)와 같은 수준(표)
 3. 게임 플레이 중 버블·패널이 동작하고, 30분 육성 동안 서비스가 끊기지 않음(사용자 확인), 발열·배터리 사용 측정
-4. 프레임을 저장·전송하지 않음(코드 검토 + 네트워크 권한 없음 또는 최소)
+4. 프레임을 저장·전송하지 않음(코드 검토 + 네트워크는 AI에게 물어보기(T23)에만)
 5. ZIP 백업으로 PC 앱과 기록·보유 데이터를 주고받기
 6. APK 설치 안내 문서(권한 허용 순서 포함)
 
@@ -75,7 +75,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - **로컬 빌드 불가 → CI로 검증**: 이 환경은 `dl.google.com`이 막혀 있고 `maven.google.com`도 그쪽으로 넘어가 SDK·AndroidX·ML Kit를 받을 수 없다(총괄에 알림). Gradle 빌드·Kotlin 단위 테스트는 `.github/workflows/android.yml`에서 돈다. 안드로이드 API를 쓰지 않는 순수 Kotlin(FrameGate·FrameMailbox·OverlayGeometry)은 로컬 JVM에서도 테스트했다.
   - **프레임 전달**: 네이티브가 VirtualDisplay를 짧은 변 720px로 만들고(회전·단일 앱 캡처 크기 변화 시 resize), 초당 fps장만 보고, 16×16 회색조 서명 차 1.5 미만이면 건너뛴다(T04 샘플러와 같은 기준). 보낼 프레임만 JPEG(품질 90, 선택 PNG) base64로 메모리 한 장에 둔다. JS는 `nextFrame(afterSeq)`로 당겨 간다(밀리면 중간 프레임은 덮어씀). 화면이 멈춰 새 그림이 안 오면 2초마다 마지막 프레임을 새 순번으로 다시 올린다(다수결 표).
   - **공유 계약 그대로**: `Platform`·`FrameSource`·`OcrEngine`에 필드를 더하지 않았다. 안드로이드 캡처는 `picker: 'browser'`(시스템 허락 창이 고름, `listSources()`는 빈 배열), `FrameSourceKind 'android'`는 T04가 이미 둔 값. 오버레이는 T15 예고 모양의 임시 `PlatformOverlayDraft`(Platform 인터페이스는 그대로, `AndroidPlatform` 반환 타입에만 붙음), 권한 안내는 앱이 `AndroidBridge`로 직접 다룬다. 새 공개 API는 추가만: `createAndroidPlatform`(임시 `overlay` 포함)·`createAndroidOcr`·`ANDROID_CAPTURE_DEFAULTS`·`AndroidBridge`(platform), `androidFrameSource`·`loadPhoneProfiles`(capture), `createNativeOcr`(vision), `bytesToBase64`·`base64ToBytes`(core).
-  - **개인정보·규칙**: INTERNET 권한을 두지 않는다(앱 화면은 APK 번들을 WebView가 직접 읽음; 라이브러리가 끌고 오는 INTERNET·ACCESS_NETWORK_STATE도 병합에서 뺀다 — 2026-12-15 결정 기록). `allowBackup=false`, 클라우드 백업·기기 이전에서 앱 데이터를 제외(옮길 때는 ZIP 백업). 캡처 서비스는 `exported=false`, 상시 알림에 [중지]. 접근성 서비스·입력 주입 없음. 패널 WebView는 `https://appassets.androidplatform.net`(APK 번들)만 열고 이동·외부 요청을 막으며, 네이티브 다리는 그 출처에만 넣는 `WebViewCompat.addWebMessageListener`를 쓴다(`addJavascriptInterface` 안 씀).
+  - **개인정보·규칙**: INTERNET 권한을 두지 않는다(**2026-12-26 T23에서 바뀜**: AI에게 물어보기에만 쓴다. 아래 T23 결정)(앱 화면은 APK 번들을 WebView가 직접 읽음; 라이브러리가 끌고 오는 INTERNET·ACCESS_NETWORK_STATE도 병합에서 뺀다 — 2026-12-15 결정 기록). `allowBackup=false`, 클라우드 백업·기기 이전에서 앱 데이터를 제외(옮길 때는 ZIP 백업). 캡처 서비스는 `exported=false`, 상시 알림에 [중지]. 접근성 서비스·입력 주입 없음. 패널 WebView는 `https://appassets.androidplatform.net`(APK 번들)만 열고 이동·외부 요청을 막으며, 네이티브 다리는 그 출처에만 넣는 `WebViewCompat.addWebMessageListener`를 쓴다(`addJavascriptInterface` 안 씀).
   - **캡처 점검(완료 기준 1 준비)**: 폰 준비 화면의 [시험] → 게임으로 가서 몇 초 → [확인]. 앱이 백그라운드여도 네이티브 서비스가 본 프레임 수와 거의 검은 프레임 수(평균 밝기 < 10, 표준편차 < 4)만 센다(그림은 남기지 않음). 결과 "검은 화면 M/N"이면 FLAG_SECURE.
   - **폰 프로필 틀**: T04 `default.json`은 건드리지 않고 `profiles/phone.json`에 18:9·20:9·21:9(portrait-tall 복사본, 보정 필요)를 따로 둔다. 19.5:9는 `portrait-tall`. 가장 가까운 비율이 고르므로 함께 넘기면 된다.
   - **CI 액션**: 공식 액션을 주 버전으로 고정(checkout·setup-node·setup-java·gradle/actions/setup-gradle·cache·upload-artifact @v4). `android-actions/setup-android@v3`는 러너의 `sdkmanager --licenses`에서 실패해 빼고, 러너에 깔린 SDK(+ Gradle 자동 설치)를 쓴다.
@@ -147,6 +147,13 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - 전송 창구(`TransportBackendDiscovery`)와 전송 예약(`JobInfoSchedulerService`, `AlarmManagerSchedulerBroadcastReceiver`)을 매니페스트에서 뺀다. 창구가 없으면 통계는 기기에 저장되지도 않는다.
   - 에뮬레이터에서 글자 인식 6번: 막기 전 INTERNET만 넣은 앱은 통계 6건을 쌓고 전송 작업 2개를 예약했다. 막은 뒤에는 둘 다 0이고 인식 결과는 같았다.
   - Capacitor의 `CapacitorHttp`·`CapacitorCookies`를 끈다. 켜져 있으면 화면 코드가 CSP를 거치지 않고 아무 주소로나 보낼 수 있다. 시스템 WebView의 사용 통계와 주소 검사(Safe Browsing)도 끈다: APK 안의 화면만 연다.
+
+- **T23 AI에게 물어보기**(2026-12-26, TRN-17): `AiPlugin`(`…/ai/`). 요청 본문·오류·제한 시간은 데스크톱(`apps/desktop/src/main/ai`)과 같다.
+  - **공식 SDK 대신 직접 보낸다**: 두 주소와 머리글을 허용 목록으로 막고 기기 정보를 붙이지 않으려면 전송을 어차피 새로 써야 하고, 요청 종류가 넷뿐이다. API 버전은 데스크톱의 SDK가 보내는 값(2026-10-21)과 같다.
+  - **logcat**: 배포하는 APK는 개발용 빌드라 Capacitor가 플러그인 호출 내용(키, 물어본 내용)을 logcat에 그대로 썼다. `loggingBehavior: none`으로 끄고, 함께 꺼지는 화면의 console 가운데 `UmaCapture` 진단 줄(숫자·id)만 `DiagConsole`이 남긴다. 다른 console 줄은 이제 `chrome://inspect`에서만 보인다.
+  - **답의 JSON 확인은 화면 쪽에서**: 안드로이드의 `org.json`은 '아니오'나 뒤에 글이 붙은 답도 받아들인다. 네이티브는 글 그대로 넘기고 `createAndroidPlatform`이 `JSON.parse`로 읽는다.
+  - **키**: Android Keystore의 AES-GCM으로 감싸 백업에서 빠지는 폴더(`noBackupFilesDir`)의 `ai-keys.json`에 둔다. 제공자 이름을 함께 묶는다. 풀지 못하면 `no-key`.
+  - **몰래 다시 보내기 막기**: 본문 길이를 정해 두어 시스템이 끊긴 연결에서 POST를 스스로 다시 보내지 못하게 한다. 답이 오기 시작한 뒤 끊기면 다시 보내지 않는다(요금이 이미 나갔다).
 
 - **저장한 이벤트의 버블 '!'**(2026-12-25, TRN-10): [이 이벤트 저장]을 마치면 그 이벤트가 '내 기록' 이벤트로 바뀔 뿐이라 '!'가 남았다. 저장에 성공하면 오버레이 값에 `event.saved`를 붙이고, 버블은 그 이벤트의 '!'를 지우며 다시 펼치거나 진동하지 않는다. 앱에서 저장하고 게임으로 돌아오면 같은 화면을 새 기록으로 다시 읽으므로, 기록 key가 아니라 저장한 기록과 턴으로 같은 이벤트인지 본다. 다른 이벤트를 만나거나 턴이 바뀌면 잊어, 나중에 다시 만나면 지금 규칙대로 알린다. 취소·저장 실패·기록 삭제·[다른 이벤트]에서는 못 찾은 이벤트로 돌아가 '!'가 남는다. 패널에는 저장한 선택지가 그대로 보인다.
 

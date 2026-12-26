@@ -13,3 +13,9 @@ it('화면 코드가 네이티브로 HTTP 요청을 보낼 수 없다', () => {
   expect(config.server).not.toHaveProperty('allowNavigation');
   expect(config.server).not.toHaveProperty('url');
 });
+
+// 배포하는 APK는 개발용 빌드라, 켜 두면 Capacitor가 플러그인 호출 내용(API 키, 물어본 내용)을 logcat에 그대로 쓴다(T23)
+it('Capacitor가 플러그인 호출 내용을 로그에 쓰지 않는다', () => {
+  expect(config.loggingBehavior).toBe('none');
+  expect(config.android).not.toHaveProperty('loggingBehavior');
+});

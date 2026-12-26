@@ -64,6 +64,8 @@ dependencies {
     implementation "com.google.mlkit:text-recognition-korean:$rootProject.ext.mlkitKoreanVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    // JVM 시험용 org.json(안드로이드에는 들어 있고, 시험용 android.jar에는 껍데기만 있다)
+    testImplementation "org.json:json:$rootProject.ext.orgJsonVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
 }
