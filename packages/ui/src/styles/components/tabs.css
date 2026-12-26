@@ -81,3 +81,8 @@
   color: var(--uma-text);
   box-shadow: 0 0 0 1px var(--uma-line);
 }
+@media (pointer: coarse) {
+  .uma-tabs__tab {
+    min-height: var(--uma-touch-min);
+  }
+}
