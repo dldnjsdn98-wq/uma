@@ -302,6 +302,25 @@ describe('약한 턴', () => {
     const veiled = [press('speed', 0, { partners: undefined })];
     expect(at(veiled, {}, { targetStats: null })).toBe('- / -');
   });
+  it('무인도: 평가회가 체력을 채워 주는 턴에는 쉬기보다 레이스가 먼저다', () => {
+    const risky = [press('speed', 1, { failRate: 38 })];
+    const at = (turn: number, x: Partial<AdviceInput> = {}, t: Partial<AdviceTurn> = {}) =>
+      plan(input('mujinto', { turn, energy: 40, ...t }, risky, x));
+    expect(at(24)).toBe('race:recover / rest:energy');
+    expect(at(48)).toBe('race:recover / outing:energy');
+    expect(at(60)).toBe('race:recover / outing:energy');
+    // 앞뒤 턴, 클래식 합숙 직전, 맞는 레이스가 없거나 의욕이 낮거나 체력을 모름
+    for (const turn of [23, 25, 47, 49]) expect(at(turn)).not.toContain('recover');
+    expect(at(36)).toBe('outing:energy / rest:energy');
+    expect(at(24, { races: [] })).toBe('rest:energy / speed');
+    expect(at(24, {}, { mood: 'bad' })).not.toContain('recover');
+    expect(at(24, {}, { energy: null })).not.toContain('recover');
+    // 실패율이 0%인 훈련이 있으면 그것이 먼저다
+    const safe = [press('wit', 1)];
+    const { pick, alt } = trainingAdvice(input('mujinto', { turn: 24, energy: 40 }, safe));
+    expect([pick?.kind, alt]).toMatchObject(['training', { why: 'recover', recover: 20 }]);
+    expect(plan(input('ura', { turn: 24, energy: 40 }, risky))).toBe('rest:energy / speed');
+  });
   it('무인도: 클래식부터 체력이 낮으면 외출이 휴식보다 먼저다. 합숙과 인자작은 아니다', () => {
     const risky = [press('speed', 1, { failRate: 12 })];
     const at = (turn: number, x: Partial<AdviceInput> = {}) =>

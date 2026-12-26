@@ -60,7 +60,7 @@ function advise(
   const base = [
     { kind: 'deck', deck: { supports: ['30001'] } },
     ...log,
-    { kind: 'event', title: '첫 번째 이야기의 시작', choices: [], key: 'c:event:e1' },
+    { kind: 'event', title: events[0]!.nameKo, choices: [], key: 'c:event:e1' },
   ].map((b, i) => ({ key: `m${i}`, at: i * 100, ...b, seq: i + 1 }) as unknown as TrainingEntry);
   return choiceAdvice({
     state: replay(base, { events: index }),
@@ -238,6 +238,27 @@ describe('선택지 추천(TRN-15): 체력, 의욕, 모자란 스탯', () => {
     expect(advise(two, { gaps: [{ stat: 'power', gap: 5 }] })).toBeNull();
     const all = [event([[[null, stat('all', 8)]], [[null, stat('power', 5)]]])];
     expect(picked(all, { gaps: both })).toEqual([0, 'stat']);
+  });
+
+  it('신년 이벤트는 체력이 넉넉하면 Pt나 모자란 스탯이다', () => {
+    const pt: EventReward = { type: 'skillPt', value: 35 };
+    const visit = (nameKo: string) => [
+      event([[[null, energy(30)]], [[null, stat('all', 8)]], [[null, pt]]], { nameKo }),
+    ];
+    const of = (over: object, nameKo = '새해 첫 참배') => picked(visit(nameKo), over);
+    const gaps = [
+      { stat: 'speed', gap: 300 },
+      { stat: 'power', gap: 300 },
+    ];
+    expect(of({ energy: 50 })).toEqual([0, 'energy']);
+    expect(of({ energy: 51 })).toEqual([2, 'skillPt']);
+    expect(of({ energy: 80, gaps })).toEqual([1, 'stat']);
+    expect(of({ energy: 80, gaps, ptGap: 100 })).toEqual([2, 'skillPt']);
+    expect(of({ energy: 80, gaps, factorRun: true })).toEqual([2, 'skillPt']);
+    expect(of({ energy: 80, gaps: [{ stat: 'speed', gap: 5 }] })).toEqual([2, 'skillPt']);
+    // 체력을 모르거나 다른 이벤트면 전과 같다
+    expect(of({ gaps })).toBeNull();
+    expect(of({ energy: 80, gaps }, '첫 번째 이야기의 시작')).toBeNull();
   });
 
   it('체력을 10 이상 덜 받는 선택지는 스탯만으로 권하지 않는다', () => {

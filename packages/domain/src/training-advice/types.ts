@@ -91,7 +91,10 @@ export interface StatGap {
   stat: StatName;
   value: number;
   target: number;
+  /** 모자란 양. 앞으로 꼭 들어올 것(coming)은 뺐다 */
   gap: number;
+  /** 평가회처럼 정해진 이벤트로 적어도 들어올 양 */
+  coming: number;
 }
 
 /**
@@ -136,6 +139,8 @@ export interface TrainingFacts {
   skillPt: number | null;
   /** 스킬 Pt가 이 훈련을 고를 이유가 됨: 모자란 Pt(`pointGap`). 인자작이면 모자란지 몰라도 이유이고, 그때는 0. 아니면 null */
   needPt: number | null;
+  /** `needPt`에서 뺀, 정해진 이벤트로 앞으로 들어올 Pt */
+  comingPt?: number;
   /** % */
   failRate: number | null;
   /** 못 읽었거나 덜 읽은 점. 이것이 있으면 모든 점에서 앞선다고 하지 않는다 */
@@ -177,15 +182,17 @@ export interface RaceChoice {
   /**
    * goal = 목표의 팬 수가 모자람, first = 시나리오가 훈련보다 레이스를 먼저 둠, fans = 팬 수 기준이 남음,
    * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음, points = weak이면서 채울 스탯도 없고 스킬 Pt가 모자람,
-   * light = 눌러 본 훈련의 우정이 많아야 1명이고 스킬 Pt도 적음
+   * light = 눌러 본 훈련의 우정이 많아야 1명이고 스킬 Pt도 적음, recover = 체력이 낮지만 이 턴 뒤의 평가회가 회복해 줌
    */
-  why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'light' | 'gimmick';
+  why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'light' | 'recover' | 'gimmick';
   /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
   last: boolean;
   /** goal: 모자란 팬 수 */
   fansLeft: number | null;
   /** fans: 다음 기준 */
   milestone: FanMilestone | null;
+  /** recover: 회복하는 양 */
+  recover?: number;
   /** 이기면 쓰는 체력. 확인하지 못한 시나리오면 null */
   cost: number | null;
   /** 이어 나가면 불이익이 있을 수 있는 턴. 지금 몇 번째인지는 모른다 */
@@ -211,7 +218,18 @@ export interface EntryChoice {
 }
 
 /** 시나리오가 공통 순서에서 바꾸는 것. 시나리오 하나 = `scenarios/`의 파일 하나. 없는 칸은 공통 순서다 */
+/** 정해진 때에 꼭 오는 이벤트. 그 턴의 행동 뒤에 온다 */
+export interface FixedEvent {
+  /** 육성 끝이면 `END_TURN` */
+  turn: number;
+  /** 모든 스탯에 더해지는 양. 1200을 넘은 스탯에는 절반 */
+  stats: number;
+  skillPt: number;
+  energy?: number;
+}
+
 export interface ScenarioStyle {
+  fixed?: readonly FixedEvent[];
   /**
    * 7~8월이 보통의 여름 합숙이다. [원정] 개선문까지 나온 "다른 시나리오"는 모두 그렇다. 개선문은 원정으로 바뀌고, 그 뒤의
    * 시나리오는 확인하지 못했다
