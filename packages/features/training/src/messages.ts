@@ -3,9 +3,11 @@
  */
 import { be } from './josa.ts';
 import { advice } from './advice/messages.ts';
+import { inherit } from './inherit/messages.ts';
 
 export const m = {
   advice,
+  inherit,
   title: '육성 도우미',
   startManual: '직접 시작',
   connect: '게임 화면 연결',
