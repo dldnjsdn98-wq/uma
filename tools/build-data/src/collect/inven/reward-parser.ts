@@ -252,8 +252,19 @@ function parseStatusText(body: string, random: boolean): EventReward[] | null {
   return null;
 }
 
+/**
+ * 인벤의 표기를 하나로 맞춘다. "-5/-15"는 둘 가운데 하나라는 뜻이라 "1or3"처럼 범위로 읽는다.
+ * "++1"과 "우정도)+10"은 잘못 적힌 것이다
+ */
+const tidyLine = (html: string): string =>
+  html
+    .replace(/\+\+(?=\d)/g, '+')
+    .replace(/(\d)\/(?=[+-]\d)/g, '$1~')
+    .replace(/우정도\)(?=[+-]\d)/g, '우정도');
+
 /** 보상 줄 하나를 해석한다. 해석 못 하면 rewards 없이 text만 돌려준다. 규칙은 위에서부터 먼저 맞는 것 */
-export function parseRewardLine(html: string): ParsedLine {
+export function parseRewardLine(source: string): ParsedLine {
+  const html = tidyLine(source);
   // 유니코드 빼기(−)·전각 기호를 ASCII로
   const text = textOf(html).replace(/[−–]/g, '-').replace(/＋/g, '+');
   if (!text) return { text };
