@@ -55,12 +55,44 @@ const shortWhen = (when: string): string =>
  * 조건이 맞아야 더해 받는 것은 뒤에 조건을 붙여 적는다("스킬 Pt +5~+6 (정열 존일 때)")
  */
 export const describeChoice = (s: ChoiceSummary): string[] => [
-  ...describeRewards(s),
+  ...(splits(s) ? describeBranches(s.branches) : describeRewards(s)),
   ...s.extras.flatMap((x) => {
     const got = describeRewards(x);
     return got.length ? [`${got.join(' · ')} (${shortWhen(x.when)})`] : [];
   }),
 ];
+
+/** 받는 것의 종류(값은 보지 않음) */
+const kindsOf = (s: RewardSummary): string =>
+  JSON.stringify([
+    Object.keys(s.stats).sort(),
+    [s.energy, s.maxEnergy, s.mood, s.skillPt, s.bond].map(Boolean),
+    s.hints.map((h) => h.name).sort(),
+    s.statuses.map((x) => `${x.gain}${x.name}`).sort(),
+    s.chainEnd,
+  ]);
+
+/**
+ * 갈래를 나눠 적어야 하는지(D339): 갈래에 이름이 있거나 받는 것의 종류가 다르다. 합치면 한 번에 다 받는 것처럼 보인다.
+ * 값만 다르면 범위로 적는다("체력 -20~-5")
+ */
+const splits = ({ branches }: ChoiceSummary): boolean =>
+  branches.some((b) => b.when !== null && b.when !== '또는') ||
+  new Set(branches.map(kindsOf)).size > 1;
+
+/** 모든 갈래에서 똑같이 받는 것을 먼저, 나머지는 갈래마다 한 줄 */
+function describeBranches(branches: ChoiceSummary['branches']): string[] {
+  const lines = branches.map(describeRewards);
+  const shared = lines[0]!.filter((x) => lines.every((l) => l.includes(x)));
+  return [
+    ...shared,
+    ...branches.map((b, i) => {
+      const own = lines[i]!.filter((x) => !shared.includes(x));
+      const name = b.when && b.when !== '또는' ? shortWhen(b.when) : m.helper.branch(i + 1);
+      return `${name}: ${own.join(' · ') || m.helper.nothingMore}`;
+    }),
+  ];
+}
 
 function describeRewards(s: RewardSummary): string[] {
   const out: string[] = [];

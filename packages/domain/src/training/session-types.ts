@@ -129,7 +129,9 @@ export type TrainingEntryBody =
       skillPt?: number | null;
       mood?: Mood | null;
     }
-  | { kind: 'end' };
+  | { kind: 'end' }
+  /** 끝낸 것을 되돌려 이어서 한다(D340) */
+  | { kind: 'reopen' };
 
 export type TrainingEntry = TrainingEntryBody & {
   /** 기록 순번(세션 안에서 증가) */

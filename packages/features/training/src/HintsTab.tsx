@@ -15,14 +15,17 @@ import {
   toast,
   type Column,
 } from '@uma/ui';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { skills, tiers } from './data.ts';
 import { m } from './messages.ts';
 import { fmtNum, gradeOf, isImportant } from './model.ts';
 import { SkillPickDialog, Unresolved } from './Review.tsx';
-import { canSendBudget, sendToBudget, setHint, state } from './state.ts';
+import { activeId, canSendBudget, sendToBudget, setHint, state } from './state.ts';
 
-const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
+const hintColumns = (
+  profile: GoalProfile | null,
+  edit: (skillId: string, hintLv: number) => void,
+): Column<HintRow>[] => [
   {
     key: 'name',
     header: m.hints.skill,
@@ -41,7 +44,7 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
             size="sm"
             variant="secondary"
             aria-label={m.hints.confirmLabel(r.name)}
-            onClick={() => setHint(r.skillId, r.hintLv)}
+            onClick={() => edit(r.skillId, r.hintLv)}
           >
             {m.hints.confirm}
           </Button>
@@ -66,7 +69,7 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
           icon="minus"
           size="sm"
           label={`${r.name} -1`}
-          onClick={() => setHint(r.skillId, r.hintLv - 1)}
+          onClick={() => edit(r.skillId, r.hintLv - 1)}
         />
         <strong>{r.hintLv}</strong>
         <IconButton
@@ -74,7 +77,7 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
           size="sm"
           label={`${r.name} +1`}
           disabled={r.hintLv >= 5}
-          onClick={() => setHint(r.skillId, r.hintLv + 1)}
+          onClick={() => edit(r.skillId, r.hintLv + 1)}
         />
       </span>
     ),
@@ -111,6 +114,27 @@ const hintColumns = (profile: GoalProfile | null): Column<HintRow>[] => [
   },
 ];
 
+/**
+ * 고치기 시작하면 그때의 순서를 화면을 떠날 때까지 둔다: Lv 순이라 누를 때마다 줄이 옮겨 가 다른 힌트를 누르기 쉬웠다.
+ * 그 뒤에 새로 받은 힌트는 맨 아래에 온다. 다른 기록을 열면 다시 정렬한다
+ */
+function useSteady(rows: readonly HintRow[], session: string | null) {
+  const kept = useRef<{ session: string | null; ids: string[] } | null>(null);
+  if (kept.current && kept.current.session !== session) kept.current = null;
+  const ids = kept.current?.ids;
+  const at = (r: HintRow) => {
+    const i = ids!.indexOf(r.skillId);
+    return i < 0 ? ids!.length : i;
+  };
+  const list = ids ? [...rows].sort((a, b) => at(a) - at(b)) : rows;
+  return {
+    list,
+    freeze: () => {
+      kept.current ??= { session, ids: rows.map((r) => r.skillId) };
+    },
+  };
+}
+
 /** 힌트 탭: 받은 힌트 표(±로 고치기), 구입장으로 보내기·추천, 확인 필요한 힌트 */
 export function HintsTab() {
   const profile = activeGoalProfile.value;
@@ -122,6 +146,7 @@ export function HintsTab() {
       Number(a.acquired) - Number(b.acquired) || Number(gb) - Number(ga) || b.hintLv - a.hintLv
     );
   });
+  const { list, freeze } = useSteady(rows, activeId.value);
   const [adding, setAdding] = useState(false);
   return (
     <div class="training-stack">
@@ -134,8 +159,11 @@ export function HintsTab() {
       </div>
       {canSendBudget() && <BudgetPlanPanel />}
       <Table
-        columns={hintColumns(profile)}
-        rows={rows}
+        columns={hintColumns(profile, (id, lv) => {
+          freeze();
+          setHint(id, lv);
+        })}
+        rows={list}
         rowKey={(r) => r.skillId}
         caption={m.tabs.hints}
         empty={<EmptyState icon="star" title={m.hints.empty} />}

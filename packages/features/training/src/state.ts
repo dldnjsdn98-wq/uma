@@ -331,6 +331,7 @@ let asked: number | null = null;
 /** 지금 세션을 바꾼다. 저장을 미뤄 둔 것이 있으면 이전 세션에 먼저 적는다(그때의 값으로 바로 쓰기 시작한다) */
 function switchTo(id: string | null, createdAt = '', entries: TrainingEntry[] = []): void {
   if (persistTimer) void persistNow();
+  readAfterEnd = [];
   batch(() => {
     activeId.value = id;
     activeCreatedAt = createdAt;
@@ -535,6 +536,26 @@ export function endSession(): void {
   void persistNow();
 }
 
+/**
+ * 끝낸 육성을 이어서 한다(D340). 이 기록만 바꾼다. 끝낸 동안 읽은 것은 적지 않았는데 인식기는 같은 값을 다시 보내지 않으므로
+ * 여기서 적는다. 그사이 새 육성을 읽었으면 이 기록의 것이 아니라 버린다
+ */
+export function reopenSession(): void {
+  if (!activeId.value || !state.value.ended) return;
+  const held = readAfterEnd;
+  readAfterEnd = [];
+  seenAfterEnd = null;
+  const other = held.some((x) => isHud(x) && newRunEvidence(state.value, x.body, false) === 'yes');
+  batch(() => {
+    append({ kind: 'reopen' });
+    if (other) return;
+    for (const x of held)
+      // 새 육성인지 아리송한 턴은 적지 않는다. 다음에 읽으면 평소처럼 가린다
+      if (!isHud(x) || newRunEvidence(state.value, x.body, false) === 'no') append(x.body, x.key);
+  });
+  void persistNow();
+}
+
 /** 끝낸 뒤 기다리지 않고 바로 새 육성을 시작한다. 그사이 새 육성의 턴을 읽었으면 그것부터 적는다 */
 export async function startNextRun(): Promise<void> {
   // 새 육성을 알아보고 이미 여는 중이다. 또 열면 거기에 적을 첫 턴을 잃는다(D242)
@@ -691,6 +712,9 @@ let rollover: Promise<boolean> | null = null;
 let newRun: NewRunWatch<HudEntry> | null = null;
 /** 육성을 끝낸 뒤 마지막으로 읽은 HUD. 새 육성으로 보일 때만(끝낸 육성의 남은 화면은 담지 않는다, D101) */
 let seenAfterEnd: HudEntry | null = null;
+/** 지금 연 기록을 끝낸 뒤에 읽은 것. [이어서 하기]를 누르면 적는다 */
+let readAfterEnd: { key: string; body: TrainingEntryBody }[] = [];
+const READ_AFTER_END_MAX = 200;
 /**
  * [새 육성 시작]으로 막 끝낸 육성. 새 기록에 턴이 생기기 전까지, 아직 떠 있는 끝낸 육성의 화면(스킬을 사서 Pt만 바뀜)을
  * 새 기록에 적지 않으려고 견준다(D104). 다른 세션을 열거나 시작하면 비운다
@@ -715,6 +739,10 @@ export async function undoRollover(): Promise<void> {
   // 이전 세션을 열지 못했으면 방금 만든 것을 지우지 않는다
   if (activeId.value === prev && cur && cur !== prev) await removeSession(cur);
 }
+
+const keepAfterEnd = (x: (typeof readAfterEnd)[number]) => {
+  readAfterEnd = [...readAfterEnd, x].slice(-READ_AFTER_END_MAX);
+};
 
 type MenuRead = Extract<RecognitionEvent, { type: 'training-menu' }>;
 type HudEntry = { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> };
@@ -861,7 +889,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (x.body.kind === 'deck-seen' && !old) {
           holdDeck(null);
           rollOver([x]);
-        }
+        } else if (!old) keepAfterEnd({ ...x, key: `${conn}:${x.key}` });
         return;
       }
       if (x.body.kind === 'deck-seen' && state.value.turns.length) {
@@ -887,6 +915,7 @@ export async function startLive(source: FrameSource): Promise<void> {
           const seen = newRunEvidence(state.value, x.body, startSeen());
           if (seen !== 'unsure')
             seenAfterEnd = seen === 'yes' ? { ...x, key: `${conn}:${x.key}` } : null;
+          keepAfterEnd({ ...x, key: `${conn}:${x.key}` });
         }
         const to = watch.hud(x, Date.now());
         if (to === 'hold') {

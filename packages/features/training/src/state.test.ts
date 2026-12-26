@@ -581,6 +581,33 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
     S.stopLive();
   });
 
+  it('[이어서 하기]: 끝낸 동안 읽은 것을 적고 이어 간다(D340)', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(hud('h2', 6, [152, 154, 135, 109, 139]));
+    S.reopenSession();
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.ended).toBe(false);
+    expect(S.state.value.turns.at(-1)?.stats).toEqual([152, 154, 135, 109, 139]);
+    onEvent(hud('h3', 5, [160, 154, 140, 109, 139]));
+    expect(S.state.value.turns.at(-1)?.stats).toEqual([160, 154, 140, 109, 139]);
+    // 저장하고 다시 열어도 이어진 채다. 두 번째 끝내기도 듣는다
+    await S.closeSession();
+    await S.openSession(first);
+    expect(S.state.value.ended).toBe(false);
+    S.endSession();
+    expect(S.state.value.ended).toBe(true);
+  });
+
+  it('[이어서 하기]: 끝낸 뒤 새 육성을 읽기 시작했으면 그 값은 적지 않는다', async () => {
+    const { onEvent, first } = await begin();
+    const before = S.state.value.turns;
+    onEvent(hud('h2', 8, [116, 141, 142, 109, 139]));
+    S.reopenSession();
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.turns).toEqual(before);
+    S.stopLive();
+  });
+
   it('새 육성의 HUD가 나오면 새 세션으로 넘어간다(덜 되돌아가도)', async () => {
     const { onEvent, first } = await begin();
     onEvent(hud('h2', 8, [116, 141, 142, 109, 139]));

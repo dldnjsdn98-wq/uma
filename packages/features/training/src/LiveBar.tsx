@@ -12,7 +12,9 @@ import {
   frames,
   live,
   liveDiag,
+  activeId,
   pauseLive,
+  reopenSession,
   paused,
   rolledFrom,
   saveScreen,
@@ -80,13 +82,32 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
         </span>
       )}
       {!state.value.ended && (
-        <Button size="sm" variant="ghost" icon="check" onClick={endSession}>
+        <Button size="sm" variant="ghost" icon="check" onClick={end}>
           {m.end}
+        </Button>
+      )}
+      {/* 끝낸 기록은 언제든 되살린다: 잘못 눌렀거나 기록에서 다시 열었을 때(D340) */}
+      {state.value.ended && (
+        <Button size="sm" variant="ghost" onClick={reopenSession}>
+          {m.reopen}
         </Button>
       )}
       <IconButton icon="close" label={m.records.close} onClick={() => void closeSession()} />
     </div>
   );
+}
+
+/** 잘못 누르기 쉬운 자리라 바로 되돌릴 수 있게 한다(D340) */
+function end() {
+  const id = activeId.value;
+  endSession();
+  toast.success(m.endDone, {
+    action: {
+      label: m.endUndo,
+      // 그사이 다른 기록을 열었으면 그것을 건드리지 않는다
+      onClick: () => activeId.value === id && reopenSession(),
+    },
+  });
 }
 
 /**
