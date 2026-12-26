@@ -19,13 +19,15 @@ const eventChoiceSchema = z.object({
 export type DeckEventChoice = z.infer<typeof eventChoiceSchema>;
 
 /**
- * 인자작 덱 설정(store: deck.state, v4). 추천 결과는 저장하지 않고 다시 계산한다.
+ * 인자작 덱 설정(store: deck.state, v5). 추천 결과는 저장하지 않고 다시 계산한다.
  * - trainee: 인자작 대상 육성 카드. plan은 가계도가 deck.designFor로 넘긴 계획(목표 스킬 포함)
  * - locked: 인자작 덱에서 직접 고정한 카드(칸 0~5, 5 = 대여). 나머지는 자동 설계로 채운다
  * - mainDeck: 본육성 덱 6장(5 = 대여)
  * - required·bookmarked·excluded: 덱 계산에서만 쓰는 덮어쓰기(스킬 도감의 필수·북마크와 합친다)
  *   excluded는 모든 목표에 걸린다. 새로 넣는 곳은 없고 예전 값만 존중한다
  * - factorExcluded: 목표 id → 그 목표의 인자작 덱에서만 뺄 스킬(v4, FAC-12). 지워진 목표의 것은 바꿀 때 정리한다
+ * - chosen: 목표 id → [이 덱 쓰기]로 고른 덱(v5). locked와 따로 둔다: 고정하면 다른 추천이 나오지 않는다.
+ *   eventChoices는 그 덱의 카드에서 고를 선택지. 고정·대상이 바뀌어 맞지 않으면 저장할 때 지운다
  * - eventChoices: 고정한 카드에서 고를 이벤트 선택지(v3). 고정이 풀린 카드의 것은 저장할 때 지운다
  * - shrewd: 육성 중 '수완가'(스킬 Pt 10% 할인)를 가정할지(v2)
  */
@@ -49,8 +51,13 @@ export const deckStateSchema = z.object({
   shrewd: z.boolean(),
   eventChoices: z.array(eventChoiceSchema),
   factorExcluded: z.record(z.string().min(1), z.array(Id)),
+  chosen: z.record(
+    z.string().min(1),
+    z.object({ slots: z.array(Slot).length(6), eventChoices: z.array(eventChoiceSchema) }),
+  ),
 });
 export type DeckState = z.infer<typeof deckStateSchema>;
+export type ChosenDeck = DeckState['chosen'][string];
 
 /** 대여 칸(6번). 나머지 칸은 보유 카드만 */
 export const RENTAL_SLOT = 5;
@@ -71,11 +78,16 @@ export const DEFAULT_DECK_STATE: DeckState = {
   shrewd: false,
   eventChoices: [],
   factorExcluded: {},
+  chosen: {},
 };
+
+/** 지금 인자작 대상(가계도 계획이 우선) */
+export const traineeId = (s: Pick<DeckState, 'plan' | 'trainee'>): string | null =>
+  s.plan?.cardId ?? s.trainee;
 
 export const deckStore = defineStore<DeckState>({
   name: 'deck.state',
-  version: 4,
+  version: 5,
   schema: deckStateSchema,
   defaults: () => structuredClone(DEFAULT_DECK_STATE),
   migrations: {
@@ -85,25 +97,30 @@ export const deckStore = defineStore<DeckState>({
     3: (prev) => ({ ...(prev as object), eventChoices: [] }),
     // v4: 목표별로 인자작에서 뺄 스킬 추가(뺀 것 없음)
     4: (prev) => ({ ...(prev as object), factorExcluded: {} }),
+    // v5: 목표별로 고른 덱 추가(고른 것 없음)
+    5: (prev) => ({ ...(prev as object), chosen: {} }),
   },
 });
 
 /**
- * 화면에 마지막으로 보인 인자작 덱 6장(store: deck.shown, v1). 육성 도우미가 추천을 다시 계산하지 않고 불러오게 둔다.
+ * 화면에 마지막으로 보인 인자작 덱 6장(store: deck.shown, v2). 육성 도우미가 추천을 다시 계산하지 않고 불러오게 둔다.
  * 설정이 아니라 다시 만들 수 있는 값이라 백업에 넣지 않는다.
  */
 export const shownDeckSchema = z.object({
   /** 이 덱을 만든 입력(shown.ts의 designKey). 지금 입력과 다르면 낡은 덱이다 */
   key: z.string(),
   slots: z.array(Slot).length(6),
+  /** 이 덱에서 고를 이벤트 선택지(v2). null이면 v1에서 남긴 덱이라 모른다 */
+  eventChoices: z.array(eventChoiceSchema).nullable(),
 });
 export type ShownDeck = z.infer<typeof shownDeckSchema>;
 
 export const shownDeckStore = defineStore<ShownDeck>({
   name: 'deck.shown',
-  version: 1,
+  version: 2,
   schema: shownDeckSchema,
-  defaults: () => ({ key: '', slots: [...EMPTY_SLOTS] }),
+  defaults: () => ({ key: '', slots: [...EMPTY_SLOTS], eventChoices: null }),
+  migrations: { 2: (prev) => ({ ...(prev as object), eventChoices: null }) },
 });
 
 /** 이 목표에서 사용자가 뺀 스킬(누른 것만): 그 목표에서 뺀 것 + 예전의 전역 제외 */

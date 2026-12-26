@@ -11,7 +11,7 @@ import './setup.css';
 
 /**
  * 권한·배터리 최적화 예외 안내와 첫 캡처 점검(T19). 처음 실행할 때와 권한이 빠졌을 때 앱 대신 먼저 뜬다.
- * 허용 순서: 알림 → 다른 앱 위에 표시 → 배터리 최적화 예외 → 화면 캡처 시험.
+ * 필수(알림, 다른 앱 위에 표시) → 권장(배터리 최적화 예외) → 시험(화면 캡처, 버블). 무엇이 남았든 [앱 열기]로 넘어갈 수 있다.
  */
 
 function Row(props: {
@@ -37,13 +37,22 @@ function Row(props: {
   );
 }
 
-function Allow(props: { ok: boolean; onAllow: () => void }) {
+function Group(props: { title: string; children: ComponentChildren }) {
+  return (
+    <section aria-label={props.title}>
+      <h2 class="uma-section-title">{props.title}</h2>
+      {props.children}
+    </section>
+  );
+}
+
+function Allow(props: { ok: boolean; optional?: boolean; onAllow: () => void }) {
   return props.ok ? (
     <Badge tone="ok" icon="check">
       {M.allowed}
     </Badge>
   ) : (
-    <Button size="sm" variant="primary" onClick={props.onAllow}>
+    <Button size="sm" variant={props.optional ? 'secondary' : 'primary'} onClick={props.onAllow}>
       {M.allow}
     </Button>
   );
@@ -136,20 +145,19 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
   }, [refresh]);
 
   const act = (fn: () => Promise<unknown>) => () => void fn().finally(refresh);
+  const required = perm ? requiredOf(perm) : [];
   const samsung = perm?.manufacturer.toLowerCase().includes('samsung') ?? false;
 
   return (
     <main class="android-setup">
-      <PageHeader
-        title={M.title}
-        actions={
-          <Button variant="primary" onClick={props.onDone}>
-            {M.openApp}
-          </Button>
-        }
-      />
-      <section class="uma-shell-settings">
-        <div>
+      <div>
+        <PageHeader title={M.title} />
+        <p class="android-setup__progress" role="status">
+          {perm && M.progress(required.filter(Boolean).length, required.length)}
+        </p>
+      </div>
+      <div class="uma-shell-settings">
+        <Group title={M.required}>
           <Row label={M.notifications} help={M.notificationsHelp}>
             <Allow
               ok={!!perm?.notifications}
@@ -159,17 +167,22 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
           <Row label={M.overlay} help={M.overlayHelp}>
             <Allow ok={!!perm?.overlay} onAllow={act(() => bridge.overlay.requestPermission())} />
           </Row>
+        </Group>
+        <Group title={M.recommended}>
           <Row
             label={M.battery}
             help={samsung ? `${M.batteryHelp} ${M.batterySamsung}` : M.batteryHelp}
           >
             <Allow
+              optional
               ok={!!perm?.batteryUnrestricted}
               onAllow={act(() => bridge.device.requestBatteryUnrestricted())}
             />
           </Row>
+        </Group>
+        <Group title={M.trial}>
           <CaptureRow bridge={bridge} />
-          <Row label={M.bubble} help={M.overlayHelp}>
+          <Row label={M.bubble} help={M.bubbleHelp}>
             <Button
               size="sm"
               disabled={!perm?.overlay}
@@ -178,8 +191,8 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
               {bubble ? M.hide : M.show}
             </Button>
           </Row>
-        </div>
-        <div class="android-setup__foot">
+        </Group>
+        <div class="android-setup__more">
           <Button
             variant="ghost"
             size="sm"
@@ -189,10 +202,16 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
             {M.appSettings}
           </Button>
         </div>
-      </section>
+      </div>
+      <div class="android-setup__foot">
+        <Button variant="primary" block onClick={props.onDone}>
+          {M.openApp}
+        </Button>
+      </div>
     </main>
   );
 }
 
-/** 필수 권한(알림·오버레이)이 빠졌는지 */
-export const needsSetup = (p: AndroidPermissionStatus): boolean => !p.notifications || !p.overlay;
+/** 필수 권한(알림, 다른 앱 위에 표시): 하나라도 빠지면 앱을 켤 때마다 이 화면이 먼저 뜬다 */
+const requiredOf = (p: AndroidPermissionStatus): boolean[] => [p.notifications, p.overlay];
+export const needsSetup = (p: AndroidPermissionStatus): boolean => requiredOf(p).includes(false);

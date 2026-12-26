@@ -129,6 +129,37 @@ export function closestFactorName(name: string, catalog: FactorCatalog): string 
     : null;
 }
 
+/** 한국어 OCR이 라틴 문자를 잘못 읽는 모양끼리 묶은 것. 정규화한 글자로 견준다(낱자모는 정규화하면 코드가 바뀐다) */
+const LATIN_SHAPE = new Map(
+  ['l1i|!ㅣㄴ', 'o0ㅇ', 's5$', 'b8', 'c6(<ㄷfg', 'j」'].flatMap((group) => {
+    const [first, ...rest] = normalizeFactorName(group);
+    return rest.map((c) => [c, first!] as const);
+  }),
+);
+const shapeOf = (s: string) =>
+  [...normalizeFactorName(s)].map((c) => LATIN_SHAPE.get(c) ?? c).join('');
+
+/**
+ * 라틴 문자가 든 이름을 글자 모양으로 찾는다('아사히배 65' → 아사히배 FS). 한글만 있는 이름은 견주지 않고, 가까운 이름이
+ * 하나뿐일 때만 받는다.
+ */
+function closestByShape(name: string, catalog: FactorCatalog): string | null {
+  const key = shapeOf(name);
+  // 짧은 이름(SMS·SSS)은 모양이 똑같을 때만
+  const limit = Math.floor(key.length * 0.25);
+  let best: string[] = [];
+  let bestD = limit + 1;
+  for (const n of catalog.names()) {
+    if (!/[A-Za-z]/.test(n)) continue;
+    const k = shapeOf(n);
+    if (Math.abs(k.length - key.length) > limit) continue;
+    const d = editDistance(key, k);
+    if (d < bestD) [best, bestD] = [[n], d];
+    else if (d === bestD) best.push(n);
+  }
+  return best.length === 1 && bestD <= limit ? best[0]! : null;
+}
+
 /**
  * 읽은 그대로는 가까운 이름이 없을 때, 흔한 오인식을 고친 모양으로 한 번 더 찾는다(D179). 고친 글자가 실제로 든 이름만
  * 받는다: '-'나 'O'가 진짜 글자인 이름을 다른 이름으로 바꾸지 않게.
@@ -143,7 +174,7 @@ function closestAfterFix(name: string, catalog: FactorCatalog): string | null {
     const near = re.test(name) ? closestFactorName(name.replace(re, mark), catalog) : null;
     if (near?.endsWith(mark)) return near;
   }
-  return null;
+  return closestByShape(name, catalog);
 }
 
 /**

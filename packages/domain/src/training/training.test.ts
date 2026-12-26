@@ -604,6 +604,22 @@ describe('표시 계산', () => {
     expect(r.at(-1)).toMatchObject({ owner: { kind: 'common' }, remaining: 0 });
   });
 
+  it('덱이 찼으면 제목으로 찾은 덱 밖 카드는 남은 이벤트에 넣지 않는다(D244)', () => {
+    const ev = (id: string) => ({ id, nameKo: id, step: null, condition: null, choices: [] });
+    const deck = ['1', '2', '3', '4', '5', '6'];
+    const all = buildEventIndex({
+      supports: [...deck, '7'].map((id) => ({ id, file: { items: [ev(`s${id}`)] } as never })),
+    });
+    const cards = (supports: (string | null)[]) =>
+      remainingEvents(
+        replay([E('d', { kind: 'deck', deck: { supports } })], { events: all }),
+        all,
+      ).map((o) => (o.owner.kind === 'support' ? o.owner.id : null));
+    expect(cards(deck)).toEqual(deck);
+    // 모르는 칸이 있으면 그 칸의 카드일 수 있다
+    expect(cards([...deck.slice(0, 5), null])).toContain('7');
+  });
+
   it('행동 추정과 타임라인', () => {
     const t = (stats: number[], energy: number | null = null, turn = 1): TurnSnapshot => ({
       turn,

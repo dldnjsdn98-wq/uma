@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { createDataClient } from '@uma/data';
 import { readFromDirectory } from '@uma/data/node';
 import { parseCondition } from '@uma/domain/conditions';
-import { ZONE_KEYS } from '@uma/domain/goal';
+import { analyzeCourse, skillZones, ZONE_KEYS } from '@uma/domain/goal';
 
 /** 이름이 코스 위 위치를 말하는 듯한 키 */
 const LOOKS_LIKE_ZONE =
@@ -53,4 +53,19 @@ it('위치처럼 보이는 조건 키는 모두 구간으로 바꾸거나 이유
     expect(ZONE_KEYS.has(key), key).toBe(false);
     expect(seen.has(key), key).toBe(true);
   }
+});
+
+it('실측 마신차가 있는 스킬은 그 코스에 발동 구간이 있다(D326)', async () => {
+  const client = createDataClient({ fetchJson: readFromDirectory() });
+  const details = new Map((await client.load('skillDetails')).items.map((s) => [s.id, s]));
+  const race = { distance: 0, ground: 1, turn: 1, trackId: null, trackName: null };
+  // 1200m: 출발 직후 300m가 직선 목록에 없다
+  const course = analyzeCourse((await client.course('10501')).course, race);
+  const rows = (await client.margins('10501'))!.items.filter((r) => r.lengths > 0);
+  expect(rows.length).toBeGreaterThan(100);
+  const missing = rows.filter((r) => {
+    const groups = details.get(r.skillId)?.groups;
+    return groups && skillZones(groups, course).length === 0;
+  });
+  expect([...new Set(missing.map((r) => r.skillId))]).toEqual([]);
 });

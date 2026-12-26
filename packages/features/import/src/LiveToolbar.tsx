@@ -7,7 +7,17 @@ import {
   type NormRect,
 } from '@uma/capture';
 import { usePlatform } from '@uma/runtime';
-import { Badge, Button, Dialog, EmptyState, HelpIcon, Input, Popover, toast } from '@uma/ui';
+import {
+  Badge,
+  Button,
+  Dialog,
+  EmptyState,
+  HelpIcon,
+  IconButton,
+  Input,
+  Popover,
+  toast,
+} from '@uma/ui';
 import { connecting, connectWith } from './connect.ts';
 import {
   changeThreshold,
@@ -15,6 +25,7 @@ import {
   manualArea,
   pauseLive,
   paused,
+  saveScreen,
   session,
   stopLive,
 } from './live-state.ts';
@@ -124,6 +135,29 @@ function AreaControl() {
   );
 }
 
+/** 지금 화면 한 장을 보관함에 넣는다(누를 때만) */
+function SaveScreen() {
+  const [saving, setSaving] = useState(false);
+  const text = m.live.snapshot;
+  const save = async () => {
+    setSaving(true);
+    const r = await saveScreen();
+    setSaving(false);
+    if (r.status === 'saved') toast.success(text.saved(Math.round(r.ageMs / 1000)));
+    else if (r.status === 'failed') toast.error(text.failed);
+    else toast.show(text[r.status], { tone: 'warning' });
+  };
+  return (
+    <IconButton
+      size="sm"
+      icon="image"
+      label={text.action}
+      disabled={saving}
+      onClick={() => void save()}
+    />
+  );
+}
+
 export function LiveToolbar() {
   const platform = usePlatform();
   const cap = platform.capture;
@@ -167,6 +201,7 @@ export function LiveToolbar() {
           <Button size="sm" onClick={() => pauseLive(!paused.value)}>
             {paused.value ? m.live.resume : m.live.pause}
           </Button>
+          {s.source.kind !== 'video' && <SaveScreen />}
           <Button size="sm" variant="ghost" icon="close" onClick={stopLive}>
             {m.live.disconnect}
           </Button>

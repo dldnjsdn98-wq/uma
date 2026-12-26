@@ -2,7 +2,12 @@ import type { Capability } from '@uma/schema';
 import { bytesToBase64 } from '@uma/core';
 import { androidFrameSource } from '@uma/capture/android';
 import { createNativeOcr, type OcrEngine } from '@uma/vision';
-import type { AndroidBridge, AndroidCaptureStartOptions } from './android-bridge.ts';
+import { AI_PROVIDERS, type PlatformAi } from './ai.ts';
+import type {
+  AndroidAiBridge,
+  AndroidBridge,
+  AndroidCaptureStartOptions,
+} from './android-bridge.ts';
 import { cleanOutlines } from './outlines.ts';
 import { watchOverlayState } from './overlay-state.ts';
 import {
@@ -151,6 +156,25 @@ export interface AndroidPlatformOptions {
   capture?: AndroidCaptureStartOptions;
 }
 
+/** AI에게 물어보기(T23): 요청과 키는 네이티브가 맡고, 여기서는 답이 JSON인지만 확인한다 */
+const androidAi = (ai: AndroidAiBridge): PlatformAi => ({
+  providers: AI_PROVIDERS,
+  hasKey: (p) => ai.hasKey(p),
+  setKey: (p, key) => ai.setKey(p, key),
+  clearKey: (p) => ai.clearKey(p),
+  models: (p) => ai.models(p),
+  async ask(req) {
+    const r = await ai.ask(req);
+    if (!r.ok) return r;
+    try {
+      return { ok: true, json: JSON.parse(r.text) as unknown, usage: r.usage };
+    } catch {
+      return { ok: false, error: 'bad-output', usage: r.usage };
+    }
+  },
+  cancel: () => ai.cancel(),
+});
+
 /**
  * 안드로이드(Capacitor) 구현. 네이티브 일은 `AndroidBridge`(apps/android의 Kotlin 플러그인)가 한다.
  * - 파일 열기는 WebView의 파일 선택(input)을 그대로 쓰고, 저장은 시스템 문서 창(SAF)으로 한다.
@@ -181,6 +205,7 @@ export function createAndroidPlatform(
     notify: (req) => bridge.device.notify(req),
     capture: androidCapture(bridge, opts.capture ?? {}),
     overlay: androidOverlay(bridge),
+    ...(bridge.ai ? { ai: androidAi(bridge.ai) } : {}),
     window: {
       setTitle: (t) => {
         document.title = t;

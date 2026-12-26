@@ -1,5 +1,6 @@
 import type { Capability } from '@uma/schema';
 import type { CaptureSourceInfo, FrameSource } from '@uma/schema/capture';
+import type { PlatformAi } from './ai.ts';
 import type { OverlayOutline } from './outlines.ts';
 import { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
@@ -220,6 +221,8 @@ export interface Platform {
   readonly folderWatch?: PlatformFolderWatch;
   /** 항상 위 오버레이 창(데스크톱 T15, 안드로이드 버블 T19). `has('overlayWindow')`일 때만 */
   readonly overlay?: PlatformOverlay;
+  /** 사용자의 API 키로 AI에게 물어보기(데스크톱 T17, 안드로이드 T19). 웹판에는 없다 */
+  readonly ai?: PlatformAi;
 }
 
 export function capabilitySet(caps: readonly Capability[]): Pick<Platform, 'capabilities' | 'has'> {

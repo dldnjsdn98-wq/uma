@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Course } from '@uma/schema/data';
 import {
   correctStats,
   positionKeepDistanceCoef,
@@ -6,6 +7,7 @@ import {
   type StaminaCourse,
   type StaminaInput,
 } from './stamina.ts';
+import { staminaInputOf } from './index.ts';
 
 const slopes = (list: [number, number, number][]) =>
   list.map(([start, end, grade]) => ({ start, end, grade }));
@@ -88,6 +90,36 @@ describe('correctStats', () => {
     const plain = correctStats(base({ course: { ...COURSES.hanshin2200!, statThresholds: [] } }));
     const bonus = correctStats(base({ course: COURSES.hanshin2200! }));
     expect(bonus.speed).toBeGreaterThan(plain.speed);
+  });
+});
+
+describe('staminaInputOf', () => {
+  it('코스 경사(만분율)를 %로, 각질을 계산 값으로 바꾸고 나머지는 그대로 넘긴다', () => {
+    const course = {
+      length: 2200,
+      terrain: 1,
+      statThresholds: [1],
+      slopes: [
+        { start: 0, end: 290, slope: -10000 },
+        { start: 295, end: 420, slope: 20000 },
+      ],
+    } as unknown as Course;
+    const { course: _, pace: __, ...values } = base();
+    const input = staminaInputOf(course, { ...values, pace: '2' });
+    expect(input).toEqual({
+      ...values,
+      pace: 2,
+      course: {
+        distance: 2200,
+        ground: 1,
+        statThresholds: [1],
+        slopes: [
+          { start: 0, end: 290, grade: -1 },
+          { start: 295, end: 420, grade: 2 },
+        ],
+      },
+    });
+    expect(staminaInputOf(course, { ...values, pace: 'escape' }).pace).toBe('escape');
   });
 });
 

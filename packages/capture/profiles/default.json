@@ -471,6 +471,121 @@
           }
         },
         {
+          "kind": "training-event",
+          "note": "앞의 세 이벤트와 같고, 제목 띠를 오른쪽에서 본다: 버블이 띠의 왼쪽을 덮어도 알아본다(D328). 이하 둘도 같다",
+          "probes": [
+            {
+              "at": [0.026, 0.035, 0.03, 0.011],
+              "color": [232, 133, 83],
+              "tolerance": 30,
+              "anchor": "top"
+            },
+            {
+              "at": [0.54, 0.187, 0.09, 0.005],
+              "color": [133, 219, 33],
+              "tolerance": 14,
+              "anchor": "top",
+              "anchorX": "left"
+            }
+          ],
+          "regions": {
+            "title": [0.15, 0.192, 0.82, 0.03],
+            "mood": [0.7963, 0.1125, 0.1052, 0.025],
+            "energy": [0.3163, 0.1133, 0.3911, 0.0233],
+            "choice0": [0.1204, 0.4167, 0.75, 0.0339],
+            "choice1": [0.1204, 0.5042, 0.75, 0.0339]
+          },
+          "anchors": {
+            "default": "top",
+            "regions": {
+              "choice0": "bottom",
+              "choice1": "bottom"
+            }
+          },
+          "anchorsX": {
+            "default": "center",
+            "regions": {
+              "title": "left"
+            }
+          }
+        },
+        {
+          "kind": "training-event",
+          "probes": [
+            {
+              "at": [0.026, 0.035, 0.03, 0.011],
+              "color": [232, 133, 83],
+              "tolerance": 30,
+              "anchor": "top"
+            },
+            {
+              "at": [0.54, 0.187, 0.09, 0.005],
+              "color": [254, 114, 165],
+              "tolerance": 22,
+              "anchor": "top",
+              "anchorX": "left"
+            }
+          ],
+          "regions": {
+            "title": [0.15, 0.192, 0.82, 0.03],
+            "mood": [0.7963, 0.1125, 0.1052, 0.025],
+            "energy": [0.3163, 0.1133, 0.3911, 0.0233],
+            "choice0": [0.1204, 0.4167, 0.75, 0.0339],
+            "choice1": [0.1204, 0.5042, 0.75, 0.0339]
+          },
+          "anchors": {
+            "default": "top",
+            "regions": {
+              "choice0": "bottom",
+              "choice1": "bottom"
+            }
+          },
+          "anchorsX": {
+            "default": "center",
+            "regions": {
+              "title": "left"
+            }
+          }
+        },
+        {
+          "kind": "training-event",
+          "probes": [
+            {
+              "at": [0.026, 0.035, 0.03, 0.011],
+              "color": [232, 133, 83],
+              "tolerance": 30,
+              "anchor": "top"
+            },
+            {
+              "at": [0.54, 0.187, 0.09, 0.005],
+              "color": [60, 175, 249],
+              "tolerance": 22,
+              "anchor": "top",
+              "anchorX": "left"
+            }
+          ],
+          "regions": {
+            "title": [0.15, 0.192, 0.82, 0.03],
+            "mood": [0.7963, 0.1125, 0.1052, 0.025],
+            "energy": [0.3163, 0.1133, 0.3911, 0.0233],
+            "choice0": [0.1204, 0.4167, 0.75, 0.0339],
+            "choice1": [0.1204, 0.5042, 0.75, 0.0339]
+          },
+          "anchors": {
+            "default": "top",
+            "regions": {
+              "choice0": "bottom",
+              "choice1": "bottom"
+            }
+          },
+          "anchorsX": {
+            "default": "center",
+            "regions": {
+              "title": "left"
+            }
+          }
+        },
+        {
           "kind": "support-detail",
           "probes": [
             {

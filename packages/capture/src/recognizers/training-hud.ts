@@ -18,6 +18,7 @@ import {
   contentKey,
   covered,
   fixDigits,
+  MAX_TEXT_READS,
   readRegion,
   region,
   voteKey,
@@ -97,7 +98,7 @@ export function energyInPreview(img: RgbaImage, bar: BarSpan): number | null {
 }
 
 /** 영역 이름 → 마지막으로 읽은 서명과 글자(서명이 같으면 다시 읽지 않는다) */
-export type ReadCache = Map<string, { sig: Uint8Array; text: string | null }>;
+export type ReadCache = Map<string, { sig: Uint8Array; text: string | null; tries?: number }>;
 
 const HUD_TEXT = ['date', 'mood'] as const;
 const HUD_STATS = ['stat0', 'stat1', 'stat2', 'stat3', 'stat4'] as const;
@@ -182,7 +183,8 @@ export async function readHp(
   if (menu) return { energy: last, bar: span.fill, text: null };
   const k = win.height / img.height;
   const inner: Rect = { ...er, x: win.x + span.x * k, width: span.width * k };
-  const text = await readEnergyText(frame, ctx, inner, cache);
+  // 글자를 읽다가 오류가 나도 막대로 잰 값은 낸다
+  const text = await attempt(ctx, 'hud energy', () => readEnergyText(frame, ctx, inner, cache));
   return { energy: energyFromText(text, span.fill) ?? span.fill, bar: span.fill, text };
 }
 
@@ -257,14 +259,20 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         const prev = cache.get(name);
         // 우리 패널이 덮은 칸은 읽지 않고 앞의 값을 지킨다(D85)
         if (!rect || covered(frame, rect)) return prev?.text ?? null;
+        // 아직 한 번도 못 읽었으면 그림이 그대로여도 몇 번은 다시 읽는다(D317)
+        const settled = !!prev && (prev.text !== null || (prev.tries ?? 0) >= MAX_TEXT_READS);
         const r = await readRegion(frame, ctx, rect, {
-          skipIf: prev?.sig ?? null,
+          skipIf: settled ? prev.sig : null,
           // 기분 단추는 색 바탕 위 흰(크림색) 글씨
           white: name === 'mood',
         });
         if (r.skipped) return prev!.text;
         // 못 읽었으면 이전 값을 지우지 않는다(서명만 갱신하면 다음에 다시 읽지 않으므로 그대로 둔다)
-        if (r.text !== null || !prev) cache.set(name, { sig: r.sig, text: r.text });
+        if (r.text !== null) cache.set(name, { sig: r.sig, text: r.text });
+        else if (!prev || prev.text === null) {
+          const same = !!prev && signatureMaxDiff(r.sig, prev.sig) <= CHANGED;
+          cache.set(name, { sig: r.sig, text: null, tries: same ? (prev.tries ?? 0) + 1 : 1 });
+        }
         return r.text ?? prev?.text ?? null;
       };
       const readNumber = async (name: string, rule: NumberRule) => {
@@ -274,10 +282,23 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         if (!slot || covered(frame, slot)) return unread();
         const rect = name === 'turns' ? await turnsBody(frame, ctx) : slot;
         if (!rect || covered(frame, rect)) return unread();
-        return numbers.read(frame, ctx, name, numberCell(name, rect), rule);
+        return (
+          (await attempt(ctx, `hud ${name}`, () =>
+            numbers.read(frame, ctx, name, numberCell(name, rect), rule),
+          )) ?? unread()
+        );
       };
       const texts: Record<string, string | null> = {};
-      for (const n of HUD_TEXT) texts[n] = await read(n);
+      // 한 칸에서 난 글자 인식 오류로 나머지 값을 잃지 않는다. 그 칸은 앞의 값을 지키고 다음 프레임에 다시 읽는다(D68).
+      // 시기는 그림이 바뀌었을 때만 읽으니, 아는 시기가 있는데 실패하면 턴이 넘어갔을 수 있다: 새 턴의 값을 앞 턴에 적지
+      // 않게 이 프레임은 버린다
+      for (const n of HUD_TEXT) {
+        const known = cache.get(n)?.text ?? null;
+        texts[n] =
+          n === 'date' && known
+            ? await read(n)
+            : ((await attempt(ctx, `hud ${n}`, () => read(n))) ?? known);
+      }
       const turns = await readNumber('turns', TURNS_RULE);
       // 남은 턴은 앞의 값으로 메우지 않는다: 턴이 넘어갔는데 앞 턴으로 적힌다(D106)
       const turnsLeft = turns.agree > 0 ? turns.value : null;

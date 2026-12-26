@@ -1,8 +1,14 @@
 /** 추천·대안의 이유(TRN-13 4단계): 40자 안, 화면에서 읽은 값 */
 import { describe, expect, it } from 'vitest';
-import type { RaceChoice, TrainingFacts, TurnChoice } from '@uma/domain/training-advice';
-import { STYLED_SCENARIOS, TRAINING_POINTS } from '@uma/domain/training-advice';
+import type {
+  RaceChoice,
+  EntryChoice,
+  TrainingFacts,
+  TurnChoice,
+} from '@uma/domain/training-advice';
+import { FACTOR_POINTS, STYLED_SCENARIOS, TRAINING_POINTS } from '@uma/domain/training-advice';
 import scenarios from '../../../../data/generated/scenarios.json';
+import raceData from '../../../../data/generated/races.json';
 import { choiceText, REASON_MAX } from './choice-text.ts';
 import { planViews } from './view.ts';
 
@@ -19,6 +25,7 @@ const facts = (x: Partial<TrainingFacts> = {}): TrainingFacts => ({
   fill: null,
   fills: {},
   skillPt: 10,
+  needPt: null,
   failRate: 0,
   unknown: [],
   ...x,
@@ -40,6 +47,7 @@ const race = (x: Partial<RaceChoice> = {}): RaceChoice => ({
   fansLeft: null,
   milestone: null,
   cost: null,
+  streakRisk: false,
   terrain: 'turf',
   distance: 'middle',
   names: ['a'],
@@ -70,35 +78,45 @@ describe('이유', () => {
       '눌러 본 훈련에 우정·핵심 힌트가 없어요. 잔디·중거리 적성이 맞아요',
     ],
     [
-      race({ why: 'lonely' }),
-      '레이스',
-      '우정 훈련 서포트가 2명이 안 돼요. 잔디·중거리 적성이 맞아요',
+      { kind: 'outing', why: 'gimmick', gimmick: '합숙 직전 체력 회복' },
+      '외출',
+      '공략이 권하는 때예요: 합숙 직전 체력 회복',
     ],
     [
-      { kind: 'special', why: 'friendship', friends: 3, hint: false, soon: false },
+      { kind: 'rest', why: 'gimmick', gimmick: '아주 긴 이름'.repeat(6) },
+      '휴식',
+      '공략이 권하는 때예요: 아주 긴 이름아주 긴 이름아주 긴 이름아주 긴…',
+    ],
+    [
+      { kind: 'press', why: 'gimmick', stats: ['wit'], names: [], gimmick: '지침' },
+      '지능 눌러 보기',
+      '공략이 권하는 때예요: 지침',
+    ],
+    [{ ...training({ failRate: 12 }), gimmick: '지침' }, '스피드', '공략이 권하지만 실패 12%예요'],
+    [
+      { kind: 'special', why: 'friendship', friends: 3, hint: false },
       '섬 특훈',
-      '우정 훈련 3명이에요. 모든 스탯이 함께 올라요',
+      '우정 훈련 3명이에요. 섬 특훈은 우정이 많을수록 좋아요',
     ],
     [
-      { kind: 'special', why: 'spare', friends: 2, hint: false, soon: false },
-      '섬 특훈',
-      '우정 훈련 2명이에요. 특훈권은 아껴 둬도 돼요',
-    ],
-    [
-      { kind: 'special', why: 'expiring', friends: 1, hint: true, soon: false },
+      { kind: 'special', why: 'expiring', friends: 1, hint: true },
       '섬 특훈',
       '다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요',
     ],
-    [race({ why: 'quiet' }), '레이스', '연구 Lv과 스킬 Pt를 얻어요. 잔디·중거리 적성이 맞아요'],
+    [
+      { kind: 'special', why: 'camp', friends: 0, hint: false },
+      '섬 특훈',
+      '클래식 합숙이 시작되면 특훈권이 사라져요. 지금 쓰세요',
+    ],
+    [
+      { kind: 'special', why: 'spare', friends: 3, hint: false },
+      '섬 특훈',
+      '우정 훈련 3명이에요. 특훈권은 아껴 둬도 돼요',
+    ],
     [
       race({ why: 'fans', milestone: { turn: 51, fans: 60_000 } }),
       '레이스',
       '시니어 2월 전반까지 팬 6만이 필요해요',
-    ],
-    [
-      { kind: 'outing', why: 'weak', mood: 'normal' },
-      '외출',
-      '우정 훈련이 적은 턴이에요. 의욕은 보통이에요',
     ],
     [
       { kind: 'outing', why: 'refill', energy: 62 },
@@ -106,9 +124,19 @@ describe('이유', () => {
       '체력 62%예요. 7월 원정 전에 외출로 채워 두세요',
     ],
     [
-      training({ stat: 'wit' }, { instead: true }),
-      '지능',
-      '실패율이 0%예요. 쉬는 대신 훈련할 수 있어요',
+      { kind: 'outing', why: 'energy', energy: 42 },
+      '외출',
+      '체력 42%예요. 외출이 남아 있으면 외출로 채워 두세요',
+    ],
+    [
+      race({ why: 'light', terrain: 'dirt' }),
+      '레이스',
+      '눌러 본 훈련에 우정과 스킬 Pt가 적어요. 더트·중거리 적성이 맞아요',
+    ],
+    [
+      { kind: 'outing', why: 'save', tucker: 'photo' },
+      '외출',
+      '건설 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
     ],
     [
       { kind: 'outing', why: 'low', mood: 'bad' },
@@ -251,9 +279,119 @@ describe('시나리오의 ⓘ', () => {
     expect(helpOf(null)[0]).toContain('공통 순서');
     expect(helpOf()[0]).not.toContain('시나리오');
   });
-  it('레이스의 체력은 아는 시나리오에서만 적는다', () => {
-    const [pick, alt] = helpOf();
-    expect(pick).toContain('체력을 기본 20 써요');
-    expect(alt).toContain('체력 소모는 아직 몰라요');
+  it('레이스의 ⓘ: 체력은 아는 시나리오에서만, 이어 나갈 때의 불이익은 있을 수 있는 턴에만', () => {
+    const help = (x: Partial<RaceChoice>) => text(race(x)).help;
+    expect(help({ cost: 20, streakRisk: true })).toMatch(/체력을 기본 20 써요.*이어 나가면/);
+    expect(help({})).toContain('체력 소모는 아직 몰라요');
+    expect(help({})).not.toContain('이어 나가면');
+  });
+});
+
+describe('스킬 Pt가 모자랄 때', () => {
+  it('훈련의 이유가 되고, 모자란 양은 ⓘ에 적는다', () => {
+    const best = text(training({ needPt: 1280 }, { fillsMost: 'skillPt' }));
+    expect(best.reason).toBe('스킬 Pt가 가장 많아요. 스킬을 살 Pt가 모자라요');
+    expect(text(training({ needPt: 90 }, { fillsMost: 'skillPt', best: true })).reason).toBe(
+      best.reason,
+    );
+    expect(best.help).toContain('스킬 Pt가 적어도 1,280 모자라요');
+    expect(text(training({ needPt: 90, failRate: 3 })).reason).toBe(
+      '스킬 Pt를 10 받지만 실패 3%예요',
+    );
+    expect(text(training({ needPt: 90, fill: 18 }, { fillsMost: 'all' })).reason).toBe(
+      '모자란 스탯을 가장 많이 채워요',
+    );
+    // 인자작인데 모자란지 모르면 모자라다고 하지 않는다
+    expect(text(training({ needPt: 0 })).help).not.toContain('모자라요');
+    const points = text(race({ why: 'points' })).reason;
+    expect(points).toBe('스킬을 살 Pt가 모자라요. 레이스로도 Pt를 모을 수 있어요');
+    expect(points.length).toBeLessThanOrEqual(REASON_MAX);
+  });
+});
+
+describe('인자작의 이유', () => {
+  const say = (c: TurnChoice) =>
+    choiceText(c, (id) => (id === 's1' ? '타마모 크로스' : LONG), true);
+  const hint = { supportId: 's1', names: ['스킬 가', '스킬 나'] };
+  it.each<[TurnChoice, string]>([
+    [training({ hint }), '타마모 크로스 힌트, 못 받은 힌트 스킬 가 외 1개'],
+    [
+      training({ hint: { ...hint, supportId: null }, failRate: 3 }),
+      '실패 3%, 못 받은 힌트 스킬 가 외 1개',
+    ],
+    [training({ needPt: 0 }, { fillsMost: 'skillPt' }), '스킬 Pt가 가장 많아요'],
+    [training({ needPt: 0 }), '스킬 Pt를 10 받아요'],
+    [training({ failRate: 12, needPt: 0 }), '스킬 Pt를 10 받지만 실패 12%예요'],
+    [
+      training({ hint }, { versus: { better: 'hint', by: 1, worse: 'friendship' } }),
+      '못 받은 힌트를 받을 수도 있지만 우정 훈련 서포트가 적어요',
+    ],
+    [
+      training({ friendship: true }, { versus: { better: 'friendship', by: 2, worse: 'hint' } }),
+      '우정 서포트가 2명 더 있지만 못 받은 힌트가 없어요',
+    ],
+    [
+      { kind: 'press', why: 'hint', stats: ['wit'], names: ['스킬 가', '스킬 나'] },
+      '힌트 표시가 떴어요. 못 받은 힌트: 스킬 가 외 1개',
+    ],
+  ])('%#', (c, want) => expect(say(c).reason).toBe(want));
+  it('긴 이름과 여러 이유가 겹쳐도 40자 안이고, 핵심이라고 하지 않는다', () => {
+    const names = Array.from({ length: 30 }, (_, k) => `아주아주 긴 스킬의 이름 ${k}`);
+    for (const supportId of ['s2', null])
+      for (const friendship of [true, false])
+        for (const bond of [0, 3])
+          for (const failRate of [0, 12, null])
+            for (const plan of [null, 1]) {
+              const f = {
+                hint: { supportId, names },
+                friendship,
+                friends: 3,
+                bond,
+                bondMore: true,
+              };
+              const c = training({ ...f, failRate, plan });
+              expect(say(c).reason.length).toBeLessThanOrEqual(REASON_MAX);
+              expect(say(c).reason + say(c).help).not.toContain('핵심');
+              for (const better of FACTOR_POINTS)
+                for (const worse of FACTOR_POINTS)
+                  expect(
+                    say({ ...c, versus: { better, by: 100, worse } }).reason.length,
+                  ).toBeLessThanOrEqual(REASON_MAX);
+            }
+    expect(
+      say({ kind: 'press', why: 'hint', stats: ['wit'], names }).reason.length,
+    ).toBeLessThanOrEqual(REASON_MAX);
+  });
+});
+
+describe('출주표의 레이스', () => {
+  const entry = (x: Partial<EntryChoice> = {}): EntryChoice => ({
+    kind: 'race',
+    why: 'entry',
+    raceId: '1',
+    name: '사츠키상',
+    cost: null,
+    lowEnergy: null,
+    streak: null,
+    ...x,
+  });
+  it('이름과 이유를 말하고, 낮은 체력과 연속 출전은 ⓘ에 적는다', () => {
+    expect(text(entry())).toMatchObject({
+      title: '레이스',
+      reason: '사츠키상. 출주표에 넣은 레이스예요',
+    });
+    expect(text(entry({ name: null })).reason).toBe('출주표에 넣은 레이스예요');
+    expect(text(entry()).help).not.toMatch(/낮아요|이어 나가면/);
+    const { help } = text(entry({ lowEnergy: 32, streak: 'table' }));
+    expect(help).toContain('체력이 32%로 낮아요');
+    expect(help).toContain('앞 턴에도 출주표가 있어요');
+    expect(text(entry({ streak: 'unknown' })).help).toContain('이어 나가면');
+  });
+  it('실제 레이스 이름은 모두 40자 안에 그대로 들어간다', () => {
+    for (const { nameKo } of raceData.items) {
+      const { reason } = text(entry({ name: nameKo }));
+      expect(reason.length).toBeLessThanOrEqual(REASON_MAX);
+      expect(reason).toContain(nameKo);
+    }
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EventReward, TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import {
   buildEventIndex,
+  buildMyEventIndex,
   buildSkillDictionary,
   EVENT_OVER_MS,
   missedSkills,
@@ -402,6 +403,34 @@ describe('놓친 스킬(TRN-11)', () => {
   it('다음 화면의 제목을 못 읽었다고 지나간 것으로 보지 않는다', () => {
     const s = run([plan('e1', [SK.a])], seen(E1), { ...seen('', 2), title: null });
     expect(missedSkills(s, index)).toEqual([]);
+  });
+
+  it('HUD를 보고 지나간 이벤트는, 모르는 이벤트나 내가 적은 이벤트가 떠도 지나간 것이다(D245)', () => {
+    const mine = {
+      id: 'my-1',
+      title: '내가 적은 이벤트',
+      choices: [],
+      picked: null,
+      memo: '',
+      scenarioId: null,
+      trainee: null,
+    };
+    const at = (title: string, n: number, ms: number) => ({ ...seen(title, n), at: ms });
+    for (const next of ['아무도 모르는 제목', mine.title]) {
+      const s = replay(
+        [
+          { kind: 'deck' as const, deck: { supports: ['30001', '30002'] } },
+          { kind: 'plan-choices' as const, choices: [plan('e1', [SK.a])] },
+          at(E1, 1, 1000),
+          hud(20_000),
+          at(next, 2, 30_000),
+        ].map((b, i) => ({ key: `k${i}`, at: 0, ...b, seq: i + 1 }) as TrainingEntry),
+        { events: index, skills, myEvents: buildMyEventIndex([mine as never]) },
+      );
+      expect(s.current?.eventId).toBeNull();
+      expect(!!s.current?.myEventId).toBe(next === mine.title);
+      expect(missedSkills(s, index)[0]).toMatchObject({ skillId: SK.a, reason: 'not-read' });
+    }
   });
 
   it('제목이 다른 제목에 들어 있기만 한 이벤트는 확실한 것으로 보지 않는다', () => {

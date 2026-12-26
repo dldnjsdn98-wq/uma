@@ -34,11 +34,16 @@ export interface OwnerEvents {
 
 /**
  * 소유자(덱 칸·육성마·공통)별 이벤트 목록과 남은 수. 못 보고 지나간 것은 남은 수에서 빼고 목록에는 둔다: 사용자가 고칠 수 있다.
- * 지나갔는지 확실하지 않으면 남은 것으로 센다
+ * 지나갔는지 확실하지 않으면 남은 것으로 센다. 대조표에는 제목으로 찾은 덱 밖 카드도 있다: 덱이 찼으면 뺀다(D244).
+ * 모르는 칸이 있으면 그 칸의 카드일 수 있어 보인다
  */
 export function remainingEvents(state: TrainingState, index: EventIndex): OwnerEvents[] {
   const status = eventStatus(state, index);
-  return index.owners.map(({ owner, events }) => {
+  const full = !state.deck.supports.includes(null);
+  const owners = index.owners.filter(
+    ({ owner }) => !full || owner.kind !== 'support' || state.deck.supports.includes(owner.id),
+  );
+  return owners.map(({ owner, events }) => {
     const list = events.map((e: IndexedEvent) => ({
       id: e.event.id,
       nameKo: e.event.nameKo,

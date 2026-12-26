@@ -168,9 +168,9 @@ export function androidFrameSource(
         lastArea = gameAreaOf(f, index + 1);
         lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, width, height));
         lastOcclusions = (f.occlusions ?? []).map((c) => normalizeRect(c, width, height));
-        const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
         let pixels: FrameBitmap | RgbaPixels;
         try {
+          const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
           pixels = await decode(bytes, f.mime);
         } catch {
           continue; // 깨진 프레임은 건너뛴다

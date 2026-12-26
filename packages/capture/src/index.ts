@@ -27,6 +27,7 @@ export * from './registry.ts';
 export * from './pipeline.ts';
 export * from './android.ts';
 export * from './diag.ts';
+export * from './snapshot.ts';
 export { ownershipRecognizer } from './recognizers/ownership.ts';
 export { matchScore, alternativesOf } from './recognizers/candidates.ts';
 export {

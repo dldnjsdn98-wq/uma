@@ -132,6 +132,28 @@ describe('가져오기 카드 연결', () => {
     expect(sent).toEqual([['training.setPaused', { paused: false }]]);
     expect(isTrainingResume({ type: 'training-save-event' })).toBe(false);
   });
+
+  it('패널의 [AI에게 물어보기]를 누를 때만 training.askAi로 넘긴다(TRN-17)', () => {
+    let panel: (m: unknown) => void = () => {};
+    const overlay = {
+      show: vi.fn(async () => true),
+      setBadge: vi.fn(async () => {}),
+      setExpanded: vi.fn(async () => {}),
+      onMessage: vi.fn((cb: (m: unknown) => void) => {
+        panel = cb;
+        return () => {};
+      }),
+    };
+    wireBubble(
+      { overlay } as unknown as AndroidBridge,
+      { overlay: { publish: vi.fn() } } as unknown as Platform,
+    );
+    sent.length = 0;
+    panel({ type: 'ready' });
+    expect(sent).toEqual([]);
+    panel({ type: 'training-ask-ai' });
+    expect(sent).toEqual([['training.askAi', {}]]);
+  });
 });
 
 describe('이벤트 알림 방식(TRN-07)', () => {
@@ -209,5 +231,28 @@ describe('이벤트 알림 방식(TRN-07)', () => {
     expect(vib.overlay.setBadge).toHaveBeenLastCalledWith(null);
     expect(eventOnScreen({ v: 1, event: null, unknownEvent: null })).toBe(false);
     expect(eventOnScreen({ v: 2, unknownEvent: { title: 'x' } })).toBeNull();
+  });
+
+  it('저장을 마친 이벤트는 배지를 지우고 다시 알리지 않는다. 다음 이벤트는 그대로 알린다', () => {
+    const unknown = { v: 1, event: null, unknownEvent: { title: '처음 보는 이벤트' } };
+    const saved = { v: 1, event: { title: '처음 보는 이벤트', mine: true, saved: true } };
+    const { overlay, publish } = setup({ alert: 'expand', collapseSec: 0 });
+    publish('training', unknown);
+    publish('training', saved);
+    expect(overlay.setBadge).toHaveBeenLastCalledWith(null);
+    // 앱에서 저장하고 게임으로 돌아와 같은 화면을 다시 읽음
+    publish('training', none);
+    publish('training', saved);
+    expect(overlay.setBadge).toHaveBeenLastCalledWith(null);
+    expect(overlay.setExpanded).toHaveBeenCalledTimes(1);
+    publish('training', none);
+    publish('training', ev);
+    expect(overlay.setBadge).toHaveBeenLastCalledWith('!');
+    expect(overlay.setExpanded).toHaveBeenCalledTimes(2);
+    // 나중에 다시 만난 내 기록(saved 없음)은 지금 규칙대로
+    publish('training', none);
+    publish('training', { v: 1, event: { title: '처음 보는 이벤트', mine: true } });
+    expect(overlay.setBadge).toHaveBeenLastCalledWith('!');
+    expect(overlay.setExpanded).toHaveBeenCalledTimes(3);
   });
 });

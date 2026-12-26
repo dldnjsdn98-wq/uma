@@ -7,6 +7,9 @@ import { normalizeText } from '@uma/core';
 import type { FactorColor, RecognitionEvent, RgbaPixels } from '@uma/schema/capture';
 import { createTracker, majorityVote, type FactorCardHit, type Tracker } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import { cleanOcrText, covered } from './training-region.ts';
+
+export { cleanOcrText };
 
 /** 이름 표가 이만큼 모이면(그리고 충돌이 없으면) 더 읽지 않는다 */
 const NAME_READS = 3;
@@ -140,14 +143,6 @@ export function createNameDictionary(
     },
   };
 }
-
-/** OCR 원문 정리: 앞뒤 공백, 줄바꿈, 흔한 잡음 기호 */
-export const cleanOcrText = (s: string): string =>
-  s
-    .replace(/[\r\n]+/g, ' ')
-    .replace(/[|_~`'"“”‘’]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 
 export const newFactorTrack = (): FactorTrack => ({
   names: [],
@@ -332,16 +327,19 @@ export function factorRecognizer(): ScreenRecognizer {
       const touched = new Map<string, FactorTrack>();
       const ocrQueue: { card: FactorCardHit; track: FactorTrack }[] = [];
       for (const card of cards) {
+        // 우리 버블·패널이 덮은 이름과 별은 읽지 않는다(D320). 색은 이름의 바탕에서 온다
+        const hidden = { name: covered(frame, card.name), stars: covered(frame, card.band) };
+        if (hidden.name && hidden.stars) continue;
         const content = { x: card.center.x, y: card.center.y - list.y + offset };
         const { track } = tracker.assign(content, newFactorTrack);
         const t = track.data;
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;
-        t.stars.push(card.stars);
-        if (card.color) t.colors.push(card.color);
-        t.thumb ??= await cropThumb(ctx, info.id, card);
+        if (!hidden.stars) t.stars.push(card.stars);
+        if (card.color && !hidden.name) t.colors.push(card.color);
+        if (!hidden.name && !hidden.stars) t.thumb ??= await cropThumb(ctx, info.id, card);
         touched.set(track.key, t);
-        if (ctx.ocr && needsOcr(t)) ocrQueue.push({ card, track: t });
+        if (ctx.ocr && !hidden.name && needsOcr(t)) ocrQueue.push({ card, track: t });
       }
       await readNames(ocrQueue, info.id, ctx, dict);
       for (const [key, t] of touched) {

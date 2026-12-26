@@ -250,17 +250,18 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
   }, 30_000);
 
   /** 캡처 한 장만 읽었을 때의 [추천, 대안]. 체력과 의욕의 추천은 껐다 */
+  /** 섬 특훈의 우정이 0명이면 다음 특훈권이 가까워도 말하지 않는다(08·09·14·16) */
   const TOLD: Record<string, string[]> = {
     'tablet_menu130_01.jpg': ['스피드'],
     'tablet_menu130_05.jpg': [],
-    'tablet_menu130_08.jpg': ['섬 특훈', '스피드'],
-    'tablet_menu130_09.jpg': ['섬 특훈', '스태미나'],
+    'tablet_menu130_08.jpg': ['스피드'],
+    'tablet_menu130_09.jpg': ['스태미나'],
     'tablet_menu130_10.jpg': ['근성'],
     'tablet_menu130_11.jpg': ['파워'],
-    'tablet_menu130_14.jpg': ['섬 특훈', '스태미나'],
-    'tablet_menu130_16.jpg': ['섬 특훈'],
-    'tablet_menu130_18.jpg': ['섬 특훈', '스피드'],
-    'tablet_menu130_19.jpg': ['섬 특훈', '스피드 눌러 보기'],
+    'tablet_menu130_14.jpg': ['스태미나'],
+    'tablet_menu130_16.jpg': [],
+    'tablet_menu130_18.jpg': ['스피드'],
+    'tablet_menu130_19.jpg': ['스피드 눌러 보기'],
     'tablet_menu130_22.jpg': [],
     'tablet_menu130_23.jpg': ['스태미나'],
     'tablet_menu130_24.jpg': ['스태미나 눌러 보기'],
@@ -268,10 +269,12 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     'tablet_menu130_26.jpg': ['섬 특훈', '스태미나 눌러 보기'],
     'tablet_menu130_27.jpg': ['섬 특훈', '스피드 눌러 보기'],
   };
-  /** 섬 특훈을 우정 때문에 권하는 캡처와 단추의 인원 */
+  /** 특훈권이 있을 때 단추의 `우정 n명`(적지 않은 캡처는 0명이거나 특훈권이 없음) */
   const SPECIAL_FRIENDS: Record<string, number> = {
     'tablet_menu130_18.jpg': 2,
     'tablet_menu130_19.jpg': 2,
+    'tablet_menu130_23.jpg': 1,
+    'tablet_menu130_24.jpg': 1,
     'tablet_menu130_25.jpg': 3,
     'tablet_menu130_26.jpg': 2,
     'tablet_menu130_27.jpg': 2,
@@ -288,12 +291,12 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       const advice = snap!.advice ?? [];
       const turn = advice.filter((a) => a.role);
       expect(turn.map((a) => a.title)).toEqual(TOLD[name]);
-      // 단추의 `우정 n명`이 이유까지 이어진다. 적지 않은 캡처의 섬 특훈은 다음 특훈권 때문이다
+      // 25는 우정이 3명이어서고, 나머지는 다음 특훈권이 가까워서다
       const special = turn.find((a) => a.kind === 'special');
-      const n = SPECIAL_FRIENDS[name];
-      if (special)
-        expect(special.reason).toBe(n ? m.advice.special.friendship(n) : m.advice.special.expiring);
-      else expect(n).toBeUndefined();
+      const { friendship, expiring } = m.advice.special;
+      if (special) expect(special.reason).toBe(name.includes('_25') ? friendship(3) : expiring);
+      const { menuReads } = await import('./menu-reads.ts');
+      expect(menuReads.value.at(-1)?.islandSpecial?.friends ?? 0).toBe(SPECIAL_FRIENDS[name] ?? 0);
       // 친구 카드는 이 캡처에 없다
       const low = want.partners.filter(
         (p) => p.type !== 'none' && !p.friendship && ['blue', 'green'].includes(p.band),

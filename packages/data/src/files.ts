@@ -17,6 +17,8 @@ export const DATA_FILES = {
     path: 'support-performance-detail.json',
     schema: S.SupportPerformanceDetailFile,
   },
+  /** 이벤트 선택지가 부딪치는 서포트의 스킬 묶음(T07 추천 덱) */
+  supportSkillOptions: { path: 'support-skill-options.json', schema: S.SupportSkillOptionsFile },
   affinity: { path: 'affinity.json', schema: S.AffinityFile },
   factorCatalog: { path: 'factor-catalog.json', schema: S.FactorCatalogFile },
   factorDetails: { path: 'factor-details.json', schema: S.FactorDetailsFile },
@@ -38,6 +40,8 @@ export const DATA_FILES = {
   futureIncome: { path: 'future/income.json', schema: S.FutureIncomeFile },
   futureBanners: { path: 'future/banners.json', schema: S.FutureBannersFile },
   futureEvents: { path: 'future/events.json', schema: S.FutureEventsFile },
+  /** 픽업·대회에 붙는 유튜버 의견(FUT-03, T14) */
+  futureOpinions: { path: 'future/opinions.json', schema: S.FutureOpinionsFile },
   gachaRules: { path: 'future/gacha-rules.json', schema: S.GachaRulesFile },
 } as const satisfies Record<string, { path: string; schema: z.ZodTypeAny }>;
 

@@ -1,7 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
-/** 떠 있는 층을 배경을 눌러 닫은 뒤의 포커스(D160)와 표를 키보드로 스크롤하기(D161). jsdom은 둘 다 흉내 내지 못한다 */
+/**
+ * 떠 있는 층을 배경을 눌러 닫은 뒤의 포커스(D160), 표를 키보드로 스크롤하기(D161), 층이 열릴 때의 본문 자리.
+ * jsdom은 셋 다 흉내 내지 못한다
+ */
 
 test.describe('배경을 눌러 닫으면 연 단추로 포커스가 돌아온다(D160)', () => {
   test('대화상자. 안에서 누르고 바깥에서 떼면 닫히지 않는다', async ({ page }) => {
@@ -48,6 +51,65 @@ test.describe('배경을 눌러 닫으면 연 단추로 포커스가 돌아온�
     await expect(drawer).toBeVisible();
     await page.mouse.click(195, 20);
     await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+});
+
+test.describe('첫 단추가 접힌 아래에 있어도 본문은 맨 위에서 열린다', () => {
+  /** 본문 앞에 긴 글이 있는 것처럼 첫 포커스 가능 요소를 화면 아래로 민다 */
+  const pushDown = (page: Page, body: string) =>
+    page.addStyleTag({
+      content: `${body}::before { content: ''; display: block; height: 2000px }`,
+    });
+  const scrollTop = (body: Locator) => body.evaluate((el) => el.scrollTop);
+
+  for (const width of [1440, 390])
+    test(`서랍(${width}px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('./#/future');
+      await pushDown(page, '.uma-drawer__body');
+      const trigger = page.getByTestId('future-open-state');
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      const drawer = page.getByRole('dialog');
+      await expect(drawer).toBeVisible();
+      await expect(drawer).toHaveAccessibleName(/.+/);
+      const body = drawer.locator('.uma-drawer__body');
+      await expect(body).toBeFocused();
+      expect(await scrollTop(body)).toBe(0);
+
+      // 키보드로 바로 읽어 내려가고, Tab은 본문의 첫 요소로 간다
+      await page.keyboard.press('PageDown');
+      await expect.poll(() => scrollTop(body)).toBeGreaterThan(0);
+      await page.keyboard.press('Tab');
+      expect(
+        await body.evaluate(
+          (el) => el !== document.activeElement && el.contains(document.activeElement),
+        ),
+      ).toBe(true);
+
+      await page.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+      await expect(trigger).toBeFocused();
+    });
+
+  test('대화상자. 포커스는 앞뒤 어느 쪽으로도 새지 않는다', async ({ page }) => {
+    await page.goto('./#/goal');
+    await pushDown(page, '.uma-dialog__body');
+    const trigger = page.getByRole('button', { name: '새 목표' }).first();
+    await trigger.click();
+    const dialog = page.getByRole('dialog', { name: '새 목표' });
+    const body = dialog.locator('.uma-dialog__body');
+    await expect(body).toBeFocused();
+    expect(await scrollTop(body)).toBe(0);
+
+    await page.keyboard.press('Shift+Tab');
+    await expect(dialog.getByRole('button', { name: '닫기' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
   });
 });

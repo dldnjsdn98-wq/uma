@@ -25,6 +25,7 @@ import {
   guideItems,
   guideReferences,
   paceOptions,
+  repeatedItems,
   searchTargets,
   type GuideItem,
 } from './model.ts';
@@ -75,6 +76,7 @@ function GuidesView({
     [data, event?.id],
   );
   const items = useMemo(() => guideItems(guides), [guides]);
+  const repeated = useMemo(() => repeatedItems(items), [items]);
   const paces = paceOptions(items);
   const [query, setQuery] = useState('');
   const [paceSel, setPace] = useState<'all' | GuidePace>('all');
@@ -149,6 +151,7 @@ function GuidesView({
               <RunnerGrid
                 items={runners}
                 catalog={data.catalog}
+                repeated={repeated}
                 openId={openId}
                 onToggle={toggle}
               />
@@ -157,6 +160,7 @@ function GuidesView({
               <CommonTable
                 items={commons}
                 catalog={data.catalog}
+                repeated={repeated}
                 openId={openId}
                 onToggle={toggle}
               />
@@ -189,13 +193,15 @@ const itemTitle = (catalog: CatalogView, { runner, group }: GuideItem) =>
 interface ListProps {
   items: GuideItem[];
   catalog: CatalogView;
+  /** 다른 공략에도 있어 공략 제목으로 구별할 항목 */
+  repeated: ReadonlySet<string>;
   openId: string | null;
   /** 누른 공략을 열거나, 이미 열려 있으면 닫는다 */
   onToggle: (id: string) => void;
 }
 
 /** 주자 공략 카드 */
-function RunnerGrid({ items, catalog, openId, onToggle }: ListProps) {
+function RunnerGrid({ items, catalog, repeated, openId, onToggle }: ListProps) {
   return (
     <div class="uma-image-grid" role="list" aria-label={m.list} data-testid="guide-list">
       {items.map((i) => {
@@ -208,7 +214,9 @@ function RunnerGrid({ items, catalog, openId, onToggle }: ListProps) {
               src={assetUrl('cards', cardId, 112, ASSET_BASE)}
               alt={runnerLabel(catalog, i) ?? itemTitle(catalog, i)}
               title={itemTitle(catalog, i)}
-              subtitle={card?.display.title ?? m.paces[i.group.pace]}
+              subtitle={
+                repeated.has(i.id) ? i.guide.title : (card?.display.title ?? m.paces[i.group.pace])
+              }
               size={112}
               selected={i.id === openId}
               onClick={() => onToggle(i.id)}
@@ -231,9 +239,14 @@ function RunnerGrid({ items, catalog, openId, onToggle }: ListProps) {
 const hasCounts = (i: GuideItem) => i.group.required.length > 0 || i.presets.length > 0;
 
 /** 이미지가 없는 주자 공통 공략은 카드 대신 레일선 행(docs/05 5.3, UI/UX #09) */
-function CommonTable({ items, catalog, openId, onToggle }: ListProps) {
+function CommonTable({ items, catalog, repeated, openId, onToggle }: ListProps) {
   const columns: Column<GuideItem>[] = [
-    { key: 'guide', header: m.col.guide, cell: (i) => itemTitle(catalog, i) },
+    {
+      key: 'guide',
+      header: m.col.guide,
+      cell: (i) =>
+        repeated.has(i.id) ? `${itemTitle(catalog, i)} · ${i.guide.title}` : itemTitle(catalog, i),
+    },
   ];
   if (items.some(hasCounts))
     columns.push(

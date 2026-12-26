@@ -37,6 +37,7 @@ import {
 } from './course.ts';
 import { gradeSkill, reasonsFor, type ObtainLimit } from './grade.ts';
 import { runnerNeeds, type RunnerNeed } from './runner-needs.ts';
+import type { StaminaInput } from './stamina.ts';
 import { resolveTarget } from './target.ts';
 import {
   analyzeEffects,
@@ -131,6 +132,22 @@ export function guideReferenceStats(
 
 export const toPace = (p: Goal['pace']): Pace =>
   p === 'escape' ? 'escape' : (Number(p) as 1 | 2 | 3 | 4);
+
+/** 코스 데이터와 목표의 각질 → 온존 계산 입력. 온존 계산 화면과 완성 주자 분석이 함께 쓴다 */
+export const staminaInputOf = (
+  course: Course,
+  { pace, ...values }: Omit<StaminaInput, 'course' | 'pace'> & { pace: Goal['pace'] },
+): StaminaInput => ({
+  ...values,
+  pace: toPace(pace),
+  course: {
+    distance: course.length,
+    ground: course.terrain,
+    statThresholds: course.statThresholds,
+    // 코스 데이터의 경사는 만분율, 계산 입력은 %
+    slopes: course.slopes.map((s) => ({ start: s.start, end: s.end, grade: s.slope / 10000 })),
+  },
+});
 
 export const EMPTY_ADJUSTMENTS: GoalAdjustments = { required: [], excluded: [], weights: {} };
 
@@ -419,6 +436,7 @@ export function buildGoalProfile(
       target: goal.target,
       pace: goal.pace,
       runnerCardId: goal.runnerCardId,
+      ...(goal.guideKey ? { guideKey: goal.guideKey } : {}),
     },
     race: resolved.profile,
     course,

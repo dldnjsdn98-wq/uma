@@ -3,7 +3,7 @@
  * 카드별 '얻는 목표 스킬', 못 얻는 목표 스킬(대여 후보 / 서포트 경로 없음), 목표 핵심 스킬 확보율.
  */
 import type { LimitBreak } from '@uma/schema';
-import type { Support, SupportPerformanceSlim } from '@uma/schema/data';
+import type { Support, SupportPerformanceSlim, TrainingEvent } from '@uma/schema/data';
 import type { GoalProfile, SkillGrade, StatWeights } from '@uma/schema/goal';
 import { purchaseCost } from '../budget/index.ts';
 import { isWeakness, type SkillIndex, type SkillKind } from '../skills/index.ts';
@@ -15,16 +15,19 @@ import {
   type PerfBasis,
   type PerfCard,
 } from '../support-perf/index.ts';
-import {
-  balancedDeck,
-  type DeckCandidate,
-  type DeckSearchOptions,
-  type DeckSearchResult,
-  type DeckSkill,
-  type Diminishing,
-  type PerfScores,
-  type Route,
-} from './balanced.ts';
+import { balancedDeck } from './balanced.ts';
+import { bestDeck } from './best-deck.ts';
+import { cardOptions, type EventCard, type EventPick } from './event-options.ts';
+import type {
+  DeckCandidate,
+  DeckRow,
+  DeckSearchOptions,
+  DeckSearchResult,
+  DeckSkill,
+  Diminishing,
+  PerfScores,
+  Route,
+} from './types.ts';
 import {
   fixedSkillValues,
   goalSkillValues,
@@ -65,11 +68,14 @@ export interface CandidateInput {
   allowed?: (id: string) => boolean;
 }
 
-/** 덱 후보 만들기: 성능은 후보 풀 안 같은 등급·유형 풀돌 최댓값 대비 */
-export function buildCandidates(input: CandidateInput): DeckCandidate[] {
-  const pool = input.supports.filter(
+const candidatePool = (input: CandidateInput) =>
+  input.supports.filter(
     (s) => (s.rarity === 3 || !!input.includeLowerRarity) && (input.allowed?.(s.id) ?? true),
   );
+
+/** 덱 후보 만들기: 성능은 후보 풀 안 같은 등급·유형 풀돌 최댓값 대비 */
+export function buildCandidates(input: CandidateInput): DeckCandidate[] {
+  const pool = candidatePool(input);
   const perfById = new Map(input.performance.map((p) => [p.id, p]));
   const perfCards = new Map<string, PerfCard>();
   for (const s of pool) {
@@ -107,6 +113,8 @@ export interface DesignInput extends CandidateInput {
   required?: ReadonlySet<string>;
   bookmarked?: ReadonlySet<string>;
   excluded?: ReadonlySet<string>;
+  /** 덱에서 직접 필수로 넣은 스킬(`required` 가운데): 공략이 골랐으면 대회가 금지했어도 대상으로 둔다 */
+  direct?: ReadonlySet<string>;
   /** 이번 설계에서 반드시 남길 스킬(deck.designFor의 targetSkills) */
   targetSkills?: readonly string[];
   /** 기본 goal. fixed = 현행 고정 가중치(1000/60/40) */
@@ -127,6 +135,10 @@ export interface DesignInput extends CandidateInput {
    * 있으면 덱 핵심 대상을 이 목록으로 정한다. 흰 인자 대상이 아닌 스킬(금색)은 그 하위 흰 스킬로 바꾼다
    */
   guidePriority?: readonly string[];
+  /** 이벤트 선택지가 갈리는 카드 → 함께 얻는 스킬 묶음들(supportSkillOptions). 없는 카드는 모두 함께 얻는다 */
+  skillOptions?: ReadonlyMap<string, readonly (readonly string[])[]>;
+  /** 카드 id → 이미 고르기로 정한 선택지가 주는 스킬 */
+  chosenSkills?: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -157,6 +169,26 @@ export const penalizedBy =
   (profile: Pick<GoalProfile, 'skills' | 'index'>) =>
   (id: string): boolean =>
     profile.skills[profile.index[id] ?? -1]?.judgement.reason === 'penalty';
+
+/**
+ * 공략 우선순위에서 이 목표의 덱 대상을 고른다(`priorityTargets`). 뺀 스킬과 대회가 금지한 스킬은 넣지 않고,
+ * 그 스킬이 금색이면 하위 흰 스킬로도 펼치지 않는다(D265). `direct`(덱에서 직접 필수로 넣은 스킬)는 금지여도 둔다
+ */
+export function guideDeckTargets(
+  priority: readonly string[],
+  profile: Pick<GoalProfile, 'skills' | 'index'>,
+  index: SkillIndex,
+  eligible: (id: string) => boolean,
+  o: { excluded?: ReadonlySet<string>; direct?: ReadonlySet<string> } = {},
+): string[] {
+  const usable = (id: string) =>
+    !o.excluded?.has(id) &&
+    (!!o.direct?.has(id) ||
+      profile.skills[profile.index[id] ?? -1]?.judgement.verdict !== 'banned');
+  return priorityTargets(priority.filter(usable), index, eligible, penalizedBy(profile)).filter(
+    usable,
+  );
+}
 
 /** 상위 구입 비용 계산에 쓰는 힌트 Lv(흰 인자 계승·서포트 힌트 1회 = Lv1로 본다) */
 export const ASSUMED_HINT_LV = 1;
@@ -189,6 +221,8 @@ export type TargetStatus =
   | 'deck'
   /** 인자작 대상 본체 기본 스킬 */
   | 'body'
+  /** 덱 카드가 주지만 함께 고를 수 없는 다른 선택지에 있음 */
+  | 'choice'
   /** 보유 카드에 있지만 자리가 모자람 */
   | 'owned'
   /** 미보유 카드에만 있음 → 대여 칸 후보 */
@@ -200,6 +234,8 @@ export interface TargetSkill {
   skillId: string;
   grade: SkillGrade;
   must: boolean;
+  /** 공략이 적은 스킬 */
+  guide: boolean;
   status: TargetStatus;
   /** 얻는 카드(덱 안) 또는 후보 카드(덱 밖) */
   cards: readonly { cardId: string; route: Route }[];
@@ -218,6 +254,8 @@ export interface FactorDeckResult extends DeckSearchResult {
   candidates: readonly DeckCandidate[];
   /** 계산에 쓴 스킬 가치(고정 가중치 모드면 현행 점수) */
   skills: readonly DeckSkill[];
+  /** 덱을 찾은 입력. `proven`이 false면 `budget` 없이 다시 찾을 수 있다 */
+  search: DeckSearch;
   /** 목표 기반 덱 대상(가중치 모드와 상관없이 같음): 핵심·필수 표시 */
   targets: readonly GoalDeckSkill[];
   coverage: CoverageReport;
@@ -318,7 +356,7 @@ function fixedFromProfile(
         matches: v.judgement.matches,
         required: must.has(v.skillId),
         bookmarked: !!input.bookmarked?.has(v.skillId),
-        guide: v.reasons.some((r) => r.code === 'guide' || r.code === 'required-guide'),
+        guide: v.reasons.some((r) => r.code === 'guide'),
         duplicate: duplicate.has(v.skillId),
         category: v.category,
       })),
@@ -326,8 +364,8 @@ function fixedFromProfile(
   );
 }
 
-/** 목표 기반 인자작 덱 설계 */
-export function designFactorDeck(input: DesignInput, profile: GoalProfile): FactorDeckResult {
+/** 덱 대상 스킬의 가치(목표 기준 `targets`, 가중치 모드에 맞춘 `skills`)와 필수 */
+function deckSkills(input: DesignInput, profile: GoalProfile) {
   const eligible = factorEligible(input.index, input.requireLocalized ?? true);
   const duplicate = input.mainSkills?.size
     ? duplicateSet(input.index, input.mainSkills)
@@ -346,32 +384,86 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
     upperShare: upperShareFor(input.index, input.discount ?? 0),
     core: input.core,
     priority: input.guidePriority?.length
-      ? priorityTargets(input.guidePriority, input.index, eligible, penalizedBy(profile))
+      ? guideDeckTargets(input.guidePriority, profile, input.index, eligible, input)
       : undefined,
   });
   const skills =
     input.weighting === 'fixed'
       ? fixedFromProfile(profile, eligible, input, duplicate, must)
       : targets;
-  const candidates = buildCandidates(input);
-  const goalMode = input.weighting !== 'fixed';
-  const result = balancedDeck(candidates, skills, {
-    ...(goalMode
-      ? {
-          ...GOAL_SEARCH,
-          statWeights: profile.statProfile.weights as StatWeights,
-          diminishing: diminishingFrom(profile),
-        }
-      : {}),
+  return { eligible, must, targets, skills };
+}
+
+/**
+ * 이 카드로 함께 얻을 수 있는 원하는 스킬 묶음들(다른 묶음에 포함되는 것은 뺀다).
+ * `groups`는 이벤트로만 주는 스킬의 묶음(supportSkillOptions)이고, 힌트로 주는 스킬은 언제나 함께 얻는다.
+ * `chosen`(이미 정한 선택지가 주는 스킬)을 모두 주는 묶음이 있으면 그 안에서만 고른다
+ */
+function skillGroups(
+  card: EventCard,
+  groups: readonly (readonly string[])[],
+  wanted: ReadonlySet<string>,
+  chosen: readonly string[] = [],
+): string[][] {
+  const kept = groups.filter((g) => chosen.every((id) => g.includes(id)));
+  const hints = card.hintSkills.filter((id) => wanted.has(id));
+  const sets = (kept.length ? kept : groups).map((g) => [
+    ...hints,
+    ...g.filter((id) => wanted.has(id)),
+  ]);
+  return sets.filter(
+    (a, i) =>
+      !sets.some(
+        (b, j) => i !== j && a.every((id) => b.includes(id)) && (b.length > a.length || j < i),
+      ),
+  );
+}
+
+/** 덱을 찾는 데 필요한 것만 모은 값. 그대로 Worker에 넘길 수 있다 */
+export interface DeckSearch {
+  candidates: readonly DeckCandidate[];
+  skills: readonly DeckSkill[];
+  options: DeckSearchOptions;
+}
+
+/**
+ * 목표 기반 인자작 덱 설계. `found`는 같은 입력의 `search`로 따로(Worker에서) 찾은 덱이다.
+ * 주면 찾지 않고 그 덱으로 결과를 만든다
+ */
+export function designFactorDeck(
+  input: DesignInput,
+  profile: GoalProfile,
+  found?: DeckSearchResult,
+): FactorDeckResult {
+  const { eligible, must, targets, skills } = deckSkills(input, profile);
+  const wanted = new Set([...skills, ...targets].map((s) => s.id));
+  const cards = new Map(candidatePool(input).map((s) => [s.id, s]));
+  const candidates = buildCandidates(input).map((c): DeckCandidate => {
+    const groups = input.skillOptions?.get(c.id);
+    if (!groups) return c;
+    const chosen = input.chosenSkills
+      ?.get(c.id)
+      ?.filter((id) => !cards.get(c.id)!.hintSkills.includes(id));
+    return { ...c, options: skillGroups(cards.get(c.id)!, groups, wanted, chosen) };
+  });
+  const fixedWeights = input.weighting === 'fixed';
+  const options: DeckSearchOptions = {
+    ...(!fixedWeights && {
+      ...GOAL_SEARCH,
+      statWeights: profile.statProfile.weights as StatWeights,
+      diminishing: diminishingFrom(profile),
+    }),
     ...input.search,
     excludedCharacters: input.trainee ? [input.trainee.characterId] : [],
     covered: input.trainee?.innate ?? [],
-  });
+  };
+  const result = found ?? (fixedWeights ? balancedDeck : bestDeck)(candidates, skills, options);
   const coverage = coverageReport(result, candidates, targets, input.trainee ?? null);
   return {
     ...result,
     candidates,
     skills,
+    search: { candidates, skills, options },
     targets,
     coverage,
     requiredStatus: requiredStatusOf(
@@ -383,6 +475,39 @@ export function designFactorDeck(input: DesignInput, profile: GoalProfile): Fact
       input.excluded,
     ),
   };
+}
+
+/** 덱 카드로 세는 스킬(새로 얻는 것과 다른 카드·본체와 겹치는 것) */
+export const rowSkills = (row: Pick<DeckRow, 'gains' | 'overlap'>) => [
+  ...row.gains.map((g) => g.skillId),
+  ...row.overlap,
+];
+
+/**
+ * 추천 덱의 카드마다 고를 이벤트 선택지(순서대로). 덱이 세는 스킬을 모두 주는 방법을 고른다.
+ * 이벤트 자료가 없는 카드는 없다
+ */
+export function deckPicks(
+  slots: DeckSearchResult['slots'],
+  supports: readonly (EventCard & { id: string })[],
+  events: ReadonlyMap<string, readonly TrainingEvent[]>,
+  chosenSkills?: DesignInput['chosenSkills'],
+): Map<string, readonly EventPick[]> {
+  const cards = new Map(supports.map((s) => [s.id, s]));
+  return new Map(
+    slots.flatMap((row) => {
+      const list = row && events.get(row.cardId);
+      if (!list) return [];
+      const counted = rowSkills(row);
+      const options = cardOptions(
+        cards.get(row.cardId)!,
+        list,
+        new Set([...counted, ...(chosenSkills?.get(row.cardId) ?? [])]),
+      );
+      const option = options.find((o) => counted.every((id) => o.skills.includes(id)));
+      return option ? [[row.cardId, option.picks] as const] : [];
+    }),
+  );
 }
 
 /**
@@ -412,23 +537,30 @@ export function coverageReport(
     const status: TargetStatus = innate.has(t.id)
       ? 'body'
       : inDeck.length
-        ? 'deck'
+        ? result.covered.has(t.id)
+          ? 'deck'
+          : 'choice'
         : list.some((p) => p.card.owned)
           ? 'owned'
           : list.length
             ? 'rental'
             : 'inherit';
     const shown =
-      status === 'deck' ? inDeck : status === 'owned' ? list.filter((p) => p.card.owned) : list;
+      status === 'deck' || status === 'choice'
+        ? inDeck
+        : status === 'owned'
+          ? list.filter((p) => p.card.owned)
+          : list;
     targets.push({
       skillId: t.id,
       grade: t.must ? 'required' : 'core',
       must: t.must,
+      guide: t.guide,
       status,
       cards: shown.map((p) => ({ cardId: p.card.id, route: p.route })),
     });
   }
-  const byStatus = { deck: 0, body: 0, owned: 0, rental: 0, inherit: 0 };
+  const byStatus = { deck: 0, body: 0, choice: 0, owned: 0, rental: 0, inherit: 0 };
   for (const t of targets) byStatus[t.status]++;
   const covered = byStatus.deck + byStatus.body;
   return { targets, covered, ratio: targets.length ? covered / targets.length : 1, byStatus };

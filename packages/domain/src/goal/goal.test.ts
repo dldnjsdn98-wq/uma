@@ -344,13 +344,8 @@ describe('필요 회복량', () => {
 });
 
 describe('발동 구간', () => {
-  const c = analyzeCourse(course, {
-    distance: 2200,
-    ground: 1,
-    turn: 1,
-    trackId: null,
-    trackName: null,
-  });
+  const race2200 = { distance: 2200, ground: 1, turn: 1, trackId: null, trackName: null };
+  const c = analyzeCourse(course, race2200);
   const noSlope = analyzeCourse(flat, {
     distance: 2200,
     ground: 1,
@@ -410,6 +405,21 @@ describe('발동 구간', () => {
       { start: 2000, end: 2125 },
     ]);
     expect(conditionZones('up_slope_random_later_half==1', noSlope)).toEqual([]);
+  });
+
+  it('corner==0은 직선 목록에 빠진 곳도 코너가 아니면 든다(D326)', () => {
+    // 1200m 코스 10501처럼 출발 직후의 직선이 목록에 없는 코스
+    const c1 = analyzeCourse({ ...course, straights: course.straights.slice(1) }, race2200);
+    expect(conditionZones('corner==0', c1)).toEqual(conditionZones('corner==0', c));
+    expect(conditionZones('phase==0&corner==0', c1)).toEqual([{ start: 0, end: 367 }]);
+    // 직선을 고르는 조건은 직선 목록을 그대로 쓴다
+    expect(conditionZones('straight_random==1', c1)).toEqual([
+      { start: 900, end: 1250 },
+      { start: 1844, end: 2200 },
+    ]);
+    expect(conditionZones('corner==0', analyzeCourse(null, race2200))).toEqual([
+      { start: 0, end: 2200 },
+    ]);
   });
 
   it('코너가 없는 코스: 코너가 필요한 스킬은 발동하지 않는다(D257)', () => {

@@ -28,6 +28,10 @@ export const isTrainingSaveEvent = (m: unknown): m is { type: 'training-save-eve
 export const isTrainingResume = (m: unknown): m is { type: 'training-resume' } =>
   !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'training-resume';
 
+/** 패널의 [AI에게 물어보기](TRN-17) → 앱: 사용자가 누른 자리에서만 온다. 요청은 앱 화면을 거쳐 네이티브에서만 나간다 */
+export const isTrainingAskAi = (m: unknown): m is { type: 'training-ask-ai' } =>
+  !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'training-ask-ai';
+
 /**
  * 육성 오버레이 값(OverlaySnapshot) 중 버블이 보는 부분만: 이벤트 화면인지.
  * 데이터에서 찾은 이벤트(event)뿐 아니라 못 찾은 이벤트(unknownEvent, TRN-10 [이 이벤트 저장] 대상)도 이벤트다 —
@@ -38,6 +42,10 @@ export const eventOnScreen = (data: unknown): boolean | null => {
   const d = data as { event?: unknown; unknownEvent?: unknown };
   return d.event != null || d.unknownEvent != null;
 };
+
+/** 그 이벤트를 방금 [이 이벤트 저장]으로 저장했는지: 할 일이 끝났으므로 배지를 지우고 다시 알리지 않는다 */
+const eventSaved = (data: unknown): boolean =>
+  (data as { event?: { saved?: unknown } | null }).event?.saved === true;
 
 export interface BubbleState {
   found: number;
@@ -62,6 +70,8 @@ export function wireBubble(
   prefs: () => BubblePrefs = () => DEFAULT_PREFS,
 ): Platform {
   const state: BubbleState = { found: 0, event: false };
+  /** 이벤트 화면이 떠 있는지(저장한 이벤트 포함). 새로 뜰 때만 알린다 */
+  let onScreen = false;
   let shown: string | null | undefined;
   const render = () => {
     const text = badgeText(state);
@@ -112,6 +122,7 @@ export function wireBubble(
       void intents.send('training.saveUnknownEvent', {}).catch(() => undefined);
     else if (isTrainingResume(m))
       void intents.send('training.setPaused', { paused: false }).catch(() => undefined);
+    else if (isTrainingAskAi(m)) void intents.send('training.askAi', {}).catch(() => {});
   });
   const overlay: PlatformOverlay = {
     ...base,
@@ -119,8 +130,10 @@ export function wireBubble(
       base.publish(page, data);
       const ev = eventOnScreen(data);
       if (ev === null) return;
-      if (ev && !state.event) alertEvent();
-      state.event = ev;
+      const saved = eventSaved(data);
+      if (ev && !onScreen && !saved) alertEvent();
+      onScreen = ev;
+      state.event = ev && !saved;
       render();
     },
   };

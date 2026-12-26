@@ -1,16 +1,20 @@
 /**
  * 게임 화면 실시간 인식 화면 상태(CAP-01·07). 모듈 수준 시그널이라 화면을 오가도 인식이 이어진다.
- * 프레임은 Worker 메모리에서만 처리하고 저장·전송하지 않는다. 미리보기 축소본도 메모리에만 둔다.
+ * 프레임은 메모리에서만 처리하고 전송하지 않는다. 미리보기 축소본도 메모리에만 둔다. 저장하는 것은 사용자가
+ * [지금 화면 저장]을 눌렀을 때의 한 장뿐이다(`saveScreen`).
  */
 import { batch, computed, signal } from '@preact/signals';
 import { createId, createLogger } from '@uma/core';
 import {
   createCapturePipeline,
+  createFrameKeeper,
   createRecognizerRegistry,
   loadScreenProfiles,
   registerDefaultRecognizers,
   type CapturePipeline,
+  type FrameKeeper,
   type FrameSource,
+  type SnapshotResult,
   type NormRect,
   type RecognitionEvent,
   type ScreenKind,
@@ -64,6 +68,7 @@ export const settings = persisted(liveStore);
 export interface LiveSession {
   source: FrameSource;
   pipeline: CapturePipeline;
+  keeper: FrameKeeper;
 }
 
 export const session = signal<LiveSession | null>(null);
@@ -169,6 +174,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     source.stop();
     return;
   }
+  const keeper = createFrameKeeper(source);
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),
@@ -193,6 +199,8 @@ export async function startLive(source: FrameSource): Promise<void> {
       onEvent(e);
     },
     async beforeIngest(frame) {
+      // 녹화 영상에는 [지금 화면 저장]이 없다
+      if (source.kind !== 'video') await keeper.hold(frame);
       // 미리보기: 1초에 한 장, 폭 220 축소본(메모리에만)
       if (frame.at - lastPreviewAt < 1000 || 'data' in frame.pixels) return;
       lastPreviewAt = frame.at;
@@ -208,6 +216,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       preview.value = small;
     },
     onFrame(info, stats) {
+      keeper.settle(info.kind);
       if (info.kind === 'factor-reroll') source.passSimilar?.(PASS_SIMILAR_MS);
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
@@ -222,7 +231,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   if (clockTimer) clearInterval(clockTimer);
   clockTimer = setInterval(() => (clock.value = Date.now()), 1000);
   batch(() => {
-    session.value = { source, pipeline };
+    session.value = { source, pipeline, keeper };
     paused.value = false;
     ended.value = null;
     frames.value = 0;
@@ -293,7 +302,15 @@ export function stopLive(): void {
     preview.value?.close();
     preview.value = null;
   });
+  s.keeper.close();
   s.pipeline.stop();
+}
+
+/** 지금 화면 한 장을 보관함에 넣는다. 사용자가 눌렀을 때만 부른다 */
+export async function saveScreen(): Promise<SnapshotResult> {
+  const keeper = session.value?.keeper;
+  if (!keeper) return { status: 'none' };
+  return keeper.save((image) => intents.send('screens.add', { image, name: m.live.snapshot.name }));
 }
 
 export function resetLive(): void {

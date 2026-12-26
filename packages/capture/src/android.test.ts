@@ -237,6 +237,17 @@ describe('androidFrameSource', () => {
     expect(out).toEqual([300]);
     expect(ended).toHaveBeenCalledWith('error');
   });
+
+  it('base64가 깨진 프레임도 건너뛴다(1-B6)', async () => {
+    const { port } = fakePort([{ ...frame(1, 0), data: '%%%' }, frame(2, 300), 'end']);
+    const src = androidFrameSource(port, { decode: async () => px(4, 8) });
+    const ended = vi.fn();
+    src.onEnded!(ended);
+    const out = [];
+    for await (const f of src.frames()) out.push(f.at);
+    expect(out).toEqual([300]);
+    expect(ended).toHaveBeenCalledExactlyOnceWith('ended');
+  });
 });
 
 describe('폰 화면 프로필(추정치)', () => {

@@ -1,5 +1,8 @@
 import { ADVICE_GROUPS } from '@uma/domain/training-advice';
-import { Checkbox, IconButton, Popover, Switch } from '@uma/ui';
+import { Button, Checkbox, IconButton, Popover, Switch } from '@uma/ui';
+import { usePlatform } from '@uma/runtime';
+import { openAiSettings } from '../ask/ask-state.ts';
+import { inheritReady, setUmaPlan, umaPlan } from '../inherit/inherit-state.ts';
 import { m } from '../messages.ts';
 import {
   adviceChoosable,
@@ -11,6 +14,7 @@ import {
 
 /** [추천 보기]와 종류 고르기(TRN-13). 앱·오버레이·버블이 같은 설정을 따른다 */
 export function AdviceSettings() {
+  const { ai } = usePlatform();
   return (
     <span class="training-bar__switch">
       <Switch
@@ -23,17 +27,39 @@ export function AdviceSettings() {
         label={m.advice.choose}
         trigger={<IconButton icon="sliders" label={m.advice.choose} />}
       >
-        <div class="training-advice-groups">
-          {ADVICE_GROUPS.map((g) => (
-            <Checkbox
-              key={g}
-              checked={!adviceOff.value.has(g)}
-              disabled={!adviceChoosable.value}
-              onChange={(v) => void setAdviceGroup(g, v)}
-              label={m.advice.groups[g]}
-            />
-          ))}
-        </div>
+        {(close) => (
+          <div class="training-advice-groups">
+            {ADVICE_GROUPS.map((g) => (
+              <Checkbox
+                key={g}
+                checked={!adviceOff.value.has(g)}
+                disabled={!adviceChoosable.value}
+                onChange={(v) => void setAdviceGroup(g, v)}
+                label={m.advice.groups[g]}
+              />
+            ))}
+            {inheritReady && (
+              <Switch
+                checked={umaPlan.value}
+                disabled={!adviceChoosable.value}
+                onChange={(v) => void setUmaPlan(v)}
+                label={m.inherit.setting}
+              />
+            )}
+            {ai && (
+              <Button
+                size="sm"
+                icon="settings"
+                onClick={() => {
+                  close();
+                  openAiSettings();
+                }}
+              >
+                {m.ask.open}
+              </Button>
+            )}
+          </div>
+        )}
       </Popover>
     </span>
   );

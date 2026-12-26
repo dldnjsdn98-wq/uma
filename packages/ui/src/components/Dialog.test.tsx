@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { Drawer } from './Drawer.tsx';
@@ -96,6 +96,47 @@ describe('Dialog', () => {
     tab(true);
     expect(document.activeElement).toBe(input);
     expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  /** 본문은 0~100px, 나머지 요소는 bottom까지 내려온 것으로 잰다(jsdom은 자리를 모두 0으로 준다) */
+  const layOut = (bottom: number) =>
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return new DOMRect(0, 0, 100, this.matches('[class$="__body"]') ? 100 : bottom);
+    });
+
+  it.each([
+    ['보이면 첫 요소', 100, '동의'],
+    ['접힌 아래에 있으면 본문', 101, '긴 글동의'],
+  ])('처음 포커스: 첫 요소가 %s', (_, bottom, text) => {
+    layOut(bottom);
+    for (const Layer of [Dialog, Drawer]) {
+      render(
+        <Layer open onClose={() => {}} title="안내">
+          긴 글<button>동의</button>
+        </Layer>,
+      );
+      expect(document.activeElement?.textContent).toBe(text);
+      cleanup();
+    }
+  });
+
+  it('본문에 포커스가 있을 때 앞에 갈 곳이 없으면 Shift+Tab은 끝으로 돈다', () => {
+    layOut(101);
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title="안내"
+        dismissible={false}
+        footer={<button>확인</button>}
+      >
+        긴 글<button>동의</button>
+      </Dialog>,
+    );
+    tab(true);
+    expect(document.activeElement?.textContent).toBe('확인');
   });
 
   it('dismissible=false면 ESC로 닫히지 않는다', () => {

@@ -4,6 +4,11 @@
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type {
+  AiAskRequest,
+  AiKeyResult,
+  AiModels,
+  AiProvider,
+  AndroidAiBridge,
   AndroidBridge,
   AndroidEncodedFrame,
   AndroidOverlayState,
@@ -61,10 +66,21 @@ interface DevicePlugin {
   vibrate(req: { ms: number }): Promise<void>;
 }
 
+/** 키를 돌려주는 메서드는 없다. 인자에 키와 물어본 내용이 들어 있으므로 여기서 로그를 남기지 않는다 */
+interface AiPlugin {
+  hasKey(req: { provider: AiProvider }): Promise<{ has: boolean }>;
+  setKey(req: { provider: AiProvider; key: string }): Promise<AiKeyResult>;
+  clearKey(req: { provider: AiProvider }): Promise<void>;
+  models(req: { provider: AiProvider }): Promise<AiModels>;
+  ask(req: AiAskRequest): ReturnType<AndroidAiBridge['ask']>;
+  cancel(): Promise<void>;
+}
+
 const ScreenCapture = registerPlugin<ScreenCapturePlugin>('ScreenCapture');
 const Overlay = registerPlugin<OverlayPlugin>('Overlay');
 const NativeOcr = registerPlugin<NativeOcrPlugin>('NativeOcr');
 const Device = registerPlugin<DevicePlugin>('UmaDevice');
+const Ai = registerPlugin<AiPlugin>('UmaAi');
 
 /** Capacitor 리스너(Promise 핸들)를 동기 해제 함수로 */
 function listen<T>(
@@ -137,6 +153,14 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
         ),
     },
     ocr: { recognize: (req) => NativeOcr.recognize(req) },
+    ai: {
+      hasKey: async (provider) => (await Ai.hasKey({ provider })).has,
+      setKey: (provider, key) => Ai.setKey({ provider, key }),
+      clearKey: (provider) => Ai.clearKey({ provider }),
+      models: (provider) => Ai.models({ provider }),
+      ask: (req) => Ai.ask(req),
+      cancel: () => Ai.cancel(),
+    },
     device: {
       permissions: () => Device.permissions(),
       requestNotifications: async () => (await Device.requestNotifications()).granted,

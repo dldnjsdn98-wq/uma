@@ -12,6 +12,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
+import kr.gongbang.uma.ai.AiPlugin
 import kr.gongbang.uma.capture.CaptureSession
 import kr.gongbang.uma.capture.ScreenCapturePlugin
 import kr.gongbang.uma.capture.ScreenCaptureService
@@ -22,7 +23,7 @@ import kr.gongbang.uma.overlay.OverlayKeepAliveService
 import kr.gongbang.uma.overlay.OverlayPlugin
 
 /**
- * 공용 렌더러(WebView)를 띄우는 액티비티. 앱 안 플러그인 4종을 Capacitor에 등록한다.
+ * 공용 렌더러(WebView)를 띄우는 액티비티. 앱 안 플러그인 5종을 Capacitor에 등록한다.
  * 화면은 읽기만 한다: 접근성 서비스·입력 주입·다른 앱 메모리 접근을 쓰지 않는다.
  */
 class MainActivity : BridgeActivity() {
@@ -31,9 +32,11 @@ class MainActivity : BridgeActivity() {
         registerPlugin(OverlayPlugin::class.java)
         registerPlugin(NativeOcrPlugin::class.java)
         registerPlugin(DevicePlugin::class.java)
+        registerPlugin(AiPlugin::class.java)
         super.onCreate(savedInstanceState)
         current = this
         enableEdgeToEdge()
+        bridge?.let { it.webView.webChromeClient = DiagConsole(it) }
         // 웹 화면이 그려지기 전의 흰 바탕을 앱 바탕색으로 바꾼다(시작 화면에서 넘어올 때 번쩍이지 않게)
         bridge?.webView?.setBackgroundColor(ContextCompat.getColor(this, R.color.app_background))
         // 게임 화면에 있는 동안(앱이 뒤에 있어도) 인식 파이프라인이 돌도록 WebView 렌더러 우선순위를 낮추지 않는다

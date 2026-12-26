@@ -22,7 +22,7 @@ import {
   history,
   redo,
   resetToOriginal,
-  setDraft,
+  editDraft,
   undo,
 } from './actions.ts';
 import { characterAt, type PlannerCtx } from './context.ts';
@@ -52,24 +52,27 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
   const { draft, evaluation, previewing } = ctx;
   const output = ctx.inputs.output;
 
-  /** 옮겨 본다. apply면 저장하고, 아니면 놓을 수 있는지만 본다 */
-  const tryMove = (from: number, to: number, apply: boolean) => {
+  const move = async (from: number, to: number) => {
     try {
-      const next = moveNode(ctx.editDraft, from, to, { base: ctx.state.base, output });
-      if (apply) {
-        void setDraft(next);
-        toast.success(m.tree.moved(from, to));
-      }
-      return true;
+      const saved = await editDraft(ctx.inputs.runner?.id, (d, { base }) =>
+        moveNode(d, from, to, { base, output }),
+      );
+      if (saved) toast.success(m.tree.moved(from, to));
     } catch (e) {
-      if (apply) toast.error(m.failure(asFailure(e)));
-      return false;
+      toast.error(m.failure(asFailure(e)));
     }
   };
-
-  const droppable = (from: number | null, to: number) =>
-    from === null ? null : tryMove(from, to, false) ? 'allowed' : 'blocked';
-  const drag = useNodeDrag(previewing, (from, to) => tryMove(from, to, true));
+  /** 옮기는 칸(from)을 to에 놓을 수 있는지 */
+  const droppable = (from: number | null, to: number) => {
+    if (from === null) return null;
+    try {
+      moveNode(ctx.editDraft, from, to, { base: ctx.state.base, output });
+      return 'allowed';
+    } catch {
+      return 'blocked';
+    }
+  };
+  const drag = useNodeDrag(previewing, (from, to) => void move(from, to));
 
   useEffect(() => {
     if (moving === null) return;
@@ -92,7 +95,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
       drop={drag.over === i ? droppable(drag.from(), i) : null}
       dragProps={drag.handleProps(i)}
       onMove={() => setMoving(moving === i ? null : i)}
-      onMoveHere={() => (tryMove(moving!, i, true), setMoving(null))}
+      onMoveHere={() => (void move(moving!, i), setMoving(null))}
       onOpen={onOpen}
     />
   );

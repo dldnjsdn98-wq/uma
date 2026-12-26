@@ -4,7 +4,7 @@ import type { ScreenRecognizer } from '../registry.ts';
 import { alternativesOf } from './ownership.ts';
 import { attempt, covered, readRegion, region, voteKey } from './training-region.ts';
 
-/** 시작 화면에서 그림 대조를 하는 프레임 수(ORB는 비싸다) */
+/** 시작 화면에서 칸마다 그림 대조를 하는 프레임 수(ORB는 비싸다). 가려서 못 본 프레임은 세지 않는다(D318) */
 const START_MATCH_FRAMES = 3;
 /** 서포트 칸을 이 폭까지 키워 대조한다: 태블릿에서는 88px이라 특징점이 모자라 못 찾는 카드가 있었다(D84) */
 const SUPPORT_WIDTH = 210;
@@ -21,6 +21,8 @@ const SUPPORT_FEATURES = { min: 2000, max: 2000, pxPerFeature: 1 };
 export function trainingStartRecognizer(): ScreenRecognizer {
   let segment = 0;
   let frames = 0;
+  /** 칸을 본 프레임 수 */
+  let seen = new Map<string, number>();
   let slots = new Map<string, Map<string, number>>();
   let scenarios: string[] = [];
   const add = (slot: string, hits: { id: string; count: number }[]) => {
@@ -32,8 +34,8 @@ export function trainingStartRecognizer(): ScreenRecognizer {
     const m = slots.get(slot);
     if (!m || !m.size) return [];
     const best = new Map<string, number>();
-    // 프레임 평균 일치 수로 점수를 매긴다
-    for (const [id, c] of m) best.set(id, c / Math.max(1, frames));
+    // 그 칸을 본 프레임의 평균 일치 수로 점수를 매긴다
+    for (const [id, c] of m) best.set(id, c / Math.max(1, seen.get(slot) ?? 0));
     return alternativesOf({ hits: best }).slice(0, 3);
   };
   return {
@@ -43,16 +45,26 @@ export function trainingStartRecognizer(): ScreenRecognizer {
       if (frame.kindChanged) {
         segment++;
         frames = 0;
+        seen = new Map();
         slots = new Map();
         scenarios = [];
       }
-      if (frames >= START_MATCH_FRAMES) return [];
       const layout: ScreenLayout | null = frame.info.layout;
       const names = Object.keys(layout?.regions ?? {});
       const found: [slot: string, hits: { id: string; count: number }[]][] = [];
-      const match = async (slot: string, kind: 'cards' | 'supports') => {
+      /** 이번 프레임에 본 칸 */
+      const looked: string[] = [];
+      /** 아직 더 봐야 하고 지금 보이는 칸이면 그 자리 */
+      const open = (slot: string) => {
         const rect = region(frame, slot);
-        if (!rect || covered(frame, rect)) return;
+        if (!rect || (seen.get(slot) ?? 0) >= START_MATCH_FRAMES || covered(frame, rect))
+          return null;
+        looked.push(slot);
+        return rect;
+      };
+      const match = async (slot: string, kind: 'cards' | 'supports') => {
+        const rect = open(slot);
+        if (!rect) return;
         const groups = await ctx.analyzer.match(
           frame.info.id,
           rect,
@@ -78,13 +90,14 @@ export function trainingStartRecognizer(): ScreenRecognizer {
           if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
       };
       for (const group of frames % 2 ? [supports, cards] : [cards, supports]) await group();
-      const title = region(frame, 'scenario');
+      const title = open('scenario');
       const read =
-        title && !covered(frame, title)
-          ? await attempt(ctx, 'start scenario', () => readRegion(frame, ctx, title))
-          : null;
+        title && (await attempt(ctx, 'start scenario', () => readRegion(frame, ctx, title)));
+      // 다 봤거나 남은 칸이 모두 가려 있다. 화면에 들어온 것은 한 번 알린다
+      if (!looked.length && frames) return [];
       // 모든 칸을 대조한 뒤에 센다: 중간에 오류가 나면 이 프레임은 없던 것으로 하고 다음 프레임에서 다시 한다(D68)
       frames++;
+      for (const slot of looked) seen.set(slot, (seen.get(slot) ?? 0) + 1);
       for (const [slot, hits] of found) add(slot, hits);
       if (read?.text) scenarios.push(read.text);
       const scenario = majorityVote(scenarios, voteKey).value;

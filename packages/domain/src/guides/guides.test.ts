@@ -5,6 +5,7 @@ import {
   expandCategory,
   expandSkillRefs,
   guideItems,
+  guideChoices,
   guideTargetsFor,
   hasTargets,
   itemTargets,
@@ -152,6 +153,21 @@ describe('guideTargetsFor(목표)', () => {
       staminaCut: 800,
       stats: { speed: null },
     });
+  });
+  it('사용자가 고른 공략 안에서만 고르고, 맞는 칸이 없으면 고르지 않은 것으로 본다', () => {
+    const pick = (guideKey: string, runner: string | null = null, pace: '2' | 'escape' = '2') =>
+      guideTargetsFor(guides, { ...goal(pace, runner), guideKey })!.itemId;
+    expect(pick('cm1/a')).toBe('cm1/a:group-leader');
+    expect(pick('cm1/b', '100101')).toBe('cm1/b:group-leader');
+    expect(pick('cm1/b', null, 'escape')).toBe('cm1/a:group-escape');
+    expect(pick('cm1/없음')).toBe(guideTargetsFor(guides, goal('2'))!.itemId);
+  });
+  it('guideChoices: 같은 대회·각질의 공략 파일만', () => {
+    const keys = (g: Parameters<typeof guideChoices>[1]) =>
+      guideChoices(guides, g).map((x) => x.key);
+    expect(keys(goal('2'))).toEqual(['cm1/a', 'cm1/b']);
+    expect(keys(goal('escape'))).toEqual(['cm1/a']);
+    expect(keys(goal('2', null, 'cm2'))).toEqual([]);
   });
   it('각질·대회가 다르거나 대회 목표가 아니면 null', () => {
     expect(guideTargetsFor(guides, goal('3'))).toBeNull();

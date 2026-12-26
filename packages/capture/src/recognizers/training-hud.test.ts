@@ -23,6 +23,7 @@ function setup() {
     stat0: { text: '135', look: 0 },
     pt: { text: '190', look: 0 },
   };
+  const reads = { date: 0, fail: false };
   let cur: Cell = cells.date;
   const analyzer = {
     crop: async (_id: number, r: { x: number; y: number }) => {
@@ -36,7 +37,13 @@ function setup() {
   const ctx = {
     analyzer,
     ocr: {
-      recognize: async () => ({ text: cur.text, lines: [{ text: cur.text, confidence: 90 }] }),
+      recognize: async () => {
+        if (cur === cells.date) {
+          if (reads.fail) throw new Error('ocr');
+          reads.date++;
+        }
+        return { text: cur.text, lines: [{ text: cur.text, confidence: 90 }] };
+      },
     },
     signal: new AbortController().signal,
     options: {},
@@ -64,7 +71,7 @@ function setup() {
     );
     return e?.type === 'training-hud' ? e : null;
   };
-  return { cells, frame };
+  return { cells, frame, reads };
 }
 
 describe('데뷔 전 HUD 기록 나누기(D106)', () => {
@@ -156,5 +163,38 @@ describe('훈련을 고른 화면의 지금 체력(D114)', () => {
     expect(energy(['empty', 251])).toBeNull();
     // 채운 부분 끝의 번진 열
     expect(energy(['fill', 100], ['lost', 3], ['empty', 148])).toBeNull();
+  });
+});
+
+describe('처음에 못 읽은 시기(D317)', () => {
+  it('그림이 그대로여도 다음 프레임에 다시 읽는다', async () => {
+    const { cells, frame } = setup();
+    cells.date.text = '';
+    expect(await frame()).toMatchObject({ dateText: null });
+    cells.date.text = '주니어급 7월 전반';
+    expect(await frame()).toMatchObject({ dateText: '주니어급 7월 전반' });
+  });
+
+  it('끝내 못 읽으면 같은 그림은 다섯 번까지만 읽고, 그림이 바뀌면 다시 읽는다', async () => {
+    const { cells, frame, reads } = setup();
+    cells.date.text = '';
+    for (let i = 0; i < 12; i++) await frame();
+    expect(reads.date).toBe(5);
+    cells.date = { text: '주니어급 7월 전반', look: 1 };
+    expect(await frame()).toMatchObject({ dateText: '주니어급 7월 전반' });
+  });
+});
+
+describe('시기를 읽다가 난 오류(1-B2)', () => {
+  it('아는 시기가 있으면 그 프레임은 버린다: 새 턴의 값을 앞 턴에 적지 않는다', async () => {
+    const { cells, frame, reads } = setup();
+    cells.date.text = '주니어급 7월 전반';
+    expect(await frame()).toMatchObject({ key: 'h0', skillPt: 190 });
+    cells.date = { text: '주니어급 7월 후반', look: 1 };
+    cells.pt = { text: '210', look: 1 };
+    reads.fail = true;
+    await expect(frame()).rejects.toThrow('ocr');
+    reads.fail = false;
+    expect(await frame()).toMatchObject({ key: 'h1', dateText: '주니어급 7월 후반', skillPt: 210 });
   });
 });

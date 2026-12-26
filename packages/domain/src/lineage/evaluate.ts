@@ -244,7 +244,7 @@ function inferRentals(placed: Placed, { isOwned, base }: EvaluateContext): Renta
       (i === 1 || i === 2) &&
       parentsOf(i).every((j) => placed.has(j) && !ownedAt(j)) &&
       ownedAt(other) &&
-      parentsOf(other).some(ownedAt);
+      (!!placed.get(other)!.individual || parentsOf(other).some(ownedAt));
     if (!isOwned(card.id) || registered || ownParentRental) stages.push(rentalStage(i));
   }
   return stages;

@@ -5,10 +5,11 @@
  */
 import { toggleId, type Marks, type SkillPrefs } from './store.ts';
 
-/** 현재 목표(없으면 null): id와 그 목표의 필수 */
+/** 현재 목표(없으면 null): id와 그 목표의 필수·제외 */
 export interface ActiveGoalMarks {
   goalId: string;
   required: readonly string[];
+  excluded: readonly string[];
 }
 
 export function effectiveMarks(prefs: SkillPrefs, goal: ActiveGoalMarks | null): Marks {
@@ -47,31 +48,30 @@ export function setBaseRequired(prefs: SkillPrefs, skillId: string, on: boolean)
 }
 
 export interface SeedPlan {
-  /** 목표의 필수에 더할 스킬(base.required 중 아직 없는 것) */
+  /** 목표의 필수에 더할 스킬(base.required 중 아직 없고, 목표에서 제외하지 않은 것) */
   addRequired: string[];
-  /** 항목을 만들고(시드 표시) 없는 목표의 항목은 지운 다음 상태 */
+  /** 항목을 만들고(시드 표시) 남길 목표가 아닌 항목은 지운 다음 상태 */
   next: SkillPrefs;
 }
 
 /**
  * 목표를 처음 볼 때 한 번: base.required를 그 목표의 필수에 더하고(결정: 새 목표의 필수 시작값 = base.required)
  * byGoal에 항목(북마크 null = base 따름)을 만든다. 이미 본 목표면 null.
- * liveGoalIds를 주면 없는 목표의 항목을 정리한다(목표 삭제 뒤 남은 항목).
+ * keepGoalIds를 주면 거기 없는 목표의 항목을 정리한다(예전에 지운 목표의 남은 항목).
  */
 export function seedGoal(
   prefs: SkillPrefs,
   goal: ActiveGoalMarks,
-  liveGoalIds?: readonly string[],
+  keepGoalIds?: ReadonlySet<string>,
 ): SeedPlan | null {
   if (prefs.byGoal[goal.goalId]) return null;
-  const live = liveGoalIds ? new Set(liveGoalIds) : null;
   const byGoal = Object.fromEntries(
-    Object.entries(prefs.byGoal).filter(([id]) => !live || live.has(id)),
+    Object.entries(prefs.byGoal).filter(([id]) => !keepGoalIds || keepGoalIds.has(id)),
   );
   byGoal[goal.goalId] = { bookmarks: null };
-  const have = new Set(goal.required);
+  const decided = new Set([...goal.required, ...goal.excluded]);
   return {
-    addRequired: prefs.base.required.filter((id) => !have.has(id)),
+    addRequired: prefs.base.required.filter((id) => !decided.has(id)),
     next: { ...prefs, byGoal },
   };
 }

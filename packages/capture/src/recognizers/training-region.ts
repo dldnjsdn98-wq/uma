@@ -11,7 +11,6 @@ import {
   type RgbaImage,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
-import { cleanOcrText } from './factor.ts';
 
 /** 서명 칸 하나라도 이만큼 바뀌면 글자가 바뀐 것으로 본다(HUD 다시 읽기) */
 export const CHANGED = 14;
@@ -20,6 +19,14 @@ export const NEW_TEXT = 12;
 /** 글자 표가 이만큼 같으면 그만 읽는다 */
 export const AGREE = 2;
 export const MAX_TEXT_READS = 5;
+
+/** OCR 원문 정리: 앞뒤 공백, 줄바꿈, 흔한 잡음 기호 */
+export const cleanOcrText = (s: string): string =>
+  s
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[|_~`'"“”‘’]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 export const voteKey = (s: string) => s.replace(/\s+/g, '');
 

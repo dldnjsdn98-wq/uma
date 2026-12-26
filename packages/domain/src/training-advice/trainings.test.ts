@@ -50,7 +50,7 @@ const miss = (skillId: string, x: Partial<MissingHint> = {}): MissingHint => ({
   ...x,
 });
 const input = (menus: TrainingMenuRead[], x: Partial<AdviceInput> = {}): AdviceInput => ({
-  state: { ended: false, deck: { supports: DECK }, acquired: {}, hints: {} } as never,
+  state: { ended: false, deck: { supports: DECK }, acquired: {}, hints: {}, entries: [] } as never,
   turn: {
     turn: 20,
     turnsLeft: 5,

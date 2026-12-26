@@ -272,6 +272,7 @@ export const m = {
     skills: '확인한 스킬(쉼표)',
     add: '새 이력',
     saved: '대여 이력 저장됨',
+    full: (max: number) => `대여 이력은 ${max}개까지예요. 안 쓰는 이력을 지우세요`,
     positions: ['', '부모 1', '부모 2', '조부모 1-1', '조부모 1-2', '조부모 2-1', '조부모 2-2'],
   },
   image: {
@@ -287,6 +288,7 @@ export const m = {
     title: '저장 슬롯',
     name: '이름',
     empty: '저장한 가계도가 없어요',
+    full: (max: number) => `저장은 ${max}개까지예요. 안 쓰는 것을 지우세요`,
     saved: '저장됨',
   },
   deckSent: '인자작 덱으로 보냄',

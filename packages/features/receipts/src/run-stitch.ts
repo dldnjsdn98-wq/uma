@@ -36,7 +36,8 @@ export async function runStitch(
   workId: string,
   signal?: AbortSignal,
 ): Promise<RunResult> {
-  const work = await deps.works.get(workId);
+  // 줄 서 있는 저장(방금 고친 영역 등)이 끝난 뒤의 작업을 읽는다. 바로 읽으면 옛 값으로 합친다
+  const work = await serial(deps, () => deps.works.get(workId));
   if (!work) return failed('stale');
   const used = usedEntries(work);
   if (used.length < 2)

@@ -3,6 +3,7 @@ import { isListed } from '@uma/domain/kr-release';
 import {
   gimmickKey,
   gimmicksFor,
+  isCheckedBeforeKrRelease,
   isGimmickStale,
   mergeGimmicks,
   timingLabel,
@@ -45,14 +46,14 @@ function ScenarioView({ data, scenarioId }: { data: ScenarioData; scenarioId: st
   const includeUpcoming = includeUnreleased.value;
   const userEdits = gimmickEdits.value.value;
   const merged = useMemo(() => mergeGimmicks(data.gimmicks, userEdits), [data, userEdits]);
-  const { options: scenarios, current } = useMemo(
-    () =>
-      scenarioChoice(
-        data.scenarios.filter((s) => isListed(krDates(s.dates), { includeUpcoming, today })),
-        merged,
-        scenarioId,
-      ),
-    [data, merged, includeUpcoming, today, scenarioId],
+  const listed = (s: TrainingScenario, includeUpcoming: boolean) =>
+    isListed(krDates(s.dates), { includeUpcoming, today });
+  // krDates가 일정 보정 시그널을 읽는다. useMemo로 감싸면 보정이 바뀌어도 옛 목록이 남는다
+  const { options: scenarios, current } = scenarioChoice(
+    data.scenarios.filter((s) => listed(s, includeUpcoming)),
+    merged,
+    scenarioId,
+    (s) => listed(s, false),
   );
   const [editing, setEditing] = useState<EditTarget | null>(null);
   // 시나리오를 바꾸면 편집을 닫는다. 열어 두면 화면에 없는 이전 시나리오에 저장된다
@@ -108,7 +109,15 @@ function ScenarioView({ data, scenarioId }: { data: ScenarioData; scenarioId: st
           data-testid="gimmick-list"
         >
           {list.map((g) => (
-            <GimmickRow key={g.key} g={g} today={today} onEdit={() => openEdit(g)} />
+            <GimmickRow
+              key={g.key}
+              g={g}
+              today={today}
+              jpBasis={
+                !!g.checkedAt && isCheckedBeforeKrRelease(g.checkedAt, krDates(current.dates))
+              }
+              onEdit={() => openEdit(g)}
+            />
           ))}
         </ol>
       )}
@@ -117,7 +126,17 @@ function ScenarioView({ data, scenarioId }: { data: ScenarioData; scenarioId: st
   );
 }
 
-function GimmickRow({ g, today, onEdit }: { g: MergedGimmick; today: string; onEdit: () => void }) {
+function GimmickRow({
+  g,
+  today,
+  jpBasis,
+  onEdit,
+}: {
+  g: MergedGimmick;
+  today: string;
+  jpBasis: boolean;
+  onEdit: () => void;
+}) {
   const when = timingLabel(g.timing) ?? m.scenario.screen;
   return (
     <li class="guides-gimmick">
@@ -152,6 +171,7 @@ function GimmickRow({ g, today, onEdit }: { g: MergedGimmick; today: string; onE
       {(g.checkedAt || g.source) && (
         <div class="guides-row uma-muted">
           {g.checkedAt && <span class="uma-num">{m.checkedAt(g.checkedAt)}</span>}
+          {jpBasis && <span>{m.evidence.server.jp}</span>}
           {g.source && <ExternalLink href={g.source}>{m.detail.source}</ExternalLink>}
         </div>
       )}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** 육성 기록 → 인자 평가 개체의 키운 정보(FAC-12) */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { FactorRaisingInput } from '@uma/schema/factors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from './messages.ts';
@@ -107,6 +107,22 @@ describe('[인자 평가에 연결]', () => {
     fireEvent.click(btn(m.raising.link));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.linkRaising).toHaveBeenCalledWith('b', { ...info, parents: ['a', null] });
+  });
+
+  it('개체 목록이 늦게 와도 부모를 다시 센다(D248)', async () => {
+    const all = list.value;
+    list.value = [];
+    try {
+      mocks.info = null;
+      await show();
+      mocks.info = info; // 부모만 있는 기록: 개체를 읽어야 넘길 것이 생긴다
+      act(() => void (list.value = all));
+      expect(screen.getByText(/부모 1\/2/)).toBeTruthy();
+      pick(/개체 나/);
+      expect(btn(m.raising.link).disabled).toBe(false);
+    } finally {
+      list.value = all;
+    }
   });
 
   it('이미 키운 정보가 있으면 바꾸기 전에 묻는다. 다른 개체를 고르면 물음을 거둔다', async () => {

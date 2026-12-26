@@ -23,7 +23,8 @@ export interface DesignInputs {
  */
 export function designKey(i: DesignInputs): string {
   const { goal, adjustments, balance, statProfile, recovery, valuator } = i.profile;
-  const { factorExcluded, ...state } = i.state;
+  // 고른 덱은 추천을 바꾸지 않는다
+  const { factorExcluded, chosen: _, ...state } = i.state;
   // 다른 목표의 목록은 이 덱과 상관없다. 뺀 것이 없으면 v3에서 남긴 덱과 같은 글자가 된다
   const excluded = [...(factorExcluded[goal.id] ?? [])].sort();
   return JSON.stringify([
@@ -42,13 +43,14 @@ export function designKey(i: DesignInputs): string {
 export function rememberShown(
   ctx: DesignContext,
   ssr: DesignInputs['ssr'],
-  design: Pick<Design, 'slots'>,
+  design: Pick<Design, 'slots' | 'choices'>,
 ): void {
   const next = {
     key: designKey({ ...ctx, ssr }),
     slots: design.slots.map((s) => s?.cardId ?? null),
+    eventChoices: [...design.choices],
   };
   const cur = shownDeck.value.value;
-  if (cur.key === next.key && cur.slots.join() === next.slots.join()) return;
+  if (JSON.stringify(cur) === JSON.stringify(next)) return;
   shownDeck.set(next).catch(() => undefined);
 }

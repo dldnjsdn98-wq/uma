@@ -21,6 +21,15 @@ async function addShuffled(page: Page) {
   await expect(photos(page)).toHaveCount(3);
 }
 
+/** 합치기가 끝날 때까지 기다린다. 실패도 끝난 것이라, 틀린 결과면 다음 확인에서 바로 실패한다 */
+async function finished(page: Page) {
+  const status = page.locator('.receipts-status');
+  await expect(status.locator('.receipts-summary, .uma-field__error')).toBeVisible({
+    timeout: 150_000,
+  });
+  return status;
+}
+
 async function cropAll(page: Page) {
   for (let i = 0; i < 3; i++) {
     await photos(page).nth(i).click();
@@ -38,8 +47,8 @@ test('영수증: 순서 상관없이 합치고, 새로고침해도 작업과 결
   await addShuffled(page);
   await cropAll(page);
   await page.getByRole('button', { name: '합치기', exact: true }).click();
-  const status = page.locator('.receipts-status');
-  await expect(status).toContainText('자동 순서: 2 → 3 → 1', { timeout: 150_000 });
+  const status = await finished(page);
+  await expect(status).toContainText('자동 순서: 2 → 3 → 1');
   await expect(status).toContainText('1,000px 중복 제거');
   await expect(status).toContainText(`1080×${fx.expectedHeight}px`);
   await expect(page.getByRole('img', { name: '합친 영수증' })).toBeVisible();
@@ -65,7 +74,7 @@ test('영수증: 수동 보정으로 이음매 겹침을 고쳐 다시 합친다
   await addShuffled(page);
   await cropAll(page);
   await page.getByRole('button', { name: '합치기', exact: true }).click();
-  await expect(page.locator('.receipts-status')).toContainText('자동 순서', { timeout: 150_000 });
+  await expect(await finished(page)).toContainText('자동 순서');
   await page.getByRole('radio', { name: '수동 보정' }).click();
   // 자동 결과 순서로 다시 놓이고 이음매 칸에 찾은 값이 채워진다
   await expect(page.getByLabel('1–2 겹침 (px)')).toHaveValue('500');
@@ -74,10 +83,9 @@ test('영수증: 수동 보정으로 이음매 겹침을 고쳐 다시 합친다
     .getByRole('button', { name: '다시 합치기' })
     .or(page.getByRole('button', { name: '합치기', exact: true }))
     .click();
-  await expect(page.locator('.receipts-status')).toContainText(`1080×${fx.expectedHeight + 50}px`, {
-    timeout: 150_000,
-  });
-  await expect(page.locator('.receipts-status')).toContainText('수동 순서: 1 → 2 → 3');
+  const status = await finished(page);
+  await expect(status).toContainText(`1080×${fx.expectedHeight + 50}px`);
+  await expect(status).toContainText('수동 순서: 1 → 2 → 3');
 });
 
 test('보관함에서 영수증 합치기로 바로 가고, 빈 화면의 주요 버튼은 하나씩만 있다(#14·#24)', async ({

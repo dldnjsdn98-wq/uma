@@ -2,12 +2,12 @@ import { defineFeature } from '@uma/schema';
 import { getStorage, lazyPage, navigate } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
 import { m } from './messages.ts';
-import { myEventsStore, sessionsStore, settingsStore } from './store.ts';
+import { aiDeviceStore, aiStore, myEventsStore, sessionsStore, settingsStore } from './store.ts';
 
 /**
  * 육성 도우미(TRN, T15): 육성 중 게임 화면을 보기만 하며 진행·스킬 힌트·남은 서포트 이벤트를 보여 준다.
  * 화면 인식은 데스크톱·웹(화면 공유)에서, 오버레이 창은 데스크톱에서만. 기록은 수동으로도 쓸 수 있다.
- * 받는 intent: training.saveUnknownEvent(TRN-10). 보내는 것: skillBudget.importCandidates(T13), factors.addIndividual(T12).
+ * 받는 intent: training.saveUnknownEvent(TRN-10)·setPaused·askAi(TRN-17). 보내는 것: skillBudget.importCandidates(T13), factors.addIndividual(T12).
  */
 export default defineFeature({
   id: 'training',
@@ -19,11 +19,12 @@ export default defineFeature({
   // 데스크톱·안드로이드에서만 보인다(docs/05 3장, UI/UX #24). 웹판에는 오버레이 창이 없다
   requires: ['overlayWindow'],
   Page: lazyPage(() => import('./TrainingPage.tsx')),
-  storage: [sessionsStore, settingsStore, myEventsStore],
+  storage: [sessionsStore, settingsStore, myEventsStore, aiStore, aiDeviceStore],
   backup: storeBackupSlice(getStorage, {
     id: 'training',
     title: m.title,
-    stores: [sessionsStore, settingsStore, myEventsStore],
+    // aiDeviceStore는 넣지 않는다: 동의는 이 기기의 키와 함께 있어야 한다
+    stores: [sessionsStore, settingsStore, myEventsStore, aiStore],
   }),
   commands: () => [
     {
@@ -41,6 +42,11 @@ export default defineFeature({
       const { pauseLive } = await import('./state.ts');
       pauseLive(paused);
     },
+    // 버블의 [AI에게 물어보기](TRN-17). 답은 오버레이 내용으로 간다
+    'training.askAi': async () => {
+      const { askAi } = await import('./ask/ask-state.ts');
+      void askAi();
+    },
     // 오버레이·버블의 [이 이벤트 저장](TRN-10): 육성 도우미로 가서 저장 대화상자를 연다(자동 저장 아님)
     'training.saveUnknownEvent': async () => {
       navigate('/training');
@@ -49,18 +55,21 @@ export default defineFeature({
     },
   },
   async setup() {
-    const [{ initTraining, persistNow }, { wireOverlay }, { wireSkillOutlines }] =
+    const [{ initTraining, persistNow }, { wireOverlay }, { wireSkillOutlines }, { wireAsk }] =
       await Promise.all([
         import('./state.ts'),
         import('./overlay-state.ts'),
         import('./skill-outlines.ts'),
+        import('./ask/ask-state.ts'),
       ]);
     void initTraining();
     const off = wireOverlay();
     const offOutlines = wireSkillOutlines();
+    const offAsk = wireAsk();
     return () => {
       off?.();
       offOutlines?.();
+      offAsk?.();
       void persistNow();
     };
   },

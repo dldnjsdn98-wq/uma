@@ -48,6 +48,22 @@ const stop = platform.folderWatch?.start((files) => addScreens(deps, files, 'fol
 stop?.(); // 끈 동안 생긴 파일은 다음에 켤 때 가져오지 않는다
 ```
 
+## AI에게 물어보기(T23, `platform.ai`)
+
+사용자가 자기 API 키를 넣었을 때만 쓴다. 웹판에는 없다. 자세한 뜻은 `src/ai.ts`.
+
+```ts
+const ai = platform.ai; // 없으면 설정과 버튼을 보이지 않는다
+const saved = await ai.setKey('claude', key); // 실패: no-secure-storage | bad-format. 키를 다시 읽는 함수는 없다
+const m = await ai.models('claude'); // 키 확인도 이것으로 한다
+const r = await ai.ask({ provider: 'claude', model, system, input, schema });
+if (r.ok) check(r.json); // 스키마의 길이 제한 등은 부르는 쪽이 확인한다
+await ai.cancel(); // 턴이 바뀌면 멈춘다
+```
+
+- 스키마의 객체마다 `additionalProperties: false`와 `required`를 적는다.
+- `system`은 바뀌지 않는 앞부분, `input`은 이번에 바뀐 값이다(앞부분이 같으면 값이 싸진다).
+
 ## 게임 화면 캡처(T04, `has('screenCapture')`)
 
 읽기 전용이다. 창 그림만 받고 입력 자동화·메모리 접근은 하지 않는다. 프레임은 저장·전송하지 않는다.

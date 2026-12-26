@@ -136,6 +136,7 @@ export const m = {
     banned: (n: number) => `금지 스킬 ${n.toLocaleString('ko-KR')}개`,
     bannedList: '금지 스킬 목록',
     guide: '공략 기준',
+    guidePick: '목표에 쓸 공략',
     guideHelp: (n: number, accel: number | null, stamina: number | null) =>
       [
         `목표 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
@@ -253,8 +254,6 @@ export const m = {
     switch (r.code) {
       case 'required-user':
         return '직접 필수로 지정했어요';
-      case 'required-guide':
-        return '공략의 필수 스킬이에요';
       case 'guide':
         return '대회 추천 스킬이라 핵심 이상으로 봐요';
       case 'excluded':

@@ -2,18 +2,25 @@ import { useMemo } from 'preact/hooks';
 import { plannedPicks } from '@uma/domain/deck';
 import { Button, Skeleton } from '@uma/ui';
 import { Legend } from '../Legend.tsx';
-import type { DesignContext } from '../model.ts';
+import type { Design, DesignContext } from '../model.ts';
 import { cm } from './messages.ts';
 import { PickLine } from './PickLine.tsx';
-import { useSupportEvents } from './useCases.ts';
+import { useSupportEvents } from '../useSupportEvents.ts';
 import './cases.css';
 
-/** 덱에 적용한 카드에서 정해 둔 이벤트 선택지(D93). 자동 단계는 고를 것이 아니라 '자동 발생'으로 보인다 */
-export function ChosenEvents({ ctx, cardId }: { ctx: DesignContext; cardId: string }) {
-  const { eventChoices } = ctx.state;
+/** 덱 카드에서 고를 이벤트 선택지: 직접 정한 것(D93)과 추천이 정한 것. 자동 단계는 고를 것이 아니라 '자동 발생'으로 보인다 */
+export function ChosenEvents({
+  ctx,
+  design,
+  cardId,
+}: {
+  ctx: DesignContext;
+  design: Pick<Design, 'choices'>;
+  cardId: string;
+}) {
   const choices = useMemo(
-    () => eventChoices.filter((c) => c.cardId === cardId),
-    [eventChoices, cardId],
+    () => design.choices.filter((c) => c.cardId === cardId),
+    [design, cardId],
   );
   const ids = useMemo(() => (choices.length ? [cardId] : []), [choices, cardId]);
   const { events, error, retry } = useSupportEvents(ids);

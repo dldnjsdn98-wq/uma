@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { matchLines } from './training-inherit.ts';
+import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
+import { inheritReader, matchLines } from './training-inherit.ts';
 import { hintLvOf } from './training-skills.ts';
 
 const up = (name: string, n: number) => `「${name}」의 힌트 Lv이 ${n} 올랐다`;
@@ -61,6 +62,81 @@ describe('오른 값을 한 번은 못 읽은 줄(D236)', () => {
     expect(newLines([up('교토 경기장○', 1)], ['「도쿄 경기장○」의 힌트 Lv이 올랐다'])).toHaveLength(
       1,
     );
+  });
+});
+
+describe('처음에 흐리게 읽힌 줄(D321)', () => {
+  const [w, h] = [495, 93];
+  /** 줄마다 주황·갈색 글자가 있는 결과 창. seed로 글자 자리가 달라진다 */
+  const windowOf = (rows: number, seed: number) => {
+    const data = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (let n = 0; n < rows; n++)
+      for (let y = 6 + n * 30; y < 24 + n * 30; y++)
+        for (let x = 40; x < 400; x++)
+          if ((x >> 3) % 2 === 0 && (x + seed * 40) % 120 < 80)
+            data.set([255, 110, 50, 255], (y * w + x) * 4);
+    return { width: w, height: h, data };
+  };
+  /** 화면마다 줄들을 읽힌 그대로 준다. 낸 힌트의 key와 글자 */
+  const read = async (screens: string[][], seen: string[] = []) => {
+    const r = inheritReader();
+    const out: string[] = [];
+    let queue: string[] = [];
+    let img = windowOf(0, 0);
+    const ctx = {
+      analyzer: { crop: async () => img },
+      ocr: { recognize: async () => ({ text: queue.shift() ?? '', lines: [] }) },
+      signal: new AbortController().signal,
+      options: {},
+    } as unknown as RecognizerContext;
+    for (const [i, rows] of screens.entries()) {
+      queue = [...rows];
+      img = windowOf(rows.length, i);
+      const frame = {
+        index: i,
+        at: i * 500,
+        kindChanged: i === 0,
+        info: { id: i, kind: 'other', area: { x: 0, y: 0, width: 562.5, height: 1000 } },
+      } as unknown as AnalyzedFrame;
+      for (const e of await r.read(frame, ctx, new Set(seen)))
+        if (e.type === 'training-hint') out.push(`${e.key} ${e.text}`);
+      expect(queue).toEqual([]);
+    }
+    return { out, left: r.leave() };
+  };
+  const [a, b, c] = [up('발판', 2), up('추입의 요령○', 1), up('투쟁심', 1)];
+  const blurred = '「추입의 요령○」의 힌트 ㄴ0이 1 올탔다';
+
+  it('다음 화면에서 힌트로 읽히면 그때 한 번 낸다', async () => {
+    const { out, left } = await read([
+      [a, blurred],
+      [a, b],
+      [a, b, c],
+    ]);
+    expect(out).toEqual([`inherit1:1 ${a}`, `inherit1:2 ${b}`, `inherit1:3 ${c}`]);
+    expect(left).toEqual([a, b, c]);
+  });
+
+  it('바로 앞 이벤트에서 이미 낸 힌트면 내지 않는다', async () => {
+    const { out } = await read(
+      [
+        [a, blurred],
+        [a, b],
+      ],
+      [b],
+    );
+    expect(out).toEqual([`inherit1:1 ${a}`]);
+    expect(
+      (
+        await read(
+          [
+            [a, b],
+            [b, c],
+          ],
+          [b],
+        )
+      ).out,
+    ).toEqual([`inherit1:1 ${a}`, `inherit1:2 ${c}`]);
   });
 });
 

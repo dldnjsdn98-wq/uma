@@ -135,6 +135,42 @@ describe('인자 상세', () => {
     expect(events.filter((e) => e.type === 'individual-change')).toHaveLength(1);
   });
 
+  it('우리 버블이 덮은 이름과 별은 읽지 않고, 비켜난 뒤에 읽는다(D320)', async () => {
+    // 덮인 동안에는 버블의 색과 글자가 별과 이름으로 읽힌다
+    let hidden = true;
+    const analyzerOf = port({
+      factorCards: async (id) => {
+        hidden = id < 4;
+        return [hidden ? { ...card, stars: 1, color: 'red' } : card];
+      },
+    });
+    const readBy = async (bubble: (typeof info.occlusions & object)[number]) => {
+      const { ocr } = fakeOcr([...times(1, '파워'), '스피드']);
+      const infos = Array.from({ length: 8 }, (_, i) => ({
+        ...info,
+        ...(i < 4 && { occlusions: [bubble] }),
+      }));
+      const { events } = await run(
+        factorRecognizer(),
+        { analyzer: analyzerOf, ocr, options },
+        infos,
+      );
+      return factors(events);
+    };
+    // 이름과 별을 모두 덮음: 덮인 동안에는 카드를 내지 않는다
+    const both = await readBy({ x: 100, y: 150, width: 100, height: 100 });
+    expect(both[0]).toMatchObject({ stars: 3, color: 'blue' });
+    expect(both.at(-1)).toMatchObject({ votes: { stars: 4 }, stars: 3, color: 'blue' });
+    // 이름만 덮음: 별은 센다. 이름과 색은 비켜난 뒤의 것이다
+    const name = await readBy({ x: 100, y: 100, width: 100, height: 95 });
+    expect(name[0]).toMatchObject({ name: null, color: null, stars: 1 });
+    expect(name.at(-1)).toMatchObject({ color: 'blue' });
+    // 별만 덮음: 이름은 읽는다
+    const stars = await readBy({ x: 100, y: 195, width: 100, height: 100 });
+    expect(stars[0]).toMatchObject({ name: '파워', stars: null });
+    expect(stars.at(-1)).toMatchObject({ stars: 3 });
+  });
+
   it('사용자가 멈춰서 난 오류는 그대로 올린다', async () => {
     const stop = new AbortController();
     const ocr = {

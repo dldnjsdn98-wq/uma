@@ -90,6 +90,7 @@ export const data: DeckData = {
   index: buildSkillIndex(file(['1', '2', '3', '4'].map(skill))),
   performance: supports.map((s) => perf(s.id)),
   guides: [],
+  skillOptions: new Map(),
 };
 const valuation = (
   skillId: string,

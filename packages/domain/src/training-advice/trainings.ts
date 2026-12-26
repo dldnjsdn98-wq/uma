@@ -7,7 +7,7 @@ import { bondCount, friendshipCount, friendshipMore, friendshipOf } from './bond
 import { isRead, type TrainingComparison, type TrainingMarks } from './compare.ts';
 import { deckKeyHints, hintedTrainings, hintReason, hintUnread } from './hint.ts';
 import { BOND_MIN } from './limits.ts';
-import { shortfalls } from './rules.ts';
+import { pointGap, shortfalls, usesTargets } from './rules.ts';
 import {
   STAT_KEYS,
   type AdviceGroup,
@@ -57,6 +57,10 @@ export function trainingFacts(
   const k = known(i, off);
   const short = off.has('stats') ? null : shortfalls(i);
   const names = deckKeyHints(i);
+  const gap = off.has('skills') ? null : pointGap({ ...i, skillPt: i.turn.skillPt });
+  // 스탯이 Pt보다 먼저다: 목표 스탯을 쓰는데 지금 스탯을 못 읽었으면 Pt만 보고 고르지 않는다
+  const unread = !off.has('stats') && !short && usesTargets(i);
+  const needPt = i.factorRun ? (gap ?? 0) : unread ? null : gap || null;
   const facts = STAT_KEYS.flatMap((stat): TrainingFacts[] => {
     const read = k.menus.find((r) => r.selected === stat);
     if (!read) return [];
@@ -94,6 +98,7 @@ export function trainingFacts(
         fill: short && readable ? Object.values(fills).reduce((sum, x) => sum + x, 0) : null,
         fills,
         skillPt: read.skillPt,
+        needPt,
         failRate: read.failRate,
         unknown,
       },
@@ -110,6 +115,27 @@ export function trainingFacts(
     ),
     hinted: hinted.length ? { stats: hinted, names } : null,
   };
+}
+
+/**
+ * 눌러 본 훈련마다 아는 것(`STAT_KEYS` 순). 끈 종류 없이, 권하는 말도 없이. mark = `!`가 뜸(남은 핵심 힌트가 있는지와 관계없이),
+ * 못 읽었으면 null
+ */
+export function pressedFacts(i: AdviceInput): (TrainingFacts & { mark: boolean | null })[] {
+  const menus = latest(i);
+  const hinted = hintedTrainings(menus);
+  return trainingFacts(i, new Set(), null).facts.map((f) => ({
+    ...f,
+    mark: hinted.includes(f.stat) || (hintUnread(menus, f.stat) ? null : false),
+  }));
+}
+
+/** 단추로만 아는, 안 눌러 본 훈련: 우정 훈련(무지개 테두리)이거나 `!`가 뜸 */
+export function litTrainings(i: AdviceInput) {
+  const { menus, friendly, hinted } = known(i, new Set());
+  return STAT_KEYS.filter((s) => !menus.some((r) => r.selected === s))
+    .map((stat) => ({ stat, friendship: friendly.includes(stat), hint: hinted.includes(stat) }))
+    .filter((x) => x.friendship || x.hint);
 }
 
 /** 비교 표에 우정·`!`를 더한다. 읽은 칸이 없으면 받은 그대로다 */

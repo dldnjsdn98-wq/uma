@@ -101,3 +101,4 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
   - D289 오버레이: 저장된 위치에서 머리 줄을 잡을 수 없으면 주 화면 안으로 옮겨 띄운다(`fitBounds`).
   - D290 `overlay.onState`: 데스크톱과 안드로이드가 `packages/platform/src/overlay-state.ts`를 함께 쓴다.
   - 5-B2 라이선스 창의 preload 상속: 사실이 아니다. Electron 45에서 새 창은 부모의 preload를 물려받지 않는다(직접 넣은 창과 비교해 확인, e2e `electron.spec.ts`가 계속 지킨다).
+- **켜고 가만히 있을 때의 바깥 요청(2026-12-26, T18이 찾음)**: Chromium이 세션을 만들자마자 `redirector.gvt1.com`에서 맞춤법 사전을 받으려 했다. 창의 `spellcheck: false`로는 막히지 않아 `session-created`에서 `setSpellCheckerLanguages([])`로 받을 언어를 비운다. `e2e/desktop/idle-network.spec.ts`가 켜고 가만히 두면 바깥 요청이 없는지 본다. Electron 45의 문서로는 macOS는 운영체제의 맞춤법 검사를 써서 사전을 받지 않고 이 함수는 아무 일도 하지 않는다. Windows는 예외가 적혀 있지 않지만 확인하지 못했다. 설치본은 이 밖에 업데이트를 확인한다(시작 10초 뒤, 6시간마다).

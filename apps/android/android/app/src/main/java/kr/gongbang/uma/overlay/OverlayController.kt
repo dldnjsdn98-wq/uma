@@ -103,9 +103,13 @@ object OverlayController {
         )
     }
 
-    /** 바꾼 params를 떠 있는 창에 반영한다 */
+    /** 바꾼 params를 떠 있는 창에 반영한다. 시스템이 창을 먼저 떼어 냈으면 넘어간다: detachWatcher가 곧 정리한다 */
     private fun updateLayout(v: View, p: WindowManager.LayoutParams) {
-        env?.wm?.updateViewLayout(v, p)
+        try {
+            env?.wm?.updateViewLayout(v, p)
+        } catch (e: IllegalArgumentException) {
+            return
+        }
         snapshotOccluders()
     }
 
@@ -125,11 +129,7 @@ object OverlayController {
         }
         if (p.params.alpha == alpha) return
         p.params.alpha = alpha
-        try {
-            updateLayout(p.root, p.params)
-        } catch (e: IllegalArgumentException) {
-            // 시스템이 창을 먼저 떼어 냈다: detachWatcher가 곧 정리한다
-        }
+        updateLayout(p.root, p.params)
     }
 
     private fun changed() {
@@ -248,11 +248,7 @@ object OverlayController {
         if (bubbleTouch?.dragging == true) return
         val open = if (expanded) panel?.params?.run { OverlayGeometry.Box(x, y, width, height) } else null
         b.place(e.prefs, open)
-        try {
-            updateLayout(b.root, b.params)
-        } catch (x: IllegalArgumentException) {
-            // 시스템이 창을 먼저 떼어 냈다: detachWatcher가 곧 정리한다
-        }
+        updateLayout(b.root, b.params)
     }
 
     private fun forgetBubble() {

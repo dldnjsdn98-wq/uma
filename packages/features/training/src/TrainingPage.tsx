@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { videoFileSource, type CaptureSourceInfo, type FrameSource } from '@uma/capture';
 import { usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import { Button, PageHeader, Panel, Tabs, toast } from '@uma/ui';
 import { AdviceCard } from './advice/AdviceCard.tsx';
 import { adviceNow, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { AiSettings } from './ask/AiSettings.tsx';
+import { askAi, askNow, openAiSettings } from './ask/ask-state.ts';
+import { AskAi } from './ask/AskAi.tsx';
+import { InheritCard } from './inherit/InheritCard.tsx';
+import { inheritNow } from './inherit/inherit-state.ts';
 import { ConnectPanel } from './ConnectPanel.tsx';
 import { connecting, connectWith } from './connect.ts';
 import { loadBase } from './data.ts';
@@ -34,7 +39,10 @@ import {
   records,
   saveEventOpen,
   screenKind,
+  purposeDecided,
   setPlannedChoices,
+  setPurpose,
+  setRaceEntries,
   startSession,
   state,
   stopLive,
@@ -49,6 +57,15 @@ export default function TrainingPage(_props: FeaturePageProps) {
   const [deckOpen, setDeckOpen] = useState<'new' | 'edit' | null>(null);
   const { onConnect, onVideo, picker } = useCaptureSource();
   useEffect(() => void loadBase(), []);
+  // 고치는 사이 새 육성으로 넘어갔다: 앞 육성의 덱과 출주표를 새 기록에 적지 않는다
+  const editing = useRef<string | null>(null);
+  useEffect(() => {
+    if (deckOpen === 'edit' && editing.current !== null && editing.current !== activeId.value) {
+      setDeckOpen(null);
+      toast.error(m.deck.moved);
+    }
+    editing.current = deckOpen === 'edit' ? activeId.value : null;
+  }, [deckOpen, activeId.value]);
   // 이벤트 화면이 뜨면 지금 탭으로(사용자가 기록 탭을 보고 있지 않을 때)
   useEffect(() => {
     if (screenKind.value === 'training-event' && tab !== 'records') setTab('now');
@@ -74,7 +91,16 @@ export default function TrainingPage(_props: FeaturePageProps) {
           <LiveBar {...(waiting ? {} : { onVideo })} />
           {waiting && <ConnectPanel title={m.waiting} onConnect={onConnect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
-          {(compareNow.value || scenarioNow.value || adviceNow.value.length > 0) && (
+          {inheritNow.value && (
+            <Panel class="training-stack">
+              <h2 class="uma-strong">{m.inherit.title}</h2>
+              <InheritCard view={inheritNow.value} />
+            </Panel>
+          )}
+          {(compareNow.value ||
+            scenarioNow.value ||
+            adviceNow.value.length > 0 ||
+            askNow.value) && (
             <Panel class="training-stack">
               <h2 class="uma-strong">{m.advice.title}</h2>
               <AdviceCard
@@ -82,6 +108,9 @@ export default function TrainingPage(_props: FeaturePageProps) {
                 compare={compareNow.value}
                 scenario={scenarioNow.value}
               />
+              {askNow.value && (
+                <AskAi view={askNow.value} onAsk={() => void askAi()} onSettings={openAiSettings} />
+              )}
             </Panel>
           )}
           {gimmickNow.value.length > 0 && (
@@ -133,11 +162,20 @@ export default function TrainingPage(_props: FeaturePageProps) {
       <DeckDialog
         open={deckOpen !== null}
         initial={deckOpen === 'edit' ? state.value.deck : null}
+        {...(deckOpen === 'edit' && {
+          plan: {
+            purpose: state.value.purpose,
+            entries: state.value.entries,
+            decided: purposeDecided(),
+          },
+        })}
         onClose={() => setDeckOpen(null)}
-        onSave={(deck, links, choices) => {
+        onSave={(deck, links, choices, plan) => {
           const load = () => {
             linkParents(links);
             setPlannedChoices(choices);
+            if (plan.purpose !== undefined) setPurpose(plan.purpose, !plan.decided);
+            if (plan.entries) setRaceEntries(plan.entries);
           };
           if (deckOpen === 'edit') {
             editDeck(deck);
@@ -146,6 +184,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
           setDeckOpen(null);
         }}
       />
+      <AiSettings />
       <SourcePicker {...picker} />
     </div>
   );

@@ -1,6 +1,11 @@
 /** 권한·캡처 점검 화면 문구(docs/05 6장: 짧게, 버튼은 동사) */
 export const M = {
   title: '폰 준비',
+  required: '필수',
+  recommended: '권장',
+  trial: '시험',
+  progress: (done: number, total: number) =>
+    done === total ? `필수 ${total}개 모두 완료` : `필수 ${total}개 중 ${done}개 완료`,
   notifications: '알림',
   notificationsHelp: '화면을 읽는 동안 상시 알림이 떠 있어야 해요(안드로이드 규칙).',
   overlay: '다른 앱 위에 표시',
@@ -13,6 +18,7 @@ export const M = {
   captureHelp:
     '[시험]을 누르고 게임으로 가서 몇 초 뒤 돌아와 [확인]을 누르세요. 안드로이드가 캡처할 때마다 허락을 물어요.',
   bubble: '버블',
+  bubbleHelp: '누르면 패널이 열려요. 길게 누르면 클릭 통과를 켜고 꺼요. 화면 아래로 끌면 닫혀요.',
   allow: '허용',
   allowed: '허용됨',
   test: '시험',
