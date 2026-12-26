@@ -611,6 +611,19 @@ describe('백업', () => {
 });
 
 describe('동시 입력', () => {
+  it('영역을 고치고 저장이 끝나기 전에 합쳐도 고친 영역으로 합친다', async () => {
+    const { deps } = await setup();
+    const fx = receiptScreens();
+    const id = await ensureActive(deps);
+    await addFiles(deps, id, [register('q-0', fx.screens[0]!), register('q-1', fx.screens[1]!)]);
+    const ids = (await deps.works.get(id))!.entries.map((e) => e.mediaId);
+    const engine = vi.spyOn(deps, 'stitch');
+    const saves = ids.map((mid) => setCrop(deps, id, mid, fx.crop as Crop)); // 기다리지 않는다
+    expect((await runStitch(deps, id)).ok).toBe(true);
+    expect(engine.mock.calls[0]![0].map((i) => i.crop)).toEqual([fx.crop, fx.crop]);
+    await Promise.all(saves);
+  });
+
   it('사진 구성이 바뀌는 중에 누른 이음매 −/+는 0부터 세지 않는다', async () => {
     const { deps } = await setup();
     const fx = receiptScreens();
