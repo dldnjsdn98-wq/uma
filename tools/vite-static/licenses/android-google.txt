@@ -1,0 +1,20 @@
+﻿안드로이드 앱에 들어가는 구글 라이브러리(구글 약관)
+
+ML Kit Terms of Service
+https://developers.google.com/ml-kit/terms
+
+- com.google.android.gms:play-services-mlkit-text-recognition-common
+- com.google.android.gms:play-services-mlkit-text-recognition-korean
+- com.google.mlkit:common
+- com.google.mlkit:text-recognition-bundled-common
+- com.google.mlkit:text-recognition-korean
+- com.google.mlkit:vision-common
+- com.google.mlkit:vision-interfaces
+
+Android Software Development Kit License Agreement
+https://developer.android.com/studio/terms.html
+
+- com.google.android.gms:play-services-base
+- com.google.android.gms:play-services-basement
+- com.google.android.gms:play-services-tasks
+- com.google.android.odml:image

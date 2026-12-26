@@ -61,7 +61,13 @@ export const LICENSE_FILES: readonly { url: string; file: string }[] = [
   })),
   // npm 패키지에 전문이 없어 같은 프로젝트의 PyPI 배포본(standardwebhooks 1.4.2)에서 옮겼다
   { url: 'assets/licenses/standardwebhooks.txt', file: join(OWN, 'standardwebhooks.txt') },
+  // 안드로이드의 네이티브 라이브러리: 이름 목록과 전문(또는 약관 주소)
+  { url: 'assets/licenses/android-apache.txt', file: join(OWN, 'android-apache.txt') },
+  { url: 'assets/licenses/android-google.txt', file: join(OWN, 'android-google.txt') },
 ];
+
+/** 웹 묶음에 없고 APK를 만들 때 Gradle이 넣는 것(apps/android/android/app/licenses.gradle) */
+export const APK_ONLY_LICENSES: readonly string[] = ['assets/licenses/mlkit-third-party.txt'];
 
 const UPDATER = 'apps/desktop>electron-updater';
 /** electron-updater와 함께 데스크톱 main에 들어가는 것 */
