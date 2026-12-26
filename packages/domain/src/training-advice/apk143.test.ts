@@ -1,6 +1,6 @@
 /** APK 143 점검(무인도 44턴)에서 나온 추천의 결함: D332, D336, D337, D338, 합숙 마지막 턴의 실패율 */
 import { describe, expect, it } from 'vitest';
-import { replay, type StatName } from '../training/index.ts';
+import { latestTurn, replay, type StatName, type TrainingEntry } from '../training/index.ts';
 import {
   trainingAdvice,
   type AdviceInput,
@@ -155,8 +155,10 @@ it('데뷔전 턴에는 레이스만 할 수 있어 아무것도 권하지 않�
     const { pick, alt } = at([], { ...t, energy: 30, mood: 'worst' });
     expect([pick, alt]).toEqual([null, null]);
   }
-  // 훈련을 눌러 봤으면 남은 턴을 잘못 읽은 것이다
-  expect(at([hot()], { turnsLeft: 0 }).pick).toMatchObject({ facts: { stat: 'speed' } });
+  // 남은 턴을 못 읽어 턴 12로 짐작했는데 훈련을 눌러 봤으면 짐작이 틀린 것이다
+  expect(at([hot()], { turn: 12, turnsLeft: null }).pick).toMatchObject({
+    facts: { stat: 'speed' },
+  });
 });
 
 it('무인도 본육성은 합숙 마지막 턴에만 우정 훈련의 실패율 17%까지 감수한다', () => {
@@ -197,4 +199,46 @@ it('특훈권이 곧 버려지는 턴의 레이스에는 그 사실이 붙는다
   expect(alt(0)).toMatchObject({ kind: 'race', ticket: true });
   expect(alt(400)).toMatchObject({ kind: 'race' });
   expect(alt(400)).not.toHaveProperty('ticket');
+});
+
+/** HUD를 차례로 읽은 뒤의 추천 */
+const after = (huds: [date: string, turnsLeft: number | null][], menus: TrainingMenuRead[]) => {
+  const log = huds.map(([dateText, turnsLeft], k): TrainingEntry => ({
+    kind: 'hud',
+    key: `c:${k}`,
+    at: k,
+    seq: k,
+    dateText,
+    turnsLeft,
+    stats: STATS.map(() => 200 + k),
+    skillPt: 100,
+    moodText: '저조',
+    energy: 30,
+  }));
+  const turn = latestTurn(replay(log))!;
+  const { pick, alt } = at(menus, turn);
+  return { turn: turn.turn, pick: pick?.kind ?? null, alt: alt?.kind ?? null };
+};
+it("'실전'인 날에는 앞에서 눌러 본 훈련이 남아 있어도 권하지 않고, 다음 턴에 돌아온다(D332)", () => {
+  const none = { pick: null, alt: null };
+  const debut: [string, number][] = [
+    ['주니어급 데뷔 이전', 1],
+    ['주니어급 데뷔 이전', 0],
+  ];
+  const goal: [string, number][] = [
+    ['클래식급 4월 전반', 1],
+    ['클래식급 4월 후반', 0],
+  ];
+  for (const menus of [[], [hot()]]) {
+    expect(after(debut, menus)).toEqual({ turn: 12, ...none });
+    expect(after(goal, menus)).toEqual({ turn: 32, ...none });
+    // 파이널즈는 훈련하는 턴과 레이스 날의 턴 번호가 같다
+    const finals: [string, number][] = [
+      ['파이널즈 예선', 1],
+      ['파이널즈 예선', 0],
+    ];
+    expect(after(finals, menus)).toEqual({ turn: 73, ...none });
+  }
+  expect(after([...debut, ['주니어급 7월 전반', 11]], []).pick).not.toBeNull();
+  expect(after([...goal, ['클래식급 5월 전반', 2]], []).pick).not.toBeNull();
 });
