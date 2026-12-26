@@ -291,9 +291,10 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   const fit = (f: TrainingFacts) =>
     energy == null ? (f.failRate ?? 0) <= SAFE_FAIL : worthRisk({ facts: f });
   const friends = facts.filter(fit).map((f) => f.friends ?? 0);
-  const special = off.has('scenario')
+  const ranked = off.has('scenario')
     ? null
     : scenarioSpecial(i, off.has('bond') ? null : Math.max(0, ...friends));
+  const special = ranked?.choice ?? null;
   // 평가회 전에 계획을 채울 마지막 기회인 훈련은 섬 특훈보다 먼저다
   const last = trainings.filter((c) => c.kind === 'training' && completes(c) && fit(c.facts));
   // 인자작이면 힌트가 있는 훈련이 우정이 이유인 섬 특훈보다 먼저다
@@ -301,7 +302,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     factor && special?.why === 'friendship' && !special.hint
       ? trainings.filter((c) => c.kind === 'training' && !!c.facts.hint && isSafe(c.facts))
       : [];
-  const use = special && special.why !== 'spare' ? [...byHint, special] : [];
+  const use = special && ranked?.rank === 'first' ? [...byHint, special] : [];
   const rest = safe ? [] : tired;
   // 섬 특훈은 실패하지 않고 체력을 쓰지 않아, 체력이 낮아도 휴식보다 먼저 할 수 있다. 의욕도 낮으면 외출이 그보다 먼저다
   const low = energy == null ? [] : mood ? (use.length ? [] : rest) : [...last, ...use, ...rest];
@@ -328,8 +329,10 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     ...tired,
     ...(race ? [race] : []),
     ...trainings.filter(weakest),
+    ...(special && ranked?.rank === 'last' ? [special] : []),
   ];
-  return { line, trainings, facts, pressed, style, deadline, special, energy };
+  const onlyAlt = ranked?.rank === 'alt';
+  return { line, trainings, facts, pressed, style, deadline, special, onlyAlt, energy };
 }
 
 /** 지금 쓰지 않으면 특훈권을 잃음 */
@@ -340,7 +343,17 @@ const losing = (c: TurnChoice | null) =>
 function firstTwo(
   i: AdviceInput,
   off: ReadonlySet<AdviceGroup>,
-  { line, trainings, facts, pressed, style, deadline, special, energy }: ReturnType<typeof lineUp>,
+  {
+    line,
+    trainings,
+    facts,
+    pressed,
+    style,
+    deadline,
+    special,
+    onlyAlt,
+    energy,
+  }: ReturnType<typeof lineUp>,
 ): TurnAdvice {
   const [pick] = line;
   if (!pick) return { pick: null, alt: null };
@@ -348,15 +361,18 @@ function firstTwo(
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
   const friendly = openPress(i, trainings, pick);
   // 특훈권을 곧 잃는 것은 그보다 먼저 알린다
-  const urgent = line.find(
-    (c) => family(c) !== family(pick) && (c.kind === 'special' || completes(c)),
-  );
+  const urgent =
+    line.find((c) => family(c) !== family(pick) && (c.kind === 'special' || completes(c))) ??
+    (onlyAlt ? special : null);
   if (special && losing(special) && urgent && pick.kind !== 'special') return { pick, alt: urgent };
   if (friendly && friendly !== pick) return { pick, alt: friendly };
   // 체력이 낮으면 휴식이 대안이고, 휴식도 건설 Pt를 올리지 않는다
   const rests = !off.has('condition') && !off.has('bond');
-  if (pick.kind === 'special' && energy == null && rests && scenarioSave(i))
-    return { pick, alt: { kind: 'outing', why: 'save' } };
+  const save: TurnChoice | null =
+    energy == null && rests && !off.has('scenario') && scenarioSave(i)
+      ? { kind: 'outing', why: 'save' }
+      : null;
+  if (pick.kind === 'special' && save) return { pick, alt: save };
   const noRest = !!deadline && !!style.restBuildsNothing && pick.kind !== 'rest';
   const others = line.filter((c) => family(c) !== family(pick));
   // 휴식을 빼면서 체력을 쓰는 레이스나 위험한 훈련을 대신 내지 않는다
@@ -368,6 +384,8 @@ function firstTwo(
   if (other) return { pick, alt: other };
   const weak = pick.kind === 'training' ? weakTurn(i, off, style, pressed) : null;
   if (weak) return { pick, alt: weak };
+  // 우정이 적어 섬 특훈을 권하지 않았는데 훈련하면 특훈권이 버려진다
+  if (pick.kind === 'training' && !completes(pick) && save) return { pick, alt: save };
   if (pick.kind === 'press')
     return { pick, alt: trainings.find((c) => c.kind === 'training') ?? null };
   if (pick.kind !== 'training') return { pick, alt: others.find((c) => c.kind === 'rest') ?? null };

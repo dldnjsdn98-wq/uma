@@ -363,12 +363,32 @@ describe('무인도의 섬 특훈', () => {
     expect(at(lit, 4)).toBe('speed / press:wit');
     expect(at(lit, 3)).toBe('special:friendship / press:wit');
   });
-  it('다음 특훈권이 이번이나 다음 훈련에 나오면 우정이 적어도 먼저 쓴다', () => {
+  it('다음 특훈권이 곧 나오면 데뷔 전에는 먼저 쓰고, 그 뒤에는 우정 수를 함께 본다', () => {
     const near = { left: 90 };
-    for (const friends of [0, 1, null])
-      expect(at(isle(near, { friends }))).toBe('special:expiring / speed');
+    const by = (turn: number) =>
+      [0, 1, 2, 3, null].map((friends) => at(isle(near, { friends }), 1, { turn }));
+    const [first, alt] = ['special:expiring / speed', 'speed / special:expiring'];
+    expect(by(11)).toEqual([first, first, first, first, first]);
+    expect(by(20)).toEqual([alt, alt, first, first, alt]);
+    for (const turn of [30, 45, 60])
+      expect(by(turn)).toEqual(['speed / -', 'speed / -', alt, first, alt]);
+    // 추천할 다른 것이 없으면 2명이어도 추천이고, 대안에만 둘 것은 말하지 않는다
+    const alone = (turn: number, friends: number) =>
+      plan(
+        input('mujinto', { turn }, [press('speed', 0, isle(near, { friends }))], {
+          races: [],
+        }),
+      );
+    expect([alone(30, 2), alone(20, 1)]).toEqual(['special:expiring / -', '- / -']);
     expect(at(isle(near), 4)).toBe('special:expiring / speed');
-    expect(at(isle({ ...near, goal: 'plan' }, { friends: 1 }))).toBe('special:expiring / speed');
+    expect(at(isle({ ...near, goal: 'plan' }, { friends: 2 }))).toBe(alt);
+    // 우정을 끄면 우정 수로 뒤에 두지 않는다. 인자작은 자료가 없어 그대로다
+    expect(at(isle(near, { friends: 0 }), 1, {}, 'bond')).toContain('special:expiring');
+    const factor = input('mujinto', {}, [press('speed', 1, isle(near, { friends: 0 }))], {
+      races: [],
+      factorRun: true,
+    });
+    expect(plan(factor)).toContain('special:expiring / ');
     // 멀거나, 평가회가 먼저 오거나, 얼마나 남았는지 모르거나, 이미 채웠으면 말하지 않는다
     for (const x of [
       { left: 91 },
@@ -389,8 +409,8 @@ describe('무인도의 섬 특훈', () => {
     expect(at(isle(), 1, { turn: 60 })).toBe('special:friendship / speed');
   });
   it('마지막 평가회 뒤에는 건설이 없어 서두르지 않는다', () => {
-    expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 60 })).toContain('special:expiring');
-    expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 65 })).not.toContain('special');
+    expect(at(isle({ left: 0 }, { friends: 2 }), 1, { turn: 60 })).toContain('special:expiring');
+    expect(at(isle({ left: 0 }, { friends: 2 }), 1, { turn: 65 })).not.toContain('special');
     expect(at(isle(), 1, { turn: 65 })).toContain('special:friendship');
   });
   it('계획을 채웠어도 우정이 3명 이상이면 쓰고, 적으면 다음 계획에 남긴다', () => {
@@ -410,14 +430,15 @@ describe('무인도의 섬 특훈', () => {
   it('이번 훈련으로 특훈권이 버려지는데 우정이 적으면, 외출로 기다리는 것을 대안으로 낸다', () => {
     const near = (x: Partial<TrainingIsland> = {}, friends: number | null = 1) =>
       isle({ left: 0, goal: 'plan', ...x }, { friends });
-    const save = 'special:expiring / outing:save';
-    const train = 'special:expiring / speed';
+    const save = 'speed / outing:save';
     expect(at(near())).toBe(save);
     const lit = { ...near(), friendshipButtons: [true, false, false, false, true] };
-    expect(at(lit)).toBe('special:expiring / press:wit');
-    expect(at({ ...near(), failRate: 12 }, 1, { energy: 40 })).toBe(
-      'special:expiring / rest:energy',
-    );
+    expect(at(lit)).toBe('speed / press:wit');
+    expect(at({ ...near(), failRate: 12 }, 1, { energy: 40 })).toBe('rest:energy / speed');
+    // 2명이면 섬 특훈이 대안이고, 다른 할 것이 없어 추천이면 기다리기가 대안이다
+    expect(at(near({}, 2))).toBe('speed / special:expiring');
+    const alone = [press('speed', 0, near({}, 2))];
+    expect(plan(input('mujinto', {}, alone, { races: [] }))).toBe('special:expiring / outing:save');
     // 우정이 충분하거나 모르거나, 훈련해도 버려지지 않거나, 계획까지 얼마인지 모르거나, 평가회까지 남은 턴을 모를 때
     for (const read of [
       near({}, 3),
@@ -426,12 +447,12 @@ describe('무인도의 섬 특훈', () => {
       near({ goal: 'ticket' }),
       near({ evalTurns: null }),
     ])
-      expect(at(read)).toBe(train);
-    expect(at(near({ evalTurns: 1 }))).toBe('speed / special:expiring');
+      expect(at(read)).not.toContain('save');
+    expect(at(near({ evalTurns: 1 }))).toBe('speed / -');
     // 바다의 집을 짓기 전, 다음 턴이 레이스 날, 휴식·외출이나 우정을 끔
-    expect(at(near(), 1, { turn: 24 })).toBe(train);
+    expect(at(near(), 1, { turn: 24 })).not.toContain('save');
     expect(at(near(), 1, { turn: 25 })).toBe(save);
-    expect(at(near(), 1, { turnsLeft: 1 })).toBe(train);
+    expect(at(near(), 1, { turnsLeft: 1 })).not.toContain('save');
     for (const off of ['condition', 'bond'] as const)
       expect(at(near(), 1, {}, off)).not.toContain('save');
     // 건설 Pt를 아끼는 외출이면 늘 사진집이다

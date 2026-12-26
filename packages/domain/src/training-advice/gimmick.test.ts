@@ -118,9 +118,7 @@ describe('기믹이 권하는 행동', () => {
     // 기믹도 외출을 권하면, 기다리는 외출의 이유를 그대로 둔다
     const save = { ...near, island: { ...near.island, left: 0, goal: 'plan' as const } };
     save.islandSpecial = { state: 'ready', friends: 1, hint: false };
-    expect(plan([OUTING], {}, [save], { scenarioId: 'mujinto' })).toBe(
-      'special:expiring / *outing:save',
-    );
+    expect(plan([OUTING], {}, [save], { scenarioId: 'mujinto' })).toBe('speed / *outing:save');
     // 추천이 외출이어도 곧 잃는다는 대안은 기믹에 밀리지 않는다
     const t = { turn: 36, mood: 'bad' as const, energy: 90 };
     const bad = (a: GimmickAction[]) => plan(a, t, [read], { scenarioId: 'mujinto' });
