@@ -8,7 +8,6 @@ import {
   ONE_TICKET_LAST_TURN,
   SAVE_FROM_TURN,
   SPECIAL_FRIENDS,
-  SPECIAL_FRIENDS_WHEN_SAVING,
   LAST_TURN_BEFORE_CAMP,
 } from '../limits.ts';
 import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead, TurnChoice } from '../types.ts';
@@ -137,7 +136,7 @@ export function islandTucker(i: AdviceInput): 'book' | 'photo' | null {
 
 /**
  * 섬 특훈을 쓸 때(근거는 `limits.ts`의 [무인도]). 바다의 집을 짓기 전에는 아끼지 않는다지만 지었는지 화면으로 알 수 없어 넣지 않는다
- * @param pressed 눌러 본 훈련의 가장 많은 우정 서포트. 섬 특훈보다 많으면 그 훈련이 먼저다. 우정을 껐으면 null이고, 우정을
+ * @param pressed 눌러 본 훈련에서 읽은 가장 많은 우정 서포트. 섬 특훈보다 많으면 그 훈련이 먼저다. 우정을 껐으면 null이고, 우정을
  *   이유로 권하지 않는다
  */
 export function islandSpecial(
@@ -159,17 +158,9 @@ export function islandSpecial(
   const soon = turn <= ONE_TICKET_LAST_TURN && next != null && next <= Math.min(2, evalTurns ?? 2);
   const lastBeforeCamp = lastTurnBefore(i, LAST_TURN_BEFORE_CAMP);
   const enough = pressed != null && friends != null && friends >= SPECIAL_FRIENDS;
-  // 계획을 이미 채웠으면 다음 계획에 쓴다. 바다의 집을 짓기 전에는 평가회 직전에만 남기고, 클래식 합숙에서 끝나는 계획이면
-  // 다음 계획까지 가져가지 못해 남기지 않는다
-  const nextPlan = turn < SAVE_FROM_TURN ? evalTurns === 1 : turn > LAST_TURN_BEFORE_CAMP;
-  const wait =
-    ((!!plan?.done && turn <= ONE_TICKET_LAST_TURN && nextPlan) ||
-      // 시니어 합숙 전에는 한 장 남긴다
-      lastTurnBefore(i, ONE_TICKET_LAST_TURN)) &&
-    (friends ?? 0) < SPECIAL_FRIENDS_WHEN_SAVING;
   // 때가 있는 것이 우정 수보다 급한 이유다
   if (lastBeforeCamp) return { ...base, why: 'camp' };
   if (soon) return { ...base, why: 'expiring' };
   if (!enough) return null;
-  return { ...base, why: friends >= pressed && !wait ? 'friendship' : 'spare' };
+  return { ...base, why: friends >= pressed ? 'friendship' : 'spare' };
 }

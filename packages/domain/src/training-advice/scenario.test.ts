@@ -379,41 +379,33 @@ describe('무인도의 섬 특훈', () => {
     ])
       expect(at(isle(x, { friends: 1 }))).toBe('speed / -');
   });
-  it('클래식 합숙이 시작되기 전 마지막 턴에는 남기지 않는다. 시니어 합숙 전에는 남겨도 된다', () => {
+  it('클래식 합숙이 시작되기 전 마지막 턴에는 남기지 않는다. 우정이 적으면 시니어 합숙 전에는 남긴다', () => {
     const one = isle(DONE, { friends: 0 });
     expect(at(one, 1, { turn: 36 })).toBe('special:camp / speed');
     expect(at(one, 1, { turn: 35 })).toBe('speed / -');
     expect(at(one, 1, { turn: 35, turnsLeft: 1 })).toBe('special:camp / speed');
     expect(at(one, 1, { turn: 60 })).toBe('speed / -');
-    for (const t of [{ turn: 60 }, { turn: 59, turnsLeft: 1 }])
-      expect(at(isle(), 1, t)).toBe('speed / special:spare');
-    expect(at(isle(), 1, { turn: 59 })).toBe('special:friendship / speed');
-    expect(at(isle({}, { friends: 5 }), 1, { turn: 60 })).toBe('special:friendship / speed');
+    expect(at(isle({}, { friends: 2 }), 1, { turn: 60 })).toBe('speed / -');
+    expect(at(isle(), 1, { turn: 60 })).toBe('special:friendship / speed');
   });
   it('마지막 평가회 뒤에는 건설이 없어 서두르지 않는다', () => {
     expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 60 })).toContain('special:expiring');
     expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 65 })).not.toContain('special');
     expect(at(isle(), 1, { turn: 65 })).toContain('special:friendship');
   });
-  it('계획을 채웠으면 평가회 직전이 아니어도 5명이 아닌 한 다음 계획에 쓰려고 남긴다', () => {
-    const before = (friends: number) =>
-      at(isle({ ...DONE, evalTurns: 1 }, { friends }), 1, { turn: 47 });
-    expect(before(3)).toBe('speed / special:spare');
-    expect(before(5)).toBe('special:friendship / speed');
-    const done = (turn: number, evalTurns: number) =>
-      at(isle({ ...DONE, evalTurns }, { friends: 4 }), 1, { turn });
-    for (const [turn, left] of [
+  it('계획을 채웠어도 우정이 3명 이상이면 쓰고, 적으면 다음 계획에 남긴다', () => {
+    for (const [turn, evalTurns] of [
+      [18, 6],
       [23, 1],
       [41, 7],
-      [46, 2],
-    ] as const)
-      expect(done(turn, left)).toBe('speed / special:spare');
-    // 바다의 집을 짓기 전에는 아끼지 않고, 클래식 합숙에서 끝나는 계획이면 다음 계획까지 가져가지 못한다
-    expect(done(18, 6)).toBe('special:friendship / speed');
-    expect(done(33, 3)).toBe('special:friendship / speed');
-    // 클래식 합숙 전에는 남기지 않고, 마지막 평가회 뒤에는 남길 다음 계획이 없다
+      [47, 1],
+      [65, 0],
+    ] as const) {
+      const done = (friends: number) => at(isle({ ...DONE, evalTurns }, { friends }), 1, { turn });
+      expect([turn, done(3)]).toEqual([turn, 'special:friendship / speed']);
+      expect([turn, done(2)]).toEqual([turn, 'speed / -']);
+    }
     expect(at(isle(DONE), 1, { turn: 36 })).toBe('special:camp / speed');
-    expect(at(isle(DONE), 1, { turn: 65 })).toBe('special:friendship / speed');
   });
   it('이번 훈련으로 특훈권이 버려지는데 우정이 적으면, 외출로 기다리는 것을 대안으로 낸다', () => {
     const near = (x: Partial<TrainingIsland> = {}, friends: number | null = 1) =>
@@ -518,10 +510,6 @@ describe('무인도의 섬 특훈', () => {
     expect(plan(input('mujinto', low, pair, { races: [] }))).toBe('speed / -');
     // 쉬라고 할 때는 계획을 채우는 훈련도 함께 보인다
     expect(at({ ...chance, failRate: 38 }, 1, low)).toBe('rest:energy / speed');
-    const spare = isle({ ...DONE, evalTurns: 1 }, { friends: 4 });
-    expect(at({ ...spare, failRate: 40 }, 1, { ...low, turn: 47 })).toBe(
-      'rest:energy / special:spare',
-    );
   });
   it('체력을 몰라도 실패율이 높은 훈련은 섬 특훈보다 먼저 두지 않는다', () => {
     const none = { energy: null };
@@ -537,17 +525,17 @@ describe('무인도의 섬 특훈', () => {
     expect(at(lit, 1, { turn: 36, mood: 'bad' })).toBe('outing:low / special:camp');
     expect(at(lit, 1, { turn: 36 })).toBe('special:camp / press:wit');
   });
-  it('훈련의 우정이 몇 명인지 덜 읽었으면 섬 특훈을 앞세우지 않는다', () => {
+  it('훈련의 우정을 덜 읽었어도 3명 이상인 섬 특훈을 막지 않는다. 읽은 것이 더 많을 때만 뒤로 둔다', () => {
     const read = press('speed', 3, isle());
     const hidden = { ...read, partners: [], friendshipButtons: [true, false, false, false, false] };
-    expect(plan(input('mujinto', {}, [hidden], { races: [] }))).toBe('speed / special:spare');
+    expect(plan(input('mujinto', {}, [hidden], { races: [] }))).toBe('special:friendship / speed');
     // 단추의 테두리도 가려 우정 훈련인지조차 모르는 때
     const covered = {
       ...isle(),
       partners: [{ ...read.partners![0]!, friendship: undefined }],
       friendshipButtons: [null, false, false, false, false],
     };
-    expect(at(covered)).not.toContain('special:friendship');
+    expect(at(covered)).toContain('special:friendship');
   });
   it('없거나 잠겼거나 모르거나, 시나리오나 우정을 껐으면 말하지 않는다', () => {
     for (const state of ['none', 'locked'] as const)

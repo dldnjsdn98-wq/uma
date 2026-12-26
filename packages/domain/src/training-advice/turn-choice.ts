@@ -286,12 +286,11 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
       : [];
   // 이유가 없어 추천하지 않을 훈련은 셈하지 않는다
   const safe = good.length > 0;
-  // 실패율이 높은 훈련은 섬 특훈과 견주지 않는다. 우정이 몇 명인지 덜 읽었으면 더 많을 수 있다고 본다
+  // 실패율이 높은 훈련은 섬 특훈과 견주지 않는다. 읽은 우정이 더 많을 때만 섬 특훈을 뒤로 둔다: 덜 읽은 것 때문에 좋은
+  // 섬 특훈을 막지 않는다
   const fit = (f: TrainingFacts) =>
     energy == null ? (f.failRate ?? 0) <= SAFE_FAIL : worthRisk({ facts: f });
-  const friends = facts
-    .filter(fit)
-    .map((f) => (f.unknown.includes('friendship') ? Infinity : (f.friends ?? 0)));
+  const friends = facts.filter(fit).map((f) => f.friends ?? 0);
   const special = off.has('scenario')
     ? null
     : scenarioSpecial(i, off.has('bond') ? null : Math.max(0, ...friends));

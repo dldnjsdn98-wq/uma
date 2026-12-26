@@ -13,7 +13,6 @@ import {
   FAN_MILESTONES,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
-  SPECIAL_FRIENDS_WHEN_SAVING,
 } from '../training-advice/index.ts';
 import { turnName } from './words.ts';
 
@@ -106,8 +105,8 @@ const SCENARIOS: Readonly<Record<string, readonly string[]>> = {
     '건설 Pt는 훈련과 레이스로 얻고 휴식으로는 얻지 못한다. 평가회 전에 건설 계획을 채운다.',
     `섬 특훈은 실패하지 않고 체력을 쓰지 않는다. 우정 훈련이 ${SPECIAL_FRIENDS}명 이상 모였을 때 쓰면 좋다.`,
     '특훈권은 시니어 6월까지 한 장만 가질 수 있어, 있는데 새로 얻으면 버려진다. 클래식 여름 합숙이 시작되면 사라진다.',
-    `클래식 여름 합숙 뒤로는 계획을 이미 채웠으면 특훈권을 다음 계획에 남긴다. 우정 훈련이 ${SPECIAL_FRIENDS_WHEN_SAVING}명 이상이면 써도 좋다.`,
-    '시니어 여름 합숙 전에는 한 장을 남긴다. 클래식 여름 합숙 전에는 남기지 않는다.',
+    `클래식 여름 합숙 뒤로 계획을 이미 채웠고 우정 훈련이 ${SPECIAL_FRIENDS}명보다 적으면 특훈권을 다음 계획에 남긴다.`,
+    `시니어 여름 합숙 전에도 우정 훈련이 ${SPECIAL_FRIENDS}명보다 적으면 한 장을 남긴다. 클래식 여름 합숙 전에는 남기지 않는다.`,
     '우정 훈련이 적은 턴은 스킬 Pt가 적은 훈련보다 레이스가 낫다.',
     FANS,
   ],

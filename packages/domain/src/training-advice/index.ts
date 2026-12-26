@@ -22,7 +22,6 @@ export {
   FAN_MILESTONES,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
-  SPECIAL_FRIENDS_WHEN_SAVING,
 } from './limits.ts';
 export { ADVICE_GROUPS, FACTOR_POINTS, TRAINING_POINTS } from './types.ts';
 export type {
