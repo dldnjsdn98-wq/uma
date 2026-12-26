@@ -1,13 +1,15 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import preact from '@preact/preset-vite';
-import { resolveAppVersion, umaStatic } from '@uma/tool-vite-static';
+import { licenseGuard, resolveAppVersion, umaStatic } from '@uma/tool-vite-static';
 
 // 설정 > 정보에 보이는 버전(tools/vite-static/app-version.ts). main은 preload로 넘기고, 렌더러는 다리가 없을 때 쓴다.
 const appVersion = JSON.stringify(resolveAppVersion());
 
 export default defineConfig({
   main: {
+    // 묶음에 든 라이브러리가 라이선스 목록에 없으면 빌드가 실패한다(화면 쪽은 umaStatic이 본다)
+    plugins: [licenseGuard()],
     define: { __APP_VERSION__: appVersion },
     build: { outDir: 'out/main' },
   },
