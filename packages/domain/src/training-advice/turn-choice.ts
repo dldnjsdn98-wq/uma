@@ -171,8 +171,8 @@ function trainingLine(i: AdviceInput, { facts, friendly, hinted }: PressedTraini
   const factor = !!i.factorRun;
   const order = orderBy(pointsOf(i));
   const reasoned = facts.filter((f) => hasReason(f, facts));
-  const points = facts.filter((f) => byPoints(f, facts));
-  // 본육성은 스킬 Pt만 이유인 훈련을 다른 이유가 있는 훈련보다 늘 뒤에 둔다. 인자작은 Pt가 스탯의 자리를 대신한다
+  const points = facts.filter((f) => byPoints(f, facts) && (factor || isSafe(f)));
+  // 본육성은 스킬 Pt만 이유인 훈련을 다른 이유가 있는 훈련보다 늘 뒤에 두고, 실패율이 높거나 모르면 권하지 않는다. 인자작은 Pt가 스탯의 자리를 대신한다
   const pressed = factor
     ? [...reasoned, ...points].sort(order)
     : [...reasoned.sort(order), ...points.sort(order)];
@@ -306,6 +306,8 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   const rest = safe ? [] : tired;
   // 섬 특훈은 실패하지 않고 체력을 쓰지 않아, 체력이 낮아도 휴식보다 먼저 할 수 있다. 의욕도 낮으면 외출이 그보다 먼저다
   const low = energy == null ? [] : mood ? (use.length ? [] : rest) : [...last, ...use, ...rest];
+  // 본육성에서 스킬 Pt만 이유인 훈련은 목표의 레이스보다도 뒤다
+  const weakest = (c: TurnChoice) => c.kind === 'training' && !factor && byPoints(c.facts, facts);
   const line: TurnChoice[] = [
     ...(race?.last ? [race] : []),
     ...(camp != null ? [{ kind: 'rest', why: 'camp', energy: camp } as const] : []),
@@ -322,10 +324,11 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     ...last,
     ...use,
     ...rest,
-    ...trainings,
+    ...trainings.filter((c) => !weakest(c)),
     // 먼저 할 만한 훈련이 있어도 체력이 낮은 것은 쉴 이유다
     ...tired,
     ...(race ? [race] : []),
+    ...trainings.filter(weakest),
   ];
   return { line, trainings, facts, pressed, style, deadline, special, energy };
 }

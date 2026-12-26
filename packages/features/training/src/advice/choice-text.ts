@@ -82,6 +82,9 @@ function trainingReason(
     return `${t.fillBut(f.fill)} ${t.failEnd(f.failRate)}`;
   if (f.needPt != null && plain && f.skillPt && f.failRate !== 0)
     return `${t.skillPtBut(f.skillPt)} ${t.failEnd(f.failRate)}`;
+  // Pt만 이유이면 다른 면에서 앞선다고 하지 않는다
+  if (!factor && plain && f.needPt && f.skillPt)
+    return c.fillsMost === 'skillPt' ? t.end.mostSkillPtShort : t.end.skillPt(f.skillPt);
   // 앞이 중요하다. 첫 이유와 실패율은 빼지 않는다
   const hint = f.hint?.supportId ? [`${cut(support(f.hint.supportId) ?? m.unknownCard)} 힌트`] : [];
   const facts = [
@@ -100,9 +103,7 @@ function trainingReason(
         : c.best
           ? t.end.best
           : c.fillsMost === 'skillPt'
-            ? plain && f.needPt
-              ? t.end.mostSkillPtShort
-              : t.end.mostSkillPt
+            ? t.end.mostSkillPt
             : c.fillsMost
               ? t.end.most(c.fillsMost === 'all' ? t.anyStat : statName(c.fillsMost))
               : c.onlySafe

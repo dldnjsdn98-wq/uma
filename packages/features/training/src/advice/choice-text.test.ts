@@ -281,6 +281,9 @@ describe('스킬 Pt가 모자랄 때', () => {
   it('훈련의 이유가 되고, 모자란 양은 ⓘ에 적는다', () => {
     const best = text(training({ needPt: 1280 }, { fillsMost: 'skillPt' }));
     expect(best.reason).toBe('스킬 Pt가 가장 많아요. 스킬을 살 Pt가 모자라요');
+    expect(text(training({ needPt: 90 }, { fillsMost: 'skillPt', best: true })).reason).toBe(
+      best.reason,
+    );
     expect(best.help).toContain('스킬 Pt가 적어도 1,280 모자라요');
     expect(text(training({ needPt: 90, failRate: 3 })).reason).toBe(
       '스킬 Pt를 10 받지만 실패 3%예요',

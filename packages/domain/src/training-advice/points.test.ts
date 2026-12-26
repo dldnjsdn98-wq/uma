@@ -163,7 +163,10 @@ describe('본육성의 훈련', () => {
         {},
         { energy: 40 },
       ),
-    ).toBe('rest:energy / wit');
+    ).toBe('rest:energy / -');
+    // 체력을 못 읽었어도 실패율이 높으면 Pt만으로 권하지 않는다
+    const unsafe = none.map((r) => ({ ...r, failRate: 35 }));
+    expect(brief(unsafe, {}, { energy: null })).toBe('- / -');
   });
   it('본육성은 Pt만 이유인 훈련을 다른 이유가 있는 훈련보다, 체력이 낮으면 휴식보다 뒤에 둔다', () => {
     const safe = press('wit', 10, 9);
@@ -204,5 +207,10 @@ describe('레이스', () => {
     expect(brief(none, { ...ura, races: [camp] }, { turn: 38 })).not.toContain('points');
     const goal = { text: null, status: 'short' as const, fansLeft: 100 };
     expect(brief(none, ura, { goal })).toBe('race:goal / wit');
+    // 뒤에 맞는 레이스가 더 있어도 Pt만 이유인 훈련보다는 먼저다
+    const later = { ...G1, id: '2', schedule: [{ year: 2, month: 4, half: 1 }] } as unknown as Race;
+    const races = { ...ura, races: [G1, later] };
+    expect(brief(none, races, { goal })).toBe('race:goal / wit');
+    expect(brief([press('speed', 20, 4), none[1]!], races, { goal })).toBe('speed / race:goal');
   });
 });
