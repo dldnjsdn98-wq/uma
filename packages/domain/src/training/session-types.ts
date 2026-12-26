@@ -1,7 +1,10 @@
 /** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
+import type { TrainingScenario } from '@uma/schema/data';
+import type { BudgetSkills } from '../budget/index.ts';
+import type { HudAgree, HudGoal } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
-import type { Mood, StatValues } from './text.ts';
+import type { Mood, StatName, StatValues } from './text.ts';
 
 /** 덱(TRN-01). id는 카탈로그 id(카드·서포트), 모르면 null */
 export interface TrainingDeck {
@@ -37,6 +40,24 @@ export interface PlannedChoice {
   choiceIndex: number;
   /** 이 선택지로 챙기는 스킬. 빈 목록이면 연속 이벤트를 잇기만 한다 */
   skillIds: readonly string[];
+  /** 고르지 않아도 나오는 자동·조건 단계(D66). 강조하지 않고 놓친 스킬에서만 셈한다. 없으면 사용자가 고르는 선택지 */
+  auto?: boolean;
+}
+
+/** 출주표 한 줄: 그 턴에 나갈 레이스. `raceId`는 `races.json`의 id */
+export interface RaceEntry {
+  turn: number;
+  raceId: string;
+}
+
+/** 육성 목적: 본육성 / 인자작 */
+export type TrainingPurpose = 'main' | 'factor';
+
+/** 훈련 메뉴에서 눌러 본 훈련 하나의 상승량. 표시가 없으면 0, 못 읽었으면 null */
+export interface MenuGains {
+  selected: StatName;
+  gains: StatValues;
+  skillPt: number | null;
 }
 
 /** 기록 하나. auto = 화면 인식, 나머지는 사용자 */
@@ -50,8 +71,21 @@ export type TrainingEntryBody =
       skillPt: number | null;
       moodText: string | null;
       energy: number | null;
+      /** 목표 칸. 가려졌거나 못 읽었으면 없음 */
+      goal?: HudGoal;
+      /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
+      agree?: HudAgree;
     }
-  | { kind: 'event'; title: string | null; choices: readonly string[] }
+  | {
+      kind: 'event';
+      title: string | null;
+      choices: readonly string[];
+      /** 같은 화면(key)에서 앞서 읽은 다른 제목(최근 것이 앞). 새 제목으로 못 찾을 때 쓴다(D210) */
+      earlier?: readonly string[];
+      /** 이벤트가 떴을 때의 체력(0~100)과 의욕 원문. 못 읽었으면 생략 */
+      energy?: number;
+      moodText?: string;
+    }
   | { kind: 'hint'; text: string | null }
   | {
       kind: 'skill-seen';
@@ -63,6 +97,8 @@ export type TrainingEntryBody =
     }
   | { kind: 'deck-seen'; deck: Partial<TrainingDeck> }
   | ({ kind: 'factor' } & FactorRead)
+  /** 그 턴에 눌러 본 훈련 모두(추정 행동에 쓴다, D169). 턴마다 하나: key `menu:<턴>` */
+  | { kind: 'menu'; turn: number; reads: readonly MenuGains[] }
   // ── 사용자 ──
   | { kind: 'deck'; deck: Partial<TrainingDeck> }
   | { kind: 'reject'; target: string }
@@ -81,6 +117,10 @@ export type TrainingEntryBody =
   | { kind: 'link-parent'; slot: 0 | 1; individualId: string | null }
   /** 덱에서 불러온 이벤트 선택지(불러온 시점의 값, 다시 불러오면 통째로 바뀐다, TRN-11) */
   | { kind: 'plan-choices'; choices: readonly PlannedChoice[] }
+  /** 사용자가 정한 출주표(고칠 때마다 통째로 바뀐다) */
+  | { kind: 'race-entries'; entries: readonly RaceEntry[] }
+  /** 육성 목적(null = 정하지 않음으로 되돌림). fromDeck = 덱을 불러오며 함께 정함: 다른 덱을 불러오면 바뀐다 */
+  | { kind: 'set-purpose'; purpose: TrainingPurpose | null; fromDeck?: boolean }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
   | {
       kind: 'set-turn';
@@ -109,6 +149,8 @@ export interface TurnSnapshot {
   skillPt: number | null;
   mood: Mood | null;
   energy: number | null;
+  /** 이 턴에 읽은 목표 칸. 앞 턴의 것을 이어 쓰지 않는다(팬 수가 달라진다). 옛 기록이나 못 읽은 턴에는 없음 */
+  goal?: HudGoal;
   at: number;
   /** 사용자가 고친 칸이 있으면 true */
   edited: boolean;
@@ -136,6 +178,12 @@ export interface Unresolved {
   kind: 'event' | 'hint' | 'skill-seen';
   text: string;
   at: number;
+  /** 거듭 읽은 묶음. 이벤트는 처음 기록의 key(D180), 스킬 줄은 이름(D211) */
+  group?: string;
+  /** 이벤트만: 같은 화면에서 앞서 읽은 제목(D210). 주인을 찾는 데 쓴다 */
+  earlier?: readonly string[];
+  /** 이벤트만: 고를 것이 있는 이벤트로 읽음(`hasChoices`) */
+  choices?: boolean;
 }
 
 export interface SeenEvent {
@@ -165,12 +213,17 @@ export interface CurrentEvent {
   myEventId?: string | null;
   /** 이 이벤트가 떠 있는 동안 읽은 결과 문구("…의 힌트 Lv이 N 올랐다" 등). 저장 초안에 쓴다 */
   results?: string[];
+  /** 이벤트가 떴을 때의 체력(0~100)과 의욕. 못 읽었으면 생략(턴 기록의 값은 훈련이나 휴식 전의 것일 수 있다) */
+  energy?: number;
+  mood?: Mood;
 }
 
 export interface TrainingState {
   deck: TrainingDeck;
   /** 턴 순 */
   turns: TurnSnapshot[];
+  /** 턴 → 그 턴에 눌러 본 훈련 */
+  menus: Record<number, readonly MenuGains[]>;
   /** 스킬 id → 힌트 */
   hints: Record<string, HintState>;
   /** 이벤트 id → 발생 */
@@ -189,6 +242,10 @@ export interface TrainingState {
   reads: Record<string, EventRead>;
   /** 덱에서 정해 불러온 이벤트 선택지(TRN-11). 없으면 빈 목록 */
   planned: readonly PlannedChoice[];
+  /** 출주표: 턴마다 하나, 턴 순. 정하지 않았으면 빈 목록 */
+  entries: readonly RaceEntry[];
+  /** 육성 목적. 사용자가 정하지 않았으면 null */
+  purpose: TrainingPurpose | null;
 }
 
 export interface AcquiredState {
@@ -202,4 +259,8 @@ export interface TrainingContext {
   skills?: SkillDictionary | null;
   /** 내 이벤트 기록(TRN-10): 데이터에서 못 찾은 제목을 다음으로 대조한다 */
   myEvents?: MyEventIndex | null;
+  /** 스킬 계열과 비용. 살 수 있는 줄로 확실히 읽었는지 볼 때 쓴다(D196). 없으면 읽은 획득을 풀지 않는다 */
+  tiers?: BudgetSkills | null;
+  /** 시작 화면에서 읽은 시나리오 이름을 맞출 목록. 없으면 읽은 이름은 쓰지 않는다 */
+  scenarios?: readonly TrainingScenario[];
 }

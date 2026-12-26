@@ -1,352 +1,35 @@
 /**
  * 균형 덱 탐색(DECK-06): 여러 시작점 탐욕 탐색. 현행 balancedDeck과 같은 규칙을 일반화했다.
+ * 고정 가중치에서 쓴다. 목표 기반 추천은 핵심 스킬을 가장 많이 챙기는 덱을 보장하는 `bestDeck`을 쓴다.
  *
  * 한 칸씩 고를 때 후보 순서: 미확보 필수 희소도 → 미확보 필수 수 → 가중 합계 → 카드 id.
- * 가중 합계 = Σ_k parts[k] × w[k] / Σw, 성능 묶음(hint·pt·training)에만 같은 유형 감점
- * 1/(1 + 0.35 × 이미 고른 같은 유형 수)과 스탯 프로필 보정을 곱한다.
- * 스킬 묶음 = 100 × (새로 얻는 스킬 가치 합) / (풀 안 카드 하나의 최대 스킬 가치 합).
  *
  * 현행과 다른 점(모두 기본값이면 현행과 같다):
- * - 스킬 가치는 호출자가 정한다(목표 가중치 또는 현행 고정 가중치, weights.ts).
+ * - 스킬 가치는 호출자가 정한다(현행 고정 가중치는 weights.ts).
  * - 획득 경로별 계수(routeFactor), 같은 분야 체감(diminishing), 스탯 프로필 보정(statBalance).
+ * - 한 카드의 이벤트 선택지가 겹치면(candidate.options) 함께 얻을 수 있는 묶음 하나로만 쓴다.
  * - 보유 카드를 풀돌 대여로 쓰는 경우도 본다(내 돌파 기준에서 대여가 더 나을 때).
  * - 고정 카드(fixed)를 먼저 넣고 나머지를 채운다(수동 지정 덮어쓰기).
  */
-import type { SkillCategory } from '@uma/schema/goal';
-import type { StatWeights } from '@uma/schema/goal';
-import type { SupportType } from '@uma/schema/data';
-import type { LimitBreakStep, PerfGroup } from '../support-perf/index.ts';
+import {
+  addChoice,
+  assignRentals,
+  characterTaken,
+  evaluate,
+  finish,
+  isRentable,
+  planSearch,
+  scarcityOf,
+  startDraft,
+  type Choice,
+  type Draft,
+  type Run,
+  type SearchPlan,
+} from './draft.ts';
+import type { DeckCandidate, DeckSearchOptions, DeckSearchResult, DeckSkill } from './types.ts';
 
-export type Route = 'hint' | 'event';
-export type PerfScores = Readonly<Record<PerfGroup, number | null>>;
-
-/** 덱 후보 카드 */
-export interface DeckCandidate {
-  id: string;
-  characterId: string | null;
-  type: SupportType;
-  rarity: number;
-  owned: boolean;
-  /** 보유 카드로 쓸 때의 돌파 단계(미보유는 무시) */
-  step: LimitBreakStep;
-  /** 이 카드가 주는 스킬(힌트·이벤트) */
-  skills: readonly { id: string; route: Route }[];
-  /** 보유 카드로 쓸 때 상대 성능(내 돌파). 미보유면 null */
-  perf: PerfScores | null;
-  /** 대여(풀돌)로 쓸 때 상대 성능 */
-  rentalPerf: PerfScores;
-}
-
-/** 스킬 가치. value 0 이하는 무시한다 */
-export interface DeckSkill {
-  id: string;
-  value: number;
-  /** 필수: 가치와 별개로 사전식 최우선 */
-  must: boolean;
-  category?: SkillCategory;
-  /** 같은 분야 체감에서 빼기(분야 수에는 센다). 목표 핵심 대상 */
-  noDecay?: boolean;
-  /**
-   * 목표 핵심 대상(필수 다음 우선). 있으면 핵심 대상을 많이 주는 카드도 시작점으로 쓰고,
-   * 여러 시작점 결과 중 핵심 대상을 더 많이 덮는 덱을 고른다(같으면 가중 합계)
-   */
-  core?: boolean;
-}
-
-export interface DeckWeights {
-  skill: number;
-  hint: number;
-  pt: number;
-  training: number;
-}
-/** 핵심 대상 시작점 수 */
-export const CORE_STARTS = 12;
-
-/** 현행 기본 가중치 */
-export const BALANCED_WEIGHTS: Readonly<DeckWeights> = {
-  skill: 40,
-  hint: 20,
-  pt: 25,
-  training: 15,
-};
-
-export interface Diminishing {
-  softCap: number;
-  decay: number;
-}
-
-export interface DeckSearchOptions {
-  weights?: Partial<DeckWeights>;
-  /** 같은 유형 감점 계수(현행 0.35) */
-  sameTypePenalty?: number;
-  /** 다중 시작 수(필수를 가진 카드 중, 현행 24) */
-  multiStart?: number;
-  /** 핵심 대상을 많이 주는 카드에서 더 시작하는 수(기본 CORE_STARTS) */
-  coreStarts?: number;
-  slots?: number;
-  rentalSlots?: number;
-  /** 경로별 계수(획득 확률). 현행 덱 추천은 둘 다 1 */
-  routeFactor?: Readonly<Record<Route, number>>;
-  /** 쓸 수 없는 캐릭터(인자작 대상 본인) */
-  excludedCharacters?: readonly string[];
-  /** 이미 확보한 스킬(인자작 대상 본체) */
-  covered?: readonly string[];
-  /** 먼저 넣을 카드(수동 지정). rental이면 대여 칸으로, slot은 보유 카드를 둘 칸(0부터, 대여 칸 제외) */
-  fixed?: readonly { cardId: string; rental?: boolean; slot?: number }[];
-  /** 같은 분야 체감(분야 → 규칙). 없으면 체감 없음 */
-  diminishing?: Readonly<Partial<Record<SkillCategory, Diminishing>>>;
-  /** 목표 스탯 비중. statBalance > 0일 때 성능 묶음에 유형 보정 */
-  statWeights?: StatWeights;
-  /** 0~1. 0이면 보정 없음(현행) */
-  statBalance?: number;
-}
-
-export interface SkillGain {
-  skillId: string;
-  route: Route;
-  /** 체감·경로 계수를 적용한 가치 */
-  value: number;
-  must: boolean;
-}
-
-export type PickReason = 'fixed' | 'must' | 'fresh' | 'performance';
-
-export interface DeckRow {
-  cardId: string;
-  /** 대여 칸(풀돌)으로 쓰는지 */
-  rental: boolean;
-  owned: boolean;
-  step: LimitBreakStep;
-  /** 이 카드로 새로 얻는 스킬(고를 때 기준) */
-  gains: readonly SkillGain[];
-  /** 이미 다른 카드·본체로 얻는 스킬 */
-  overlap: readonly string[];
-  parts: Readonly<Record<'skill' | PerfGroup, number | null>>;
-  total: number;
-  sameType: number;
-  multiplier: number;
-  reason: PickReason;
-}
-
-export interface DeckSearchResult {
-  /** slots-1칸은 보유, 마지막 칸은 대여. 빈칸 null */
-  slots: readonly (DeckRow | null)[];
-  covered: ReadonlySet<string>;
-  required: readonly string[];
-  requiredCovered: number;
-  missingRequired: readonly string[];
-  total: number;
-}
-
-const STAT_TYPES: ReadonlySet<SupportType> = new Set(['speed', 'stamina', 'power', 'guts', 'wit']);
-
-/** 카드가 주는 목표 스킬. value는 경로 계수를 곱한 가치 */
-interface Hit {
-  skill: DeckSkill;
-  route: Route;
-  value: number;
-}
-/** 새로 얻는 스킬. gain은 같은 분야 체감까지 적용한 가치 */
-interface Gain extends Hit {
-  gain: number;
-}
-interface PoolRow {
-  card: DeckCandidate;
-  hits: readonly Hit[];
-}
-
-/** 탐색 내내 바뀌지 않는 값(후보·목표·설정) */
-interface SearchPlan {
-  slots: number;
-  rentalSlots: number;
-  sameTypePenalty: number;
-  /** 필수·핵심 대상 카드에서 시작하는 수 */
-  mustStarts: number;
-  coreStarts: number;
-  weights: DeckWeights;
-  weightSum: number;
-  diminishing: DeckSearchOptions['diminishing'];
-  /** 스탯 프로필 보정 계수 */
-  statFit: (type: SupportType) => number;
-  /** 이미 확보한 스킬(본체) */
-  body: ReadonlySet<string>;
-  excludedCharacters: ReadonlySet<string>;
-  required: readonly string[];
-  coreIds: readonly string[];
-  /** 목표 스킬을 하나라도 주는 후보 */
-  pool: readonly PoolRow[];
-  fixed: NonNullable<DeckSearchOptions['fixed']>;
-  /** 고정 카드 찾기. 목표 스킬이 없는 고정 카드도 들어 있다 */
-  byId: ReadonlyMap<string, PoolRow>;
-  /** 풀 안 카드 하나의 최대 스킬 가치 합(스킬 묶음을 0~100으로 맞추는 기준) */
-  skillMax: number;
-  /** 필수 스킬 → 그 스킬을 주는 카드 수 */
-  providers: ReadonlyMap<string, number>;
-}
-
-/** 카드 한 장을 지금 덱에 넣는다고 할 때의 평가 */
-interface Choice {
-  row: PoolRow;
-  rental: boolean;
-  gains: readonly Gain[];
-  parts: DeckRow['parts'];
-  total: number;
-  sameType: number;
-  multiplier: number;
-  must: number;
-  scarcity: number;
-}
-
-/** 덱에 넣은 카드와 고른 이유 */
-interface PickedChoice extends Choice {
-  reason: PickReason;
-}
-
-/** 채우는 중인 덱 */
-interface Draft {
-  chosen: PickedChoice[];
-  covered: Set<string>;
-  /** 분야 → 이미 얻은 스킬 수(체감용) */
-  counts: Map<string, number>;
-  /** 더 넣을 수 없는 캐릭터 */
-  characters: Set<string>;
-  rentals: number;
-}
-
-/** 시작점 하나에서 다 채운 덱 */
-interface Run {
-  draft: Draft;
-  requiredCovered: number;
-  coreCovered: number;
-  total: number;
-}
-
-function clampWeights(weights: DeckSearchOptions['weights']): DeckWeights {
-  const w = { ...BALANCED_WEIGHTS, ...weights };
-  return Object.fromEntries(
-    (Object.keys(BALANCED_WEIGHTS) as (keyof DeckWeights)[]).map((k) => [
-      k,
-      Math.max(0, Number(w[k]) || 0),
-    ]),
-  ) as unknown as DeckWeights;
-}
-
-function statFitOf({ statBalance = 0, statWeights }: DeckSearchOptions): SearchPlan['statFit'] {
-  return (type) => {
-    if (!statBalance || !statWeights || !STAT_TYPES.has(type)) return 1;
-    const share = statWeights[type as keyof StatWeights] ?? 0.2;
-    return Math.max(0.25, 1 + statBalance * (5 * share - 1));
-  };
-}
-
-function planSearch(
-  candidates: readonly DeckCandidate[],
-  skills: readonly DeckSkill[],
-  opts: DeckSearchOptions,
-): SearchPlan {
-  const weights = clampWeights(opts.weights);
-  const routeFactor = opts.routeFactor ?? { hint: 1, event: 1 };
-  const skillMap = new Map(skills.filter((s) => s.value > 0 || s.must).map((s) => [s.id, s]));
-  const body = new Set(opts.covered ?? []);
-  const uncovered = [...skillMap.values()].filter((s) => !body.has(s.id));
-  const required = uncovered.filter((s) => s.must).map((s) => s.id);
-  const excludedCharacters = new Set(opts.excludedCharacters ?? []);
-
-  const pool: PoolRow[] = [];
-  for (const card of candidates) {
-    if (card.characterId != null && excludedCharacters.has(card.characterId)) continue;
-    const hits = card.skills.flatMap(({ id, route }) => {
-      const skill = skillMap.get(id);
-      return skill ? [{ skill, route, value: Math.max(0, skill.value) * routeFactor[route] }] : [];
-    });
-    if (hits.length) pool.push({ card, hits });
-  }
-  const fixed = opts.fixed ?? [];
-  const fixedIds = new Set(fixed.map((f) => f.cardId));
-  const byId = new Map(pool.map((r) => [r.card.id, r]));
-  // 고정 카드는 목표 스킬이 없어도 넣는다
-  for (const c of candidates)
-    if (fixedIds.has(c.id) && !byId.has(c.id)) byId.set(c.id, { card: c, hits: [] });
-
-  return {
-    slots: opts.slots ?? 6,
-    rentalSlots: opts.rentalSlots ?? 1,
-    sameTypePenalty: opts.sameTypePenalty ?? 0.35,
-    mustStarts: opts.multiStart ?? 24,
-    coreStarts: opts.coreStarts ?? CORE_STARTS,
-    weights,
-    weightSum: weights.skill + weights.hint + weights.pt + weights.training || 1,
-    diminishing: opts.diminishing,
-    statFit: statFitOf(opts),
-    body,
-    excludedCharacters,
-    required,
-    coreIds: uncovered.filter((s) => s.core).map((s) => s.id),
-    pool,
-    fixed,
-    byId,
-    skillMax: Math.max(1, ...pool.map((r) => r.hits.reduce((n, h) => n + h.value, 0))),
-    providers: new Map(
-      required.map((id) => [id, pool.filter((r) => r.hits.some((h) => h.skill.id === id)).length]),
-    ),
-  };
-}
-
-/** 필수 희소도: 주는 카드가 적은 필수일수록 크다 */
-const scarcityOf = (plan: SearchPlan, hit: Hit) => 1 / (plan.providers.get(hit.skill.id) || 1);
-
-/** 새로 얻는 스킬과 가치(같은 분야 체감 적용) */
-function freshGains(plan: SearchPlan, draft: Draft, row: PoolRow): Gain[] {
-  const fresh = row.hits.filter((h) => !draft.covered.has(h.skill.id));
-  const dim = plan.diminishing;
-  if (!dim) return fresh.map((h) => ({ ...h, gain: h.value }));
-  const local = new Map(draft.counts);
-  return [...fresh]
-    .sort((a, b) => b.value - a.value || a.skill.id.localeCompare(b.skill.id))
-    .map((h) => {
-      const cat = h.skill.category;
-      const rule = cat ? dim[cat] : undefined;
-      if (!cat || !rule) return { ...h, gain: h.value };
-      const n = local.get(cat) ?? 0;
-      local.set(cat, n + 1);
-      const over = n + 1 - rule.softCap;
-      return {
-        ...h,
-        gain: over > 0 && !h.skill.noDecay ? h.value * rule.decay ** over : h.value,
-      };
-    });
-}
-
-function evaluate(plan: SearchPlan, draft: Draft, row: PoolRow, rental: boolean): Choice {
-  const { card } = row;
-  const gains = freshGains(plan, draft, row);
-  const mustGains = gains.filter((g) => g.skill.must);
-  const perf = rental ? card.rentalPerf : (card.perf ?? card.rentalPerf);
-  const parts = {
-    skill: (100 * gains.reduce((n, g) => n + g.gain, 0)) / plan.skillMax,
-    hint: perf.hint,
-    pt: perf.pt,
-    training: perf.training,
-  };
-  const sameType = draft.chosen.filter((c) => c.row.card.type === card.type).length;
-  const multiplier = (1 / (1 + plan.sameTypePenalty * sameType)) * plan.statFit(card.type);
-  const total = (Object.keys(parts) as (keyof typeof parts)[]).reduce(
-    (n, k) =>
-      n + (((parts[k] ?? 0) * plan.weights[k]) / plan.weightSum) * (k === 'skill' ? 1 : multiplier),
-    0,
-  );
-  return {
-    row,
-    rental,
-    gains,
-    parts,
-    total,
-    sameType,
-    multiplier,
-    must: mustGains.length,
-    scarcity: mustGains.reduce((n, g) => n + scarcityOf(plan, g), 0),
-  };
-}
+/** 대여해서 시작해 볼 보유 카드 수(D325) */
+const RENT_STARTS = 6;
 
 /** 고르는 순서: 미확보 필수 희소도 → 미확보 필수 수 → 가중 합계 → 카드 id */
 const compareChoices = (a: Choice, b: Choice) =>
@@ -355,152 +38,101 @@ const compareChoices = (a: Choice, b: Choice) =>
   b.total - a.total ||
   a.row.card.id.localeCompare(b.row.card.id);
 
-function addChoice(draft: Draft, c: Choice, reason: PickReason) {
-  draft.chosen.push({ ...c, reason });
-  if (c.row.card.characterId != null) draft.characters.add(c.row.card.characterId);
-  for (const g of c.gains) {
-    const cat = g.skill.category;
-    if (cat) draft.counts.set(cat, (draft.counts.get(cat) ?? 0) + 1);
-  }
-  for (const h of c.row.hits) draft.covered.add(h.skill.id);
-  if (c.rental) draft.rentals++;
-}
+/** 평가할 방식: 보유로, 대여로, 둘 다 */
+const OWN = [false];
+const RENT = [true];
+const OWN_OR_RENT = [false, true];
 
-const characterTaken = (draft: Draft, card: DeckCandidate) =>
-  card.characterId != null && draft.characters.has(card.characterId);
-
-function placeFixed(plan: SearchPlan, draft: Draft) {
-  for (const f of plan.fixed) {
-    const row = plan.byId.get(f.cardId);
-    if (!row || draft.chosen.length >= plan.slots) continue;
-    if (characterTaken(draft, row.card)) continue;
-    // 대여 칸이 다 찼으면 보유 카드는 보유 칸으로 두고, 미보유 카드는 넣지 않는다(배치에서 빠져 확보 집계만 남지 않게)
-    const full = draft.rentals >= plan.rentalSlots;
-    if (!row.card.owned && full) continue;
-    const rental = (!!f.rental || !row.card.owned) && !full;
-    addChoice(draft, evaluate(plan, draft, row, rental), 'fixed');
-  }
-}
-
-/** 다음 칸에 넣을 수 있는 카드(좋은 순) */
-function nextChoices(plan: SearchPlan, draft: Draft, rentOwned: boolean): Choice[] {
-  const taken = new Set(draft.chosen.map((c) => c.row.card.id));
+/** 다음 칸에 넣을 가장 좋은 카드. `rentOwned`면 보유 카드를 풀돌 대여로 쓰는 쪽도 보고, `only`가 있으면 그 카드만 본다 */
+function bestChoice(
+  plan: SearchPlan,
+  draft: Draft,
+  rentOwned: boolean,
+  only: string | null,
+): Choice | null {
   const canRent = draft.rentals < plan.rentalSlots;
-  const options: Choice[] = [];
+  let best: Choice | null = null;
   for (const row of plan.pool) {
     const { card } = row;
-    if (taken.has(card.id) || characterTaken(draft, card)) continue;
-    if (card.owned) {
-      const own = evaluate(plan, draft, row, false);
-      // 내 돌파가 풀돌이 아니면 같은 카드를 풀돌 대여로 쓰는 쪽도 본다
-      const rent = rentOwned && canRent && card.step < 4 ? evaluate(plan, draft, row, true) : null;
-      options.push(rent && rent.total > own.total ? rent : own);
-    } else if (canRent) options.push(evaluate(plan, draft, row, true));
+    if (only !== null && card.id !== only) continue;
+    if (!card.owned && !canRent) continue;
+    if (characterTaken(draft, card) || draft.chosen.some((c) => c.row.card.id === card.id))
+      continue;
+    // 내 돌파가 풀돌이 아니면 같은 카드를 풀돌 대여로 쓰는 쪽도 본다
+    const ways = !card.owned ? RENT : rentOwned && canRent && isRentable(card) ? OWN_OR_RENT : OWN;
+    const [own, rent] = evaluate(plan, draft, row, ways);
+    const choice = rent && rent.total > own!.total ? rent : own!;
+    if (!best || compareChoices(choice, best) < 0) best = choice;
   }
-  return options.sort(compareChoices);
+  return best;
+}
+
+/** 고정 카드 다음에 놓을 시작 카드. `rent`면 보유 카드라도 대여로 놓는다 */
+interface Seed {
+  cardId: string | null;
+  rent?: boolean;
 }
 
 /** 고정 카드 → 시작 카드(seed) → 가장 좋은 카드 순으로 칸을 채운다 */
-function fillDeck(plan: SearchPlan, seed: string | null, rentOwned: boolean): Run {
-  const draft: Draft = {
-    chosen: [],
-    covered: new Set(plan.body),
-    counts: new Map(),
-    characters: new Set(plan.excludedCharacters),
-    rentals: 0,
-  };
-  placeFixed(plan, draft);
-  // 못 넣은 고정 카드가 있을 수 있어 고정 카드 수가 아니라 실제로 넣은 수를 센다
-  const placed = draft.chosen.length;
-  while (draft.chosen.length < plan.slots) {
-    const options = nextChoices(plan, draft, rentOwned);
-    const best =
-      draft.chosen.length === placed && seed
-        ? options.find((o) => o.row.card.id === seed)
-        : options[0];
-    if (!best) break;
-    addChoice(draft, best, best.must ? 'must' : best.gains.length ? 'fresh' : 'performance');
+function fillDeck(plan: SearchPlan, seed: Seed, rentOwned: boolean): Run {
+  const draft = startDraft(plan);
+  let start = seed.cardId;
+  if (seed.rent) {
+    const rows = plan.pool.filter((r) => r.card.id === start);
+    const choices = rows.map((r) => evaluate(plan, draft, r, RENT)[0]!);
+    addChoice(
+      plan,
+      draft,
+      choices.reduce((a, b) => (compareChoices(b, a) < 0 ? b : a)),
+    );
+    start = null;
   }
-  const covered = (ids: readonly string[]) => ids.filter((id) => draft.covered.has(id)).length;
-  return {
-    draft,
-    requiredCovered: covered(plan.required),
-    coreCovered: covered(plan.coreIds),
-    total: draft.chosen.reduce((n, c) => n + c.total, 0),
-  };
+  while (plan.fill && draft.chosen.length < plan.slots) {
+    const best = bestChoice(plan, draft, rentOwned, start);
+    if (!best) break;
+    addChoice(plan, draft, best);
+    start = null;
+  }
+  return { draft, total: draft.chosen.reduce((n, c) => n + c.total, 0) };
 }
 
-/** 시작 카드: 희소한 필수를 주는 카드, 이어서 핵심 대상을 많이 주는 카드 */
-function seedCards(plan: SearchPlan): string[] {
-  const mustSeeds = plan.pool
-    .filter((r) => r.hits.some((h) => h.skill.must && !plan.body.has(h.skill.id)))
-    .map((r) => ({
-      id: r.card.id,
-      s: r.hits.reduce((n, h) => n + (h.skill.must ? scarcityOf(plan, h) : 0), 0),
-    }))
-    .sort((a, b) => b.s - a.s || a.id.localeCompare(b.id))
+/** 희소한 필수를 주는 시작 카드 */
+function mustSeeds(plan: SearchPlan): Seed[] {
+  const scores = new Map<string, number>();
+  for (const r of plan.pool) {
+    // 본체가 이미 가진 필수는 세지 않는다(D267)
+    const s = r.hits
+      .filter((h) => h.skill.must && !plan.body.has(h.skill.id))
+      .reduce((n, h) => n + scarcityOf(plan, h), 0);
+    if (s > (scores.get(r.card.id) ?? 0)) scores.set(r.card.id, s);
+  }
+  return [...scores]
+    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
     .slice(0, plan.mustStarts)
-    .map((x) => x.id);
-  // 핵심 대상을 많이 주는 카드도 시작점으로(현행 골든처럼 핵심 표시가 없으면 추가 없음)
-  const coreSeeds = plan.pool
-    .map((r) => ({
-      id: r.card.id,
-      n: r.hits.filter((h) => h.skill.core && !plan.body.has(h.skill.id)).length,
-    }))
-    .filter((x) => x.n > 0 && !mustSeeds.includes(x.id))
-    .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))
-    .slice(0, plan.coreStarts)
-    .map((x) => x.id);
-  return [...mustSeeds, ...coreSeeds];
-}
-
-/** b가 더 나은 덱인지: 필수 확보 → 핵심 대상 확보 → 가중 합계. 같으면 먼저 찾은 a */
-function isBetter(b: Run, a: Run): boolean {
-  if (b.requiredCovered !== a.requiredCovered) return b.requiredCovered > a.requiredCovered;
-  if (b.coreCovered !== a.coreCovered) return b.coreCovered > a.coreCovered;
-  return b.total > a.total;
-}
-
-function toRow(c: PickedChoice): DeckRow {
-  const { card, hits } = c.row;
-  return {
-    cardId: card.id,
-    rental: c.rental,
-    owned: card.owned,
-    step: c.rental ? 4 : card.step,
-    gains: c.gains.map((g) => ({
-      skillId: g.skill.id,
-      route: g.route,
-      value: g.gain,
-      must: g.skill.must,
-    })),
-    overlap: hits
-      .filter((h) => !c.gains.some((g) => g.skill.id === h.skill.id))
-      .map((h) => h.skill.id),
-    parts: c.parts,
-    total: c.total,
-    sameType: c.sameType,
-    multiplier: c.multiplier,
-    reason: c.reason,
-  };
+    .map(([cardId]) => ({ cardId }));
 }
 
 /**
- * 배치: 칸을 정한 고정 카드 → 나머지 보유 카드를 빈 보유 칸 앞에서부터 → 대여 칸.
- * 대여가 없고 보유 칸이 모자라면 마지막 보유 카드를 대여 칸에 둔다(현행)
+ * 대여로 놓고 시작할 보유 카드(D325). 내 돌파로는 순위가 낮아 덱에 들지 못하는 카드는 채우는 중에 대여할 차례가 오지 않는다.
+ * 대여했을 때 합계가 큰 순으로 고른다
  */
-function layOut(rows: readonly DeckRow[], { slots, fixed }: SearchPlan): (DeckRow | null)[] {
-  const laid = Array<DeckRow | null>(Math.max(0, slots - 1)).fill(null);
-  const slotOf = new Map(fixed.map((f) => [f.cardId, f.slot]));
-  const rest: DeckRow[] = [];
-  for (const row of rows) {
-    if (row.rental) continue;
-    const slot = slotOf.get(row.cardId);
-    if (slot !== undefined && laid[slot] === null) laid[slot] = row;
-    else rest.push(row);
+function rentSeeds(plan: SearchPlan): Seed[] {
+  const draft = startDraft(plan);
+  if (!plan.fill || draft.rentals >= plan.rentalSlots || draft.chosen.length >= plan.slots)
+    return [];
+  const totals = new Map<string, number>();
+  for (const row of plan.pool) {
+    const { card } = row;
+    if (!isRentable(card) || characterTaken(draft, card)) continue;
+    if (draft.chosen.some((c) => c.row.card.id === card.id)) continue;
+    const [own, rent] = evaluate(plan, draft, row, OWN_OR_RENT);
+    if (rent!.total > own!.total)
+      totals.set(card.id, Math.max(rent!.total, totals.get(card.id) ?? 0));
   }
-  for (let i = 0; i < laid.length; i++) laid[i] ??= rest.shift() ?? null;
-  return [...laid, rows.find((r) => r.rental) ?? rest[0] ?? null];
+  return [...totals]
+    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+    .slice(0, RENT_STARTS)
+    .map(([cardId]) => ({ cardId, rent: true }));
 }
 
 /** 균형 덱을 찾는다 */
@@ -510,21 +142,17 @@ export function balancedDeck(
   opts: DeckSearchOptions = {},
 ): DeckSearchResult {
   const plan = planSearch(candidates, skills, opts);
-  const seeds = [null, ...seedCards(plan)];
   // 보유 카드 대여는 대여 칸을 써 버리므로, 쓰는 탐색과 안 쓰는 탐색을 둘 다 돌려 나은 쪽을 고른다
-  const rentModes = plan.pool.some((r) => r.card.owned && r.card.step < 4)
-    ? [false, true]
-    : [false];
-  const best = rentModes
-    .flatMap((rentOwned) => seeds.map((seed) => fillDeck(plan, seed, rentOwned)))
-    .reduce((a, b) => (isBetter(b, a) ? b : a));
-  const { chosen, covered } = best.draft;
-  return {
-    slots: layOut(chosen.map(toRow), plan),
-    covered,
-    required: plan.required,
-    requiredCovered: best.requiredCovered,
-    missingRequired: plan.required.filter((id) => !covered.has(id)),
-    total: best.total,
-  };
+  const rentModes = plan.pool.some((r) => isRentable(r.card)) ? [false, true] : [false];
+  const seeds: Seed[] = [{ cardId: null }, ...mustSeeds(plan)];
+  const runs = [
+    ...rentModes.flatMap((rentOwned) => seeds.map((seed) => fillDeck(plan, seed, rentOwned))),
+    ...rentSeeds(plan).map((seed) => fillDeck(plan, seed, false)),
+  ];
+  const covered = ({ draft }: Run) => plan.required.filter((id) => draft.covered.has(id)).length;
+  // 필수 확보 → 가중 합계. 같으면 먼저 찾은 것
+  const best = runs
+    .map((run) => assignRentals(plan, run))
+    .reduce((a, b) => ((covered(b) - covered(a) || b.total - a.total) > 0 ? b : a));
+  return finish(plan, best);
 }

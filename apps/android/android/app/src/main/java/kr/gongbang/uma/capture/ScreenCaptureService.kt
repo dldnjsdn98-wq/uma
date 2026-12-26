@@ -53,25 +53,40 @@ class ScreenCaptureService : Service() {
     private val screen = CaptureScreen(this)
     private var endReason = "stopped"
 
+    /** 이 서비스가 맡은 공유 번호(CaptureSession.starting). 아직 없으면 0 */
+    private var session = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_SHOW_BUBBLE) {
             // 상시 알림의 [버블 띄우기]: 패널을 닫아 버블이 사라졌을 때 다시 띄운다(캡처 중일 때만 알림이 있다)
-            if (projection == null) stopSelf() else OverlayController.show(this)
+            if (session == 0) stopSelf(startId) else OverlayController.show(this)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_HIDE_BUBBLE) {
             // 상시 알림의 [버블 숨기기]: 오버레이(버블·패널)를 끈다. 캡처는 계속한다
-            if (projection == null) stopSelf() else OverlayController.hide()
+            if (session == 0) stopSelf(startId) else OverlayController.hide()
             return START_NOT_STICKY
         }
         if (intent == null || intent.action == ACTION_STOP) {
+            if (session == 0) {
+                // 맡은 공유가 없다. 바로 뒤에 새 시작이 와 있으면 그것까지 끄지 않게 startId로 멈춘다
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
             endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
+            CaptureSession.stopping()
             stopSelf()
             return START_NOT_STICKY
         }
-        if (projection != null) return START_NOT_STICKY // 이미 캡처 중
+        val id = intent.getIntExtra(EXTRA_SESSION, 0)
+        if (session != 0) {
+            // 이미 다른 공유를 맡았다(끝나는 중): 새 공유는 시작하지 못했다고 알린다
+            CaptureSession.ended(id, "error")
+            return START_NOT_STICKY
+        }
+        session = id
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
         if (resultCode != Activity.RESULT_OK || data == null) {
@@ -104,6 +119,7 @@ class ScreenCaptureService : Service() {
                 override fun onStop() {
                     // 사용자가 시스템 UI에서 공유를 멈추거나 다른 앱이 캡처를 가져감
                     if (endReason == "stopped") endReason = "ended"
+                    CaptureSession.stopping()
                     stopSelf()
                 }
 
@@ -114,17 +130,22 @@ class ScreenCaptureService : Service() {
 
                 override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
                     contentVisible = isVisible
+                    frames?.contentVisible = isVisible
                     // 다른 앱 위에 옛 화면 기준의 테두리가 남지 않게
                     if (!isVisible) {
-                        CaptureSession.view = null
-                        Handler(mainLooper).post { OutlineOverlay.clear() }
+                        dropWaiting()
+                        CaptureSession.updateView(null)
+                        Handler(mainLooper).post { OutlineOverlay.lose() }
+                    } else {
+                        // 돌아온 화면이 가려지기 전과 비슷해도 바로 보내, 테두리를 다시 그릴 수 있음을 곧 알린다
+                        frames?.passSimilar(SystemClock.elapsedRealtime(), RETURN_PASS_MS)
                     }
                 }
             },
             h,
         )
         frames = FrameProcessor(screen, opts)
-        CaptureSession.started()
+        CaptureSession.started(session)
         val (w, h2) = targetSize()
         val r = newReader(w, h2)
         reader = r
@@ -168,6 +189,36 @@ class ScreenCaptureService : Service() {
         dropWaiting()
         old?.close()
         frames?.reset()
+        val h2 = handler ?: return
+        h2.removeCallbacks(checkFit)
+        if (old == null) return
+        frames?.fit?.resized(SystemClock.elapsedRealtime(), old.width to old.height)
+        h2.postDelayed(checkFit, FIT_CHECK_MS)
+    }
+
+    /**
+     * 회전 뒤 잠시 지나 확인한다: 그사이 화면 크기가 또 바뀌었으면 맞추고, 그림이 옛 크기 자리에 남아 있으면(D109)
+     * 다시 맞추게 한다. 같은 크기로 부르는 resize는 무시되므로 두 줄 줄였다가 되돌린다. 횟수는 RotationFit이 제한한다.
+     */
+    private val checkFit = object : Runnable {
+        override fun run() {
+            val h = handler ?: return
+            val d = display ?: return
+            val f = frames ?: return
+            val size = reader?.let { it.width to it.height } ?: return
+            resize()
+            if (reader?.let { it.width to it.height } != size) return // 새 크기로 다시 예약됐다
+            val (from, to) = (f.fit.watching(SystemClock.elapsedRealtime()) ?: return) to size
+            val n = f.fit.nextTry()
+            if (n > 0) {
+                // 진단용(숫자만): 실기기에서 다시 맞춘 때와 횟수를 본다
+                Log.i(TAG, "refit $n/${RotationFit.MAX_TRIES} ${from.first}x${from.second} -> ${to.first}x${to.second}")
+                val dpi = resources.displayMetrics.densityDpi
+                d.resize(to.first, to.second - 2, dpi)
+                h.postDelayed({ if (reader?.width == to.first && reader?.height == to.second) d.resize(to.first, to.second, dpi) }, REFIT_BACK_MS)
+            }
+            h.postDelayed(this, FIT_CHECK_MS)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -329,7 +380,7 @@ class ScreenCaptureService : Service() {
             releaseCapture()
             t?.quitSafely()
         }
-        CaptureSession.ended(endReason)
+        CaptureSession.ended(session, endReason)
         super.onDestroy()
     }
 
@@ -353,6 +404,15 @@ class ScreenCaptureService : Service() {
         private const val TAG = "UmaCapture"
         private const val FLOW_LOG_MS = 30_000L
 
+        /** 가려졌던 앱이 돌아온 뒤 비슷한 프레임도 보내는 시간 */
+        private const val RETURN_PASS_MS = 1000L
+
+        /** 회전 뒤 그림이 제자리에 왔는지 보는 간격 */
+        private const val FIT_CHECK_MS = 700L
+
+        /** 다시 맞추려고 줄인 크기를 되돌리기까지 */
+        private const val REFIT_BACK_MS = 150L
+
         /** passSimilar 동안 마지막 그림을 다시 볼 간격(실제로 보내는 간격은 FrameGate의 초당 장수 제한이 정한다) */
         private const val REPEAT_MS = 100L
         private const val CHANNEL_ID = "capture"
@@ -364,17 +424,20 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "data"
         const val EXTRA_FROM_APP = "fromApp"
+        const val EXTRA_SESSION = "session"
 
-        fun start(ctx: Context, resultCode: Int, data: Intent, opts: CaptureOptions) {
+        fun start(ctx: Context, session: Int, resultCode: Int, data: Intent, opts: CaptureOptions) {
             val i = Intent(ctx, ScreenCaptureService::class.java)
                 .setAction(ACTION_START)
+                .putExtra(EXTRA_SESSION, session)
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_DATA, data)
             ctx.startForegroundService(opts.writeTo(i))
         }
 
         fun stop(ctx: Context) {
-            if (!CaptureSession.running && !CaptureSession.pending) return
+            if (!CaptureSession.active) return
+            CaptureSession.stopping()
             ctx.startService(
                 Intent(ctx, ScreenCaptureService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_FROM_APP, true),
             )

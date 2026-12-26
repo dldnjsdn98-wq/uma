@@ -80,15 +80,18 @@ export const projectionOptions = (
 
 /**
  * 사용 예정 쥬얼(시트 J열).
- * 풀마다 기대 쥬얼 − 그 풀 티켓 × 1회 비용, 무료 연차 × 1회 비용은 한 번만 뺀다. 음수는 0.
+ * 풀마다 기대 쥬얼 − 그 풀 티켓 × 1회 비용(0 이상: 남는 티켓은 다른 풀에 못 쓴다)을 더한 뒤
+ * 무료 연차 × 1회 비용을 한 번만 뺀다. 음수는 0.
  * 시트는 '말딸' 풀에서 무료 연차를 빼지 않았다(결정 기록: 모든 풀에서 뺀다).
  */
 export function plannedJewels(banner: PlanBanner, plan: BannerPlan, o: ProjectionOptions): number {
   if (plan.jewelsOverride !== null) return Math.max(0, plan.jewelsOverride) + plan.extraJewels;
   if (!plan.pull) return plan.extraJewels;
   let need = 0;
-  if (plan.pool !== 'support') need += o.expectedJewels.chara - plan.useCharTickets * o.pullCost;
-  if (plan.pool !== 'chara') need += o.expectedJewels.support - plan.useSupportTickets * o.pullCost;
+  if (plan.pool !== 'support')
+    need += Math.max(0, o.expectedJewels.chara - plan.useCharTickets * o.pullCost);
+  if (plan.pool !== 'chara')
+    need += Math.max(0, o.expectedJewels.support - plan.useSupportTickets * o.pullCost);
   need -= banner.freePulls * o.pullCost;
   return Math.max(0, need) + plan.extraJewels;
 }

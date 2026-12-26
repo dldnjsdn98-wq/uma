@@ -4,6 +4,8 @@ import type { ScreenRecognizer } from '../registry.ts';
 import {
   AGREE,
   contentKey,
+  COVER_LINE,
+  covered,
   MAX_TEXT_READS,
   NEW_TEXT,
   readRegion,
@@ -30,14 +32,14 @@ export function trainingHintRecognizer(): ScreenRecognizer {
     async recognize(frame, ctx) {
       if (frame.kindChanged) reset();
       const rect = region(frame, 'hint');
-      if (!rect) return [];
+      if (!rect || covered(frame, rect, COVER_LINE)) return [];
       const v0 = majorityVote(reads, voteKey);
-      if (v0.votes >= AGREE && !v0.conflict) {
+      // 정했거나 끝내 못 정한 문구는 다시 읽지 않고, 다음 문구로 바뀌었는지만 본다(D319)
+      if ((v0.votes >= AGREE && !v0.conflict) || tries >= MAX_TEXT_READS) {
         const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
         if (!sig0 || signatureDiff(regionSignature(img), sig0) <= NEW_TEXT) return [];
         reset();
       }
-      if (tries >= MAX_TEXT_READS) return [];
       const r = await readRegion(frame, ctx, rect);
       if (sig0 && signatureDiff(r.sig, sig0) > NEW_TEXT) reset();
       sig0 ??= r.sig;

@@ -11,7 +11,7 @@ import {
   Skeleton,
   toast,
 } from '@uma/ui';
-import { deckState, save } from '../actions.ts';
+import { deckState, save, withChosen } from '../actions.ts';
 import { skillName, supportLabel } from '../labels.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { CaseItem } from './CaseItem.tsx';
@@ -27,12 +27,14 @@ type Decision = 'keep' | 'drop';
 const PAGE = 10;
 
 /** 경우를 덱에 적용한다. 저장했으면 되돌리기를 띄운다 */
-async function apply(c: DeckCase) {
-  const { locked, eventChoices } = deckState.value.value;
-  if (!(await save(applyCase(c)))) return;
+async function apply(c: DeckCase, goalId: string) {
+  const { locked, eventChoices, chosen } = deckState.value.value;
+  // 고른 덱보다 나중에 한 일이라 이쪽을 쓴다
+  const next = { ...applyCase(c), chosen: withChosen(chosen, goalId, null) };
+  if (!(await save(next))) return;
   toast.success(cm.applied, {
     duration: 8000,
-    action: { label: cm.undo, onClick: () => void save({ locked, eventChoices }) },
+    action: { label: cm.undo, onClick: () => void save({ locked, eventChoices, chosen }) },
   });
 }
 
@@ -102,15 +104,20 @@ function Unreachable({ data, items }: { data: Data; items: CaseResult['unreachab
 }
 
 function Cases({
+  goalId,
   data,
   design,
   result,
+  searching,
   keep,
   drop,
 }: {
+  goalId: string;
   data: Data;
   design: Design;
   result: CaseResult;
+  /** 정한 스킬에 맞게 다시 찾는 중 */
+  searching: boolean;
   keep: ReadonlySet<string>;
   drop: ReadonlySet<string>;
 }) {
@@ -121,7 +128,7 @@ function Cases({
   const keyOf = (c: DeckCase) => c.skills.join();
   const openKey = open ?? (shown[0] ? keyOf(shown[0]) : '');
   return (
-    <section class="deck-section" aria-labelledby="deck-cases">
+    <section class="deck-section" aria-labelledby="deck-cases" aria-busy={searching}>
       <h3 id="deck-cases" class="deck-h deck-row">
         {cm.count(shown.length, result.cases.length)}
         {!result.complete && (
@@ -133,7 +140,12 @@ function Cases({
           </>
         )}
       </h3>
-      {shown.length === 0 && <p class="uma-muted">{cm.none}</p>}
+      {searching && (
+        <p class="uma-muted" role="status">
+          {cm.searching}
+        </p>
+      )}
+      {!searching && shown.length === 0 && <p class="uma-muted">{cm.none}</p>}
       {shown.slice(0, limit).map((c) => (
         <CaseItem
           key={keyOf(c)}
@@ -143,7 +155,7 @@ function Cases({
           partial={result.unreachable.length > 0}
           open={openKey === keyOf(c)}
           onOpenChange={(on) => setOpen(on ? keyOf(c) : '')}
-          onApply={() => void apply(c)}
+          onApply={() => void apply(c, goalId)}
         />
       ))}
       {shown.length > limit && (
@@ -169,7 +181,7 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
       new Set([...decisions].flatMap(([id, v]) => (v === d && wanted.includes(id) ? [id] : [])));
     return [of('keep'), of('drop')];
   }, [decisions, wanted]);
-  const { result, tooMany, attribution, error, retry } = useCases(ctx, design, wanted, {
+  const { result, searching, tooMany, attribution, failed, retry } = useCases(ctx, design, wanted, {
     anyCard,
     keep,
     drop,
@@ -204,16 +216,16 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
         <p class="uma-muted">{cm.empty}</p>
       ) : tooMany ? (
         <p role="alert">{cm.tooMany(MAX_WANTED)}</p>
-      ) : error ? (
+      ) : failed ? (
         <EmptyState
           icon="warning"
-          title={cm.failed}
+          title={failed}
           action={<Button onClick={retry}>{cm.retry}</Button>}
         />
       ) : !result ? (
         <div aria-busy="true" class="deck-stack">
           <p class="uma-muted" role="status">
-            {cm.loading}
+            {searching ? cm.searching : cm.loading}
           </p>
           <Skeleton lines={3} />
         </div>
@@ -222,7 +234,15 @@ export function CasesPanel({ ctx, design }: { ctx: DesignContext; design: Design
           {contested.length > 0 && (
             <Narrow data={data} skills={contested} decisions={decisions} onDecide={decide} />
           )}
-          <Cases data={data} design={design} result={result} keep={keep} drop={drop} />
+          <Cases
+            goalId={ctx.profile.goal.id}
+            data={data}
+            design={design}
+            result={result}
+            searching={searching}
+            keep={keep}
+            drop={drop}
+          />
           <Unreachable data={data} items={result.unreachable} />
           {result.already.length > 0 && (
             <p class="uma-muted">

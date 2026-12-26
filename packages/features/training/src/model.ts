@@ -6,9 +6,12 @@ import {
   EVENT_OVER_MS,
   latestTurn,
   matchEventTitle,
+  matchHintSkill,
   parseHintText,
   parseTrainingDate,
+  placeSkillLine,
   type ChoiceSummary,
+  type RewardSummary,
   type EventIndex,
   type DeckSlotRef,
   type EventOwner,
@@ -18,6 +21,7 @@ import {
   type TrainingEntryBody,
   type TrainingState,
 } from '@uma/domain/training';
+import type { BudgetSkills } from '@uma/domain/budget';
 import { kstDate } from '@uma/core';
 import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
@@ -39,8 +43,26 @@ const signed = (v: number) => (v > 0 ? `+${v}` : String(v));
 const rangeText = (r: Range): string =>
   r.min === r.max ? signed(r.min) : `${signed(r.min)}~${signed(r.max)}`;
 
-/** 선택지 결과 → 짧은 문장 목록("스피드 +10", "체력 -20~-5", "힌트 외장 탱크 Lv1") */
-export function describeChoice(s: ChoiceSummary): string[] {
+/** 조건 원문을 짧게: "정열 존 상태일 때" → "정열 존일 때" */
+const shortWhen = (when: string): string =>
+  when
+    .replace(/「([①-⑨]).*?」\s*이벤트에서 (\d+)번째 선택지 선택 후/, '$1에서 $2번째 선택지')
+    .replace(' 상태일 때', '일 때')
+    .replace(' 상태가 아닐 때', '이 아닐 때');
+
+/**
+ * 선택지 결과 → 짧은 문장 목록("스피드 +10", "체력 -20~-5", "힌트 외장 탱크 Lv1").
+ * 조건이 맞아야 더해 받는 것은 뒤에 조건을 붙여 적는다("스킬 Pt +5~+6 (정열 존일 때)")
+ */
+export const describeChoice = (s: ChoiceSummary): string[] => [
+  ...describeRewards(s),
+  ...s.extras.flatMap((x) => {
+    const got = describeRewards(x);
+    return got.length ? [`${got.join(' · ')} (${shortWhen(x.when)})`] : [];
+  }),
+];
+
+function describeRewards(s: RewardSummary): string[] {
   const out: string[] = [];
   for (const [k, r] of Object.entries(s.stats))
     if (r) out.push(`${STAT_LABEL[k] ?? k} ${rangeText(r)}`);
@@ -89,6 +111,10 @@ export function turnLabel(turn: number | null | undefined): string | null {
   return `${m.years[y]} ${mo}월 ${(turn - 1) % 2 ? '후반' : '전반'}`;
 }
 
+/** 줄의 턴 이름. 턴을 모르면 화면의 시기 글자라도(예: '주니어급 데뷔 이전', D106) */
+export const snapshotLabel = (t: { turn: number; dateText: string | null }): string =>
+  turnLabel(t.turn) ?? t.dateText ?? '—';
+
 export interface OwnerLabelSource {
   support(id: string): string | undefined;
   card(id: string): string | undefined;
@@ -96,6 +122,7 @@ export interface OwnerLabelSource {
 
 export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): string {
   if (owner.kind === 'common') return m.events.common;
+  if (owner.kind === 'shared') return m.events.shared;
   if (owner.kind === 'chara') return names?.card(owner.id) ?? m.events.chara;
   return names?.support(owner.id) ?? m.unknownCard;
 }
@@ -145,7 +172,7 @@ export const statTotal = (stats: readonly (number | null)[]): number | null =>
  */
 export function matchDiag(
   body: TrainingEntryBody,
-  ctx: { events: EventIndex | null; skills: SkillDictionary | null },
+  ctx: { events: EventIndex | null; skills: SkillDictionary | null; tiers?: BudgetSkills | null },
 ): string | null {
   const conf = (n: number | undefined) => (n == null ? 'n' : n.toFixed(2));
   switch (body.kind) {
@@ -157,12 +184,15 @@ export function matchDiag(
     }
     case 'hint': {
       const h = parseHintText(body.text);
-      const s = h && ctx.skills ? ctx.skills.match(h.name) : null;
+      const s = h && ctx.skills ? matchHintSkill(ctx.skills, h.name) : null;
       return `UmaCapture match hint ids=${s?.skill.id ?? 'n'} lv=+${h?.delta ?? 'n'} conf=${conf(s?.score)}`;
     }
     case 'skill-seen': {
-      const s = body.name && ctx.skills ? ctx.skills.match(body.name) : null;
-      return `UmaCapture match skill ids=${s?.skill.id ?? 'n'} lv=${body.hintLv ?? 'n'} sp=${body.cost ?? 'n'} conf=${conf(s?.score)}`;
+      const s =
+        body.name && ctx.skills
+          ? placeSkillLine({ ...body, name: body.name }, ctx.skills, ctx.tiers)
+          : null;
+      return `UmaCapture match skill ids=${s?.skill.id ?? 'n'} lv=${s?.hintLv ?? body.hintLv ?? 'n'} sp=${body.cost ?? 'n'} conf=${conf(s?.score)}`;
     }
     default:
       return null;

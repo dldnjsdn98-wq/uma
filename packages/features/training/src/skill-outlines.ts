@@ -21,7 +21,9 @@ export const outlines = computed<OverlayOutline[]>(() => {
   if (!live.value || ended.value || paused.value || screenKind.value !== 'training-skills')
     return [];
   if (!appSettings.value.skillOutlines || !profile || !shown || shown.moving) return [];
-  const { acquired } = state.value;
+  const { acquired, ended: over } = state.value;
+  // 끝낸 육성의 획득 표시로는 그리지 않는다(다음 육성을 기다리는 중)
+  if (over) return [];
   return skillOutlines(shown.rows, {
     skills: skills.value,
     gradeOf: (id) => gradeOf(profile, id),
@@ -42,6 +44,8 @@ export function wireSkillOutlines(): (() => void) | undefined {
   if (kind !== 'android' || !overlay) return undefined;
   let last = '[]';
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** 보낸 횟수. 앞서 보낸 것의 늦은 실패가 다시 보내기를 겹쳐 걸지 않게 한다 */
+  let sends = 0;
   /**
    * 바뀐 목록을 보낸다. 실패하면 간격을 늘려 다시 보낸다: 화면이 멈춰 있으면 다음 갱신이 오지 않고, 지우기에 실패하면
    * 옛 테두리가 남는다. 그 사이 새 목록이 오면 그것으로 바꾼다
@@ -51,9 +55,10 @@ export function wireSkillOutlines(): (() => void) | undefined {
     if (key === last) return;
     last = key;
     clearTimeout(timer);
+    const mine = ++sends;
     const attempt = (n: number) =>
       void overlay.setOutlines(list).then((ok) => {
-        if (ok || last !== key || n >= RETRY_MS.length) return;
+        if (ok || sends !== mine || n >= RETRY_MS.length) return;
         timer = setTimeout(() => attempt(n + 1), RETRY_MS[n]);
       });
     attempt(0);
@@ -62,7 +67,16 @@ export function wireSkillOutlines(): (() => void) | undefined {
     watchRows(appSettings.value.skillOutlines);
     send(outlines.value);
   });
+  // 네이티브가 스스로 지운 테두리(가려짐·회전)를 다시 그릴 수 있게 됨: 목록이 그대로여도 다시 보낸다(D67).
+  // 그릴 것이 없으면 두고, 실패한 지우기를 다시 보내는 중이면 그대로 이어 간다
+  const offLost = overlay.onOutlinesLost(() => {
+    const list = outlines.value;
+    if (!list.length) return;
+    last = '';
+    send(list);
+  });
   return () => {
+    offLost();
     stop();
     watchRows(false);
     send([]);

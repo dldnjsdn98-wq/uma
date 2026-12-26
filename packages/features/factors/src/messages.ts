@@ -118,6 +118,12 @@ export const m = {
     recognizing: (done: number, total: number) => `인식 중 ${done}/${total}`,
     recognized: (n: number, dup: number) =>
       `후보 ${n}종${dup ? `, 중복 ${dup}건` : ''}. 별 수와 이름을 확인하세요`,
+    unsure: (photo: number, n: number) =>
+      `사진 ${photo}의 인자 ${n}개는 본인 것인지 알 수 없어 넣지 않았어요`,
+    unsureHelp: '앞 사진과 겹치는 줄이 없어요. 부모나 다른 우마무스메의 인자일 수도 있어요',
+    unsureAdd: '본인 인자로 넣기',
+    unsureDrop: '넣지 않기',
+    unsureSkipped: (photo: number) => `사진 ${photo}의 인자는 본인 것인지 알 수 없어 넣지 않았어요`,
     canceled: '인식을 취소했어요. 목록은 그대로예요',
     noStars: '별이 있는 인자 목록을 찾지 못했어요. 계승 탭의 인자 목록을 잘라 넣으세요',
     failed: '인식하지 못했어요',

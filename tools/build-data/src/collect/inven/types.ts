@@ -9,6 +9,8 @@ export interface KrOwnerEvents {
   invenType: number | null;
   commonEventIds: string[];
   events: TrainingEvent[];
+  /** 파일 전체보다 나중에 더한 주인의 확인일. 없으면 파일의 확인일 */
+  checkedAt?: string;
 }
 
 export interface KrEventsSource {

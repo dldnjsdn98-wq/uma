@@ -1,6 +1,7 @@
 /**
  * 공략 모음 문구(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사, 메시지는 한 줄, 값이 들어가는 문구는 함수.
  */
+import type { SkillConflict } from '@uma/domain/guides';
 import type { GuidePace } from '@uma/schema/data';
 
 export const m = {
@@ -48,7 +49,8 @@ export const m = {
   actions: {
     goal: '목표로 설정',
     goalHelpLabel: '목표로 설정 도움말',
-    goalHelp: '이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요. 데이터에 없는 스킬은 넣지 않아요',
+    goalHelp:
+      '이 대회와 각질로 목표를 바꾸고, 이 공략과 필수 스킬을 넣어요. 데이터에 없는 스킬은 넣지 않아요',
     deck: '덱 설계',
     deckNoRunner: '목표에 주자를 정하면 덱을 설계할 수 있어요',
     goalSet: (name: string) => `'${name}' 목표로 설정됨`,
@@ -99,6 +101,11 @@ export const m = {
     hide: '숨김',
     removeChoice: '선택 빼기',
     addChoice: '선택 추가',
+    actions: ['그 턴에 할 행동', '안 되면'],
+    actionsHelp: '이 턴에 훈련, 휴식, 외출, 레이스 가운데 무엇을 할지예요. 정하지 않아도 돼요',
+    actionNone: '정하지 않음',
+    action: { training: '훈련', rest: '휴식', outing: '외출', race: '레이스' },
+    trainingOf: (stat: string) => `${stat} 훈련`,
     reason: '이유 한 줄',
     reasonHelp: '육성 중 카드의 ⓘ에 보여요',
     memo: '내 메모',
@@ -109,6 +116,19 @@ export const m = {
     remove: '삭제',
     deleted: '삭제됨',
     saveFailed: '저장하지 못했어요',
+  },
+  evidence: {
+    articles: (n: number) => `글 ${n}개 참고`,
+    server: { jp: '일본 서버 기준', kr: '한국 서버 기준' },
+  },
+  skills: {
+    rest: (n: number, conflicts: number) =>
+      conflicts ? `나머지 ${n}개, 어긋남 ${conflicts}개` : `나머지 ${n}개`,
+    conflict: {
+      banned: '대회 금지 스킬',
+      mismatch: '대회 조건과 안 맞음',
+      'no-zone': '이 코스에서 발동 안 함',
+    } satisfies Record<SkillConflict, string>,
   },
   goalName: (event: string, runner: string) => `${event} ${runner}`,
   command: {

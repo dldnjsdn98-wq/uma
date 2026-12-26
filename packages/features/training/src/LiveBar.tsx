@@ -1,5 +1,8 @@
+import { useState } from 'preact/hooks';
 import { usePlatform } from '@uma/runtime';
-import { Badge, Button, HelpIcon, IconButton, Switch } from '@uma/ui';
+import { Badge, Button, HelpIcon, IconButton, Switch, toast } from '@uma/ui';
+import { AdviceSettings } from './advice/AdviceSettings.tsx';
+import { stalled } from './frame-watch.ts';
 import { m } from './messages.ts';
 import { overlayState, setClickThrough } from './overlay-state.ts';
 import {
@@ -12,6 +15,8 @@ import {
   pauseLive,
   paused,
   rolledFrom,
+  saveScreen,
+  startNextRun,
   state,
   undoRollover,
 } from './state.ts';
@@ -33,6 +38,14 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
           {m.live.ended}
         </Badge>
       )}
+      {on && state.value.ended && (
+        <span class="training-bar__switch" role="status">
+          <span class="uma-muted">{m.live.nextRun}</span>
+          <Button size="sm" variant="ghost" onClick={() => void startNextRun()}>
+            {m.live.startNext}
+          </Button>
+        </span>
+      )}
       {rolledFrom.value && (
         <span class="training-bar__switch" role="status">
           <Badge tone="accent" icon="info">
@@ -44,11 +57,13 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
         </span>
       )}
       <span class="training-spacer" />
+      <AdviceSettings />
       {on && (
         <Button size="sm" variant="ghost" onClick={() => pauseLive(!paused.value)}>
           {paused.value ? m.resume : m.pause}
         </Button>
       )}
+      {on && live.value?.source.kind !== 'video' && <SaveScreen />}
       {!on && onVideo && (
         <Button size="sm" variant="ghost" icon="upload" onClick={onVideo}>
           {m.video}
@@ -82,9 +97,11 @@ function LiveBadge() {
     ? ({ tone: 'neutral', icon: 'info', text: m.live.off } as const)
     : paused.value
       ? ({ tone: 'warn', icon: 'warning', text: m.live.paused } as const)
-      : frames.value === 0
-        ? ({ tone: 'neutral', icon: 'info', text: m.live.preparing } as const)
-        : ({ tone: 'ok', icon: 'success', text: m.live.on } as const);
+      : stalled.value
+        ? ({ tone: 'warn', icon: 'warning', text: m.live.stalled } as const)
+        : frames.value === 0
+          ? ({ tone: 'neutral', icon: 'info', text: m.live.preparing } as const)
+          : ({ tone: 'ok', icon: 'success', text: m.live.on } as const);
   return (
     <>
       <Badge tone={badge.tone} icon={badge.icon}>
@@ -92,5 +109,28 @@ function LiveBadge() {
       </Badge>
       {live.value && frames.value > 0 && <span class="uma-muted">{frames.value}</span>}
     </>
+  );
+}
+
+/** 지금 화면 한 장을 보관함에 넣는다(누를 때만) */
+function SaveScreen() {
+  const [saving, setSaving] = useState(false);
+  const text = m.live.snapshot;
+  const save = async () => {
+    setSaving(true);
+    const r = await saveScreen();
+    setSaving(false);
+    if (r.status === 'saved') toast.success(text.saved(Math.round(r.ageMs / 1000)));
+    else if (r.status === 'failed') toast.error(text.failed);
+    else toast.show(text[r.status], { tone: 'warning' });
+  };
+  return (
+    <IconButton
+      size="sm"
+      icon="image"
+      label={text.action}
+      disabled={saving}
+      onClick={() => void save()}
+    />
   );
 }

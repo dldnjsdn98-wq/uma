@@ -1,6 +1,6 @@
 import { MY_EVENT_LIMITS, type MyEvent, type MyEventDraft } from '@uma/domain/training';
 import { Button, Dialog, HelpIcon, Input, Select, toast } from '@uma/ui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { names, scenarios } from './data.ts';
 import { m } from './messages.ts';
 import { saveMyEvent, saveNewMyEvent, state } from './state.ts';
@@ -55,25 +55,28 @@ const fromDraft = (draft: MyEventDraft): MyEvent => ({
  * 내 이벤트 기록 고치기·새로 저장(TRN-10). 새로 저장이면 draft(지금 이벤트의 제목·선택지·읽은 결과 문구)에서 시작한다.
  * 고른 선택지를 정하면 읽은 결과 문구를 그 선택지 결과 칸에 넣는다(비어 있을 때)
  */
-export function MyEventDialog({
-  open,
+export function MyEventDialog({ open, draft, edit, onClose }: MyEventDialogProps) {
+  const start = edit ? structuredClone(edit) : draft ? fromDraft(draft) : null;
+  if (!open || !start) return null;
+  return <MyEventForm start={start} draft={draft} edit={edit} onClose={onClose} />;
+}
+
+interface MyEventDialogProps {
+  open: boolean;
+  draft?: MyEventDraft | null | undefined;
+  edit?: MyEvent | null | undefined;
+  onClose: () => void;
+}
+
+/** 열 때마다 새로 만든다. 연 뒤에 effect로 채우면 앞에 연 기록이 잠깐 보이고, 그 사이에 친 글자가 지워진다(D156) */
+function MyEventForm({
+  start,
   draft,
   edit,
   onClose,
-}: {
-  open: boolean;
-  draft?: MyEventDraft | null;
-  edit?: MyEvent | null;
-  onClose: () => void;
-}) {
-  const [ev, setEv] = useState<MyEvent | null>(null);
+}: Omit<MyEventDialogProps, 'open'> & { start: MyEvent }) {
+  const [ev, setEv] = useState<MyEvent>(start);
   const results = draft?.results ?? [];
-  useEffect(() => {
-    if (!open) return;
-    if (edit) setEv(structuredClone(edit));
-    else if (draft) setEv(fromDraft(draft));
-  }, [open]);
-  if (!open || !ev) return null;
   const set = (p: Partial<MyEvent>) => setEv({ ...ev, ...p });
   const save = async () => {
     if (!ev.title.trim()) return;

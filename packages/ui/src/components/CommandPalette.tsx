@@ -4,7 +4,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Kbd } from './Badge.tsx';
 import { Icon } from './Icon.tsx';
-import { pushLayer } from './layers.ts';
+import { keepFocus, pushLayer } from './layers.ts';
 import { scrollWithin } from './scroll.ts';
 import { useUniqueId } from './uid.ts';
 
@@ -181,6 +181,7 @@ function PaletteInner({
     <div
       class="uma-dialog-backdrop uma-dialog-backdrop--top"
       onMouseDown={(e) => {
+        keepFocus(e);
         if (e.target === e.currentTarget) onClose();
       }}
     >

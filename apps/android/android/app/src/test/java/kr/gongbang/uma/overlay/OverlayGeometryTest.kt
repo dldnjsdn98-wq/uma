@@ -68,4 +68,85 @@ class OverlayGeometryTest {
         assertEquals(OverlayGeometry.Insets(0, 100, 0, 126), OverlayGeometry.barInsets(true, 63, 126, notch))
         assertEquals(OverlayGeometry.Insets(90, 63, 126, 0), OverlayGeometry.barInsets(false, 63, 126, OverlayGeometry.Insets(left = 90)))
     }
+
+    /** 화면 폭, 높이, 안전 영역, dp 배율 */
+    private class Case(val w: Int, val h: Int, val i: OverlayGeometry.Insets, val k: Float) {
+        fun dp(v: Int) = (v * k).toInt()
+
+        val target = OverlayGeometry.closeTarget(w, h, i, dp(80), dp(16))
+        val bubble = dp(60)
+
+        /** 화면 아래로 끝까지 끈 버블(안전 영역 안) */
+        fun bottomAt(centerX: Int) = OverlayGeometry.inset(Box(centerX - bubble / 2, h, bubble, bubble), w, h, i)
+        fun over(b: Box, was: Boolean = false) = OverlayGeometry.overCloseTarget(b, target, dp(56), was)
+    }
+
+    private val cases = listOf(
+        Case(1080, 2400, OverlayGeometry.Insets(top = 100, bottom = 126), 2.625f), // 폰 세로
+        Case(2400, 1080, OverlayGeometry.Insets(left = 100, right = 126), 2.625f), // 폰 가로(왼쪽 노치, 오른쪽 막대)
+        Case(1812, 2176, OverlayGeometry.Insets(top = 90, bottom = 60), 2.625f), // 폴드 펼침
+        Case(904, 2316, OverlayGeometry.Insets(top = 90, bottom = 126), 2.625f), // 폴드 접음
+        Case(3040, 1904, OverlayGeometry.Insets(top = 60, bottom = 60), 2.5f), // 태블릿 가로
+    )
+
+    @Test
+    fun `닫기 자리는 안전 영역 아래 가운데에 있다`() {
+        for (c in cases) {
+            val t = c.target
+            assertEquals(t, OverlayGeometry.inset(t, c.w, c.h, c.i))
+            assertEquals((c.i.left + c.w - c.i.right) / 2f, t.x + t.w / 2f, 1f)
+            assertEquals(c.h - c.i.bottom - c.dp(16), t.y + t.h)
+        }
+    }
+
+    @Test
+    fun `가운데 자리 근처에 놓을 때만 닫히고, 아래 가장자리의 다른 곳은 닫히지 않는다`() {
+        for (c in cases) {
+            val center = c.target.x + c.target.w / 2
+            assertTrue(c.over(Box(center - c.bubble / 2, c.target.y + c.dp(10), c.bubble, c.bubble)))
+            assertTrue(c.over(c.bottomAt(center))) // 화면 끝까지 내려도 닫힌다
+            assertFalse(c.over(c.bottomAt(0)))
+            assertFalse(c.over(c.bottomAt(c.w)))
+            assertFalse(c.over(c.bottomAt(c.w / 4)))
+            assertFalse(c.over(Box(center - c.bubble / 2, c.h / 2, c.bubble, c.bubble)))
+        }
+    }
+
+    @Test
+    fun `닫기 자리 경계에서 강조가 깜빡이지 않는다`() {
+        val target = Box(0, 0, 100, 100)
+        fun at(d: Int) = Box(d, 0, 100, 100)
+        assertFalse(OverlayGeometry.overCloseTarget(at(110), target, 100, was = false))
+        assertTrue(OverlayGeometry.overCloseTarget(at(110), target, 100, was = true))
+        assertFalse(OverlayGeometry.overCloseTarget(at(125), target, 100, was = true))
+    }
+
+    private fun beside(b: Box, panel: Box, w: Int = 1080, h: Int = 2280, i: OverlayGeometry.Insets = OverlayGeometry.Insets(top = 83, bottom = 132)) =
+        OverlayGeometry.besidePanel(b, panel, w, h, i, 22, 176)
+
+    @Test
+    fun `펼친 패널과 겹친 버블은 같은 가장자리의 가까운 빈 곳으로 비킨다(D195)`() {
+        val panel = Box(75, 83, 929, 775) // 1080×2280 기본 크기
+        val bubble = Box(915, 635, 165, 165) // 기본 자리
+        assertEquals(Box(915, 880, 165, 165), beside(bubble, panel))
+        // 아래에 붙은 패널이면 위로
+        assertEquals(Box(915, 1351 - 22 - 165, 165, 165), beside(Box(915, 1500, 165, 165), Box(75, 1351, 929, 797)))
+        // 겹치지 않으면 그대로
+        assertEquals(Box(915, 1200, 165, 165), beside(Box(915, 1200, 165, 165), panel))
+    }
+
+    @Test
+    fun `위아래에 빈 곳이 없으면 반대쪽 가장자리로 간다`() {
+        val i = OverlayGeometry.Insets(top = 60, right = 130)
+        val panel = Box(1000, 60, 1270, 1020) // 가로 화면 오른쪽을 위아래로 채움
+        assertEquals(Box(0, 400, 165, 165), beside(Box(2105, 400, 165, 165), panel, 2400, 1080, i))
+    }
+
+    @Test
+    fun `패널이 화면을 채우면 위에 겹쳐 두되 위아래 단추 줄은 비운다`() {
+        val panel = Box(0, 83, 1080, 2065)
+        assertEquals(Box(915, 900, 165, 165), beside(Box(915, 900, 165, 165), panel))
+        assertEquals(83 + 176, beside(Box(915, 83, 165, 165), panel).y)
+        assertEquals(2148 - 176 - 165, beside(Box(915, 1983, 165, 165), panel).y)
+    }
 }

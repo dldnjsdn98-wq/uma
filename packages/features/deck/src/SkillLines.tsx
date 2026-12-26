@@ -5,12 +5,15 @@ import type {
   TargetSkill,
   TargetStatus,
 } from '@uma/domain/deck';
+import { kinOf } from '@uma/domain/factors';
 import type { IconName } from '@uma/schema';
 import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
-import { skillName, supportLabel } from './labels.ts';
+import { save, withFactorExcluded } from './actions.ts';
+import { parentCardNames, skillName, supportLabel } from './labels.ts';
 import { Legend } from './Legend.tsx';
 import { m } from './messages.ts';
 import type { Design, DesignContext } from './model.ts';
+import { excludedFor } from './store.ts';
 
 interface ListProps {
   data: DesignContext['data'];
@@ -38,25 +41,38 @@ const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> 
   banned: { tone: 'danger', icon: 'error' },
   mismatch: { tone: 'warn', icon: 'warning' },
   unique: { tone: 'neutral', icon: 'info' },
+  parent: { tone: 'neutral', icon: 'tree' },
   upper: { tone: 'neutral', icon: 'info' },
   deck: { tone: 'ok', icon: 'success' },
   body: { tone: 'ok', icon: 'success' },
+  choice: { tone: 'neutral', icon: 'info' },
   owned: { tone: 'neutral', icon: 'info' },
   rental: { tone: 'neutral', icon: 'info' },
   inherit: { tone: 'warn', icon: 'warning' },
 };
 
-function RequiredLine({ r, ...line }: LineProps & { r: RequiredSkillStatus }) {
+function RequiredLine({
+  r,
+  ctx,
+  onPick,
+}: {
+  r: RequiredSkillStatus;
+  ctx: DesignContext;
+  onPick: ListProps['onPick'];
+}) {
   const look = REQUIRED_TONE[r.state];
-  const help = m.required.help[r.state];
+  const parents = r.state === 'parent' ? parentCardNames(ctx, r.skillId) : [];
+  const help =
+    m.required.help[r.state] &&
+    m.required.help[r.state] + (parents.length ? m.required.parentCards(parents.join(', ')) : '');
   return (
     <li class="deck-line">
-      <span class="uma-strong">{skillName(line.data, r.skillId)}</span>
+      <span class="uma-strong">{skillName(ctx.data, r.skillId)}</span>
       <Badge tone={look.tone} icon={look.icon}>
         {m.required.state[r.state]}
       </Badge>
       {help && <HelpIcon label={m.required.state[r.state]}>{help}</HelpIcon>}
-      <CardLinks {...line} cards={r.cards} />
+      <CardLinks data={ctx.data} onPick={onPick} cards={r.cards} />
     </li>
   );
 }
@@ -65,13 +81,17 @@ function RequiredLine({ r, ...line }: LineProps & { r: RequiredSkillStatus }) {
 const REQUIRED_OPEN = 5;
 
 /** 필수 스킬마다 상태(DECK-07) */
-export function RequiredSkills({ design, ...line }: ListProps) {
+export function RequiredSkills({
+  ctx,
+  design,
+  onPick,
+}: Omit<ListProps, 'data'> & { ctx: DesignContext }) {
   const items = design.requiredStatus;
   if (items.length === 0) return null;
   const lines = (
     <ul class="deck-lines">
       {items.map((r) => (
-        <RequiredLine key={r.skillId} r={r} {...line} />
+        <RequiredLine key={r.skillId} r={r} ctx={ctx} onPick={onPick} />
       ))}
     </ul>
   );
@@ -97,6 +117,7 @@ function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
       <span class="uma-strong">{skillName(line.data, t.skillId)}</span>
       {/* 대상은 모두 핵심이라 필수만 표시한다 */}
       {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
+      {t.guide && <Badge icon="map">{m.guideSkill}</Badge>}
       <Badge {...missingLook(t.status)}>{m.status[t.status]}</Badge>
       <CardLinks {...line} cards={t.cards} />
     </li>
@@ -125,6 +146,61 @@ export function MissingSkills({
         ))}
       </ul>
     </div>
+  );
+}
+
+/** 이 목표의 인자작 덱에서 뺀 스킬(FAC-12). 뺀 것이 없으면 자리도 없다 */
+export function ExcludedSkills({ ctx }: { ctx: DesignContext }) {
+  const { data, state, profile } = ctx;
+  const goalId = profile.goal.id;
+  const ids = excludedFor(state, goalId);
+  if (ids.length === 0) return null;
+  /** 계열로 빠지므로, 같은 계열을 따로 뺀 것이 남으면 돌아오지 않는다. 함께 다시 넣는다 */
+  const restore = (picked: readonly string[]) => {
+    const back = picked.flatMap((id) => kinOf(id, data.index));
+    void save((s) => {
+      const keep = (list: readonly string[] = []) => list.filter((id) => !back.includes(id));
+      return {
+        excluded: keep(s.excluded),
+        factorExcluded: withFactorExcluded(
+          s.factorExcluded,
+          goalId,
+          keep(s.factorExcluded[goalId]),
+        ),
+      };
+    });
+  };
+  return (
+    <Collapsible title={m.excluded.title(ids.length)}>
+      <div class="deck-section">
+        <span class="deck-row">
+          <span class="uma-muted">{m.excluded.help}</span>
+          {ids.length > 1 && (
+            <Button size="sm" variant="ghost" onClick={() => restore(ids)}>
+              {m.excluded.restoreAll}
+            </Button>
+          )}
+        </span>
+        <ul class="deck-lines">
+          {ids.map((id) => {
+            const name = skillName(data, id);
+            return (
+              <li key={id} class="deck-line">
+                <span class="uma-strong">{name}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={m.excluded.restoreOne(name)}
+                  onClick={() => restore([id])}
+                >
+                  {m.excluded.restore}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Collapsible>
   );
 }
 

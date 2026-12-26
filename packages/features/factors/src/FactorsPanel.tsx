@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { FactorCatalog, FactorEvaluation } from '@uma/domain/factors';
+import type { FactorCatalog, FactorEvaluation, FactorOrigin } from '@uma/domain/factors';
 import { Button, Checkbox, Collapsible, HelpIcon, Panel, Skeleton, toast } from '@uma/ui';
 import type { EditorState } from './editor-state.ts';
 import { addBlank, addText, confirmAll } from './editor.ts';
@@ -10,6 +10,7 @@ import { m } from './messages.ts';
 export function FactorsPanel({
   editor: { ind, change },
   evaluation: ev,
+  origins,
   catalog: cat,
   locked,
   onEdit,
@@ -17,6 +18,8 @@ export function FactorsPanel({
   editor: EditorState;
   /** 인자 사전을 읽기 전이면 null */
   evaluation: FactorEvaluation | null;
+  /** 키운 정보로 찾은 출처(없으면 표시하지 않는다) */
+  origins: ReadonlyMap<string, FactorOrigin> | null;
   catalog: FactorCatalog | null;
   locked: boolean;
   onEdit: (id: string) => void;
@@ -38,6 +41,7 @@ export function FactorsPanel({
         {ev ? (
           <FactorGrid
             rows={ev.rows}
+            origins={origins}
             disabled={locked}
             onEdit={onEdit}
             onAdd={() => {

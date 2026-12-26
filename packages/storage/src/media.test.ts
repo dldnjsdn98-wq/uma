@@ -3,13 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryBackend, type StorageBackend } from './backend.ts';
 import { createIdbBackend } from './idb.ts';
 import { thumbDimensions, type ImageCodec } from './image-codec.ts';
-import {
-  createMediaStore,
-  MediaError,
-  mediaBlobStore,
-  mediaInfoStore,
-  mediaThumbStore,
-} from './media.ts';
+import { createMediaStore, MediaError } from './media.ts';
+import { mediaBlobStore, mediaInfoStore, mediaThumbStore } from './media-stores.ts';
 import { createStorage } from './storage.ts';
 
 /** 테스트용 해석기: 'img:<w>x<h>' 글자를 이미지로 본다. */

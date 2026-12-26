@@ -76,7 +76,8 @@ function useSlotOptions(ctx: DesignContext, filter: PickFilter) {
     });
     const own = list.filter((s) => ctx.ownership.hasSupport(s.id)).map(opt);
     return { owned: own, all: filter.ownedOnly ? own : list.map(opt) };
-  }, [data, ctx.includeUpcoming, ctx.today, ctx.ownership, filter]);
+    // ownership은 늘 같은 객체라 의존이 되지 않는다. 보유·날짜·일정 보정이 바뀌면 ctx가 새로 만들어진다(D234)
+  }, [ctx, filter]);
 }
 
 /** 선택기 필터: 유형·등급·보유 */

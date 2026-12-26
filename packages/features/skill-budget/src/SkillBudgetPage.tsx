@@ -22,12 +22,12 @@ import { loadData, requestGuides, type BudgetData } from './data.ts';
 import { GoalLine } from './GoalLine.tsx';
 import { ImportDrawer } from './ImportDrawer.tsx';
 import { m } from './messages.ts';
-import { addSkill, resetState } from './model.ts';
+import { addSkill, isPurchasable, newRowKey, resetState, type SkillInfo } from './model.ts';
 import { MoreMenu } from './MoreMenu.tsx';
 import { RowDrawer } from './RowDrawer.tsx';
 import { save } from './save.ts';
 import { Settings } from './Settings.tsx';
-import { budgetState, currentPlan, guideTargets } from './state.ts';
+import { budgetRows, budgetState, currentPlan, goalTriggers, guideTargets } from './state.ts';
 import { Basis, Summary } from './Summary.tsx';
 import { pickRows } from './view.ts';
 import './skill-budget.css';
@@ -39,6 +39,14 @@ const loadPage = () => {
 };
 
 function AddSkill({ data, options }: { data: BudgetData; options: readonly PickerOption[] }) {
+  const add = async (skill: SkillInfo) => {
+    const key = newRowKey();
+    // 저장된 최신 값에 더한다. 다른 탭이 같은 스킬을 먼저 넣었으면 그대로 둔다
+    if (!(await save((s) => addSkill(s, skill, key) ?? s))) return;
+    const added = budgetState.value.value.rows.some((r) => r.key === key);
+    if (added) toast.success(m.candidates.added(skill.name));
+    else toast.error(m.candidates.duplicate);
+  };
   return (
     <Field label={m.candidates.add}>
       {() => (
@@ -52,12 +60,8 @@ function AddSkill({ data, options }: { data: BudgetData; options: readonly Picke
           onChange={(id) => {
             const skill = data.index.byId(id);
             if (!skill) return;
-            const next = addSkill(budgetState.value.value, skill);
-            if (!next) {
-              toast.error(m.candidates.duplicate);
-              return;
-            }
-            void save(() => next).then((ok) => ok && toast.success(m.candidates.added(skill.name)));
+            if (addSkill(budgetState.value.value, skill)) void add(skill);
+            else toast.error(m.candidates.duplicate);
           }}
         />
       )}
@@ -106,14 +110,14 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
   const importOpen = useSignal(false);
   const resetOpen = useSignal(false);
   const selected = useSignal<string | null>(null);
-  const s = budgetState.value.value;
+  const rows = budgetRows.value;
   const plan = currentPlan.value;
 
   const skillOptions = useMemo<PickerOption[]>(
     () =>
       data
         ? data.index.all
-            .filter((x) => x.cost != null)
+            .filter(isPurchasable)
             .map((x) => ({ value: x.id, label: x.name, keywords: [x.id] }))
         : [],
     [data],
@@ -157,8 +161,8 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       </div>
     );
 
-  const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds);
-  const selRow = s.rows.find((r) => r.key === selected.value) ?? null;
+  const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds, goalTriggers.value);
+  const selRow = rows.find((r) => r.key === selected.value) ?? null;
   const selCandidate = plan?.candidates.find((c) => c.key === selected.value) ?? null;
 
   return (
@@ -167,7 +171,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       <GoalLine />
       <Settings />
       <AddSkill data={data} options={skillOptions} />
-      {s.rows.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           icon="coins"
           title={m.result.emptyNoRows}
@@ -183,7 +187,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
           <PickTable rows={picks} onSelect={(k) => (selected.value = k)} />
           <AllCandidates
             data={data}
-            rows={s.rows}
+            rows={rows}
             plan={plan}
             selected={selected.value}
             onSelect={(k) => (selected.value = k)}

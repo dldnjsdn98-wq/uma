@@ -5,6 +5,7 @@ import type { GuideFile } from '@uma/schema/data';
 import { buildNameDictionary, type NameDictionary } from '@uma/domain/budget';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { DATA_BASE } from '@uma/runtime';
+import { isPurchasable } from './model.ts';
 
 let client: DataClient | null = null;
 const data = (): DataClient =>
@@ -27,7 +28,7 @@ export function loadData(): Promise<BudgetData> {
     .then(([file, details]) => {
       const index = buildSkillIndex(file, details);
       descriptions ??= Promise.resolve(new Map(details.items.map((x) => [x.id, x.description])));
-      const d = { index, names: buildNameDictionary(index.all.filter((s) => s.cost != null)) };
+      const d = { index, names: buildNameDictionary(index.all.filter(isPurchasable)) };
       budgetData.value = d;
       return d;
     })

@@ -298,6 +298,53 @@ describe('최종 주자(runnerCardId)', () => {
   });
 });
 
+describe('목표 주자의 고유·진화가 요구하는 스킬(D117)', () => {
+  /** 스틸 인 러브: 고유와 진화가 '충동'을 쓴 뒤에 발동한다 */
+  const STILL = '109701';
+  const URGE = '203781';
+  const profile = async (g: Goal) => buildGoalProfile(g, await goalData(g))!;
+
+  it('1월 챔미 선입 스틸 인 러브: 충동이 핵심이고 이유가 나온다', async () => {
+    const p = await profile({ ...goal('cm40', '3'), runnerCardId: STILL });
+    const v = valuationOf(p, URGE)!;
+    expect(v.grade).toBe('core');
+    expect(v.rank).toBe(1); // 핵심 표(상위 10개)에서 잘리지 않는다
+    expect(v.reasons).toContainEqual({
+      code: 'runner-trigger',
+      skillIds: ['100971', '109701111', '109701211', '109701221'],
+      kinds: ['unique', 'evolution'],
+    });
+    expect(p.skills.filter((s) => s.reasons.some((r) => r.code === 'runner-trigger'))).toEqual([v]);
+  });
+
+  it('공략이 있어도 핵심이고, 제외하면 그대로 제외된다', async () => {
+    const g = { ...goal('cm40', '3'), runnerCardId: STILL };
+    const data = await goalData(g);
+    const guide = {
+      guideKey: 'k',
+      itemId: 'i',
+      prioritizedSkillIds: ['200331', '200332'],
+      prioritySource: 'guide' as const,
+      accelMin: null,
+    };
+    expect(valuationOf(buildGoalProfile(g, { ...data, guide })!, URGE)!.grade).toBe('core');
+    const excluded = { ...g, adjustments: { ...g.adjustments, excluded: [URGE] } };
+    expect(valuationOf(buildGoalProfile(excluded, data)!, URGE)!.grade).toBe('none');
+  });
+
+  it('주자가 없거나 이 대회·각질에서 쓸 수 없으면 올리지 않는다', async () => {
+    for (const g of [
+      goal('cm40', '3'),
+      { ...goal('cm40', '2'), runnerCardId: STILL }, // 충동은 선입만
+      { ...goal('cm41', '3'), runnerCardId: STILL }, // 단거리: 요구하는 효과가 발동하지 않는다
+    ]) {
+      const v = valuationOf(await profile(g), URGE)!;
+      expect(v.grade).not.toBe('core');
+      expect(v.reasons.some((r) => r.code === 'runner-trigger')).toBe(false);
+    }
+  });
+});
+
 describe('보유 주자 추천 입력', () => {
   it('목표 대상 → 마장·거리, 공략 주자 id(11월 챔미 선행)', async () => {
     const base = await loadBase();
@@ -326,5 +373,67 @@ describe('보유 주자 추천 입력', () => {
     );
     expect(top).toHaveLength(5);
     expect(top[0]!.starsNeeded).not.toBeNull();
+  });
+});
+
+describe('공략의 분류 참조(D256, D258)', () => {
+  /** 회복이 넉넉한 cm39: 낮은 회복 스킬 둘을 공략이 직접 고르고 '힐 스킬'도 적은 경우 */
+  it('목표 화면과 덱 화면이 같은 스킬로 펼치고, 얻을 수 없는 스킬은 넣지 않는다', async () => {
+    for (const pace of ['1', '2', '3', '4'] as const) {
+      const g = goal('cm39', pace);
+      const [data, guides] = await Promise.all([goalData(g), goalGuides(goal('cm39', '2'))]);
+      const first = buildGoalProfile(g, data)!;
+      const low = first.skills
+        .filter((s) => s.category === 'recovery' && s.rank != null)
+        .slice(-2)
+        .map((s) => ({ id: s.skillId, name: s.skillId }));
+      expect(low).toHaveLength(2);
+      const file = structuredClone(guides[0]!);
+      file.runners = [];
+      file.groups = [
+        {
+          ...file.groups[0]!,
+          pace,
+          priority: [
+            ...low,
+            { id: null, name: '힐 스킬', category: 'heal' },
+            { id: null, name: '초반 가속', category: 'early-accel' },
+          ],
+        },
+      ];
+      const p = buildWithGuide(g, data, [file])!;
+      const atGoal = guideTargetsFor([file], g, { profile: first })!.prioritizedSkillIds;
+      // 덱·스킬 구입은 공략을 반영한 프로필을 넘긴다
+      const atDeck = guideTargetsFor([file], g, { profile: p })!.prioritizedSkillIds;
+      expect(atDeck).toEqual(atGoal);
+      expect(atGoal.length).toBeGreaterThan(4);
+      for (const id of atGoal) expect(valuationOf(p, id)!.obtainable, id).toBe(true);
+    }
+  });
+});
+
+describe('목표에 쓸 공략 고르기(Goal.guideKey)', () => {
+  const at = async (over: Partial<Goal>) => {
+    const g = { ...goal('cm40', '3'), ...over };
+    return buildWithGuide(g, await goalData(g), await goalGuides(g))!;
+  };
+  it('고른 공략으로 순위와 기준 스태미나를 정하고, 프로필에 남겨 다른 기능이 따라 쓴다', async () => {
+    const [none, youtube, gone] = await Promise.all([
+      at({}),
+      at({ guideKey: 'cm40/youtube' }),
+      at({ guideKey: 'cm40/지워짐' }),
+    ]);
+    expect(none.guide?.guideKey).toBe('cm40/campaign');
+    expect(none.goal).not.toHaveProperty('guideKey');
+    expect(youtube.guide).toMatchObject({ guideKey: 'cm40/youtube', referenceStamina: 1300 });
+    expect(youtube.goal.guideKey).toBe('cm40/youtube');
+    // 자료에서 없어진 공략이면 기본으로 돌아간다
+    expect(gone.guide).toEqual(none.guide);
+  });
+  it('공략을 바꿔도 사용자가 정한 필수·제외·가중치는 그대로다', async () => {
+    const adjustments = { required: ['201592'], excluded: ['203322'], weights: { '200362': 2 } };
+    const p = await at({ guideKey: 'cm40/youtube', adjustments });
+    expect(p.adjustments).toEqual(adjustments);
+    expect(valuationOf(p, '203322')!.grade).toBe('none');
   });
 });

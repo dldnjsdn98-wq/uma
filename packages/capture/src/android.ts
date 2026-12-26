@@ -168,9 +168,9 @@ export function androidFrameSource(
         lastArea = gameAreaOf(f, index + 1);
         lastCandidates = (f.candidates ?? []).map((c) => normalizeRect(c, width, height));
         lastOcclusions = (f.occlusions ?? []).map((c) => normalizeRect(c, width, height));
-        const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
         let pixels: FrameBitmap | RgbaPixels;
         try {
+          const bytes = typeof f.data === 'string' ? base64ToBytes(f.data) : f.data;
           pixels = await decode(bytes, f.mime);
         } catch {
           continue; // 깨진 프레임은 건너뛴다
@@ -198,7 +198,18 @@ export function androidFrameSource(
     passSimilar(ms) {
       if (!done) void Promise.resolve(port.passSimilar?.(ms)).catch(() => undefined);
     },
-    onEnded: ended.on,
+    onEnded(cb) {
+      if (!done) return ended.on(cb);
+      // 구독하기 전에 이미 끝났다: 받는 쪽이 끝난 연결을 살아 있다고 보지 않게 알린다(D87)
+      const reason = done;
+      let off = false;
+      queueMicrotask(() => {
+        if (!off) cb(reason);
+      });
+      return () => {
+        off = true;
+      };
+    },
     gameArea: () => lastArea,
     areaCandidates: () => lastCandidates,
     occlusions: () => lastOcclusions,

@@ -48,6 +48,8 @@ export interface ScreenshotWatcherOptions {
 export interface ScreenshotWatcher {
   /** 폴더를 한 번 살핀다(동시에 부르면 앞 검사가 끝난 뒤 한 번 더) */
   scan(): Promise<void>;
+  /** 폴더 변경 알림: 걸러낸 파일이라도 다음 검사에서 다시 본다. 이름을 모르면(null) 모두 */
+  changed(name: string | null): void;
   close(): void;
   readonly since: number;
 }
@@ -92,8 +94,19 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
   const pollMs = opts.pollMs ?? 2000;
   const stableMs = opts.stableMs ?? STABLE_MS;
   let since = opts.since;
-  /** 결론이 난 이름(알렸거나 걸러냄). 다시 stat하지 않는다 */
-  const done = new Set<string>();
+  /** 이미 알린 이름. 나중에 건드려도(동기화·태그 편집 등) 두 번 보내지 않는다 */
+  const sent = new Set<string>();
+  /** 걸러낸 이름. 바뀌었다는 알림이 올 때까지 다시 stat하지 않는다 */
+  const skipped = new Set<string>();
+  /**
+   * 알림이 온 이름. 바로 skipped에서 빼면 진행 중인 검사가 옛 시각으로 다시 넣을 수 있어 다음 검사 때 뺀다.
+   * 같은 이름으로 덮어쓴 파일과, 처음에 기준 시각 이전으로 보였다가(파일 시스템 시계는 몇 ms 늦다)
+   * 이어서 쓰인 파일을 잡는다.
+   */
+  const touched = new Set<string>();
+  /** 보냈지만 아직 기준 시각에 반영하지 못한 수정 시각(더 이른 파일이 남아 있어서) */
+  let ahead: number[] = [];
+  let recheckAll = false;
   /** 쓰기 중일 수 있는 파일의 마지막 관찰 */
   const pending = new Map<string, Seen>();
   let closed = false;
@@ -120,16 +133,16 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
     const ready: ReadyFile[] = [];
     for (const name of names) {
       if (closed) break;
-      if (done.has(name)) continue;
+      if (sent.has(name) || skipped.has(name)) continue;
       const type = screenshotType(name);
       if (!type) {
-        done.add(name);
+        skipped.add(name);
         continue;
       }
       const s = await lstat(join(opts.dir, name)).catch(() => null);
       if (!s) continue;
       if (!s.isFile() || s.mtimeMs <= since || s.size > MAX_SCREENSHOT_BYTES) {
-        done.add(name);
+        skipped.add(name);
         continue;
       }
       const t = now();
@@ -143,34 +156,51 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
 
   /** 오래된 것부터 읽어 알리고 기준 시각을 올린다 */
   async function sendReady(ready: ReadyFile[]): Promise<void> {
-    // 오래된 것부터 BATCH장만 보낸다. 남은 파일은 다음 검사에서 보내므로, 기준 시각은
-    // 남은 파일 중 가장 오래된 것보다 앞에 둔다(그러지 않으면 `mtimeMs <= since`로 영영 빠진다).
+    // 오래된 것부터 BATCH장만 보낸다. 남은 파일은 다음 검사에서 보낸다.
     ready.sort((a, b) => a.seen.mtimeMs - b.seen.mtimeMs || a.name.localeCompare(b.name));
     const batch = ready.slice(0, BATCH);
-    const waitingFrom = ready.length > BATCH ? ready[BATCH]!.seen.mtimeMs : Infinity;
     if (ready.length > BATCH) again = true; // 남은 것은 이어서 바로 한 번 더
 
     const files: BridgeWatchedFile[] = [];
-    let latest = since;
+    /** 아직 못 보낸 파일 중 가장 이른 수정 시각 */
+    let waitingFrom = Infinity;
     for (const { name, type, seen } of batch) {
       if (closed) return;
       const data = await readStable(join(opts.dir, name), seen).catch(() => null);
       pending.delete(name);
-      if (!data) continue; // 바뀌었으면 다음 검사에서 처음부터
-      done.add(name);
-      files.push({ name, type, data, lastModified: Math.round(seen.mtimeMs) });
-      if (seen.mtimeMs < waitingFrom) latest = Math.max(latest, seen.mtimeMs);
-    }
-    if (files.length && !closed) {
-      opts.onFiles(files);
-      if (latest > since) {
-        since = latest;
-        opts.onSince?.(since);
+      if (!data) {
+        waitingFrom = Math.min(waitingFrom, seen.mtimeMs);
+        continue; // 바뀌었으면 다음 검사에서 처음부터
       }
+      sent.add(name);
+      files.push({ name, type, data, lastModified: Math.round(seen.mtimeMs) });
+      ahead.push(seen.mtimeMs);
+    }
+    if (closed) return;
+    if (files.length) opts.onFiles(files);
+
+    // 기준 시각은 남은 파일(다음 묶음, 쓰기 중, 읽지 못함)보다 앞에 둔다. 그러지 않으면 `mtimeMs <= since`로
+    // 영영 빠진다. 빈 파일은 내용이 쓰이면 수정 시각도 바뀌므로 기다리지 않는다.
+    for (const s of pending.values())
+      if (s.size > 0) waitingFrom = Math.min(waitingFrom, s.mtimeMs);
+    const latest = Math.max(since, ...ahead.filter((t) => t < waitingFrom));
+    if (latest > since) {
+      since = latest;
+      ahead = ahead.filter((t) => t > since);
+      opts.onSince?.(since);
     }
   }
 
+  function changed(name: string | null): void {
+    if (name === null) recheckAll = true;
+    else touched.add(name);
+  }
+
   async function scanOnce(): Promise<void> {
+    if (recheckAll) skipped.clear();
+    for (const name of touched) skipped.delete(name);
+    touched.clear();
+    recheckAll = false;
     const names = await listNames();
     if (!names) return;
     const present = new Set(names);
@@ -211,7 +241,10 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
   if (pollMs > 0) {
     try {
       // 하위 폴더는 보지 않는다(recursive 끔). 알림을 놓쳐도 주기 검사가 잡는다.
-      watcher = fsWatch(opts.dir, { persistent: false }, () => schedule(150));
+      watcher = fsWatch(opts.dir, { persistent: false }, (_event, name) => {
+        changed(name);
+        schedule(150);
+      });
       watcher.on('error', () => {
         watcher?.close();
         watcher = null;
@@ -224,6 +257,7 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
 
   return {
     scan,
+    changed,
     close() {
       closed = true;
       if (timer) clearTimeout(timer);

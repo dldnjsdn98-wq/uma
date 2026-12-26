@@ -20,6 +20,7 @@ import { loadDescriptions, type BudgetData } from './data.ts';
 import { m } from './messages.ts';
 import { chooseSkill, removeRow, updateRow } from './model.ts';
 import { save } from './save.ts';
+import { goalTriggers } from './state.ts';
 import type { StoredRow } from './store.ts';
 import { CLASS_ICON, GRADE_TONE, parseCost, skillClass } from './view.ts';
 
@@ -113,7 +114,7 @@ function RowFlags({ row, patch }: { row: StoredRow; patch: Patch }) {
       />
       <Checkbox
         checked={row.required}
-        onChange={(required) => patch({ required })}
+        onChange={(required) => patch({ required, requiredByUser: true })}
         label={m.detail.required}
       />
       <Checkbox checked={row.owned} onChange={(owned) => patch({ owned })} label={m.detail.owned} />
@@ -167,6 +168,7 @@ export function RowDrawer({
   const description = useDescription(row?.skillId ?? null);
   const skill = row?.skillId ? data.index.byId(row.skillId) : undefined;
   const cls = skillClass(skill, candidate);
+  const trigger = row?.skillId ? goalTriggers.value.get(row.skillId) : undefined;
   return (
     <Drawer
       open={!!row}
@@ -211,6 +213,7 @@ export function RowDrawer({
           <CostFields row={row} expected={candidate?.expectedCost ?? null} patch={patch} />
           {candidate && <CostCompare row={row} candidate={candidate} />}
           <RowFlags row={row} patch={patch} />
+          {trigger && <p class="uma-muted spb-desc">{m.trigger.detail(trigger)}</p>}
           <SkillChoice row={row} data={data} options={skillOptions} />
           {row.raw && (
             <Collapsible title={m.detail.raw}>

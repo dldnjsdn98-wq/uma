@@ -17,12 +17,14 @@ import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import kr.gongbang.uma.R
 import kr.gongbang.uma.capture.CaptureSession
+import kr.gongbang.uma.capture.CaptureView
 import kr.gongbang.uma.realScreenSize
 
 /**
  * 게임 화면 위 테두리(TRN-12). 버블·패널과 따로 떠 있는 전체 화면 창 하나에 그린다. 메인 스레드에서만 쓴다([drawn] 읽기 제외).
  * - 터치는 모두 게임으로 간다: 창이 터치를 받지 않고(FLAG_NOT_TOUCHABLE), 불투명도를 시스템 한도 아래로 둔다(TouchOpacity).
- * - 화면이 회전하거나 캡처가 끝나면 스스로 지운다. 자리가 어긋난 테두리를 남기지 않는다.
+ * - 화면이 회전하거나, 공유 중인 앱이 가려지거나, 캡처가 끝나면 스스로 지운다. 자리가 어긋난 테두리를 남기지 않는다.
+ *   다시 그릴 수 있게 되면 [onLost]로 알리고, 무엇을 그릴지는 앱이 정한다(OutlineLoss).
  */
 object OutlineOverlay {
     /** 지금 그려 둔 테두리. 캡처 스레드가 프레임에서 지울 때 읽는다 */
@@ -36,34 +38,66 @@ object OutlineOverlay {
 
     private val main = Handler(Looper.getMainLooper())
     private var live: Live? = null
+    private var app: Context? = null
+    private val loss = OutlineLoss()
+
+    /** 스스로 지운 뒤 다시 그릴 수 있게 됐을 때(메인 스레드). OverlayPlugin이 정한다 */
+    @Volatile
+    var onLost: (() -> Unit)? = null
 
     /** 테두리 전체를 바꾼다. 빈 목록이면 지운다. 그리지 못하면(권한 없음·캡처 중 아님·화면이 바뀜) 남은 것도 지우고 false */
     fun set(ctx: Context, requests: List<OutlineRequest>): Boolean {
-        if (requests.isEmpty()) {
-            clear()
-            return true
-        }
-        val app = ctx.applicationContext
-        val wm = app.getSystemService(WindowManager::class.java)
-        val view = CaptureSession.view
-        val screen = wm.realScreenSize()
+        app = ctx.applicationContext
+        val drawnNow = requests.isEmpty() || draw(ctx.applicationContext, requests)
+        if (requests.isEmpty() || !drawnNow) remove()
+        loss.requested(empty = requests.isEmpty(), drawn = drawnNow)
+        return drawnNow
+    }
+
+    /** 지금 그릴 수 있는지: 인식 중이고, 권한이 있고, 마지막 프레임이 지금 화면 크기와 맞는다 */
+    private fun drawableView(app: Context): CaptureView? {
+        val view = CaptureSession.view ?: return null
+        val screen = app.getSystemService(WindowManager::class.java).realScreenSize()
         // 앱 하나만 공유해 크기가 화면과 다르면(분할 화면 등) 그 앱이 화면 어디에 있는지 알 수 없다
-        if (!Settings.canDrawOverlays(app) || view == null || screen != (view.screenW to view.screenH)) {
-            clear()
-            return false
+        return view.takeIf { CaptureSession.running && Settings.canDrawOverlays(app) && screen == (it.screenW to it.screenH) }
+    }
+
+    /** 프레임을 보낼 때마다 캡처 스레드가 부른다: 잃은 테두리를 다시 그릴 수 있게 됐으면 앱에 알린다 */
+    fun frameSent() {
+        if (!loss.waiting) return
+        main.post {
+            val a = app ?: return@post
+            if (loss.ready(canDraw = drawableView(a) != null)) onLost?.invoke()
         }
+    }
+
+    private fun draw(app: Context, requests: List<OutlineRequest>): Boolean {
+        val view = drawableView(app) ?: return false
+        val wm = app.getSystemService(WindowManager::class.java)
         val l = live ?: open(app, wm)
         val shapes = requests.mapNotNull { r ->
             val color = if (r.required) R.color.overlay_outline_required else R.color.overlay_outline_target
             view.toScreen(r.x, r.y, r.w, r.h)?.let { l.view.shape(it, ContextCompat.getColor(app, color), r.label) }
         }
         l.view.show(shapes)
-        drawn = Drawn(shapes, l.params.alpha, screen.first, screen.second)
+        drawn = Drawn(shapes, l.params.alpha, view.screenW, view.screenH)
         OverlayController.refreshPanelOpacity()
         return true
     }
 
+    /** 네이티브가 스스로 지운다(가려짐·회전·창을 잃음). 다시 그릴 수 있게 되면 앱에 알린다 */
+    fun lose() {
+        loss.lost(had = drawn != null)
+        remove()
+    }
+
+    /** 인식이 끝났거나 앱 화면이 없어졌을 때: 지우고 알리지도 않는다 */
     fun clear() {
+        loss.forget()
+        remove()
+    }
+
+    private fun remove() {
         drawn = null
         val l = live ?: return
         live = null
@@ -115,7 +149,7 @@ object OutlineOverlay {
         try {
             l.wm.updateViewLayout(l.view, l.params)
         } catch (e: IllegalArgumentException) {
-            clear() // 시스템이 창을 먼저 떼어 냈다
+            lose() // 시스템이 창을 먼저 떼어 냈다
             return
         }
         drawn = drawn?.let { Drawn(it.shapes, alpha, it.screenW, it.screenH) }
@@ -125,7 +159,7 @@ object OutlineOverlay {
 
     private val onConfig = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
-            main.post { clear() }
+            main.post { lose() }
         }
 
         @Deprecated("Deprecated in Java")

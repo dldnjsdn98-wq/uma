@@ -23,7 +23,15 @@ export interface PreciseSpace {
   satisfiable: (nodes: PartialNodes, slot: number, covered: number) => boolean;
 }
 
-export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpace {
+/**
+ * 후보가 수백이면 준비에도 시간이 걸린다. 단계 함수로 만들어 부모 후보 하나마다 null을 내고,
+ * 그사이 halted가 되면 null을 돌려준다
+ */
+export function* createPreciseSpace(
+  input: SearchInput,
+  p: Prepared,
+  halted: () => boolean = () => false,
+): Generator<null, PreciseSpace | null> {
   const { affinity, exactSlots } = input;
   const objective = input.objective ?? null;
   const affinityWeight = objective?.affinityWeight ?? 1;
@@ -57,14 +65,25 @@ export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpac
         (!exactSlots?.[i] || exactSlots[i] === e.key) &&
         (i > 2 || (rental?.confirmed && locks[i]?.cardId === e.key) || p.parentCapacity(e)),
     );
+  // 후보가 같은 조부모 칸은 한 벌만 셈한다(잠긴 칸이 없으면 네 칸이 모두 같다)
+  const sameAs = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+    if (i <= 3) return i;
+    const list = domains[i]!;
+    const twin = [3, 4, 5].find(
+      (j) =>
+        j < i && domains[j]!.length === list.length && domains[j]!.every((e, k) => e === list[k]),
+    );
+    return twin ?? i;
+  });
   const domainMasks = [0, 1, 2, 3, 4, 5, 6].map((i) =>
     i ? domains[i]!.reduce((m, e) => m | slotMask(e, i), 0) : 0,
   );
 
-  // 조부모 기여 캐시: 부모 + 칸 → (후보, 3인 상성·가점) 내림차순
+  // 조부모 기여 캐시: 부모의 캐릭터 + 칸 → (후보, 3인 상성·가점) 내림차순. 의상이 달라도 상성은 같다
+  const gpKey = (parent: TopEntry, slot: number) => parent.card.characterId + ':' + sameAs[slot]!;
   const gpCache = new Map<string, { e: TopEntry; points: number; gain: number }[]>();
   const gpList = (parent: TopEntry, slot: number) => {
-    const key = parent.key + ':' + slot;
+    const key = gpKey(parent, slot);
     let list = gpCache.get(key);
     if (!list) {
       list = domains[slot]!.filter((e) => e.card.characterId !== parent.card.characterId)
@@ -72,7 +91,8 @@ export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpac
           const points = triple(parent, e);
           return { e, points, gain: affinityWeight * points + bonus(e, slot, parent) };
         })
-        .sort((a, b) => b.gain - a.gain || a.e.key.localeCompare(b.e.key));
+        // 후보 풀이 키 순서라 동점이면 키 순서가 그대로 남는다
+        .sort((a, b) => b.gain - a.gain);
       gpCache.set(key, list);
     }
     return list;
@@ -82,7 +102,7 @@ export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpac
   // 상한: 그 칸 후보 중 (3인 상성 + 상한 가점) 최댓값
   const gpBoundCache = new Map<string, number>();
   const gpBound = (parent: TopEntry, slot: number) => {
-    const key = parent.key + ':' + slot;
+    const key = gpKey(parent, slot);
     let v = gpBoundCache.get(key);
     if (v === undefined) {
       v = Math.max(
@@ -100,7 +120,12 @@ export function createPreciseSpace(input: SearchInput, p: Prepared): PreciseSpac
     return affinityWeight * pair(runner, e) + bonus(e, i) + gpBest(e, a) + gpBest(e, b);
   };
   for (const i of [1, 2]) {
-    const pot = new Map(domains[i]!.map((e) => [e.key, parentPotential(e, i)]));
+    const pot = new Map<string, number>();
+    for (const e of domains[i]!) {
+      pot.set(e.key, parentPotential(e, i));
+      yield null;
+      if (halted()) return null;
+    }
     domains[i]!.sort((a, b) => pot.get(b.key)! - pot.get(a.key)! || a.key.localeCompare(b.key));
   }
 

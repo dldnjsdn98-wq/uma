@@ -18,12 +18,12 @@ const design = computeDesign(ctx);
 describe('폰에서도 읽는 설명(D63)', () => {
   it('못 얻는 이유는 목록 위에 상태마다 한 번만 둔다', () => {
     const line = (skillId: string, status: 'rental' | 'inherit') =>
-      ({ skillId, status, grade: 'core', must: false, cards: [] }) as const;
+      ({ skillId, status, grade: 'core', must: false, guide: false, cards: [] }) as const;
     const targets = [line('1', 'rental'), line('2', 'rental'), line('3', 'inherit')];
     const { container } = render(<MissingSkills data={data} targets={targets} onPick={() => {}} />);
     expect(screen.getAllByText('보유하지 않은 카드에만 있어요. 대여 칸 후보예요')).toHaveLength(1);
     expect(
-      screen.getAllByText('어느 서포트로도 얻을 수 없어요. 가계도 계승이 필요해요'),
+      screen.getAllByText('서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요'),
     ).toHaveLength(1);
     expect(screen.queryByText('자리 부족')).toBeNull();
     expect(container.querySelector('[title]')).toBeNull();
@@ -89,6 +89,7 @@ describe('폰에서도 읽는 설명(D63)', () => {
     fireEvent.click(help);
     expect(text.hidden).toBe(false);
     expect(text.textContent).toContain('‘주자별 공략’의 필수·추천 순서');
+    expect(text.textContent).toContain('나머지는 목표 점수가 높은 스킬');
     expect(document.body.innerHTML).not.toContain('cm39/campaign');
   });
 });

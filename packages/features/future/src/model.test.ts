@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { expandIncome } from '@uma/domain/income';
-import { EMPTY_PLAN } from '@uma/domain/future-plan';
+import { diffDays, expandIncome } from '@uma/domain/income';
+import { EMPTY_PLAN, projectBalances } from '@uma/domain/future-plan';
 import {
   INCOME_CATEGORIES,
   INCOME_CATEGORY_GROUP,
   INCOME_GROUPS,
+  type Competition,
   type FutureBannersFile,
   type FutureEventsFile,
   type FutureIncomeFile,
@@ -214,9 +215,16 @@ describe('goalTargetFor(T06 goal.setActive)', () => {
       },
     ],
   };
+  const base = {
+    kind: 'champions-meeting' as const,
+    dates: { krDate: null, krEstimated: '2027-07-11', jpDate: null },
+  };
   it('경기장·거리·마장으로 코스를 찾으면 레이스 목표', () => {
     expect(
-      goalTargetFor({ course: { trackName: '교토', distance: 2200, ground: 'turf' } }, courses),
+      goalTargetFor(
+        { ...base, course: { trackName: '교토', distance: 2200, ground: 'turf' } },
+        courses,
+      ),
     ).toEqual({
       kind: 'race',
       courseKey: '10811',
@@ -227,14 +235,29 @@ describe('goalTargetFor(T06 goal.setActive)', () => {
   });
   it('못 찾으면 직접 입력, 코스 정보가 없으면 null', () => {
     expect(
-      goalTargetFor({ course: { trackName: '교토', distance: 1800, ground: 'dirt' } }, courses),
+      goalTargetFor(
+        { ...base, course: { trackName: '교토', distance: 1800, ground: 'dirt' } },
+        courses,
+      ),
     ).toMatchObject({
       kind: 'custom',
       ground: 2,
       distance: 1800,
       trackId: 10008,
     });
-    expect(goalTargetFor({ course: null }, courses)).toBeNull();
+    expect(goalTargetFor({ ...base, course: null }, courses)).toBeNull();
+  });
+  it('목표의 대회 목록에 있으면 날씨·계절까지 든 그 대회로 보낸다', () => {
+    const { items } = read<{ items: Competition[] }>('competitions.json');
+    const event = (kind: string, start: string) =>
+      data.events.items.find((e) => e.kind === kind && e.dates.krEstimated === start)!;
+    expect(goalTargetFor(event('champions-meeting', '2027-01-11'), courses, items)).toEqual({
+      kind: 'competition',
+      competitionId: 'cm40',
+    });
+    expect(goalTargetFor(event('champions-meeting', '2027-07-11'), courses, items)).toMatchObject({
+      kind: 'custom',
+    });
   });
 });
 
@@ -577,18 +600,135 @@ describe('수입원 분류·픽업 대상(FUT-02·03)', () => {
   });
 });
 
+describe('계획대로 뽑을 때 확률', () => {
+  const rules = data.gachaRules;
+  const b = {
+    id: 'x',
+    name: 'x',
+    start: '2027-01-10',
+    end: null,
+    estimated: false,
+    freePulls: 0,
+    kind: 'support' as const,
+  };
+  const R = (jewels: number, shards = 0) => ({
+    jewels,
+    charTickets: 0,
+    supportTickets: 0,
+    shards,
+  });
+  const options = {
+    expectedJewels: { chara: 19500, support: 45000 },
+    pullCost: rules.pullCost,
+    shardsPerStone: rules.shardsPerStone,
+  };
+  const odds = (pulls: number, over: Partial<typeof EMPTY_PLAN>, shards = 0) => {
+    const jewels = pulls * rules.pullCost;
+    const plan = {
+      ...EMPTY_PLAN,
+      pool: 'support' as const,
+      pull: true,
+      jewelsOverride: jewels,
+      ...over,
+    };
+    const [p] = projectBalances('2027-01-09', R(jewels, shards), [b], { x: plan }, [], options);
+    return bannerOdds(b, plan, p!, rules, options)[0]!;
+  };
+  const text = (o: ReturnType<typeof odds>) => m.plan.odds(o.one, o.target, o.copies);
+
+  it('가진 서포트에 한 장이 더 필요하면 그 한 장의 확률이다(D300)', () => {
+    const none = odds(0, { ownedLimitBreak: 3 });
+    expect(none).toMatchObject({ copies: 1, one: 0, target: 0 });
+    expect(text(none)).toBe(`확보 ${m.pct(0)}`);
+    const some = odds(50, { ownedLimitBreak: 3 });
+    expect(some.one).toBeCloseTo(1 - 0.9925 ** 50, 6);
+    expect(some.one).toBe(some.target);
+    // 여러 장이 더 필요해도 '1장'은 더 뽑을 한 장이다
+    expect(odds(0, { ownedLimitBreak: 1 })).toMatchObject({ copies: 3, one: 0, target: 0 });
+    // 더 필요 없으면 100%, 없는 카드는 돌파석이 남아도 한 장을 뽑아야 한다
+    expect(odds(0, { ownedLimitBreak: 4 })).toMatchObject({ copies: 0, one: 1, target: 1 });
+    expect(odds(0, { useStones: 5 }, 100)).toMatchObject({ copies: 1, one: 0, target: 0 });
+  });
+
+  it('돌파석은 시작 시점에 가진 조각만큼만 쓴다(D303)', () => {
+    expect(odds(200, { useStones: 3 }, 0).copies).toBe(5);
+    expect(odds(200, { useStones: 3 }, 39).copies).toBe(4);
+    expect(odds(200, { useStones: 3 }, 60).copies).toBe(2);
+    expect(odds(200, { useStones: 3 }, -20).copies).toBe(5);
+    expect(odds(200, { useStones: 3 }, 0).target).toBeLessThan(0.1);
+  });
+});
+
 describe('한국 서버 일정 보정(DOM-08)', () => {
+  /** 마지막 기준점 뒤의 예상 픽업을 days만큼 옮기는 보정 */
+  const shifted = (days: number) => {
+    const jp = addDays(data.offset.anchors.at(-1)!.jpDate, 30);
+    const kr = addDays(makeKrCalibration(data.offset, []).base(jp), days);
+    return dateResolver(data, makeKrCalibration(data.offset, [{ jpDate: jp, krDate: kr }]));
+  };
+  const target = data.banners.items.find(
+    (b) =>
+      !b.dates.krDate &&
+      b.endKr &&
+      b.dates.jpDate &&
+      b.dates.jpDate > addDays(data.offset.anchors.at(-1)!.jpDate, 30),
+  )!;
+  const start = target.dates.krEstimated!;
+  const length = diffDays(target.endKr!, start);
+  const edit = (over: { start?: string; end?: string | null }) => [
+    { id: editBannerId(target.id), kind: 'editBanner' as const, target: target.id, ...over },
+  ];
+  const get = (days: number, overrides: FutureOverride[] = []) =>
+    planBanners(data, overrides, shifted(days)).find((b) => b.id === target.id)!;
+
+  it('예상 픽업은 기간을 유지한 채 옮긴다(D301)', () => {
+    for (const days of [40, -40]) {
+      const b = get(days);
+      expect(b.start).toBe(addDays(start, days));
+      expect(diffDays(b.end!, b.start)).toBe(length);
+    }
+  });
+
+  it('확정된 픽업과 일본 날짜가 없는 픽업은 옮기지 않는다(D301)', () => {
+    const fixed = [
+      { ...target, dates: { ...target.dates, krDate: start } },
+      { ...target, dates: { ...target.dates, jpDate: null } },
+    ];
+    for (const item of fixed) {
+      const only = { ...data, banners: { ...data.banners, items: [item] } };
+      expect(planBanners(only, [], shifted(40))[0]).toMatchObject({ start, end: target.endKr });
+    }
+  });
+
+  it('사용자가 고친 시작·종료일은 그대로 둔다(D301)', () => {
+    const own = { start: '2028-01-05', end: '2028-01-09' };
+    expect(get(40, edit(own))).toMatchObject(own);
+    expect(get(40, edit({ end: '2028-03-01' })).end).toBe('2028-03-01');
+    expect(get(40, edit({ end: null })).end).toBeNull();
+    // 종료일만 고쳤는데 보정된 시작일이 그보다 늦으면 시작일로 맞춘다(D324). 여전히 예상이다
+    expect(get(40, edit({ end: target.endKr }))).toMatchObject({
+      start: addDays(start, 40),
+      end: addDays(start, 40),
+      estimated: true,
+    });
+    // 시작일만 고친 예전 기록: 보정이 어느 쪽이든 데이터의 종료일 그대로
+    for (const days of [40, -40])
+      expect(get(days, edit({ start }))).toMatchObject({ start, end: target.endKr });
+  });
+
   it('보정을 넘기면 일본 날짜가 있는 항목의 예상일이 보정만큼 옮겨지고, 확정·일본 날짜 없는 항목은 그대로', () => {
     // 기본 모델보다 10일 빠른 쌍
     const base = makeKrCalibration(data.offset, []).base;
-    const jp = '2025-08-01';
+    // 보정은 모델의 마지막 기준점보다 뒤여야 그 뒤 날짜에 이어진다(데이터를 새로 받으면 기준점이 늘어난다)
+    const jp = addDays(data.offset.anchors.at(-1)!.jpDate, 30);
+    const after = addDays(jp, 30);
     const kr = addDays(base(jp), -10);
     const cal = makeKrCalibration(data.offset, [{ jpDate: jp, krDate: kr }]);
     const plain = dateResolver(data, null);
     const calibrated = dateResolver(data, cal);
-    const later = { krDate: null, krEstimated: null, jpDate: '2025-09-01' };
+    const later = { krDate: null, krEstimated: null, jpDate: after };
     expect(calibrated(later)).toEqual({ date: addDays(plain(later).date!, -10), estimated: true });
-    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: '2025-09-01' };
+    const sheet = { krDate: null, krEstimated: '2026-12-25', jpDate: after };
     expect(calibrated(sheet).date).toBe('2026-12-15');
     const noJp = { krDate: null, krEstimated: '2026-12-25', jpDate: null };
     expect(calibrated(noJp)).toEqual(plain(noJp));

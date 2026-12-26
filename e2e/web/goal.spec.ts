@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { saveNewGoal } from '../helpers.ts';
 
 test.describe('목표', () => {
   test('목표를 만들면 상단 칩·핵심 스킬이 보이고, 바꾸면 스킬 도감 판정이 바로 바뀐다', async ({
@@ -67,6 +68,22 @@ test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page
   await expect(
     page.getByRole('dialog', { name: '목표 수정' }).getByTestId('runner-picker'),
   ).toContainText(chosen);
+});
+
+test('육성할 우마무스메의 고유가 요구하는 스킬은 핵심이고 이유를 보여 준다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  await dialog.getByLabel('대회').selectOption('cm40');
+  await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
+  await dialog.getByTestId('runner-picker').getByRole('combobox').fill('스틸 인 러브');
+  await page.getByRole('listbox').getByRole('option').first().click();
+  await dialog.getByRole('button', { name: '저장' }).click();
+  const row = page
+    .getByRole('table', { name: '핵심 스킬' })
+    .locator('tbody tr', { hasText: '충동' });
+  await row.click();
+  await expect(page.getByTestId('why-drawer')).toContainText('스킬이 발동하려면 필요해요');
 });
 
 test('새 목표에서 고른 가치 기준이 저장된다', async ({ page }) => {
@@ -188,5 +205,70 @@ for (const [name, options] of [
       await page.keyboard.press('Escape');
       await expect(tip).toHaveCount(0);
     }
+    await context.close();
+  });
+
+test('자동으로 붙은 이름은 목표를 고치면 따라 바뀌고, 직접 지은 이름은 그대로다', async ({
+  page,
+}) => {
+  await page.goto('./#/goal');
+  await saveNewGoal(page, 'cm39');
+  const chip = page.getByTestId('goal-chip');
+  await expect(chip).toHaveText('11월 챔피언스 미팅 CLASSIC, 선행');
+
+  const edit = async (competitionId: string, pace: string, name?: string) => {
+    await page.getByRole('button', { name: '수정' }).click();
+    const dialog = page.getByRole('dialog', { name: '목표 수정' });
+    await dialog.getByLabel('대회').selectOption(competitionId);
+    await dialog.getByRole('radio', { name: pace, exact: true }).click();
+    if (name) await dialog.getByLabel('이름').fill(name);
+    await dialog.getByRole('button', { name: '저장' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await edit('cm38', '추입');
+  await expect(chip).toHaveText('10월 챔피언스 미팅 CLASSIC, 추입');
+
+  await edit('cm38', '추입', '우리 팀');
+  await edit('cm39', '선행');
+  await expect(chip).toContainText('우리 팀');
+});
+
+for (const [name, viewport] of [
+  ['데스크톱', { width: 1280, height: 800 }],
+  ['폰', { width: 390, height: 844 }],
+] as const)
+  test(`목표를 여러 개 골라 지우고 한 번에 되돌린다(${name})`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      viewport,
+      baseURL,
+      hasTouch: name === '폰',
+      isMobile: name === '폰',
+    });
+    const page = await context.newPage();
+    await page.goto('./#/goal');
+    for (const cm of ['cm38', 'cm39', 'cm40']) {
+      await page.getByRole('button', { name: '새 목표' }).first().click();
+      const dialog = page.getByRole('dialog', { name: '새 목표' });
+      await dialog.getByLabel('대회').selectOption(cm);
+      await dialog.getByRole('button', { name: '저장' }).click();
+      await expect(dialog).toBeHidden();
+    }
+    const chips = page.getByRole('group', { name: '목표 목록' }).getByRole('button');
+    await expect(chips).toHaveCount(3);
+    const before = await chips.allTextContents();
+
+    await page.getByRole('button', { name: '삭제', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '삭제할 목표' });
+    await dialog.getByRole('checkbox', { name: before[0]! }).check();
+    await dialog.getByRole('button', { name: '2개 삭제' }).click();
+    await expect(chips).toHaveText([before[1]!]);
+
+    // 새로 고쳐도 되돌린 목표가 남는다
+    await page.getByRole('button', { name: '되돌리기' }).click();
+    await expect(chips).toHaveText(before);
+    await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await expect(chips).toHaveText(before);
+    await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true');
     await context.close();
   });

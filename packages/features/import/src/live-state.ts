@@ -1,16 +1,20 @@
 /**
  * 게임 화면 실시간 인식 화면 상태(CAP-01·07). 모듈 수준 시그널이라 화면을 오가도 인식이 이어진다.
- * 프레임은 Worker 메모리에서만 처리하고 저장·전송하지 않는다. 미리보기 축소본도 메모리에만 둔다.
+ * 프레임은 메모리에서만 처리하고 전송하지 않는다. 미리보기 축소본도 메모리에만 둔다. 저장하는 것은 사용자가
+ * [지금 화면 저장]을 눌렀을 때의 한 장뿐이다(`saveScreen`).
  */
 import { batch, computed, signal } from '@preact/signals';
 import { createId, createLogger } from '@uma/core';
 import {
   createCapturePipeline,
+  createFrameKeeper,
   createRecognizerRegistry,
   loadScreenProfiles,
   registerDefaultRecognizers,
   type CapturePipeline,
+  type FrameKeeper,
   type FrameSource,
+  type SnapshotResult,
   type NormRect,
   type RecognitionEvent,
   type ScreenKind,
@@ -42,6 +46,7 @@ import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
 import { factorDictionary, supportNameList } from './live-dictionaries.ts';
 import { m } from './messages.ts';
+import { endRerollRun, onReroll, rerollClears, startRerollRun } from './reroll-state.ts';
 
 const log = createLogger('imports.live');
 
@@ -63,6 +68,7 @@ export const settings = persisted(liveStore);
 export interface LiveSession {
   source: FrameSource;
   pipeline: CapturePipeline;
+  keeper: FrameKeeper;
 }
 
 export const session = signal<LiveSession | null>(null);
@@ -147,6 +153,9 @@ export async function changeThreshold(t: number): Promise<void> {
   await settings.update((s) => ({ ...s, threshold: live.value.threshold })).catch(() => undefined);
 }
 
+/** 비슷한 프레임도 보내 달라고 소스에 부탁하는 시간(안드로이드). 프레임마다 다시 부탁한다 */
+const PASS_SIMILAR_MS = 3000;
+
 let lastPreviewAt = -Infinity;
 /** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
 let generation = 0;
@@ -165,14 +174,16 @@ export async function startLive(source: FrameSource): Promise<void> {
     source.stop();
     return;
   }
+  const keeper = createFrameKeeper(source);
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),
     profiles: screenProfiles(),
     registry,
     ocr: ocrEngine(assetBase),
-    recognizer: { factorNames: names, supportNames },
-    sampler: { fps: 3 },
+    recognizer: { factorNames: names, supportNames, rerollClears },
+    // 재획득 화면은 줄만 조금씩 움직여 비슷한 프레임으로 걸러지기 쉽다. 회차 확인에도 이어진 두 장이 필요하다
+    sampler: { fps: 3, skipSimilar: () => screenKind.value !== 'factor-reroll' },
     manualArea: () => manualArea.value,
     diagnostics: () => diagEnabled.value,
     // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console"로 나간다: grep UmaCapture)
@@ -182,8 +193,14 @@ export async function startLive(source: FrameSource): Promise<void> {
       (source as { areaCandidates?: () => readonly NormRect[] }).areaCandidates?.() ?? [],
     // 프레임에 찍힌 앱 오버레이(안드로이드 전체 화면 공유: 버블·패널, T19 소스의 occlusions())
     occlusions: () => (source as { occlusions?: () => readonly NormRect[] }).occlusions?.() ?? [],
-    onEvent: onEvent,
+    onEvent(e) {
+      // 끊은 연결이 늦게 낸 회차를 새 연결의 것과 섞지 않는다
+      if (e.type === 'factor-reroll' && session.value?.source !== source) return;
+      onEvent(e);
+    },
     async beforeIngest(frame) {
+      // 녹화 영상에는 [지금 화면 저장]이 없다
+      if (source.kind !== 'video') await keeper.hold(frame);
       // 미리보기: 1초에 한 장, 폭 220 축소본(메모리에만)
       if (frame.at - lastPreviewAt < 1000 || 'data' in frame.pixels) return;
       lastPreviewAt = frame.at;
@@ -199,6 +216,8 @@ export async function startLive(source: FrameSource): Promise<void> {
       preview.value = small;
     },
     onFrame(info, stats) {
+      keeper.settle(info.kind);
+      if (info.kind === 'factor-reroll') source.passSimilar?.(PASS_SIMILAR_MS);
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
       lastFrameAt.value = Date.now();
@@ -212,27 +231,47 @@ export async function startLive(source: FrameSource): Promise<void> {
   if (clockTimer) clearInterval(clockTimer);
   clockTimer = setInterval(() => (clock.value = Date.now()), 1000);
   batch(() => {
-    session.value = { source, pipeline };
+    session.value = { source, pipeline, keeper };
     paused.value = false;
     ended.value = null;
     frames.value = 0;
     lastFrame.value = null;
     screenKind.value = null;
   });
+  startRerollRun();
   lastPreviewAt = -Infinity;
-  source.onEnded?.((reason) => {
-    if (session.value?.source !== source) return;
-    if (reason !== 'stopped') ended.value = reason;
-  });
-  void pipeline.run().catch((e) => {
-    log.warn('인식 중단', e instanceof Error ? e.name : 'error');
-    if (session.value?.source === source) ended.value = 'error';
-  });
+  source.onEnded?.((reason) => onSourceEnded(source, reason));
+  void pipeline.run().then(
+    () => {
+      // 이름 사전을 읽는 사이 공유가 끝났으면 위 알림을 놓친다: 프레임이 끝난 것으로 안다
+      if (source.kind !== 'video') onSourceEnded(source, 'ended');
+    },
+    (e: unknown) => {
+      log.warn('인식 중단', e instanceof Error ? e.name : 'error');
+      onSourceEnded(source, 'error');
+    },
+  );
+}
+
+/**
+ * 소스가 끝났다. 화면 연결이면 연결을 풀고 끊긴 상태로 바꾼다: 안드로이드는 공유가 하나라, 육성 도우미가 끊으면
+ * 여기에도 'stopped'로 온다(직접 끊을 때는 stopLive가 세션을 먼저 비워 여기 오지 않는다). 전에는 그것을 넘겨
+ * 연결된 것처럼 남았다(APK 118). 녹화 영상은 다 읽은 결과를 볼 수 있게 연결을 남긴다
+ */
+function onSourceEnded(source: FrameSource, reason: 'stopped' | 'ended' | 'error'): void {
+  if (session.value?.source !== source) return;
+  if (source.kind !== 'video') stopLive();
+  else if (reason === 'stopped') return;
+  ended.value = reason === 'error' ? 'error' : 'ended';
 }
 
 function onEvent(e: RecognitionEvent): void {
   if (e.type === 'screen') {
     screenKind.value = e.kind;
+    return;
+  }
+  if (e.type === 'factor-reroll') {
+    onReroll(e);
     return;
   }
   live.value = applyEvent(live.value, e);
@@ -255,7 +294,7 @@ export function stopLive(): void {
   }
   const s = session.value;
   if (!s) return;
-  s.pipeline.stop();
+  endRerollRun();
   batch(() => {
     session.value = null;
     screenKind.value = null;
@@ -263,6 +302,15 @@ export function stopLive(): void {
     preview.value?.close();
     preview.value = null;
   });
+  s.keeper.close();
+  s.pipeline.stop();
+}
+
+/** 지금 화면 한 장을 보관함에 넣는다. 사용자가 눌렀을 때만 부른다 */
+export async function saveScreen(): Promise<SnapshotResult> {
+  const keeper = session.value?.keeper;
+  if (!keeper) return { status: 'none' };
+  return keeper.save((image) => intents.send('screens.add', { image, name: m.live.snapshot.name }));
 }
 
 export function resetLive(): void {

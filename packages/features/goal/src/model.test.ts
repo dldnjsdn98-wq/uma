@@ -7,7 +7,6 @@ import {
   evictedGoals,
   MAX_GOALS,
   runnerOptions,
-  removeGoal,
   sameTarget,
   setBalanceRule,
   setSkillMark,
@@ -59,15 +58,6 @@ describe('목표 목록', () => {
     expect(s.goals).toHaveLength(MAX_GOALS);
     expect(s.goals.map((g) => g.name)).not.toContain('g0');
     expect(s.activeId).toBe(s.goals.at(-1)!.id);
-  });
-
-  it('removeGoal: 현재 목표를 지우면 첫 목표로', () => {
-    let s = addGoal(empty(), createGoal({ name: 'a', target: cm('a'), pace: '2' }, T));
-    s = addGoal(s, createGoal({ name: 'b', target: cm('b'), pace: '2' }, T));
-    const b = s.activeId!;
-    s = removeGoal(s, b);
-    expect(s.activeId).toBe(s.goals[0]!.id);
-    expect(removeGoal(s, s.activeId!).activeId).toBeNull();
   });
 
   it('sameTarget', () => {
@@ -130,6 +120,15 @@ describe('goal.setActive({ race })', () => {
     s = applySetActive(s, { race: cm('cm40'), pace: '2', runnerCardId: 'b2' }, defaults, T);
     expect(s.activeId).toBe(b);
     expect(s.goals).toHaveLength(2);
+  });
+
+  it('공략을 주면 새 목표와 있던 목표 모두 그 공략을 쓰고, 안 주면 고른 공략을 남긴다', () => {
+    let s = applySetActive(empty(), { race: cm('cm40'), guideKey: 'cm40/a' }, defaults, T);
+    expect(s.goals[0]!.guideKey).toBe('cm40/a');
+    s = applySetActive(s, { race: cm('cm40'), guideKey: 'cm40/b' }, defaults, T);
+    expect(s.goals.map((g) => g.guideKey)).toEqual(['cm40/b']);
+    s = applySetActive(s, { race: cm('cm40') }, defaults, T);
+    expect(s.goals.map((g) => g.guideKey)).toEqual(['cm40/b']);
   });
 
   it('주자를 주지 않으면 주자와 상관없이 같은 대상 목표를 쓰고 주자를 바꾸지 않는다', () => {

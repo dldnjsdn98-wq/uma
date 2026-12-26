@@ -59,6 +59,12 @@ vi.mock('electron', () => ({
   get protocol() {
     return fake.electron['protocol'];
   },
+  get safeStorage() {
+    return fake.electron['safeStorage'];
+  },
+  get screen() {
+    return fake.electron['screen'];
+  },
   get session() {
     return fake.electron['session'];
   },
@@ -89,6 +95,8 @@ vi.mock('electron-updater', () => ({
   },
 }));
 
+/** 모니터 하나(작업 표시줄 40px) */
+const DISPLAY = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
 const DEV_URL = 'http://localhost:5174/';
 
 class FakeContents extends EventEmitter {
@@ -184,6 +192,8 @@ interface Harness {
   dialogs: { kind: string; win: unknown; opts: Record<string, unknown> }[];
   answers: { save: Dialog; open: Dialog; box: number };
   notifications: unknown[];
+  /** 리눅스 열쇠고리: 데스크톱 환경으로 짐작한 종류와, 실제로 켜져 있는지 */
+  keyring: { backend: string; running: boolean };
   opened: string[];
   external: string[];
   protocolHandler: ((req: { url: string }) => Promise<Response>) | null;
@@ -218,6 +228,7 @@ async function boot(
     dialogs: [] as Harness['dialogs'],
     answers: { save: { canceled: true }, open: { canceled: true, filePaths: [] }, box: 1 },
     notifications: [] as unknown[],
+    keyring: { backend: 'gnome_libsecret', running: true },
     opened: [] as string[],
     external: [] as string[],
     protocolHandler: null,
@@ -300,6 +311,19 @@ async function boot(
         order.push(`protocol ${scheme}`);
         h.protocolHandler = fn;
       },
+    },
+    // base64로 감싸는 가짜 암호화
+    safeStorage: {
+      getSelectedStorageBackend: () => h.keyring.backend,
+      isEncryptionAvailable: () => h.keyring.running,
+      isAsyncEncryptionAvailable: () => Promise.resolve(true),
+      encryptStringAsync: (t: string) => Promise.resolve(Buffer.from(btoa(t))),
+      decryptStringAsync: (b: Buffer) =>
+        Promise.resolve({ result: atob(b.toString()), shouldReEncrypt: false }),
+    },
+    screen: {
+      getPrimaryDisplay: () => DISPLAY,
+      getAllDisplays: () => [DISPLAY],
     },
     session: {
       defaultSession: {
@@ -394,6 +418,51 @@ describe('시작', () => {
     expect(readFileSync(join(to, 'logs', 'main.log'), 'utf8')).toContain(
       `[info] 데이터 폴더 이동: ${h.base} → ${to}`,
     );
+  });
+
+  it('데이터 폴더를 옮기지 못했으면 창이 보인 뒤 한 번만 알린다(D322)', async () => {
+    const to = join(root, 'half');
+    mkdirSync(to);
+    writeFileSync(join(to, '.uma-gongbang-moving'), '');
+    const h = await boot({ config: { updateChannel: 'stable', pendingDataDir: to } });
+    expect(h.dialogs).toEqual([]);
+    h.main.emit('ready-to-show');
+    expect(h.dialogs).toEqual([
+      {
+        kind: 'box',
+        win: h.main,
+        opts: {
+          type: 'warning',
+          message: '데이터 폴더를 옮기지 못해 원래 폴더를 계속 써요.',
+          detail: `고른 폴더에 복사하다 만 파일이 남아 있어요: ${to}`,
+        },
+      },
+    ]);
+    // 창을 다시 열어도 또 알리지 않고, 예약도 지워져 다음 실행에도 나오지 않는다
+    h.main.close();
+    h.app.emit('activate');
+    windows[1]!.emit('ready-to-show');
+    expect(h.dialogs).toHaveLength(1);
+    expect(h.config()).toEqual({ updateChannel: 'stable' });
+  });
+
+  it('남은 파일이 없으면 그 줄은 넣지 않고, 잘 옮겼으면 알리지 않는다(D322)', async () => {
+    const full = join(root, 'full');
+    mkdirSync(full);
+    writeFileSync(join(full, 'x'), '');
+    const h = await boot({ config: { updateChannel: 'stable', pendingDataDir: full } });
+    h.main.emit('ready-to-show');
+    expect(h.dialogs.map((d) => d.opts)).toEqual([
+      { type: 'warning', message: '데이터 폴더를 옮기지 못해 원래 폴더를 계속 써요.' },
+    ]);
+
+    windows = [];
+    vi.resetModules();
+    const ok = await boot({
+      config: { updateChannel: 'stable', pendingDataDir: join(root, 'next') },
+    });
+    ok.main.emit('ready-to-show');
+    expect(ok.dialogs).toEqual([]);
   });
 
   it('두 번째 실행은 아무것도 등록하지 않고 끝난다', async () => {
@@ -559,6 +628,17 @@ describe('오버레이 창', () => {
     expect(await h.call(IPC.overlayState)).toEqual(state[1]);
     w.emit('moved');
     expect(h.config()['overlayBounds']).toEqual(w.getBounds());
+  });
+
+  it('저장된 위치가 지금 화면 밖이면 화면 안으로 옮겨 띄운다(D289)', async () => {
+    const h = await boot({
+      config: {
+        updateChannel: 'stable',
+        overlayBounds: { x: 2100, y: 120, width: 340, height: 560 },
+      },
+    });
+    await h.call(IPC.overlayOpen, 'training', false);
+    expect(windows[1]!.options).toMatchObject({ x: 1580, y: 120, width: 340, height: 560 });
   });
 
   it('위치가 없으면 기본 크기로, 설치본은 app:// 주소로 띄운다', async () => {
@@ -825,8 +905,15 @@ describe('폴더 IPC', () => {
     const full = join(root, 'full');
     mkdirSync(full);
     writeFileSync(join(full, 'x'), '');
+    const halfMoved = join(root, 'half');
+    mkdirSync(halfMoved);
+    writeFileSync(join(halfMoved, '.uma-gongbang-moving'), '');
     for (const [dir, message] of [
       [join(h.base, 'in'), '지금 데이터 폴더의 안이나 바깥 폴더는 고를 수 없어요.'],
+      [
+        halfMoved,
+        '데이터를 옮기다 멈춘 폴더예요. 안의 파일을 지우고 다시 고르거나 다른 폴더를 골라 주세요.',
+      ],
       [full, '비어 있는 폴더를 골라 주세요.'],
       ['rel', '폴더 경로가 올바르지 않아요.'],
     ] as const) {
@@ -852,6 +939,71 @@ describe('폴더 IPC', () => {
     await h.call(IPC.foldersOpen, 'data');
     expect(h.log()).toContain('[warn] 폴더 열기 실패(data): 실패');
   });
+});
+
+describe('AI IPC(T23)', () => {
+  const KEY = 'sk-test-0123456789';
+  const ask = { provider: 'claude', model: 'claude-x', system: 's', input: 'i', schema: {} };
+
+  it('키는 기본 폴더에 암호화해 두고, 어떤 채널도 키를 돌려주지 않는다', async () => {
+    const moved = join(root, 'moved');
+    const h = await boot({ config: { updateChannel: 'stable', dataDir: moved } });
+    expect(await h.call(IPC.aiHasKey, 'claude')).toBe(false);
+    expect(await h.call(IPC.aiSetKey, 'claude', KEY)).toEqual({ ok: true });
+    expect(await h.call(IPC.aiHasKey, 'claude')).toBe(true);
+    expect(await h.call(IPC.aiHasKey, 'gemini')).toBe(false);
+    expect(readFileSync(join(h.base, 'ai-keys.json'), 'utf8')).not.toContain(KEY);
+    expect(existsSync(join(moved, 'ai-keys.json'))).toBe(false);
+    const ai = Object.values(IPC).filter((c) => c.startsWith('uma:ai:'));
+    expect(ai.filter((c) => /get|read|export/.test(c))).toEqual([]);
+    await h.call(IPC.aiClearKey, 'claude');
+    expect(await h.call(IPC.aiHasKey, 'claude')).toBe(false);
+    expect(JSON.stringify(h.config())).not.toContain(KEY);
+  });
+
+  it('키가 없으면 인터넷에 요청하지 않는다', async () => {
+    const net = vi.spyOn(globalThis, 'fetch');
+    const h = await boot();
+    expect(await h.call(IPC.aiModels, 'claude')).toEqual({ ok: false, error: 'no-key' });
+    expect(await h.call(IPC.aiAsk, ask)).toEqual({ ok: false, error: 'no-key' });
+    await h.call(IPC.aiCancel);
+    expect(net).not.toHaveBeenCalled();
+  });
+
+  it('잘못된 요청은 보낸 내용을 담지 않은 오류로 거절한다', async () => {
+    const h = await boot();
+    for (const p of ['openai', '__proto__', null])
+      for (const c of [IPC.aiHasKey, IPC.aiSetKey, IPC.aiClearKey, IPC.aiModels])
+        await expect(h.call(c, p, KEY)).rejects.toThrow(/^bad ai provider$/);
+    for (const bad of [
+      undefined,
+      { ...ask, model: '../x' },
+      { ...ask, model: 'a?key=1' },
+      { ...ask, input: 1 },
+      { ...ask, schema: [] },
+      { ...ask, input: 'x'.repeat(100_001) },
+    ])
+      await expect(h.call(IPC.aiAsk, bad)).rejects.toThrow(/^bad ai request$/);
+  });
+
+  it.runIf(process.platform === 'linux')(
+    '열쇠고리가 없는 리눅스에서는 저장하지 않는다',
+    async () => {
+      const h = await boot();
+      for (const keyring of [
+        { backend: 'basic_text', running: true },
+        // XFCE·GNOME인데 열쇠고리 서비스가 꺼져 있다: 종류는 맞게 나오고 비동기 쪽은 쓸 수 있다고 답한다
+        { backend: 'gnome_libsecret', running: false },
+      ]) {
+        h.keyring = keyring;
+        expect(await h.call(IPC.aiSetKey, 'claude', KEY)).toEqual({
+          ok: false,
+          error: 'no-secure-storage',
+        });
+      }
+      expect(existsSync(join(h.base, 'ai-keys.json'))).toBe(false);
+    },
+  );
 });
 
 describe('앱 자원·화면 캡처', () => {

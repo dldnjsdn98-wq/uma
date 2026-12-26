@@ -133,7 +133,9 @@ export function* preciseSearch(
   if (halted()) return result(false, 'done');
 
   const { fullMask, owned } = p;
-  const space = createPreciseSpace(input, p);
+  const ready = yield* createPreciseSpace(input, p, halted);
+  if (!ready) return result(false, 'done');
+  const space = ready;
   const nodes: (TopEntry | null | undefined)[] = [p.runner];
   const seen = new Set(alternatives.map((a) => a.slots.join(',')));
   const checked = new Set<string>();

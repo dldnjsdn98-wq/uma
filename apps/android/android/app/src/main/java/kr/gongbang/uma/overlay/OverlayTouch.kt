@@ -6,7 +6,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 
-/** 버블 터치: 끌어서 옮기고(놓으면 가장자리에 붙음), 누르기·길게 누르기를 가른다 */
+/** 버블 터치: 끌어서 옮기고(놓으면 가장자리에 붙고, 닫기 자리면 닫힘), 누르기·길게 누르기를 가른다 */
 @SuppressLint("ClickableViewAccessibility")
 internal class BubbleTouch(
     private val screen: OverlayScreen,
@@ -15,8 +15,13 @@ internal class BubbleTouch(
     private val on: Actions,
 ) : View.OnTouchListener {
     interface Actions {
+        fun dragStarted()
+
         /** 창 위치(params)를 바꿨다: 창에 반영한다 */
         fun moved()
+
+        /** 끌기가 끝났다(놓음·취소). 놓은 곳이 닫기 자리라 닫으면 true */
+        fun dragEnded(released: Boolean): Boolean
         fun tapped()
         fun longPressed()
     }
@@ -25,12 +30,27 @@ internal class BubbleTouch(
     private var startY = 0
     private var downX = 0f
     private var downY = 0f
-    private var dragging = false
+    var dragging = false
+        private set
     private var downAt = 0L
 
+    /** 누른 뒤 아직 떼지 않았는지. 끌기를 그만두면([cancel]) 다음에 누를 때까지 움직임을 무시한다 */
+    private var pressed = false
+
+    /** 끌기를 그만둔다(취소·회전·창이 없어짐). 버블을 놓을 자리는 부르는 쪽이 정한다 */
+    fun cancel() {
+        pressed = false
+        if (!dragging) return
+        dragging = false
+        on.dragEnded(released = false)
+    }
+
     override fun onTouch(v: View, e: MotionEvent): Boolean {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN && !pressed) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                cancel()
+                pressed = true
                 startX = params.x
                 startY = params.y
                 downX = e.rawX
@@ -42,19 +62,38 @@ internal class BubbleTouch(
                 val dx = e.rawX - downX
                 val dy = e.rawY - downY
                 val slop = ViewConfiguration.get(v.context).scaledTouchSlop.toFloat()
-                if (!dragging && !OverlayGeometry.isTap(dx, dy, slop)) dragging = true
+                if (!dragging && !OverlayGeometry.isTap(dx, dy, slop)) {
+                    dragging = true
+                    on.dragStarted()
+                }
                 if (dragging) {
                     params.x = startX + dx.toInt()
                     params.y = startY + dy.toInt()
                     on.moved()
                 }
             }
-            MotionEvent.ACTION_UP -> when {
-                dragging -> drop()
-                e.eventTime - downAt >= ViewConfiguration.getLongPressTimeout() -> on.longPressed()
-                else -> {
-                    v.performClick()
-                    on.tapped()
+            MotionEvent.ACTION_UP -> {
+                pressed = false
+                when {
+                    dragging -> {
+                        dragging = false
+                        // 닫을 때는 놓은 자리를 기억하지 않는다: 다음에 끌기 전 자리에 뜬다
+                        if (!on.dragEnded(released = true)) drop()
+                    }
+                    e.eventTime - downAt >= ViewConfiguration.getLongPressTimeout() -> on.longPressed()
+                    else -> {
+                        v.performClick()
+                        on.tapped()
+                    }
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                val moved = dragging
+                cancel()
+                if (moved) {
+                    params.x = startX
+                    params.y = startY
+                    on.moved()
                 }
             }
         }
@@ -81,6 +120,7 @@ internal class PanelMoveTouch(
     private val prefs: OverlayPrefs,
     private val attached: () -> Boolean,
     private val moved: () -> Unit,
+    private val done: () -> Unit,
 ) : View.OnTouchListener {
     private var startX = 0
     private var startY = 0
@@ -106,7 +146,10 @@ internal class PanelMoveTouch(
                 params.x = box.x
                 params.y = box.y
                 moved()
-                if (e.actionMasked == MotionEvent.ACTION_UP) prefs.savePanelPosition(box, sw, sh)
+                if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    prefs.savePanelPosition(box, sw, sh)
+                    done()
+                }
             }
         }
         return true
@@ -121,6 +164,7 @@ internal class PanelResizeTouch(
     private val prefs: OverlayPrefs,
     private val attached: () -> Boolean,
     private val resized: () -> Unit,
+    private val done: () -> Unit,
 ) : View.OnTouchListener {
     private var startW = 0
     private var startH = 0
@@ -157,6 +201,7 @@ internal class PanelResizeTouch(
                     prefs.panelW = box.w.toFloat() / sw
                     prefs.panelH = box.h.toFloat() / sh
                     prefs.savePanelPosition(box, sw, sh)
+                    done()
                 }
             }
         }

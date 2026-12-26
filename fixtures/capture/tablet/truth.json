@@ -1,0 +1,172 @@
+{
+  "hud": {
+    "tablet_hud_left04.jpg": {
+      "dateText": "주니어급 11월 전반",
+      "turnsLeft": 4,
+      "hp": 100,
+      "hpMax": 100,
+      "mood": "최상",
+      "stats": [256, 191, 257, 133, 193],
+      "skillPt": 401
+    },
+    "tablet_hud_race.jpg": {
+      "dateText": "주니어급 데뷔 이전",
+      "turnsLeft": null,
+      "hp": 98,
+      "hpMax": 108,
+      "mood": "최상",
+      "stats": [278, 147, 203, 83, 113],
+      "skillPt": 291
+    },
+    "tablet_hud_left02.jpg": {
+      "dateText": "주니어급 데뷔 이전",
+      "turnsLeft": 2,
+      "hp": 62,
+      "hpMax": 104,
+      "mood": "최상",
+      "stats": [241, 141, 195, 83, 113],
+      "skillPt": 274
+    },
+    "tablet_hud_left05.jpg": {
+      "dateText": "주니어급 데뷔 이전",
+      "turnsLeft": 5,
+      "hp": 43,
+      "hpMax": 104,
+      "mood": "최상",
+      "stats": [208, 141, 191, 83, 113],
+      "skillPt": 239
+    },
+    "tablet_hud_left06.jpg": {
+      "dateText": "주니어급 데뷔 이전",
+      "turnsLeft": 6,
+      "hp": 64,
+      "hpMax": 104,
+      "mood": "최상",
+      "stats": [189, 141, 188, 83, 113],
+      "skillPt": 230
+    },
+    "tablet_hud_left09.jpg": {
+      "dateText": "주니어급 데뷔 이전",
+      "turnsLeft": 9,
+      "hp": 60,
+      "hpMax": 104,
+      "mood": "양호",
+      "stats": [155, 141, 169, 83, 113],
+      "skillPt": 201
+    },
+    "tablet_hud_left10.jpg": {
+      "dateText": "주니어급 데뷔 이전",
+      "turnsLeft": 10,
+      "hp": 80,
+      "hpMax": 104,
+      "mood": "양호",
+      "stats": [135, 141, 164, 83, 113],
+      "skillPt": 190
+    },
+    "tablet_hud_left12_bubble.jpg": {
+      "dateText": "주니어급 7월 전반",
+      "turnsLeft": 12,
+      "hp": 107,
+      "hpMax": 108,
+      "mood": "최상",
+      "stats": [291, 160, 216, 93, 123],
+      "skillPt": 385
+    },
+    "tablet_training_menu.jpg": {
+      "dateText": "주니어급 11월 전반",
+      "turnsLeft": 4,
+      "hp": 80,
+      "hpMax": 100,
+      "mood": "최상",
+      "stats": [256, 191, 257, 133, 193],
+      "skillPt": 401,
+      "preview": true
+    }
+  },
+  "skills": {
+    "tablet_skill_top.jpg": {
+      "skillPt": 401,
+      "rows": [
+        {
+          "name": "Joy to the World",
+          "owned": true
+        },
+        {
+          "name": "반짝이는 별의 보드빌",
+          "hintLv": 3,
+          "pt": 140
+        },
+        {
+          "name": "애드·아스트라",
+          "hintLv": 2,
+          "pt": 160
+        }
+      ]
+    },
+    "tablet_skill_bottom.jpg": {
+      "skillPt": 401,
+      "rows": [
+        {
+          "name": null,
+          "pt": 270,
+          "cut": true
+        },
+        {
+          "name": "날것의 정열",
+          "hintLv": 3,
+          "pt": 126
+        },
+        {
+          "name": "어그레시브",
+          "hintLv": 0,
+          "pt": 160
+        }
+      ]
+    }
+  },
+  "start": {
+    "tablet_start.jpg": {
+      "scenario": "무인도에 어서 오세요",
+      "trainee": "나리타 탑 로드 [Celestial Road]",
+      "supports": 6
+    }
+  },
+  "events": {
+    "tablet_event_support_sr.jpg": {
+      "title": "프린세스, 도주!",
+      "choices": ["다음은 술래 교대!", "핸디캡을 좀 주는 게 어때?"]
+    },
+    "tablet_event_support_r.jpg": {
+      "title": "꽃집에서의 1페이지",
+      "choices": ["물 주는 거 도와줄까?", "꽃 진열하고 올까?"]
+    },
+    "tablet_event_scenario.jpg": {
+      "title": "제1 차 건설 계획을 앞두고!",
+      "choices": []
+    },
+    "tablet_panel_event_open.jpg": {
+      "title": "칼슘 to WIN",
+      "choices": ["무리하지 마", "힘내, 탑 로드…!"],
+      "covered": ["choice0"]
+    },
+    "tablet_panel_event_title.jpg": {
+      "title": "칼슘 to WIN",
+      "choices": ["무리하지 마", "힘내, 탑 로드…!"],
+      "covered": ["title"]
+    }
+  },
+  "hints": {
+    "tablet_hint_01.jpg": [
+      {
+        "name": "장난은 끝이야!",
+        "up": 5
+      }
+    ],
+    "tablet_hint_02.jpg": [
+      {
+        "name": "두려워하지 않는 마음",
+        "up": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,119 @@
+/**
+ * 레이스(TRN-13 4단계): 이번 턴에 육성마의 적성에 맞는 레이스가 열리는지와 그 이유.
+ * 출전 조건은 근거를 찾지 못했고, 연속 출전은 기록으로 알 수 없어 조건으로 쓰지 않는다(`limits.ts`)
+ */
+import type { Race } from '@uma/schema/data';
+import { distanceType } from '../race/index.ts';
+import { DEBUT_TURN } from '../training/index.ts';
+import {
+  DIRT_FAN_MILESTONES,
+  FAIL_ENERGY,
+  FAN_MILESTONES,
+  FANS_FROM_TURN,
+  LAST_YEAR_TURN,
+  LOW_TURF,
+  RACE_APTITUDE,
+  streakSafe,
+  within,
+} from './limits.ts';
+import { freeTurn } from './rules.ts';
+import { styleOf } from './scenario.ts';
+import type { AdviceInput, FanMilestone, RaceChoice, EntryChoice } from './types.ts';
+
+const GRADES: readonly Race['grade'][] = ['G1', 'G2', 'G3', 'OP', 'Pre-OP'];
+
+/** 레이스에 나갈 수 있는 턴 */
+const canRace = (i: AdviceInput, turn: number) =>
+  turn > DEBUT_TURN && turn <= LAST_YEAR_TURN && !within(styleOf(i.scenarioId)?.noRace ?? [], turn);
+
+/** 이번 턴의 출주표. 없거나 레이스를 고를 수 없는 턴이면 null */
+export function raceEntry(i: AdviceInput): EntryChoice | null {
+  const t = freeTurn(i);
+  const at = (turn: number) => i.state.entries.find((e) => e.turn === turn);
+  const entry = t && at(t.turn);
+  if (!entry || !canRace(i, t.turn)) return null;
+  return {
+    kind: 'race',
+    why: 'entry',
+    raceId: entry.raceId,
+    name: i.races?.find((r) => r.id === entry.raceId)?.nameKo ?? null,
+    cost: styleOf(i.scenarioId)?.raceCost ?? null,
+    lowEnergy: t.energy != null && t.energy <= FAIL_ENERGY ? t.energy : null,
+    streak: streakSafe(t.turn) ? null : at(t.turn - 1) ? 'table' : 'unknown',
+  };
+}
+
+/** 그 턴에 열리는, 마장과 거리의 적성이 모두 맞는 레이스(등급 순) */
+function fitting(i: AdviceInput, turn: number): Race[] {
+  const apt = i.aptitudes;
+  if (!apt || !canRace(i, turn)) return [];
+  return (i.races ?? [])
+    .filter((r) => r.schedule.some((s) => (s.year - 1) * 24 + (s.month - 1) * 2 + s.half === turn))
+    .filter((r) => Math.min(apt[r.terrain], apt[distanceType(r.distance)]) >= RACE_APTITUDE)
+    .sort((a, b) => GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade));
+}
+
+/** 이번 턴에 나갈 수 있는, 적성에 맞는 레이스(등급 순) */
+export const openRaces = (i: AdviceInput): Race[] => {
+  const t = freeTurn(i);
+  return t ? fitting(i, t.turn) : [];
+};
+
+/** 이번 턴의 맞는 레이스. 없으면 null */
+export function raceNow(
+  i: AdviceInput,
+  why: RaceChoice['why'],
+  /** 가장 낮은 등급 */
+  lowest: Race['grade'] = 'Pre-OP',
+): RaceChoice | null {
+  const t = freeTurn(i);
+  const races = t
+    ? fitting(i, t.turn).filter((r) => GRADES.indexOf(r.grade) <= GRADES.indexOf(lowest))
+    : [];
+  const [first] = races;
+  if (!first) return null;
+  return {
+    kind: 'race',
+    why,
+    last: false,
+    fansLeft: null,
+    milestone: null,
+    cost: styleOf(i.scenarioId)?.raceCost ?? null,
+    streakRisk: !streakSafe(t!.turn),
+    terrain: first.terrain,
+    distance: distanceType(first.distance),
+    names: races.map((r) => r.nameKo),
+  };
+}
+
+/** 목표의 팬 수가 모자랄 때 */
+export function raceForGoal(i: AdviceInput): RaceChoice | null {
+  const t = freeTurn(i);
+  const race = t?.goal?.status === 'short' ? raceNow(i, 'goal') : null;
+  if (!t || !race) return null;
+  // 남은 턴을 모르면 이번뿐이라고 하지 않는다
+  const later = Array.from(
+    { length: Math.max(0, (t.turnsLeft ?? 0) - 1) },
+    (_, k) => t.turn + 1 + k,
+  );
+  return {
+    ...race,
+    last: t.turnsLeft != null && !later.some((turn) => fitting(i, turn).length > 0),
+    fansLeft: t.goal!.fansLeft,
+  };
+}
+
+/** 다음 팬 수 기준. 그 턴의 레이스까지 세는지는 확인하지 못해, 그 턴에는 다음 것을 말한다 */
+function nextMilestone(i: AdviceInput, turn: number): FanMilestone | null {
+  const apt = i.aptitudes;
+  if (!apt || turn < FANS_FROM_TURN) return null;
+  const dirt = apt.dirt >= RACE_APTITUDE && apt.turf <= LOW_TURF;
+  return (dirt ? DIRT_FAN_MILESTONES : FAN_MILESTONES).find((m) => m.turn > turn) ?? null;
+}
+
+/** 팬 수 기준이 남았을 때. 이미 채웠는지는 모른다 */
+export function raceForFans(i: AdviceInput): RaceChoice | null {
+  const milestone = i.turn && nextMilestone(i, i.turn.turn);
+  const race = milestone ? raceNow(i, 'fans') : null;
+  return race && { ...race, milestone };
+}

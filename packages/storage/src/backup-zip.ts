@@ -143,7 +143,11 @@ export async function unpackBackup(file: Blob): Promise<CollectedBackup> {
         total += f.originalSize;
         if (entries > BACKUP_LIMITS.maxEntries || total > BACKUP_LIMITS.maxTotalBytes)
           throw new BackupError('백업 파일이 너무 큽니다');
-        return f.name === 'manifest.json' || /^(data|media)\//.test(f.name);
+        const json = f.name === 'manifest.json' || f.name.startsWith('data/');
+        // JSON은 풀기 전에 거른다. 적힌 크기를 속여도 fflate는 그 크기까지만 푼다
+        if (json && f.originalSize > BACKUP_LIMITS.maxJsonBytes)
+          throw new BackupError('백업 파일이 너무 큽니다');
+        return json || f.name.startsWith('media/');
       },
     });
   } catch (e) {

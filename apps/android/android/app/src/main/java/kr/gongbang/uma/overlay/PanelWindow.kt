@@ -10,23 +10,27 @@ import android.widget.ImageView
 import androidx.core.content.ContextCompat
 import kr.gongbang.uma.R
 
-/** 패널 창의 뷰(WebView + 옮기기·크기 손잡이)와 창 위치·크기. 띄우고 옮기는 일은 OverlayController가 한다 */
+/**
+ * 패널 창의 뷰(WebView + 옮기기·크기 손잡이)와 창 위치·크기. 띄우고 옮기는 일은 OverlayController가 한다.
+ * WebView는 처음 펼칠 때 넣는다([attach]): 창만 먼저 숨겨서 띄워 두어 버블보다 아래에 있게 한다.
+ */
 internal class PanelWindow(
-    app: Context,
+    private val app: Context,
     private val screen: OverlayScreen,
     prefs: OverlayPrefs,
-    val web: PanelWeb,
 ) {
+    var web: PanelWeb? = null
+        private set
+
+    private val gripBar = View(app).apply { contentDescription = app.getString(R.string.overlay_move) }
+    private val resizeIcon = ImageView(app).apply {
+        setImageResource(R.drawable.ic_resize_handle)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
     /** 옮기기 손잡이. 보이는 막대(36×4dp)보다 넓게 잡히도록 터치 영역을 둔다 */
     val grip = FrameLayout(app).apply {
-        val bar = View(app).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = screen.dp(2).toFloat()
-                setColor(ContextCompat.getColor(app, R.color.overlay_grip))
-            }
-            contentDescription = app.getString(R.string.overlay_move)
-        }
-        addView(bar, FrameLayout.LayoutParams(screen.dp(36), screen.dp(4), Gravity.CENTER))
+        addView(gripBar, FrameLayout.LayoutParams(screen.dp(36), screen.dp(4), Gravity.CENTER))
         excludeFromSystemGestures(this)
     }
 
@@ -34,11 +38,7 @@ internal class PanelWindow(
     val resize = FrameLayout(app).apply {
         contentDescription = app.getString(R.string.overlay_resize)
         addView(
-            ImageView(app).apply {
-                setImageResource(R.drawable.ic_resize_handle)
-                setColorFilter(ContextCompat.getColor(app, R.color.overlay_grip))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },
+            resizeIcon,
             FrameLayout.LayoutParams(screen.dp(20), screen.dp(20), Gravity.BOTTOM or Gravity.END).apply {
                 marginEnd = screen.dp(4)
                 bottomMargin = screen.dp(4)
@@ -49,18 +49,8 @@ internal class PanelWindow(
 
     val root = FrameLayout(app).apply {
         alpha = prefs.opacity
-        background = GradientDrawable().apply {
-            cornerRadius = screen.dp(12).toFloat()
-            setColor(ContextCompat.getColor(app, R.color.overlay_panel))
-        }
         clipToOutline = true
         elevation = screen.dp(8).toFloat()
-        addView(
-            web.view,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-                topMargin = screen.dp(TOP_MARGIN_DP)
-            },
-        )
         addView(
             grip,
             FrameLayout.LayoutParams(
@@ -73,6 +63,52 @@ internal class PanelWindow(
         addView(resize, FrameLayout.LayoutParams(handle, handle, Gravity.BOTTOM or Gravity.END))
     }
     val params: WindowManager.LayoutParams = box(prefs).let { screen.windowParams(it.x, it.y, it.w, it.h) }
+
+    /** 지금 칠해져 있는 바탕색(ARGB). 프레임에 패널이 찍혔는지는 이 색으로 본다 */
+    var paintedColor = 0
+        private set
+
+    init {
+        paint()
+    }
+
+    /** 지금 테마의 색으로 칠한다(만들 때와 라이트·다크가 바뀔 때). 바탕색이 바뀌었으면 true */
+    fun paint(): Boolean {
+        val was = paintedColor
+        paintedColor = ContextCompat.getColor(app, R.color.overlay_panel)
+        root.background = GradientDrawable().apply {
+            cornerRadius = screen.dp(12).toFloat()
+            setColor(paintedColor)
+        }
+        val grip = ContextCompat.getColor(app, R.color.overlay_grip)
+        gripBar.background = GradientDrawable().apply {
+            cornerRadius = screen.dp(2).toFloat()
+            setColor(grip)
+        }
+        resizeIcon.setColorFilter(grip)
+        return paintedColor != was
+    }
+
+    /** WebView를 손잡이 아래에 넣는다 */
+    fun attach(w: PanelWeb) {
+        dropWeb()
+        web = w
+        root.addView(
+            w.view,
+            0,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                topMargin = screen.dp(TOP_MARGIN_DP)
+            },
+        )
+    }
+
+    /** WebView를 없앤다. 창은 둔다 */
+    fun dropWeb() {
+        val w = web ?: return
+        web = null
+        root.removeView(w.view)
+        w.view.destroy()
+    }
 
     /** 터치를 받지 않고 모두 게임으로 보낼지(창 갱신은 부르는 쪽이) */
     fun setTouchable(on: Boolean) {

@@ -88,4 +88,26 @@ class OverlayOcclusionTest {
     fun `재현 - 바탕색만 보던 전의 판정은 옅은 패널을 놓친다`() {
         assertEquals(false, OverlayOcclusion.matchesColor(IntArray(300) { over(gray(60), 0.8f) }, panel))
     }
+
+    @Test
+    fun probeIsSkippedOnlyWhenBubbleCoversTheStripOrItsEdges() {
+        val panel = Box(100, 200, 800, 600)
+        fun covered(b: Box?) = OverlayOcclusion.probeCovered(panel, 40, b)
+        assertTrue(covered(Box(90, 180, 150, 150))) // 왼쪽 위 모서리를 덮음
+        assertTrue(covered(Box(200, 40, 150, 155))) // 바로 위(뒤의 색을 읽는 줄)
+        assertFalse(covered(Box(100, 240, 150, 150))) // 띠 아래
+        assertFalse(covered(Box(750, 180, 150, 150))) // 오른쪽 위
+        assertFalse(covered(Box(100, 30, 150, 150))) // 띄워서 비켜 둔 자리
+        assertFalse(covered(null))
+    }
+
+    /** D219: 라이트 색으로 칠한 패널을 다크 색으로 보면 찍히지 않은 것이 된다. 그래서 칠해진 색(PanelWindow.paintedColor)을 쓴다 */
+    @Test
+    fun capturedNeedsTheColorThePanelIsPaintedWith() {
+        val light = 0xfffbfaf7.toInt()
+        val dark = 0xff1a1e1b.toInt()
+        val strip = IntArray(40) { light }
+        assertEquals(true, OverlayOcclusion.captured(strip, 20, null, null, light, 0.94f))
+        assertEquals(false, OverlayOcclusion.captured(strip, 20, null, null, dark, 0.94f))
+    }
 }

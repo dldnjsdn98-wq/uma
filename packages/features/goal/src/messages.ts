@@ -32,7 +32,14 @@ export const m = {
   edit: '수정',
   remove: '삭제',
   removeConfirm: (name: string) => `'${name}' 목표를 삭제할까요?`,
-  removed: '삭제됨',
+  /** 목표가 둘 이상일 때의 삭제 창 제목 */
+  removeMany: '삭제할 목표',
+  removeCount: (n: number) => `${n}개 삭제`,
+  selectAll: '모두 선택',
+  current: '지금 목표',
+  removed: (names: readonly string[]) =>
+    names.length === 1 ? `'${names[0]}' 삭제됨` : `목표 ${names.length}개 삭제됨`,
+  undo: '되돌리기',
   saved: '저장됨',
   switched: (name: string) => `'${name}'으로 전환됨`,
   activate: '전환',
@@ -129,6 +136,7 @@ export const m = {
     banned: (n: number) => `금지 스킬 ${n.toLocaleString('ko-KR')}개`,
     bannedList: '금지 스킬 목록',
     guide: '공략 기준',
+    guidePick: '목표에 쓸 공략',
     guideHelp: (n: number, accel: number | null, stamina: number | null) =>
       [
         `목표 공략의 우선순위 ${n}개를 핵심으로 써요. 나머지는 계산 가치 순으로 뒤에 붙어요.`,
@@ -164,6 +172,7 @@ export const m = {
     } satisfies Record<StatKeyName, string>,
     recovery: '필요 회복',
     openStamina: '온존 계산 열기',
+    checkRunner: '주자 점검',
     ruleMin: (pct: number) => `균형 규칙 ${pct}% 이상`,
     recoveryUnit: '%',
     recoveryHelp: (r: {
@@ -245,8 +254,6 @@ export const m = {
     switch (r.code) {
       case 'required-user':
         return '직접 필수로 지정했어요';
-      case 'required-guide':
-        return '공략의 필수 스킬이에요';
       case 'guide':
         return '대회 추천 스킬이라 핵심 이상으로 봐요';
       case 'excluded':
@@ -265,6 +272,10 @@ export const m = {
         return '본체 고유 스킬이라 그 카드로 육성할 때만 얻어요';
       case 'runner':
         return '육성할 우마무스메의 고유 스킬이에요';
+      case 'runner-trigger': {
+        const names = r.kinds.map((k) => (k === 'unique' ? '고유' : '진화')).join('와 ');
+        return `육성할 우마무스메의 ${names} 스킬이 발동하려면 필요해요`;
+      }
       case 'scenario':
         return '시나리오 전용이라 구입이나 인자로 얻을 수 없어요';
       case 'dynamic':

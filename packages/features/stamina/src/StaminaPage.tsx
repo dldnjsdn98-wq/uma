@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { persisted } from '@uma/runtime';
-import { simulateStamina } from '@uma/domain/goal';
+import { simulateStamina, staminaInputOf } from '@uma/domain/goal';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import type { Course } from '@uma/schema/data';
 import { Button, Collapsible, EmptyState, HelpIcon, PageHeader, Skeleton, toast } from '@uma/ui';
 import { loadBase, loadCourse, type StaminaBase } from './data.ts';
 import { AdjustPanel, BuildPanel, CoursePanel, EffectsPanel, RandomPanel } from './InputPanels.tsx';
 import { m } from './messages.ts';
-import { detailChanges, toStaminaInput } from './model.ts';
+import { detailChanges } from './model.ts';
 import { ResultPanel, VerdictBar } from './ResultPanel.tsx';
 import { DEFAULT_FORM, staminaStore, type StaminaForm } from './store.ts';
 import { useGoalFill } from './useGoalFill.ts';
@@ -17,7 +17,8 @@ const form$ = persisted(staminaStore);
 
 export default function StaminaPage() {
   const [base, setBase] = useState<StaminaBase | null>(null);
-  const [error, setError] = useState(false);
+  const [baseError, setBaseError] = useState(false);
+  const [courseError, setCourseError] = useState(false);
   const [course, setCourse] = useState<Course | null>(null);
   const form = form$.value.value;
   const profile = activeGoalProfile.value;
@@ -25,9 +26,9 @@ export default function StaminaPage() {
   // 다시 시도는 기본 데이터와 코스를 모두 다시 읽는다(attempt가 코스 읽기를 다시 돌린다)
   const [attempt, setAttempt] = useState(0);
   const load = () => {
-    setError(false);
+    setBaseError(false);
     setAttempt((n) => n + 1);
-    loadBase().then(setBase, () => setError(true));
+    loadBase().then(setBase, () => setBaseError(true));
   };
   useEffect(load, []);
 
@@ -52,14 +53,16 @@ export default function StaminaPage() {
     void save((f) => ({ ...f, courseKey: fallback.courseKey, competitionId: null })).then(
       (ok) => ok && toast.show(m.courseMissing, { tone: 'warning' }),
     );
-  }, [known, base]);
+  }, [known, base, form$.loaded.value]);
 
   useEffect(() => {
     if (!known) return;
     let live = true;
+    // 앞의 코스(사라진 코스 등)를 못 읽은 오류를 남기지 않는다
+    setCourseError(false);
     loadCourse(form.courseKey).then(
       (c) => live && setCourse(c),
-      () => live && setError(true),
+      () => live && setCourseError(true),
     );
     return () => {
       live = false;
@@ -71,14 +74,14 @@ export default function StaminaPage() {
   const result = useMemo(
     () =>
       course && course.courseKey === form.courseKey
-        ? simulateStamina(toStaminaInput(form, course))
+        ? simulateStamina(staminaInputOf(course, form))
         : null,
     [form, course],
   );
 
   const changes = detailChanges(form);
 
-  if (error)
+  if (baseError || courseError)
     return (
       <>
         <PageHeader title={m.title} />
@@ -88,34 +91,32 @@ export default function StaminaPage() {
 
   return (
     <>
-      <div class="stamina-head">
-        <PageHeader
-          title={m.title}
-          // 버튼 설명도 여기에 둔다: 폰 폭에서는 버튼 옆에 아이콘을 더 둘 자리가 없다
-          extra={
-            <HelpIcon label={m.title} placement="bottom">
-              {profile ? `${m.help}. ${m.fromGoalHelp}` : m.help}
-            </HelpIcon>
-          }
-          actions={
-            <>
-              {profile && (
-                <Button icon="target" onClick={() => void fillFromGoal(profile)}>
-                  {m.fromGoal}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  void save((f) => ({ ...structuredClone(DEFAULT_FORM), filledFrom: f.filledFrom }))
-                }
-              >
-                {m.reset}
+      <PageHeader
+        title={m.title}
+        // 버튼 설명도 여기에 둔다: 폰 폭에서는 버튼 옆에 아이콘을 더 둘 자리가 없다
+        extra={
+          <HelpIcon label={m.title} placement="bottom">
+            {profile ? `${m.help}. ${m.fromGoalHelp}` : m.help}
+          </HelpIcon>
+        }
+        actions={
+          <>
+            {profile && (
+              <Button icon="target" onClick={() => void fillFromGoal(profile)}>
+                {m.fromGoal}
               </Button>
-            </>
-          }
-        />
-      </div>
+            )}
+            <Button
+              variant="ghost"
+              onClick={() =>
+                void save((f) => ({ ...structuredClone(DEFAULT_FORM), filledFrom: f.filledFrom }))
+              }
+            >
+              {m.reset}
+            </Button>
+          </>
+        }
+      />
       <div class="stamina-stack">
         {result ? <ResultPanel form={form} result={result} /> : <Skeleton lines={4} />}
         <div class="stamina-columns">

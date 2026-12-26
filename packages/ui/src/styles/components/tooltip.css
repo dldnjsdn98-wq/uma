@@ -1,15 +1,16 @@
 .uma-tooltip-anchor {
-  position: relative;
   display: inline-flex;
 }
 .uma-tooltip {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 6px);
-  transform: translateX(-50%);
+  /* 자리(left·top)는 Bubble이 화면 안으로 계산해 넣는다. inset·margin·border·overflow는 브라우저의 popover 기본 모양을 지운다 */
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  overflow: visible;
   z-index: var(--uma-z-tooltip);
   width: max-content;
-  max-width: 260px;
+  max-width: min(260px, calc(100vw - 2 * var(--uma-space-2)));
   padding: 5px 8px;
   border-radius: var(--uma-radius-sm);
   background: var(--uma-inverse);
@@ -20,10 +21,6 @@
   white-space: normal;
   text-align: left;
   pointer-events: none;
-}
-.uma-tooltip--bottom {
-  bottom: auto;
-  top: calc(100% + 6px);
 }
 .uma-help {
   display: inline-flex;

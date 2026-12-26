@@ -1,0 +1,139 @@
+0-최근-변경.txt
+기준: main `76c53102` (2026-12-25)
+
+## A. 결함
+
+1. **중간 / 확신 높음** — `packages/features/goal/src/removal.ts:70-71`
+   - 인용:
+     ```ts
+     const back = removed.activeId;
+     if (back === null || state.activeId !== log.fallback) return { state: { ...state, goals }, log };
+     ```
+   - 재현 예:
+     - 상태: 목표가 `[A, B]`이고 `activeId = 'A'`.
+     - 동작: ① 삭제 창에서 `A`를 해제하고 비활성 목표 `B`만 삭제(`removed1 = { goals: [B], activeId: null }`, 상태 `{ activeId: 'A', goals: [A] }`, `log1 = { order: ['A', 'B'], fallback: undefined, chosen: null }`). ② 이어서 마지막 남은 활성 목표 `A`를 삭제(`removed2 = { goals: [A], activeId: 'A' }`, 상태 `{ activeId: null, goals: [] }`, `log2 = { order: ['A', 'B'], fallback: null, chosen: 'A' }`). ③ 8초 안에 `B` 삭제 알림의 `[되돌리기]`를 누름(`restoreGoals(state, removed1, log2)`).
+     - 기대값: 목표가 `[B]`로 복원되고 `activeId`도 `'B'`(및 `log.fallback = 'B'`)로 설정되어, 비어 있지 않은 목록의 활성 목표 불변식이 유지되고 이후 `A`를 되돌리면 다시 `'A'`로 복귀해야 한다.
+     - 실제값: 71줄에서 `back === null`이 참이라 `{ activeId: null, goals: [B] }`를 돌려주고 저장한다. 목표가 있는데 `activeId`가 `null`이 되어 `GoalList`의 활성 표시가 깨지며, `activeGoal(s)`가 `activeId`로만 찾는 구현이라면 `GoalPage`가 `"목표가 없어요"` 빈 화면을 띄워 복원한 `B`를 볼 수도 없게 된다.
+   - 고칠 방향: `goals.length > 0 && state.activeId === null`이면 `back === null`이라도 `goals[0]!.id`를 `activeId`로 정하고, `state.activeId === log.fallback`이었다면 `log.fallback`도 그 `activeId`로 갱신한다.
+
+2. **중간 / 확신 높음** — `packages/capture/src/recognizers/training-inherit.ts:163-169`
+   - 인용:
+     ```ts
+     const was = lines[found[i]!];
+     if (was) {
+       // 처음에 못 읽은 오른 값을 이제 읽었으면 같은 key로 고쳐 낸다(D236)
+       if (amountOf(was.text) || !amountOf(text)) return;
+       was.text = text;
+       if (was.key) send(was.key, text);
+       return;
+     }
+     ```
+   - 재현 예:
+     - 상태: 계승 결과 창에서 첫 프레임 OCR이 `"「코너 회복○」의 힌트 L1"`처럼 `Lv`와 `올랐다`를 깨뜨려 읽음. `HINT_RESULT`(`/힌트\s*(?:L\s*[vV]|레벨)|힌트.*올랐/`)가 거짓이라 `lines[0]`에 `{ text: "「코너 회복○」의 힌트 L1", key: null }`이 들어가고 이벤트는 나가지 않는다. PR #522의 `amountOf`는 `L1`을 무시하므로 `parts(was.text)`는 `{ name: "코너회복○", amount: undefined }`다.
+     - 동작: 다음 프레임에서 같은 줄이 또렷하게 `"「코너 회복○」의 힌트 Lv이 2 올랐다"`로 읽힘.
+     - 기대값: `training-hint` 이벤트(`"「코너 회복○」의 힌트 Lv이 2 올랐다"`)가 나가야 한다(PR #522 이전에는 `L1`의 `1`과 `2`가 달라 새 줄로 나가던 경우).
+     - 실제값: `equal(was.text, text)`가 참이 되어 `found[0] = 0`으로 `was`에 매칭되고, 167줄에서 `was.text`만 새 문구로 덮어쓴 뒤 168줄의 `if (was.key)`가 거짓(`null`)이라 `send`를 건너뛴다. 이후 프레임에서도 `amountOf(was.text)`가 `'2'`라 166줄에서 즉시 반환하므로 해당 힌트가 영구 누락된다. (다음 프레임에 오른 값 없이 `"「코너 회복○」의 힌트 Lv이 올랐다"`로 읽혀도 166줄 `!amountOf(text)`에 걸려 마찬가지로 누락된다.)
+   - 고칠 방향: `was.key === null`인 줄이 이후 프레임에서 `HINT_RESULT.test(text)`를 만족하고 `seen`에 없으면 새 `key`를 발급해 `was.key`·`was.text`를 갱신하고 `send(was.key, text)`를 호출한다.
+
+3. **중간 / 확신 높음** — `packages/features/runners/src/editor/PhotoField.tsx:83-94`
+   - 인용:
+     ```tsx
+     other = !held && (cardsDiffer(lastCards.current, cardIds) || hasOtherReads(r, values));
+     const kept = card || other ? dropUnconfirmed(r) : r;
+     const base = card ? withCard(kept, card) : kept;
+     const next = applyReads(base, { ...values, skills: own(values.skills, base.cardId) });
+     added = countChanged(base, next);
+     return next;
+     });
+     if (!saved) {
+       if (held) setFound({ ...from, failed: true });
+       return;
+     }
+     if (cardIds.length > 0 || other) lastCards.current = cardIds;
+     ```
+   - 재현 예:
+     - 상태: 주자의 카드가 `card-A`로 정해져 있다.
+     - 동작: ① `card-A`의 첫 번째 스킬 탭 사진(스탯 `S1`, 스킬 `[s1, s2]`)을 읽었는데 머리 OCR이 `card-B`로 오인식해 `held = true`가 된다. 사용자는 본인 카드가 맞으므로 `[값만 넣기]`(`insert(found)`)를 눌러 `S1`, `[s1, s2]`를 미확인 상태로 넣는다. 이때 94줄이 거부된 `['card-B']`를 `lastCards.current`에 기록한다. ② 이어서 같은 `card-A`의 스크롤된 두 번째 사진(스킬 `[s3, s4]`)을 읽고 이번에는 머리가 정상적으로 `cardIds = ['card-A']`로 읽힌다(`held = false`).
+     - 기대값: 같은 `card-A`의 사진이므로 첫 번째 사진의 미확인 스탯·스킬에 `[s3, s4]`가 이어 붙어야 한다.
+     - 실제값: 83줄에서 `cardsDiffer(['card-B'], ['card-A'])`가 참이 되어 `other = true`가 되고, 84줄의 `dropUnconfirmed(r)`가 첫 번째 사진(및 이전 미확인 사진들)에서 넣은 스탯·적성·스킬을 전부 지워 버린다.
+   - 고칠 방향: `[값만 넣기]`(`held && !card`)처럼 사용자가 사진의 `cardIds`를 거부한 경우에는 94줄에서 `lastCards.current`를 그 `cardIds`로 덮어쓰지 않는다.
+
+4. **중간 / 확신 높음** — `packages/features/training/src/LinkRaising.tsx:102, 115, 135-139`
+   - 인용:
+     ```tsx
+     const list = factorIndividuals.list.value;
+     ...
+     const raising = useMemo(() => found && raisingOf(found, id ?? ''), [found, id]);
+     ...
+     const empty = !options.length
+       ? m.raising.noIndividuals
+       : found !== undefined && !raising
+         ? m.raising.nothing
+         : null;
+     ```
+   - 재현 예:
+     - 상태: 육성 기록에 부모 개체(`deck.parents = ['ind-1', 'ind-2']`)가 들어 있다. `LinkRaisingDialog`를 열었을 때 `recordState(recordId)`가 먼저 끝나 `found`가 채워지고, `factorIndividuals` 저장소는 아직 로드 중이라 `list`가 비어 있고 `factorIndividuals.byId('ind-1')`가 `undefined`다.
+     - 동작: 직후 `factorIndividuals` 로드가 끝나 `list`가 채워지고 컴포넌트가 다시 렌더링된다.
+     - 기대값: `raisingOf`가 다시 계산되어 요약에 `부모 2/2`가 보이고, 부모 정보만 있는 기록이어도 개체 선택기가 열려야 한다.
+     - 실제값: `raising`의 `useMemo` 의존 배열이 `[found, id]`뿐이라 `list`가 바뀌어도 다시 계산되지 않는다. 초기 요약에 `부모 0/2`로 잘못 표시되며, 기록에 부모 정보만 있던 경우 `raising`이 `null`로 굳어 `empty`가 `"이 기록에는 넘길 정보가 없어요"`가 되고 선택기가 숨겨져 `id`를 바꿀 수도 없이 영구히 막힌다.
+   - 고칠 방향: `raising`의 `useMemo` 의존 배열에 `list`를 추가한다(`[found, id, list]`).
+
+5. **낮음 / 확신 높음** — `packages/features/goal/src/actions.ts:52-61`
+   - 인용:
+     ```ts
+     export async function deleteGoals(ids: readonly string[]): Promise<void> {
+       const r = removeGoals(goalState.value.value, new Set(ids), removalLog);
+       if (r.removed.goals.length === 0) return;
+       removalLog = r.log;
+       try {
+         await goalState.set(r.state);
+       } catch {
+         saveFailed();
+         return;
+       }
+     ```
+   - 재현 예:
+     - 상태: 목표 `[A, B, C]`, `activeId = 'A'`.
+     - 동작: ① `A` 삭제 성공(`state = { activeId: 'B', goals: [B, C] }`, `removalLog = { order: ['A', 'B', 'C'], fallback: 'B', chosen: 'A' }`, 토스트 1 표시). ② 8초 안에 `B` 삭제를 시도했으나 `goalState.set`이 저장 오류로 실패한다(`state`는 그대로 `activeId: 'B'`, 그러나 55줄이 이미 `removalLog.fallback = 'C'`로 덮어씀). ③ 사용자가 토스트 1의 `[되돌리기]`를 눌러 `A`를 복원한다.
+     - 기대값: `B` 삭제는 실패해 현재 `activeId`가 여전히 앱이 대신 고른 `'B'`이므로, `A`를 되돌리면 `activeId`가 `'A'`로 복원되어야 한다.
+     - 실제값: `restoreGoals`에서 `state.activeId ('B') !== log.fallback ('C')`로 판정해 `A`를 목록에만 넣고 활성 목표는 `'B'`로 남긴다. (바로 위 `undoDelete` 42~43줄은 `await goalState.set` 성공 뒤에 `removalLog = r.log`를 대입한다.)
+   - 고칠 방향: `removalLog = r.log`를 `await goalState.set(r.state)` 성공 직후(`try` 블록 안)로 옮긴다.
+
+## B. 의심
+
+1. **`apps/android/android/app/src/main/java/kr/gongbang/uma/overlay/OverlayKeepAliveService.kt:108-120` — `sync`의 다중 스레드 경합으로 인한 D237 재발·`STARTING` 고착 가능성**
+   - `KeepAliveSwitch` 모든 메서드가 `@Synchronized`이고 `CaptureSession.addRunningListener { sync() }`가 등록되어 있어 `sync(ctx)`가 메인 스레드 외 스레드에서 동시에 불릴 수 있다. 그런데 `switch.want(...)`와 `ctx.startForegroundService(i)` / `ctx.stopService(i)` 호출이 하나의 락으로 묶여 있지 않고, `OverlayController.shown`(`bubble != null`)도 `@Volatile`이 아니다.
+   - 스레드 A가 `Action.STOP`(`state = IDLE`)을 받은 직후 `stopService` 전에 선점되고, 스레드 B가 `Action.START`(`state = STARTING`)를 받아 `startForegroundService`를 호출한 뒤 스레드 A가 뒤늦게 `stopService`를 호출하면, 시작 중인 서비스를 멈춰 D237(`ForegroundServiceDidNotStartInTimeException`)이 재발하거나 `onStartCommand`가 불리지 못한 채 `state == STARTING`에 영구 고착될 수 있다(`onDestroy`는 `RUNNING`일 때만 `IDLE`로 돌림).
+   - 확인할 것: 이 묶음에 없는 `CaptureSession.kt`에서 `addRunningListener` 콜백이 항상 메인 스레드에서 호출되는지 여부.
+
+2. **`packages/capture/src/recognizers/training-event.ts:495-511` — `less === true`이면서 제목 투표가 동률(`conflict`)일 때 `titleReplaced` 건너뜀 가능성**
+   - 496줄은 `const titles = less ? reads.titles : title ? [title] : [];`로 `reads.titles` 전체를 모으지만, 499줄 조건이 `title ? await attempt(...) : changed`로 되어 있다(`title = v0.value`).
+   - 만약 `majorityVote`가 동률(`conflict: true`, 예: `reads.titles = ['제목A1', '제목A2']`)일 때 `v0.value`를 `null`로 돌려준다면, 패널이 제목을 일부 가린 상태(`less === true`)에서 다음 이벤트로 넘어가도 `titleReplaced`가 전혀 호출되지 않아 D228 수정이 동작하지 않는다.
+   - 확인할 것: 이 묶음에 없는 `majorityVote` 구현에서 `conflict === true`일 때 `value`가 `null`인지 최다 후보인지.
+
+3. **`packages/features/goal/src/actions.ts:39-61` — `goalState.update` 대신 `goalState.set` 사용에 따른 동시 되돌리기/삭제 덮어쓰기 가능성**
+   - 기존 `deleteGoal`은 `goalState.update(...)`를 썼으나 `deleteGoals`/`undoDelete`는 `goalState.value.value`를 읽어 계산한 뒤 `await goalState.set(r.state)`를 호출한다. 서로 다른 두 삭제 토스트의 `[되돌리기]`를 연달아 누르거나 삭제와 되돌리기가 겹칠 때, `goalState.set`이 저장 완료 전에 `goalState.value`를 즉시 갱신하지 않는다면 두 번째 호출이 첫 번째 결과를 덮어써 목표를 잃을 수 있다.
+   - 확인할 것: 이 묶음에 없는 `@uma/runtime`의 `persisted()` 구현(`set`과 `update`의 동기 갱신 및 직렬화 방식).
+
+## C. 설계 의견
+
+1. **`OverlayKeepAliveService.sync()`를 락 대신 메인 스레드 단일 큐로 직렬화**
+   - 지금 구조는 `KeepAliveSwitch` 내부 상태만 `@Synchronized`로 지키고 실제 `startForegroundService`/`stopService` IPC는 바깥에서 호출한다. `sync()` 진입 시 메인 `Handler`로 통일하면 `KeepAliveSwitch`와 `onStartCommand`/`onDestroy`까지 모두 메인 스레드에서 순서대로 실행되어 `START`/`STOP` 역전 경합과 `OverlayController.shown` 가시성 문제를 구조적으로 없앨 수 있다.
+   - 얻는 것: 스레드 경합으로 인한 D237 재발·`STARTING` 고착 원천 차단, `@Synchronized` 불필요. 드는 것: `OverlayKeepAliveService`에 메인 `Handler` 디스패치 몇 줄 추가.
+
+2. **`DeckPage`의 `ctx` 객체 재생성에 의존하는 암묵적 `useMemo` 무효화(`FactorTab`, `MainTab`, `PerfTab`)**
+   - D234를 고치면서 세 탭의 `useMemo` 의존성을 모두 `[ctx]`로 바꿨다. 그런데 `DeckPage`의 `ctx`는 `state`(슬롯 고정·가중치 슬라이더 등)나 `skillRequired`/`skillBookmarks`가 바뀔 때마다 새로 만들어지므로, 덱 옵션 하나만 조작해도 `PerfTab`의 `peerMaxima`(전체 서포트 성능 최대치)와 `FactorTab`의 전체 육성마 옵션 목록이 불필요하게 재계산된다. 반대로 `ctx` 밖에서 이 탭들을 쓰거나 `DeckPage`에 새 시그널을 빠뜨리면 같은 문제가 재발한다.
+   - 얻는 것: `state` 변경 시 무거운 목록/`peerMaxima` 재계산 방지 및 의존성 누락 예방. 드는 것: `listedCards`/`listedSupports` 기반 계산을 보유·보정 시그널을 직접 읽는 `computed` 또는 공용 훅으로 분리하는 소규모 리팩터링.
+
+3. **`goal/src/actions.ts`의 전역 `removalLog`와 저장 상태의 결합**
+   - 되돌리기 이력(`removalLog`)을 모듈 전역 변수로 두고 `goalState.set`과 따로 갱신하다 보니, 저장 실패 시 어긋남(A-5)이나 연속 비동기 호출 시 경합(B-3)에 취약하다. `deleteGoals`와 `undoDelete`를 `goalState.update` 기반(또는 단일 직렬 큐)으로 묶고 저장 성공 시에만 `removalLog`를 커밋하도록 통일하는 편이 안전하다.
+   - 얻는 것: 저장 실패·연속 클릭에서도 목표 목록과 되돌리기 로그의 일관성 보장. 드는 것: `actions.ts`의 두 함수 구조 정리.
+
+## D. 읽지 못했거나 대충 본 파일
+
+- 없음. 첨부 파일 `0-최근-변경.txt` 전체(1~7426줄, 끝 바이트까지)를 빠짐없이 읽었다.
+- 단, 이 묶음은 변경분(diff)만 포함하므로 변경되지 않은 주변 구현(`CaptureSession.kt`, `majorityVote`, `@uma/runtime`의 `persisted`, `goal/src/model.ts`의 `activeGoal`)은 묶음 범위 밖이라 B 및 A-1 설명에 명시했다.
+
+## 지운 항목
+
+- B-4 (`packages/features/collection/src/SupportsTab.tsx` / `messages.ts:58` 툴바 문구 불일치 의심): 이 묶음(diff) 안에 `m.support.assumed`의 실제 사용처가 없어 미출시 R·SR과 함께 노출되는지 확인할 근거가 부족하므로 제거함. (참고: A-1은 `activeGoal(s)` 구현이 묶음 밖이라 빈 화면 고정 여부를 단정하지 않고 심각도를 높음에서 중간으로 조정함.)

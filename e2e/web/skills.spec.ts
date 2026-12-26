@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { saveNewGoal, storedRecord } from '../helpers.ts';
 
 interface GoalState {
@@ -81,6 +81,27 @@ test.describe('스킬 도감', () => {
     expect(overflow).toBe(0);
   });
 
+  test('폰: 금지 스킬 이름과 판정 이유를 눌러서 읽는다(D63) @phone', async ({ page, isMobile }) => {
+    const press = (target: Locator) => (isMobile ? target.tap() : target.click());
+    await page.goto('./#/skills');
+    await page.getByRole('combobox', { name: '대회' }).selectOption('cm39');
+    const toggle = page.getByRole('button', { name: /^금지 스킬 \d+종$/ });
+    const names = page.getByTestId('race-summary').getByText('앞지르기 금지');
+    await expect(names).toBeHidden();
+    await press(toggle);
+    await expect(names).toBeVisible();
+    // 글이 화면 밖으로 잘리지 않는다
+    const box = (await names.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await press(toggle);
+    await expect(names).toBeHidden();
+
+    await page.getByRole('searchbox', { name: '스킬 검색' }).fill('앞지르기 금지');
+    await press(page.locator('.uma-table .skills-name').first());
+    await expect(page.getByRole('dialog')).toContainText('이 대회에서 금지된 스킬이에요');
+  });
+
   test('북마크·필수: 목표가 생기면 이어받고, 목표의 필수를 고친다(SKL-03)', async ({ page }) => {
     const name = '시계(우) 방향◎';
     const find = async () => {
@@ -114,5 +135,45 @@ test.describe('스킬 도감', () => {
     await find();
     await expect(required()).not.toBeChecked();
     await expect(bookmark()).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('목표를 지우고 새 목표를 만든 뒤 되돌려도 북마크와 뺀 필수가 그대로다(D261)', async ({
+    page,
+  }) => {
+    const name = '시계(우) 방향◎';
+    const find = async () => {
+      await page.getByRole('searchbox', { name: '스킬 검색' }).fill(name);
+      await expect(page.getByTestId('skill-count')).toHaveText('1개');
+    };
+    const bookmark = page.getByRole('button', { name: `${name} 북마크`, exact: true });
+    const required = page.getByRole('checkbox', { name: `${name} 필수` });
+    const go = (path: string) => page.evaluate((h) => (location.hash = h), path);
+
+    // 도감의 기본 세트에는 북마크와 필수, 목표에서는 둘 다 뺀다
+    await page.goto('./#/skills');
+    await find();
+    await bookmark.click();
+    await required.check();
+    await go('/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await go('/skills');
+    await expect(required).toBeChecked();
+    await required.uncheck();
+    await bookmark.click();
+    await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+
+    await go('/goal');
+    await page.getByRole('button', { name: '삭제', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '삭제', exact: true }).click();
+    await saveNewGoal(page, 'cm40', '교토');
+    await page.getByRole('button', { name: '되돌리기' }).click();
+    // 되돌린 목표로 바꾼다
+    await page.getByTestId('goal-chip').click();
+    await page.getByRole('dialog').getByText('한신').click();
+    await expect(page.getByTestId('goal-chip')).toContainText('한신');
+
+    await go('/skills');
+    await expect(required).not.toBeChecked();
+    await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
   });
 });

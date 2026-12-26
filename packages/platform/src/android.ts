@@ -4,6 +4,7 @@ import { androidFrameSource } from '@uma/capture/android';
 import { createNativeOcr, type OcrEngine } from '@uma/vision';
 import type { AndroidBridge, AndroidCaptureStartOptions } from './android-bridge.ts';
 import { cleanOutlines } from './outlines.ts';
+import { watchOverlayState } from './overlay-state.ts';
 import {
   capabilitySet,
   type OverlayPage,
@@ -77,6 +78,10 @@ export function createAndroidOcr(bridge: AndroidBridge): OcrEngine {
  */
 function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
   const latest = new Map<OverlayPage, unknown>();
+  const bubbleState = (s: { shown: boolean; clickThrough: boolean }) => ({
+    open: s.shown,
+    clickThrough: s.clickThrough,
+  });
   const send = (page: OverlayPage, data: unknown) =>
     void bridge.overlay.post({ type: 'data', page, data }).catch(() => undefined);
   bridge.overlay.onMessage((m) => {
@@ -93,27 +98,20 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
     close: () => bridge.overlay.hide(),
     setClickThrough: (on) => bridge.overlay.setClickThrough(on),
     // 구독하자마자 지금 상태를 한 번 알린다(데스크톱과 같게): 폰 준비 화면에서 먼저 띄운 버블도 육성 도우미가 안다.
-    // 늦게 온 첫 상태가 이미 받은 변화를 덮지 않게, 변화가 먼저 오면 첫 상태는 버린다
-    onState: (cb) => {
-      let changed = false;
-      const off = bridge.overlay.onState((s) => {
-        changed = true;
-        cb({ open: s.shown, clickThrough: s.clickThrough });
-      });
-      void Promise.resolve()
-        .then(() => bridge.overlay.state())
-        .then(
-          (s) => {
-            if (!changed && s) cb({ open: s.shown, clickThrough: s.clickThrough });
-          },
-          () => undefined,
-        );
-      return off;
-    },
+    onState: (cb) =>
+      watchOverlayState(
+        (changed) => bridge.overlay.onState((s) => changed(bubbleState(s))),
+        async () => {
+          const s = await bridge.overlay.state();
+          return s ? bubbleState(s) : null;
+        },
+        cb,
+      ),
     publish(page, data) {
       latest.set(page, data);
       send(page, data);
     },
+    onOutlinesLost: (cb) => bridge.overlay.onOutlinesLost?.(cb) ?? (() => {}),
     async setOutlines(outlines) {
       try {
         return (await bridge.overlay.setOutlines?.(cleanOutlines(outlines))) ?? false;

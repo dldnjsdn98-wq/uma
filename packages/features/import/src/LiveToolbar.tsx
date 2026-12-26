@@ -7,15 +7,26 @@ import {
   type NormRect,
 } from '@uma/capture';
 import { usePlatform } from '@uma/runtime';
-import { Badge, Button, Dialog, EmptyState, HelpIcon, Input, Popover, toast } from '@uma/ui';
+import {
+  Badge,
+  Button,
+  Dialog,
+  EmptyState,
+  HelpIcon,
+  IconButton,
+  Input,
+  Popover,
+  toast,
+} from '@uma/ui';
+import { connecting, connectWith } from './connect.ts';
 import {
   changeThreshold,
   live,
   manualArea,
   pauseLive,
   paused,
+  saveScreen,
   session,
-  startLive,
   stopLive,
 } from './live-state.ts';
 import { m } from './messages.ts';
@@ -58,11 +69,10 @@ function SourcePicker({ open, onClose }: { open: boolean; onClose: () => void })
   );
 }
 
-async function connect(start: () => Promise<FrameSource | null>) {
+/** 연결한다. 고르지 않았거나 실패하면 false(실패는 알린다). 이미 연결하는 중이면 아무 일도 하지 않고 true */
+async function connect(start: () => Promise<FrameSource | null>): Promise<boolean> {
   try {
-    const src = await start();
-    if (src) await startLive(src);
-    return !!src;
+    return (await connectWith(start)) !== 'cancelled';
   } catch {
     toast.error(m.live.failed);
     return false;
@@ -125,6 +135,29 @@ function AreaControl() {
   );
 }
 
+/** 지금 화면 한 장을 보관함에 넣는다(누를 때만) */
+function SaveScreen() {
+  const [saving, setSaving] = useState(false);
+  const text = m.live.snapshot;
+  const save = async () => {
+    setSaving(true);
+    const r = await saveScreen();
+    setSaving(false);
+    if (r.status === 'saved') toast.success(text.saved(Math.round(r.ageMs / 1000)));
+    else if (r.status === 'failed') toast.error(text.failed);
+    else toast.show(text[r.status], { tone: 'warning' });
+  };
+  return (
+    <IconButton
+      size="sm"
+      icon="image"
+      label={text.action}
+      disabled={saving}
+      onClick={() => void save()}
+    />
+  );
+}
+
 export function LiveToolbar() {
   const platform = usePlatform();
   const cap = platform.capture;
@@ -139,10 +172,11 @@ export function LiveToolbar() {
     const [file] = await platform.files.open({
       filters: [{ name: '영상', extensions: ['mp4', 'webm', 'mov', 'mkv'] }],
     });
-    if (file) await startLive(videoFileSource(file, { fps: 3, label: file.name }));
+    if (file) await connect(async () => videoFileSource(file, { fps: 3, label: file.name }));
   };
   const connectMain = async () => {
-    if (!cap) return;
+    // 연결된 직후 화면이 바뀌기 전에 들어온 누름: 같은 공유를 다시 받아 바꾸면 그 공유가 꺼진다
+    if (!cap || session.value) return;
     if (cap.picker === 'browser') return void connect(() => cap.start());
     if (remembered) {
       const ok = await connect(() => cap.start());
@@ -167,6 +201,7 @@ export function LiveToolbar() {
           <Button size="sm" onClick={() => pauseLive(!paused.value)}>
             {paused.value ? m.live.resume : m.live.pause}
           </Button>
+          {s.source.kind !== 'video' && <SaveScreen />}
           <Button size="sm" variant="ghost" icon="close" onClick={stopLive}>
             {m.live.disconnect}
           </Button>
@@ -174,7 +209,12 @@ export function LiveToolbar() {
       ) : (
         <>
           {cap && (
-            <Button variant="primary" icon="activity" onClick={() => void connectMain()}>
+            <Button
+              variant="primary"
+              icon="activity"
+              loading={connecting.value}
+              onClick={() => void connectMain()}
+            >
               {cap.picker === 'browser'
                 ? m.live.share
                 : remembered
@@ -183,11 +223,11 @@ export function LiveToolbar() {
             </Button>
           )}
           {cap?.picker === 'app' && remembered && (
-            <Button variant="ghost" onClick={() => setPicker(true)}>
+            <Button variant="ghost" disabled={connecting.value} onClick={() => setPicker(true)}>
               {m.live.otherWindow}
             </Button>
           )}
-          <Button icon="upload" onClick={() => void openVideo()}>
+          <Button icon="upload" disabled={connecting.value} onClick={() => void openVideo()}>
             {m.live.video}
           </Button>
         </>

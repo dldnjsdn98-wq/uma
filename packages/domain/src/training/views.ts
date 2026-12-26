@@ -1,7 +1,7 @@
 /**
  * 상태 → 표시용 계산(TRN-02~04): 카드별 남은 이벤트, 힌트 표, 턴 타임라인(행동 추정), 목표 비중 대비 진행.
  */
-import { autoCost, hintCost, type BudgetSkills } from '../budget/index.ts';
+import { autoCost, hintCost, purchaseLower, type BudgetSkills } from '../budget/index.ts';
 import {
   eventHints,
   type EventIndex,
@@ -9,14 +9,17 @@ import {
   type IndexedEvent,
   type SkillDictionary,
 } from './catalog.ts';
-import type { HintState, TrainingState, TurnSnapshot } from './session.ts';
-import { STAT_KEYS, type StatName } from './text.ts';
+import { eventStatus } from './event-progress.ts';
+import type { HintState, MenuGains, TrainingState, TurnSnapshot, Unresolved } from './session.ts';
+import { DEBUT_TURN, STAT_KEYS, type StatName } from './text.ts';
 
 export interface RemainingEvent {
   id: string;
   nameKo: string;
   step: number | null;
   seen: boolean;
+  /** 보지는 못했지만 확실히 지나갔거나 이어질 수 없음 */
+  gone: boolean;
   hints: { skillId: string | null; name: string }[];
 }
 
@@ -25,21 +28,31 @@ export interface OwnerEvents {
   events: RemainingEvent[];
   total: number;
   remaining: number;
-  /** 아직 안 본 이벤트가 주는 힌트 스킬 id */
+  /** 남은 이벤트가 주는 힌트 스킬 id */
   remainingHintSkills: string[];
 }
 
-/** 소유자(덱 칸·육성마·공통)별 이벤트 목록과 남은 수 */
+/**
+ * 소유자(덱 칸·육성마·공통)별 이벤트 목록과 남은 수. 못 보고 지나간 것은 남은 수에서 빼고 목록에는 둔다: 사용자가 고칠 수 있다.
+ * 지나갔는지 확실하지 않으면 남은 것으로 센다. 대조표에는 제목으로 찾은 덱 밖 카드도 있다: 덱이 찼으면 뺀다(D244).
+ * 모르는 칸이 있으면 그 칸의 카드일 수 있어 보인다
+ */
 export function remainingEvents(state: TrainingState, index: EventIndex): OwnerEvents[] {
-  return index.owners.map(({ owner, events }) => {
+  const status = eventStatus(state, index);
+  const full = !state.deck.supports.includes(null);
+  const owners = index.owners.filter(
+    ({ owner }) => !full || owner.kind !== 'support' || state.deck.supports.includes(owner.id),
+  );
+  return owners.map(({ owner, events }) => {
     const list = events.map((e: IndexedEvent) => ({
       id: e.event.id,
       nameKo: e.event.nameKo,
       step: e.event.step,
       seen: !!state.seen[e.event.id],
+      gone: !state.seen[e.event.id] && status(e) === 'gone',
       hints: eventHints(e.event),
     }));
-    const left = list.filter((e) => !e.seen);
+    const left = list.filter((e) => !e.seen && !e.gone);
     return {
       owner,
       events: list,
@@ -54,6 +67,58 @@ export function remainingEvents(state: TrainingState, index: EventIndex): OwnerE
   });
 }
 
+/** '확인 필요' 한 줄. 같은 이벤트를 거듭 읽은 기록은 한 줄로 모은다(D180) */
+export interface UnresolvedRow {
+  /** 처음 기록의 key */
+  key: string;
+  kind: Unresolved['kind'];
+  /** 가장 많이 읽은 글자(같으면 먼저 읽은 것) */
+  text: string;
+  /** 묶인 기록 모두 */
+  keys: string[];
+  /**
+   * 사용자에게 보일 줄인지. 선택지를 읽지 못한 이벤트는 아니다(D194): 자료에 없는 이야기·레이스 앞뒤 이벤트라 할 일이 없다.
+   * 버블이 모르는 이벤트를 알리는 기준(`hasChoices`)과 같다
+   */
+  needsReview: boolean;
+}
+
+export function unresolvedRows(list: readonly Unresolved[]): UnresolvedRow[] {
+  const groups = new Map<string, Unresolved[]>();
+  for (const u of list) {
+    const id = `${u.kind}|${u.group ?? u.key}`;
+    groups.set(id, [...(groups.get(id) ?? []), u]);
+  }
+  return [...groups.values()].map((us) => {
+    const count = (t: string) => us.filter((u) => u.text === t).length;
+    const text = us.reduce((best, u) => (count(u.text) > count(best) ? u.text : best), us[0]!.text);
+    return {
+      key: us[0]!.key,
+      kind: us[0]!.kind,
+      text,
+      keys: us.map((u) => u.key),
+      needsReview: us.some((u) => u.kind !== 'event' || !!u.choices),
+    };
+  });
+}
+
+/**
+ * 배운 스킬과 그 아래 단계(◎를 배웠으면 ○는 살 것이 아니다). 진화한 스킬을 배웠으면 진화 전 스킬도 배운 것이다. 사용자가 배우지 않은 것으로 고친 스킬은 넣지 않는다
+ */
+export function learnedSkills(
+  state: Pick<TrainingState, 'acquired'>,
+  tiers?: BudgetSkills | null,
+): Set<string> {
+  const allowed = (id: string) => state.acquired[id]?.acquired !== false;
+  const got = Object.keys(state.acquired).filter((id) => state.acquired[id]!.acquired);
+  const bases = got.flatMap((id) => tiers?.byId(id)?.evolvesFrom?.skillId ?? []).filter(allowed);
+  return new Set(
+    [...got, ...bases]
+      .flatMap((id) => [id, ...(tiers ? purchaseLower(tiers, id) : [])])
+      .filter(allowed),
+  );
+}
+
 export interface HintRow {
   skillId: string;
   name: string;
@@ -62,10 +127,13 @@ export interface HintRow {
   /**
    * 필요 Pt(추정): 구입장(T13)과 같은 계산 — 기본 비용 × (100 − 힌트 할인 − 상태 할인)% 내림,
    * 상위 단계(◎·금색)는 아직 사지 않은 하위 단계 비용을 더한다(하위 힌트는 이 표의 Lv, 없으면 Lv0).
+   * 배운 스킬은 null(D180)
    */
   cost: number | null;
   uncertain: boolean;
   manual: boolean;
+  /** 이미 배움 */
+  acquired: boolean;
   sources: string[];
 }
 
@@ -74,7 +142,7 @@ export interface HintCostOptions {
   tiers?: BudgetSkills | null;
   /** 상태 할인(0·4·10, 구입장 설정과 같은 값) */
   discount?: number;
-  /** 이미 습득한 스킬(하위 단계 비용에서 뺀다) */
+  /** 기록에서 배운 것 말고도 습득한 것으로 볼 스킬(하위 단계 비용에서 뺀다) */
   owned?: readonly string[];
 }
 
@@ -85,7 +153,8 @@ export function hintRows(
   opts: HintCostOptions = {},
 ): HintRow[] {
   const discount = opts.discount ?? 0;
-  const owned = new Set(opts.owned ?? []);
+  const learned = learnedSkills(state, opts.tiers);
+  const owned = new Set([...learned, ...(opts.owned ?? [])]);
   // 구입장이 힌트를 받아 만드는 행과 같은 모양(힌트 Lv, 습득 여부)
   const rows = [
     ...Object.values(state.hints).map((h) => ({
@@ -100,9 +169,12 @@ export function hintRows(
   return Object.values(state.hints).map((h: HintState) => {
     const s = skills?.byId(h.skillId);
     const base = s?.cost ?? null;
-    const cost = opts.tiers
-      ? autoCost({ skillId: h.skillId, hintLv: h.hintLv }, rows, opts.tiers, discount)
-      : hintCost(base, h.hintLv, discount);
+    const acquired = learned.has(h.skillId);
+    const cost = acquired
+      ? null
+      : opts.tiers
+        ? autoCost({ skillId: h.skillId, hintLv: h.hintLv }, rows, opts.tiers, discount)
+        : hintCost(base, h.hintLv, discount);
     return {
       skillId: h.skillId,
       name: s?.name ?? h.skillId,
@@ -111,18 +183,38 @@ export function hintRows(
       cost,
       uncertain: h.uncertain,
       manual: h.manual,
+      acquired,
       sources: h.sources,
     };
   });
 }
 
-/** 구입장으로 보낼 힌트(skillBudget.importCandidates payload의 hints) */
-export const hintsForBudget = (state: TrainingState): { skillId: string; hintLv: number }[] =>
-  Object.values(state.hints)
-    .filter((h) => h.hintLv > 0)
+/** 구입장으로 보낼 힌트(skillBudget.importCandidates payload의 hints). 배운 스킬은 뺀다 */
+export function hintsForBudget(
+  state: TrainingState,
+  tiers?: BudgetSkills | null,
+): { skillId: string; hintLv: number }[] {
+  const learned = learnedSkills(state, tiers);
+  return Object.values(state.hints)
+    .filter((h) => h.hintLv > 0 && !learned.has(h.skillId))
     .map((h) => ({ skillId: h.skillId, hintLv: h.hintLv }));
+}
 
-export type TurnAction = { kind: 'train'; stat: StatName } | { kind: 'rest' } | { kind: 'unknown' };
+/**
+ * 구입장에 습득으로 알릴 스킬(payload의 owned): 힌트를 받은 것(앞서 구입장에 보냈을 수 있다)과, 보내는 힌트의 아래 단계
+ * (상위 단계의 비용이 달라진다) 가운데 배운 것만
+ */
+export function learnedForBudget(state: TrainingState, tiers?: BudgetSkills | null): string[] {
+  const about = Object.keys(state.hints).flatMap((id) => [
+    id,
+    ...(tiers ? purchaseLower(tiers, id) : []),
+  ]);
+  const learned = learnedSkills(state, tiers);
+  return [...new Set(about)].filter((id) => learned.has(id));
+}
+
+export type TurnAction =
+  { kind: 'race' } | { kind: 'train'; stat: StatName } | { kind: 'rest' } | { kind: 'unknown' };
 
 export interface TimelineRow extends TurnSnapshot {
   /** 직전 기록 턴 대비 스탯 변화(모르면 null) */
@@ -131,22 +223,73 @@ export interface TimelineRow extends TurnSnapshot {
   action: TurnAction | null;
 }
 
-/** 스탯 변화로 행동 추정: 한 스탯이 가장 크게(5 이상) 오르면 그 훈련, 스탯이 그대로고 체력이 오르면 휴식 */
-export function inferAction(prev: TurnSnapshot, cur: TurnSnapshot): TurnAction {
-  const d = STAT_KEYS.map((_, i) => {
+/** 휴식 뒤 이벤트로 스탯이 조금 오를 수 있다(실기기 APK 120: 체력 +64, 근성 +10) */
+const REST_ENERGY = 25;
+const REST_STAT_MAX = 15;
+/** 한 턴에 이만큼 오르는 것은 휴식뿐이다. 이벤트로 스탯이 더 올라도 휴식으로 본다(실기기 APK 121: 체력 30 → 90, 근성 오름) */
+const REST_SURE = 40;
+
+/**
+ * 메뉴에서 읽은 상승량이 스탯·Pt 변화와 똑같은 훈련(D169). 못 읽은 칸이 있어 역시 맞을 수 있는 훈련이 또 있으면 모른다
+ */
+function trainedFromMenu(
+  menu: readonly MenuGains[],
+  stats: readonly number[],
+  pt: number | null,
+): StatName | null {
+  if (pt == null || !stats.some((v) => v > 0)) return null;
+  const now = [...stats, pt];
+  const cells = (r: MenuGains) => STAT_KEYS.map((_, i) => r.gains[i] ?? null).concat(r.skillPt);
+  // 못 읽은 칸은 표시는 있던 칸이라 그만큼 올라야 한다
+  const fits = menu.filter((r) =>
+    cells(r).every((v, i) => (v == null ? now[i]! > 0 : v === now[i])),
+  );
+  const [only] = fits;
+  return only && fits.length === 1 && cells(only).every((v) => v != null) ? only.selected : null;
+}
+
+/**
+ * 바로 앞 턴과의 차이로 행동 추정. 뚜렷할 때만 정하고 나머지는 모름으로 둔다(D114).
+ * - 앞 턴에 눌러 본 훈련(menu) 가운데 상승량이 변화와 똑같은 것이 하나뿐이면 그 훈련이다
+ * - 휴식: 체력이 크게 올랐고 스탯은 그대로거나 조금만 올랐다
+ * - 훈련: 한 스탯이 가장 크게 올랐고 체력이 그 훈련답게 바뀌었다(지능은 거의 그대로, 나머지는 줄어든다). 레이스는 체력이
+ *   거의 줄지 않고, 여러 스탯과 스킬 Pt가 함께 크게 오른다
+ */
+export function inferAction(
+  prev: TurnSnapshot,
+  cur: TurnSnapshot,
+  menu: readonly MenuGains[] = [],
+): TurnAction {
+  const unknown: TurnAction = { kind: 'unknown' };
+  if (cur.turn !== prev.turn + 1) return unknown;
+  // 데뷔전 턴에는 레이스만 할 수 있다
+  if (prev.turn === DEBUT_TURN) return { kind: 'race' };
+  const d: number[] = [];
+  for (const i of STAT_KEYS.keys()) {
     const a = prev.stats[i];
     const b = cur.stats[i];
-    return a != null && b != null ? b - a : null;
-  });
-  const known = d.filter((x): x is number => x !== null);
-  if (!known.length) return { kind: 'unknown' };
-  const max = Math.max(...known);
-  const at = d.indexOf(max);
-  const second = [...known].sort((a, b) => b - a)[1] ?? -Infinity;
-  if (max >= 5 && max > second) return { kind: 'train', stat: STAT_KEYS[at]! };
-  if (max <= 0 && prev.energy != null && cur.energy != null && cur.energy - prev.energy >= 15)
+    if (a == null || b == null) return unknown;
+    d.push(b - a);
+  }
+  const gotPt = prev.skillPt != null && cur.skillPt != null ? cur.skillPt - prev.skillPt : null;
+  const trained = trainedFromMenu(menu, d, gotPt);
+  if (trained) return { kind: 'train', stat: trained };
+  if (prev.energy == null || cur.energy == null) return unknown;
+  const energy = cur.energy - prev.energy;
+  const max = Math.max(...d);
+  if (
+    (max <= 0 && energy >= 15) ||
+    (max <= REST_STAT_MAX && energy >= REST_ENERGY) ||
+    energy >= REST_SURE
+  )
     return { kind: 'rest' };
-  return { kind: 'unknown' };
+  const second = [...d].sort((a, b) => b - a)[1]!;
+  const pt = gotPt ?? 0;
+  // 훈련은 스탯 두세 가지만 올린다. Pt가 스탯보다 많이 올랐으면 레이스일 수 있다
+  if (max < 5 || max === second || d.filter((x) => x > 0).length > 3 || pt > max) return unknown;
+  const stat = STAT_KEYS[d.indexOf(max)]!;
+  const fits = stat === 'wit' ? energy >= -3 && energy <= 15 : energy <= -5;
+  return fits ? { kind: 'train', stat } : unknown;
 }
 
 export function timeline(state: TrainingState): TimelineRow[] {
@@ -159,7 +302,7 @@ export function timeline(state: TrainingState): TimelineRow[] {
         const b = t.stats[k];
         return a != null && b != null ? b - a : null;
       }),
-      action: prev ? inferAction(prev, t) : null,
+      action: prev ? inferAction(prev, t, state.menus[prev.turn]) : null,
     };
   });
 }

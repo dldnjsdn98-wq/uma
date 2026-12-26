@@ -38,25 +38,41 @@ export function entryFromRecognition(
           skillPt: e.skillPt,
           moodText: e.moodText,
           energy: e.energy,
+          ...(e.goal ? { goal: e.goal } : {}),
+          ...(e.agree ? { agree: e.agree } : {}),
         },
       };
     case 'training-event':
       return {
         key: `event:${e.key}`,
-        body: { kind: 'event', title: e.title, choices: [...e.choices] },
+        body: {
+          kind: 'event',
+          title: e.title,
+          choices: [...e.choices],
+          ...(e.energy != null ? { energy: e.energy } : {}),
+          ...(e.moodText ? { moodText: e.moodText } : {}),
+        },
       };
     case 'training-hint':
       return { key: `hint:${e.key}`, body: { kind: 'hint', text: e.text } };
     case 'training-skill':
       return {
         key: `skill:${e.key}`,
-        body: { kind: 'skill-seen', name: e.name, hintLv: e.hintLv, cost: e.cost },
+        body: {
+          kind: 'skill-seen',
+          name: e.name,
+          hintLv: e.hintLv,
+          cost: e.cost,
+          ...(e.acquired ? { acquired: true } : {}),
+        },
       };
     case 'training-start': {
       const deck: Partial<TrainingDeck> = {
         trainee: topId(e.trainee),
         supports: e.supports.map(topId),
         parents: e.parents.map(topId),
+        // 읽은 글자 그대로. 어느 시나리오인지는 상태 계산이 정한다
+        ...(e.scenario ? { scenario: e.scenario } : {}),
       };
       return { key: `deck:${e.key}`, body: { kind: 'deck-seen', deck } };
     }

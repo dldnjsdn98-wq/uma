@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** 편집기·목록 화면의 동작(저장소·media는 메모리, 이미지 디코딩·인식은 가짜) */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { buildFactorCatalog } from '@uma/domain/factors';
 import { initRuntime, intents, startFeatures } from '@uma/runtime';
 import type * as Actions from './actions.ts';
@@ -24,12 +24,22 @@ const saving = vi.hoisted(() => ({ gate: null as null | Promise<void> }));
 
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null), goalProfileStatus: signal('none') };
+  return {
+    activeGoalProfile: signal(null),
+    goalProfileStatus: signal('none'),
+    activeGoalAdjustments: signal(null),
+    goalList: signal([]),
+  };
 });
 vi.mock('./data.ts', () => ({
   loadCatalog: async () =>
     buildFactorCatalog({ skills: [], details: [], catalog: { items: [], raceNames: [] } }),
   loadGuides: async () => [],
+  // 출처와 겹침(FAC-12)의 카드 데이터는 origin/origin.test.tsx에서 본다
+  data: () => {
+    const none = () => new Promise(() => undefined);
+    return { catalog: none, load: none };
+  },
 }));
 vi.mock('./actions.ts', async (orig) => {
   const real = await orig<typeof Actions>();
@@ -164,6 +174,7 @@ afterEach(cleanup);
 describe('편집기: 저장·임시 저장·삭제', () => {
   it('텍스트로 넣고 이름을 바꿔 저장하면 개체가 남고 그 개체 주소로 간다', async () => {
     await open('new');
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
     await addText('스피드 3\n중거리 2');
     expect(screen.getByRole('button', { name: /스피드/ })).toBeTruthy();
     fireEvent.input(screen.getByRole('textbox', { name: '개체 이름' }), {
@@ -285,12 +296,46 @@ describe('편집기: 사진·인식', () => {
     expect(info).toHaveBeenCalledWith('인식이 끝난 뒤 사진을 넣으세요');
     await act(async () => {
       const { id: _, ...row } = entry('x', '스피드', 3, false);
-      finish({ rows: [{ ...row, origin: 'ocr', sources: ['사진 1 · 1열'] }], raw: [], skipped: 0 });
+      finish({
+        rows: [{ ...row, origin: 'ocr', sources: ['사진 1 · 1열'] }],
+        raw: [],
+        skipped: 0,
+        unsure: [],
+      });
     });
     await waitFor(() => expect(ok).toHaveBeenCalledWith('후보 1종. 별 수와 이름을 확인하세요'));
     expect(photos()).toBe(1);
     expect(screen.getByRole('button', { name: /파워/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /스피드/ })).toBeTruthy();
+  });
+
+  it('본인 것인지 모르는 사진의 인자는 넣지 않고 묻는다(D167)', async () => {
+    await open('new');
+    await act(async () => paste(png('a'), png('b'), png('c')));
+    await waitFor(() => expect(photos()).toBe(3));
+    const row = (name: string) => {
+      const { id: _, ...r } = entry('x', name, 3, false);
+      return { ...r, origin: 'ocr' as const, sources: ['사진 1 · 1열'] };
+    };
+    recognizer.run = async () => ({
+      rows: [row('스피드')],
+      raw: [],
+      skipped: 0,
+      unsure: [
+        { image: 1, rows: [row('파워')] },
+        { image: 2, rows: [row('근성')] },
+      ],
+    });
+    await click('인식');
+    const second = await screen.findByRole('group', { name: '사진 2' });
+    expect(screen.queryByRole('button', { name: /파워/ })).toBeNull();
+    fireEvent.click(within(second).getByRole('button', { name: '본인 인자로 넣기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /파워/ })).toBeTruthy());
+    expect(screen.getByRole('button', { name: /스피드/ })).toBeTruthy();
+    const third = screen.getByRole('group', { name: '사진 3' });
+    fireEvent.click(within(third).getByRole('button', { name: '넣지 않기' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: '사진 3' })).toBeNull());
+    expect(screen.queryByRole('button', { name: /근성/ })).toBeNull();
   });
 
   it('인식을 취소하면 목록을 그대로 두고 안내한다', async () => {
@@ -310,6 +355,31 @@ describe('편집기: 사진·인식', () => {
     await click('취소');
     await waitFor(() => expect(info).toHaveBeenCalledWith('인식을 취소했어요. 목록은 그대로예요'));
     expect(button('인식')).toBeTruthy();
+  });
+
+  it('인식하려고 사진을 읽는 중에 편집기를 떠나면 남은 사진을 읽지 않고 조용히 끝낸다(D77)', async () => {
+    const view = await open('new');
+    await act(async () => paste(png('a'), png('b')));
+    await waitFor(() => expect(photos()).toBe(2));
+    const decode = globalThis.createImageBitmap;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = vi.fn(async (b: Blob) => (await gate, decode(b)));
+    vi.stubGlobal('createImageBitmap', slow);
+    const run = vi.fn();
+    recognizer.run = run;
+    const show = vi.spyOn(toast, 'show');
+    const error = vi.spyOn(toast, 'error');
+    await click('인식');
+    await waitFor(() => expect(slow).toHaveBeenCalledTimes(1));
+    view.unmount();
+    release();
+    await settle();
+    vi.stubGlobal('createImageBitmap', decode);
+    expect(slow).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 
   it('사진 한 장을 다른 개체로 나눈다', async () => {
@@ -345,7 +415,7 @@ describe('편집기: 사진·인식', () => {
     first.unmount();
     await open('draft');
     expect(screen.getByRole('button', { name: '원본으로 인식' })).toBeTruthy();
-    recognizer.run = async () => ({ rows: [], raw: [], skipped: 0 });
+    recognizer.run = async () => ({ rows: [], raw: [], skipped: 0, unsure: [] });
     await click('인식');
     await waitFor(() => expect(crops.used).toEqual([{ top: 0, bottom: 0, left: 0, right: 0 }]));
   });
@@ -541,6 +611,31 @@ describe('편집기: 인자 칩', () => {
     expect((await deps().individuals.get(ind.id))!.factors[1]!.category).toBeUndefined();
   });
 
+  it('이름을 다른 줄과 같게 고치면 충돌을 보이고, 칩을 한 번 고쳐 풀 수 있다(D273)', async () => {
+    const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '파워', 3)] });
+    await open(ind.id);
+    await click(/파워/);
+    await act(
+      async () =>
+        void fireEvent.input(screen.getByLabelText('이름'), { target: { value: '스피드' } }),
+    );
+    await click('적용');
+    await click(/스피드/);
+    expect(screen.getByText(/별 수가 서로 달라요/)).toBeTruthy();
+    const stars = screen.getByRole('combobox', { name: '별' });
+    await act(async () => void fireEvent.change(stars, { target: { value: '3' } }));
+    await act(
+      async () => void fireEvent.click(screen.getByRole('checkbox', { name: '이름과 별 확인' })),
+    );
+    await click('적용');
+    expect(screen.getByRole('button', { name: /스피드/ }).textContent).toContain('★★★');
+    await click('저장');
+    await settle();
+    expect((await deps().individuals.get(ind.id))!.factors).toMatchObject([
+      { name: '스피드', stars: 3, reviewed: true },
+    ]);
+  });
+
   it('칩을 눌러 별을 고치면 바뀌고, 삭제하면 빠진다', async () => {
     const ind = await seed('가', { factors: [entry('r1', '스피드', 2), entry('r2', '파워', 1)] });
     await open(ind.id);
@@ -639,4 +734,29 @@ describe('목록', () => {
     await waitFor(() => expect(photos()).toBe(1));
     expect(pastedImages.value).toHaveLength(0);
   });
+});
+
+describe('목록: 더보기 메뉴', () => {
+  /** 실제로 누를 때처럼 pointerdown부터 보낸다(메뉴는 바깥의 pointerdown으로 닫힌다) */
+  const press = (el: HTMLElement) =>
+    act(async () => {
+      fireEvent.pointerDown(el);
+      el.focus();
+      fireEvent.click(el);
+    });
+
+  it.each(['닫기', '저장'])(
+    '[기준] 창을 [%s]로 닫으면 포커스가 [더보기]로 돌아온다(D159)',
+    async (closer) => {
+      await open('');
+      await press(button('더보기'));
+      await press(button('기준'));
+      // 창을 열 때 메뉴는 닫힌다
+      expect(screen.queryByRole('dialog', { name: '더보기' })).toBeNull();
+      const dialog = screen.getByRole('dialog', { name: '판정 기준' });
+      await press(within(dialog).getByRole('button', { name: closer }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(document.activeElement).toBe(button('더보기'));
+    },
+  );
 });

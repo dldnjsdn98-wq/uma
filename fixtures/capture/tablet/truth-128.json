@@ -1,0 +1,52 @@
+{
+  "menus": {
+    "tablet_train_d_stamina.jpg": {
+      "turnsLeft": 10,
+      "hpMax": 100,
+      "previewHp": 60,
+      "mood": "보통",
+      "stats": [
+        178,
+        180,
+        120,
+        125,
+        129
+      ],
+      "skillPt": 210,
+      "selected": "stamina",
+      "gains": [
+        0,
+        12,
+        0,
+        6,
+        0
+      ],
+      "gainSkillPt": 8,
+      "failRate": 0
+    },
+    "tablet_train_e_stamina.jpg": {
+      "turnsLeft": 10,
+      "hpMax": 100,
+      "previewHp": 60,
+      "mood": "양호",
+      "stats": [
+        176,
+        180,
+        120,
+        125,
+        124
+      ],
+      "skillPt": 82,
+      "selected": "stamina",
+      "gains": [
+        0,
+        10,
+        0,
+        6,
+        0
+      ],
+      "gainSkillPt": 6,
+      "failRate": 0
+    }
+  }
+}

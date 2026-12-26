@@ -1,10 +1,11 @@
-/** 미래시(T14): future/{income,banners,events,gacha-rules} */
+/** 미래시(T14): future/{income,banners,events,opinions,gacha-rules} */
 import * as S from '@uma/schema/data';
 import type { Competition, KrJpOffsetModel } from '@uma/schema/data';
 import { makeKrEstimator } from '@uma/data/server-date';
 import { mapSheetBanners, type MapCandidate } from '../future/banner-map';
 import { KrNoticesFile } from '../future/kr-notices';
 import { isRace } from '../future/news';
+import { type CourseItem, YoutubeFile, buildOpinions, fillRaceCourses } from '../future/youtube';
 import { parseBannerName } from '../future/sheet';
 import type { CatalogOutput } from '../steps/catalog';
 import { buildFuture, cardNames } from '../steps/future';
@@ -41,6 +42,7 @@ export function emitFuture(
   cat: CatalogOutput,
   model: KrJpOffsetModel,
   competitions: readonly Competition[],
+  courses: readonly CourseItem[],
 ): void {
   const futureSrc = (f: string) => optionalSource(`future/${f}`);
   const sheetBanners = S.FutureBannersFile.parse(futureSrc('banners.json'));
@@ -91,6 +93,26 @@ export function emitFuture(
   );
   emit('future/income.json', S.FutureIncomeFile, fut.income);
   emit('future/banners.json', S.FutureBannersFile, fut.banners, { pretty: true });
-  emit('future/events.json', S.FutureEventsFile, fut.events, { pretty: true });
+  const youtubeSrc = futureSrc('youtube.json');
+  const youtube = youtubeSrc ? YoutubeFile.parse(youtubeSrc) : null;
+  const events = fillRaceCourses(fut.events.items, races, competitions, courses, youtube);
+  emit(
+    'future/events.json',
+    S.FutureEventsFile,
+    { ...fut.events, items: events },
+    { pretty: true },
+  );
+  if (youtube)
+    emit(
+      'future/opinions.json',
+      S.FutureOpinionsFile,
+      buildOpinions(youtube, {
+        events,
+        races,
+        banners: new Set(fut.banners.items.map((b) => b.id)),
+        cards: new Set(cat.cards.map((c) => c.id)),
+      }),
+      { pretty: true },
+    );
   emit('future/gacha-rules.json', S.GachaRulesFile, fut.gachaRules, { pretty: true });
 }

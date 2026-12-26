@@ -117,3 +117,19 @@
     min-height: 3.5rem;
   }
 }
+.future-opinion {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.future-opinion__head,
+.future-opinion__runners,
+.future-opinion__runners > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-1) var(--uma-space-3);
+}
+.future-opinion__runners > span {
+  flex-wrap: nowrap;
+  gap: var(--uma-space-2);
+}

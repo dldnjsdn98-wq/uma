@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EventReward, TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import {
   buildEventIndex,
+  buildMyEventIndex,
   buildSkillDictionary,
   EVENT_OVER_MS,
   missedSkills,
@@ -90,7 +91,8 @@ const plan = (eventId: string, skillIds: string[], over: Partial<PlannedChoice> 
   skillIds,
   ...over,
 });
-const run = (
+const runWith = (
+  events: typeof index,
   choices: PlannedChoice[],
   ...bodies: (TrainingEntryBody & { at?: number; key?: string })[]
 ) =>
@@ -100,8 +102,10 @@ const run = (
       { kind: 'plan-choices' as const, choices },
       ...bodies,
     ].map((b, i) => ({ key: `k${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry),
-    { events: index, skills },
+    { events, skills },
   );
+const run = (choices: PlannedChoice[], ...bodies: Parameters<typeof runWith>[2][]) =>
+  runWith(index, choices, ...bodies);
 const seen = (title: string, n = 1) => ({
   kind: 'event' as const,
   title,
@@ -178,6 +182,42 @@ describe('지금 이벤트에서 정한 선택지(TRN-11)', () => {
   it('다시 불러오면 통째로 바뀐다', () => {
     const s = run([plan('e1', [SK.a])], { kind: 'plan-choices', choices: [] }, seen(E1));
     expect(s.planned).toEqual([]);
+  });
+});
+
+describe('조건이 맞아야 더해 받는 스킬', () => {
+  const P1 = '조건이 붙은 하루';
+  // 힌트 a는 늘 받고, 힌트 b는 조건이 맞아야 더해 받는다
+  const extra = {
+    ...event('p1', '조건이 붙은 하루', null, [[]]),
+    choices: [
+      {
+        index: 0,
+        label: null,
+        kind: 'choice',
+        outcomes: [
+          { when: null, rewards: [hint(SK.a)], raw: [] },
+          { when: '정열 존 상태일 때', rewards: [hint(SK.b)], raw: [] },
+        ],
+      },
+      { index: 1, label: null, kind: 'choice', outcomes: [{ when: null, rewards: [], raw: [] }] },
+    ],
+  } as TrainingEvent;
+  const index = buildEventIndex({ supports: [{ id: '30001', file: file([extra]) }] });
+  const run = (skillIds: string[], ...bodies: Parameters<typeof runWith>[2][]) =>
+    runWith(index, [plan('p1', skillIds)], ...bodies);
+  it('늘 받는 스킬만 정했으면 갈리지 않고, 조건부 스킬이 있으면 갈린다', () => {
+    expect(plannedNow(run([SK.a], seen(P1)), index)?.branched).toBe(false);
+    expect(plannedNow(run([SK.a, SK.b], seen(P1)), index)?.branched).toBe(true);
+  });
+  it('두 힌트를 함께 읽어도 다른 선택지로 보지 않고, 조건부 스킬만 없으면 확실하지 않다고 한다', () => {
+    const p = [SK.a, SK.b];
+    const both = run(p, seen(P1), got('외장 탱크'), { ...got('좋은 출발'), key: 'c1:hint:e1:2' });
+    expect(missedSkills(both, index)).toEqual([]);
+    const one = run(p, seen(P1), got('외장 탱크'), hud(EVENT_OVER_MS * 2));
+    expect(missedSkills(one, index)).toMatchObject([
+      { skillId: SK.b, reason: 'not-read', sure: false },
+    ]);
   });
 });
 
@@ -365,9 +405,136 @@ describe('놓친 스킬(TRN-11)', () => {
     expect(missedSkills(s, index)).toEqual([]);
   });
 
+  it('HUD를 보고 지나간 이벤트는, 모르는 이벤트나 내가 적은 이벤트가 떠도 지나간 것이다(D245)', () => {
+    const mine = {
+      id: 'my-1',
+      title: '내가 적은 이벤트',
+      choices: [],
+      picked: null,
+      memo: '',
+      scenarioId: null,
+      trainee: null,
+    };
+    const at = (title: string, n: number, ms: number) => ({ ...seen(title, n), at: ms });
+    for (const next of ['아무도 모르는 제목', mine.title]) {
+      const s = replay(
+        [
+          { kind: 'deck' as const, deck: { supports: ['30001', '30002'] } },
+          { kind: 'plan-choices' as const, choices: [plan('e1', [SK.a])] },
+          at(E1, 1, 1000),
+          hud(20_000),
+          at(next, 2, 30_000),
+        ].map((b, i) => ({ key: `k${i}`, at: 0, ...b, seq: i + 1 }) as TrainingEntry),
+        { events: index, skills, myEvents: buildMyEventIndex([mine as never]) },
+      );
+      expect(s.current?.eventId).toBeNull();
+      expect(!!s.current?.myEventId).toBe(next === mine.title);
+      expect(missedSkills(s, index)[0]).toMatchObject({ skillId: SK.a, reason: 'not-read' });
+    }
+  });
+
   it('제목이 다른 제목에 들어 있기만 한 이벤트는 확실한 것으로 보지 않는다', () => {
     const s = run([plan('e2', [SK.c])], seen('두 번째 이야기'));
     expect(s.current?.eventId).toBe('e2');
     expect(plannedNow(s, index)).toBeNull();
+  });
+});
+
+/** 외출 카드(10060 모양): 관문을 거절하면 끊기고, 단계는 모두 자동, 외출이 이어져야 나오는 이벤트가 있다 */
+describe('자동 단계와 단계 없는 관문(D66, D70)', () => {
+  const auto = (id: string, name: string, step: number | null, rewards: EventReward[]) => {
+    const e = event(id, name, step, [rewards]);
+    return { ...e, choices: [{ ...e.choices[0]!, label: null, kind: 'none' }] } as TrainingEvent;
+  };
+  const gate = event('g0', '의외의 일면을 보다', null, [[], [hint(SK.b), { type: 'chainEnd' }]]);
+  const last = {
+    ...auto('g9', '인연을 이어 가며', null, [hint(SK.a)]),
+    condition: ['외출 가능 시 클래식급 1월 전반에 발생'],
+  };
+  const cards = buildEventIndex({
+    supports: [
+      {
+        id: '10060',
+        file: file([
+          gate,
+          auto('g1', '노래에는 마음을 싣고', 1, []),
+          auto('g2', '속마음을 조금만 말하다', 2, [hint(SK.c)]),
+          last,
+        ]),
+      },
+    ],
+  });
+  const p = (eventId: string, skillIds: string[], over: Partial<PlannedChoice> = {}) =>
+    plan(eventId, skillIds, { cardId: '10060', ...over });
+  const planned = [p('g0', []), p('g2', [SK.c], { auto: true }), p('g9', [SK.a], { auto: true })];
+  const go = (...bodies: (TrainingEntryBody & { at?: number; key?: string })[]) =>
+    replay(
+      [
+        { kind: 'deck' as const, deck: { supports: ['10060'] } },
+        { kind: 'plan-choices' as const, choices: planned },
+        ...bodies,
+      ].map((b, i) => ({ key: `k${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry),
+      { events: cards, skills },
+    );
+  const GATE = '의외의 일면을 보다';
+
+  it('자동 단계는 정한 선택지로 강조하지 않는다. 사용자가 정한 관문은 강조한다', () => {
+    expect(plannedNow(go(seen('속마음을 조금만 말하다')), cards)).toBeNull();
+    expect(plannedNow(go(seen(GATE)), cards)).toMatchObject({ choiceIndex: 0, skills: [] });
+  });
+
+  it('관문에서 끊기면 자동 단계와 외출이 이어져야 나오는 이벤트의 스킬을 놓친다', () => {
+    expect(missedSkills(go(seen(GATE), got('좋은 출발')), cards)).toEqual([
+      { skillId: SK.c, name: '비의 날', reason: 'chain-broken', sure: true, left: [] },
+      { skillId: SK.a, name: '외장 탱크', reason: 'chain-broken', sure: true, left: [] },
+    ]);
+  });
+
+  it('관문을 본 것만으로 뒤 단계가 지나갔거나 끊겼다고 하지 않는다', () => {
+    expect(missedSkills(go(seen(GATE)), cards)).toEqual([]);
+    expect(missedSkills(go(seen(GATE), hud(300 + EVENT_OVER_MS)), cards)).toEqual([]);
+  });
+
+  it('외출이 이어져야 나오는 이벤트는 단계 사이에도 나온다: 뒤 단계가 지나갔다고 하지 않는다', () => {
+    const s = go(seen('인연을 이어 가며'), got('외장 탱크'));
+    expect(missedSkills(s, cards)).toEqual([]);
+  });
+
+  it('끊겼다고 본 뒤에 단계나 그 이벤트가 나타나면 끊기지 않은 것으로 고친다', () => {
+    for (const next of ['노래에는 마음을 싣고', '인연을 이어 가며'])
+      expect(missedSkills(go(seen(GATE), got('좋은 출발'), seen(next, 2)), cards)).toEqual([]);
+  });
+
+  it('앞 단계(고르는 선택지)에서 끊기면 자동 단계의 스킬을 놓친다(30007 + 킬러 튠)', () => {
+    const s = run([plan('e1', []), plan('e2', [SK.c], { auto: true })], seen(E1), got('좋은 출발'));
+    expect(missedSkills(s, index)).toMatchObject([
+      { skillId: SK.c, reason: 'chain-broken', sure: true },
+    ]);
+  });
+
+  it('자료에 단계가 비어도 이름의 ①②로 순서를 안다(덱과 같은 규칙, D80)', () => {
+    const start = event('n1', '취재① : 시작', null, [[], [hint(SK.b), { type: 'chainEnd' }]]);
+    const named = buildEventIndex({
+      supports: [
+        { id: '30001', file: file([start, event('n2', '취재② : 끝', null, [[hint(SK.c)]])]) },
+      ],
+    });
+    const s = replay(
+      [
+        { kind: 'deck' as const, deck: { supports: ['30001'] } },
+        { kind: 'plan-choices' as const, choices: [plan('n1', []), plan('n2', [SK.c])] },
+        seen('취재① : 시작'),
+        got('좋은 출발'),
+      ].map((b, i) => ({ key: `k${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry),
+      { events: named, skills },
+    );
+    expect(missedSkills(s, named)).toMatchObject([
+      { skillId: SK.c, reason: 'chain-broken', sure: true },
+    ]);
+  });
+
+  it('자동 단계에서 다른 결과가 나와도 다른 선택지를 골랐다고 하지 않는다', () => {
+    const s = run([plan('e1', [SK.a], { auto: true })], seen(E1), got('좋은 출발'));
+    expect(missedSkills(s, index)[0]).toMatchObject({ skillId: SK.a, reason: 'other-result' });
   });
 });

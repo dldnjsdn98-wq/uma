@@ -2,6 +2,7 @@
 /** 챙길 스킬로 카드 찾기(DECK-14) 화면: 담기 → 경우 보기 → 좁히기 → 적용 */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import { findDeckCases, type CaseInput, type CaseResult } from '@uma/domain/deck';
 import type { TrainingEvent } from '@uma/schema/data';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
@@ -18,6 +19,9 @@ vi.mock('../data.ts', async (original) => ({
   ...(await original<object>()),
   loadSupportEvents,
 }));
+const searchCases = vi.hoisted(() => vi.fn());
+vi.mock('./search.ts', () => ({ searchCases }));
+import { FactorTab } from '../FactorTab.tsx';
 import { CasesPanel } from './CasesPanel.tsx';
 import { applyCase, canApply, caseCards } from './model.ts';
 
@@ -33,6 +37,8 @@ beforeAll(async () => {
 afterAll(() => stop());
 beforeEach(async () => {
   await deckState.set(structuredClone(DEFAULT_DECK_STATE));
+  // 화면 테스트에는 Worker가 없어 같은 계산을 바로 부른다
+  searchCases.mockReset().mockImplementation(async (input: CaseInput) => findDeckCases(input));
   loadSupportEvents.mockReset().mockResolvedValue({ byCard: new Map(), attribution: null });
 });
 afterEach(cleanup);
@@ -175,6 +181,20 @@ describe('경우 보기', () => {
     expect(deckSelection.value!.eventChoices).toEqual([]);
   });
 
+  it('적용하면 이 목표에서 고른 덱을 비우고, 되돌리면 함께 돌아온다', async () => {
+    const slots = ['30002', '30001', null, null, null, null];
+    const chosen = { [ctxNow().profile.goal.id]: { slots, eventChoices: [] } };
+    const success = vi.spyOn(toast, 'success');
+    await deckState.set({ ...DEFAULT_DECK_STATE, required: ['2'], chosen });
+    await open();
+    await click(button('덱에 적용'));
+    expect(deckState.value.value.chosen).toEqual({});
+    expect(deckState.value.value.locked).toContain('30002');
+    await act(async () => success.mock.calls.at(-1)![1]!.action!.onClick());
+    await settle();
+    expect(deckState.value.value.chosen).toEqual(chosen);
+  });
+
   it('선택지 자료가 없으면 미확인으로, 주는 카드가 없으면 얻을 수 없는 스킬로 보여 준다', async () => {
     await want('4', '9');
     await open();
@@ -183,6 +203,19 @@ describe('경우 보기', () => {
     const none = screen.getByRole('region', { name: '얻을 수 없는 스킬' });
     expect(within(none).getByText('주는 서포트 카드가 없어요')).toBeTruthy();
     expect(button('얻을 수 있는 스킬은 모두 덮어요')).toBeTruthy();
+  });
+
+  it('인자작에서 뺀 스킬도 직접 담았으면 찾고, 한 번에 담기에서는 뺀다(FAC-12)', async () => {
+    await want('1');
+    await deckState.set({
+      ...deckState.value.value,
+      factorExcluded: { [ctxNow().profile.goal.id]: ['1', '4'] },
+    });
+    await open();
+    expect(screen.getByText('경우 1')).toBeTruthy();
+    await click(button(/^목표 핵심 담기/));
+    expect(deckState.value.value.required).not.toContain('4');
+    expect(deckState.value.value.required).toContain('1');
   });
 
   it('다른 화면에서 필수를 늘려 한도를 넘으면 기다리게 하지 않고 알린다', async () => {
@@ -202,6 +235,152 @@ describe('경우 보기', () => {
   });
 });
 
+describe('찾는 동안(D74)', () => {
+  /** 답을 직접 돌려줄 때까지 끝나지 않는 찾기 */
+  const hold = () => {
+    const calls: { input: CaseInput; signal: AbortSignal; finish: () => Promise<void> }[] = [];
+    searchCases.mockImplementation(
+      (input: CaseInput, signal: AbortSignal) =>
+        new Promise<CaseResult>((resolve) =>
+          calls.push({
+            input,
+            signal,
+            finish: async () => {
+              await act(() => resolve(findDeckCases(input)));
+              await settle();
+            },
+          }),
+        ),
+    );
+    return calls;
+  };
+
+  it('찾는 중임을 알리고, 스킬을 바꾸면 앞의 찾기를 버린다', async () => {
+    const calls = hold();
+    await want('1');
+    await open();
+    expect(screen.getByRole('status').textContent).toBe('경우를 찾는 중');
+    await act(() => want('1', '2'));
+    await settle();
+    expect(calls.map((c) => [c.input.wanted, c.signal.aborted])).toEqual([
+      [['1'], true],
+      [['1', '2'], false],
+    ]);
+    // 버린 찾기가 늦게 끝나도 보여 주지 않는다
+    await calls[0]!.finish();
+    expect(screen.getByRole('status')).toBeTruthy();
+    await calls[1]!.finish();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('경우 1')).toBeTruthy();
+  });
+
+  it('덱에 적용해도 다시 찾지 않는다', async () => {
+    await want('1', '2');
+    await open();
+    await click(button('덱에 적용'));
+    expect(deckState.value.value.locked.filter(Boolean)).toHaveLength(2);
+    expect(searchCases).toHaveBeenCalledTimes(1);
+  });
+
+  it('다 찾지 못했으면 정한 스킬로 다시 찾고, 그동안 찾은 것을 보여 준다', async () => {
+    loadSupportEvents.mockResolvedValue({
+      byCard: new Map([['30001', [event]]]),
+      attribution: null,
+    });
+    searchCases.mockImplementation(async (input: CaseInput) => ({
+      ...findDeckCases(input),
+      complete: false,
+    }));
+    await want('1', '4');
+    await open();
+    const calls = hold();
+    await click(button('스킬로 좁히기 2'));
+    const row = screen.getByRole('group', { name: '스킬4' });
+    await click(within(row).getByRole('button', { name: '꼭 챙기기' }));
+    expect([...calls[0]!.input.keep!]).toEqual(['4']);
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getByText('경우 1/2')).toBeTruthy();
+    await calls[0]!.finish();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('다 찾았어도 포기할 스킬을 정하면, 더 챙기는 경우에 가려 빠진 것을 다시 찾아 보여 준다', async () => {
+    // 30001은 스킬 1과 4를 모두, 30002는 스킬 1만 힌트로 준다. 처음에는 모두 챙기는 경우 하나뿐이다
+    const base = ctxNow().data;
+    const hints: Record<string, string[]> = { '30001': ['1', '4'], '30002': ['1'] };
+    const supports = base.catalog.supports.map((s) =>
+      hints[s.id] ? { ...s, hintSkills: hints[s.id]!, eventSkills: [] } : s,
+    );
+    const support = (id: string) => supports.find((s) => s.id === id);
+    // 갈리는 스킬이 있어야 좁히기가 나온다: 30003은 스킬 3, 같은 캐릭터인 30001과 함께 못 쓴다
+    const same = supports.map((s) => (s.id === '30003' ? { ...s, characterId: '2001' } : s));
+    await want('1', '3', '4');
+    render(<Page data={{ ...base, catalog: { ...base.catalog, supports: same, support } }} />);
+    await settle();
+    await click(button(/^스킬로 좁히기/));
+    const before = searchCases.mock.calls.length;
+    const row = screen.getByRole('group', { name: '스킬3' });
+    await click(within(row).getByRole('button', { name: '포기' }));
+    expect(searchCases.mock.calls.length).toBe(before + 1);
+    expect([...(searchCases.mock.lastCall![0] as CaseInput).drop!]).toEqual(['3']);
+    expect(screen.getByText(/^경우 1/)).toBeTruthy();
+  });
+
+  it('찾다가 실패하면 다시 시도한다', async () => {
+    searchCases.mockRejectedValueOnce(new Error('crashed'));
+    await want('1');
+    await open();
+    expect(screen.getByText('경우를 찾지 못했어요')).toBeTruthy();
+    await click(button('다시 시도'));
+    expect(screen.getByText('경우 1')).toBeTruthy();
+  });
+});
+
+describe('정한 선택지를 덱에서 보기(D93)', () => {
+  const auto = {
+    ...event,
+    id: 's30001-2',
+    nameKo: '저절로',
+    choices: [{ ...event.choices[1]!, index: 0, label: null, kind: 'none' }],
+  } as TrainingEvent;
+  const choice = (eventId: string, skillIds: string[], over = {}) => ({
+    cardId: '30001',
+    eventId,
+    choiceIndex: 0,
+    skillIds,
+    ...over,
+  });
+  const show = async (eventChoices: ReturnType<typeof choice>[]) => {
+    loadSupportEvents.mockResolvedValue({
+      byCard: new Map([['30001', [event, auto]]]),
+      attribution: null,
+    });
+    const locked = ['30001', null, null, null, null, null];
+    await deckState.set({ ...DEFAULT_DECK_STATE, locked, eventChoices });
+    const ctx = ctxNow();
+    render(<FactorTab ctx={ctx} design={computeDesign(ctx)} />);
+    await settle();
+  };
+
+  it('카드에 고를 선택지 수를 보이고, 누르면 이벤트와 문구를 보여 준다. 자동 단계는 세지 않는다', async () => {
+    await show([choice(event.id, ['1']), choice(auto.id, ['4'], { auto: true })]);
+    await click(button('선택지 1'));
+    const chosen = within(screen.getByRole('region', { name: '고를 이벤트 선택지' }));
+    expect(chosen.getByText('갈림길')).toBeTruthy();
+    expect(chosen.getByText('1. 선택 1')).toBeTruthy();
+    expect(chosen.getByText('자동 발생')).toBeTruthy();
+  });
+  it('자동 단계만 있거나 정한 것이 없으면 카드에 표시하지 않는다', async () => {
+    await show([choice(auto.id, ['4'], { auto: true })]);
+    expect(screen.queryByRole('button', { name: /^선택지/ })).toBeNull();
+  });
+  it('자료가 바뀌어 맞지 않으면 다시 적용하라고 알린다', async () => {
+    await show([choice('없어진 이벤트', ['1'])]);
+    await click(button('선택지 1'));
+    expect(screen.getByText(/이벤트 자료가 바뀌었어요/)).toBeTruthy();
+  });
+});
+
 describe('계산(model)', () => {
   const slot = (cardId: string, owned: boolean, rental = false) => ({
     cardId,
@@ -215,6 +394,30 @@ describe('계산(model)', () => {
     expect(applyCase(one).locked).toEqual(['1', null, null, null, null, '2']);
     expect(canApply(one)).toBe(true);
     expect(canApply({ ...one, slots: [slot('1', false), slot('2', false, true)] })).toBe(false);
+  });
+  it('자동·조건 단계에서 얻는 스킬도 auto로 저장하고, 스킬이 없는 단계는 저장하지 않는다', () => {
+    const pick = (eventId: string, kind: 'choice' | 'none' | 'condition', ids: string[]) => ({
+      eventId,
+      eventName: eventId,
+      step: null,
+      choiceIndex: 0,
+      label: null,
+      kind,
+      mayEndChain: false,
+      skills: ids.map((skillId) => ({ skillId, hintLv: 1, conditional: false, when: null })),
+    });
+    const picks = [
+      pick('a', 'choice', []),
+      pick('b', 'none', ['1']),
+      pick('c', 'none', []),
+      pick('d', 'condition', ['4']),
+    ];
+    const s = { ...slot('30007', true), option: { skills: ['1', '4'], picks, unconfirmed: [] } };
+    expect(applyCase({ skills: [], givenUp: [], slots: [s] }).eventChoices).toEqual([
+      { cardId: '30007', eventId: 'a', choiceIndex: 0, skillIds: [] },
+      { cardId: '30007', eventId: 'b', choiceIndex: 0, skillIds: ['1'], auto: true },
+      { cardId: '30007', eventId: 'd', choiceIndex: 0, skillIds: ['4'], auto: true },
+    ]);
   });
   it('쓸 수 없는 카드에 이유를 붙인다', () => {
     const ctx = ctxNow();

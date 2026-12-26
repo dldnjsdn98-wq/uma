@@ -5,6 +5,7 @@ import {
   createStorage,
   thumbDimensions,
   type ImageCodec,
+  type StorageBackend,
 } from '@uma/storage';
 import { buildFactorCatalog } from '@uma/domain/factors';
 import {
@@ -21,7 +22,7 @@ import {
   type FactorDeps,
 } from './actions.ts';
 import { rerollsStore } from './reroll/store.ts';
-import { draftStore, individualsStore, prefsStore } from './store.ts';
+import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
 
 const codec: ImageCodec = {
   async analyze(blob, spec) {
@@ -37,15 +38,16 @@ const codec: ImageCodec = {
 };
 const png = (name: string) => new Blob([`img:1080x2340:${name}`], { type: 'image/png' });
 
-async function setup() {
-  const storage = createStorage(createMemoryBackend());
-  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore]);
+async function setup(backend: StorageBackend = createMemoryBackend()) {
+  const storage = createStorage(backend);
+  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore, raisingsStore]);
   const media = createMediaStore(storage, { codec });
   const deps: FactorDeps = {
     individuals: storage.keyed(individualsStore),
     prefs: storage.single(prefsStore),
     draft: storage.single(draftStore),
     rerolls: storage.keyed(rerollsStore),
+    raisings: storage.keyed(raisingsStore),
     media,
     now: () => new Date('2026-12-10T00:00:00Z'),
   };
@@ -126,6 +128,79 @@ describe('개체 저장·삭제와 사진 참조', () => {
     const ind = await saveIndividual(deps, newIndividual(deps, { images: [a.id] }));
     expect(await reconcileFactors(deps)).toBe(1);
     expect((await media.info(a.id))?.owners.sort()).toEqual([`factors:${ind.id}`, 'screens:x']);
+  });
+  it.each([
+    { slow: '레코드 쓰기', record: 6, list: 1 },
+    { slow: '목록 읽기', record: 1, list: 8 },
+  ])(
+    '시작 정리와 겹쳐 저장해도 사진이 남는다(4-B3, $slow 느림)',
+    async (speed) => {
+      const turn = () =>
+        new Promise<void>((done) => {
+          const { port1, port2 } = new MessageChannel();
+          port1.onmessage = () => (port1.close(), done());
+          port2.postMessage(null);
+        });
+      const wait = async (n: number) => {
+        for (let i = 0; i < n; i++) await turn();
+      };
+      /** 저장소 호출마다 한 박자 쉬게 해 두 작업이 어디서든 갈마들게 한다 */
+      const slowBackend = (): StorageBackend => {
+        const b = createMemoryBackend();
+        return {
+          ...b,
+          get: async (...a) => (await turn(), b.get(...a)),
+          delete: async (...a) => (await turn(), b.delete(...a)),
+          put: async (store, key, value) => {
+            await wait(store.startsWith('factors.') ? speed.record : 1);
+            return b.put(store, key, value);
+          },
+          entries: async (store) => (await wait(speed.list), b.entries(store)),
+        };
+      };
+      const lost: string[] = [];
+      for (let lead = -24; lead <= 40; lead += 2) {
+        const { media, deps } = await setup(slowBackend());
+        // 지난 실행에서 남은 임시 입력을 켜자마자 저장한다
+        const old = await media.put(png('old'), { owner: 'factors:edit' });
+        const draft = newIndividual(deps, { images: [old.id] });
+        await saveDraft(deps, draft);
+        await media.release(old.id, 'factors:edit');
+        const ghost = await media.put(png('ghost'), { owner: 'factors:gone' });
+        const saving = wait(Math.max(0, lead)).then(async () => {
+          await saveIndividual(deps, draft);
+          await clearDraft(deps);
+        });
+        await wait(Math.max(0, -lead));
+        await Promise.all([saving, reconcileFactors(deps)]);
+        if (!(await media.get(old.id))) lost.push(`개체 ${lead}`);
+        expect(await media.info(ghost.id)).toBeUndefined();
+
+        // 백업을 복원하는 동안에도 같다
+        const slice = factorsBackupSlice(() => deps);
+        const payload = await slice.export();
+        const to = await setup(slowBackend());
+        const restoring = wait(Math.max(0, lead)).then(() =>
+          factorsBackupSlice(() => to.deps).import(payload),
+        );
+        await wait(Math.max(0, -lead));
+        await Promise.all([restoring, reconcileFactors(to.deps)]);
+        for (const { value } of await to.deps.individuals.list())
+          for (const id of value.images) if (!(await to.media.get(id))) lost.push(`복원 ${lead}`);
+      }
+      expect(lost).toEqual([]);
+    },
+    30_000,
+  );
+  it('앱을 켜자마자 넣은 사진은 정리하지 않는다', async () => {
+    const { media, deps } = await setup();
+    const old = await media.put(png('old'), { owner: 'factors:edit' });
+    const cleaning = reconcileFactors(deps, new Date(Date.now() + 1000).toISOString());
+    await cleaning;
+    expect(await media.info(old.id)).toBeFalsy();
+    const fresh = await media.put(png('new'), { owner: 'factors:edit' });
+    expect(await reconcileFactors(deps, '2000-01-01T00:00:00.000Z')).toBe(0);
+    expect((await media.info(fresh.id))?.owners).toEqual(['factors:edit']);
   });
 });
 

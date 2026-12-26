@@ -15,10 +15,10 @@
         "note": "정식 이름 '아오하루배 ~빛나라 팀의 인연~'"
       },
       {
-        "name": "인벤 공략 게시일",
-        "url": "https://uma.inven.co.kr/dataninfo/guide/",
-        "checkedAt": "2026-12-12",
-        "note": "아오하루 시스템 가이드(bidx=279838) 2022-12-13, 뉴트랙 시나리오 변경점(285693) 2023-06-15, 그랜드 라이브 육성 가이드(291390) 2023-12-13, 그랜드 마스터즈 가이드(296470) 2024-06-12, 개선문 시나리오 공략(301688) 2024-12-11"
+        "name": "GameTora 시나리오 목록(한국 시작일)",
+        "url": "https://gametora.com/ko/umamusume",
+        "checkedAt": "2026-12-23",
+        "note": "아오하루·클라이맥스·그랜드 라이브·그랜드 마스터즈·개선문의 한국·일본 시작일. 한국 시작일은 그 시나리오와 함께 나온 카드의 한국 출시일(releases.json)과 같다. 아직 시작하지 않은 시나리오의 날짜는 예상이라 쓰지 않는다"
       },
       {
         "name": "GameTora 한국어 출시일(서비스 시작 카드 krDate)",
@@ -30,10 +30,16 @@
         "name": "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험",
         "checkedAt": "2026-12-10",
         "note": "future/events.json: 시험 06 U.A.F.·07 대풍식제·08 메카·09 트윙클·10 무인도(krDate), 11 온천·12 비욘드 드림즈·13 트레센켄(krEstimated)과 jpDate"
+      },
+      {
+        "name": "GameTora 시나리오 목록(정식 이름)",
+        "url": "https://gametora.com/ko/umamusume",
+        "checkedAt": "2026-12-23",
+        "note": "한국어 정식 이름(name_ko_full)과 짧은 이름(name_ko). 무인도는 한국 서버 육성 시작 화면(저장소 fixtures/capture/tablet/tablet_start.jpg)에 '무인도에 어서 오세요' / '-DESIGN YOUR ISLAND-' 두 줄로 나오고 이 이름과 글자까지 같다. 아직 시작하지 않은 시나리오에는 정식 이름이 없다"
       }
     ],
     "notes": [
-      "육성 시나리오(T15 TRN-01). 이름은 출처에서 확인한 한국 서버 표기만 쓴다(추측 금지). 출시일은 DOM-08: krDate(확정)·krEstimated(추정)·jpDate. 인벤 공략 게시일은 출시 직후 작성된 글이라 krEstimated(그 날까지는 출시)로 쓴다."
+      "육성 시나리오(T15 TRN-01). 이름은 출처에서 확인한 한국 서버 표기만 쓴다(추측 금지). 출시일은 DOM-08: krDate(확정)·krEstimated(추정)·jpDate."
     ]
   },
   "items": [
@@ -41,7 +47,9 @@
       "id": "ura",
       "nameKo": "URA",
       "aliases": [
-        "URA 파이널즈"
+        "URA 파이널즈",
+        "URA 파이널스",
+        "신설! URA 파이널스!!"
       ],
       "order": 1,
       "dates": {
@@ -51,7 +59,8 @@
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "GameTora 한국어 출시일(서비스 시작 카드 krDate)"
+        "GameTora 한국어 출시일(서비스 시작 카드 krDate)",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
@@ -63,60 +72,68 @@
       ],
       "order": 2,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2022-12-13",
-        "jpDate": null
+        "krDate": "2022-12-19",
+        "krEstimated": null,
+        "jpDate": "2021-08-30"
       },
       "evidence": [
         "인벤 공략 「시나리오 링크 정리」",
-        "인벤 공략 게시일"
+        "GameTora 시나리오 목록(한국 시작일)"
       ]
     },
     {
       "id": "climax",
       "nameKo": "클라이맥스",
       "aliases": [
-        "뉴트랙"
+        "뉴트랙",
+        "Make a new track!! ~클라이맥스 개막~"
       ],
       "order": 3,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2023-06-15",
-        "jpDate": null
+        "krDate": "2023-06-15",
+        "krEstimated": null,
+        "jpDate": "2022-02-24"
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "인벤 공략 게시일"
+        "GameTora 시나리오 목록(한국 시작일)",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
       "id": "grand-live",
       "nameKo": "그랜드 라이브",
-      "aliases": [],
+      "aliases": [
+        "이어라, 비춰라, 빛나라. 우리의 그랜드 라이브"
+      ],
       "order": 4,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2023-12-13",
-        "jpDate": null
+        "krDate": "2023-12-13",
+        "krEstimated": null,
+        "jpDate": "2022-08-24"
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "인벤 공략 게시일"
+        "GameTora 시나리오 목록(한국 시작일)",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
       "id": "grand-masters",
       "nameKo": "그랜드 마스터즈",
-      "aliases": [],
+      "aliases": [
+        "그랜드 마스터즈 -이어가는 자들에게-"
+      ],
       "order": 5,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2024-06-12",
-        "jpDate": null
+        "krDate": "2024-06-14",
+        "krEstimated": null,
+        "jpDate": "2023-02-24"
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "인벤 공략 게시일"
+        "GameTora 시나리오 목록(한국 시작일)",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
@@ -124,17 +141,19 @@
       "nameKo": "개선문",
       "aliases": [
         "프로젝트 L'Arc",
-        "L'Arc"
+        "L'Arc",
+        "Reach for the stars Project L'Arc"
       ],
       "order": 6,
       "dates": {
-        "krDate": null,
-        "krEstimated": "2024-12-11",
-        "jpDate": null
+        "krDate": "2024-12-12",
+        "krEstimated": null,
+        "jpDate": "2023-08-24"
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "인벤 공략 게시일"
+        "GameTora 시나리오 목록(한국 시작일)",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
@@ -142,7 +161,8 @@
       "nameKo": "U.A.F.",
       "aliases": [
         "U.A.F. 시나리오",
-        "UAF"
+        "UAF",
+        "U.A.F. Ready GO! ~애슬리트의 반짝임~"
       ],
       "order": 7,
       "dates": {
@@ -152,14 +172,16 @@
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
       "id": "daihoshoku",
       "nameKo": "대풍식제",
       "aliases": [
-        "대풍식제 시나리오"
+        "대풍식제 시나리오",
+        "수확! 만복! 대풍식제"
       ],
       "order": 8,
       "dates": {
@@ -169,14 +191,16 @@
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
       "id": "mecha",
       "nameKo": "메카 우마무스메",
       "aliases": [
-        "메카"
+        "메카",
+        "달려라! 메카 우마무스메 -꿈을 잇는 발명-"
       ],
       "order": 9,
       "dates": {
@@ -186,14 +210,17 @@
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
       "id": "legends",
       "nameKo": "Legends",
       "aliases": [
-        "트윙클"
+        "트윙클",
+        "The Twinkle Legends",
+        "트윙클 레전드"
       ],
       "order": 10,
       "dates": {
@@ -203,13 +230,17 @@
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {
       "id": "mujinto",
       "nameKo": "무인도",
-      "aliases": [],
+      "aliases": [
+        "무인도에 어서 오세요",
+        "무인도에 어서 오세요 -DESIGN YOUR ISLAND-"
+      ],
       "order": 11,
       "dates": {
         "krDate": "2026-10-16",
@@ -218,7 +249,8 @@
       },
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
-        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험",
+        "GameTora 시나리오 목록(정식 이름)"
       ]
     },
     {

@@ -4,6 +4,7 @@
 import { createId } from '@uma/core';
 import { MAX_POINTS, type PurchaseRead } from '@uma/domain/budget';
 import type { IntentPayload, IntentResult } from '@uma/schema';
+import type { GoalProfile, GradeReason } from '@uma/schema/goal';
 import { budgetStateSchema, type BudgetState, type RowSource, type StoredRow } from './store.ts';
 
 /** 행 계산·기본값에 쓰는 스킬 정보(SkillIndex의 SkillEntry가 이 모양을 따른다) */
@@ -16,6 +17,13 @@ export interface SkillInfo {
 }
 export type SkillLookup = (id: string) => SkillInfo | undefined;
 
+/**
+ * 스킬 획득 화면에 나올 수 있는 스킬. 계승 스킬은 자료에 비용이 아직 없어도 넣는다(화면에서 읽은 비용을 쓴다, D189).
+ * 비용 없는 나머지(고유·진화·시나리오)는 이 화면에서 살 수 없다. 고유와 이름이 같으면 계승이 골라진다
+ */
+export const isPurchasable = (s: { cost: number | null; inherited: boolean }): boolean =>
+  s.cost != null || s.inherited;
+
 /** 금색(레어) 스킬·계승기는 기본 필수 구매 */
 const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined): boolean =>
   !!s && (s.rarity === 2 || s.inherited);
@@ -23,9 +31,12 @@ const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined)
 const clampPt = (n: number) => Math.min(MAX_POINTS, Math.max(0, Math.round(n)));
 const clampHint = (n: number) => Math.min(5, Math.max(0, Math.round(n)));
 
+/** 새 행의 키 */
+export const newRowKey = () => createId('row');
+
 function newRow(o: Partial<StoredRow> & Pick<StoredRow, 'skillId' | 'name' | 'source'>): StoredRow {
   return {
-    key: createId('row'),
+    key: newRowKey(),
     options: o.skillId ? [o.skillId] : [],
     hintLv: null,
     cost: null,
@@ -64,21 +75,31 @@ export function mergeReads(
   reads: readonly PurchaseRead[],
   source: Extract<RowSource, 'photo' | 'text'>,
   lookup: SkillLookup,
-): { state: BudgetState; added: number; conflicts: number } {
+): { state: BudgetState; added: number; conflicts: number; owned: number } {
   const rows = [...state.rows];
   let added = 0;
   let conflicts = 0;
+  let owned = 0;
   for (const r of reads) {
     const at = r.skillId ? rows.findIndex((x) => x.skillId === r.skillId) : -1;
     if (at >= 0) {
       const prev = rows[at]!;
-      if (prev.reviewed || prev.owned) continue;
+      if (r.owned && !prev.owned) {
+        rows[at] = { ...prev, owned: true, reviewed: true };
+        owned++;
+      }
+      if (r.owned || prev.reviewed || prev.owned) continue;
       const merged = mergeRow(prev, r);
       if (merged.conflict) conflicts++;
       rows[at] = merged.row;
       continue;
     }
     const skill = r.skillId ? lookup(r.skillId) : undefined;
+    // 고유와 이름이 같은 스킬은 육성마의 고유일 수 있고, 다른 후보의 비용에도 영향이 없어 새로 넣지 않는다(D191)
+    if (r.owned && skill?.inherited) continue;
+    const isOwned = !!r.owned && !!skill;
+    if (isOwned) owned++;
+    else added++;
     rows.push(
       newRow({
         skillId: r.skillId,
@@ -88,20 +109,26 @@ export function mergeReads(
         screenCost: r.screenCost,
         // 화면 비용이 있으면 그것을 총비용 후보로(확인 전까지 계산 제외)
         cost: r.screenCost,
-        required: defaultRequired(skill),
+        required: !isOwned && defaultRequired(skill),
+        owned: isOwned,
+        reviewed: isOwned,
         source,
         raw: r.raw.slice(0, RAW_MAX),
       }),
     );
-    added++;
   }
-  return { state: { ...state, rows }, added, conflicts };
+  return { state: { ...state, rows }, added, conflicts, owned };
 }
 
-/** 직접 추가(힌트 Lv0, 확인됨). 이미 있으면 null */
-export function addSkill(state: BudgetState, skill: SkillInfo): BudgetState | null {
+/** 직접 추가(힌트 Lv0, 확인됨). 이미 있으면 null. 저장할 때 두 번 불릴 수 있어 키는 밖에서 정한다 */
+export function addSkill(
+  state: BudgetState,
+  skill: SkillInfo,
+  key: string = newRowKey(),
+): BudgetState | null {
   if (state.rows.some((r) => r.skillId === skill.id)) return null;
   const row = newRow({
+    key,
     skillId: skill.id,
     name: skill.name,
     hintLv: 0,
@@ -126,6 +153,41 @@ export function chooseSkill(state: BudgetState, key: string, skill: SkillInfo): 
     skillId: skill.id,
     name: skill.name,
     required: defaultRequired(skill),
+    requiredByUser: undefined,
+  });
+}
+
+export type RunnerTrigger = Extract<GradeReason, { code: 'runner-trigger' }>;
+
+/**
+ * 목표 주자의 고유·진화가 발동하려면 먼저 써야 하는 스킬(D122). 자체 점수가 0이라 점수로는 고르지 않는다.
+ * 목표에서 제외했거나 쓸 수 없는 스킬에는 이 근거가 붙지 않는다.
+ */
+export function runnerTriggers(
+  profile: Pick<GoalProfile, 'skills'> | null,
+): ReadonlyMap<string, RunnerTrigger> {
+  const out = new Map<string, RunnerTrigger>();
+  for (const s of profile?.skills ?? []) {
+    const reason = s.reasons.find((r) => r.code === 'runner-trigger');
+    if (reason) out.set(s.skillId, reason);
+  }
+  return out;
+}
+
+/**
+ * 목표가 요구하는 스킬을 우선 구매로 본 행(저장하지 않는다. 목표를 바꾸면 따라 바뀐다).
+ * 직접 켜거나 끈 행은 그대로 두고, 이미 습득했거나 같은 스킬이 앞에 있으면 건너뛴다(우선 구매 오류가 되지 않게).
+ */
+export function withRunnerTriggers(
+  rows: readonly StoredRow[],
+  triggers: ReadonlyMap<string, RunnerTrigger>,
+): readonly StoredRow[] {
+  if (triggers.size === 0) return rows;
+  const done = new Set(rows.filter((r) => r.owned).map((r) => r.skillId));
+  return rows.map((r) => {
+    if (!r.skillId || !triggers.has(r.skillId) || done.has(r.skillId)) return r;
+    done.add(r.skillId);
+    return r.required || r.requiredByUser ? r : { ...r, required: true };
   });
 }
 
@@ -152,7 +214,7 @@ export function applyImport(
   let updated = 0;
   const known = (id: string) => {
     const s = lookup(id);
-    if (!s || s.cost == null) {
+    if (!s || !isPurchasable(s)) {
       if (!unknown.includes(id)) unknown.push(id);
       return undefined;
     }

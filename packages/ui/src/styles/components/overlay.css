@@ -45,6 +45,11 @@
   padding: var(--uma-space-1) var(--uma-space-6) var(--uma-space-6);
   color: var(--uma-text-muted);
 }
+/* 본문이 포커스를 받으면 바깥 테두리는 패널에 잘린다 */
+.uma-dialog__body:focus-visible,
+.uma-drawer__body:focus-visible {
+  outline-offset: -2px;
+}
 .uma-dialog__footer {
   display: flex;
   justify-content: flex-end;
@@ -185,6 +190,18 @@
     inset: 0;
     z-index: calc(var(--uma-z-drawer) - 1);
     background: var(--uma-overlay);
+  }
+}
+/* 가로로 든 태블릿에 화면 키보드가 뜬 것처럼 아주 낮은 화면(D135): 내용이 보이게 상단 바 자리까지 쓰고 머리·아래 줄을 줄인다 */
+@media (max-height: 480px) and (pointer: coarse) {
+  .uma-drawer--docked {
+    top: var(--uma-space-2);
+  }
+  .uma-drawer__header {
+    min-height: var(--uma-touch-min);
+  }
+  .uma-drawer__footer {
+    padding-block: var(--uma-space-1);
   }
 }
 @keyframes uma-fade-in {

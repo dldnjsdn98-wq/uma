@@ -338,6 +338,39 @@ describe('CourseRail 깃발 글자 겹침', () => {
   });
 });
 
+// 거리와 폭의 모든 조합은 rail-ticks.test.ts가 계산만으로 본다. 여기서는 그 결과가 그려지는지 대표만 본다
+describe('CourseRail 눈금 글자 겹침(D118)', () => {
+  /** 폭 W인 레일에 그려진 눈금 글자 */
+  const labelsAt = (length: number, W: number, endTick = false) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: W } as DOMRect);
+    const { container, unmount } = render(
+      <CourseRail label="코스" length={length} endTick={endTick} format={(v) => `${v}m`} />,
+    );
+    const labels = [...container.querySelectorAll('.uma-rail__tick-label')].map(
+      (t) => t.textContent,
+    );
+    unmount();
+    vi.restoreAllMocks();
+    return labels;
+  };
+
+  it('끝 글자와 겹치는 이웃 글자를 뺀다(교토 2000m, 서랍 폭)', () => {
+    expect(labelsAt(2000, 370)).toEqual(['0m', '600m', '1200m', '2000m']);
+  });
+
+  it('자리가 넉넉하면 모두 보인다', () => {
+    expect(labelsAt(2000, 1136)).toHaveLength(11);
+  });
+
+  it('endTick이면 눈금 간격과 맞지 않는 끝에도 눈금과 글자를 넣는다(D120)', () => {
+    expect(labelsAt(2500, 370, true)).toEqual(['0m', '600m', '1200m', '1800m', '2500m']);
+    // 넓어도 바로 옆 2400m와 겹치면 결승을 남긴다
+    expect(labelsAt(2500, 900, true)).not.toContain('2400m');
+    // 턴·날짜 그림(기본)은 그대로 간격에 맞는 눈금만
+    expect(labelsAt(2500, 1136).at(-1)).toBe('2400m');
+  });
+});
+
 describe('CourseRail 구간 글자', () => {
   it('칸이 좁으면 짧은 글자, 더 좁으면 글자 없이 이름만 남긴다', () => {
     const { container } = render(

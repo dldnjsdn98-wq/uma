@@ -1,7 +1,13 @@
 /**
  * 육성 도우미 문구(docs/05 6장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
+import { be } from './josa.ts';
+import { advice } from './advice/messages.ts';
+import { inherit } from './inherit/messages.ts';
+
 export const m = {
+  advice,
+  inherit,
   title: '육성 도우미',
   startManual: '직접 시작',
   connect: '게임 화면 연결',
@@ -41,10 +47,23 @@ export const m = {
     paused: '일시 정지',
     off: '연결 안 됨',
     ended: '화면 공유가 끝났어요',
+    stalled: '게임 화면을 기다리는 중',
+    nextRun: '다음 육성을 기다려요',
+    startNext: '새 육성 시작',
+    cover: { event: '패널이 이벤트 제목을 가려요', hud: '패널이 턴·스탯을 가려요' },
     failed: '게임 화면을 연결하지 못했어요',
     pickTitle: '게임 창 고르기',
     pickEmpty: '캡처할 수 있는 창이 없어요',
-    privacy: '화면은 기기 안에서만 읽고 저장하지 않아요',
+    privacy: '화면은 기기 안에서만 읽어요. [지금 화면 저장]을 누를 때만 이 기기의 보관함에 남겨요',
+    snapshot: {
+      action: '지금 화면 저장',
+      name: '게임 화면',
+      saved: (sec: number) =>
+        sec < 5 ? '보관함에 저장했어요' : `${sec}초 전 화면을 보관함에 저장했어요`,
+      none: '저장할 게임 화면이 아직 없어요',
+      stale: '게임 화면이 한동안 오지 않아 저장하지 않았어요',
+      failed: '화면을 저장하지 못했어요',
+    },
   },
   tabs: {
     progress: '진행',
@@ -57,7 +76,7 @@ export const m = {
   now: { event: '이벤트 선택지', last: '지난 이벤트', hints: '받은 힌트' },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
-  mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<
+  mood: { best: '최상', good: '양호', normal: '보통', bad: '저조', worst: '최악' } as Record<
     string,
     string
   >,
@@ -72,6 +91,7 @@ export const m = {
     action: '추정 행동',
     train: (s: string) => `${s} 훈련`,
     rest: '휴식',
+    race: '레이스',
     unknown: '—',
     edit: '고치기',
     goal: '목표 비중',
@@ -79,6 +99,9 @@ export const m = {
   },
   hints: {
     skill: '스킬',
+    confirm: '맞음',
+    confirmLabel: (name: string) => `${name} 맞음`,
+    checkHelp: '세모 표시는 흐리게 읽은 힌트예요. 앱의 힌트 표에서 [맞음]을 누르면 표시가 사라져요',
     lv: '힌트 Lv',
     cost: '필요 Pt',
     grade: '목표 등급',
@@ -110,6 +133,8 @@ export const m = {
     notSeen: '미발생',
     chara: '육성마',
     common: '공통',
+    shared: '여러 카드',
+    varies: '카드마다 다름',
     noData: '이벤트 자료가 없어요',
     noDeck: '덱을 정하면 카드별 남은 이벤트를 보여 줘요',
     important: '목표 스킬 힌트',
@@ -119,6 +144,7 @@ export const m = {
   helper: {
     none: '이벤트 화면이 뜨면 선택지 결과를 보여 줘요',
     unmatched: '이벤트를 찾지 못했어요',
+    noChoice: '고를 것이 없는 이벤트',
     pick: '이벤트 고르기',
     choice: (i: number) => `선택지 ${i + 1}`,
     branched: '확률',
@@ -134,6 +160,42 @@ export const m = {
     maybeMissed: '놓침 확인 필요',
     left: (names: readonly string[]) => `남은 이벤트: ${names.join(', ')}`,
     noneLeft: '남은 이벤트에는 없어요',
+  },
+  /** 이벤트 선택지 추천(TRN-15). 이유는 한 문장, 40자까지(`choice-advice-view.ts`가 이름을 줄인다) */
+  choice: {
+    mark: '추천',
+    guide: (name: string) => `시나리오 공략 '${name}'의 추천 선택지예요`,
+    grade: { required: '필수', core: '핵심' },
+    hint: (skills: string) => `못 받은 ${skills} 힌트를 주는 선택지예요`,
+    hintBranched: (skills: string) => `${skills} 힌트를 줄 수 있어요. 결과가 갈려요`,
+    /** maybe = 힌트를 못 받을 수도 있음 */
+    hintBut: (skills: string, maybe: boolean, harm: string) =>
+      `${skills} 힌트를 ${maybe ? '줄 수 있지만' : '주지만'} ${harm}`,
+    hintMaybeEnds: (skills: string) => `${skills} 힌트도, 연속 이벤트도 결과에 달렸어요`,
+    hintRisks: (skills: string, name: string) => `${skills} 힌트, 끊김과 '${name}' 위험이 있어요`,
+    guideBut: (harm: string) => `시나리오 공략이 권하지만 ${harm}`,
+    harm: {
+      ends: (sure: boolean) => (sure ? '연속 이벤트가 끊겨요' : '연속 이벤트가 끊길 수 있어요'),
+      status: (name: string) => `'${name}' 위험이 있어요`,
+      both: (name: string) => `이벤트가 끊기고 '${name}' 위험도 있어요`,
+    },
+    chain: (skills: string) => `연속 이벤트가 이어져 ${skills} 힌트가 남아요`,
+    chainBranched: (skills: string) => `${skills} 힌트가 남아 있어 덜 끊기는 쪽이에요`,
+    energy: (now: number, gain: number) => `체력이 ${now}%예요. 체력을 ${gain} 회복하는 선택지예요`,
+    mood: (mood: string) => `의욕이 ${be(mood)}. 의욕을 올려 주는 선택지예요`,
+    stat: (stat: string, gain: number) => `목표에 모자란 ${stat} ${gain} 채우는 선택지예요`,
+    stats: (stats: string) => `목표에 모자란 ${stats} 가장 많이 채워요`,
+    points: (gain: number) => `스킬 Pt를 ${gain} 받는 선택지예요`,
+    /** 이벤트 화면에서는 지금 Pt를 읽지 못한다 */
+    pointsShort: (gain: number) => `마지막에 읽은 Pt로는 스킬값이 모자라요. ${gain} Pt를 받아요`,
+  },
+  missing: {
+    title: '못 받은 힌트',
+    ways: { training: '훈련 힌트', event: '이벤트 남음' },
+    gone: '지나감',
+    more: '모두 보기',
+    less: '접기',
+    help: '지금 덱에서 아직 못 받은 힌트예요. 앱이 못 읽은 힌트는 앱의 힌트 표에 넣으면 사라져요',
   },
   review: {
     title: '확인 필요',
@@ -156,6 +218,16 @@ export const m = {
     supportSlot: (i: number) => `서포트 ${i + 1}번`,
     pick: '고르기',
     clear: '비우기',
+    back: '칸으로 돌아가기',
+    types: {
+      speed: '스피드',
+      stamina: '스태미나',
+      power: '파워',
+      guts: '근성',
+      wit: '지능',
+      friend: '친구',
+      group: '그룹',
+    } as Record<string, string>,
     auto: '시작 확인 화면을 연결하면 자동으로 채워요',
     load: '불러오기',
     loadHelp: '덱 화면의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
@@ -166,6 +238,26 @@ export const m = {
     depth: ['최종 주자', '부모', '조부모', '증조부', '현조부'],
     save: '시작',
     apply: '반영',
+    moved: '새 육성으로 넘어가 고친 것을 반영하지 않았어요',
+  },
+  /** 육성 목적과 출주표 */
+  plan: {
+    purpose: '육성 목적',
+    purposes: { main: '본육성', factor: '인자작' },
+    entries: (n: number) => (n ? `출주표 ${n}개` : '출주표'),
+    filter: '레이스 거르기',
+    anyAptitude: '모든 적성',
+    minor: 'OP 이하도',
+    helpLabel: '출주표 도움말',
+    help: '일본 서버 일정이라 한국 서버에 없는 레이스가 있을 수 있어요',
+    loadPast: '지난 육성에서 불러오기',
+    pick: (turn: string) => `${turn} 레이스`,
+    race: (name: string, grade: string, terrain: string, distance: string) =>
+      `${grade} ${name} (${terrain} ${distance})`,
+    terrain: { turf: '잔디', dirt: '더트' },
+    distance: { short: '단거리', mile: '마일', middle: '중거리', long: '장거리' },
+    unknownRace: '알 수 없는 레이스',
+    noRaces: '맞는 레이스가 없어요',
   },
   myEvents: {
     list: '내 이벤트 기록',
@@ -244,6 +336,34 @@ export const m = {
     sameDeck: '같은 덱만',
     current: '진행 중',
     ended: '종료',
+    act: '기록 관리',
+  },
+  /** 육성 기록 → 인자 평가 개체의 키운 정보(FAC-12) */
+  raising: {
+    open: '인자 평가에 연결',
+    help: '이 육성의 시나리오·육성마·서포트·부모·힌트를 개체에 붙여요. 흰 인자가 어디서 왔는지 볼 때 써요',
+    pick: '연결할 개체',
+    link: '연결',
+    replace: '바꾸기',
+    replaceAsk: '이미 키운 정보가 있어요. 이 기록으로 바꿀까요?',
+    kept: '앞서 넣은 값 유지',
+    keptScenario: (v: string) => `시나리오 ${v}`,
+    keptTrainee: (v: string) => `육성마 ${v}`,
+    keptSupports: (n: number) => `서포트 ${n}장`,
+    keptParents: (v: string) => `부모 ${v}`,
+    keptHints: (n: number) => `힌트 ${n}개`,
+    unknown: '알 수 없음',
+    noIndividuals: '인자 평가에 저장한 개체가 없어요',
+    nothing: '이 기록에는 넘길 정보가 없어요',
+    loading: '기록을 읽는 중',
+    notReady: '자료를 불러오지 못해 연결할 수 없어요',
+    done: (name: string) => `${name}에 연결했어요`,
+    failed: '연결하지 못했어요',
+    noScenario: '시나리오 모름',
+    noTrainee: '육성마 모름',
+    supports: (n: number) => `서포트 ${n}/6`,
+    parents: (n: number) => `부모 ${n}/2`,
+    hints: (n: number) => `힌트 ${n}`,
   },
   unknownCard: '알 수 없는 카드',
 } as const;

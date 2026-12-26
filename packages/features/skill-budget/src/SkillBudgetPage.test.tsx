@@ -16,7 +16,7 @@ import { createMemoryBackend, createStorage } from '@uma/storage';
 import * as ui from '@uma/ui';
 import { m } from './messages.ts';
 import type * as StateNs from './state.ts';
-import type { StoredRow } from './store.ts';
+import { budgetStore, type BudgetState, type StoredRow } from './store.ts';
 
 const h = vi.hoisted(() => ({ failLoads: 0, loads: 0, guides: 0 }));
 
@@ -47,10 +47,12 @@ vi.mock('@uma/data', async (orig) => {
         skill('104', '페이스 업', 110, { passive: true }),
         skill('105', '포지션 센스', 120),
         skill('106', '비 오는 날', 90),
+        // 자료에 비용이 없는 계승 스킬(D189)
+        { ...skill('107', '새 계승 스킬', 0, { inherited: true }), cost: null },
       ],
     },
     skillDetails: {
-      items: ['101', '102', '103', '104', '105', '106'].map((id) => ({
+      items: ['101', '102', '103', '104', '105', '106', '107'].map((id) => ({
         id,
         nameJa: null,
         description: `설명 ${id}`,
@@ -93,6 +95,7 @@ const val = (skillId: string, o: Partial<SkillValuation>) => ({
   weight: 1,
   score: 1,
   grade: 'nice',
+  reasons: [],
   ...o,
 });
 const skills = [
@@ -146,6 +149,11 @@ const spyToasts = () => ({
 let toasts: ReturnType<typeof spyToasts>;
 
 let S: typeof StateNs;
+/** 같은 저장소를 쓰는 다른 탭의 구입장 */
+let otherTab: () => Promise<{
+  get(): Promise<BudgetState>;
+  set(next: BudgetState): Promise<void>;
+}>;
 let goal: { profile: Signal<GoalProfile | null>; status: Signal<string> };
 let Page: ComponentType<FeaturePageProps>;
 const show = () => render(<Page {...({} as FeaturePageProps)} />);
@@ -179,6 +187,12 @@ const setState = (patch: Partial<(typeof S.budgetState.value)['value']>) =>
     rows: ROWS,
     ...patch,
   }));
+const pick = async (name: string) => {
+  const box = screen.getByRole('combobox', { name: m.candidates.addLabel });
+  fireEvent.focusIn(box);
+  fireEvent.input(box, { target: { value: name } });
+  fireEvent.click(await screen.findByRole('option', { name }));
+};
 const openRow = (name: string) => {
   fireEvent.click(btn(m.candidates.title(S.budgetState.value.value.rows.length)));
   const table = screen.getByRole('table', { name: m.candidates.caption });
@@ -187,7 +201,8 @@ const openRow = (name: string) => {
 };
 
 beforeAll(async () => {
-  const storage = createStorage(createMemoryBackend());
+  const backend = createMemoryBackend();
+  const storage = createStorage(backend);
   initRuntime({
     storage,
     platform: {
@@ -201,6 +216,11 @@ beforeAll(async () => {
   const feature = (await import('./index.ts')).default;
   await storage.register(feature.storage!);
   S = await import('./state.ts');
+  otherTab = async () => {
+    const other = createStorage(backend);
+    await other.register(feature.storage!);
+    return other.single(budgetStore);
+  };
   const selectors = await import('@uma/feature-goal/selectors');
   goal = {
     profile: selectors.activeGoalProfile as Signal<GoalProfile | null>,
@@ -248,7 +268,9 @@ describe('스킬 구입 화면', () => {
     const { container } = await ready();
     expect(container.querySelector('.uma-stat-row, .spb-stack')!.textContent).toContain('663');
     const balance = screen.getByTestId('spb-balance');
-    expect(within(balance).getByText(m.balance.met.acceleration)).toBeTruthy();
+    // 실제값과 필요값은 글자로 보인다(폰에서는 title을 볼 수 없다)
+    expect(within(balance).getByText('종반 가속 충족 1/1개')).toBeTruthy();
+    expect(balance.querySelector('[title]')).toBeNull();
     expect(within(balance).getByText(m.balance.short('recovery', 1))).toBeTruthy();
     expect(cells(screen.getByRole('table', { name: m.result.caption }), NAMES)).toEqual([
       ['금색 스킬', '우선 구매', '필수', '240', '1.25'],
@@ -258,6 +280,18 @@ describe('스킬 구입 화면', () => {
     ]);
   });
 
+  it('회복을 채우면 배지에 실제값과 필요값(%)을 적는다', async () => {
+    const [recovery, ...others] = profile.balance;
+    goal.profile.value = {
+      ...profile,
+      balance: [{ ...recovery, minPct: 2.5 }, ...others],
+    } as GoalProfile;
+    await ready();
+    const balance = screen.getByTestId('spb-balance');
+    expect(within(balance).getByText('회복 충족 3/2.5%')).toBeTruthy();
+    expect(within(balance).queryByText(m.balance.short('recovery', 1))).toBeNull();
+  });
+
   it('필수 비용이 보유 Pt를 넘으면 오류 한 줄', async () => {
     await setState({ points: 100 });
     await ready();
@@ -265,6 +299,22 @@ describe('스킬 구입 화면', () => {
       m.error({ code: 'required-over', required: 240, points: 100, short: 140 }),
     );
     expect(screen.queryByTestId('spb-balance')).toBeNull();
+  });
+
+  it('확인 전인 자동 우선 구매는 추천을 막지 않고 알린다. 직접 정한 것은 오류로 알린다(D191)', async () => {
+    const gold = row('103', '금색 스킬', { required: true, reviewed: false });
+    await setState({ rows: [ROWS[0]!, ROWS[1]!, gold] });
+    await ready();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(m.held(['금색 스킬']))).toBeTruthy();
+    const table = screen.getByRole('table', { name: m.result.caption });
+    expect(cells(table, NAMES).map((r) => r[0])).toEqual(['코너 회복', '직선 가속']);
+    await setState({ rows: [ROWS[0]!, { ...gold, requiredByUser: true }] });
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        m.error({ code: 'required-invalid', id: '103', name: '금색 스킬', reason: 'unreviewed' }),
+      ),
+    );
   });
 
   it('설정: 보유 Pt·할인·균형을 저장한다', async () => {
@@ -280,6 +330,25 @@ describe('스킬 구입 화면', () => {
     await waitFor(() => expect(S.budgetState.value.value.discount).toBe(10));
     fireEvent.click(screen.getByRole('switch'));
     await waitFor(() => expect(S.budgetState.value.value.balance).toBe(false));
+  });
+
+  it('보유 Pt를 비우면 0으로 계산하고, 비운 동안은 빈 칸·벗어나면 0(D140)', async () => {
+    await setState({ points: 1000, rows: [ROWS[0]!, ROWS[1]!] });
+    await ready();
+    const points = screen.getByRole('textbox', { name: m.settings.points }) as HTMLInputElement;
+    for (const text of ['100', '10', '1', '']) {
+      fireEvent.input(points, { target: { value: text } });
+      await waitFor(() => expect(S.budgetState.value.value.points).toBe(Number(text)));
+    }
+    expect(points.value).toBe('');
+    expect(screen.getByText('/ 0 Pt')).toBeTruthy();
+    // 이어서 적으면 앞에 0이 붙지 않는다
+    fireEvent.input(points, { target: { value: '5' } });
+    await waitFor(() => expect(S.budgetState.value.value.points).toBe(5));
+    fireEvent.input(points, { target: { value: '' } });
+    await waitFor(() => expect(S.budgetState.value.value.points).toBe(0));
+    fireEvent.focusOut(points);
+    await waitFor(() => expect(points.value).toBe('0'));
   });
 
   it('전체 후보: 제외 목록과 표(효율 큰 순)', async () => {
@@ -315,13 +384,6 @@ describe('스킬 구입 화면', () => {
   it('스킬 추가: 이미 있으면 알리고, 없으면 확인된 Lv0 행으로 넣는다', async () => {
     await setState({ rows: [ROWS[0]!] });
     await ready();
-    const pick = async (name: string) => {
-      const box = screen.getByRole('combobox', { name: m.candidates.addLabel });
-      fireEvent.focusIn(box);
-      fireEvent.input(box, { target: { value: name } });
-      const option = await screen.findByRole('option', { name });
-      fireEvent.click(option);
-    };
     await pick('코너 회복');
     await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(m.candidates.duplicate));
     await pick('금색 스킬');
@@ -329,6 +391,48 @@ describe('스킬 구입 화면', () => {
       expect(toasts.success).toHaveBeenCalledWith(m.candidates.added('금색 스킬')),
     );
     expect(stored('금색 스킬')).toMatchObject({ hintLv: 0, reviewed: true, required: true });
+  });
+
+  it('스킬 추가: 다른 탭이 그사이 고친 값을 덮지 않는다', async () => {
+    await setState({ rows: [ROWS[0]!], points: 700 });
+    await ready();
+    const tab = await otherTab();
+    await tab.set({ ...(await tab.get()), points: 900, rows: [ROWS[0]!, ROWS[3]!] });
+    expect(S.budgetState.value.value.points).toBe(700); // 이 화면은 아직 모른다
+    await pick('금색 스킬');
+    await waitFor(() =>
+      expect(toasts.success).toHaveBeenCalledWith(m.candidates.added('금색 스킬')),
+    );
+    const names = (s: BudgetState) => s.rows.map((r) => r.name);
+    const saved = await tab.get();
+    expect(saved.points).toBe(900);
+    expect(names(saved)).toEqual(['코너 회복', '페이스 업', '금색 스킬']);
+    expect(S.budgetState.value.value).toEqual(saved);
+  });
+
+  it('스킬 추가: 다른 탭이 같은 스킬을 먼저 넣었으면 두 번 넣지 않고 이미 있다고 알린다', async () => {
+    await setState({ rows: [ROWS[0]!] });
+    await ready();
+    const tab = await otherTab();
+    await tab.set({ ...(await tab.get()), rows: [ROWS[0]!, ROWS[3]!] });
+    await pick('페이스 업');
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(m.candidates.duplicate));
+    expect(toasts.success).not.toHaveBeenCalled();
+    expect((await tab.get()).rows.map((r) => r.key)).toEqual([ROWS[0]!.key, ROWS[3]!.key]);
+  });
+
+  it('자료에 비용이 없는 계승 스킬도 고를 수 있고, 비용을 넣으면 계산한다(D253)', async () => {
+    await setState({ rows: [] });
+    await ready();
+    const box = screen.getByRole('combobox', { name: m.candidates.addLabel });
+    fireEvent.focusIn(box);
+    fireEvent.input(box, { target: { value: '새 계승' } });
+    fireEvent.click(await screen.findByRole('option', { name: '새 계승 스킬' }));
+    await waitFor(() => expect(stored('새 계승 스킬')).toMatchObject({ cost: null }));
+    expect(await screen.findByText(m.held(['새 계승 스킬']))).toBeTruthy();
+    const d = openRow('새 계승 스킬');
+    fireEvent.input(within(d).getByRole('spinbutton'), { target: { value: '180' } });
+    await waitFor(() => expect(screen.queryByText(m.held(['새 계승 스킬']))).toBeNull());
   });
 
   it('초기화: 확인을 받고 후보와 Pt를 비운다', async () => {
@@ -364,6 +468,44 @@ describe('스킬 구입 화면', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: m.backup.import }));
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(m.backup.restored));
     expect(S.budgetState.value.value.points).toBe(321);
+  });
+});
+
+describe('목표 주자의 고유·진화가 요구하는 스킬(D122)', () => {
+  beforeEach(async () => {
+    const need = val('105', {
+      score: 0,
+      reasons: [{ code: 'runner-trigger', skillIds: ['9'], kinds: ['unique', 'evolution'] }],
+    });
+    goal.profile.value = {
+      ...profile,
+      skills: [...profile.skills, need],
+      index: { ...profile.index, '105': profile.skills.length },
+    } as unknown as GoalProfile;
+    await setState({ rows: [ROWS[0]!, ROWS[1]!, row('105', '포지션 센스')], points: 300 });
+  });
+
+  it('점수가 0이어도 우선 구매로 추천하고 이유를 보인다. 끄면 끈 대로 둔다', async () => {
+    await ready();
+    const picks = () => cells(screen.getByRole('table', { name: m.result.caption }), NAMES);
+    expect(picks()[0]).toEqual([
+      '포지션 센스',
+      '우선 구매: 고유와 진화 발동',
+      '있으면 좋음',
+      '120',
+      '0.00',
+    ]);
+    const d = openRow('포지션 센스');
+    expect(
+      within(d).getByText('육성할 우마무스메의 고유와 진화 스킬이 발동하려면 필요해요'),
+    ).toBeTruthy();
+    const required = within(d).getByRole('checkbox', { name: m.detail.required });
+    expect((required as HTMLInputElement).checked).toBe(true);
+    // 저장된 행은 그대로라 목표를 바꾸면 우선 구매도 사라진다
+    expect(stored('포지션 센스').required).toBe(false);
+    fireEvent.click(required);
+    await waitFor(() => expect(picks().map((r) => r[0])).not.toContain('포지션 센스'));
+    expect(stored('포지션 센스')).toMatchObject({ required: false, requiredByUser: true });
   });
 });
 

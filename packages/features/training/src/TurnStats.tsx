@@ -23,7 +23,7 @@ export function TurnStats() {
         start={0}
         step={24}
         format={(v) => (v >= 72 ? m.years[3] : (m.years[Math.floor(v / 24)] ?? ''))}
-        current={t.turn}
+        {...(t.turn > 0 ? { current: t.turn } : {})}
       />
     </Panel>
   );

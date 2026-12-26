@@ -5,9 +5,11 @@
  *
  * 탐색: 같은 캐릭터 카드는 한 덱에 한 장뿐이라 캐릭터를 묶음 하나로 보고, 묶음마다 한 장을 쓰거나
  * 건너뛴다. 쓴 장수가 같은 상태끼리 챙긴 스킬이 포함되면 버려도 결과가 같다(스킬은 늘기만 한다).
- * 상태가 `limit`을 넘으면 많이 챙긴 것만 남기고 `complete: false`로 알린다.
+ * 상태가 `limit`을 넘으면 많이 챙긴 것만 남기고 `complete: false`로 알린다. 그래도 가장 많이 챙기는 경우는
+ * 완전 탐색(cover.ts)으로 따로 찾아 빠지지 않게 한다. 꼭 챙길·포기할 스킬을 정하면 그 안에서도 같다.
  */
 import type { TrainingEvent } from '@uma/schema/data';
+import { bestCover } from './cover.ts';
 import { cardOptions, type CardOption, type EventCard } from './event-options.ts';
 
 /** 덱에 못 쓰는 이유: 인자작 대상과 같은 캐릭터 / 미출시 / R·SR 제외 */
@@ -31,7 +33,11 @@ export interface CaseInput {
   covered?: ReadonlySet<string>;
   /** true면 미보유 카드도 장수 제한 없이 쓴다(출시된 모든 카드) */
   anyCard?: boolean;
-  /** 꼭 챙길·포기할 스킬. 한도를 넘어 줄일 때 여기에 맞는 상태부터 남긴다(결과를 거르지는 않는다) */
+  /**
+   * 꼭 챙길·포기할 스킬. 한도를 넘어 줄일 때 여기에 맞는 상태부터 남기고, 여기에 맞는 가장 좋은 경우를 꼭 넣는다.
+   * `drop`이 있으면 그 스킬 없이 더 늘릴 수 없는 경우도 모두 찾는다.
+   * 결과를 거르지는 않는다(`narrowCases`)
+   */
   keep?: ReadonlySet<string>;
   drop?: ReadonlySet<string>;
   /** 칸별로 남기는 상태 수 */
@@ -170,6 +176,35 @@ function search(groups: readonly (readonly Mode[])[], limit: number, keep: Bits,
   return { states: best.sort((a, b) => b.size - a.size), complete };
 }
 
+/** `keep`을 모두 챙기면서 가장 많이 챙기는 상태. 없으면 null */
+function bestState(modes: readonly Mode[], keep: Bits): State | null {
+  const at = (b: Bits) =>
+    Array.from({ length: 2 * WORD }, (_, i) => i).filter((i) =>
+      i < WORD ? b.lo & (1 << i) : b.hi & (1 << (i - WORD)),
+    );
+  const kept = new Set(at(keep));
+  const { plays } = bestCover({
+    plays: groupModes(modes).flatMap((group, g) =>
+      group.map((item) => ({
+        item,
+        group: String(g),
+        borrowed: item.borrowed === 1,
+        skills: at(item),
+      })),
+    ),
+    slots: DECK_SIZE,
+    rentals: 1,
+    // 꼭 챙길 스킬 하나는 나머지를 모두 더한 것보다 앞선다
+    first: Array.from({ length: 2 * WORD }, (_, i) => (kept.has(i) ? 2 * WORD : 1)),
+  });
+  let state: State | null = null;
+  for (const { item: mode } of plays) {
+    const bits: Bits = { lo: (state?.lo ?? 0) | mode.lo, hi: (state?.hi ?? 0) | mode.hi };
+    state = { ...bits, size: sizeOf(bits), mode, prev: state };
+  }
+  return state && includes(state, keep) ? state : null;
+}
+
 /** 같은 스킬을 챙기는 채로 `slot`에 바꿔 넣을 수 있는 카드 */
 function alternativesOf(modes: readonly Mode[], deck: readonly Mode[], slot: number, goal: Bits) {
   const others = deck.filter((_, i) => i !== slot);
@@ -229,12 +264,32 @@ export function findDeckCases(input: CaseInput): CaseResult {
     })),
   );
   const reachable = new Set(modes.flatMap((m) => m.option.skills));
-  const { states, complete } = search(
-    groupModes(modes),
-    input.limit ?? DEFAULT_LIMIT,
-    known(input.keep),
-    known(input.drop),
-  );
+  const keep = known(new Set([...(input.keep ?? [])].filter((id) => reachable.has(id))));
+  const drop = known(input.drop);
+  const none: Bits = { lo: 0, hi: 0 };
+  const limit = input.limit ?? DEFAULT_LIMIT;
+  const isClean = (s: Bits) => !(s.lo & drop.lo) && !(s.hi & drop.hi);
+  let states: State[] = [];
+  /** 목록에 더한다. 스킬이 모두 들어 있는 것은 빼되, 포기한 스킬이 없는 경우를 있는 경우로 가리지는 않는다 */
+  const add = (next: State) => {
+    const covers = (a: State, b: State) => includes(a, b) && (isClean(a) || !isClean(b));
+    if (states.some((s) => covers(s, next))) return;
+    states = [...states.filter((s) => !covers(next, s)), next];
+  };
+  /** `usable`로 얻는 경우를 더한다. 다 찾았으면 true. 다 찾지 못했으면 가장 많이 챙기는 경우를 따로 찾아 넣는다 */
+  const collect = (usable: readonly Mode[]) => {
+    const found = search(groupModes(usable), limit, keep, drop);
+    found.states.forEach(add);
+    if (found.complete) return true;
+    const bests = [bestState(usable, none), sizeOf(keep) ? bestState(usable, keep) : null];
+    for (const best of bests) if (best) add(best);
+    // 모두 챙기는 경우는 다른 경우를 모두 포함하므로 더 찾을 것이 없다
+    return bests[0]?.size === new Set(usable.flatMap((m) => m.option.skills)).size;
+  };
+  const full = collect(modes);
+  // 포기할 스킬까지 챙기는 경우에 가려 빠진 것이 있으므로, 그 스킬을 주지 않는 방법만으로도 찾는다
+  const complete = !sizeOf(drop) || collect(modes.filter(isClean)) ? full : false;
+  states.sort((a, b) => b.size - a.size);
 
   const cases = states
     .filter((s) => s.size > 0)

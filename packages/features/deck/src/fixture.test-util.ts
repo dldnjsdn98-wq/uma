@@ -90,6 +90,7 @@ export const data: DeckData = {
   index: buildSkillIndex(file(['1', '2', '3', '4'].map(skill))),
   performance: supports.map((s) => perf(s.id)),
   guides: [],
+  skillOptions: new Map(),
 };
 const valuation = (
   skillId: string,
@@ -132,6 +133,9 @@ export const profile = {
     order: [],
   },
   balance: [],
+  adjustments: { required: [], excluded: [], weights: {} },
+  recovery: {},
+  valuator: { id: 'heuristic' },
   index: { '1': 0, '2': 1, '3': 2, '4': 3 },
 } as unknown as GoalProfile;
 const owned = new Set(['30001', '30002']);

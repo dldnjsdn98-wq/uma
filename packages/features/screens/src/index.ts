@@ -1,8 +1,8 @@
-import { createLogger } from '@uma/core';
+import { createLogger, IntentError } from '@uma/core';
 import { defineFeature } from '@uma/schema';
 import { getPlatform, getStorage, lazyPage } from '@uma/runtime';
 import { toast } from '@uma/ui';
-import { reconcileScreens, screensBackupSlice } from './actions.ts';
+import { addScreens, reconcileScreens, screensBackupSlice } from './actions.ts';
 import { startAutoImport } from './folder-import.ts';
 import { m } from './messages.ts';
 import { deps } from './state.ts';
@@ -24,6 +24,14 @@ export default defineFeature({
   Page: lazyPage(() => import('./ScreensPage.tsx')),
   storage: [screensStore, folderImportStore],
   backup: screensBackupSlice(deps),
+  intents: {
+    'screens.add': async ({ image, name = '' }) => {
+      const file = new File([image], name, { type: image.type });
+      const { added } = await addScreens(deps(), [file], 'capture');
+      if (!added[0]) throw new IntentError('사진을 보관하지 못했습니다', 'screens.add');
+      return { id: added[0].id };
+    },
+  },
   setup() {
     // 지난 실행에서 끊긴 삭제가 남긴 참조를 정리한다(화면을 막지 않게 뒤에서).
     void reconcileScreens(deps()).catch((e) => log.warn('보관함 정리 실패', e));

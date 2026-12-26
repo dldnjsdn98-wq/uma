@@ -1,5 +1,6 @@
 import type { Capability } from '@uma/schema';
 import type { CaptureSourceInfo, FrameSource } from '@uma/schema/capture';
+import type { PlatformAi } from './ai.ts';
 import type { OverlayOutline } from './outlines.ts';
 import { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
@@ -187,6 +188,12 @@ export interface PlatformOverlay {
    * 그리거나 지웠으면 true, 지원하지 않는 기기(데스크톱)·권한 없음·실패면 아무 일 없이 false.
    */
   setOutlines(outlines: readonly OverlayOutline[]): Promise<boolean>;
+  /**
+   * 기기가 스스로 지웠거나 그리지 못한 테두리를 **다시 그릴 수 있게 됐을 때** 한 번 부른다(회전, 공유한 앱이 가려졌다 돌아옴 등).
+   * 옛 테두리를 되살리지 않으므로 받으면 그때의 목록을 setOutlines로 다시 보낸다. 앱이 `[]`로 지웠으면 부르지 않는다.
+   * 돌려준 함수로 끊는다. 지원하지 않는 기기에서는 부르지 않는다.
+   */
+  onOutlinesLost(cb: () => void): () => void;
 }
 
 /**
@@ -214,6 +221,8 @@ export interface Platform {
   readonly folderWatch?: PlatformFolderWatch;
   /** 항상 위 오버레이 창(데스크톱 T15, 안드로이드 버블 T19). `has('overlayWindow')`일 때만 */
   readonly overlay?: PlatformOverlay;
+  /** 사용자의 API 키로 AI에게 물어보기(데스크톱 T17, 안드로이드 T19). 웹판에는 없다 */
+  readonly ai?: PlatformAi;
 }
 
 export function capabilitySet(caps: readonly Capability[]): Pick<Platform, 'capabilities' | 'has'> {

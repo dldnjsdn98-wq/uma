@@ -12,6 +12,15 @@ import { RENTAL_SLOT } from './store.ts';
 const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
+/** 흰 스킬인데 주는 서포트를 못 찾음. 필수 목록과 못 얻는 목표 스킬에서 같은 말을 쓴다 */
+const NO_ROUTE = {
+  label: '경로 미확인',
+  help: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
+};
+
+/** 덱 카드가 주지만 고를 수 없는 스킬 */
+const CHOICE_HELP = '덱 카드가 주지만, 더 챙기는 다른 선택지와 함께 고를 수 없어요';
+
 export const m = {
   /** 화면·메뉴 이름. 탭 이름(인자작 덱·본육성 덱)과 구분한다 */
   title: '덱',
@@ -33,6 +42,7 @@ export const m = {
     label: '인자작 대상',
     placeholder: '육성 우마무스메 이름',
     pick: '대상 고르기',
+    clear: '비우기',
     plan: '가계도 계획',
     clearPlan: '계획 해제',
     planHelp: '가계도가 넘긴 새로 육성할 개체예요. 목표 스킬을 반드시 남기도록 설계해요',
@@ -54,10 +64,11 @@ export const m = {
     deck: '덱 점수',
     deckHelp: '덱 6장이 주는 목표 스킬 가치와 성능의 합이에요. 같은 목표에서 덱끼리 비교할 때 써요',
     coverageHelp: '목표의 필수·핵심 스킬 중 이 덱과 인자작 대상 본체로 얻는 비율',
-    guideHelp: (name: string, source: 'guide' | 'lists') =>
-      `‘${name}’의 ${source === 'guide' ? '스킬 우선순위' : '필수·추천 순서'}를 덱 대상으로 써요. 금색 스킬은 하위 흰 스킬로 바꿔요`,
+    guideHelp: (name: string, source: 'guide' | 'lists', filled: boolean) =>
+      `‘${name}’의 ${source === 'guide' ? '스킬 우선순위' : '필수·추천 순서'}를 먼저 챙겨요. 금색 스킬은 하위 흰 스킬로 바꿔요${filled ? '. 나머지는 목표 점수가 높은 스킬이에요' : ''}`,
   },
-  guideBasis: '공략 기준',
+  guideCount: (covered: number, all: number) => `공략 ${covered}/${all}`,
+  guideSkill: '공략',
   guideFallback: '공략',
   slot: {
     rental: '대여',
@@ -77,14 +88,16 @@ export const m = {
   status: {
     deck: '덱',
     body: '본체',
+    choice: '다른 선택지',
     owned: '자리 부족',
     rental: '대여 후보',
-    inherit: '계승 필요',
+    inherit: NO_ROUTE.label,
   } satisfies Record<TargetStatus, string>,
   statusHelp: {
+    choice: CHOICE_HELP,
     owned: '보유 카드에 있지만 덱에 자리가 없어요',
     rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
-    inherit: '어느 서포트로도 얻을 수 없어요. 가계도 계승이 필요해요',
+    inherit: NO_ROUTE.help,
   } as Partial<Record<TargetStatus, string>>,
   tree: { title: '카드별 목표 스킬' },
   missing: { count: (n: number) => `못 얻는 목표 스킬 ${n}`, none: '목표 핵심 스킬을 모두 덮어요' },
@@ -94,23 +107,55 @@ export const m = {
       banned: '대회 금지',
       mismatch: '조건 불일치',
       unique: '고유',
+      parent: '계승',
       upper: '상위 스킬',
       deck: '덱',
       body: '본체',
+      choice: '다른 선택지',
       owned: '자리 부족',
       rental: '대여 후보',
-      inherit: '경로 미확인',
+      inherit: NO_ROUTE.label,
     } satisfies Record<RequiredState, string>,
     help: {
       banned: '이 대회에서 금지된 스킬이에요',
       mismatch: '이 레이스·각질에서는 발동 조건이 맞지 않아요',
       unique: '본체 고유·진화 스킬이라 인자나 구입으로 얻을 수 없어요. 따로 확인하세요',
+      parent: '다른 우마무스메의 고유 스킬이라 부모로 계승해야 얻어요',
       upper: '금색 등 흰 인자로 남길 수 없는 스킬이에요. 하위 흰 스킬로 이어지는지 따로 확인하세요',
       owned: '보유 카드에 있지만 덱에 자리가 없어요',
       rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
-      inherit: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
+      choice: CHOICE_HELP,
+      inherit: NO_ROUTE.help,
     } as Partial<Record<RequiredState, string>>,
+    /** 계승 고유의 도움말 뒤에 붙인다 */
+    parentCards: (names: string) => `. 부모 후보: ${names}`,
   },
+  excluded: {
+    title: (n: number) => `뺀 스킬 ${n}개`,
+    help: '이 목표의 인자작 덱에서만 빠져요',
+    restore: '다시 넣기',
+    restoreOne: (name: string) => `${name} 다시 넣기`,
+    restoreAll: '모두 다시 넣기',
+  },
+  options: {
+    heading: '다른 추천 덱',
+    title: (n: number) => `추천 ${n}`,
+    core: (got: number, all: number) => `핵심 ${got}/${all}`,
+    score: (n: string) => `점수 ${n}`,
+    more: '더 얻음',
+    less: '못 얻음',
+    use: '이 덱 쓰기',
+    skills: '스킬 보기',
+    got: (n: number) => `얻는 목표 스킬 ${n}`,
+    used: '이 덱을 써요',
+    restored: '추천 덱을 써요',
+    chosen: '고른 덱',
+    differs: '추천과 다름',
+    back: '추천으로 바꾸기',
+    lost: (names: string) => `쓸 수 없게 된 카드가 있어요: ${names}`,
+  },
+  how: { hint: '훈련 힌트', event: '이벤트' },
+  swap: { title: (n: number) => `바꿔 넣을 카드 ${n}` },
   extra: { title: '추가 후보', none: '더 얻을 수 있는 카드가 없어요' },
   advanced: {
     title: '고급',

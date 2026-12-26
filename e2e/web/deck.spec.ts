@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { saveNewGoal } from '../helpers.ts';
+import { saveNewGoal, storedRecord } from '../helpers.ts';
 
 /** 인자작 덱(T07): 본육성 덱의 획득 가능 스킬 드로어(DECK-05) — 넓은 화면과 폰 화면 모두 */
 test.describe('인자작 덱', () => {
@@ -22,6 +22,152 @@ test.describe('인자작 덱', () => {
     await expect(page.getByText('덱에 적용됨')).toBeVisible();
     const cards = page.getByRole('group', { name: /^추천 덱/ });
     await expect(cards.getByText('고정').first()).toBeVisible();
+  });
+
+  test('적용한 카드에서 정한 이벤트 선택지를 다시 본다(D93) @phone', async ({ page }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
+    // 나카야마 페스타만 주고, 앞 이벤트에서 2번을 골라야 나온다
+    const name = '결사의 각오';
+    await page.getByRole('combobox', { name: '챙길 스킬' }).fill(name);
+    await page.getByRole('option', { name, exact: true }).click();
+    await page.getByRole('button', { name: '덱에 적용' }).click();
+    await page
+      .getByRole('group', { name: /^추천 덱/ })
+      .getByRole('listitem')
+      .filter({ hasText: '나카야마 페스타' })
+      .getByRole('button', { name: /^선택지 \d/ })
+      .click();
+    const chosen = page.getByRole('region', { name: '고를 이벤트 선택지' });
+    // 추천이 정한 다른 선택지와 섞여도 정한 것이 그대로 보인다
+    await expect(chosen.getByText(name)).toBeVisible();
+    await expect(chosen.getByText(/^2\. /).first()).toBeVisible();
+  });
+
+  test('추천 덱에서 고를 이벤트 선택지를 보이고, 육성 도우미가 읽게 남긴다 @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('button', { name: '고급', exact: true }).click();
+    await page.getByText('R·SR도 후보에 넣기').click();
+    // 고정하지 않은 추천 카드에도 선택지가 붙는다
+    const cards = page.getByRole('group', { name: /^추천 덱 6장/ });
+    await cards
+      .getByRole('button', { name: /^선택지 \d/ })
+      .first()
+      .click();
+    await expect(page.getByRole('region', { name: '고를 이벤트 선택지' })).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (await storedRecord<{ eventChoices: unknown[] }>(page, 'deck.shown'))?.eventChoices
+            .length,
+      )
+      .toBeGreaterThan(0);
+  });
+
+  test('다른 추천 덱의 스킬을 보고 골라 쓰고, 새로고침해도 남으며, 추천으로 되돌린다 @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('button', { name: '고급', exact: true }).click();
+    await page.getByText('R·SR도 후보에 넣기').click();
+    const options = page.getByRole('region', { name: '다른 추천 덱' });
+    await expect(options.getByRole('group')).toHaveCount(3);
+    const second = options.getByRole('group', { name: '추천 2' });
+    await second.getByRole('button', { name: '스킬 보기' }).click();
+    await expect(second.getByRole('region', { name: /^얻는 목표 스킬/ })).toBeVisible();
+    const names = (box: Locator) =>
+      box
+        .getByRole('img')
+        .evaluateAll((els) =>
+          els.flatMap((el) => (el instanceof HTMLImageElement ? [el.alt] : [])).sort(),
+        );
+    const cards = page.getByRole('group', { name: /^추천 덱/ });
+    const [first, picked] = [await names(cards), await names(second)];
+    expect(picked).not.toEqual(first);
+
+    await second.getByRole('button', { name: '이 덱 쓰기' }).click();
+    await expect(page.getByText('고른 덱', { exact: true })).toBeVisible();
+    expect(await names(cards)).toEqual(picked);
+    await page.reload();
+    await expect(page.getByText('고른 덱', { exact: true })).toBeVisible();
+    expect(await names(cards)).toEqual(picked);
+    // 추천은 목록으로 내려가 있다
+    await expect(options.getByRole('group', { name: '추천 1' })).toBeVisible();
+    await page.getByRole('button', { name: '추천으로 바꾸기' }).click();
+    await expect(page.getByText('고른 덱', { exact: true })).toHaveCount(0);
+    expect(await names(cards)).toEqual(first);
+  });
+
+  test('폭 320에서 추천 덱과 스킬 목록을 모두 펴도 가로로 넘치지 않는다', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    const options = page.getByRole('region', { name: '다른 추천 덱' });
+    await expect(options.getByRole('group').first()).toBeVisible();
+    for (const name of ['스킬 보기', /^얻는 목표 스킬/, /^못 얻는 목표 스킬/]) {
+      const box = name === '스킬 보기' ? options : page;
+      const button = box.getByRole('button', { name }).first();
+      while (await button.count()) {
+        if ((await button.getAttribute('aria-expanded')) === 'true') break;
+        await button.click();
+      }
+    }
+    const wide = await page.getByRole('main').evaluate((main) => {
+      const right = document.documentElement.clientWidth;
+      return [...main.querySelectorAll('*')]
+        .filter((el) => el.checkVisibility() && !el.closest('[role=tooltip], [role=tablist]'))
+        .filter((el) => el.getBoundingClientRect().right > right + 1)
+        .map((el) => `${el.className || el.tagName}: ${el.textContent!.slice(0, 20)}`);
+    });
+    expect(wide).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
+  test('육성 도우미가 불러올 수 있게 화면에 보인 6장을 남긴다(D113)', async ({ page }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    // R·SR은 항상 보유라 6장이 찬다
+    await page.getByRole('button', { name: '고급', exact: true }).click();
+    await page.getByText('R·SR도 후보에 넣기').click();
+    const cards = page.getByRole('group', { name: /^추천 덱 6장/ }).locator('.uma-image-card img');
+    await expect(cards).toHaveCount(6);
+    // 육성 도우미는 웹판에 없어 저장한 값으로 확인한다
+    const shown = await cards.evaluateAll((els) => els.map((el) => el.getAttribute('src')!));
+    await expect
+      .poll(async () => (await storedRecord<{ slots: string[] }>(page, 'deck.shown'))?.slots)
+      .toEqual(shown.map((src) => /(\d+)\D*$/.exec(src.replace(/\.\w+$/, ''))![1]));
+  });
+
+  test('고른 인자작 대상이 이름으로 보이고, 새로고침해도 남으며, 비울 수 있다(D123) @phone', async ({
+    page,
+  }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('combobox', { name: '인자작 대상' }).fill('스틸 인 러브');
+    await page
+      .getByRole('option', { name: /스틸 인 러브/ })
+      .first()
+      .click();
+    const current = page.getByRole('group', { name: '인자작 대상' });
+    await expect(current.getByText(/스틸 인 러브/)).toBeVisible();
+    await expect
+      .poll(async () => (await storedRecord<{ trainee: string }>(page, 'deck.state'))?.trainee)
+      .toBeTruthy();
+    await page.reload();
+    await expect(current.getByText(/스틸 인 러브/)).toBeVisible();
+    await current.getByRole('button', { name: '비우기' }).click();
+    await expect(current).toBeHidden();
   });
 
   test('폰에서도 설명을 읽는다: 못 얻는 이유, 경우의 표시(D63) @phone', async ({
@@ -50,7 +196,7 @@ test.describe('인자작 덱', () => {
     await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
     const search = page.getByRole('combobox', { name: '챙길 스킬' });
     // 앞은 연속 이벤트가 끊길 수 있고, 뒤는 선택지 자료가 없다. 둘 다 미보유라 적용할 수 없다
-    for (const name of ['슈퍼 럭키 세븐', '비할 바 없는']) {
+    for (const name of ['슈퍼 럭키 세븐', '공회전']) {
       await search.fill(name);
       await page.getByRole('option', { name, exact: true }).click();
     }

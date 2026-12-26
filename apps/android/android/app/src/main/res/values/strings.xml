@@ -13,6 +13,7 @@
     <string name="overlay_keepalive_running">버블 표시 중</string>
     <string name="general_channel">알림</string>
     <string name="overlay_bubble">인자 공방 버블</string>
+    <string name="overlay_closed_hint">화면 인식은 계속돼요. 버블은 알림의 [버블 띄우기]로 다시 열어요</string>
     <string name="overlay_move">패널 옮기기</string>
     <string name="overlay_resize">패널 크기 바꾸기</string>
     <string name="overlay_bubble_clickthrough">인자 공방 버블, 클릭 통과 중. 길게 눌러 끄기</string>

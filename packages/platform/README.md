@@ -48,6 +48,22 @@ const stop = platform.folderWatch?.start((files) => addScreens(deps, files, 'fol
 stop?.(); // 끈 동안 생긴 파일은 다음에 켤 때 가져오지 않는다
 ```
 
+## AI에게 물어보기(T23, `platform.ai`)
+
+사용자가 자기 API 키를 넣었을 때만 쓴다. 웹판에는 없다. 자세한 뜻은 `src/ai.ts`.
+
+```ts
+const ai = platform.ai; // 없으면 설정과 버튼을 보이지 않는다
+const saved = await ai.setKey('claude', key); // 실패: no-secure-storage | bad-format. 키를 다시 읽는 함수는 없다
+const m = await ai.models('claude'); // 키 확인도 이것으로 한다
+const r = await ai.ask({ provider: 'claude', model, system, input, schema });
+if (r.ok) check(r.json); // 스키마의 길이 제한 등은 부르는 쪽이 확인한다
+await ai.cancel(); // 턴이 바뀌면 멈춘다
+```
+
+- 스키마의 객체마다 `additionalProperties: false`와 `required`를 적는다.
+- `system`은 바뀌지 않는 앞부분, `input`은 이번에 바뀐 값이다(앞부분이 같으면 값이 싸진다).
+
 ## 게임 화면 캡처(T04, `has('screenCapture')`)
 
 읽기 전용이다. 창 그림만 받고 입력 자동화·메모리 접근은 하지 않는다. 프레임은 저장·전송하지 않는다.
@@ -87,6 +103,6 @@ const ocr = createAndroidOcr(bridge); // ML Kit 한국어 → OcrEngine(캡처 �
 
 - `capture.picker`는 `'browser'`(시스템이 화면을 고른다), `listSources()`는 빈 배열, 기억하지 않는다.
 - 파일 열기는 WebView 파일 선택, 저장은 시스템 문서 창(SAF), 알림은 네이티브.
-- 오버레이(`platform.overlay`, 공용 `PlatformOverlay`)는 버블 + 접이식 패널이다. `open('training')` = 버블 띄우고 패널 펼침, `onState`의 `open` = 버블 표시, `publish`는 패널로 보내고 패널이 'ready'를 보내면 마지막 값을 다시 보낸다. 패널은 `mountTrainingOverlay(root, platform, { subscribe })`로 T15 오버레이를 그린다. `setOutlines([{ rect, tone, label }])`는 게임 화면 위에 테두리를 그린다(TRN-12): 좌표는 마지막 캡처 프레임 기준 0~1, 줄 때마다 전체 교체, `[]`면 지우기. 지원하지 않으면 `false`. 권한 안내는 앱이 `bridge.device`로 직접 다룬다.
+- 오버레이(`platform.overlay`, 공용 `PlatformOverlay`)는 버블 + 접이식 패널이다. `open('training')` = 버블 띄우고 패널 펼침, `onState`의 `open` = 버블 표시, `publish`는 패널로 보내고 패널이 'ready'를 보내면 마지막 값을 다시 보낸다. 패널은 `mountTrainingOverlay(root, platform, { subscribe })`로 T15 오버레이를 그린다. `setOutlines([{ rect, tone, label }])`는 게임 화면 위에 테두리를 그린다(TRN-12): 좌표는 마지막 캡처 프레임 기준 0~1, 줄 때마다 전체 교체, `[]`면 지우기. 지원하지 않으면 `false`. 회전 등으로 기기가 스스로 지우면, 다시 그릴 수 있게 된 때 `onOutlinesLost(cb)`로 알린다(받으면 다시 보낸다). 권한 안내는 앱이 `bridge.device`로 직접 다룬다.
 - OCR은 앱 주입: 앱 진입점이 `setOcrProvider(() => createAndroidOcr(bridge))`(`@uma/workers/ocr`)를 부르면 기능 코드의 `ocrEngine()`이 ML Kit를 쓴다.
 - 프레임은 base64로 메모리에서만 넘긴다. 저장·전송하지 않는다.

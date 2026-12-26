@@ -73,7 +73,10 @@ export const ownScore = (r: OwnRow): number =>
 export const ownLimitBreak = (r: OwnRow): LimitBreak =>
   r.limitBreakEdit !== undefined ? r.limitBreakEdit : (r.limitBreakRead ?? null);
 
-export const factorName = (r: FactorRow): string | null => r.edit?.name ?? r.name;
+/** 이름 칸에 보일 글자. 쓰는 동안은 띄어쓰기와 빈 칸도 그대로 둔다(D275) */
+export const typedName = (r: FactorRow): string => r.edit?.name ?? r.name ?? '';
+/** 판정하고 보낼 이름. 비었으면 null */
+export const factorName = (r: FactorRow): string | null => typedName(r).trim() || null;
 export const factorStars = (r: FactorRow): 1 | 2 | 3 | null => r.edit?.stars ?? r.stars;
 /** 고쳐서 확정했거나, 충돌 없이 이름·별이 정해졌으면 믿을 만함 */
 export const factorConfident = (r: FactorRow): boolean =>
@@ -203,9 +206,11 @@ const COLOR_TO_FACTOR: Partial<
   green: 'unique',
 };
 
+export const colorCategoryOf = (c: FactorColor) => COLOR_TO_FACTOR[c];
+
 /** `factors.addIndividual` 입력으로 바꾼다(일치도 0~1 → 0~100) */
 export function toFactorEntryInput(f: FactorEntryOut): FactorEntryInput {
-  const color = f.colorCategory ? COLOR_TO_FACTOR[f.colorCategory] : undefined;
+  const color = f.colorCategory ? colorCategoryOf(f.colorCategory) : undefined;
   return {
     name: f.name,
     stars: f.stars,

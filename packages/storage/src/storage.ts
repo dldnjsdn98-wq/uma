@@ -2,6 +2,7 @@ import { createLogger } from '@uma/core';
 import type { KeyedStoreDefinition, SingleStoreDefinition, StoreDefinition } from '@uma/schema';
 import type { Entry, StorageBackend, StoreReplacement } from './backend.ts';
 import { migrateValue, StoreVersionError } from './define.ts';
+import { MEDIA_STORES } from './media-stores.ts';
 import { prepareDump, type PreparedRestore, type StoreDump } from './restore.ts';
 import {
   createStoreChannel,
@@ -38,13 +39,13 @@ export interface Storage {
   commitRestore(prepared: PreparedRestore): Promise<void>;
   /** 여러 store를 한 트랜잭션으로 교체한다(하나라도 실패하면 모두 그대로). */
   commitRestoreMany(prepared: readonly PreparedRestore[]): Promise<void>;
-  /** 등록된 모든 store(사진 포함)의 지금 내용을 뜬다. 백업 가져오기 전에 쓴다. */
+  /** 등록된 모든 store와 사진의 지금 내용을 뜬다. 백업 가져오기 전에 쓴다. */
   snapshot(): Promise<StorageSnapshot>;
   /** snapshot으로 되돌린다(한 트랜잭션). */
   restoreSnapshot(snapshot: StorageSnapshot): Promise<void>;
   /** prepareRestore + commitRestore. 형식이 틀리면 이 store는 바꾸지 않는다. */
   restore(def: StoreDefinition<unknown>, dump: StoreDump): Promise<void>;
-  /** store가 바뀔 때 알림(다른 화면·탭과 동기화용) */
+  /** 이 Storage로 store를 바꿀 때 알림(같은 탭의 다른 화면과 맞추는 용도). 다른 탭의 변경은 알리지 않는다 */
   subscribe(name: string, listener: StoreListener): () => void;
 }
 
@@ -152,6 +153,8 @@ export function createStorage(backend: StorageBackend): Storage {
     },
 
     async snapshot() {
+      // 사진 store는 사진을 처음 쓸 때 등록된다. 그 전이면 스냅샷에서 빠져 되돌릴 수 없으므로 먼저 등록한다
+      await storage.register([...MEDIA_STORES]);
       return queue.after([...defs.keys()], async () => {
         const items: StoreReplacement[] = [];
         for (const def of defs.values()) {

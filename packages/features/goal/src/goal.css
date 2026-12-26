@@ -15,14 +15,9 @@
   display: inline-flex;
   align-items: center;
 }
-/* 폰: 도움말을 아이콘이 아니라 요약 줄 가운데에 맞춘다(가장자리 아이콘에서 화면 밖으로 잘리지 않게) */
-@media (max-width: 640px) {
-  .goal-summary {
-    position: relative;
-  }
-  .goal-help .uma-tooltip-anchor {
-    position: static;
-  }
+/* 고르는 칸이 줄 전체로 늘어나지 않게 */
+.goal-pick {
+  flex: 0 1 12rem;
 }
 .goal-row--loose {
   gap: var(--uma-space-4);
@@ -46,6 +41,14 @@
   display: flex;
   flex-direction: column;
   gap: var(--uma-space-2);
+}
+.goal-picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 /* 범례 색 조각: 레일의 경사 띠와 같은 크기 */
 .goal-swatch {

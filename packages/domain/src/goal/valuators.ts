@@ -77,10 +77,13 @@ const E = {
   vision: 8,
   heal: 9,
   startDash: 10,
+  /** 느려지는 효과에 쓴다(값이 음수) */
+  slowDown: 21,
   currentSpeed: 22,
   targetSpeed: 27,
   laneSpeed: 28,
   accel: 31,
+  allStats: 32,
 } as const;
 
 /** 스킬 효과 요약(가장 큰 조건 묶음 기준, 자기 대상 효과만) */
@@ -127,6 +130,7 @@ function groupEffects(g: SkillDetail['groups'][number], distance: number): Effec
       case E.targetSpeed:
         s.speed += v * dur;
         break;
+      case E.slowDown:
       case E.currentSpeed:
         s.current += v * dur;
         break;
@@ -141,6 +145,10 @@ function groupEffects(g: SkillDetail['groups'][number], distance: number): Effec
       case E.gutsStat:
       case E.witStat:
         s.minorStat += v;
+        break;
+      case E.allStats:
+        s.stat += v * 2; // 스피드·파워
+        s.minorStat += v * 3; // 스태미나·근성·지능
         break;
       case E.heal:
         s.healPct += e.value / 100;

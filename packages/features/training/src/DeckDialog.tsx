@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import type { CatalogView } from '@uma/data';
 import { cardAliases } from '@uma/feature-collection/selectors';
@@ -8,7 +8,9 @@ import {
   scenarioOptions,
   type DeckSlotRef,
   type PlannedChoice,
+  type RaceEntry,
   type TrainingDeck,
+  type TrainingPurpose,
 } from '@uma/domain/training';
 import { includeUnreleased } from '@uma/feature-shell/selectors';
 import { ASSET_BASE, todayKst } from '@uma/runtime';
@@ -18,6 +20,7 @@ import { plannerTrainings } from '@uma/feature-planner/selectors';
 import { catalog, scenarios } from './data.ts';
 import { m } from './messages.ts';
 import { slotLabel } from './model.ts';
+import { EntriesField, PurposePick } from './RunPlan.tsx';
 import {
   applySource,
   planParentLinks,
@@ -32,6 +35,20 @@ const clone = (d: TrainingDeck): TrainingDeck => ({
   supports: [...d.supports],
   parents: [...d.parents],
 });
+
+/** 창에서 바꾼 칸만 지금 덱에 옮긴다: 열어 둔 사이 화면에서 읽은 칸을 빈 칸으로 지우지 않는다(D239) */
+function changedOnto(now: TrainingDeck, opened: TrainingDeck, deck: TrainingDeck): TrainingDeck {
+  type Id = string | null;
+  const pick = (cur: Id, was: Id, next: Id) => (next === was ? cur : next);
+  const each = (cur: readonly Id[], was: readonly Id[], next: readonly Id[]) =>
+    next.map((v, i) => pick(cur[i] ?? null, was[i] ?? null, v));
+  return {
+    scenario: pick(now.scenario, opened.scenario, deck.scenario),
+    trainee: pick(now.trainee, opened.trainee, deck.trainee),
+    supports: each(now.supports, opened.supports, deck.supports),
+    parents: each(now.parents, opened.parents, deck.parents),
+  };
+}
 
 /** 칸에 넣을 카드 선택지(R 서포트 제외) */
 function usePickerOptions(view: CatalogView | null) {
@@ -49,7 +66,7 @@ function usePickerOptions(view: CatalogView | null) {
           value: s.id,
           label: s.display.label,
           keywords: [s.display.name],
-          description: s.type,
+          description: m.deck.types[s.type] ?? '',
         })),
     };
   }, [view]);
@@ -122,14 +139,24 @@ function SlotTile({
  * 육성 시작·덱 고치기(TRN-01): 시나리오·육성마·서포트 6장·부모 2명. 자동 인식(시작 확인 화면)은 빈 칸만 채운다.
  * [불러오기]: 인자작 덱 기능(T07)의 본육성 덱·인자작 덱, 가계도(T09) 초안의 육성 단계(공개 selector로 읽는다).
  */
-export function DeckDialog({
-  open,
-  initial,
-  onClose,
-  onSave,
-}: {
+export function DeckDialog({ open, ...rest }: DeckDialogProps) {
+  return open ? <DeckForm {...rest} /> : null;
+}
+
+/** 육성 목적과 출주표 */
+export interface RunPlan {
+  purpose: TrainingPurpose | null;
+  entries: readonly RaceEntry[];
+  /** 목적을 사용자가 직접 골랐다: 덱을 불러와도 바꾸지 않는다 */
+  decided: boolean;
+}
+const EMPTY_PLAN: RunPlan = { purpose: null, entries: [], decided: false };
+
+interface DeckDialogProps {
   open: boolean;
   initial: TrainingDeck | null;
+  /** 지금 육성의 목적과 출주표(고칠 때) */
+  plan?: RunPlan;
   onClose: () => void;
   /** links: 가계도에서 불러온 부모 칸의 인자 평가 개체 연결(가계도에서 사용자가 연결한 것만) */
   onSave: (
@@ -137,20 +164,22 @@ export function DeckDialog({
     links: ParentLinks,
     /** 덱에서 정한 이벤트 선택지(불러왔을 때만, 아니면 null = 그대로) */
     choices: readonly PlannedChoice[] | null,
+    /** 바꾼 것만 */
+    plan: Partial<RunPlan>,
   ) => void;
-}) {
-  const [deck, setDeck] = useState<TrainingDeck>(clone(EMPTY_DECK));
+}
+
+/** 열 때마다 새로 만든다. 연 뒤에 effect로 비우면 그 사이에 고른 칸이 지워진다(D155) */
+function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDialogProps, 'open'>) {
+  const [opened] = useState<TrainingDeck>(() => clone(initial ?? EMPTY_DECK));
+  const [deck, setDeck] = useState(opened);
   const [links, setLinks] = useState<ParentLinks>([null, null]);
   const [choices, setChoices] = useState<readonly PlannedChoice[] | null>(null);
   const [slot, setSlot] = useState<DeckSlotRef | null>(null);
-  useEffect(() => {
-    if (open) {
-      setDeck(clone(initial ?? EMPTY_DECK));
-      setLinks([null, null]);
-      setChoices(null);
-      setSlot(null);
-    }
-  }, [open]);
+  const [planned] = useState(plan);
+  const [purpose, setPurpose] = useState(planned.purpose);
+  const [decided, setDecided] = useState(planned.decided);
+  const [entries, setEntries] = useState(planned.entries);
   const view = catalog.value;
   const options = usePickerOptions(view);
 
@@ -159,8 +188,12 @@ export function DeckDialog({
     const o = sources.find((x) => x.value === value);
     if (!o) return;
     setDeck((d) => applySource(d, o.source, deckSelection.value, plannerTrainings.value));
-    setLinks(planParentLinks(o.source, plannerTrainings.value));
+    // 덱은 부모를 바꾸지 않는다: 가계도에서 불러온 연결을 그대로 둔다(D247)
+    if (o.source.kind === 'plan') setLinks(planParentLinks(o.source, plannerTrainings.value));
     setChoices((cur) => sourceChoices(o.source, deckSelection.value) ?? cur);
+    // 덱을 불러오면 그 덱의 목적을 함께 정한다: 나중에 덱 화면에서 다른 덱을 골라도 이 육성의 목적은 그대로다.
+    // 가계도는 단계마다 달라 그대로 둔다
+    if (o.source.kind !== 'plan' && !decided) setPurpose(o.source.kind);
     setSlot(null);
   };
 
@@ -190,17 +223,28 @@ export function DeckDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
       title={initial ? m.deck.edit : m.deck.title}
       size="lg"
       footer={
-        <Button variant="primary" onClick={() => onSave(deck, links, choices)}>
+        <Button
+          variant="primary"
+          onClick={() =>
+            onSave(initial ? changedOnto(initial, opened, deck) : deck, links, choices, {
+              ...((purpose !== planned.purpose || decided !== planned.decided) && {
+                purpose,
+                decided,
+              }),
+              ...(entries !== planned.entries && { entries }),
+            })
+          }
+        >
           {initial ? m.deck.apply : m.deck.save}
         </Button>
       }
     >
-      <div class="training-deck">
+      <div class={`training-deck${slot ? ' training-deck--picking' : ''}`}>
         {sources.length > 0 && (
           <Field label={m.deck.load} help={m.deck.loadHelp}>
             {(id) => (
@@ -247,6 +291,14 @@ export function DeckDialog({
           </div>
         </div>
         <p class="uma-muted">{m.deck.auto}</p>
+        <PurposePick
+          value={purpose}
+          onChange={(p) => {
+            setPurpose(p);
+            setDecided(p !== null);
+          }}
+        />
+        <EntriesField trainee={deck.trainee} entries={entries} onChange={setEntries} />
         {slot && (
           <div class="training-deck__picker">
             <Picker
@@ -257,9 +309,14 @@ export function DeckDialog({
               mode="inline"
               autoFocus
             />
-            <Button size="sm" variant="ghost" onClick={() => set(null)}>
-              {m.deck.clear}
-            </Button>
+            <div class="training-bar">
+              <Button size="sm" variant="ghost" onClick={() => set(null)}>
+                {m.deck.clear}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSlot(null)}>
+                {m.deck.back}
+              </Button>
+            </div>
           </div>
         )}
       </div>

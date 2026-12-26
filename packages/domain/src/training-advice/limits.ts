@@ -1,0 +1,127 @@
+/**
+ * 추천 행동의 기준 값과 출처(TRN-13). 규칙은 숫자를 직접 쓰지 않고 여기 것만 쓴다.
+ * 확인하지 못한 값은 넣지 않는다(지시서 T21 결정 기록). 출처는 2026-12-23에 열어 확인했다.
+ *
+ * - [트레이닝] 인벤 「트레이닝 A to Z」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265601
+ * - [휴식] 인벤 「우마무스메 휴식과 외출」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265596
+ * - [실패율] 인벤 282510 https://uma.inven.co.kr/dataninfo/guide/?bidx=282510 (2026-12-25 확인)
+ * - [개선문] 인벤 「개선문 시나리오 공략」 https://uma.inven.co.kr/dataninfo/guide/?bidx=301688
+ * - [일정] 인벤 「URA 주요 스케줄 표」 https://uma.inven.co.kr/dataninfo/guide/?bidx=274906 (2026-12-25 확인)
+ * - [원정] GameTora 「Project L'Arc」 https://gametora.com/umamusume/project-larc
+ *
+ * 시나리오마다 다른 규칙의 출처는 `scenarios/`의 파일마다 있다
+ */
+import type { FanMilestone, Turns } from './types.ts';
+
+/** [트레이닝] "현재 체력이 50 이하가 되면 트레이닝에 실패할 확률이 발생합니다". [휴식]도 50 이하를 휴식할 때로 본다 */
+export const FAIL_ENERGY = 50;
+/**
+ * [실패율] "개인적으로는 실패율 10%까지가 안전선이라 생각하며, 일반적으로는 20%까지는 꽤 눌러볼 법한 수치". 글쓴이가 취향이라고 밝힌
+ * 숫자라 ⓘ에 공략을 따른다고 적는다. 같은 글의 "어설픈 훈련하다가는 망할 확률만 올라간다"에 따라, 체력이 낮을 때는 우정 훈련·핵심 힌트·
+ * 건설 계획에만 쓴다
+ */
+export const SAFE_FAIL = 10;
+
+/** [휴식] 휴식은 체력을 30·50·70 가운데 하나만큼 회복한다 */
+const REST_MIN_GAIN = 30;
+/**
+ * [트레이닝] "6월엔 레이스, 트레이닝은 자제하고 휴식 또는 외출로 체력을 회복해". 출처에 체력 숫자는 없다.
+ * 가장 적게 회복해도 넘치지 않는 체력부터 권한다(위 회복량에서 계산한 값)
+ */
+export const CAMP_READY_ENERGY = 100 - REST_MIN_GAIN;
+
+/**
+ * 우정 쌓기를 권하는 마지막 턴(클래식 6월 후반). [트레이닝] "클래식 급(2년차) 7월까진 가능한 서포트 카드가 2명 이상 있는
+ * 트레이닝을 진행해". 7월부터는 합숙이라 그 앞까지로 본다
+ */
+export const BOND_LAST_TURN = 36;
+/** [트레이닝] 위와 같은 문장의 "2명 이상" */
+export const BOND_MIN = 2;
+/** [트레이닝] 우정 훈련은 "인연 게이지가 주황색 이상이 된 서포트 카드가 주 스탯과 동일한 트레이닝에 있을 경우" */
+export const FRIENDSHIP_BANDS: readonly (string | null)[] = ['orange', 'max'];
+
+/**
+ * 친구 카드는 초록이면 더 쌓을 서포트로 세지 않는다. [트레이닝] "동료 서포트 카드 채용 시 인연 게이지가 초록색(61~79)
+ * 이상이고 외출 이벤트가 발생한 경우, 1월 전반에 추가 스킬 힌트 이벤트". 자기 유형의 훈련이 없어 우정 훈련도 없다
+ */
+export const FRIEND_TYPE = 'friend';
+
+export const within = (ranges: readonly Turns[], turn: number) =>
+  ranges.some(([a, b]) => turn >= a && turn <= b);
+
+/** [트레이닝] 합숙은 클래식·시니어 7~8월, 준비는 그 앞 6월 */
+const CAMP: readonly Turns[] = [
+  [37, 40],
+  [61, 64],
+];
+const BEFORE_CAMP: readonly Turns[] = [
+  [35, 36],
+  [59, 60],
+];
+export const inCampMonths = (turn: number) => within(CAMP, turn);
+export const beforeCamp = (turn: number) => within(BEFORE_CAMP, turn);
+
+/**
+ * 무인도의 섬 특훈. 한국 서버 공략 영상(나기)을 T22가 AI로 읽은 내용이다(2026-12-25. 구간을 다시 물어 같은 답이
+ * 나왔거나 영상 둘 이상이 같은 것만 쓴다. 사람이 영상을 보고 확인한 것은 아니다)
+ * - [무인도 G] https://www.youtube.com/watch?v=BxZTbWN2iM0  - [무인도 H] https://www.youtube.com/watch?v=N7NIjn1gxjs
+ * - [무인도 P] https://www.youtube.com/watch?v=L7zlNFfm8aY
+ * - [무인도 Q] https://www.youtube.com/watch?v=pYZWW6UG0Uo (꿈틀, 일본 서버)
+ *
+ * 2026-12-25 보탬: 사용자가 영상을 AI 둘로 따로 읽어 같은 답이 나온 것을 총괄이 전했다(합숙 때 사라짐, 계획을 채운 뒤 남기기, 책·사진집)
+ */
+/** [G 14:06] 우정 훈련이 뜨기 시작하면 3명 이상일 때 쓴다(영상의 추천) */
+export const SPECIAL_FRIENDS = 3;
+/** [H 2:22·6:26, P 17:37] 계획을 이미 채웠으면 다음 계획에 쓰려고 남기되, 우정 5명 같은 좋은 자리면 쓴다(영상의 추천) */
+export const SPECIAL_FRIENDS_WHEN_SAVING = 5;
+/** [G 10:37, H 1:15, P 10:22] 시니어 합숙 전까지는 한 장만 가질 수 있고 더 얻으면 사라진다. 한 장 남겨 합숙에 간다 [G 14:49, H 1:47]. 마지막 평가회(시니어 6월 후반) 뒤에는 건설이 없다 [G 14:49] */
+export const ONE_TICKET_LAST_TURN = 60;
+/** [H 8:27, P 13:40·15:01] 클래식 합숙이 시작되면 특훈권이 사라지고, 합숙 중에는 쓰지도 얻지도 못한다. 시니어 합숙 때는 남는다 [P 26:03]. 합숙 직전의 마지막 턴 */
+export const LAST_TURN_BEFORE_CAMP = 36;
+/**
+ * [H 1:02] 바다의 집을 짓기 전에는 특훈권을 아끼지 않는다. [H 5:30] 지은 뒤에는 게이지를 덜 채우며 좋은 자리를 기다릴 수 있다.
+ * 바다의 집은 보통 두 번째 계획에서 짓는다. 지었는지는 화면으로 모르므로, 두 번째 평가회(24턴) 뒤에만 기다리기를 대안으로 낸다
+ */
+export const SAVE_FROM_TURN = 25;
+/** [Q 7:50] 터커 외출 뒤 책을 고르면 오르는 건설 Pt. 사진집은 오르지 않는다. 특훈권을 든 채 선을 넘으면 사진집 [G 8:02, P 10:24, H 6:02] */
+export const BOOK_PT = 80;
+
+/** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
+export const LAST_YEAR_TURN = 72;
+
+/**
+ * 레이스를 권하는 근거: [일정] "육성 목표 외의 레이스를 최소 3~4회 이상 출주해 스킬 Pt와 팬 수를 확보해".
+ *
+ * [연속] 인벤 285710 https://uma.inven.co.kr/dataninfo/guide/?bidx=285710 (클라이맥스, 2026-12-25 확인) "기본적으로는 3대회 출주 -
+ * 휴식의 사이클을 지키는 것이 좋습니다", "매년 12월 후반의 마지막 대회는 출주하더라도 아무런 페널티 이벤트(컨디션이나, 스탯 등)가
+ * 발생하지 않기 때문에", "피부 트러블까지 걸리면서 3연속 4연속". 몇 번째부터인지는 적혀 있지 않다. 앞 턴이 레이스였는지는 기록으로
+ * 확실히 알 수 없어(`inferAction`은 데뷔전만 안다) 추천의 조건으로 쓰지 않고 ⓘ에만 적는다
+ *
+ * 등급별 보상과 출전 조건은 읽은 글에 없어 쓰지 않는다
+ */
+/** 연속 출전의 불이익이 없는 턴: 해마다 12월 후반 */
+export const streakSafe = (turn: number) => turn % 24 === 0;
+
+/** 맞는 적성은 A 이상(카드의 기본값). 출처의 기준이 아니라 우리가 고른 선이고 ⓘ에 적는다 */
+export const RACE_APTITUDE = 7;
+
+/**
+ * 고유 스킬 레벨이 오르는 총 팬 수(시니어 2월 전반, 4월 전반, 12월 후반). GameTora의 URA Finals, Aoharu Hai, Grand Live,
+ * Grand Masters, U.A.F., Great Food Festival, Run! Mecha Umamusume, Design Your Island 글이 모두 같다
+ * (https://gametora.com/umamusume/ 아래 ura-finals 등, 2026-12-25 확인). 인벤 279969도 아오하루에서 "6, 7, 12만"이라고 한다
+ */
+export const FAN_MILESTONES: readonly FanMilestone[] = [
+  { turn: 51, fans: 60_000 },
+  { turn: 55, fans: 70_000 },
+  { turn: 72, fans: 120_000 },
+];
+/** 같은 글: 더트 적성이 높고 잔디 적성이 낮으면(하루 우라라, 스마트 팔콘) 40,000·60,000·80,000 */
+export const DIRT_FAN_MILESTONES: readonly FanMilestone[] = [
+  { turn: 51, fans: 40_000 },
+  { turn: 55, fans: 60_000 },
+  { turn: 72, fans: 80_000 },
+];
+/** '낮은 잔디 적성'의 숫자는 출처에 없다. 보기로 든 스마트 팔콘의 잔디 적성(E)까지로 본다 */
+export const LOW_TURF = 3;
+/** 팬 수 기준을 말하기 시작하는 턴(클래식 7월 전반). 출처의 기준이 아니라 우리가 고른 때다 */
+export const FANS_FROM_TURN = 37;

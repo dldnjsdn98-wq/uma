@@ -19,6 +19,7 @@ import {
   ownLimitBreak,
   ownScore,
   togglePick,
+  typedName,
   type FactorRow,
   type OwnRow,
 } from './live-review.ts';
@@ -26,7 +27,15 @@ import { live, ownedNow } from './live-state.ts';
 import { m } from './messages.ts';
 
 /** RGBA 썸네일(메모리) */
-function Thumb({ img, label }: { img?: RgbaPixels | undefined; label: string }) {
+export function Thumb({
+  img,
+  label,
+  class: cls = 'import-live__thumb',
+}: {
+  img?: RgbaPixels | undefined;
+  label: string;
+  class?: string;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
@@ -40,9 +49,9 @@ function Thumb({ img, label }: { img?: RgbaPixels | undefined; label: string }) 
     );
   }, [img]);
   return img ? (
-    <canvas ref={ref} class="import-live__thumb" role="img" aria-label={label} />
+    <canvas ref={ref} class={cls} role="img" aria-label={label} />
   ) : (
-    <span class="import-live__thumb" />
+    <span class={cls} />
   );
 }
 
@@ -116,7 +125,7 @@ export function OwnRowView({ row, target }: { row: OwnRow; target: 'cards' | 'su
   );
 }
 
-const STAR_OPTIONS = [1, 2, 3].map((n) => ({ value: String(n), label: '★'.repeat(n) }));
+export const STAR_OPTIONS = [1, 2, 3].map((n) => ({ value: String(n), label: '★'.repeat(n) }));
 
 export function FactorRowView({ row }: { row: FactorRow }) {
   const s = live.value;
@@ -132,12 +141,10 @@ export function FactorRowView({ row }: { row: FactorRow }) {
       <Thumb img={row.thumb} label={m.review.thumbAlt} />
       <div class="import-row__body">
         <Input
-          value={name ?? ''}
+          value={typedName(row)}
           placeholder={m.live.unnamed}
           aria-label={m.live.factorName}
-          onChange={(v) =>
-            v.trim() && (live.value = editFactor(live.value, row.key, { name: v.trim() }))
-          }
+          onChange={(v) => (live.value = editFactor(live.value, row.key, { name: v }))}
         />
         <div class="import-row__meta">
           {row.conflict && !row.edit ? (

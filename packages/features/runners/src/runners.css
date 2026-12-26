@@ -1,0 +1,79 @@
+/* 배치만(docs/05 10장): 색·글꼴·px 여백은 @uma/ui가 맡는다 */
+.runners-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+}
+.runners-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+  min-width: 0;
+}
+.runners-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.runners-row > .uma-section-title {
+  margin: 0;
+}
+.runners-row--spread {
+  justify-content: space-between;
+}
+/* 넓으면 점검과 다음에 챙길 것을 나란히 */
+.runners-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--uma-space-6);
+  align-items: start;
+}
+.runners-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.runners-text {
+  margin: 0;
+}
+.runners-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: var(--uma-space-3);
+}
+.runners-paste {
+  height: auto;
+  resize: vertical;
+}
+.runners-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-1) var(--uma-space-2);
+}
+.runners-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--uma-space-3);
+  margin: 0;
+}
+.runners-facts dd {
+  margin: 0;
+}
+/* 비교표: 항목 이름 열 + 주자 수만큼 같은 폭 */
+.runners-compare__row {
+  display: grid;
+  grid-template-columns: 7rem repeat(var(--runners-count), minmax(0, 1fr));
+}
+.runners-compare__row > * {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .runners-compare__row {
+    grid-template-columns: repeat(var(--runners-count), minmax(0, 1fr));
+  }
+  .runners-compare__row > :first-child {
+    grid-column: 1 / -1;
+  }
+}

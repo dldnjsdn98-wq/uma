@@ -12,6 +12,7 @@ import {
   type CandidateGroup,
   type FrameInfo,
   type LimitBreakRead,
+  type MatchParams,
   type Rect,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
@@ -21,20 +22,42 @@ import {
   type Candidate,
   type CandidateStore,
 } from './candidates.ts';
-import { addRange, subtractRanges, type Range } from './ranges.ts';
+import { addRange, intersect, subtractRanges, type Range } from './ranges.ts';
 import { alignRowsToBottomEdge } from './row-align.ts';
 
 /** 자동 선택 기준(기본 0.5) 미만 카드를 다시 대조하는 최대 횟수 */
 const LOW_RETRIES = 2;
+/** 한 프레임에 다시 대조하는 낮은 점수 카드 수(한 번에 실기기 0.5초 안팎: 여러 장이면 그동안 스크롤을 놓친다) */
+const LOW_PER_FRAME = 2;
 const LOW_SCORE = 0.5;
+/**
+ * 말 목록의 특징점 수: 목록 전체(카드 25~30장)를 한 번에 보면 기본 6000개로는 색이 옅은 카드가 몫을 못 받아 빠졌다
+ * (D89, 태블릿 하루 우라라). 넓이에 맞춰 늘린다. 스크롤 뒤 새로 드러난 좁은 줄은 기본과 같다
+ */
+const UMA_LIST_MATCH: Partial<MatchParams> = {
+  featureBudget: { min: 6000, max: 16000, pxPerFeature: 75 },
+};
 /** 목록 그림 서명 평균 차이가 이보다 크면 '바뀜'(카드가 다른 카드로 바뀐 정도, JPEG 잡음은 2~3) */
 const LIST_CHANGED = 12;
+
+/** 오버레이가 카드 넓이를 이보다 많이 가리면 읽지 않는다 */
+const HIDDEN_SHARE = 0.4;
 
 /** 사각형 a 중 b에 가린 넓이 비율(0~1) */
 function overlapFraction(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
   return w > 0 && h > 0 ? (w * h) / Math.max(1, a.width * a.height) : 0;
+}
+
+/**
+ * 오버레이가 카드를 40% 넘게 가리는 카드 중심의 화면 세로 범위(가로는 가장 많이 겹치는 자리로 본다).
+ * 카드를 그만큼 가릴 수 없는 작은 버블이면 null
+ */
+function hiddenCenters(o: Rect, tw: number, th: number): Range | null {
+  const need = (HIDDEN_SHARE * tw * th) / Math.max(1, Math.min(o.width, tw));
+  if (need > Math.min(o.height, th)) return null;
+  return [o.y + need - th / 2, o.y + o.height - need + th / 2];
 }
 
 /** 이 프레임의 목록 치수(픽셀) */
@@ -76,15 +99,20 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   let segment = 0;
   let offset = 0;
   let covered: Range[] = [];
+  /** 오버레이에 가린 채 대조해 본 범위: 가려진 동안은 되풀이하지 않고, 치우면 다시 대조한다 */
+  let veiled: Range[] = [];
   /** 목록 끝 띠(미해방 구분 등)의 목록 내용 좌표: 이 아래 카드는 세지 않는다(구간마다) */
   let stopAt: number | null = null;
   /** 직전 목록 프레임의 목록 그림 서명(스크롤 추정 확인용) */
   let lastListSig: Uint8Array | null = null;
+  /** 바뀌었지만 아직 사건으로 내지 않은 후보. 뒤 단계의 대조가 실패한 프레임의 것은 다음 프레임에 낸다 */
+  const touched = new Set<Candidate>();
 
   const newSegment = (radius: number) => {
     segment++;
     offset = 0;
     covered = [];
+    veiled = [];
     stopAt = null;
     tracker = createTracker<Candidate>(radius, `${target}:s${segment}:`);
   };
@@ -92,15 +120,29 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   /** 후보 카드의 화면 위쪽 y */
   const topOf = (c: Candidate, v: ListView) => v.list.y + (c.y - offset) - v.half;
 
-  /** 후보 카드 둘레만 다시 대조한다 */
-  const matchAround = (c: Candidate, v: ListView, ctx: RecognizerContext) => {
+  /** 후보 카드들을 모두 담는 둘레만 다시 대조한다 */
+  const matchAround = (cards: readonly Candidate[], v: ListView, ctx: RecognizerContext) => {
     const { list, tw, th } = v;
-    const top = topOf(c, v);
-    const x = Math.max(list.x, Math.round(c.x - tw * 0.7));
-    const y = Math.max(list.y, Math.round(top - th * 0.2));
-    const x1 = Math.min(list.x + list.width, Math.round(c.x + tw * 0.7));
-    const y1 = Math.min(list.y + list.height, Math.round(top + th * 1.2));
+    const xs = cards.map((c) => c.x);
+    const tops = cards.map((c) => topOf(c, v));
+    const x = Math.max(list.x, Math.round(Math.min(...xs) - tw * 0.7));
+    const y = Math.max(list.y, Math.round(Math.min(...tops) - th * 0.2));
+    const x1 = Math.min(list.x + list.width, Math.round(Math.max(...xs) + tw * 0.7));
+    const y1 = Math.min(list.y + list.height, Math.round(Math.max(...tops) + th * 1.2));
     return ctx.analyzer.match(v.info.id, { x, y, width: x1 - x, height: y1 - y }, target);
+  };
+
+  /** 지금까지 바뀐 후보를 사건으로 */
+  const takeTouched = (at: number): RecognitionEvent[] => {
+    const out: RecognitionEvent[] = [];
+    for (const c of touched) store.emitIfChanged(c, at, out);
+    touched.clear();
+    return out;
+  };
+
+  /** 다시 대조하는 데 시간이 걸리므로, 그 전에 이미 찾은 후보를 먼저 낸다 */
+  const flush = (ctx: RecognizerContext, at: number) => {
+    if (ctx.emit) for (const e of takeTouched(at)) ctx.emit(e);
   };
 
   /** 스크롤 위치를 옮기거나 새 구간을 연다. 진단용으로 목록 그림이 얼마나 바뀌었는지 돌려준다 */
@@ -128,6 +170,12 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
     stopAt = stopAt === null ? y : Math.min(stopAt, y);
   }
 
+  /** 이 자리 대조 결과에 후보의 대표 카드가 있는가 */
+  const hasTop = (g: CandidateGroup, c: Candidate) => {
+    const id = store.topId(c);
+    return g.hits.some((h) => h.id === id);
+  };
+
   /** 대조한 카드를 같은 자리 또는 같은 대표 id의 후보에 합치거나 새 후보로 넣는다 */
   async function upsert(
     g: CandidateGroup,
@@ -147,6 +195,9 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
         // 다른 구간에서 이미 찾은 카드: 이 구간 자리도 기억
         tracker.assign(content, () => existing);
         Object.assign(existing, place);
+      } else if (!existing.placedFull && placedFull && hasTop(g, existing)) {
+        // 가장자리에 걸쳐 정한 자리를, 이제 다 보이는 카드의 자리로 고친다
+        Object.assign(existing, place);
       }
       return existing;
     }
@@ -160,11 +211,21 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   async function matchNewRows(
     v: ListView,
     ctx: RecognizerContext,
-    touched: Set<Candidate>,
     moved: { change: number; stillButChanged: boolean },
   ) {
     const { info, list, tw, th, half } = v;
-    const gaps = subtractRanges([offset + half, offset + list.height - half], covered);
+    // 불투명한 창에 통째로 가린 줄은 대조 결과가 아예 없어 아래 skipped로는 알 수 없다: 자리로 계산한다(D313)
+    const hidden = (info.occlusions ?? [])
+      .map((o) => hiddenCenters(o, tw, th))
+      .filter((r) => r !== null)
+      .map(([a, b]): Range => [a - list.y + offset, b - list.y + offset]);
+    const tried = veiled.flatMap((r) =>
+      hidden.map((h) => intersect(r, h)).filter((x) => x !== null),
+    );
+    const gaps = subtractRanges(
+      [offset + half, offset + list.height - half],
+      tried.reduce(addRange, covered),
+    );
     const gapTotal = gaps.reduce((s, [a, b]) => s + (b - a), 0);
     const willMatch = gaps.length > 0 && (gapTotal >= th * 0.3 || covered.length === 0);
     // 목록 프레임 요약(스크롤 뒤 새 카드가 대조되지 않을 때 원인을 본다: 스크롤 추정·덜 본 높이·가림)
@@ -180,6 +241,7 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
       info.id,
       { x: list.x, y: list.y + (lo - offset), width: list.width, height: hi - lo },
       target,
+      target === 'cards' ? UMA_LIST_MATCH : undefined,
     );
     const skipped: Range[] = [];
     for (const g of groups) {
@@ -190,7 +252,7 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
       // 앱 자신의 오버레이(버블·패널)가 카드를 많이(40% 넘게) 가리면 읽지 않고, 그 줄은 대조한 것으로 치지 않는다
       // (패널을 닫으면 다시 대조. APK 109: 덮인 채 '대조함'으로 남아 일시정지·재개 전까지 안 잡혔다).
       // 작은 버블이 조금 걸친 카드는 그대로 대조한다(그 카드가 영영 빠지지 않게)
-      if (info.occlusions?.some((o) => overlapFraction(tileRect, o) > 0.4)) {
+      if (info.occlusions?.some((o) => overlapFraction(tileRect, o) > HIDDEN_SHARE)) {
         skipped.push([content.y - half, content.y + half]);
         continue;
       }
@@ -200,7 +262,11 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
       if (ctx.debug) ctx.debug(cardLine(g, cand, inside));
     }
     let done: Range[] = [[lo + half, hi - half]];
-    for (const sk of skipped) done = done.flatMap((r) => subtractRanges(r, [sk]));
+    for (const h of hidden) {
+      const under = intersect([lo + half, hi - half], h);
+      if (under) veiled = addRange(veiled, under);
+    }
+    for (const sk of [...skipped, ...hidden]) done = done.flatMap((r) => subtractRanges(r, [sk]));
     for (const r of done) covered = addRange(covered, r);
     if (skipped.length) ctx.debug?.(`UmaCapture occl t=${target} skipped=${skipped.length}`);
   }
@@ -219,15 +285,19 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
    * 점수는 프레임마다의 최대 inlier라, 한 프레임에서 낮게 나온 카드(실기기 하루 우라라 inl 8 → 29%)도
    * 다른 프레임(등장 애니메이션이 끝난 뒤·JPEG 잡음이 다른 프레임)에서 오를 수 있다. 다른 카드로 바꾸지는 않는다
    */
-  async function retryLowScores(v: ListView, ctx: RecognizerContext, touched: Set<Candidate>) {
+  async function retryLowScores(v: ListView, ctx: RecognizerContext, at: number) {
+    let left = LOW_PER_FRAME;
     for (const c of store.all) {
+      if (!left) return;
       if (c.segment !== segment || (c.retries ?? 0) >= LOW_RETRIES) continue;
       const best = alternativesOf(c, store.full)[0];
       if (!best || best.score >= LOW_SCORE) continue;
       const top = topOf(c, v);
       if (top < v.list.y || top + v.th > v.list.y + v.list.height) continue;
+      left--;
+      flush(ctx, at);
+      const again = await matchAround([c], v, ctx);
       c.retries = (c.retries ?? 0) + 1;
-      const again = await matchAround(c, v, ctx);
       const g = again.find((x) => x.hits.some((h) => h.id === best.id));
       const inl = g?.hits.find((h) => h.id === best.id)?.count ?? 0;
       if (inl > (c.hits.get(best.id) ?? 0)) {
@@ -240,17 +310,30 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
     }
   }
 
-  /** 가장자리에 걸쳐 자리를 정한 카드는 이제 다 보이면 그 카드 둘레만 다시 대조해 자리를 고친다(한 번만) */
-  async function fixEdgePlaces(cards: readonly Candidate[], v: ListView, ctx: RecognizerContext) {
-    for (const c of cards) {
-      if (c.placedFull || topOf(c, v) < v.list.y) continue;
+  /**
+   * 가장자리에 걸쳐 자리를 정한 카드가 이제 다 보이면 자리를 고친다(카드마다 한 번만). 대개는 새 줄 대조(upsert)가
+   * 고치고, 새로 드러난 높이가 적어 그 대조를 하지 않은 때만 여기서 한꺼번에 다시 대조한다. 카드마다 따로 대조하면
+   * 한 줄(5장)에 실기기에서 3초 넘게 걸렸다(APK 118)
+   */
+  async function fixEdgePlaces(
+    cards: readonly Candidate[],
+    v: ListView,
+    ctx: RecognizerContext,
+    at: number,
+  ) {
+    const edge = cards.filter((c) => !c.placedFull && topOf(c, v) >= v.list.y);
+    if (!edge.length) return;
+    flush(ctx, at);
+    const again = await matchAround(edge, v, ctx);
+    for (const c of edge) {
       c.placedFull = true;
-      const again = await matchAround(c, v, ctx);
-      const id = store.topId(c);
-      const g = again.find((x) => x.hits.some((h) => h.id === id));
-      if (!g) continue;
-      c.x = g.x;
-      c.y = g.y - v.list.y + offset;
+      const near = again
+        .filter((g) => hasTop(g, c))
+        .map((g) => ({ g, d: Math.hypot(g.x - c.x, g.y - (v.list.y + c.y - offset)) }))
+        .sort((p, q) => p.d - q.d)[0];
+      if (!near || near.d > v.th) continue;
+      c.x = near.g.x;
+      c.y = near.g.y - v.list.y + offset;
       c.placedAt = offset;
     }
   }
@@ -264,8 +347,8 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   async function readLimitBreaks(
     v: ListView,
     ctx: RecognizerContext,
-    touched: Set<Candidate>,
     limitBreak: NonNullable<ScreenLayout['limitBreak']>,
+    at: number,
   ) {
     const { info, list, tw, th, half } = v;
     const lbRow = th * (limitBreak.first[1] - 0.5 + 0.05);
@@ -280,7 +363,7 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
         !store.votesFull(c),
     );
     if (!visible.length) return;
-    await fixEdgePlaces(visible, v, ctx);
+    await fixEdgePlaces(visible, v, ctx, at);
     const arts = visible.map((c) => ({
       x: snapToColumn(c.x, list, v.layout.columns) - tw / 2,
       y: topOf(c, v),
@@ -297,9 +380,9 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
       const row = { x: a.x, y: a.y + a.height * 0.75, width: a.width, height: a.height * 0.3 };
       if (info.occlusions?.some((o) => overlaps(row, o))) return;
       // 같은 화면 자리를 다시 읽은 것은 한 표로(멈춘 화면에서 틀린 자리 하나가 7표가 되지 않게)
-      const at = `${Math.round(a.x)},${Math.round(a.y)}`;
-      if (c.lastVoteAt === at) return;
-      c.lastVoteAt = at;
+      const spot = `${Math.round(a.x)},${Math.round(a.y)}`;
+      if (c.lastVoteAt === spot) return;
+      c.lastVoteAt = spot;
       store.vote(c, reads[i]?.value ?? null);
       touched.add(c);
       if (ctx.debug) ctx.debug(limitBreakLine(c, a, reads[i]));
@@ -316,15 +399,12 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
   return async (frame, ctx) => {
     const v = listView(frame.info);
     if (!v) return [];
-    const touched = new Set<Candidate>();
     const moved = await advance(frame, v, ctx);
     await findListEnd(v, ctx);
-    await matchNewRows(v, ctx, touched, moved);
-    if (isStill(v.info)) await retryLowScores(v, ctx, touched);
+    await matchNewRows(v, ctx, moved);
+    if (isStill(v.info)) await retryLowScores(v, ctx, frame.at);
     if (target === 'supports' && v.layout.limitBreak)
-      await readLimitBreaks(v, ctx, touched, v.layout.limitBreak);
-    const out: RecognitionEvent[] = [];
-    for (const c of touched) store.emitIfChanged(c, frame.at, out);
-    return out;
+      await readLimitBreaks(v, ctx, v.layout.limitBreak, frame.at);
+    return takeTouched(frame.at);
   };
 }

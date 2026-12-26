@@ -55,6 +55,15 @@ describe('사용 예정 쥬얼(시트 J열)', () => {
     const lots = { ...EMPTY_PLAN, pool: 'chara' as const, pull: true, useCharTickets: 500 };
     expect(plannedJewels(banner('a', '2026-12-13'), lots, o)).toBe(0);
   });
+  it('한 풀에서 남는 티켓은 다른 풀의 쥬얼을 깎지 않는다(D299)', () => {
+    const both = { ...EMPTY_PLAN, pool: 'both' as const, pull: true };
+    const b = banner('a', '2026-12-13');
+    expect(plannedJewels(b, { ...both, useCharTickets: 200 }, o)).toBe(45000);
+    expect(plannedJewels(b, { ...both, useSupportTickets: 400 }, o)).toBe(19500);
+    // 무료 연차는 두 풀을 더한 뒤 한 번 뺀다
+    const free = banner('a', '2026-12-13', 100);
+    expect(plannedJewels(free, { ...both, useCharTickets: 200 }, o)).toBe(30000);
+  });
   it('직접 입력', () => {
     expect(
       plannedJewels(

@@ -7,7 +7,6 @@
 .training-bar,
 .training-cell,
 .training-bar__switch,
-.training-stepper,
 .training-head__deck,
 .training-head__supports,
 .training-deckrow,
@@ -19,6 +18,16 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+/* 조건이 붙은 결과는 길다: 좁은 화면에서는 줄을 바꾼다 */
+.training-choice .uma-chip {
+  white-space: normal;
+}
+/* 단추와 숫자는 좁아도 한 줄(D184) */
+.training-stepper {
+  display: inline-flex;
+  align-items: center;
   gap: var(--uma-space-2);
 }
 .training-planned {
@@ -121,6 +130,29 @@
   display: grid;
   gap: var(--uma-space-2);
 }
+/* 낮은 화면(가로로 든 폰·태블릿에서 키보드가 올라옴): 고르는 동안 검색과 결과만 남긴다(D88) */
+@media (max-height: 35rem) {
+  .training-deck--picking > :not(.training-deck__picker) {
+    display: none;
+  }
+}
+/* 출주표: 턴 이름과 고르는 칸 */
+.training-entries,
+.training-entries__list {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+.training-entries__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.training-entry {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--uma-space-2);
+}
 .training-sources {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -155,6 +187,8 @@
   display: flex;
   align-items: center;
   gap: var(--uma-space-2);
+  /* 좁으면 단추를 아랫줄로 내린다(제목을 꺾지 않는다, D164) */
+  flex-wrap: wrap;
   padding: var(--uma-space-2) var(--uma-space-3);
   -webkit-app-region: drag;
   user-select: none;
@@ -162,14 +196,29 @@
 .training-overlay__head button {
   -webkit-app-region: no-drag;
 }
+.training-overlay__head > strong {
+  white-space: nowrap;
+}
+.training-overlay__tools {
+  display: flex;
+  gap: var(--uma-space-2);
+  margin-left: auto;
+}
 .training-overlay__body {
   flex: 1;
   min-height: 0;
   display: grid;
+  /* 긴 이름이 본문을 패널보다 넓히지 않게 한다(D164) */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--uma-space-3);
   padding: 0 var(--uma-space-3) var(--uma-space-3);
   overflow-y: auto;
+}
+.training-overlay__body .uma-chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .training-overlay__turn {
   display: flex;
@@ -184,18 +233,19 @@
   gap: var(--uma-space-2);
   width: 100%;
 }
-/* 5스탯 한 줄 격자(UI 점검 #10): 이름 위·값 아래, 300폭에서도 다섯 칸이 한 줄 */
+/* 5스탯 한 줄(UI 점검 #10): 이름 위·값 아래. 네 자리 값이 다 안 들어가는 폭에서만 다음 줄로 넘긴다(D164) */
 .training-overlay__stats {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--uma-space-1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
   width: 100%;
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
 .training-overlay__stats > div {
   display: grid;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: max-content;
 }
 .training-overlay__stats dd {
   margin: 0;
@@ -234,4 +284,68 @@
 .training-gimmick__choices {
   margin: 0;
   padding-left: var(--uma-space-6);
+}
+
+/* 진행 표: 좁은 화면에서는 늘어난 값을 아랫줄에 둬 '추정 행동'까지 한 화면에 들어오게 한다(D139) */
+@media (max-width: 1023px) {
+  .training-delta {
+    display: block;
+  }
+}
+
+/* 표의 한 줄 단추들: 좁아도 나란히 */
+.training-row-actions {
+  display: inline-flex;
+  gap: var(--uma-space-1);
+}
+
+/* 기록 표: 폰과 넓은 창 사이(펼친 폴드·세로 태블릿)에서는 마지막 턴을 육성마 칸으로 옮기고 긴 이름은 줄을 바꾼다(D154) */
+.training-record {
+  white-space: normal;
+}
+.training-record__turn {
+  display: none;
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  .training-record__turn {
+    display: inline;
+    flex-basis: 100%;
+  }
+}
+
+/* 앞서 넣은 값이 남는 칸(D170): 좁으면 배지 아래로 */
+.training-raising-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+
+/* 머리 단추가 넓어 좁은 폭에서 제목이 쪼개졌다. 제목은 한 줄로 두고 단추를 아랫줄로 내린다(D176) */
+.training-page .uma-page-header__title {
+  flex: 1 0 auto;
+}
+
+@media (max-width: 640px) {
+  .training-grade {
+    display: inline-block;
+    margin-top: var(--uma-space-2);
+  }
+  .training-grade--none {
+    display: none;
+  }
+}
+
+/* 못 받은 힌트(TRN-14): 이름과 표시, 그 아래 카드. 긴 이름은 줄을 바꾼다 */
+.training-missing {
+  display: grid;
+  gap: var(--uma-space-1);
+  padding: var(--uma-space-2) 0;
+  overflow-wrap: anywhere;
+}
+.training-missing__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-2);
 }

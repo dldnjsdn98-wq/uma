@@ -6,56 +6,13 @@
 import type {
   GuideDeckPreset,
   GuideFile,
-  GuideGroup,
-  GuideRunner,
   GuideSkillCategory,
   GuideSkillRef,
   GuideStats,
 } from '@uma/schema/data';
 import type { Goal, GoalProfile } from '@uma/schema/goal';
 import { intersectSpans, phaseSpans, spanLength } from '../goal/index.ts';
-
-/** 화면에 보이는 공략 한 칸: 주자 공략, 또는 주자 한정 없는 각질 공략(그룹) */
-export interface GuideItem {
-  /** '{guideKey}:{cardId}' 또는 '{guideKey}:group-{groupId}' */
-  id: string;
-  guide: GuideFile;
-  group: GuideGroup;
-  runner: GuideRunner | null;
-  /** 주자 편성 + 그룹(각질 공통) 편성 */
-  presets: GuideDeckPreset[];
-}
-
-/** 공략 파일들 → 화면 항목(파일 순서, 그 안에서 주자 순서 → 주자 없는 그룹) */
-export function guideItems(guides: readonly GuideFile[]): GuideItem[] {
-  const out: GuideItem[] = [];
-  for (const guide of guides) {
-    const byId = new Map(guide.groups.map((g) => [g.id, g]));
-    for (const runner of guide.runners) {
-      const group = byId.get(runner.group);
-      if (!group) continue; // 스키마가 막지만 방어
-      out.push({
-        id: `${guide.key}:${runner.cardId}`,
-        guide,
-        group,
-        runner,
-        presets: [...runner.presets, ...group.presets],
-      });
-    }
-    const withRunner = new Set(guide.runners.map((r) => r.group));
-    for (const group of guide.groups) {
-      if (withRunner.has(group.id)) continue;
-      out.push({
-        id: `${guide.key}:group-${group.id}`,
-        guide,
-        group,
-        runner: null,
-        presets: group.presets,
-      });
-    }
-  }
-  return out;
-}
+import { guideItems, type GuideItem } from './items.ts';
 
 export const STAT_KEYS = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
 export type GuideStatKey = (typeof STAT_KEYS)[number];
@@ -89,7 +46,8 @@ export interface GuideTargets {
 export const CATEGORY_LIMIT = 3;
 
 /**
- * 분류 참조를 목표 프로필의 스킬로 펼친다(프로필 순서 = 적합·점수 높은 순, 적합한 스킬만).
+ * 분류 참조를 목표 프로필의 스킬로 펼친다(프로필 순서 = 점수 높은 순). 적합하고 얻을 수 있는 스킬만 넣고,
+ * 제외·금지한 스킬(순위 없음)은 뺀다(D256). 공략을 반영하기 전의 프로필을 넘긴다.
  * - heal: 분류가 회복(recovery)
  * - early-accel: 분류가 가속(acceleration)이고 발동 구간이 초반(0~1/6)과 겹침
  */
@@ -100,7 +58,7 @@ export function expandCategory(
 ): string[] {
   const early = phaseSpans(profile.course.distance).filter((p) => p.id === 0);
   const hit = profile.skills.filter((v) => {
-    if (!v.suitable) return false;
+    if (!v.suitable || !v.obtainable || v.rank === null) return false;
     if (category === 'heal') return v.category === 'recovery';
     return v.category === 'acceleration' && spanLength(intersectSpans(v.zones, early)) > 0;
   });
@@ -136,8 +94,24 @@ function mergeStats(
 }
 
 export interface GuideTargetsOptions {
-  /** 목표 프로필. 주면 우선순위의 분류 참조를 실제 스킬로 펼친다 */
-  profile?: Pick<GoalProfile, 'skills' | 'course'> | null;
+  /**
+   * 목표 프로필. 주면 우선순위의 분류 참조를 실제 스킬로 펼친다.
+   * 이 공략 칸을 이미 반영한 프로필이면 다시 펼치지 않고 목표 계산이 쓴 우선순위를 그대로 돌려준다
+   */
+  profile?: Pick<GoalProfile, 'skills' | 'course' | 'guide'> | null;
+}
+
+/**
+ * 프로필이 이 공략 칸으로 계산됐으면 그때 쓴 우선순위(guideRank 순), 아니면 null.
+ * 공략을 반영하면 순서와 회복 스킬의 점수가 바뀌어, 다시 펼치면 목표 화면과 다른 스킬이 나온다(D258).
+ */
+function usedPriority(item: GuideItem, profile: GuideTargetsOptions['profile']): string[] | null {
+  const used = profile?.guide;
+  if (!profile || used?.guideKey !== item.guide.key || used.itemId !== item.id) return null;
+  return profile.skills
+    .filter((v) => v.guideRank != null)
+    .sort((a, b) => a.guideRank! - b.guideRank!)
+    .map((v) => v.skillId);
 }
 
 /**
@@ -148,10 +122,13 @@ export function itemTargets(item: GuideItem, { profile }: GuideTargetsOptions = 
   const g = item.group;
   const r = item.runner;
   const custom = r?.priority.length ? r.priority : g.priority;
-  const prioritized = expandSkillRefs(
-    custom.length ? custom : [...g.required, ...g.recommended, ...g.conditional],
-    profile,
-  );
+  const used = usedPriority(item, profile);
+  const prioritized = used
+    ? { ids: used, pending: [] }
+    : expandSkillRefs(
+        custom.length ? custom : [...g.required, ...g.recommended, ...g.conditional],
+        profile,
+      );
   return {
     guideKey: item.guide.key,
     itemId: item.id,
@@ -174,22 +151,38 @@ export function hasTargets(t: GuideTargets): boolean {
   );
 }
 
+/** 목표의 대회·각질에 맞는 공략 칸. 대회 목표가 아니면 빈 목록 */
+function itemsForGoal(guides: readonly GuideFile[], goal: Pick<Goal, 'target' | 'pace'>) {
+  const { target } = goal;
+  if (target.kind !== 'competition') return [];
+  return guideItems(guides.filter((g) => g.eventId === target.competitionId)).filter(
+    (i) => i.group.pace === goal.pace,
+  );
+}
+
+/** 목표에 쓸 수 있는 공략 파일(같은 대회·각질). 둘 이상이면 사용자가 고른다(Goal.guideKey) */
+export function guideChoices(
+  guides: readonly GuideFile[],
+  goal: Pick<Goal, 'target' | 'pace'>,
+): GuideFile[] {
+  return [...new Set(itemsForGoal(guides, goal).map((i) => i.guide))];
+}
+
 /**
  * 목표에 맞는 공략 값. 대회(competition) 목표만 대상이고, 공략의 대회·각질이 목표와 같아야 한다.
+ * 사용자가 공략을 골랐으면(guideKey) 그 공략 안에서만 고른다. 맞는 칸이 없으면 고르지 않은 것으로 본다.
  * 고르는 순서: 목표 주자의 공략 → 주자 한정 없는 각질 공략 → 같은 각질의 다른 주자 공략(그룹 값만).
  * 그 순서 안에서 목표 값을 정한 칸을 먼저 쓰고, 아무 칸도 정하지 않았으면 첫 칸(우선순위만 목록 순서).
  * 맞는 공략이 없으면 null.
  */
 export function guideTargetsFor(
   guides: readonly GuideFile[],
-  goal: Pick<Goal, 'target' | 'pace' | 'runnerCardId'>,
+  goal: Pick<Goal, 'target' | 'pace' | 'runnerCardId' | 'guideKey'>,
   options: GuideTargetsOptions = {},
 ): GuideTargets | null {
-  if (goal.target.kind !== 'competition') return null;
-  const eventId = goal.target.competitionId;
-  const items = guideItems(guides.filter((g) => g.eventId === eventId)).filter(
-    (i) => i.group.pace === goal.pace,
-  );
+  const matched = itemsForGoal(guides, goal);
+  const chosen = matched.filter((i) => i.guide.key === goal.guideKey);
+  const items = chosen.length ? chosen : matched;
   const runner = goal.runnerCardId;
   const ordered: GuideItem[] = [
     ...items.filter((i) => runner != null && i.runner?.cardId === runner),
@@ -233,3 +226,5 @@ export function presetMainDeck(
 }
 
 export * from './gimmicks.ts';
+export * from './items.ts';
+export * from './reasons.ts';
