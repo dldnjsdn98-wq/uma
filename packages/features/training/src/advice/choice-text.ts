@@ -139,7 +139,7 @@ function raceReason(c: RaceChoice & { gimmick?: string }): string {
   if (c.milestone) return t.milestone(t.until[c.milestone.turn]!, c.milestone.fans);
   const fit = t.fit(t.terrain[c.terrain], t.distance[c.distance]);
   if (c.why === 'points') return t.points;
-  if (c.why === 'weak') return `${t[c.why]}. ${fit}`;
+  if (c.why === 'weak' || c.why === 'light') return `${t[c.why]}. ${fit}`;
   return `${t.fans(c.fansLeft)}. ${c.last ? t.last : fit}`;
 }
 

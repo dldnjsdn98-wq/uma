@@ -82,6 +82,7 @@ export const advice = {
     entryHelp: (cost: number | null) => `출전 조건은 보지 않았어요. ${raceCost(cost)}`,
     points: '스킬을 살 Pt가 모자라요. 레이스로도 Pt를 모을 수 있어요',
     weak: '눌러 본 훈련에 우정·핵심 힌트가 없어요',
+    light: '눌러 본 훈련에 우정과 스킬 Pt가 적어요',
     /** 팬 수 기준의 턴 */
     until: { 51: '시니어 2월 전반', 55: '시니어 4월 전반', 72: '시니어 12월 후반' } as Record<
       number,

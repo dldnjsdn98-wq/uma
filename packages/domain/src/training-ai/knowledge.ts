@@ -11,6 +11,7 @@ import {
   DIRT_FAN_MILESTONES,
   FAIL_ENERGY,
   FAN_MILESTONES,
+  LOW_TRAINING_PT,
   OUTING_FROM_TURN,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
@@ -109,7 +110,7 @@ const SCENARIOS: Readonly<Record<string, readonly string[]>> = {
     `클래식 여름 합숙 뒤로 계획을 이미 채웠고 우정 훈련이 ${SPECIAL_FRIENDS}명보다 적으면 특훈권을 다음 계획에 남긴다.`,
     `시니어 여름 합숙 전에도 우정 훈련이 ${SPECIAL_FRIENDS}명보다 적으면 한 장을 남긴다. 클래식 여름 합숙 전에는 남기지 않는다.`,
     `${turnName(OUTING_FROM_TURN)}부터 체력이 낮으면 외출이 남아 있는 한 휴식보다 외출이 낫다. 합숙 중에는 외출이 없다.`,
-    '우정 훈련이 적은 턴은 스킬 Pt가 적은 훈련보다 레이스가 낫다.',
+    `우정 훈련을 켜는 서포트가 많아야 1명이고 훈련의 스킬 Pt가 ${LOW_TRAINING_PT}보다 적은 턴은 레이스도 좋다. 합숙 중에는 훈련이 먼저다.`,
     FANS,
   ],
 };

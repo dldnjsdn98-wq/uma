@@ -7,6 +7,7 @@ import {
   BOOK_PT,
   EXPIRING_FRIENDS_JUNIOR,
   JUNIOR_LAST_TURN,
+  LOW_TRAINING_PT,
   ONE_TICKET_LAST_TURN,
   OUTING_FROM_TURN,
   SAVE_FROM_TURN,
@@ -22,6 +23,7 @@ import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead, TurnChoice }
  */
 export const island: ScenarioStyle = {
   weakRace: 'Pre-OP',
+  raceUnderPt: LOW_TRAINING_PT,
   outingFrom: OUTING_FROM_TURN,
   restBuildsNothing: true,
   fans: true,

@@ -176,9 +176,10 @@ export interface RaceChoice {
   kind: 'race';
   /**
    * goal = 목표의 팬 수가 모자람, first = 시나리오가 훈련보다 레이스를 먼저 둠, fans = 팬 수 기준이 남음,
-   * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음, points = weak이면서 채울 스탯도 없고 스킬 Pt가 모자람
+   * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음, points = weak이면서 채울 스탯도 없고 스킬 Pt가 모자람,
+   * light = 눌러 본 훈련의 우정이 많아야 1명이고 스킬 Pt도 적음
    */
-  why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'gimmick';
+  why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'light' | 'gimmick';
   /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
   last: boolean;
   /** goal: 모자란 팬 수 */
@@ -226,6 +227,8 @@ export interface ScenarioStyle {
   firstRace?: Race['grade'];
   /** 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없을 때 대안으로 낼 레이스의 가장 낮은 등급 */
   weakRace?: Race['grade'];
+  /** 우정이 많아야 1명이고 스킬 Pt가 모두 이보다 적으면 레이스를 대안으로, 할 만한 훈련도 없으면 추천으로 낸다. 본육성만 */
+  raceUnderPt?: number;
   /** 이 턴부터 체력이 낮으면 외출이 휴식보다 먼저(합숙 기간은 뺀다). 본육성만 */
   outingFrom?: number;
   /** 건설 Pt가 있어 평가회가 빠듯하면 휴식을 대안으로 내지 않는다 */

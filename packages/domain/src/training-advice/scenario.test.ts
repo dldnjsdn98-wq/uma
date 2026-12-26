@@ -136,8 +136,9 @@ describe('시나리오마다의 추천 / 대안', () => {
     expect(`\n${table.join('\n')}\n`).toMatchInlineSnapshot(`
       "
       우정 1명
-          speed / -  ← ura aoharu grand-live grand-masters larc uaf daihoshoku mecha legends mujinto onsen 모름
+          speed / -  ← ura aoharu grand-live grand-masters larc uaf daihoshoku mecha legends onsen 모름
           race:first / speed  ← climax
+          speed / race:light  ← mujinto
       우정 2명
           speed / -  ← ura aoharu climax grand-live grand-masters larc uaf daihoshoku mecha legends mujinto onsen 모름
       좋은 훈련 없음
@@ -160,14 +161,17 @@ describe('시나리오마다의 추천 / 대안', () => {
           rest:camp / speed  ← ura aoharu grand-live grand-masters
           rest:camp / race:first  ← climax
           outing:refill / speed  ← larc
-          speed / -  ← uaf daihoshoku mecha legends mujinto onsen 모름
+          speed / -  ← uaf daihoshoku mecha legends onsen 모름
+          speed / race:light  ← mujinto
       시니어 5월 후반
-          speed / -  ← ura aoharu grand-live grand-masters uaf daihoshoku mecha legends mujinto onsen 모름
+          speed / -  ← ura aoharu grand-live grand-masters uaf daihoshoku mecha legends onsen 모름
           race:first / speed  ← climax
           outing:refill / speed  ← larc
+          speed / race:72/120000  ← mujinto
       평가회 직전
-          speed / -  ← ura aoharu grand-live grand-masters larc uaf daihoshoku mecha legends mujinto onsen 모름
+          speed / -  ← ura aoharu grand-live grand-masters larc uaf daihoshoku mecha legends onsen 모름
           race:first / speed  ← climax
+          speed / race:light  ← mujinto
       "
     `);
   });
@@ -266,8 +270,34 @@ describe('약한 턴', () => {
       plan(input('mujinto', t, menus, { races: [every('9', 'OP')] }));
     expect(at(NOTHING)).toBe('speed / race:weak');
     expect(at(NOTHING, { turn: 45 })).toBe('speed / race:51/60000');
-    expect(at([press('speed', 1)])).toBe('speed / -');
+    expect(at([press('speed', 2)])).toBe('speed / -');
     expect(at(NOTHING, { energy: 50 })).toBe('speed / outing:energy');
+  });
+  it('무인도: 우정이 1명이고 스킬 Pt도 적으면 레이스가 대안이다. 할 만한 것이 없으면 추천이다', () => {
+    const at = (
+      menus: TrainingMenuRead[],
+      t: Partial<AdviceTurn> = {},
+      x: Partial<AdviceInput> = {},
+      ...off: AdviceGroup[]
+    ) => plan(input('mujinto', t, menus, x), ...off);
+    const lone = (skillPt: number | null) => [press('speed', 1, { skillPt })];
+    expect(at(lone(29))).toBe('speed / race:light');
+    // Pt가 많거나 못 읽었거나, 하나라도 많거나, 우정이 2명
+    for (const menus of [lone(30), lone(null), [...lone(5), press('wit', 0, { skillPt: 30 })]])
+      expect(at(menus)).not.toContain('race');
+    expect(at([press('speed', 2)])).toBe('speed / -');
+    // 합숙, 낮은 체력, 인자작, 레이스나 우정을 끔
+    expect(at(lone(5), { turn: 38 })).toBe('speed / -');
+    expect(at(lone(5), { energy: 50 })).not.toContain('race');
+    expect(at(lone(5), {}, { factorRun: true })).not.toContain('race:light');
+    for (const off of ['race', 'bond'] as const)
+      expect(at(lone(5), {}, {}, off)).not.toContain('race');
+    // 채울 스탯을 모르고 우정도 쌓을 서포트도 없음. 하나라도 덜 읽었으면 약하다고 하지 않는다
+    const empty = [press('speed', 0)];
+    expect(at(empty, { turn: 45 }, { targetStats: null })).toBe('race:51/60000 / -');
+    expect(at(empty, {}, { targetStats: null })).toBe('race:light / -');
+    const veiled = [press('speed', 0, { partners: undefined })];
+    expect(at(veiled, {}, { targetStats: null })).toBe('- / -');
   });
   it('무인도: 클래식부터 체력이 낮으면 외출이 휴식보다 먼저다. 합숙과 인자작은 아니다', () => {
     const risky = [press('speed', 1, { failRate: 12 })];
@@ -295,7 +325,7 @@ describe('약한 턴', () => {
     expect(plan(input('legends', { turn: 45 }, NOTHING))).toBe('speed / -');
   });
   it('근거를 뺀 규칙은 말하지 않는다: 무인도의 외출, 메카의 레이스 우선, Legends의 휴식 대신 지능', () => {
-    const lone = [press('speed', 1)];
+    const lone = [press('speed', 1, { skillPt: 40 })];
     expect(plan(input('mujinto', {}, lone))).toBe('speed / -');
     expect(plan(input('mecha', { mood: 'bad' }, [press('speed', 0)]))).toBe('outing:low / -');
     const wit = [press('speed', 0, { failRate: 12 }), press('wit', 0, { gains: [0, 0, 0, 0, 9] })];
@@ -303,7 +333,7 @@ describe('약한 턴', () => {
   });
   it('못 읽은 것이 있으면 없다고 하지 않는다', () => {
     const at = (id: string, x: Partial<TrainingMenuRead>) =>
-      plan(input(id, {}, [press('speed', 1, x)]));
+      plan(input(id, {}, [press('speed', 1, { skillPt: 40, ...x })]));
     expect(at('mujinto', { friendshipButtons: [true, null, false, false, false] })).toBe(
       'speed / -',
     );
@@ -469,7 +499,9 @@ describe('무인도의 섬 특훈', () => {
     for (const off of ['condition', 'bond'] as const)
       expect(at(near(), 1, {}, off)).not.toContain('save');
     // 건설 Pt를 아끼는 외출이면 늘 사진집이다
-    const { alt } = trainingAdvice(input('mujinto', {}, [press('speed', 1, near())]));
+    const { alt } = trainingAdvice(
+      input('mujinto', {}, [press('speed', 1, near())], { races: [] }),
+    );
     expect(alt).toMatchObject({ why: 'save', tucker: 'photo' });
   });
   it('외출에는 터커 외출에서 고를 것을 함께 알린다', () => {

@@ -20,6 +20,7 @@ import {
   TRAINING_POINTS,
   type AdviceGroup,
   type AdviceInput,
+  type RaceChoice,
   type ScenarioStyle,
   type TrainingFacts,
   type TrainingPoint,
@@ -229,6 +230,26 @@ function weakTurn(
   );
 }
 
+/**
+ * 우정이 많아야 1명이고 스킬 Pt도 적은 턴의 레이스(시나리오 규칙). 눌러 본 훈련만 보고 말한다. 우정이나 Pt를 덜 읽었거나 안 눌러 본
+ * 우정 훈련·핵심 힌트가 보이면 그렇다고 하지 않는다. 쌓을 서포트를 몰라도 되는 것은 대안이기 때문이다
+ */
+function lightTurn(
+  i: AdviceInput,
+  off: ReadonlySet<AdviceGroup>,
+  { raceUnderPt, weakRace, fans }: ScenarioStyle,
+  { facts, friendly, hinted }: PressedTrainings,
+): RaceChoice | null {
+  const t = freeTurn(i);
+  if (!t || !raceUnderPt || i.factorRun || off.has('race') || off.has('bond')) return null;
+  if (inCampMonths(t.turn) || tiring(i) || friendly.length || hinted) return null;
+  const light =
+    facts.length > 0 &&
+    fewFriends(facts, 2) &&
+    facts.every((f) => f.plan == null && f.skillPt != null && f.skillPt < raceUnderPt);
+  return light ? ((fans ? raceForFans(i) : null) ?? raceNow(i, 'light', weakRace)) : null;
+}
+
 export interface TurnAdvice {
   pick: TurnChoice | null;
   alt: TurnChoice | null;
@@ -355,7 +376,9 @@ function firstTwo(
   off: ReadonlySet<AdviceGroup>,
   { line, trainings, facts, pressed, style, deadline, special, energy }: ReturnType<typeof lineUp>,
 ): TurnAdvice {
-  const [pick] = line;
+  // 할 만한 것이 없고 훈련이 약하면 레이스다. 약한지는 쌓을 서포트까지 모두 읽었을 때만 안다
+  const pick =
+    line[0] ?? (weakTurn(i, off, style, pressed) && lightTurn(i, off, style, pressed)) ?? null;
   if (!pick) return { pick: null, alt: null };
 
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
@@ -384,7 +407,10 @@ function firstTwo(
   // 쉬라고 할 때 위험한 훈련보다는 아껴 둔 섬 특훈이 낫다
   if (special && pick.kind === 'rest' && (!other || risky(other))) return { pick, alt: special };
   if (other) return { pick, alt: other };
-  const weak = pick.kind === 'training' ? weakTurn(i, off, style, pressed) : null;
+  const weak =
+    pick.kind === 'training' && !completes(pick)
+      ? (weakTurn(i, off, style, pressed) ?? lightTurn(i, off, style, pressed))
+      : null;
   if (weak) return { pick, alt: weak };
   // 우정이 적어 섬 특훈을 권하지 않았는데 훈련하면 특훈권이 버려진다
   if (pick.kind === 'training' && !completes(pick) && save) return { pick, alt: save };
