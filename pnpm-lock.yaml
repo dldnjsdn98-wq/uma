@@ -1435,6 +1435,27 @@ importers:
         specifier: workspace:*
         version: link:../../packages/features/_example
 
+  tools/live-runs:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      tsx:
+        specifier: ^4.20.6
+        version: 4.23.15
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   tools/vision-check:
     devDependencies:
       '@techstark/opencv-js':
