@@ -3,14 +3,16 @@
  * 패널 ↔ 네이티브: 네이티브가 패널 출처(https://appassets.androidplatform.net)에만 넣는
  *   `window.UmaOverlayHost`(WebViewCompat.addWebMessageListener) — `postMessage(json)` / 'message' 이벤트.
  * 앱 → 패널: `platform.overlay.publish` → OverlayPlugin.post → `data`(패널이 'ready'를 보낸 뒤부터 닿는다).
- * 네이티브 → 패널: 상태가 바뀔 때와 패널이 `ready`를 보냈을 때 `state`.
+ * 네이티브 → 패널: 상태나 밝기가 바뀔 때와 패널이 `ready`를 보냈을 때 `state`.
  * 패널 → 네이티브: `close`·`click-through`·`collapse`·`open-app`은 네이티브가 처리하고, `ready`·`imports-pause`·`training-save-event`·`training-resume`·`training-ask-ai`는 앱으로 넘긴다.
  * 내용(page): 'training' = 육성 도우미 오버레이, 'imports' = 가져오기 카드(LiveStatus).
  */
 import type { OverlayPage, OverlayState } from '@uma/platform';
 
 export type PanelInbound =
-  { type: 'data'; page: OverlayPage; data: unknown } | ({ type: 'state' } & OverlayState);
+  | { type: 'data'; page: OverlayPage; data: unknown }
+  /** dark: 네이티브가 정한 지금 밝기. 패널 WebView의 prefers-color-scheme은 앱을 켤 때 값으로 남는다(D342) */
+  | ({ type: 'state'; dark: boolean } & OverlayState);
 
 export type PanelOutbound =
   | { type: 'ready' }
@@ -38,7 +40,8 @@ export const isPanelInbound = (v: unknown): v is PanelInbound => {
   if (!v || typeof v !== 'object') return false;
   const m = v as Record<string, unknown>;
   if (m.type === 'data') return typeof m.page === 'string';
-  if (m.type === 'state') return typeof m.open === 'boolean' && typeof m.clickThrough === 'boolean';
+  if (m.type === 'state')
+    return [m.open, m.clickThrough, m.dark].every((x) => typeof x === 'boolean');
   return false;
 };
 

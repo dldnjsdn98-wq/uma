@@ -229,6 +229,23 @@ async function turnsBody(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<
   return { x: r.x, y: top + best.y / k, width: r.width, height: best.height / k };
 }
 
+/** 남은 턴 칸에 숫자 대신 '실전'이 적혔는지(레이스만 할 수 있는 날). 그림이 그대로면 앞의 답을 쓰고, 아니라는 답은 몇 번 다시 본다 */
+function createRaceDayReader() {
+  let last: { sig: Uint8Array; yes: boolean; tries: number } | null = null;
+  return async (frame: AnalyzedFrame, ctx: RecognizerContext): Promise<boolean> => {
+    const rect = region(frame, 'turns');
+    if (!rect || covered(frame, rect)) return false;
+    const settled = last && (last.yes || last.tries >= RACE_TRIES);
+    const r = await readRegion(frame, ctx, rect, { skipIf: settled ? last!.sig : null });
+    if (r.skipped) return last!.yes;
+    const same = !!last && signatureMaxDiff(r.sig, last.sig) <= CHANGED;
+    const yes = /실.?전/.test(voteKey(r.text ?? ''));
+    last = { sig: r.sig, yes, tries: same ? last!.tries + 1 : 1 };
+    return yes;
+  };
+}
+const RACE_TRIES = 3;
+
 type Hp = Awaited<ReturnType<typeof readHp>>;
 
 /** 목표 칸 읽기를 미루는 프레임 수 */
@@ -250,6 +267,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   let lastHp: Hp = { energy: null, bar: null, text: null };
   const inMenu = createMenuWatch();
   const readGoal = createGoalReader();
+  const readRaceDay = createRaceDayReader();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -300,8 +318,12 @@ export function trainingHudRecognizer(): ScreenRecognizer {
             : ((await attempt(ctx, `hud ${n}`, () => read(n))) ?? known);
       }
       const turns = await readNumber('turns', TURNS_RULE);
+      // 숫자 대신 '실전'이면 레이스만 할 수 있는 날이다: 남은 턴 0(D332). 숫자 0은 잘못 읽은 것이다
+      const raceDay =
+        turns.agree === 0 &&
+        ((await attempt(ctx, 'hud race', () => readRaceDay(frame, ctx))) ?? false);
       // 남은 턴은 앞의 값으로 메우지 않는다: 턴이 넘어갔는데 앞 턴으로 적힌다(D106)
-      const turnsLeft = turns.agree > 0 ? turns.value : null;
+      const turnsLeft = raceDay ? 0 : turns.agree > 0 && turns.value ? turns.value : null;
       const stats: NumberValue[] = [];
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);

@@ -19,6 +19,9 @@ export const m = {
   resume: '다시 시작',
   openApp: '앱 열기',
   end: '육성 끝내기',
+  endDone: '육성을 끝냈어요',
+  endUndo: '되돌리기',
+  reopen: '이어서 하기',
   overlay: '오버레이',
   overlayOpen: '오버레이 열기',
   overlayClose: '오버레이 닫기',
@@ -60,8 +63,11 @@ export const m = {
     snapshot: {
       action: '지금 화면 저장',
       name: '게임 화면',
-      saved: (sec: number) =>
-        sec < 5 ? '보관함에 저장했어요' : `${sec}초 전 화면을 보관함에 저장했어요`,
+      /** exact가 아니면 그 뒤에 본 화면이 있을 수 있어, 얼마 안 된 것도 언제 것인지 알린다(D343) */
+      saved: (sec: number, exact: boolean) =>
+        exact && sec < 5
+          ? '보관함에 저장했어요'
+          : `${Math.max(1, sec)}초 전 화면을 보관함에 저장했어요`,
       none: '저장할 게임 화면이 아직 없어요',
       stale: '게임 화면이 한동안 오지 않아 저장하지 않았어요',
       failed: '화면을 저장하지 못했어요',
@@ -92,7 +98,8 @@ export const m = {
     chart: '스탯 변화',
     action: '추정 행동',
     train: (s: string) => `${s} 훈련`,
-    rest: '휴식',
+    /** 화면의 변화만으로는 둘을 가릴 수 없다(D346) */
+    rest: '휴식·외출',
     race: '레이스',
     unknown: '—',
     edit: '고치기',
@@ -150,6 +157,9 @@ export const m = {
     pick: '이벤트 고르기',
     choice: (i: number) => `선택지 ${i + 1}`,
     branched: '확률',
+    /** 하나만 받는 결과들 */
+    branch: (n: number) => `갈래 ${n}`,
+    nothingMore: '더 없음',
     chainEnd: '연속 이벤트 종료',
   },
   /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */

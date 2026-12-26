@@ -172,6 +172,37 @@ describe('bestDeck', () => {
     expect(r.slots[0]).toMatchObject({ cardId: '1', reason: 'fixed' });
   });
 
+  it('카드에서 얻을 방법이 줄어도 챙기는 스킬이 같으면 점수가 같다(D341)', () => {
+    const skills = [core('a', 5), core('b', 3), core('c', 3)];
+    const total = (options: string[][]) => {
+      const card = { ...cand('1', [['a'], ['b', 'c']]), options };
+      return bestDeck([card, cand('2', [['b']]), cand('3', [['c']])], skills, {
+        slots: 3,
+        fixed: [
+          { cardId: '1', slot: 0 },
+          { cardId: '2', slot: 1 },
+          { cardId: '3', rental: true },
+        ],
+      });
+    };
+    const only = total([['a']]);
+    const all = total([['a'], ['b', 'c']]);
+    expect(all.covered.size).toBe(3);
+    expect([...only.covered]).toEqual([...all.covered]);
+    expect(only.total).toBeCloseTo(all.total);
+  });
+
+  it('대여 칸에 놓인 보유 카드는 대여로 센다(D341)', () => {
+    const perf = { hint: 5, pt: 5, training: 5 };
+    const cards = [cand('1', [['a']], { perf, rentalPerf: perf })];
+    const r = bestDeck(
+      [...cards, cand('2', [['b']], { perf, rentalPerf: perf })],
+      [core('a'), core('b')],
+      { slots: 2 },
+    );
+    expect(r.slots.map((s) => s?.rental)).toEqual([false, true]);
+  });
+
   it('넣을 수 없는 고정 카드가 있어도 고정이 없을 때와 같은 덱을 찾는다(D18)', () => {
     const cards = [cand('1', [['a', 'd']]), cand('2', [['a', 'b']]), cand('3', [['c', 'd']])];
     const skills = ['a', 'b', 'c', 'd'].map((id) => core(id));

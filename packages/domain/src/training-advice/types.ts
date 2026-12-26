@@ -91,7 +91,10 @@ export interface StatGap {
   stat: StatName;
   value: number;
   target: number;
+  /** 모자란 양. 앞으로 꼭 들어올 것(coming)은 뺐다 */
   gap: number;
+  /** 평가회처럼 정해진 이벤트로 적어도 들어올 양 */
+  coming: number;
 }
 
 /**
@@ -136,8 +139,21 @@ export interface TrainingFacts {
   skillPt: number | null;
   /** 스킬 Pt가 이 훈련을 고를 이유가 됨: 모자란 Pt(`pointGap`). 인자작이면 모자란지 몰라도 이유이고, 그때는 0. 아니면 null */
   needPt: number | null;
+  /** `needPt`에서 뺀, 정해진 이벤트로 앞으로 들어올 Pt */
+  comingPt?: number;
   /** % */
   failRate: number | null;
+  /** 눌러 볼 만하다고 보는 실패율의 상한(%). `SAFE_FAIL`이고, 합숙 마지막 턴의 우정 훈련만 더 높다 */
+  safeFail: number;
+  /** 화면의 표에 보이는 값. '모든 면에서 앞선다'는 말은 여기서도 못한 점이 없을 때만 한다. 못 읽었거나 덜 읽었으면 null */
+  shown: {
+    friends: number | null;
+    /** 쌓을 서포트의 실제 인원(`bond`는 2명부터 이유로 센다) */
+    bond: number | null;
+    mark: boolean | null;
+    /** 다섯 스탯의 상승 합 */
+    gain: number | null;
+  };
   /** 못 읽었거나 덜 읽은 점. 이것이 있으면 모든 점에서 앞선다고 하지 않는다 */
   unknown: TrainingPoint[];
 }
@@ -177,15 +193,17 @@ export interface RaceChoice {
   /**
    * goal = 목표의 팬 수가 모자람, first = 시나리오가 훈련보다 레이스를 먼저 둠, fans = 팬 수 기준이 남음,
    * weak = 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없음, points = weak이면서 채울 스탯도 없고 스킬 Pt가 모자람,
-   * light = 눌러 본 훈련의 우정이 많아야 1명이고 스킬 Pt도 적음
+   * light = 눌러 본 훈련의 우정이 많아야 1명이고 스킬 Pt도 적음, recover = 체력이 낮지만 이 턴 뒤의 평가회가 회복해 줌
    */
-  why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'light' | 'gimmick';
+  why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'light' | 'recover' | 'gimmick';
   /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
   last: boolean;
   /** goal: 모자란 팬 수 */
   fansLeft: number | null;
   /** fans: 다음 기준 */
   milestone: FanMilestone | null;
+  /** recover: 회복하는 양 */
+  recover?: number;
   /** 이기면 쓰는 체력. 확인하지 못한 시나리오면 null */
   cost: number | null;
   /** 이어 나가면 불이익이 있을 수 있는 턴. 지금 몇 번째인지는 모른다 */
@@ -210,8 +228,19 @@ export interface EntryChoice {
   streak: 'table' | 'unknown' | null;
 }
 
+/** 정해진 때에 꼭 오는 이벤트. 그 턴의 행동 뒤에 온다 */
+export interface FixedEvent {
+  /** 육성 끝이면 `END_TURN` */
+  turn: number;
+  /** 모든 스탯에 더해지는 양. 1200을 넘은 스탯에는 절반 */
+  stats: number;
+  skillPt: number;
+  energy?: number;
+}
+
 /** 시나리오가 공통 순서에서 바꾸는 것. 시나리오 하나 = `scenarios/`의 파일 하나. 없는 칸은 공통 순서다 */
 export interface ScenarioStyle {
+  fixed?: readonly FixedEvent[];
   /**
    * 7~8월이 보통의 여름 합숙이다. [원정] 개선문까지 나온 "다른 시나리오"는 모두 그렇다. 개선문은 원정으로 바뀌고, 그 뒤의
    * 시나리오는 확인하지 못했다
@@ -227,6 +256,8 @@ export interface ScenarioStyle {
   firstRace?: Race['grade'];
   /** 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없을 때 대안으로 낼 레이스의 가장 낮은 등급 */
   weakRace?: Race['grade'];
+  /** 여름 합숙의 마지막 턴에 우정 훈련이면 감수하는 실패율. 본육성만 */
+  lastCampFail?: number;
   /** 우정이 많아야 1명이고 스킬 Pt가 모두 이보다 적으면 레이스를 대안으로, 할 만한 훈련도 없으면 추천으로 낸다. 본육성만 */
   raceUnderPt?: number;
   /** 이 턴부터 체력이 낮으면 외출이 휴식보다 먼저(합숙 기간은 뺀다). 본육성만 */
@@ -245,6 +276,8 @@ export type Turns = readonly [from: number, to: number];
 /** 이번 턴에 할 수 있는 행동 하나와 그 이유. gimmick = 이 행동을 권하는 이번 턴 기믹의 이름(GDE-04) */
 export type TurnChoice = Action & {
   gimmick?: string;
+  /** 레이스에만: 건설 Pt가 올라 지금 특훈권이 버려질 수 있음 */
+  ticket?: true;
   /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */
   tucker?: 'book' | 'photo';
 };
@@ -277,8 +310,13 @@ type Action =
       friends: number | null;
       hint: boolean;
     }
-  /** 아직 안 눌러 본 훈련을 눌러 보기: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
-  | { kind: 'press'; why: 'friendship' | 'hint' | 'gimmick'; stats: StatName[]; names: string[] }
+  /** 눌러 보기. reread = 눌러 봤지만 실패율을 못 읽었고, 읽으면 추천이 바뀔 수 있음. 나머지는 아직 안 눌러 본 훈련: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
+  | {
+      kind: 'press';
+      why: 'friendship' | 'hint' | 'gimmick' | 'reread';
+      stats: StatName[];
+      names: string[];
+    }
   | {
       kind: 'training';
       facts: TrainingFacts;

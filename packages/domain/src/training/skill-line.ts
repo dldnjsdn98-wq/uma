@@ -4,7 +4,7 @@
  */
 import { hintCost, hintLvsForCost, purchaseLower, STATUS_DISCOUNTS } from '../budget/index.ts';
 import type { BudgetSkills } from '../budget/index.ts';
-import type { SkillDictionary, SkillEntry } from './catalog.ts';
+import { nameStems, type SkillDictionary, type SkillEntry } from './catalog.ts';
 import type { TrainingEntry } from './session-types.ts';
 import { similarity, textKey } from './text.ts';
 
@@ -81,7 +81,9 @@ export function placeSkillLine(
   };
   // 끝 기호를 놓쳐 이름으로는 못 찾은 줄: ○·◎ 가운데 비용이 맞는 하나
   if (!m) {
-    const skill = only(twinsOf(skills, name.replace(/[^\p{L}\p{N}]+$/u, '')));
+    // 기호를 글자로 읽었으면('방향이') 그 글자도 떼고 본다(D335)
+    const stems = [name.replace(/[^\p{L}\p{N}]+$/u, ''), ...nameStems(name)];
+    const skill = only(stems.map((s) => twinsOf(skills, s)).find((t) => t.length) ?? []);
     return skill && { skill, score: 1, ambiguous: false, sure: true, hintLv, forSale: false };
   }
 

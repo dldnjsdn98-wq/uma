@@ -24,6 +24,8 @@ class FrameMailbox {
         val held: Int = 0,
         /** 이 프레임에 찍힌 우리 오버레이(버블·패널) 사각형(보낸 프레임 좌표). 전체 화면 공유일 때만 */
         val occlusions: List<GameArea.Rect> = emptyList(),
+        /** 찍을 때 우리 앱이 앞에 있었는지([AppFront]) */
+        val appInFront: Boolean = false,
     )
 
     class Waiter internal constructor(val afterSeq: Int, internal val cb: (Frame?) -> Unit) {
@@ -59,9 +61,10 @@ class FrameMailbox {
         candidates: List<GameArea.Rect> = emptyList(),
         held: Int = 0,
         occlusions: List<GameArea.Rect> = emptyList(),
+        appInFront: Boolean = false,
     ): Frame {
         val (frame, ready) = synchronized(lock) {
-            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote, candidates, held, occlusions)
+            val f = Frame(nextSeq++, at, width, height, mime, data, area, fullWidth, fullHeight, areaNote, candidates, held, occlusions, appInFront)
             latest = f
             val ready = waiters.filter { it.afterSeq < f.seq }
             ready.forEach { it.done = true }
@@ -72,8 +75,12 @@ class FrameMailbox {
         return frame
     }
 
-    /** 마지막 프레임을 새 순번·시각으로 다시 올린다(화면이 멈췄을 때 keepAlive). 없으면 null */
-    fun republish(at: Long): Frame? {
+    /**
+     * 마지막 프레임을 새 순번·시각으로 다시 올린다(화면이 멈췄을 때 keepAlive). 없으면 null.
+     * appInFront: 그림이 지금 화면과 같으면 지금 값(앱이 사라지는 동안 찍힌 뒤로 게임이 멈춰 있을 수 있다), 새 그림을 보류하는
+     * 중이라 지금 화면이 아닐 수 있으면 null(찍을 때의 값 그대로)
+     */
+    fun republish(at: Long, appInFront: Boolean? = null): Frame? {
         val last = synchronized(lock) { latest } ?: return null
         return publish(
             at,
@@ -88,6 +95,7 @@ class FrameMailbox {
             last.candidates,
             last.held,
             last.occlusions,
+            appInFront ?: last.appInFront,
         )
     }
 

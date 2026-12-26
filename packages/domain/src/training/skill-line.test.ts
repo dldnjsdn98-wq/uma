@@ -62,6 +62,11 @@ describe('○와 ◎는 비용으로 가린다(D211)', () => {
     // ◎로 읽었는데 비용이 ○의 것이면 비용을 잘못 읽었을 수도 있다
     expect(place('선행 직선◎', 3, 91)).toEqual(['lead1', 3, false]);
   });
+  it('기호를 글자로 읽었어도 비용이 하나에만 맞으면 그것이다(D335)', () => {
+    expect(place('선행 직선이', 3, 98)).toEqual(['lead2', 3, true]);
+    expect(place('선행 직선으,', 3, 91)).toEqual(['lead1', 3, true]);
+    expect(place('선행 직선이', 3, 100)).toBeNull();
+  });
   it('비용으로 가릴 수 없으면 읽은 대로 두고, 기호를 놓쳤으면 정하지 않는다', () => {
     // 100 Pt는 어느 쪽의 Lv 3 값도 아니다
     expect(place('선행 직선◎', 3, 100)).toEqual(['lead2', 3, true]);

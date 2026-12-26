@@ -213,6 +213,7 @@ export function learnedForBudget(state: TrainingState, tiers?: BudgetSkills | nu
   return [...new Set(about)].filter((id) => learned.has(id));
 }
 
+/** rest = 체력을 채운 턴: 휴식이거나 외출이다. 외출의 이벤트인지 자료에 없어 가리지 못한다(D346) */
 export type TurnAction =
   { kind: 'race' } | { kind: 'train'; stat: StatName } | { kind: 'rest' } | { kind: 'unknown' };
 

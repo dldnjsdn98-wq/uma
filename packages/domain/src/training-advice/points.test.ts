@@ -46,6 +46,9 @@ describe('모자란 스킬 Pt', () => {
     expect(gap(50, ['2'])).toBe(30);
     expect(gap(80, ['2'])).toBe(0);
     expect(gap(500, ['2'])).toBe(0);
+    // 정해진 이벤트로 들어올 Pt까지 쓰고도 모자란 만큼
+    expect(gap(50, ['2'], { coming: 20 })).toBe(10);
+    expect(gap(50, ['2'], { coming: 540 })).toBe(0);
     expect(gap(0, ['3'])).toBe(0);
     expect(gap(0, [])).toBe(0);
   });
@@ -189,7 +192,7 @@ describe('본육성의 훈련', () => {
 });
 
 describe('레이스', () => {
-  const ura = { scenarioId: 'ura' };
+  const ura = { state: held('1', '2'), scenarioId: 'ura' };
   const none = [press('guts', 20, 4), press('wit', 10, 9)];
   it('채울 스탯도 없고 Pt가 모자라면 Pt가 이유다. 근거가 있는 시나리오에서만이다', () => {
     expect(brief(none, ura)).toBe('wit / race:points');

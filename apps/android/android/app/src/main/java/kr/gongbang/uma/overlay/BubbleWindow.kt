@@ -12,7 +12,12 @@ import androidx.core.content.ContextCompat
 import kr.gongbang.uma.R
 
 /** 버블 창의 뷰(아이콘 + 배지)와 창 위치. 띄우고 옮기는 일은 OverlayController가 한다 */
-internal class BubbleWindow(private val app: Context, private val screen: OverlayScreen, prefs: OverlayPrefs) {
+internal class BubbleWindow(
+    private val app: Context,
+    private val screen: OverlayScreen,
+    private val theme: OverlayTheme,
+    prefs: OverlayPrefs,
+) {
     private val icon = ImageView(app).apply {
         setImageResource(R.mipmap.ic_launcher_round)
         elevation = screen.dp(4).toFloat()
@@ -46,14 +51,15 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
 
     /** 지금 테마의 색으로 칠한다(띄울 때와 라이트·다크가 바뀔 때) */
     fun paint(clickThrough: Boolean) {
+        val colors = theme.context()
         icon.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(ContextCompat.getColor(app, R.color.overlay_bubble))
+            setColor(ContextCompat.getColor(colors, R.color.overlay_bubble))
         }
-        badge.setTextColor(ContextCompat.getColor(app, R.color.overlay_badge_text))
+        badge.setTextColor(ContextCompat.getColor(colors, R.color.overlay_badge_text))
         badge.background = GradientDrawable().apply {
             cornerRadius = screen.dp(9).toFloat()
-            setColor(ContextCompat.getColor(app, R.color.overlay_badge))
+            setColor(ContextCompat.getColor(colors, R.color.overlay_badge))
         }
         style(clickThrough)
     }
@@ -64,7 +70,7 @@ internal class BubbleWindow(private val app: Context, private val screen: Overla
         ring.visibility = if (s.ringDp > 0) View.VISIBLE else View.GONE
         ring.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setStroke(screen.dp(s.ringDp), ContextCompat.getColor(app, R.color.overlay_clickthrough))
+            setStroke(screen.dp(s.ringDp), ContextCompat.getColor(theme.context(), R.color.overlay_clickthrough))
         }
         icon.alpha = s.iconAlpha
         icon.contentDescription = app.getString(

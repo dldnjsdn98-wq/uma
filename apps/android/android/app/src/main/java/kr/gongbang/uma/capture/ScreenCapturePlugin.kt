@@ -123,6 +123,7 @@ class ScreenCapturePlugin : Plugin() {
             .put("height", f.height)
             .put("mime", f.mime)
             .put("data", f.data)
+            .put("appInFront", f.appInFront)
         f.areaNote?.let { o.put("areaNote", it) }
         if (f.held > 0) o.put("held", f.held)
         if (f.occlusions.isNotEmpty()) o.put("occlusions", rectsJson(f.occlusions))
