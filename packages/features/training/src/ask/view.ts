@@ -19,6 +19,8 @@ export type AskView =
       scope?: string;
       reason: string | null;
       alt: string | null;
+      /** 물은 뒤 값이 달라져 다시 물을 수 있음 */
+      again?: true;
     };
 
 /** 화면에 쓰는 이름. 보내는 글에만 필요한 설명('안 눌러 봄', '출주표에 넣음')은 뺀다 */
@@ -34,6 +36,7 @@ const nameOf = (a: TurnAction) =>
 export function answerView(
   { pick, alt, reason }: AiAnswer,
   plan: Pick<TurnPlan, 'pick'> | null,
+  again: boolean,
 ): AskView {
   return {
     state: 'answer',
@@ -42,6 +45,7 @@ export function answerView(
     ...(pick.kind === 'training' && !pick.pressed ? { scope: m.ask.unseen } : {}),
     reason,
     alt: alt && nameOf(alt),
+    ...(again ? { again: true as const } : {}),
   };
 }
 
