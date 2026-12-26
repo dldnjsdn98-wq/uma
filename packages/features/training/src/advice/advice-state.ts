@@ -92,7 +92,7 @@ const turnNow = computed(() => {
 const onEvent = computed(() => screenKind.value === 'training-event' || eventHeld.value);
 
 /** 추천에 쓰는 값. 보일 때가 아니면 null */
-const input = computed<AdviceInput | null>(() => {
+export const adviceInput = computed<AdviceInput | null>(() => {
   if (!adviceOn.value || !activeId.value) return null;
   if (!readHere.value || paused.value || stalled.value || onEvent.value) return null;
   const s = state.value;
@@ -138,7 +138,7 @@ effect(() => {
 
 /** 이번 턴에 눌러 본 훈련 비교. 턴을 모르거나 두 개 이상 눌러 보기 전에는 null */
 export const compareNow = computed(() => {
-  const i = input.value;
+  const i = adviceInput.value;
   if (!i?.turn || adviceOff.value.has('compare')) return null;
   const c = compareTrainings(menuReads.value, shortfalls(i));
   return c && markComparison(c, i, adviceOff.value);
@@ -146,13 +146,20 @@ export const compareNow = computed(() => {
 
 /** 시나리오의 값(3단계). 비교를 껐거나 하나만 눌러 봤어도 보인다 */
 export const scenarioNow = computed(() =>
-  input.value?.turn && !adviceOff.value.has('scenario') ? scenarioPlan(menuReads.value) : null,
+  adviceInput.value?.turn && !adviceOff.value.has('scenario')
+    ? scenarioPlan(menuReads.value)
+    : null,
+);
+
+/** 이번 턴의 추천(표시용으로 바꾸기 전) */
+export const planNow = computed(() =>
+  adviceInput.value ? trainingAdvice(adviceInput.value, adviceOff.value) : null,
 );
 
 /** 이번 턴의 추천과 대안, 턴을 쓰지 않는 알림 */
 export const adviceNow = computed<AdviceView[]>(() =>
-  input.value
-    ? planViews(trainingAdvice(input.value, adviceOff.value), {
+  planNow.value
+    ? planViews(planNow.value, {
         full: names.support,
         short: names.supportName,
       })

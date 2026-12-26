@@ -5,6 +5,9 @@ import type { FeaturePageProps } from '@uma/schema';
 import { Button, PageHeader, Panel, Tabs, toast } from '@uma/ui';
 import { AdviceCard } from './advice/AdviceCard.tsx';
 import { adviceNow, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { AiSettings } from './ask/AiSettings.tsx';
+import { askAi, askNow, openAiSettings } from './ask/ask-state.ts';
+import { AskAi } from './ask/AskAi.tsx';
 import { InheritCard } from './inherit/InheritCard.tsx';
 import { inheritNow } from './inherit/inherit-state.ts';
 import { ConnectPanel } from './ConnectPanel.tsx';
@@ -94,7 +97,10 @@ export default function TrainingPage(_props: FeaturePageProps) {
               <InheritCard view={inheritNow.value} />
             </Panel>
           )}
-          {(compareNow.value || scenarioNow.value || adviceNow.value.length > 0) && (
+          {(compareNow.value ||
+            scenarioNow.value ||
+            adviceNow.value.length > 0 ||
+            askNow.value) && (
             <Panel class="training-stack">
               <h2 class="uma-strong">{m.advice.title}</h2>
               <AdviceCard
@@ -102,6 +108,9 @@ export default function TrainingPage(_props: FeaturePageProps) {
                 compare={compareNow.value}
                 scenario={scenarioNow.value}
               />
+              {askNow.value && (
+                <AskAi view={askNow.value} onAsk={() => void askAi()} onSettings={openAiSettings} />
+              )}
             </Panel>
           )}
           {gimmickNow.value.length > 0 && (
@@ -175,6 +184,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
           setDeckOpen(null);
         }}
       />
+      <AiSettings />
       <SourcePicker {...picker} />
     </div>
   );

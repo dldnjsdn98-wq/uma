@@ -3,10 +3,12 @@
  */
 import { be } from './josa.ts';
 import { advice } from './advice/messages.ts';
+import { ask } from './ask/messages.ts';
 import { inherit } from './inherit/messages.ts';
 
 export const m = {
   advice,
+  ask,
   inherit,
   title: '육성 도우미',
   startManual: '직접 시작',

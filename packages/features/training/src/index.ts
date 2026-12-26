@@ -2,7 +2,7 @@ import { defineFeature } from '@uma/schema';
 import { getStorage, lazyPage, navigate } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
 import { m } from './messages.ts';
-import { myEventsStore, sessionsStore, settingsStore } from './store.ts';
+import { aiDeviceStore, aiStore, myEventsStore, sessionsStore, settingsStore } from './store.ts';
 
 /**
  * 육성 도우미(TRN, T15): 육성 중 게임 화면을 보기만 하며 진행·스킬 힌트·남은 서포트 이벤트를 보여 준다.
@@ -19,11 +19,12 @@ export default defineFeature({
   // 데스크톱·안드로이드에서만 보인다(docs/05 3장, UI/UX #24). 웹판에는 오버레이 창이 없다
   requires: ['overlayWindow'],
   Page: lazyPage(() => import('./TrainingPage.tsx')),
-  storage: [sessionsStore, settingsStore, myEventsStore],
+  storage: [sessionsStore, settingsStore, myEventsStore, aiStore, aiDeviceStore],
   backup: storeBackupSlice(getStorage, {
     id: 'training',
     title: m.title,
-    stores: [sessionsStore, settingsStore, myEventsStore],
+    // aiDeviceStore는 넣지 않는다: 동의는 이 기기의 키와 함께 있어야 한다
+    stores: [sessionsStore, settingsStore, myEventsStore, aiStore],
   }),
   commands: () => [
     {
@@ -49,18 +50,21 @@ export default defineFeature({
     },
   },
   async setup() {
-    const [{ initTraining, persistNow }, { wireOverlay }, { wireSkillOutlines }] =
+    const [{ initTraining, persistNow }, { wireOverlay }, { wireSkillOutlines }, { wireAsk }] =
       await Promise.all([
         import('./state.ts'),
         import('./overlay-state.ts'),
         import('./skill-outlines.ts'),
+        import('./ask/ask-state.ts'),
       ]);
     void initTraining();
     const off = wireOverlay();
     const offOutlines = wireSkillOutlines();
+    const offAsk = wireAsk();
     return () => {
       off?.();
       offOutlines?.();
+      offAsk?.();
       void persistNow();
     };
   },
