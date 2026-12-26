@@ -1,16 +1,14 @@
 /** [지금 화면 저장]: 마지막 프레임 한 장만 들고, 누를 때만 넘긴다 */
 import { describe, expect, it, vi } from 'vitest';
-import type { Frame, FrameSource } from '@uma/schema/capture';
-import { createFrameKeeper, SNAPSHOT_MAX_AGE_MS } from './snapshot.ts';
+import type { Frame, ScreenKind } from '@uma/schema/capture';
+import { APP_OPENING_MS, createFrameKeeper, SNAPSHOT_MAX_AGE_MS } from './snapshot.ts';
 
-function setup(android = false) {
+function setup() {
   let time = 0;
-  let front = false;
   const closed: number[] = [];
   const encode = vi.fn(async (image: ImageBitmap) => new Blob([String(image.width)]));
-  const keeper = createFrameKeeper({ kind: 'display' } as FrameSource, {
+  const keeper = createFrameKeeper({
     now: () => time,
-    appInFront: android ? () => front : null,
     copy: async (f) =>
       ({ width: f.index, height: 1, close: () => closed.push(f.index) }) as unknown as ImageBitmap,
     encode,
@@ -24,7 +22,12 @@ function setup(android = false) {
     hold: (index: number) => keeper.hold({ index } as Frame),
     saved: async () => Promise.all(put.mock.calls.map(([b]) => b.text())),
     wait: (ms: number) => (time += ms),
-    inFront: (on: boolean) => (front = on),
+    /** 안드로이드 프레임 하나. at = 찍은 때이자 받은 때, front = 우리 앱이 앞에 있었는지 */
+    async see(index: number, at: number, kind: ScreenKind | null, front = false) {
+      time = at;
+      await keeper.hold({ index, at, appInFront: front } as Frame);
+      if (kind) keeper.settle(kind);
+    },
   };
 }
 
@@ -35,7 +38,11 @@ describe('지금 화면 저장', () => {
     expect(s.closed).toEqual([1, 2]);
     expect(s.encode).not.toHaveBeenCalled();
     s.wait(1200);
-    expect(await s.keeper.save(s.put)).toEqual({ status: 'saved', ageMs: 1200 });
+    expect(await s.keeper.save(s.put)).toEqual({
+      status: 'saved',
+      ageMs: 1200,
+      exact: true,
+    });
     expect(await s.saved()).toEqual(['3']);
   });
 
@@ -66,37 +73,47 @@ describe('지금 화면 저장', () => {
     expect(await s.keeper.save(s.put)).toEqual({ status: 'failed' });
   });
 
-  describe('안드로이드: 우리 앱이 찍힌 화면은 남기지 않는다', () => {
-    it('앱이 앞에 있으면, 게임으로 알아본 프레임만 앞의 것과 바꾼다', async () => {
-      const s = setup(true);
-      await s.hold(1);
-      s.keeper.settle('training-hud');
-      s.inFront(true);
-      await s.hold(2);
-      s.keeper.settle('other');
-      // 분석이 실패해 화면 종류를 모르는 프레임
-      await s.hold(3);
-      await s.hold(4);
-      await s.keeper.save(s.put);
-      s.keeper.settle('training-event');
-      await s.keeper.save(s.put);
-      expect(await s.saved()).toEqual(['1', '4']);
-      expect(s.closed).toEqual([2, 3, 1]);
+  describe('안드로이드: 우리 앱이 찍힌 화면은 남기지 않고, 모르는 게임 화면은 남긴다', () => {
+    it('모르는 화면을 5초 보다가 앱을 열면 그 화면을 저장한다(D343)', async () => {
+      const s = setup();
+      await s.see(1, 0, 'training-hud');
+      for (const [i, at] of [1000, 3000, 5000].entries()) await s.see(2 + i, at, 'other');
+      // 앱이 열렸다. 그 뒤로는 우리 앱만 찍힌다
+      await s.see(9, 6000, 'other', true);
+      await s.see(10, 8000, 'other', true);
+      expect(await s.keeper.save(s.put)).toEqual({ status: 'saved', ageMs: 5000, exact: false });
+      expect(await s.saved()).toEqual(['3']);
     });
 
-    it('못 알아본 게임 화면은 다음 프레임이 와야 남긴다: 앱이 열리는 순간의 화면은 초점보다 먼저 온다', async () => {
-      const s = setup(true);
-      await s.hold(1);
-      s.keeper.settle('other');
-      await s.hold(2); // 앱이 열리는 중이지만 아직 초점이 없다
-      s.keeper.settle('other');
-      s.inFront(true);
-      await s.keeper.save(s.put);
-      await s.hold(3);
-      s.keeper.settle('other');
-      await s.keeper.save(s.put);
-      expect(await s.saved()).toEqual(['1', '1']);
-      expect(s.closed).toEqual([2, 3]);
+    it('앱이 열리는 순간과, 돌아오며 지나는 최근 앱 화면은 남기지 않고 언제 것인지 알린다', async () => {
+      const s = setup();
+      await s.see(1, 0, 'training-hud');
+      await s.see(2, 500, 'other'); // 최근 앱 화면
+      await s.see(3, 1500, 'other'); // 앱이 열리는 움직임
+      await s.see(4, 500 + APP_OPENING_MS - 1, 'other', true);
+      expect(await s.keeper.save(s.put)).toMatchObject({ status: 'saved', exact: false });
+      expect(await s.saved()).toEqual(['1']);
+      expect(s.closed).toEqual([3, 2, 4]);
+    });
+
+    it('게임으로 알아본 화면은 앱이 앞에 있어도(화면 분할) 바로 남긴다', async () => {
+      const s = setup();
+      await s.see(1, 0, 'other');
+      await s.see(2, 500, 'training-event', true);
+      expect(await s.keeper.save(s.put)).toEqual({ status: 'saved', ageMs: 0, exact: true });
+      await s.see(3, 1000, 'other', true);
+      expect(await s.keeper.save(s.put)).toMatchObject({ exact: true });
+      expect(await s.saved()).toEqual(['2', '2']);
+    });
+
+    it('분석이 실패한 프레임은 버리고, 끊으면 모두 버린다', async () => {
+      const s = setup();
+      await s.see(1, 0, null);
+      await s.see(2, 100, 'other');
+      await s.see(3, 200, null);
+      expect(await s.keeper.save(s.put)).toEqual({ status: 'none' });
+      s.keeper.close();
+      expect([...s.closed].sort()).toEqual([1, 2, 3]);
     });
   });
 });

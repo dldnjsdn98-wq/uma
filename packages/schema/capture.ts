@@ -62,6 +62,11 @@ export interface Frame {
   width: number;
   height: number;
   pixels: FrameBitmap | RgbaPixels;
+  /**
+   * 찍을 때 우리 앱이 화면 앞에 있었는지(안드로이드). 전체 화면을 공유하면 우리 앱도 찍힌다. 없으면 앱이 찍힐 일이 없는
+   * 소스다(데스크톱·웹·영상)
+   */
+  appInFront?: boolean;
 }
 
 export const isRgbaPixels = (p: Frame['pixels']): p is RgbaPixels =>

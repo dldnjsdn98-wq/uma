@@ -143,7 +143,7 @@ function SaveScreen() {
     setSaving(true);
     const r = await saveScreen();
     setSaving(false);
-    if (r.status === 'saved') toast.success(text.saved(Math.round(r.ageMs / 1000)));
+    if (r.status === 'saved') toast.success(text.saved(Math.round(r.ageMs / 1000), r.exact));
     else if (r.status === 'failed') toast.error(text.failed);
     else toast.show(text[r.status], { tone: 'warning' });
   };

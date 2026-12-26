@@ -59,7 +59,8 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
             // 아직 알림이 겹쳤다고 보면 그동안은 마지막으로 보낸 그림을 다시 올린다
             if (!filter.holding) return
         }
-        if (CaptureSession.mailbox.republish(now - startedAt) != null) {
+        val front = if (filter.holding) null else CaptureSession.appFront.at(now)
+        if (CaptureSession.mailbox.republish(now - startedAt, front) != null) {
             gate.markSent(now)
             CaptureSession.flow.onPublished()
             OutlineOverlay.frameSent()
@@ -204,6 +205,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
             ),
             CaptureSession.stats.held,
             shot.occlusions,
+            CaptureSession.appFront.at(now),
         )
     }
 
