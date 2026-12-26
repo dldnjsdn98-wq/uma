@@ -3,6 +3,7 @@
 #  1. 권한이 허용 목록과 정확히 같다(더 있어도, 빠져도 실패)
 #  2. ML Kit의 사용 통계를 서버로 보내는 구성 요소와 코드가 없다
 #  3. Capacitor가 플러그인 호출 내용(API 키, 물어본 내용)을 logcat에 쓰지 않는다
+#  4. ML Kit에 든 오픈소스의 고지가 들어 있다(설정 > 정보에서 연다)
 # 사용: ANDROID_HOME=… scripts/check-apk.sh <apk>
 set -euo pipefail
 
@@ -52,5 +53,9 @@ if ! unzip -p "$apk" assets/capacitor.config.json | grep -qE '"loggingBehavior":
   error "Capacitor 로그가 켜져 있어 API 키가 logcat에 남아요(capacitor.config.json의 loggingBehavior)"
 fi
 
-[ "$fail" = 0 ] && echo "APK 확인: 권한 $(wc -l <"$work/actual" | tr -d ' ')개, 통계 전송 없음, 호출 로그 꺼짐"
+if ! unzip -p "$apk" assets/public/assets/licenses/mlkit-third-party.txt | grep -c 'TensorFlow' >/dev/null; then
+  error "ML Kit의 오픈소스 고지가 APK에 없어요(app/licenses.gradle)"
+fi
+
+[ "$fail" = 0 ] && echo "APK 확인: 권한 $(wc -l <"$work/actual" | tr -d ' ')개, 통계 전송 없음, 호출 로그 꺼짐, 오픈소스 고지 있음"
 exit "$fail"

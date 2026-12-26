@@ -30,6 +30,7 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
 # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+- 네이티브 라이브러리를 더하거나 빼면 `tools/vite-static/licenses/android-*.txt`의 목록과 `about.ts`의 개수도 고친다. 다르면 빌드가 멈추며 이름을 알려 준다.
 - 안드로이드 SDK(compileSdk 37)와 JDK 21이 필요하다. SDK·구글 Maven(dl.google.com)에 접속할 수 없는 환경이면 CI로 만든다.
 - **CI**: `.github/workflows/android.yml`. `apps/android`·`packages/platform`·`packages/capture` 등이 바뀐 PR·main push와 수동 실행(Actions > Android (debug APK) > Run workflow)에서 APK를 만들어 아티팩트 `uma-android-debug-<실행 번호>`로 올린다(14일 보관).
 - **서명**: 개발 키. main push·수동 실행은 비밀값 `ANDROID_DEV_KEYSTORE_B64`가 있으면 그 키, 없으면 Actions 캐시에 둔 키(처음 실행 때 만듦)로 서명한다. **PR 실행은 PR 코드가 공용 키를 빼 가지 못하게 그 실행에서만 쓰는 임시 키로 서명한다** → PR APK끼리는 덮어 설치가 안 된다(지우고 설치). 계속 쓸 APK는 main 병합 뒤 main 실행(또는 Actions > Android (debug APK) > Run workflow)에서 받는다. 키가 바뀌면 덮어 설치가 안 되므로 지우고 다시 설치한다(먼저 ZIP 백업). 키를 고정하려면 아래처럼 만들어 비밀값으로 등록한다(파일은 커밋하지 않는다).
