@@ -104,6 +104,8 @@ describe('서비스 상시 알림 동작', () => {
     const block = src.indexOf('WebNetworkBlock.install()');
     expect(block).toBeGreaterThan(0);
     expect(block).toBeLessThan(src.indexOf('super.onCreate(savedInstanceState)'));
+    const panel = readFileSync(join(javaRoot, 'kr/gongbang/uma/overlay/PanelWeb.kt'), 'utf8');
+    expect(panel).toMatch(/WebNetworkBlock\.install\(\)\s+val w = WebView\(app\)/);
     const rule = readFileSync(join(javaRoot, 'kr/gongbang/uma/WebNetworkBlock.kt'), 'utf8');
     expect(rule).toContain('"127.0.0.1:9"');
     expect(rule).not.toMatch(/addDirect|addBypassRule/); // 하나라도 있으면 그 주소는 그대로 나간다

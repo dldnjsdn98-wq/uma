@@ -62,12 +62,31 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
 
 키가 없으면 앱은 인터넷에 아무것도 주고받지 않아야 한다. 주소 이름과 바이트 수만 적고, 기록 파일은 본 뒤 지운다.
 
-**바이트 수**: 아래를 앱을 앞으로 가져오기 전과 뒤에 한 번씩 부른다. `rb`(받음)와 `tb`(보냄)가 늘지 않아야 한다.
+**언제 느는지**: 키를 지우고(설정에서 [지우기]) 시작한다. `now`는 지금까지의 합계와 살아 있는 연결을 보인다. 저장 파일이나 메모리는 보지 않는다.
 
 ```bash
-U=$(adb shell dumpsys package kr.gongbang.uma | grep -m1 -E 'userId=|appId=' | grep -oE '[0-9]+' | head -1)
-adb shell dumpsys netstats --poll > /dev/null; adb shell dumpsys netstats detail | grep -A 6 "uid=$U "
+adb shell dumpsys webviewupdate | grep -i "current webview"      # WebView 버전: ____
+U=$(adb shell dumpsys package kr.gongbang.uma | grep -m1 -oE '(userId|appId)=[0-9]+' | cut -d= -f2)
+now() {
+  adb shell dumpsys netstats --poll > /dev/null
+  adb shell dumpsys netstats detail | grep -A 6 "uid=$U "         # rb = 받음, tb = 보냄(바이트)
+  adb shell "cat /proc/net/tcp /proc/net/tcp6" | awk -v u="$U" '$8 == u && $4 == "01" { print "연결:", $3 }'  # 끝이 :01BB면 443
+}
 ```
+
+아래를 순서대로 하고, 단계마다 30초 기다렸다가 `now`를 부른다. 앞 단계보다 는 만큼만 적는다. **기대값은 모두 0이고 연결이 없다.** 0이 아닌 첫 단계가 실마리다.
+
+| 단계                                                  | 받음 | 보냄 | 연결 |
+| ----------------------------------------------------- | ---- | ---- | ---- |
+| 0. `adb shell am force-stop kr.gongbang.uma` 뒤(기준) |      |      |      |
+| 1. 앱을 켜고 홈 화면에 그대로 둔다                    |      |      |      |
+| 2. 홈으로 나갔다가 앱을 다시 앞으로 가져온다          |      |      |      |
+| 3. 스킬처럼 검색 칸이 있는 화면을 연다(누르지 않는다) |      |      |      |
+| 4. 검색 칸을 누르고 한 글자 쓴다                      |      |      |      |
+| 5. 화면 공유를 시작하고 게임으로 가서 1분 있는다      |      |      |      |
+| 6. 앱을 다시 앞으로 가져온다                          |      |      |      |
+
+막는 것이 다른 것을 건드리지 않았는지도 본다: 앱 화면과 그림이 다 나오는지, 미래시의 유튜브 링크가 유튜브나 브라우저로 열리는지, 키를 넣고 [AI에게 물어보기]가 되는지(이때는 바이트가 는다).
 
 **어디로 가는지**(WebView 128 이상): WebView의 연결 기록을 켠다.
 

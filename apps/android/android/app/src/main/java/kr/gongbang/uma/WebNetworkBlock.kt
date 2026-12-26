@@ -1,5 +1,6 @@
 package kr.gongbang.uma
 
+import android.util.Log
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
@@ -14,10 +15,18 @@ object WebNetworkBlock {
     /** 앱은 1024 아래의 포트를 열 수 없으므로 다른 앱이 이 자리에서 받을 수 없다 */
     private const val CLOSED = "127.0.0.1:9"
 
-    /** 첫 화면을 열기 전에 메인 스레드에서 부른다 */
+    private var installed = false
+
+    /** WebView를 만들기 전에 메인 스레드에서 부른다. 막지 못하는 WebView에서도 앱은 그대로 연다 */
     fun install() {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
-        val config = ProxyConfig.Builder().addProxyRule(CLOSED).build()
-        ProxyController.getInstance().setProxyOverride(config, Runnable::run) {}
+        if (installed) return
+        try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
+            val config = ProxyConfig.Builder().addProxyRule(CLOSED).build()
+            ProxyController.getInstance().setProxyOverride(config, Runnable::run) {}
+            installed = true
+        } catch (e: RuntimeException) {
+            Log.w("UmaWebBlock", "WebView의 연결을 막지 못함: ${e.javaClass.simpleName}")
+        }
     }
 }
