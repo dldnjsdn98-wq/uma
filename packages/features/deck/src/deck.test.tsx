@@ -15,6 +15,8 @@ import {
   computeDesign,
   mainPresets,
   obtainableRows,
+  chosenDesign,
+  designOf,
   swapCards,
 } from './model.ts';
 import { buildSkillIndex } from '@uma/domain/skills';
@@ -541,6 +543,45 @@ describe('카드 상세(완료 기준 3)', () => {
     });
     expect(deckState.value.value.bookmarked).toEqual(['2']);
     expect(screen.getByText('서포트30002 [테스트]')).toBeTruthy();
+  });
+});
+
+describe('추천 덱과 고른 덱을 같은 기준으로 센다(D341)', () => {
+  it('고정한 카드에서 이미 정한 선택지를 다른 추천도 지킨다', () => {
+    // 30001은 스킬 1과 9를 함께 주지 않는다. 9는 목표 스킬이 아니라 추천은 그 선택을 모르는 척하면 안 된다
+    const base = ctxOf({
+      ...DEFAULT_DECK_STATE,
+      locked: ['30001', null, null, null, null, null],
+      eventChoices: [{ cardId: '30001', eventId: 'e', choiceIndex: 0, skillIds: ['9'] }],
+    });
+    const { catalog } = data;
+    const supports = catalog.supports.map((s) =>
+      s.id === '30001' ? { ...s, hintSkills: [], eventSkills: ['1', '9'] } : s,
+    );
+    const support = (id: string) => supports.find((s) => s.id === id);
+    const ctx = {
+      ...base,
+      data: {
+        ...data,
+        catalog: { ...catalog, supports, support },
+        skillOptions: new Map([['30001', [['1'], ['9']]]]),
+      },
+    };
+    const best = computeDesign(ctx);
+    const slots = best.slots.map((r) => r?.cardId ?? null);
+    const other = designOf(ctx, { slots, skills: new Map() });
+    const chosen = chosenDesign(
+      {
+        ...ctx,
+        state: { ...ctx.state, chosen: { g: { slots, eventChoices: best.choices.slice() } } },
+      },
+      best,
+    )!.design;
+    expect(best.covered.has('1')).toBe(false);
+    for (const d of [other, chosen]) {
+      expect([...d.covered]).toEqual([...best.covered]);
+      expect(d.total).toBeCloseTo(best.total);
+    }
   });
 });
 
