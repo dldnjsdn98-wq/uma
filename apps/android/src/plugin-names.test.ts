@@ -90,6 +90,15 @@ describe('서비스 상시 알림 동작', () => {
     );
   });
 
+  it('평문 통신을 막고 시스템 인증서만 믿는다(T23)', () => {
+    const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
+    expect(manifest).toContain('android:networkSecurityConfig="@xml/network_security_config"');
+    expect(manifest).not.toContain('usesCleartextTraffic');
+    const xml = readFileSync(join(javaRoot, '../res/xml/network_security_config.xml'), 'utf8');
+    expect(xml).toContain('<base-config cleartextTrafficPermitted="false">');
+    expect(xml).not.toMatch(/cleartextTrafficPermitted="true"|src="user"|debug-overrides/);
+  });
+
   it('Service 클래스는 모두 매니페스트에 exported=false로 선언돼 있다', () => {
     const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
     const services = ['capture.ScreenCaptureService', 'overlay.OverlayKeepAliveService'];

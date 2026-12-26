@@ -72,6 +72,8 @@ mountTrainingOverlay(document.getElementById('overlay')!, platform, {
   },
   // 라이브 일시 정지 중 [다시 시작](UI/UX #10): 앱이 training.setPaused({ paused: false })로 인식을 잇는다
   onResume: () => send({ type: 'training-resume' }),
+  // [AI에게 물어보기](TRN-17): 누른 것만 알린다. 키와 요청은 앱이 맡고, 앱을 앞으로 가져오지 않는다
+  onAskAi: () => send({ type: 'training-ask-ai' }),
   // 빈 상태의 [앱 열기]: 네이티브가 패널을 접고 앱 화면을 앞으로
   onOpenApp: () => send({ type: 'open-app' }),
 });
