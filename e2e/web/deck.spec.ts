@@ -106,6 +106,32 @@ test.describe('인자작 덱', () => {
     expect(await names(cards)).toEqual(first);
   });
 
+  test('폭 320에서 추천 덱과 스킬 목록을 모두 펴도 가로로 넘치지 않는다', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    const options = page.getByRole('region', { name: '다른 추천 덱' });
+    await expect(options.getByRole('group').first()).toBeVisible();
+    for (const name of ['스킬 보기', /^얻는 목표 스킬/, /^못 얻는 목표 스킬/]) {
+      const box = name === '스킬 보기' ? options : page;
+      const button = box.getByRole('button', { name }).first();
+      while (await button.count()) {
+        if ((await button.getAttribute('aria-expanded')) === 'true') break;
+        await button.click();
+      }
+    }
+    const wide = await page.getByRole('main').evaluate((main) => {
+      const right = document.documentElement.clientWidth;
+      return [...main.querySelectorAll('*')]
+        .filter((el) => el.checkVisibility() && !el.closest('[role=tooltip], [role=tablist]'))
+        .filter((el) => el.getBoundingClientRect().right > right + 1)
+        .map((el) => `${el.className || el.tagName}: ${el.textContent!.slice(0, 20)}`);
+    });
+    expect(wide).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
   test('육성 도우미가 불러올 수 있게 화면에 보인 6장을 남긴다(D113)', async ({ page }) => {
     await page.goto('./#/goal');
     await saveNewGoal(page, 'cm39', '한신');
