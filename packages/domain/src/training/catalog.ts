@@ -210,9 +210,13 @@ export interface SkillDictionary {
   byId(id: string): SkillEntry | undefined;
   /** 이름 원문 → 스킬. 애매하면(같은 정도로 가까운 다른 이름) ambiguous */
   match(raw: string): SkillMatch | null;
+  /** 어느 스킬 이름과든 조금이라도 닮았는지. 아니면 스킬 이름을 읽은 것이 아니다(D335) */
+  resembles?(raw: string): boolean;
 }
 
 export const SKILL_MATCH_MIN = 0.7;
+/** 심하게 깨진 이름도 이만큼은 닮는다. 배경 그림을 글자로 읽은 것은 이보다 낮다 */
+const RESEMBLE_MIN = 0.4;
 /** 기억할 대조 결과 수(육성 한 번의 원문은 수백 개) */
 const MATCH_MEMO_MAX = 4000;
 
@@ -266,6 +270,7 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
   };
   // 기록을 접을 때마다 같은 원문을 다시 대조한다: 결과를 기억한다(스킬이 2천 개가 넘어 한 번이 몇 ms다)
   const memo = new Map<string, SkillMatch | null>();
+  const alike = new Map<string, boolean>();
   return {
     byId: (id) => ids.get(id),
     match(raw) {
@@ -276,13 +281,23 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
       }
       return m;
     },
+    resembles(raw) {
+      let yes = alike.get(raw);
+      if (yes === undefined) {
+        const key = symKey(raw);
+        yes = entries.some((e) => similarity(key, e.key) >= RESEMBLE_MIN);
+        if (alike.size >= MATCH_MEMO_MAX) alike.clear();
+        alike.set(raw, yes);
+      }
+      return yes;
+    },
   };
 }
 
 /**
  * 힌트 문구의 스킬 이름 → 스킬. 끝의 ○를 놓쳤거나 다른 글자로 읽어 못 찾으면 ○로 본다('진창길의 힌트', D187):
  * 힌트 문구에는 보통 ○가 나온다. ○와 ◎ 가운데 하나를 글자로 가를 수 없을 때 ○로 보는 것은 인자 이름(D179)과 같다.
- * 짐작한 것이므로 ambiguous다(확인 필요로 보인다)
+ * 짐작한 것이므로 ambiguous다(확인 필요로 보인다). 앞의 낫표를 글자로 읽은 것('r약동')은 떼고 똑같이 맞을 때만 쓴다(D335)
  */
 export function matchHintSkill(
   skills: SkillDictionary,
@@ -290,11 +305,24 @@ export function matchHintSkill(
 ): ReturnType<SkillDictionary['match']> {
   const found = skills.match(raw);
   if ((found && !found.ambiguous) || /[◎×]\s*$/.test(raw)) return found;
-  for (const name of [raw, [...raw].slice(0, -1).join('')]) {
-    const circle = name.trim() && skills.match(`${name.trim()}○`);
+  const names = nameStems(raw);
+  const bare = names[0]!.replace(/^[a-zA-Z0-9]\s*(?=[가-힣])/, '');
+  if (bare !== names[0]) {
+    const same = skills.match(bare);
+    if (same?.score === 1 && !same.ambiguous) return same;
+    names.push(...nameStems(bare));
+  }
+  for (const name of names) {
+    const circle = name && skills.match(`${name}○`);
     if (circle && circle.score === 1) return { ...circle, ambiguous: true };
   }
   return found;
+}
+
+/** 끝 기호를 놓쳤거나 다른 글자로 읽은 이름에서 기호 앞까지: 문장 부호를 뗀 것, 거기서 한 글자를 더 뗀 것 */
+export function nameStems(raw: string): string[] {
+  const whole = raw.trim().replace(/[\s,.、。·・:;'"`~-]+$/u, '');
+  return [whole, [...whole].slice(0, -1).join('').trim()];
 }
 
 // ── 선택지 요약(이벤트 선택지 도우미) ─────────────────────────────────────

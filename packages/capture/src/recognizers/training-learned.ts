@@ -1,6 +1,7 @@
 /**
  * 스킬을 실제로 배운 때(D188): '스킬 획득 확인' 창의 이름을 들고 있다가 '스킬 획득 완료' 창이 뜨면 배운 것으로 낸다.
- * 완료 창에는 그림만 있고 이름이 없다. 확인 창에서 스킬 화면으로 돌아오면(취소) 버린다.
+ * 완료 창에는 그림만 있고 이름이 없다. 확인 창에서 스킬 화면으로 돌아오면(취소) 버린다. 확인 창에서 못 읽은 이름이 있으면
+ * 스킬 화면에서 고른 표시를 보고 있던 줄로 채운다(D333).
  * 두 창은 따로 알아보는 화면이 아니므로(`other`) 스킬 화면을 보던 중에만 창의 초록 제목 띠를 찾는다
  */
 import type { RecognitionEvent } from '@uma/schema/capture';
@@ -45,12 +46,16 @@ function titleBand(strip: RgbaImage, minRows: number): { top: number; bottom: nu
 
 /**
  * 카드들의 윗변(띠의 세로 좌표). 위가 잘린 카드는 이름이 안 보이므로 뺀다. 띠가 창 아래의 초록 [스킬 획득] 단추에 닿으면
- * 끝이다. 카드 색으로는 가르지 않는다(은색·금색·보라가 있다)
+ * 끝이다. all = 창의 카드를 모두 보았다: 창은 크기가 정해져 있어, 마지막 카드 아래가 카드 한 장보다 넓게 비어 있으면 더 없다.
+ * 카드 색으로는 가르지 않는다(은색·금색·보라가 있다)
  */
-function cardTops(strip: RgbaImage, minRows: number): number[] {
+function cardTops(strip: RgbaImage, minRows: number): { tops: number[]; all: boolean } {
   const { data, width, height } = strip;
   const tops: number[] = [];
   let from = -1;
+  let tallest = 0;
+  let last = 0;
+  let end = height;
   for (let y = 0; y <= height; y++) {
     let [r, g, b] = [255, 255, 255];
     if (y < height) {
@@ -61,30 +66,52 @@ function cardTops(strip: RgbaImage, minRows: number): number[] {
         b += data[i + 2]! / width;
       }
     }
-    if (g - b >= 90 && g > r) break;
+    if (g - b >= 90 && g > r) {
+      end = y;
+      break;
+    }
     const isCard = Math.min(r, g, b) < CARD_MAX;
     if (isCard && from < 0) from = y;
     if (isCard || from < 0) continue;
-    if (from > 0 && y - from >= minRows) tops.push(from);
+    if (y - from >= minRows) {
+      if (from > 0) tops.push(from);
+      tallest = Math.max(tallest, y - from);
+      last = y;
+    }
     from = -1;
   }
-  return tops;
+  return { tops, all: end < height && tops.length > 0 && end - last >= tallest };
 }
 
 type Dialog = { kind: 'confirm'; top: number } | { kind: 'done' } | null;
 
-export function trainingLearnedRecognizer(): ScreenRecognizer {
+/** 확인 창의 카드를 글자로 못 읽을 때 다시 읽는 횟수. 덮인 카드는 세지 않는다 */
+const NAME_TRIES = 4;
+
+/** picked: 스킬 화면에서 지금 고른 표시가 있는 줄(key → 이름). 스킬 화면 인식기가 채운다 */
+export function trainingLearnedRecognizer(
+  picked: Map<string, string> = new Map(),
+): ScreenRecognizer {
   /** 스킬 화면을 본 뒤인지: 그때만 창을 찾는다 */
   let armed = false;
   /** 확인 창에서 읽은 이름(글자 묶음 → 읽은 그대로) */
   let names = new Map<string, string>();
   let count = 0;
   let title: { sig: Uint8Array; kind: 'confirm' | 'done' | null } | null = null;
-  let list: Uint8Array | null = null;
+  /** 확인 창의 카드 자리: 그림 서명, 읽은 카드(윗변), 글자로 못 읽은 횟수, 아직 못 읽은 카드 수, 모두 몇 장인지(모르면 null) */
+  let list: {
+    sig: Uint8Array;
+    read: Set<number>;
+    tries: number;
+    left: number;
+    total: number | null;
+  } | null = null;
+  let confirmed = false;
   const forget = () => {
     names = new Map();
     title = null;
     list = null;
+    confirmed = false;
   };
 
   async function findDialog(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<Dialog> {
@@ -132,22 +159,43 @@ export function trainingLearnedRecognizer(): ScreenRecognizer {
     };
     const all: Rect = { ...edge, x: left + NAME.x * unit, width: NAME.width * unit };
     const sig = regionSignature(await ctx.analyzer.crop(id, all, 400), 16, 32);
-    if (list && signatureMaxDiff(sig, list) <= CHANGED) return;
+    const same = !!list && signatureMaxDiff(sig, list.sig) <= CHANGED;
+    if (same && (!list!.left || list!.tries >= NAME_TRIES)) return;
+    const now = same ? list! : { sig, read: new Set<number>(), tries: 0, left: 0, total: null };
     const strip = await ctx.analyzer.crop(id, edge, 4096);
     const k = edge.height / strip.height;
-    for (const y of cardTops(strip, (CARD.minHeight * unit) / k)) {
+    const { tops, all: whole } = cardTops(strip, (CARD.minHeight * unit) / k);
+    now.total = whole && !covered(frame, edge, 0) ? tops.length : null;
+    let failed = !tops.length;
+    let hidden = 0;
+    for (const y of tops) {
+      if (now.read.has(y)) continue;
       const name: Rect = {
         x: left + NAME.x * unit,
         y: edge.y + y * k + NAME.down * unit,
         width: NAME.width * unit,
         height: NAME.height * unit,
       };
-      if (covered(frame, name)) continue;
+      // 덮였거나 못 읽은 카드가 남으면 그림이 그대로여도 다시 본다(D333)
+      if (covered(frame, name)) {
+        hidden++;
+        continue;
+      }
       const { text } = await readRegion(frame, ctx, name);
-      if (text && text.length >= 2) names.set(voteKey(text), text);
+      if (text && text.length >= 2) {
+        names.set(voteKey(text), text);
+        now.read.add(y);
+      } else failed = true;
     }
+    if (failed) now.tries++;
+    const unread = tops.length ? tops.length - now.read.size : 1;
+    if (!same || unread !== now.left || failed)
+      ctx.debug?.(
+        `UmaCapture learn cards=${tops.length} read=${now.read.size} covered=${hidden} tries=${now.tries} total=${now.total ?? 'n'}`,
+      );
+    now.left = unread;
     // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다
-    list = sig;
+    list = now;
   }
 
   return {
@@ -163,9 +211,29 @@ export function trainingLearnedRecognizer(): ScreenRecognizer {
       }
       if (!armed || !ctx.ocr) return [];
       const dialog = await attempt(ctx, 'learn', () => findDialog(frame, ctx));
-      if (dialog?.kind === 'confirm')
+      if (dialog?.kind === 'confirm') {
+        confirmed = true;
         await attempt(ctx, 'learn names', () => readNames(frame, ctx, dialog.top));
-      if (dialog?.kind !== 'done' || !names.size) return [];
+      }
+      if (dialog?.kind !== 'done') return [];
+      // 확인 창은 고른 줄을 모두 산다. 못 읽은 카드가 있으면 고른 표시를 보던 줄로 채우되, 창의 카드 수와 꼭 맞을 때만이다:
+      // 사지 않은 스킬을 배운 것으로 적느니 못 배운 것으로 남긴다
+      let filled = 0;
+      if (confirmed && list?.left) {
+        const more = new Map(
+          [...picked.values()].map((n) => [voteKey(n), n] as const).filter(([k]) => !names.has(k)),
+        );
+        if (names.size + more.size === list.total) {
+          for (const [k, n] of more) names.set(k, n);
+          filled = more.size;
+        } else
+          ctx.debug?.(
+            `UmaCapture learn unread=${list.left} picked=${more.size} total=${list.total ?? 'n'} fill=0`,
+          );
+      }
+      confirmed = false;
+      picked.clear();
+      if (!names.size) return [];
       const batch = ++count;
       const out = [...names.values()].map((name, i): RecognitionEvent => ({
         type: 'training-skill',
@@ -177,7 +245,7 @@ export function trainingLearnedRecognizer(): ScreenRecognizer {
         acquired: true,
         raw: [name],
       }));
-      ctx.debug?.(`UmaCapture learned batch=${batch} skills=${out.length}`);
+      ctx.debug?.(`UmaCapture learned batch=${batch} skills=${out.length} picked=${filled}`);
       names = new Map();
       return out;
     },
