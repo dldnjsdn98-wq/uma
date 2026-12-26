@@ -114,6 +114,17 @@ export const LOW_TRAINING_PT = 30;
  */
 export const BOOK_PT = 80;
 
+/**
+ * [실황] 평가회의 체력 회복이 뒤에 오는 턴에 체력이 50 이하일 때(58편): 주니어 12월 후반은 16번 가운데 레이스 13번, 시니어 6월 후반은 4번
+ * 가운데 3번이다. 클래식 12월 후반은 7번이라 갈린다(훈련 3, 레이스 2, 외출 2). 클래식 6월 후반만 레이스가 없고 6번 가운데 4번이 휴식·외출이라,
+ * 그 턴에는 회복이 와도 쉬기를 뒤로 두지 않는다
+ */
+export const RECOVER_REST_TURN = LAST_TURN_BEFORE_CAMP;
+/** [실황] 1200을 넘은 스탯은 이벤트의 상승이 절반이다: 평가회의 35가 1200 넘은 칸에서는 17(68칸 가운데 대부분), 아래에서는 35(87칸) */
+export const HALF_FROM = 1200;
+/** 육성 끝의 이벤트. 어느 턴보다 뒤다 */
+export const END_TURN = 99;
+
 /** 3년(72턴)이 끝나면 파이널즈다. 턴 번호의 뜻(`parseTrainingDate`)이지 고른 기준이 아니다 */
 export const LAST_YEAR_TURN = 72;
 

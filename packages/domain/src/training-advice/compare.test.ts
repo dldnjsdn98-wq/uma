@@ -13,6 +13,7 @@ const short = (gaps: Partial<Record<StatName, number>>): StatGap[] =>
     value: 0,
     target: gap,
     gap,
+    coming: 0,
   }));
 
 const speed = read('speed', [17, 0, 3, 0, 0], { failRate: 3 });

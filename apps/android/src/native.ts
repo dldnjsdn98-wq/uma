@@ -40,6 +40,7 @@ interface OverlayPlugin {
   setBadge(req: { text: string | null }): Promise<void>;
   setExpanded(req: { expanded: boolean }): Promise<void>;
   setOpacity(req: { opacity: number }): Promise<void>;
+  setColorMode(req: { mode: 'system' | 'light' | 'dark' }): Promise<void>;
   setOutlines(req: { outlines: readonly OverlayOutline[] }): Promise<{ drawn: boolean }>;
   post(req: { message: string }): Promise<void>;
   addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
@@ -135,6 +136,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       setBadge: (text) => Overlay.setBadge({ text }),
       setExpanded: (expanded) => Overlay.setExpanded({ expanded }),
       setOpacity: (opacity) => Overlay.setOpacity({ opacity }),
+      setColorMode: (mode) => Overlay.setColorMode({ mode }),
       setClickThrough: (on) => Overlay.setClickThrough({ on }),
       onState: (cb) => listen<AndroidOverlayState>((h) => Overlay.addListener('state', h), cb),
       setOutlines: async (outlines) => (await Overlay.setOutlines({ outlines })).drawn,

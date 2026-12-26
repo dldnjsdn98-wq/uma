@@ -5,6 +5,7 @@
 import { DEBUT_TURN, type StatName } from '../../training/index.ts';
 import {
   BOOK_PT,
+  END_TURN,
   EXPIRING_FRIENDS_JUNIOR,
   JUNIOR_LAST_TURN,
   LOW_TRAINING_PT,
@@ -14,14 +15,35 @@ import {
   SPECIAL_FRIENDS,
   LAST_TURN_BEFORE_CAMP,
 } from '../limits.ts';
-import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead, TurnChoice } from '../types.ts';
+import type {
+  Advice,
+  AdviceInput,
+  FixedEvent,
+  ScenarioStyle,
+  TrainingMenuRead,
+  TurnChoice,
+} from '../types.ts';
 
 /**
  * 팬 수 기준은 GameTora https://gametora.com/umamusume/design-your-island (2026-12-25 확인). 나머지는 `limits.ts`의 [무인도] 영상:
  * 우정 훈련이 적을 때는 스킬 Pt가 적은 훈련보다 레이스가 낫다 [H 3:56], 건설 Pt는 훈련·레이스로 얻고 휴식으로는 얻지 못한다 [G 7:42].
  * '적을 때'의 수는 말하지 않아, 눌러 본 훈련에 우정·쌓기·핵심 힌트가 하나도 없을 때로 본다
  */
+/**
+ * 평가회 다섯 번과 육성 끝의 이벤트. [실황] 떼어 둔 것까지 58편에서 센 값이다(값만 세고 규칙과 견주지 않았다). 값을 읽은 평가회에서 Pt는
+ * 60·120·150·200·300(회마다 30~56편), 스탯은 10·15·20·25·35로 같고, 끝의 Pt 540은 58편 모두 같다. 체력은 가득 차지 않은 때의 흔한 값이다.
+ * 계획을 못 채웠거나 결승에서 졌을 때는 자료가 없어 모른다. 파이널 레이스마다의 상승(14)은 이겨야 받는 것이라 넣지 않는다
+ */
+const FIXED: readonly FixedEvent[] = [
+  { turn: 12, stats: 10, skillPt: 60, energy: 20 },
+  { turn: 24, stats: 15, skillPt: 120, energy: 20 },
+  { turn: 36, stats: 20, skillPt: 150, energy: 25 },
+  { turn: 48, stats: 25, skillPt: 200, energy: 25 },
+  { turn: 60, stats: 35, skillPt: 300, energy: 30 },
+  { turn: END_TURN, stats: 55, skillPt: 540 },
+];
 export const island: ScenarioStyle = {
+  fixed: FIXED,
   weakRace: 'Pre-OP',
   raceUnderPt: LOW_TRAINING_PT,
   outingFrom: OUTING_FROM_TURN,

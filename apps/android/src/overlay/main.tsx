@@ -9,6 +9,7 @@ import {
   type Platform,
   type PlatformOverlay,
 } from '@uma/platform';
+import { applyColorMode } from '@uma/ui';
 import { render } from 'preact';
 import './overlay.css';
 import { ImportCard } from './ImportCard.tsx';
@@ -32,6 +33,7 @@ host?.addEventListener('message', (e) => {
   if (!isPanelInbound(m)) return;
   if (m.type === 'data') deliver(m.page, m.data);
   else {
+    applyColorMode(m.dark ? 'dark' : 'light');
     state = { open: m.open, clickThrough: m.clickThrough };
     for (const cb of stateCbs) cb(state);
   }

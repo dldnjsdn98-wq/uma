@@ -139,6 +139,7 @@ function raceReason(c: RaceChoice & { gimmick?: string }): string {
   if (c.milestone) return t.milestone(t.until[c.milestone.turn]!, c.milestone.fans);
   const fit = t.fit(t.terrain[c.terrain], t.distance[c.distance]);
   if (c.why === 'points') return t.points;
+  if (c.why === 'recover') return t.recover(c.recover ?? 0);
   if (c.why === 'weak' || c.why === 'light') return `${t[c.why]}. ${fit}`;
   return `${t.fans(c.fansLeft)}. ${c.last ? t.last : fit}`;
 }
@@ -254,7 +255,7 @@ function ownText(
           h.scope,
           ...(f.failRate && f.failRate <= SAFE_FAIL ? [h.fail(SAFE_FAIL)] : []),
           ...(f.plan != null ? [t.island.help] : []),
-          ...(f.needPt ? [h.points(f.needPt)] : []),
+          ...(f.needPt ? [h.points(f.needPt, f.comingPt ?? 0)] : []),
           ...(f.friendship ? [h.friendship] : []),
           ...(f.bond ? [h.bond] : []),
           ...(f.hint ? [hintHelp(f.hint.names, factor)] : []),

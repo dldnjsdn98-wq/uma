@@ -53,14 +53,32 @@ describe('메뉴', () => {
 });
 
 describe('폰 하단 탭', () => {
-  const tabs = (platform: { has: (c: string) => boolean }, count: number) =>
-    bottomTabs(menuFeatures(all, { platform, showPreview: true }), count).map((x) => x.id);
-  it('이 기기에서만 되는 기능(육성 도우미)은 뒤쪽 메뉴여도 들어가고, 순서는 메뉴 순서다', () => {
-    expect(tabs(desktop, 4)).toEqual(['home', 'goal', 'collection', 'training']);
-    expect(tabs(desktop, 5)).toEqual(['home', 'goal', 'collection', 'training', 'factors']);
+  const withPlan = [
+    ...all,
+    m('planner', { order: 40, nav: { group: 'plan' } }),
+    m('deck', { order: 45, nav: { group: 'plan' } }),
+  ];
+  const tabs = (modules: FeatureModule[], platform: { has: (c: string) => boolean }) =>
+    bottomTabs(menuFeatures(modules, { platform, showPreview: true }), 4).map((x) => x.id);
+  it('이 기기에서만 되는 기능(육성 도우미)은 뒤쪽 메뉴여도 들어간다', () => {
+    expect(tabs(withPlan, desktop)).toEqual(['home', 'goal', 'deck', 'training']);
   });
-  it('쓸 수 없는 기기(웹판)는 메뉴 앞에서부터', () => {
-    expect(tabs(web, 4)).toEqual(['home', 'goal', 'collection', 'factors']);
+  it('쓸 수 없는 기기(웹판)는 그 자리에 가계도', () => {
+    expect(tabs(withPlan, web)).toEqual(['home', 'goal', 'deck', 'planner']);
+  });
+  it('정해 둔 기능이 없으면 메뉴 순서로 채운다', () => {
+    expect(tabs(all, web)).toEqual(['home', 'goal', 'collection', 'factors']);
+  });
+  it('사이드바 순서는 그대로다', () => {
+    const menu = menuFeatures(withPlan, { platform: web, showPreview: false });
+    expect(menuSections(menu).flatMap((s) => s.items.map((x) => x.id))).toEqual([
+      'home',
+      'goal',
+      'collection',
+      'planner',
+      'deck',
+      'factors',
+    ]);
   });
 });
 

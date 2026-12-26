@@ -11,6 +11,7 @@
 import { effect } from '@preact/signals';
 import type { AndroidBridge, Platform, PlatformOverlay } from '@uma/platform';
 import { intents } from '@uma/runtime';
+import type { ColorMode } from '@uma/ui';
 import { liveFound, liveStatus } from '@uma/feature-import/selectors';
 
 /** 패널의 가져오기 카드 → 앱: 일시정지·다시 시작 */
@@ -63,6 +64,10 @@ export interface BubblePrefs {
 }
 
 const DEFAULT_PREFS: BubblePrefs = { alert: 'badge', collapseSec: 0 };
+
+/** 앱 설정의 색 모드를 버블·패널에 넘긴다(D342). 저장된 설정을 읽은 뒤에 부른다: 먼저 부르면 기본값이 잠깐 칠해진다 */
+export const syncColorMode = (bridge: AndroidBridge, mode: () => ColorMode) =>
+  effect(() => void bridge.overlay.setColorMode?.(mode()).catch(() => undefined));
 
 export function wireBubble(
   bridge: AndroidBridge,

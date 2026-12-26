@@ -50,6 +50,31 @@ for (const width of [360, 412])
     });
   });
 
+test.describe('표 정렬 단추', () => {
+  test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+
+  for (const [name, route] of [
+    ['페이지에 붙는 표', 'future/events'],
+    ['안에서 스크롤하는 표', 'skills/factors'],
+  ] as const)
+    test(`${name}: 터치로 머리글 칸 어디를 눌러도 정렬한다. 칸 높이는 그대로다`, async ({
+      page,
+    }) => {
+      await page.goto(`./#/${route}`);
+      const th = page.locator('.uma-table th:has(.uma-table__sort):visible').first();
+      await th.scrollIntoViewIfNeeded();
+      const { width, height: h } = (await th.boundingBox())!;
+      expect(Math.round(h)).toBe(36);
+      const sort = () => th.getAttribute('aria-sort');
+      const first = await sort();
+      await th.tap({ position: { x: width - 3, y: 2 } });
+      await expect.poll(sort).not.toBe(first);
+      const second = await sort();
+      await th.tap({ position: { x: 3, y: h - 2 } });
+      await expect.poll(sort).not.toBe(second);
+    });
+});
+
 const top = (l: Locator) => l.evaluate((el) => el.getBoundingClientRect().top);
 const bottom = (l: Locator) => l.evaluate((el) => el.getBoundingClientRect().bottom);
 

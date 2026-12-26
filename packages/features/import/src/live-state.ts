@@ -174,7 +174,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     source.stop();
     return;
   }
-  const keeper = createFrameKeeper(source);
+  const keeper = createFrameKeeper();
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),

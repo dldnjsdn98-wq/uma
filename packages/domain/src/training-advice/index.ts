@@ -13,6 +13,7 @@ export * from './actions.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
 export { litTrainings, markComparison, pressedFacts } from './trainings.ts';
+export { comingPt } from './fixed.ts';
 export { scenarioPlan, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
 export {
   BOND_LAST_TURN,
