@@ -2,6 +2,7 @@
 # 빌드한 APK를 직접 확인한다(T19, T23). 라이브러리의 매니페스트와 코드가 병합으로 끼어들 수 있어 소스만으로는 모른다.
 #  1. 권한이 허용 목록과 정확히 같다(더 있어도, 빠져도 실패)
 #  2. ML Kit의 사용 통계를 서버로 보내는 구성 요소와 코드가 없다
+#  3. Capacitor가 플러그인 호출 내용(API 키, 물어본 내용)을 logcat에 쓰지 않는다
 # 사용: ANDROID_HOME=… scripts/check-apk.sh <apk>
 set -euo pipefail
 
@@ -47,5 +48,9 @@ if grep '^Lcom/google/android/datatransport/cct/' "$work/classes" | grep -vE '/C
   error "통계를 보내는 코드(transport-backend-cct)가 APK에 있어요(build.gradle의 exclude 확인)"
 fi
 
-[ "$fail" = 0 ] && echo "APK 확인: 권한 $(wc -l <"$work/actual" | tr -d ' ')개, 통계 전송 없음"
+if ! unzip -p "$apk" assets/capacitor.config.json | grep -qE '"loggingBehavior": *"none"'; then
+  error "Capacitor 로그가 켜져 있어 API 키가 logcat에 남아요(capacitor.config.json의 loggingBehavior)"
+fi
+
+[ "$fail" = 0 ] && echo "APK 확인: 권한 $(wc -l <"$work/actual" | tr -d ' ')개, 통계 전송 없음, 호출 로그 꺼짐"
 exit "$fail"
