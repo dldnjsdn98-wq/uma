@@ -181,6 +181,20 @@ describe('경우 보기', () => {
     expect(deckSelection.value!.eventChoices).toEqual([]);
   });
 
+  it('적용하면 이 목표에서 고른 덱을 비우고, 되돌리면 함께 돌아온다', async () => {
+    const slots = ['30002', '30001', null, null, null, null];
+    const chosen = { [ctxNow().profile.goal.id]: { slots, eventChoices: [] } };
+    const success = vi.spyOn(toast, 'success');
+    await deckState.set({ ...DEFAULT_DECK_STATE, required: ['2'], chosen });
+    await open();
+    await click(button('덱에 적용'));
+    expect(deckState.value.value.chosen).toEqual({});
+    expect(deckState.value.value.locked).toContain('30002');
+    await act(async () => success.mock.calls.at(-1)![1]!.action!.onClick());
+    await settle();
+    expect(deckState.value.value.chosen).toEqual(chosen);
+  });
+
   it('선택지 자료가 없으면 미확인으로, 주는 카드가 없으면 얻을 수 없는 스킬로 보여 준다', async () => {
     await want('4', '9');
     await open();
@@ -290,6 +304,28 @@ describe('찾는 동안(D74)', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('다 찾았어도 포기할 스킬을 정하면, 더 챙기는 경우에 가려 빠진 것을 다시 찾아 보여 준다', async () => {
+    // 30001은 스킬 1과 4를 모두, 30002는 스킬 1만 힌트로 준다. 처음에는 모두 챙기는 경우 하나뿐이다
+    const base = ctxNow().data;
+    const hints: Record<string, string[]> = { '30001': ['1', '4'], '30002': ['1'] };
+    const supports = base.catalog.supports.map((s) =>
+      hints[s.id] ? { ...s, hintSkills: hints[s.id]!, eventSkills: [] } : s,
+    );
+    const support = (id: string) => supports.find((s) => s.id === id);
+    // 갈리는 스킬이 있어야 좁히기가 나온다: 30003은 스킬 3, 같은 캐릭터인 30001과 함께 못 쓴다
+    const same = supports.map((s) => (s.id === '30003' ? { ...s, characterId: '2001' } : s));
+    await want('1', '3', '4');
+    render(<Page data={{ ...base, catalog: { ...base.catalog, supports: same, support } }} />);
+    await settle();
+    await click(button(/^스킬로 좁히기/));
+    const before = searchCases.mock.calls.length;
+    const row = screen.getByRole('group', { name: '스킬3' });
+    await click(within(row).getByRole('button', { name: '포기' }));
+    expect(searchCases.mock.calls.length).toBe(before + 1);
+    expect([...(searchCases.mock.lastCall![0] as CaseInput).drop!]).toEqual(['3']);
+    expect(screen.getByText(/^경우 1/)).toBeTruthy();
+  });
+
   it('찾다가 실패하면 다시 시도한다', async () => {
     searchCases.mockRejectedValueOnce(new Error('crashed'));
     await want('1');
@@ -329,7 +365,7 @@ describe('정한 선택지를 덱에서 보기(D93)', () => {
   it('카드에 고를 선택지 수를 보이고, 누르면 이벤트와 문구를 보여 준다. 자동 단계는 세지 않는다', async () => {
     await show([choice(event.id, ['1']), choice(auto.id, ['4'], { auto: true })]);
     await click(button('선택지 1'));
-    const chosen = within(screen.getByRole('region', { name: '정한 이벤트 선택지' }));
+    const chosen = within(screen.getByRole('region', { name: '고를 이벤트 선택지' }));
     expect(chosen.getByText('갈림길')).toBeTruthy();
     expect(chosen.getByText('1. 선택 1')).toBeTruthy();
     expect(chosen.getByText('자동 발생')).toBeTruthy();

@@ -8,6 +8,9 @@ const object = (stat: string) => stat + (/[성능탯]$/.test(stat) ? '을' : '�
 const n = (v: number) => v.toLocaleString('ko-KR');
 const man = (v: number) => `${n(v / 10_000)}만`;
 
+const raceCost = (cost: number | null) =>
+  cost == null ? '체력 소모는 아직 몰라요' : `이겨도 체력을 기본 ${cost} 써요`;
+
 export const advice = {
   title: '추천',
   toggle: '추천 보기',
@@ -43,12 +46,23 @@ export const advice = {
   outing: {
     title: '외출',
     low: (mood: string) => `의욕이 ${be(mood)}. 외출하면 의욕이 오를 수 있어요`,
-    weak: (mood: string) => `우정 훈련이 적은 턴이에요. 의욕은 ${be(mood)}`,
-    refill: (e: number) => `체력 ${e}%예요. 7월 원정 전에 외출로 채워 두세요`,
+    refill: (e: number | null) =>
+      e == null
+        ? '7월 원정 전에 외출로 체력을 채워 두세요'
+        : `체력 ${e}%예요. 7월 원정 전에 외출로 채워 두세요`,
+    energy: (e: number) => `체력 ${e}%예요. 외출이 남아 있으면 외출로 채워 두세요`,
+    save: '건설 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
     help: {
       low: '의욕은 훈련과 레이스에 영향을 줘요. 외출은 체력보다 의욕을 올리는 데 무게를 둬요',
-      weak: '의욕은 훈련과 레이스에 영향을 줘요. 외출은 체력보다 의욕을 올리는 데 무게를 둬요',
+      energy: '외출은 다 쓰지 못하고 육성이 끝나기 쉬워요. 몇 번 남았는지는 읽지 못해요',
       refill: '일반 외출이 아니라 사타케 메이와의 외출이에요',
+      save: '훈련하면 다음 특훈권이 나와 지금 것이 버려져요. 일반 외출은 건설 Pt가 오르지 않아요',
+    },
+    /** 무인도의 터커 외출에서 고를 것 */
+    tucker: {
+      book: "터커와의 외출이면 '책'이 건설 Pt를 80 올려요",
+      photo:
+        "터커와의 외출이면 '사진집'을 고르세요. '책'은 건설 Pt가 80 올라 특훈권이 버려질 수 있어요",
     },
   },
   race: {
@@ -61,9 +75,14 @@ export const advice = {
     last: '맞는 레이스는 이번 턴뿐이에요',
     /** 레이스가 훈련보다 먼저인 시나리오 */
     first: '우정 훈련 2명이 안 되면 레이스로 성적 Pt를 모아요',
+    entry: '출주표에 넣은 레이스예요',
+    entryNamed: (name: string) => `${name}. 출주표에 넣은 레이스예요`,
+    lowEnergy: (e: number) => `체력이 ${e}%로 낮아요`,
+    entryStreak: '앞 턴에도 출주표가 있어요. 이어 나가면 의욕이나 스탯이 떨어질 수 있어요',
+    entryHelp: (cost: number | null) => `출전 조건은 보지 않았어요. ${raceCost(cost)}`,
+    points: '스킬을 살 Pt가 모자라요. 레이스로도 Pt를 모을 수 있어요',
     weak: '눌러 본 훈련에 우정·핵심 힌트가 없어요',
-    lonely: '우정 훈련 서포트가 2명이 안 돼요',
-    quiet: '연구 Lv과 스킬 Pt를 얻어요',
+    light: '눌러 본 훈련에 우정과 스킬 Pt가 적어요',
     /** 팬 수 기준의 턴 */
     until: { 51: '시니어 2월 전반', 55: '시니어 4월 전반', 72: '시니어 12월 후반' } as Record<
       number,
@@ -72,22 +91,25 @@ export const advice = {
     milestone: (until: string, fans: number) => `${until}까지 팬 ${man(fans)}이 필요해요`,
     milestoneHelp: '고유 스킬 레벨이 오르는 팬 수예요. 이미 채웠는지는 화면에서 읽지 못해요',
     help: (names: string, cost: number | null) =>
-      `이번 턴의 맞는 레이스: ${names}. 카드의 기본 적성이 A 이상인 것이고, 출전 조건은 보지 않았어요. ${
-        cost == null ? '체력 소모는 아직 몰라요' : `이겨도 체력을 기본 ${cost} 써요`
-      }`,
+      `기본 적성이 A 이상인 레이스: ${names}. 출전 조건은 보지 않았어요. ${raceCost(cost)}`,
+    streak:
+      '레이스를 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요. 몇 번째인지는 세지 못해요',
   },
   special: {
     title: '섬 특훈',
-    friendship: (n: number) => `우정 훈련 ${n}명이에요. 모든 스탯이 함께 올라요`,
-    spare: (n: number) => `우정 훈련 ${n}명이에요. 특훈권은 아껴 둬도 돼요`,
+    friendship: (n: number) => `우정 훈련 ${n}명이에요. 섬 특훈은 우정이 많을수록 좋아요`,
     expiring: '다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요',
-    help: '특훈권은 시니어 6월 평가회까지 한 장만 가질 수 있어요. 체력 소모와 실패율은 보지 않았어요',
+    camp: '클래식 합숙이 시작되면 특훈권이 사라져요. 지금 쓰세요',
+    spare: (n: number) => `우정 훈련 ${n}명이에요. 특훈권은 아껴 둬도 돼요`,
+    help: '섬 특훈은 실패하지 않고 체력도 쓰지 않아요. 특훈권은 시니어 6월 평가회까지 한 장만 가질 수 있어요',
     hint: '힌트 표시가 떴어요',
   },
   press: {
     title: (stats: string) => `${stats} 눌러 보기`,
     friendship: '무지개 테두리가 떴어요. 눌러서 상승량을 확인해 보세요',
     hint: (names: string) => `힌트 표시가 떴어요. 남은 핵심: ${names}`,
+    /** 인자작 */
+    anyHint: (names: string) => `힌트 표시가 떴어요. 못 받은 힌트: ${names}`,
   },
   training: {
     friendship: (c: number | null) => (c != null && c > 1 ? `우정 훈련 ${c}명` : '우정 훈련'),
@@ -98,9 +120,8 @@ export const advice = {
     failEnd: (rate: number | null) => (rate == null ? '실패율을 못 읽었어요' : `실패 ${rate}%예요`),
     anyStat: '스탯',
     /** 이유가 채우는 양뿐인데 실패할 수 있음 */
-    /** 휴식 대신 낼 수 있는 지능 */
-    instead: '실패율이 0%예요. 쉬는 대신 훈련할 수 있어요',
     fillBut: (sum: number) => `모자란 스탯을 ${sum}만큼 채우지만`,
+    skillPtBut: (pt: number) => `스킬 Pt를 ${pt} 받지만`,
     /** 문장을 맺는 말 */
     end: {
       plan: '이번에 건설 계획을 채워요',
@@ -111,6 +132,12 @@ export const advice = {
       bond: '클래식 6월까지 쌓아 두면 좋아요',
       hint: '남은 핵심 힌트를 받을 수도 있어요',
       fill: (sum: number) => `모자란 스탯을 ${sum}만큼 채워요`,
+      /** 인자작 */
+      anyHint: (names: string) => `못 받은 힌트 ${names}`,
+      mostSkillPt: '스킬 Pt가 가장 많아요',
+      /** 채울 스탯도 다른 이유도 없고 Pt가 모자람 */
+      mostSkillPtShort: '스킬 Pt가 가장 많아요. 스킬을 살 Pt가 모자라요',
+      skillPt: (pt: number) => `스킬 Pt를 ${pt} 받아요`,
     },
     /** 대안: 추천보다 실패율이 낮음. 그 값을 적는다 */
     lowerFail: (rate: number) => `실패율은 ${rate}%로 더 낮지만`,
@@ -121,6 +148,7 @@ export const advice = {
         d == null ? '우정 훈련이지만' : `우정 서포트가 ${d}명 더 있지만`,
       bond: (d: number | null) => `우정 쌓을 서포트가 ${d}명 많지만`,
       hint: () => '핵심 힌트를 받을 수도 있지만',
+      anyHint: '못 받은 힌트를 받을 수도 있지만',
       fill: (d: number | null) => `모자란 스탯을 ${d} 더 채우지만`,
       skillPt: (d: number | null) => `스킬 Pt가 ${d} 많지만`,
     },
@@ -130,16 +158,21 @@ export const advice = {
       friendship: '우정 훈련 서포트가 적어요',
       bond: '쌓을 우정이 적어요',
       hint: '핵심 힌트가 없어요',
+      anyHint: '못 받은 힌트가 없어요',
       fill: '모자란 스탯은 덜 채워요',
       skillPt: '스킬 Pt가 적어요',
     },
     help: {
       scope: '이번 턴에 눌러 본 훈련만 견줘요',
       fail: (max: number) => `실패율 ${max}%까지는 눌러 볼 만하다는 공략을 따라요`,
+      points: (gap: number) =>
+        `힌트를 받은 스킬을 모두 사려면 스킬 Pt가 적어도 ${n(gap)} 모자라요. 힌트를 못 받은 스킬은 넣지 않았어요`,
       friendship: '무지개 테두리가 뜬 훈련이에요. 우정 훈련은 스탯이 더 많이 올라요',
       bond: '클래식 6월까지는 게이지가 주황색이 아닌 서포트가 2명 이상 있는 훈련으로 우정을 쌓아요',
       hint: (names: string) =>
         `!는 힌트를 줄 수 있다는 표시예요. 어느 스킬이 나올지는 알 수 없어요. 남은 핵심: ${names}`,
+      anyHint: (names: string) =>
+        `!는 힌트를 줄 수 있다는 표시예요. 어느 스킬이 나올지는 알 수 없어요. 못 받은 힌트: ${names}`,
     },
   },
   statGap: {
@@ -158,6 +191,14 @@ export const advice = {
     title: (card: string) => `${card} 이벤트 남음`,
     help: '남은 이벤트에서 얻을 수 있는 핵심 스킬이에요. 선택지에 따라 달라요',
   },
+  /** 이번 턴의 기믹(공략)이 권하는 행동 */
+  gimmick: {
+    reason: (name: string) => `공략이 권하는 때예요: ${name}`,
+    fail: (failEnd: string) => `공략이 권하지만 ${failEnd}`,
+    help: (name: string) => `시나리오 공략: ${name}`,
+  },
+  /** 추천의 ⓘ에 붙는다 */
+  factorRun: '인자작이라 목표 스탯 대신 못 받은 힌트를 먼저 봐요',
   /** 이 시나리오에서는: 추천의 ⓘ 끝에 붙는다. 읽지 못하는 값은 여기에만 적는다 */
   scenario: {
     common: '시나리오 공략은 아직 반영하지 않고 공통 순서로 골랐어요',
@@ -166,19 +207,18 @@ export const advice = {
       ura: '목표 밖 레이스도 3~4회는 나가 스킬 Pt와 팬을 모아요',
       aoharu:
         '목표 밖 레이스는 팬 수를 채울 1~3회면 충분해요. 특훈과 혼 폭발은 화면에서 읽지 못해요',
-      climax: '칭호에 드는 레이스가 가장 먼저예요. 어느 레이스인지는 알려 주지 못해요',
+      climax:
+        '칭호에 드는 레이스가 가장 먼저예요. 어느 레이스인지는 알려 주지 못해요. 보통 세 번 나가고 한 번은 쉬거나 훈련해요',
       'grand-live': '우정 훈련이 먼저예요. 레이스는 목표와 팬 수에 필요한 만큼만 나가요',
       'grand-masters':
         '우정 훈련과 목표 레이스는 조각을 2개 줘요. X2가 뜬 휴식·외출·레이스도 살펴보세요. X2는 화면에서 읽지 못해요',
       larc: '휴식과 일반 외출은 하지 않아요. 클래식 6월, 시니어 5월 후반~6월 전반에 체력을 채워요',
-      uaf: '목표 밖 레이스는 나가지 않아도 돼요. 휴식·외출·레이스 다음 턴은 종목 레벨이 더 오르고, 지능 훈련도 체력을 써요(일본 서버 기준)',
-      daihoshoku:
-        '초반에는 우정을 쌓고 그 뒤에는 우정 훈련을 먼저 해요. 요리 Pt는 화면에서 읽지 못해요(일본 서버 기준)',
-      mecha:
-        '누를 훈련이 마땅치 않으면 레이스가 외출보다 나아요. 메카 기어와 게이지는 화면에서 읽지 못해요(일본 서버 기준)',
-      legends: '지능 훈련으로 휴식을 줄여요. 지침 게이지는 화면에서 읽지 못해요(일본 서버 기준)',
+      uaf: '휴식·외출·레이스 다음 턴은 종목 레벨이 더 오르고, 지능 훈련도 체력을 써요(일본 서버 기준)',
+      daihoshoku: '고유 스킬의 팬 수 기준만 반영했어요. 요리 Pt는 화면에서 읽지 못해요',
+      mecha: '고유 스킬의 팬 수 기준만 반영했어요. 메카 기어와 게이지는 화면에서 읽지 못해요',
+      legends: '고유 스킬은 팬 수가 아니라 연말 레이스에서 이겨야 올라요(일본 서버 기준)',
       mujinto:
-        '우정 훈련이 0~1명이면 레이스나 외출도 좋아요. 섬 특훈은 우정 훈련이 2~3명 이상일 때나 다음 특훈권이 나오기 전에 써요. 특훈권이 몇 장인지는 읽지 못해요(일본 서버 기준)',
+        '섬 특훈은 우정 훈련이 3명 이상일 때나 클래식 합숙 전에 써요. 시니어 합숙 전에는 한 장 남겨요. 눌러 본 훈련이 약하면 레이스도 좋아요. 특훈권이 몇 장인지는 읽지 못해요',
     } as Record<string, string>,
   },
   /** 무인도의 값 */

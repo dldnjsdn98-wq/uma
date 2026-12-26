@@ -7,6 +7,7 @@ import {
   INCOME_CATEGORIES,
   INCOME_CATEGORY_GROUP,
   INCOME_GROUPS,
+  type Competition,
   type FutureBannersFile,
   type FutureEventsFile,
   type FutureIncomeFile,
@@ -214,9 +215,16 @@ describe('goalTargetFor(T06 goal.setActive)', () => {
       },
     ],
   };
+  const base = {
+    kind: 'champions-meeting' as const,
+    dates: { krDate: null, krEstimated: '2027-07-11', jpDate: null },
+  };
   it('경기장·거리·마장으로 코스를 찾으면 레이스 목표', () => {
     expect(
-      goalTargetFor({ course: { trackName: '교토', distance: 2200, ground: 'turf' } }, courses),
+      goalTargetFor(
+        { ...base, course: { trackName: '교토', distance: 2200, ground: 'turf' } },
+        courses,
+      ),
     ).toEqual({
       kind: 'race',
       courseKey: '10811',
@@ -227,14 +235,29 @@ describe('goalTargetFor(T06 goal.setActive)', () => {
   });
   it('못 찾으면 직접 입력, 코스 정보가 없으면 null', () => {
     expect(
-      goalTargetFor({ course: { trackName: '교토', distance: 1800, ground: 'dirt' } }, courses),
+      goalTargetFor(
+        { ...base, course: { trackName: '교토', distance: 1800, ground: 'dirt' } },
+        courses,
+      ),
     ).toMatchObject({
       kind: 'custom',
       ground: 2,
       distance: 1800,
       trackId: 10008,
     });
-    expect(goalTargetFor({ course: null }, courses)).toBeNull();
+    expect(goalTargetFor({ ...base, course: null }, courses)).toBeNull();
+  });
+  it('목표의 대회 목록에 있으면 날씨·계절까지 든 그 대회로 보낸다', () => {
+    const { items } = read<{ items: Competition[] }>('competitions.json');
+    const event = (kind: string, start: string) =>
+      data.events.items.find((e) => e.kind === kind && e.dates.krEstimated === start)!;
+    expect(goalTargetFor(event('champions-meeting', '2027-01-11'), courses, items)).toEqual({
+      kind: 'competition',
+      competitionId: 'cm40',
+    });
+    expect(goalTargetFor(event('champions-meeting', '2027-07-11'), courses, items)).toMatchObject({
+      kind: 'custom',
+    });
   });
 });
 

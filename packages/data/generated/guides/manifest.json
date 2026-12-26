@@ -43,7 +43,7 @@
       "key": "cm40/campaign",
       "eventId": "cm40",
       "kind": "campaign",
-      "title": "주자별 공략",
+      "title": "디시 공략",
       "file": "guides/cm40/campaign.json",
       "checkedAt": "2026-12-23",
       "sources": [
@@ -56,6 +56,21 @@
         "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6274017",
         "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6238220",
         "https://gall.dcinside.com/mgallery/board/view/?id=umamusu&no=6273627"
+      ]
+    },
+    {
+      "key": "cm40/youtube",
+      "eventId": "cm40",
+      "kind": "campaign",
+      "title": "유튜브 공략",
+      "file": "guides/cm40/youtube.json",
+      "checkedAt": "2026-12-25",
+      "sources": [
+        "https://www.youtube.com/watch?v=iappGquS-9o",
+        "https://www.youtube.com/watch?v=W-amxvbjfaY",
+        "https://www.youtube.com/watch?v=o3n36MRhT7w",
+        "https://www.youtube.com/watch?v=YofF9CEcYkI",
+        "https://www.youtube.com/watch?v=hYI6FdyBF34"
       ]
     }
   ]

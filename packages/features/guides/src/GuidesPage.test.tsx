@@ -188,7 +188,9 @@ describe('공략 화면(GDE-01·02)', () => {
     expect(row('없는 스킬')).toBe('없는 스킬데이터 없음');
     fireEvent.click(screen.getByRole('button', { name: '목표로 설정 도움말' }));
     const help = await screen.findByRole('tooltip');
-    expect(help.textContent).toContain('이 대회와 각질로 목표를 바꾸고 필수 스킬을 넣어요');
+    expect(help.textContent).toContain(
+      '이 대회와 각질로 목표를 바꾸고, 이 공략과 필수 스킬을 넣어요',
+    );
     expect(screen.getByRole('dialog').querySelector('[title*="요"]')).toBeNull();
     expect(setGoalFrom).not.toHaveBeenCalled();
   });

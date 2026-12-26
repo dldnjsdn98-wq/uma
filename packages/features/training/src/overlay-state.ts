@@ -4,18 +4,20 @@
  */
 import { computed, effect, signal } from '@preact/signals';
 import { choiceAdvice, latestTurn, resolveScenario } from '@uma/domain/training';
-import { shortfalls } from '@uma/domain/training-advice';
+import { pointGap, shortfalls } from '@uma/domain/training-advice';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
 import { adviceNow, adviceOn, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
-import { excludedKin, missingRaw } from './missing-state.ts';
+import { inheritNow } from './inherit/inherit-state.ts';
+import { excludedKin, factorRun, missingRaw } from './missing-state.ts';
 import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
@@ -67,13 +69,24 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
   if (!activeId.value || !adviceOn.value) return null;
   const s = state.value;
   const profile = activeGoalProfile.value;
+  const grade = (id: string) => gradeOf(profile, id);
   const advice = choiceAdvice({
     state: s,
     events: deckEvents.value?.index ?? null,
     tiers: tiers.value,
-    gradeOf: (id) => gradeOf(profile, id),
+    gradeOf: grade,
     excluded: excludedKin.value,
     gimmicks: gimmickNow.value,
+    ptGap: pointGap({
+      state: s,
+      skills: skills.value,
+      tiers: tiers.value,
+      gradeOf: grade,
+      factorRun: factorRun.value,
+      excluded: excludedKin.value,
+      skillPt: latestTurn(s)?.skillPt,
+    }),
+    factorRun: factorRun.value,
     energy: s.current?.energy ?? null,
     mood: s.current?.mood ?? null,
     gaps: shortfalls({
@@ -81,6 +94,7 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
       targetStats: activeGuideTargets.value?.stats ?? null,
       runnerCardId: profile?.goal?.runnerCardId ?? null,
       trainee: s.deck.trainee,
+      factorRun: factorRun.value,
     }),
   });
   return advice && choiceAdviceView(advice);
@@ -116,6 +130,8 @@ const snapshot = computed<OverlaySnapshot>(() =>
     scenario: scenarioNow.value,
     missing: missingNow.value,
     choice: choiceNow.value,
+    inherit: inheritNow.value,
+    ask: askNow.value,
   }),
 );
 
@@ -130,6 +146,7 @@ export function wireOverlay(): (() => void) | undefined {
   const offActions = listenOverlayActions((a) => {
     if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
     if (a.type === 'resume') void intents.send('training.setPaused', { paused: false });
+    if (a.type === 'ask-ai') void askAi();
   });
   const stop = effect(() => {
     const snap = snapshot.value;

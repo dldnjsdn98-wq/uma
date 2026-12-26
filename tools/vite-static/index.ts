@@ -1,10 +1,12 @@
-import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
-import { cp } from 'node:fs/promises';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
+import { LICENSE_COLLECTIONS, LICENSE_FILES, licenseGuard } from './licenses.ts';
 
 export { resolveAppVersion } from './app-version.ts';
+export { licenseGuard } from './licenses.ts';
 
 /**
  * T01 산출물(데이터 JSON·이미지·ORB 템플릿)을 앱이 정적 파일로 내보내는 Vite 플러그인.
@@ -25,42 +27,6 @@ export const STATIC_MOUNTS = [
  * 원본은 @uma/workers의 의존성(pnpm 링크) 안에 있다. `@uma/workers/ocr`가 `assets/ocr/`를 쓴다.
  */
 const WORKERS_NM = join(ROOT, 'packages/workers/node_modules');
-/**
- * Node 해석 규칙대로 `from` 폴더(실제 위치)에서 위로 올라가며 `node_modules/<name>`을 찾는다.
- * pnpm 링크·hoisting이 바뀌어도 그 의존성을 쓰는 패키지 기준으로 찾는다. 못 찾으면 null.
- */
-function packageDir(from: string, name: string): string | null {
-  let dir = existsSync(from) ? realpathSync(from) : from;
-  for (;;) {
-    const cand = join(dir, 'node_modules', name);
-    if (existsSync(cand)) return realpathSync(cand);
-    const up = dirname(dir);
-    if (up === dir) return null;
-    dir = up;
-  }
-}
-/**
- * 라이브러리 라이선스 전문: [공개 이름, 찾기 시작할 패키지, 라이브러리].
- * 시작 위치는 '패키지>라이브러리'처럼 이어 쓸 수 있다(signals가 번들에 넣는 signals-core는 signals 위치에서 찾는다).
- */
-const LIBRARY_LICENSE_SOURCES: readonly (readonly [string, string, string])[] = [
-  ['preact', 'packages/ui', 'preact'],
-  ['preact-signals', 'packages/runtime', '@preact/signals'],
-  ['preact-signals-core', 'packages/runtime>@preact/signals', '@preact/signals-core'],
-  ['lucide', 'packages/ui', 'lucide-preact'],
-  ['zod', 'packages/schema', 'zod'],
-  ['idb', 'packages/storage', 'idb'],
-  ['fflate', 'packages/storage', 'fflate'],
-  ['electron', 'apps/desktop', 'electron'],
-  ['electron-updater', 'apps/desktop', 'electron-updater'],
-  ['capacitor', 'apps/android', '@capacitor/core'],
-];
-function libraryLicenseFile(from: string, name: string): string {
-  const [first, ...hops] = from.split('>');
-  let base: string | null = join(ROOT, first!);
-  for (const hop of [...hops, name]) base = base && packageDir(base, hop);
-  return join(base ?? join(ROOT, 'missing', name), 'LICENSE');
-}
 const TESS_CORE = join(WORKERS_NM, 'tesseract.js-core');
 export const STATIC_FILES: readonly { url: string; file: string }[] = [
   { url: 'assets/ocr/worker.min.js', file: join(WORKERS_NM, 'tesseract.js/dist/worker.min.js') },
@@ -76,10 +42,7 @@ export const STATIC_FILES: readonly { url: string; file: string }[] = [
   { url: 'assets/licenses/tesseract-js.txt', file: join(WORKERS_NM, 'tesseract.js/LICENSE.md') },
   { url: 'assets/licenses/tesseract-core.txt', file: join(TESS_CORE, 'LICENSE') },
   // 앱 라이브러리 라이선스 전문(설정 > 정보, shell의 LIBRARY_LICENSES와 같은 경로 — index.test.ts가 대조)
-  ...LIBRARY_LICENSE_SOURCES.map(([slug, from, name]) => ({
-    url: `assets/licenses/${slug}.txt`,
-    file: libraryLicenseFile(from, name),
-  })),
+  ...LICENSE_FILES,
 ];
 
 const TYPES: Record<string, string> = {
@@ -110,6 +73,7 @@ export function resolveStatic(urlPath: string): string | null {
 export function umaStatic(): Plugin {
   let outDir = '';
   return {
+    ...licenseGuard(),
     name: 'uma-static',
     configResolved(c) {
       outDir = resolve(c.root, c.build.outDir);
@@ -118,6 +82,12 @@ export function umaStatic(): Plugin {
       server.middlewares.use((req, res, next) => {
         const base = server.config.base.replace(/^\.?\//, '');
         const path = (req.url ?? '').replace(/^\/+/, '').replace(base, '');
+        const collection = LICENSE_COLLECTIONS.find((c) => c.url === path);
+        if (collection) {
+          res.setHeader('Content-Type', TYPES['.txt']!);
+          res.end(collection.text());
+          return;
+        }
         const file = resolveStatic(path);
         if (!file) return next();
         res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
@@ -131,6 +101,11 @@ export function umaStatic(): Plugin {
       }
       for (const f of STATIC_FILES) {
         if (existsSync(f.file)) await cp(f.file, join(outDir, f.url));
+      }
+      for (const c of LICENSE_COLLECTIONS) {
+        const to = join(outDir, c.url);
+        await mkdir(dirname(to), { recursive: true });
+        await writeFile(to, c.text());
       }
     },
   };

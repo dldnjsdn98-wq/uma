@@ -45,6 +45,11 @@
   padding: var(--uma-space-1) var(--uma-space-6) var(--uma-space-6);
   color: var(--uma-text-muted);
 }
+/* 본문이 포커스를 받으면 바깥 테두리는 패널에 잘린다 */
+.uma-dialog__body:focus-visible,
+.uma-drawer__body:focus-visible {
+  outline-offset: -2px;
+}
 .uma-dialog__footer {
   display: flex;
   justify-content: flex-end;
@@ -148,7 +153,23 @@
 .uma-menu-item[data-active='true'] {
   background: var(--uma-surface-hover);
 }
+@media (pointer: coarse) {
+  .uma-menu-item {
+    min-height: var(--uma-touch-min);
+  }
+}
 @media (max-width: 640px) {
+  /* 시트는 화면 폭을 다 쓰므로 좌우 여백을 줄여 내용에 폭을 준다 */
+  .uma-dialog__header,
+  .uma-drawer__header {
+    padding-left: var(--uma-space-4);
+  }
+  .uma-dialog__body,
+  .uma-dialog__footer,
+  .uma-drawer__body,
+  .uma-drawer__footer {
+    padding-inline: var(--uma-space-4);
+  }
   .uma-dialog-backdrop {
     align-items: flex-end;
     padding: 0;

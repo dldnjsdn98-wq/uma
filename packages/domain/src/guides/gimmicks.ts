@@ -3,7 +3,7 @@
  * - gimmicksFor: 시나리오 id → 기믹 목록(시점 순)
  * - activeGimmicks: (시나리오, 지금 턴·화면) → 지금 해당하는 기믹. 시나리오를 모르면 빈 목록(아무것도 띄우지 않는다)
  */
-import type { GimmickAction, GimmickTiming, ScenarioGimmick } from '@uma/schema/data';
+import type { GimmickAction, GimmickTiming, ScenarioGimmick, ServerDates } from '@uma/schema/data';
 
 /**
  * 지금 육성 위치. turn = 육성 턴 번호(1~72, 파이널즈 73~, `parseTrainingDate`의 turn — HUD의 '남은 턴'은
@@ -82,6 +82,18 @@ export function isGimmickStale(
   if (opts.lastPatch && checkedAt < opts.lastPatch) return true;
   const day = (d: string) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
   return day(today) - day(checkedAt) > (opts.staleDays ?? GIMMICK_STALE_DAYS);
+}
+
+/**
+ * 한국 서버에 나오기 전에 확인한 내용인지. 그때는 일본 서버 자료밖에 없어 화면에 "일본 서버 기준"을 적는다.
+ * 출시 뒤 다시 확인해 checkedAt을 고치면 사라진다. 출시일을 모르면 나오지 않은 것으로 본다
+ */
+export function isCheckedBeforeKrRelease(
+  checkedAt: string,
+  dates: Pick<ServerDates, 'krDate' | 'krEstimated'>,
+): boolean {
+  const release = dates.krDate ?? dates.krEstimated;
+  return !release || checkedAt < release;
 }
 
 // ─── 사용자 편집(GDE-04, 2026-12-12 사용자 결정) ─────────────────────

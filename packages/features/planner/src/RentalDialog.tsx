@@ -184,19 +184,21 @@ export function RentalDialog({
             label={m.rental.confirmed}
           />
         </div>
-        <div class="pln-rental">
-          {m.rental.rows.map((label, k) => (
-            <RentalRow
-              key={k}
-              label={label}
-              options={options}
-              card={rec.cards[k]!}
-              factor={rec.factors[k]!}
-              skills={skillTexts[k] ?? ''}
-              onChange={(patch) => setRec((r) => patchRow(r, k, patch))}
-              onSkills={(text) => setSkillTexts((t) => t.map((x, j) => (j === k ? text : x)))}
-            />
-          ))}
+        <div class="pln-rental-box">
+          <div class="pln-rental">
+            {m.rental.rows.map((label, k) => (
+              <RentalRow
+                key={k}
+                label={label}
+                options={options}
+                card={rec.cards[k]!}
+                factor={rec.factors[k]!}
+                skills={skillTexts[k] ?? ''}
+                onChange={(patch) => setRec((r) => patchRow(r, k, patch))}
+                onSkills={(text) => setSkillTexts((t) => t.map((x, j) => (j === k ? text : x)))}
+              />
+            ))}
+          </div>
         </div>
       </div>
     </Dialog>
@@ -223,7 +225,7 @@ function RentalRow({
   onSkills: (text: string) => void;
 }) {
   return (
-    <>
+    <div class="pln-rental__row" role="group" aria-label={label}>
       <span>{label}</span>
       <Picker
         options={options}
@@ -250,6 +252,6 @@ function RentalRow({
         value={skills}
         onChange={onSkills}
       />
-    </>
+    </div>
   );
 }

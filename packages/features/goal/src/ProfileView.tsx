@@ -19,6 +19,7 @@ import {
   toast,
 } from '@uma/ui';
 import { editGoal, saveFailed } from './actions.ts';
+import { GuidePick } from './GuidePick.tsx';
 import { RailLegend } from './RailLegend.tsx';
 import { BalanceEditor } from './BalanceEditor.tsx';
 import type { BaseData } from './data.ts';
@@ -36,7 +37,7 @@ import {
 } from './view.ts';
 import { WhyDrawer } from './WhyDrawer.tsx';
 
-function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
+function Summary({ goal, profile, today }: { goal: Goal; profile: GoalProfile; today: string }) {
   const r = profile.race;
   return (
     <div class="goal-row" data-testid="goal-summary">
@@ -75,6 +76,13 @@ function Summary({ profile, today }: { profile: GoalProfile; today: string }) {
             )}
           </HelpIcon>
         </span>
+      )}
+      {goal.target.kind === 'competition' && (
+        <GuidePick
+          key={goal.target.competitionId}
+          goal={goal}
+          used={profile.guide?.guideKey ?? null}
+        />
       )}
       {profile.course.estimated && <Badge>{m.summary.courseEstimated}</Badge>}
     </div>
@@ -260,7 +268,7 @@ export function ProfileView({
 
   return (
     <div class="goal-stack">
-      <Summary profile={profile} today={today} />
+      <Summary goal={goal} profile={profile} today={today} />
       <div class="goal-section">
         <CourseRail
           label={m.summary.rail(profile.race.name)}

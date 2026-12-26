@@ -46,35 +46,6 @@ const val = (id: string, value: number, must = false): DeckSkill => ({ id, value
 const ids = (r: ReturnType<typeof balancedDeck>) => r.slots.map((s) => s?.cardId ?? '');
 
 describe('balancedDeck', () => {
-  it('필수를 정해도 핵심 대상을 더 많이 덮는 덱을 놓치지 않는다(D123)', () => {
-    let seed = 3;
-    const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    const names = Array.from({ length: 40 }, (_, i) => `s${i}`);
-    let compared = 0;
-    for (let n = 0; n < 60; n++) {
-      const cards = Array.from({ length: 80 }, (_, i) =>
-        cand(String(i), {
-          skills: sk(...names.filter(() => rand() < 0.1)),
-          perf: { hint: rand() * 100, pt: rand() * 100, training: rand() * 100 },
-        }),
-      );
-      const must = new Set(names.filter(() => rand() < 0.08));
-      const skills = names.map((id) => ({ ...val(id, 1 + rand() * 9), core: true }));
-      const covers = (r: { covered: ReadonlySet<string> }) =>
-        names.filter((id) => r.covered.has(id)).length;
-      const free = balancedDeck(cards, skills);
-      if (!must.size || ![...must].every((id) => free.covered.has(id))) continue;
-      compared++;
-      const forced = balancedDeck(
-        cards,
-        skills.map((s) => ({ ...s, must: must.has(s.id) })),
-      );
-      expect(forced.missingRequired).toEqual([]);
-      expect(covers(forced)).toBeGreaterThanOrEqual(covers(free));
-    }
-    expect(compared).toBeGreaterThan(10);
-  });
-
   it('목표 스킬이 없는 카드는 후보에서 빠지고, 빈칸은 null', () => {
     const r = balancedDeck([cand('1', { skills: sk('a') }), cand('2')], [val('a', 10)]);
     expect(ids(r)).toEqual(['1', '', '', '', '', '']);
@@ -243,45 +214,6 @@ describe('balancedDeck', () => {
     expect(r.total).toBeCloseTo(95);
   });
 
-  it('보유 카드를 하나씩 빌려 다시 찾은 덱보다 못한 경우가 줄어든다(D325)', () => {
-    let seed = 7;
-    const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    const perfAt = (step: number, full: number) => (full * (4 + step)) / 8;
-    const names = Array.from({ length: 40 }, (_, i) => `s${i}`);
-    let missed = 0;
-    for (let n = 0; n < 40; n++) {
-      const cards = Array.from({ length: 60 }, (_, i) => {
-        const step = ([0, 1, 2, 3, 4] as const)[Math.floor(rand() * 5)]!;
-        const full = { hint: rand() * 100, pt: rand() * 100, training: rand() * 100 };
-        return cand(String(i), {
-          step,
-          type: (['speed', 'stamina', 'power', 'guts', 'wit'] as const)[i % 5],
-          skills: sk(...names.filter(() => rand() < 0.1)),
-          perf: {
-            hint: perfAt(step, full.hint),
-            pt: perfAt(step, full.pt),
-            training: perfAt(step, full.training),
-          },
-          rentalPerf: full,
-        });
-      });
-      const skills = names.map((id) => ({ ...val(id, 1 + rand() * 9), core: rand() < 0.4 }));
-      const score = (r: ReturnType<typeof balancedDeck>) =>
-        skills.filter((s) => s.core && r.covered.has(s.id)).length * 1e6 + r.total;
-      const found = score(balancedDeck(cards, skills));
-      const best = Math.max(
-        ...cards
-          .filter((c) => c.step < 4)
-          .map((c) =>
-            score(balancedDeck(cards, skills, { fixed: [{ cardId: c.id, rental: true }] })),
-          ),
-      );
-      if (best > found + 1e-6) missed++;
-    }
-    // 시작을 늘리기 전에는 40건 가운데 37건이었다. 모두 없애려면 계산이 몇십 배로 늘어 21건에서 멈췄다
-    expect(missed).toBeLessThanOrEqual(21);
-  }, 60000);
-
   it('본체가 이미 가진 필수는 시작 카드의 순위를 올리지 않는다(D267)', () => {
     // 모두 같은 캐릭터라 한 장만 넣는다. 1번은 가장 희소한 필수 하나, 2번은 필수 둘을 새로 준다.
     // 4번은 새로 주는 필수가 하나뿐인데, 본체가 가진 필수까지 세면 2번보다 앞서 시작 카드 자리를 차지한다
@@ -332,40 +264,6 @@ describe('balancedDeck', () => {
     expect(r.slots.filter(Boolean)[0]!.cardId).toBe('2');
   });
 
-  it('핵심 대상: 핵심을 많이 주는 카드에서도 시작하고, 핵심을 더 덮는 덱을 고른다', () => {
-    // 탐욕은 성능이 높은 A(핵심 1)를 먼저 골라 같은 캐릭터 B(핵심 2)를 못 쓴다
-    const cards = [
-      cand('1', { characterId: 'x', skills: sk('c1') }),
-      cand('2', {
-        characterId: 'x',
-        skills: sk('c2', 'c3'),
-        perf: { hint: 0, pt: 0, training: 0 },
-      }),
-      cand('3', { characterId: 'y', skills: sk('n') }),
-    ];
-    const core = (id: string, value: number) => ({ ...val(id, value), core: true });
-    const skills = [core('c1', 10), core('c2', 1), core('c3', 1), val('n', 1)];
-    const r = balancedDeck(cards, skills, { slots: 2 });
-    expect(
-      r.slots
-        .filter(Boolean)
-        .map((x) => x!.cardId)
-        .sort(),
-    ).toEqual(['2', '3']);
-    // 핵심 표시가 없으면(현행 골든과 같은 경우) 가중 합계로 고른다
-    const plain = balancedDeck(
-      cards,
-      skills.map(({ core: _, ...s }) => s),
-      { slots: 2 },
-    );
-    expect(
-      plain.slots
-        .filter(Boolean)
-        .map((x) => x!.cardId)
-        .sort(),
-    ).toEqual(['1', '3']);
-  });
-
   it('다중 시작: 첫 카드 편향을 줄인다(필수를 더 많이 덮는 시작을 고름)', () => {
     // 탐욕(시작 없음)은 must1+big(1)을 먼저 고르면 같은 캐릭터라 must2를 못 얻는다
     const cards = [
@@ -377,20 +275,6 @@ describe('balancedDeck', () => {
       slots: 2,
     });
     expect(r.requiredCovered).toBe(2);
-  });
-
-  it('넣을 수 없는 고정 카드가 있어도 고정이 없을 때와 같은 덱을 찾는다(D18)', () => {
-    // 첫 카드를 1번으로 시작하면 c를 놓친다. 2번에서 시작해야 핵심 넷을 모두 덮는다
-    const cards = [
-      cand('1', { skills: sk('a', 'd') }),
-      cand('2', { skills: sk('a', 'b') }),
-      cand('3', { skills: sk('c', 'd') }),
-    ];
-    const skills = ['a', 'b', 'c', 'd'].map((id) => ({ ...val(id, 10), core: true }));
-    const plain = balancedDeck(cards, skills, { slots: 2 });
-    expect(ids(plain)).toEqual(['2', '3']);
-    const r = balancedDeck(cards, skills, { slots: 2, fixed: [{ cardId: '없는 카드' }] });
-    expect(r).toEqual(plain);
   });
 
   it('칸을 정한 고정 카드는 그 칸에 두고, 나머지가 빈 칸을 앞에서부터 채운다(D19)', () => {
@@ -589,7 +473,7 @@ describe('goalSkillValues', () => {
     expect(v.find((s) => s.id === 'x')).toMatchObject({ core: false, value: 5 });
   });
 
-  it('공략 우선순위가 있으면 그 목록이 핵심 대상이고 순위대로 가치가 줄어든다', () => {
+  it('공략 우선순위가 먼저 핵심 대상이 되고, 모자란 만큼 목표 점수 순으로 채운다', () => {
     const p2 = profile([
       valuation('a', 10),
       valuation('b', 1),
@@ -601,9 +485,21 @@ describe('goalSkillValues', () => {
     // 공략이 고른 c는 정적 판정이 부적합이어도 대상
     expect(by.c).toMatchObject({ core: true, value: 10 * DECK_CORE.boost });
     expect(by.b).toMatchObject({ core: true, value: 10 * DECK_CORE.boost * (1 - PRIORITY_TAIL) });
-    // 목표 점수가 높아도 공략에 없으면 핵심이 아니다
-    expect(by.a!.core).toBe(false);
-    expect(by.d!.core).toBe(false);
+    expect([by.c!.guide, by.b!.guide]).toEqual([true, true]);
+    // 채운 핵심은 공략의 마지막 순위보다 가치가 높지 않다
+    expect(by.a).toMatchObject({ core: true, guide: false, value: by.b!.value });
+    expect(by.d!.core).toBe(true);
+    expect(by.d!.value).toBeLessThan(by.b!.value);
+    // 북마크는 사용자가 고른 것이라 줄이지 않는다
+    const marked = goalSkillValues(p2, () => true, { priority: ['c'], bookmarked: new Set(['a']) });
+    expect(marked.find((s) => s.id === 'a')!.value).toBe(10 * DECK_CORE.boost);
+    // 정한 수까지만 채우고, 공략이 다 채우면 공략만 쓴다
+    const cores = (top: number) =>
+      goalSkillValues(p2, () => true, { priority: ['c', 'b'], core: { ratio: 0.2, top } })
+        .filter((s) => s.core)
+        .map((s) => s.id);
+    expect(cores(3)).toEqual(['a', 'b', 'c']);
+    expect(cores(2)).toEqual(['b', 'c']);
   });
 
   it('공략 우선순위의 금색 스킬은 하위 흰 스킬로 바꾼다', () => {

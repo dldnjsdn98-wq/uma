@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { mergeGimmicks, EMPTY_GIMMICK_EDITS } from '@uma/domain/guides';
-import { parseTrainingDate, resolveScenario } from '@uma/domain/training';
+import { parseTrainingDate, resolveScenario, scenarioOptions } from '@uma/domain/training';
 import { ScenarioGimmicksFile, ScenariosFile } from '@uma/schema/data';
 import gimmicksJson from '../../../data/generated/guides/scenario-gimmicks.json';
 import scenariosJson from '../../../data/generated/scenarios.json';
@@ -52,6 +52,21 @@ describe('기본 기믹 데이터 → 턴 기준 카드', () => {
     const ura = cardsAt('ura', '시니어급 2월 전반');
     expect(ura).toEqual([]);
     expect(cardsAt('', '시니어급 2월 전반')).toEqual([]);
+  });
+
+  it('온천: 한국 출시 전에는 고를 수 있는 시나리오에 없고, 지금 나온 시나리오의 카드에 섞이지 않는다', () => {
+    const ids = (today: string) =>
+      scenarioOptions(scenarios, { includeUpcoming: false, today }).map((s) => s.id);
+    const onsen = scenarios.find((s) => s.id === 'onsen')!;
+    const release = onsen.dates.krDate ?? onsen.dates.krEstimated!;
+    expect(ids('2026-12-25')).not.toContain('onsen');
+    expect(ids(`${Number(release.slice(0, 4)) + 1}${release.slice(4)}`)).toContain('onsen');
+    expect(merged.some((g) => g.scenarioId === 'onsen')).toBe(true);
+    for (const id of ids('2026-12-25'))
+      for (const c of cardsAt(id, '시니어급 2월 전반')) expect(c.key).not.toMatch(/^onsen\//);
+    expect(cardsAt('onsen', '시니어급 2월 전반').map((c) => c.key)).toEqual([
+      'onsen/unique-lv-feb',
+    ]);
   });
 
   it('사용자가 추천 선택을 모두 숨기면 그 카드는 안 나온다', () => {
