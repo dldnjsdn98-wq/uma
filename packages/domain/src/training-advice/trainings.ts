@@ -117,6 +117,10 @@ export function trainingFacts(
   };
 }
 
+/** 눌러 본 훈련마다 아는 것(`STAT_KEYS` 순). 끈 종류 없이, 권하는 말도 없이 */
+export const pressedFacts = (i: AdviceInput): TrainingFacts[] =>
+  trainingFacts(i, new Set(), null).facts;
+
 /** 비교 표에 우정·`!`를 더한다. 읽은 칸이 없으면 받은 그대로다 */
 export function markComparison(
   c: TrainingComparison,

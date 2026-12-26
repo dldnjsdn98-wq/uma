@@ -8,12 +8,20 @@ import { scenarioDeadline, styleOf } from './scenario.ts';
 import { chooseTurn, type TurnAdvice } from './turn-choice.ts';
 import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 
-export { pointGap, shortfalls } from './rules.ts';
+export { isKey, pointGap, shortfalls, usesTargets } from './rules.ts';
+export * from './actions.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
-export { markComparison } from './trainings.ts';
+export { markComparison, pressedFacts } from './trainings.ts';
 export { scenarioPlan, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
-export { SAFE_FAIL } from './limits.ts';
+export {
+  BOND_LAST_TURN,
+  BOND_MIN,
+  FAIL_ENERGY,
+  FAN_MILESTONES,
+  SAFE_FAIL,
+  SPECIAL_FRIENDS,
+} from './limits.ts';
 export { ADVICE_GROUPS, FACTOR_POINTS, TRAINING_POINTS } from './types.ts';
 export type {
   Advice,

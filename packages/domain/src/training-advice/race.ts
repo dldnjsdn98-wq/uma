@@ -35,6 +35,7 @@ export function raceEntry(i: AdviceInput): EntryChoice | null {
   return {
     kind: 'race',
     why: 'entry',
+    raceId: entry.raceId,
     name: i.races?.find((r) => r.id === entry.raceId)?.nameKo ?? null,
     cost: styleOf(i.scenarioId)?.raceCost ?? null,
     lowEnergy: t.energy != null && t.energy <= FAIL_ENERGY ? t.energy : null,
@@ -51,6 +52,12 @@ function fitting(i: AdviceInput, turn: number): Race[] {
     .filter((r) => Math.min(apt[r.terrain], apt[distanceType(r.distance)]) >= RACE_APTITUDE)
     .sort((a, b) => GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade));
 }
+
+/** 이번 턴에 나갈 수 있는, 적성에 맞는 레이스(등급 순) */
+export const openRaces = (i: AdviceInput): Race[] => {
+  const t = freeTurn(i);
+  return t ? fitting(i, t.turn) : [];
+};
 
 /** 이번 턴의 맞는 레이스. 없으면 null */
 export function raceNow(
