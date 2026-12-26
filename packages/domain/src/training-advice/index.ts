@@ -23,6 +23,7 @@ export {
   FAN_MILESTONES,
   LOW_TRAINING_PT,
   OUTING_FROM_TURN,
+  LAST_CAMP_FAIL,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
 } from './limits.ts';
