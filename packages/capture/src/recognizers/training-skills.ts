@@ -318,7 +318,7 @@ async function sameSkill(
  * 줄 카드 자리 'row0.card'가 있으면 카드 경계를 그림에서 찾아 줄 자리를 맞춘다(목록 중간에서 시작해도 읽는다).
  */
 export function trainingSkillsRecognizer(
-  /** 지금 고른 표시가 있는 줄(key → 이름)을 적어 둔다. 확인 창에서 이름을 못 읽었을 때 쓴다(D333) */
+  /** 지금 화면에서 고른 표시가 보이는 줄(key → 이름)을 적어 둔다. 확인 창에서 이름을 못 읽었을 때 쓴다(D333) */
   picked: Map<string, string> = new Map(),
 ): ScreenRecognizer {
   let segment = 0;
@@ -461,8 +461,8 @@ export function trainingSkillsRecognizer(
         });
         if (!nv.value) continue;
         const learned = t.mark === 'learned';
-        if (t.mark === 'picked' && isSure(nv)) picked.set(key, nv.value);
-        else if (!hidden && !moving) picked.delete(key);
+        if (t.mark === 'picked' && !hidden && isSure(nv)) picked.set(key, nv.value);
+        else picked.delete(key);
         const e: RecognitionEvent = {
           type: 'training-skill',
           at: frame.at,
@@ -482,6 +482,8 @@ export function trainingSkillsRecognizer(
         );
         out.push(e);
       }
+      // 화면 밖의 줄은 [리셋]으로 풀렸어도 모른다: 지금 보이는 것만 남긴다
+      for (const key of picked.keys()) if (!visible.some((r) => r.key === key)) picked.delete(key);
       if (!moving) show({ type: 'training-skill-rows', at: frame.at, moving, rows: visible });
       return out;
     },

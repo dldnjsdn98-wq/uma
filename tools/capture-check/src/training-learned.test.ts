@@ -159,19 +159,36 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     expect(learned.map((e) => hangul(e.name))).toEqual(NAMES);
   }, 60_000);
 
-  it('확인 창이 끝까지 덮였으면 스킬 화면에서 고른 줄로 채운다(D333)', async () => {
+  it('확인 창의 이름이 끝까지 덮였으면, 카드 수가 맞을 때만 스킬 화면에서 고른 줄로 채운다(D333)', async () => {
     const [picked, confirm, done] = [
       await load('skill_buy_selected'),
       await load('skill_buy_confirm'),
       await load('skill_buy_done'),
     ];
-    const cards: NormRect = [0.1, 180 / 1148, 0.8, 600 / 1148];
-    const learned = (
-      await run([picked, picked, picked, confirm, confirm, done, done, done], (k) =>
-        k === 3 || k === 4 ? [cards] : [],
-      )
-    ).filter((e) => e.acquired);
-    expect(learned.map(brief)).toEqual(NAMES.map((n) => [n, null, null, true]));
+    const cards: NormRect = [0.2, 95 / 1148, 0.58, 700 / 1148];
+    const learn = async (dialog: RgbaImage, over: NormRect) =>
+      (
+        await run([picked, picked, picked, dialog, dialog, done, done, done], (k) =>
+          k === 3 || k === 4 ? [over] : [],
+        )
+      ).filter((e) => e.acquired);
+    const both = await learn(confirm, cards);
+    expect(both.map(brief)).toEqual(NAMES.map((n) => [n, null, null, true]));
+    // 카드를 세는 자리까지 덮였으면 몇 장인지 모른다
+    expect(await learn(confirm, [0.1, 100 / 1148, 0.8, 600 / 1148])).toEqual([]);
+    // 확인 창에는 한 장뿐이다: 고른 표시 둘 가운데 하나는 풀렸다
+    const card = { x: 50, y: 273, width: 620, height: 152 };
+    const one = pasted(confirm, confirm, card, 300);
+    expect(await learn(one, cards)).toEqual([]);
+    // 이름이 하나 읽히면 그것만 낸다
+    const second: NormRect = [0.2, 280 / 1148, 0.5, 60 / 1148];
+    const three = pasted(confirm, confirm, { ...card, y: 435 }, 273 - 435);
+    expect(
+      (await learn(three, [0.2, 280 / 1148, 0.5, 260 / 1148])).map((e) => hangul(e.name)),
+    ).toEqual(['정신력']);
+    expect((await learn(confirm, second)).map((e) => hangul(e.name)).sort()).toEqual(
+      [...NAMES].sort(),
+    );
   }, 60_000);
 
   it('우리 창이 − 단추를 덮으면 배운 것으로 굳히지 않고, 덮인 이름은 내지 않는다', async () => {
