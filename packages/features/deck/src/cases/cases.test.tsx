@@ -304,6 +304,28 @@ describe('찾는 동안(D74)', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('다 찾았어도 포기할 스킬을 정하면, 더 챙기는 경우에 가려 빠진 것을 다시 찾아 보여 준다', async () => {
+    // 30001은 스킬 1과 4를 모두, 30002는 스킬 1만 힌트로 준다. 처음에는 모두 챙기는 경우 하나뿐이다
+    const base = ctxNow().data;
+    const hints: Record<string, string[]> = { '30001': ['1', '4'], '30002': ['1'] };
+    const supports = base.catalog.supports.map((s) =>
+      hints[s.id] ? { ...s, hintSkills: hints[s.id]!, eventSkills: [] } : s,
+    );
+    const support = (id: string) => supports.find((s) => s.id === id);
+    // 갈리는 스킬이 있어야 좁히기가 나온다: 30003은 스킬 3, 같은 캐릭터인 30001과 함께 못 쓴다
+    const same = supports.map((s) => (s.id === '30003' ? { ...s, characterId: '2001' } : s));
+    await want('1', '3', '4');
+    render(<Page data={{ ...base, catalog: { ...base.catalog, supports: same, support } }} />);
+    await settle();
+    await click(button(/^스킬로 좁히기/));
+    const before = searchCases.mock.calls.length;
+    const row = screen.getByRole('group', { name: '스킬3' });
+    await click(within(row).getByRole('button', { name: '포기' }));
+    expect(searchCases.mock.calls.length).toBe(before + 1);
+    expect([...(searchCases.mock.lastCall![0] as CaseInput).drop!]).toEqual(['3']);
+    expect(screen.getByText(/^경우 1/)).toBeTruthy();
+  });
+
   it('찾다가 실패하면 다시 시도한다', async () => {
     searchCases.mockRejectedValueOnce(new Error('crashed'));
     await want('1');
