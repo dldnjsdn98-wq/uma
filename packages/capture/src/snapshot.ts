@@ -1,14 +1,22 @@
 /**
  * 사용자가 [지금 화면 저장]을 눌렀을 때만 쓰는 마지막 프레임 한 장(CAP, 명세 '개인정보'의 예외).
- * 연결된 동안 메모리에 한 장만 들고 있다가 다음 프레임으로 바꾸고, 연결이 끝나면 버린다. 스스로 저장하지 않는다.
+ * 연결된 동안 메모리에 들고 있다가 다음 프레임으로 바꾸고, 연결이 끝나면 버린다. 스스로 저장하지 않는다.
+ * 저장할 것은 한 장이고, 안드로이드에서는 우리 앱이 찍힌 것인지 확인하는 동안 새 프레임을 잠깐 함께 든다.
  */
-import { isRgbaPixels, type Frame, type FrameSource, type ScreenKind } from '@uma/schema/capture';
+import { isRgbaPixels, type Frame, type ScreenKind } from '@uma/schema/capture';
 
 /** 이보다 오래된 프레임은 지금 화면이 아니다 */
 export const SNAPSHOT_MAX_AGE_MS = 30_000;
 
+/**
+ * 앱이 앞에 나오기 전 이만큼(ms) 안에 찍힌 모르는 화면은 남기지 않는다: 앱이 열리는 움직임이나, 앱으로 돌아오며 지나는
+ * 최근 앱 화면·홈 화면일 수 있다
+ */
+export const APP_OPENING_MS = 2000;
+
 export type SnapshotResult =
-  | { status: 'saved'; ageMs: number }
+  /** exact: 마지막에 본 화면임이 확실한지. 아니면 그 뒤에 남기지 못한 화면이 있을 수 있어 언제 것인지 알려야 한다 */
+  | { status: 'saved'; ageMs: number; exact: boolean }
   /** 아직 받은 프레임이 없다(연결이 끝난 것도) */
   | { status: 'none' }
   /** 마지막 프레임이 SNAPSHOT_MAX_AGE_MS보다 오래됐다 */
@@ -27,19 +35,10 @@ export interface FrameKeeper {
 }
 
 interface KeeperDeps {
-  /** 우리 앱이 화면 앞에 있는지. 프레임에 앱이 찍힐 일이 없으면 null */
-  appInFront: (() => boolean) | null;
   now: () => number;
   copy: (frame: Frame) => Promise<ImageBitmap>;
   encode: (image: ImageBitmap) => Promise<Blob>;
 }
-
-/**
- * 안드로이드의 전체 화면 공유는 단추를 누르러 앱을 열면 우리 앱을 찍는다. 공유의 종류는 알 수 없어 앱에 초점이 있는지로 본다
- * (캡처 중에는 `visibilityState`가 늘 visible이다). 다른 플랫폼은 고른 창이나 화면을 그대로 준다
- */
-const appInFrontOf = (source: FrameSource) =>
-  source.kind === 'android' ? () => document.hasFocus() : null;
 
 const copyFrame = async ({ pixels }: Frame): Promise<ImageBitmap> =>
   createImageBitmap(
@@ -58,54 +57,73 @@ function encodePng(image: ImageBitmap): Promise<Blob> {
   );
 }
 
-export function createFrameKeeper(
-  source: FrameSource,
-  deps: Partial<KeeperDeps> = {},
-): FrameKeeper {
-  const { appInFront, now, copy, encode }: KeeperDeps = {
-    appInFront: appInFrontOf(source),
+/**
+ * `Frame.appInFront`가 없는 소스는 온 프레임을 바로 남긴다. 있으면(안드로이드) 게임으로 알아본 프레임은 바로 남기고, 모르는
+ * 화면(other)은 앱이 뒤에 있을 때 찍혔고, APP_OPENING_MS 뒤의 프레임에서도 앱이 뒤에 있던 것만 남긴다
+ */
+export function createFrameKeeper(deps: Partial<KeeperDeps> = {}): FrameKeeper {
+  const { now, copy, encode }: KeeperDeps = {
     now: () => Date.now(),
     copy: copyFrame,
     encode: encodePng,
     ...deps,
   };
-  type Held = { image: ImageBitmap; at: number };
+  /** at = 받은 때(`now`), frameAt = 찍은 때(`Frame.at`) */
+  type Held = { image: ImageBitmap; at: number; frameAt: number; front: boolean };
+  /** 저장할 프레임 */
   let last: Held | null = null;
-  /**
-   * 우리 앱일 수도 있어 미룬 프레임. 게임 화면으로 알아보면 바로 남긴다. 못 알아본 화면(other)은 다음 프레임까지 앱이 앞에
-   * 나오지 않았을 때만 남긴다: 앱이 열리는 순간의 화면은 초점보다 먼저 올 수 있다
-   */
-  let unsure: (Held & { other: boolean }) | null = null;
+  /** 방금 받아 아직 화면 종류를 모르는 프레임 */
+  let fresh: Held | null = null;
+  /** 앱이 곧 앞에 나오는지 기다려 보는 모르는 화면 */
+  let waiting: Held | null = null;
+  /** last 뒤에 모르는 화면을 보았는지. 앱이 앞에 있었어도 화면 분할이면 게임일 수 있다 */
+  let missed = false;
   let closed = false;
-  const drop = () => {
-    unsure?.image.close();
-    unsure = null;
+  const discard = (h: Held | null) => {
+    h?.image.close();
+    return null;
   };
-  const keep = (held: Held) => {
-    last?.image.close();
-    last = held;
+  const keep = (h: Held) => {
+    discard(last);
+    last = h;
   };
-  const keepUnsure = () => {
-    if (unsure) keep(unsure);
-    unsure = null;
+  /**
+   * 기다리던 화면을 정한다: 앱이 뒤에 있는 채로 충분히 지났으면 남기고, 앱이 앞에 나왔으면 버린다. 프레임은 드문드문 와서,
+   * 앞에 나온 프레임과 시각이 멀어도 그 화면이 찍힌 직후에 앱이 열렸을 수 있다
+   */
+  const decideWaiting = ({ at, appInFront }: Frame) => {
+    if (!waiting) return;
+    if (appInFront) discard(waiting);
+    else if (at - waiting.frameAt >= APP_OPENING_MS) keep(waiting);
+    else return;
+    waiting = null;
   };
   return {
     async hold(frame) {
       if (closed) return;
+      fresh = discard(fresh);
+      decideWaiting(frame);
       const at = now();
-      if (unsure?.other && !appInFront?.()) keepUnsure();
-      drop();
       const image = await copy(frame).catch(() => null);
       if (!image) return;
-      if (closed) image.close();
-      else if (appInFront) unsure = { image, at, other: false };
-      else keep({ image, at });
+      const held: Held = { image, at, frameAt: frame.at, front: !!frame.appInFront };
+      if (closed) discard(held);
+      else if (frame.appInFront === undefined) keep(held);
+      else fresh = held;
     },
     settle(kind) {
-      if (!unsure) return;
-      if (kind !== 'other') keepUnsure();
-      else if (appInFront?.()) drop();
-      else unsure.other = true;
+      const held = fresh;
+      if (!held) return;
+      fresh = null;
+      if (kind !== 'other') {
+        waiting = discard(waiting);
+        missed = false;
+        keep(held);
+        return;
+      }
+      missed = true;
+      if (held.front || waiting) discard(held);
+      else waiting = held;
     },
     async save(put) {
       if (!last) return { status: 'none' };
@@ -113,17 +131,18 @@ export function createFrameKeeper(
       if (ageMs > SNAPSHOT_MAX_AGE_MS) return { status: 'stale' };
       try {
         // 그림은 여기서 바로 캔버스에 옮긴다: 만드는 동안 다음 프레임이 이 프레임을 버려도 된다
+        const exact = !missed;
         await put(await encode(last.image));
-        return { status: 'saved', ageMs };
+        return { status: 'saved', ageMs, exact };
       } catch {
         return { status: 'failed' };
       }
     },
     close() {
       closed = true;
-      drop();
-      last?.image.close();
-      last = null;
+      fresh = discard(fresh);
+      waiting = discard(waiting);
+      last = discard(last);
     },
   };
 }

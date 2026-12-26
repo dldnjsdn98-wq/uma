@@ -37,6 +37,8 @@ export interface AndroidEncodedFrame {
   candidates?: { x: number; y: number; width: number; height: number }[];
   /** 지금까지 알림 겹침으로 네이티브가 보내지 않은 프레임 수(진단용) */
   held?: number;
+  /** 찍을 때 우리 앱이 화면 앞에 있었는지(`Frame.appInFront`) */
+  appInFront?: boolean;
   /** 이 프레임에 찍힌 우리 오버레이(버블·패널) 사각형(이 프레임 픽셀 좌표). 전체 화면 공유일 때만 온다 */
   occlusions?: { x: number; y: number; width: number; height: number }[];
 }
@@ -185,6 +187,7 @@ export function androidFrameSource(
           width: pixels.width,
           height: pixels.height,
           pixels,
+          ...(f.appInFront !== undefined && { appInFront: f.appInFront }),
         } satisfies Frame;
       }
       offNative?.();

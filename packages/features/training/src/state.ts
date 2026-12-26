@@ -810,7 +810,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       return kept;
     });
   };
-  const keeper = createFrameKeeper(source);
+  const keeper = createFrameKeeper();
   const pipeline = createCapturePipeline({
     source,
     analyzer: frameAnalyzerClient(assetBase),

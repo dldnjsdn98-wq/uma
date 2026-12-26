@@ -92,8 +92,11 @@ export const m = {
     snapshot: {
       action: '지금 화면 저장',
       name: '게임 화면',
-      saved: (sec: number) =>
-        sec < 5 ? '보관함에 저장했어요' : `${sec}초 전 화면을 보관함에 저장했어요`,
+      /** exact가 아니면 그 뒤에 본 화면이 있을 수 있어, 얼마 안 된 것도 언제 것인지 알린다(D343) */
+      saved: (sec: number, exact: boolean) =>
+        exact && sec < 5
+          ? '보관함에 저장했어요'
+          : `${Math.max(1, sec)}초 전 화면을 보관함에 저장했어요`,
       none: '저장할 게임 화면이 아직 없어요',
       stale: '게임 화면이 한동안 오지 않아 저장하지 않았어요',
       failed: '화면을 저장하지 못했어요',

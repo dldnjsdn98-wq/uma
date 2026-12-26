@@ -1,7 +1,9 @@
 package kr.gongbang.uma.capture
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FrameMailboxTest {
@@ -54,6 +56,11 @@ class FrameMailboxTest {
         val kept = m.republish(9)!!
         assertEquals(GameArea.Rect(0, 40, 720, 1560), kept.area)
         assertEquals(1680, kept.fullHeight)
+        // 앱이 앞에 있었는지는 새 값을 주면 바꾸고, 안 주면 앞 프레임의 값이다
+        assertFalse(kept.appInFront)
+        assertTrue(m.republish(9, true)!!.appInFront)
+        assertTrue(m.republish(9)!!.appInFront)
+        assertFalse(m.republish(9, false)!!.appInFront)
         m.reset()
         assertNull(m.republish(6))
         assertEquals(1, m.publish(7, 1, 1, "image/png", "c").seq)

@@ -72,6 +72,9 @@ object CaptureSession {
     var overlayCaptured: Boolean? = null
         internal set
 
+    /** 우리 앱이 앞에 있는지(MainActivity가 알린다). 공유와 상관없이 이어지므로 새 공유에서 지우지 않는다 */
+    internal val appFront = AppFront()
+
     /** 게임 영역을 그렇게 정한 이유(진단용, 예: "위 40(막대 40)") */
     @Volatile
     var areaNote: String? = null

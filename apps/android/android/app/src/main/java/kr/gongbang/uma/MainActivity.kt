@@ -79,6 +79,21 @@ class MainActivity : BridgeActivity() {
         web.keepVisible = CaptureSession.running
     }
 
+    override fun onResume() {
+        super.onResume()
+        CaptureSession.appFront.resumed()
+    }
+
+    override fun onPause() {
+        CaptureSession.appFront.paused(SystemClock.elapsedRealtime(), split = isInMultiWindowMode)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (current === this) CaptureSession.appFront.stopped(SystemClock.elapsedRealtime())
+        super.onStop()
+    }
+
     override fun onDestroy() {
         onCaptureRunning?.let { CaptureSession.removeRunningListener(it) }
         onCaptureRunning = null
