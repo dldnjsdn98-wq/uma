@@ -102,6 +102,7 @@ export const LIBRARY_LICENSES: readonly LibraryLicense[] = [
   { name: 'Zod', license: 'MIT', path: 'licenses/zod.txt' },
   { name: 'idb', license: 'ISC', path: 'licenses/idb.txt' },
   { name: 'fflate', license: 'MIT', path: 'licenses/fflate.txt' },
+  { name: 'regenerator-runtime', license: 'MIT', path: 'licenses/regenerator-runtime.txt' },
   // Chromium 등 번들 구성 요소 고지는 electron-builder가 설치 폴더에 LICENSES.chromium.html로 함께 넣는다
   {
     name: 'Electron(Chromium 포함)',
@@ -113,6 +114,13 @@ export const LIBRARY_LICENSES: readonly LibraryLicense[] = [
     name: 'electron-updater',
     license: 'MIT',
     path: 'licenses/electron-updater.txt',
+    only: 'desktop',
+  },
+  // 이름과 전문은 모음 파일 하나에 있다(tools/vite-static/licenses.ts)
+  {
+    name: 'electron-updater와 함께 쓰는 15개',
+    license: 'MIT · ISC · BlueOak-1.0.0',
+    path: 'licenses/electron-updater-deps.txt',
     only: 'desktop',
   },
   // 데스크톱의 AI에게 물어보기(T23). SDK와, SDK가 끌어와 main 묶음에 실제로 들어가는 것
