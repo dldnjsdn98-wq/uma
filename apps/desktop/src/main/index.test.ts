@@ -59,6 +59,9 @@ vi.mock('electron', () => ({
   get protocol() {
     return fake.electron['protocol'];
   },
+  get safeStorage() {
+    return fake.electron['safeStorage'];
+  },
   get screen() {
     return fake.electron['screen'];
   },
@@ -189,6 +192,8 @@ interface Harness {
   dialogs: { kind: string; win: unknown; opts: Record<string, unknown> }[];
   answers: { save: Dialog; open: Dialog; box: number };
   notifications: unknown[];
+  /** 리눅스 열쇠고리 종류 */
+  keyring: string;
   opened: string[];
   external: string[];
   protocolHandler: ((req: { url: string }) => Promise<Response>) | null;
@@ -223,6 +228,7 @@ async function boot(
     dialogs: [] as Harness['dialogs'],
     answers: { save: { canceled: true }, open: { canceled: true, filePaths: [] }, box: 1 },
     notifications: [] as unknown[],
+    keyring: 'gnome_libsecret',
     opened: [] as string[],
     external: [] as string[],
     protocolHandler: null,
@@ -305,6 +311,14 @@ async function boot(
         order.push(`protocol ${scheme}`);
         h.protocolHandler = fn;
       },
+    },
+    // base64로 감싸는 가짜 암호화
+    safeStorage: {
+      getSelectedStorageBackend: () => h.keyring,
+      isAsyncEncryptionAvailable: () => Promise.resolve(true),
+      encryptStringAsync: (t: string) => Promise.resolve(Buffer.from(btoa(t))),
+      decryptStringAsync: (b: Buffer) =>
+        Promise.resolve({ result: atob(b.toString()), shouldReEncrypt: false }),
     },
     screen: {
       getPrimaryDisplay: () => DISPLAY,
@@ -924,6 +938,65 @@ describe('폴더 IPC', () => {
     await h.call(IPC.foldersOpen, 'data');
     expect(h.log()).toContain('[warn] 폴더 열기 실패(data): 실패');
   });
+});
+
+describe('AI IPC(T23)', () => {
+  const KEY = 'sk-test-0123456789';
+  const ask = { provider: 'claude', model: 'claude-x', system: 's', input: 'i', schema: {} };
+
+  it('키는 기본 폴더에 암호화해 두고, 어떤 채널도 키를 돌려주지 않는다', async () => {
+    const moved = join(root, 'moved');
+    const h = await boot({ config: { updateChannel: 'stable', dataDir: moved } });
+    expect(await h.call(IPC.aiHasKey, 'claude')).toBe(false);
+    expect(await h.call(IPC.aiSetKey, 'claude', KEY)).toEqual({ ok: true });
+    expect(await h.call(IPC.aiHasKey, 'claude')).toBe(true);
+    expect(await h.call(IPC.aiHasKey, 'gemini')).toBe(false);
+    expect(readFileSync(join(h.base, 'ai-keys.json'), 'utf8')).not.toContain(KEY);
+    expect(existsSync(join(moved, 'ai-keys.json'))).toBe(false);
+    const ai = Object.values(IPC).filter((c) => c.startsWith('uma:ai:'));
+    expect(ai.filter((c) => /get|read|export/.test(c))).toEqual([]);
+    await h.call(IPC.aiClearKey, 'claude');
+    expect(await h.call(IPC.aiHasKey, 'claude')).toBe(false);
+    expect(JSON.stringify(h.config())).not.toContain(KEY);
+  });
+
+  it('키가 없으면 인터넷에 요청하지 않는다', async () => {
+    const net = vi.spyOn(globalThis, 'fetch');
+    const h = await boot();
+    expect(await h.call(IPC.aiModels, 'claude')).toEqual({ ok: false, error: 'no-key' });
+    expect(await h.call(IPC.aiAsk, ask)).toEqual({ ok: false, error: 'no-key' });
+    await h.call(IPC.aiCancel);
+    expect(net).not.toHaveBeenCalled();
+  });
+
+  it('잘못된 요청은 보낸 내용을 담지 않은 오류로 거절한다', async () => {
+    const h = await boot();
+    for (const p of ['openai', '__proto__', null])
+      for (const c of [IPC.aiHasKey, IPC.aiSetKey, IPC.aiClearKey, IPC.aiModels])
+        await expect(h.call(c, p, KEY)).rejects.toThrow(/^bad ai provider$/);
+    for (const bad of [
+      undefined,
+      { ...ask, model: '../x' },
+      { ...ask, model: 'a?key=1' },
+      { ...ask, input: 1 },
+      { ...ask, schema: [] },
+      { ...ask, input: 'x'.repeat(100_001) },
+    ])
+      await expect(h.call(IPC.aiAsk, bad)).rejects.toThrow(/^bad ai request$/);
+  });
+
+  it.runIf(process.platform === 'linux')(
+    '열쇠고리가 없는 리눅스에서는 저장하지 않는다',
+    async () => {
+      const h = await boot();
+      h.keyring = 'basic_text';
+      expect(await h.call(IPC.aiSetKey, 'claude', KEY)).toEqual({
+        ok: false,
+        error: 'no-secure-storage',
+      });
+      expect(existsSync(join(h.base, 'ai-keys.json'))).toBe(false);
+    },
+  );
 });
 
 describe('앱 자원·화면 캡처', () => {

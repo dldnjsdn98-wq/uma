@@ -12,6 +12,8 @@ import {
 } from 'electron';
 import electronUpdater from 'electron-updater';
 import { IPC } from '@uma/platform/bridge';
+import { registerAiIpc } from './ai/ipc.ts';
+import { AI_KEYS_FILE } from './ai/keys.ts';
 import { handleAppProtocol, registerAppScheme } from './app-protocol.ts';
 import { registerBackupFolderIpc } from './backup-folder.ts';
 import { createCaptureService } from './capture.ts';
@@ -177,6 +179,9 @@ function registerIpc(): void {
     setSince: (t) => config.update((c) => ({ ...c, screenshotsSince: t })),
     log: (level, msg) => log.write(level, msg),
   });
+
+  // AI에게 물어보기(T23): 키 파일은 데이터 폴더를 옮겨도 늘 기본 폴더에 있다
+  registerAiIpc(handle, join(baseDir, AI_KEYS_FILE));
 
   // 알림·창
   handle(IPC.notify, (_e, req: { title: string; body?: string }) => {

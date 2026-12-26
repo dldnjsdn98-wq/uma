@@ -82,6 +82,7 @@ describe('시작 때 데이터 폴더 옮기기', () => {
     writeFileSync(join(base, 'IndexedDB', 'db.ldb'), 'data');
     writeFileSync(join(base, 'SingletonLock'), '');
     writeFileSync(join(base, CONFIG_FILE), '{}');
+    writeFileSync(join(base, 'ai-keys.json'), '{}');
     const to = join(tmp, 'moved');
     const r = resolveDataDir(base, { updateChannel: 'stable', pendingDataDir: to });
     expect(r.error).toBeUndefined();
@@ -91,6 +92,7 @@ describe('시작 때 데이터 폴더 옮기기', () => {
     expect(readFileSync(join(to, 'IndexedDB', 'db.ldb'), 'utf8')).toBe('data');
     expect(existsSync(join(to, 'SingletonLock'))).toBe(false);
     expect(existsSync(join(to, CONFIG_FILE))).toBe(false);
+    expect(existsSync(join(to, 'ai-keys.json'))).toBe(false);
     expect(existsSync(join(to, DATA_MARKER))).toBe(true);
     expect(existsSync(join(base, 'IndexedDB', 'db.ldb'))).toBe(true);
   });
