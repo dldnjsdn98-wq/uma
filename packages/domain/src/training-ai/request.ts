@@ -171,7 +171,7 @@ function trainingLines(i: AdviceInput): string[] {
   ];
 }
 
-function trainingLine(f: TrainingFacts, read: TrainingMenuRead): string {
+function trainingLine(f: ReturnType<typeof pressedFacts>[number], read: TrainingMenuRead): string {
   const gains = STAT_KEYS.flatMap((s, k): [StatName, number | null][] =>
     read.gains[k] === 0 ? [] : [[s, read.gains[k] ?? null]],
   );
@@ -192,7 +192,7 @@ function trainingLine(f: TrainingFacts, read: TrainingMenuRead): string {
         ? [`우정 훈련인지 ${UNKNOWN}`]
         : []),
     ...(f.bond ? [`우정을 쌓을 서포트 ${f.bond}명${f.bondMore ? ' 이상' : ''}`] : []),
-    ...(f.hint ? ['힌트 표시'] : missed('hint') ? [`힌트 표시 ${UNKNOWN}`] : []),
+    ...(f.mark ? ['힌트 표시'] : f.mark == null ? [`힌트 표시 ${UNKNOWN}`] : []),
     ...(island?.gain != null ? [`건설 Pt ${island.gain}`] : []),
     ...(island?.goal && island.left != null
       ? [island.left ? `그 뒤 ${to} ${island.left}` : `이번에 ${to} 채움`]

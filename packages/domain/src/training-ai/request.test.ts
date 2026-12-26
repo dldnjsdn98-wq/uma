@@ -266,6 +266,13 @@ describe('보내는 글', () => {
     const { input } = ask(advice({ menus: [press('speed', { friendshipButtons })] }))!;
     expect(input).toContain('\n파워(안 눌러 봄): 우정 훈련\n지능(안 눌러 봄): 힌트 표시\n');
   });
+  it('누른 훈련의 힌트 표시도 남은 핵심 힌트와 관계없이 보이는 대로 알린다', () => {
+    const line = (x: Partial<TrainingMenuRead>) =>
+      ask(advice({ missing: [], menus: [press('wit', x)] }))!.input.match(/^지능: .*$/m)![0];
+    expect(line({})).toMatch(/힌트 표시$/);
+    expect(line({ hintButtons: [false, false, false, false, false] })).not.toContain('힌트');
+    expect(line({ hintButtons: undefined, partners: undefined })).toContain('힌트 표시 모름');
+  });
   it('기믹 이름은 한 줄이고 길면 자른다', () => {
     const long = ask(advice({ gimmicks: [{ name: '가'.repeat(100) }] }))!.input;
     expect(long).toContain(`공략: ${'가'.repeat(40)}…\n`);
