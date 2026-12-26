@@ -94,6 +94,8 @@ export interface AndroidOverlayBridge {
   onState(cb: (s: AndroidOverlayState) => void): () => void;
   /** 패널 투명도(0.3~1) */
   setOpacity(opacity: number): Promise<void>;
+  /** 버블·패널의 밝기(앱 설정의 색 모드). system이면 시스템을 따른다. 이전 앱에는 없다 */
+  setColorMode?(mode: 'system' | 'light' | 'dark'): Promise<void>;
   /** 게임 화면 위 테두리(TRN-12). 전체를 바꾸고 빈 목록이면 지운다. 그리지 못하면 false. 이전 앱에는 없다 */
   setOutlines?(outlines: readonly OverlayOutline[]): Promise<boolean>;
   /** 스스로 지웠거나 그리지 못한 테두리를 다시 그릴 수 있게 됐을 때. 이전 앱에는 없다 */
