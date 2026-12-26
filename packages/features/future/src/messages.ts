@@ -298,8 +298,10 @@ export const m = {
     next: '다음 달',
     approx: '±7일',
     count: (v: number) => `${n(v)}건`,
-    day: (date: string, v: number) => `${date}, 일정 ${v ? `${n(v)}건` : '없음'}`,
-    emptyDay: '일정이 없어요',
+    day: (date: string, v: number) => `${date}, 일정 ${n(v)}건`,
+    emptyDay: '표시할 일정이 없어요',
+    pastHidden: '지난 일정은 숨겨져 있어요',
+    endUnknown: '종료일 미확인',
   },
   opinions: {
     title: '유튜버 의견',

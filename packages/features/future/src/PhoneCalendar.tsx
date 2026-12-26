@@ -12,6 +12,8 @@ export function PhoneCalendar(props: {
   month: string;
   rows: EventRow[];
   today: string;
+  /** 끝난 일정을 rows에서 뺐는가('지난 일정 포함' 꺼짐) */
+  pastHidden: boolean;
   onPick: (id: string) => void;
 }) {
   const { rows, today } = props;
@@ -27,6 +29,8 @@ export function PhoneCalendar(props: {
   const items = eventsOn(rows, day);
   const dayName = (d: string) => `${fmtDay(d)} ${WEEK[weekday(d)]}요일`;
   const onKeyDown = (e: KeyboardEvent) => {
+    // Alt+←(뒤로) 같은 브라우저 단축키는 막지 않는다
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const next = moveDay(days, day, e.key);
     if (!next) return;
     e.preventDefault();
@@ -89,9 +93,7 @@ export function PhoneCalendar(props: {
       </div>
       <section class="future-stack" aria-label={dayName(day)} data-testid="future-day-events">
         <h3 class="future-subhead">{dayName(day)}</h3>
-        {items.length === 0 ? (
-          <small>{m.events.emptyDay}</small>
-        ) : (
+        {items.length > 0 && (
           <ul class="uma-rows">
             {items.map((r) => (
               <li key={r.e.id}>
@@ -102,7 +104,10 @@ export function PhoneCalendar(props: {
                 >
                   <Icon name={eventIcon(r.e.kind)} />
                   <span class="future-days__name">
-                    <small>{EVENT_KIND_LABEL[r.e.kind]}</small>
+                    <small>
+                      {EVENT_KIND_LABEL[r.e.kind]}
+                      {r.end === null && `, ${m.events.endUnknown}`}
+                    </small>
                     <span>{r.e.name}</span>
                   </span>
                   {r.estimated && <EstimatedBadge dates={r.e.dates} />}
@@ -111,6 +116,11 @@ export function PhoneCalendar(props: {
               </li>
             ))}
           </ul>
+        )}
+        {props.pastHidden && day < today ? (
+          <small>{m.events.pastHidden}</small>
+        ) : (
+          items.length === 0 && <small>{m.events.emptyDay}</small>
         )}
       </section>
     </>

@@ -12,6 +12,8 @@ export function EventCalendar(props: {
   onMonth: (m: string) => void;
   rows: EventRow[];
   today: string;
+  /** 끝난 일정을 rows에서 뺐는가('지난 일정 포함' 꺼짐) */
+  pastHidden: boolean;
   onPick: (id: string) => void;
 }) {
   const [y, mo] = props.month.split('-').map(Number) as [number, number];
@@ -35,6 +37,7 @@ export function EventCalendar(props: {
           month={props.month}
           rows={props.rows}
           today={props.today}
+          pastHidden={props.pastHidden}
           onPick={props.onPick}
         />
       </div>

@@ -67,7 +67,7 @@ describe('달력 화면', () => {
       removeEventListener: () => {},
     }));
     const onPick = vi.fn();
-    const props = { rows, today: '2026-12-27', onMonth: () => {}, onPick };
+    const props = { rows, today: '2026-12-27', onMonth: () => {}, pastHidden: true, onPick };
     const view = render(<EventCalendar month={month} {...props} />);
     return {
       onPick,
@@ -83,7 +83,7 @@ describe('달력 화면', () => {
 
   it('폰: 오늘을 골라 두고, 날짜를 누르면 그날의 일정이 이름과 함께 나온다', () => {
     const { onPick } = show(true);
-    expect(names()).toEqual(['픽업이름 a', '챔피언스 미팅이름 b']);
+    expect(names()).toEqual(['픽업이름 a', '챔피언스 미팅, 종료일 미확인이름 b']);
     const today = day(/^12월 27일 일요일, 일정 2건$/);
     expect(today.getAttribute('aria-current')).toBe('date');
     expect(within(today).queryByText('이름 a')).toBeNull();
@@ -91,22 +91,29 @@ describe('달력 화면', () => {
     expect(names()).toEqual(['픽업이름 a']);
     fireEvent.click(list().getByRole('button'));
     expect(onPick).toHaveBeenCalledWith('a');
-    fireEvent.click(day(/^12월 1일 화요일, 일정 없음$/));
+    fireEvent.click(day(/^12월 30일 수요일, 일정 0건$/));
     expect(names()).toEqual([]);
-    expect(list().getByText('일정이 없어요')).toBeTruthy();
+    expect(list().getByText('표시할 일정이 없어요')).toBeTruthy();
+    // 끝난 일정을 뺀 지난 날에는 없다고 하지 않는다
+    fireEvent.click(day(/^12월 1일/));
+    expect(list().getByText('지난 일정은 숨겨져 있어요')).toBeTruthy();
+    expect(list().queryByText('표시할 일정이 없어요')).toBeNull();
   });
 
   it('폰: 달을 넘기면 일정이 있는 첫 날을 고른다', () => {
     const { goto } = show(true);
     fireEvent.click(day(/^12월 1일/));
     goto('2027-01');
-    expect(names()).toEqual(['스토리 이벤트이름 c']);
+    expect(names()).toEqual(['스토리 이벤트, 종료일 미확인이름 c']);
   });
 
   it('폰: 화살표로 날을 옮기면 포커스와 목록이 따라가고, 탭 순서에는 고른 날만 있다', () => {
     show(true);
     const today = day(/^12월 27일/);
     today.focus();
+    // 뒤로 가기(Alt+←) 같은 단축키는 막지 않는다
+    expect(fireEvent.keyDown(today, { key: 'ArrowLeft', altKey: true })).toBe(true);
+    expect(document.activeElement).toBe(today);
     fireEvent.keyDown(today, { key: 'ArrowRight' });
     const next = day(/^12월 28일/);
     expect(document.activeElement).toBe(next);
