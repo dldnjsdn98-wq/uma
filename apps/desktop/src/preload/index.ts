@@ -65,6 +65,14 @@ const bridge: DesktopBridge = {
       return () => void ipcRenderer.removeListener(IPC.overlayChanged, listener);
     },
   },
+  ai: {
+    hasKey: (p) => ipcRenderer.invoke(IPC.aiHasKey, p),
+    setKey: (p, key) => ipcRenderer.invoke(IPC.aiSetKey, p, key),
+    clearKey: (p) => ipcRenderer.invoke(IPC.aiClearKey, p),
+    models: (p) => ipcRenderer.invoke(IPC.aiModels, p),
+    ask: (req) => ipcRenderer.invoke(IPC.aiAsk, req),
+    cancel: () => ipcRenderer.invoke(IPC.aiCancel),
+  },
 };
 
 contextBridge.exposeInMainWorld('umaDesktop', bridge);
