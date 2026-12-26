@@ -358,6 +358,7 @@ describe('출주표의 레이스', () => {
   const entry = (x: Partial<EntryChoice> = {}): EntryChoice => ({
     kind: 'race',
     why: 'entry',
+    raceId: '1',
     name: '사츠키상',
     cost: null,
     lowEnergy: null,
