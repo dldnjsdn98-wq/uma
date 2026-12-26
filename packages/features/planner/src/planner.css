@@ -15,6 +15,12 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+/* 고른 의상: 이름이 길면 이름만 줄을 바꾼다 */
+.pln-chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
 .pln-row--end {
   margin-left: auto;
 }
