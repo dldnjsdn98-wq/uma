@@ -25,7 +25,7 @@ class FakeAiServer : AutoCloseable {
     @Volatile
     var replies: List<Reply?> = listOf(Reply(500, "{}"))
 
-    private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+    private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val open = CopyOnWriteArrayList<Socket>()
 
     @Volatile

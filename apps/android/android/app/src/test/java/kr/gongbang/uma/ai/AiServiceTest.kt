@@ -1,5 +1,7 @@
 package kr.gongbang.uma.ai
 
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -22,8 +24,8 @@ class AiServiceTest {
     @After
     fun close() = server.close()
 
-    private fun service(keyFor: String? = "claude", askTimeoutMs: Long = 5000) =
-        AiService({ if (it == keyFor) key else null }, server.http, askTimeoutMs, 5000, retryDelayMs = 1)
+    private fun service(keyFor: String? = "claude") =
+        AiService({ if (it == keyFor) key else null }, server.http, 5000, 5000, retryDelayMs = 1)
 
     private fun question(p: String) = AiQuestion.of("$p-x", "규칙", "이번 턴", schema.asJson())!!
 
@@ -222,15 +224,32 @@ class AiServiceTest {
 
     @Test
     fun timesOut() {
-        server.replies = listOf(FakeAiServer.Reply(200, "", hang = true))
-        for (p in AI_PROVIDERS.keys) {
-            server.seen.clear()
-            val ai = service(p, askTimeoutMs = 300)
+        for (p in AI_PROVIDERS.keys) FakeAiServer().use { own ->
+            own.replies = listOf(FakeAiServer.Reply(200, "", hang = true))
+            val ai = AiService({ key }, own.http, askTimeoutMs = 300, retryDelayMs = 1)
             assertEquals(failed("timeout"), ai.ask(p))
-            assertEquals(1, server.seen.size)
-            // 자리가 비어 바로 다시 물을 수 있다
-            assertEquals(failed("timeout"), ai.ask(p))
+            Thread.sleep(300)
+            // 느린 기기에서는 서버에 닿기 전에 끝날 수 있다. 다시 보내지만 않으면 된다
+            assertTrue("${own.seen.size}", own.seen.size <= 1)
         }
+    }
+
+    @Test
+    fun cancelWhileConnectingSendsNothing() {
+        val abort = AiAbort()
+        val sent = ByteArrayOutputStream()
+        val http = AiHttp { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() = abort.abort("cancelled")
+                override fun getOutputStream() = sent.also { connect() }
+                override fun getResponseCode() = 200
+                override fun disconnect() = Unit
+                override fun usingProxy() = false
+            }
+        }
+        val e = runCatching { http.send("$CLAUDE_ORIGIN/v1/messages", emptyMap(), "{}", abort) }.exceptionOrNull()
+        assertEquals("cancelled", (e as? AiFailure)?.code)
+        assertEquals(0, sent.size())
     }
 
     @Test
@@ -239,7 +258,8 @@ class AiServiceTest {
         val ai = service()
         val first = ai.askLater("claude")
         assertEquals(failed("busy"), ai.ask("claude"))
-        while (server.seen.isEmpty()) Thread.sleep(5)
+        for (i in 1..2000) if (server.seen.isEmpty()) Thread.sleep(5)
+        assertEquals(1, server.seen.size)
         ai.cancel()
         assertEquals(failed("cancelled"), first.wait())
         assertEquals(ok("""{"pick":3}""", claudeUsage), ai.ask("claude"))

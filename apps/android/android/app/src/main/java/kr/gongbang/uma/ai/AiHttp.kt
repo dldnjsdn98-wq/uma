@@ -110,6 +110,9 @@ class AiHttp(private val open: (URL) -> HttpURLConnection = { it.openConnection(
                     conn.doOutput = true
                     // 길이를 정해 두면 시스템이 끊긴 연결에서 몰래 다시 보내지 못한다(요금이 두 번 나가지 않게)
                     conn.setFixedLengthStreamingMode(bytes.size)
+                    // 연결을 맺는 동안의 disconnect()는 듣지 않는다. 그 사이에 멈췄으면 질문을 보내지 않는다
+                    conn.connect()
+                    abort.attach(conn)
                     conn.outputStream.use { it.write(bytes) }
                 }
                 conn.responseCode
