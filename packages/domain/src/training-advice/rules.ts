@@ -3,6 +3,7 @@
  * 무엇이 먼저인지는 `turn-choice.ts`가 정한다
  */
 import {
+  DEBUT_TURN,
   eventHints,
   eventStatus,
   hintRows,
@@ -30,11 +31,14 @@ import {
   type StatGap,
 } from './types.ts';
 
-/** 턴을 쓰는 행동을 고를 수 있는 턴. 레이스 날(남은 턴 0), 파이널즈, 시기를 모르는 턴은 뺀다 */
+/** 턴을 쓰는 행동을 고를 수 있는 턴. 레이스 날(남은 턴 0, 데뷔전 턴), 파이널즈, 시기를 모르는 턴은 뺀다 */
 export function freeTurn(i: AdviceInput): AdviceTurn | null {
   const t = i.turn;
-  return !t || t.turn <= 0 || t.turn > LAST_YEAR_TURN || t.turnsLeft === 0 ? null : t;
+  return !t || t.turn <= 0 || t.turn > LAST_YEAR_TURN || raceOnly(i) ? null : t;
 }
+/** 목표 레이스의 날과 데뷔전: 레이스만 할 수 있다 */
+export const raceOnly = ({ turn }: AdviceInput) =>
+  turn?.turn === DEBUT_TURN || turn?.turnsLeft === 0;
 /** 쉬거나 외출할 수 있는 턴 */
 const restTurn = (i: AdviceInput) => (styleOf(i.scenarioId)?.refill ? null : freeTurn(i));
 

@@ -27,6 +27,8 @@ const facts = (x: Partial<TrainingFacts> = {}): TrainingFacts => ({
   skillPt: 10,
   needPt: null,
   failRate: 0,
+  safeFail: 10,
+  shown: { friends: 0, bond: 0, mark: false, gain: 10 },
   unknown: [],
   ...x,
 });
@@ -134,6 +136,11 @@ describe('이유', () => {
       '눌러 본 훈련에 우정과 스킬 Pt가 적어요. 더트·중거리 적성이 맞아요',
     ],
     [race({ why: 'recover', recover: 20 }), '레이스', '턴이 끝나면 평가회가 체력을 20 회복해 줘요'],
+    [
+      { kind: 'press', why: 'reread', stats: ['speed', 'wit'], names: [] },
+      '스피드, 지능 다시 눌러 보기',
+      '실패율을 못 읽었어요. 다시 눌러 확인해 보세요',
+    ],
     [
       { kind: 'outing', why: 'save', tucker: 'photo' },
       '외출',
@@ -329,7 +336,7 @@ describe('인자작의 이유', () => {
     ],
     [
       training({ friendship: true }, { versus: { better: 'friendship', by: 2, worse: 'hint' } }),
-      '우정 서포트가 2명 더 있지만 못 받은 힌트가 없어요',
+      '우정 서포트가 2명 더 있지만 이 훈련에는 받을 힌트가 없어요',
     ],
     [
       { kind: 'press', why: 'hint', stats: ['wit'], names: ['스킬 가', '스킬 나'] },

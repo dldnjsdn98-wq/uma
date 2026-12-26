@@ -7,8 +7,9 @@ import { bondCount, friendshipCount, friendshipMore, friendshipOf } from './bond
 import { isRead, type TrainingComparison, type TrainingMarks } from './compare.ts';
 import { comingPt } from './fixed.ts';
 import { deckKeyHints, hintedTrainings, hintReason, hintUnread } from './hint.ts';
-import { BOND_MIN } from './limits.ts';
+import { BOND_MIN, LAST_CAMP_TURNS, SAFE_FAIL } from './limits.ts';
 import { pointGap, shortfalls, usesTargets } from './rules.ts';
+import { styleOf } from './scenario.ts';
 import {
   STAT_KEYS,
   type AdviceGroup,
@@ -63,6 +64,7 @@ export function trainingFacts(
   // 스탯이 Pt보다 먼저다: 목표 스탯을 쓰는데 지금 스탯을 못 읽었으면 Pt만 보고 고르지 않는다
   const unread = !off.has('stats') && !short && usesTargets(i);
   const needPt = i.factorRun ? (gap ?? 0) : unread ? null : gap || null;
+  const lastCampFail = (!off.has('scenario') && styleOf(i.scenarioId)?.lastCampFail) || SAFE_FAIL;
   const facts = STAT_KEYS.flatMap((stat): TrainingFacts[] => {
     const read = k.menus.find((r) => r.selected === stat);
     if (!read) return [];
@@ -74,6 +76,23 @@ export function trainingFacts(
       for (const g of short ?? [])
         fills[g.stat] = Math.min(g.gap, read.gains[STAT_KEYS.indexOf(g.stat)]!);
     const friends = friendship ? friendshipCount(read) || null : null;
+    const lit = friendshipOf(k.menus, stat);
+    const shown: TrainingFacts['shown'] = {
+      friends: off.has('bond')
+        ? 0
+        : friendship
+          ? friendshipMore(read)
+            ? null
+            : friends
+          : lit === false
+            ? 0
+            : null,
+      bond: off.has('bond') ? 0 : b && !b.more ? b.bond : null,
+      mark: off.has('hints')
+        ? false
+        : k.hinted.includes(stat) || (hintUnread(k.menus, stat) ? null : false),
+      gain: isRead(read.gains) ? read.gains.reduce((sum, g) => sum + g, 0) : null,
+    };
     const unknown: TrainingPoint[] = [];
     const miss = (p: TrainingPoint, yes: boolean) => yes && unknown.push(p);
     miss('fail', read.failRate == null);
@@ -103,6 +122,11 @@ export function trainingFacts(
         needPt,
         ...(coming ? { comingPt: coming } : {}),
         failRate: read.failRate,
+        safeFail:
+          friendship && !i.factorRun && LAST_CAMP_TURNS.includes(i.turn!.turn)
+            ? lastCampFail
+            : SAFE_FAIL,
+        shown,
         unknown,
       },
     ];
