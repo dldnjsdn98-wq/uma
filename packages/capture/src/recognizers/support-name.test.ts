@@ -50,6 +50,16 @@ describe('서포트 카드명 교차 확인(CAP-04)', () => {
     expect(idx.matchLines([]).id).toBeNull();
   });
 
+  it('여러 줄이 서로 다른 카드를 가리키면, 잡음 줄이 섞여 있어도 정하지 않는다(D311)', () => {
+    const two = createSupportNameIndex([
+      { id: 'A', name: '스페셜 위크', title: '[꿈은 이루어진다]' },
+      { id: 'B', name: '골드 쉽', title: '[불침함의 출항]' },
+    ]);
+    expect(two.matchLines(['[꿈은 이루어진다]', '골드 쉽'])).toMatchObject({ id: null });
+    expect(two.matchLines(['[꿈은 이루어진다]', '골드 쉽', 'Lv 50'])).toMatchObject({ id: null });
+    expect(two.matchLines(['[불침함의 출항]', '골드 쉽', 'Lv 50']).id).toBe('B');
+  });
+
   it('그림 대조와 합치기: 같음·바로잡음·좁힘·그대로', () => {
     const orb = [
       { id: '30010', count: 30 },

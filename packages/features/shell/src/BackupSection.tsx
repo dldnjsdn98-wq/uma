@@ -82,10 +82,11 @@ function ExportRow() {
 /** 확인을 기다리는 가져오기(화면이 다시 그려져도 남게 모듈에 둔다) */
 const pending = signal<CollectedBackup | null>(null);
 const skip = signal<string[]>([]);
+/** 복원하는 중. 화면을 떠났다 돌아와도 두 번 시작하지 않게 함께 둔다 */
+const restoring = signal(false);
 
 function ImportButton() {
   const platform = usePlatform();
-  const busy = useSignal(false);
   const known = new Set(backupSlices().map((s) => s.id));
 
   const pick = async () => {
@@ -107,10 +108,13 @@ function ImportButton() {
       toast.error(bm.badFile);
     }
   };
+  const close = () => {
+    if (!restoring.value) pending.value = null;
+  };
   const confirm = async () => {
     const backup = pending.value;
-    if (!backup) return;
-    busy.value = true;
+    if (!backup || restoring.value) return;
+    restoring.value = true;
     try {
       const only = backup.manifest.slices
         .map((s) => s.id)
@@ -123,7 +127,7 @@ function ImportButton() {
       console.error(e);
       toast.error(bm.restoreFailed(e instanceof BackupError ? e.message : ''));
     } finally {
-      busy.value = false;
+      restoring.value = false;
     }
   };
   const backup = pending.value;
@@ -133,20 +137,23 @@ function ImportButton() {
 
   return (
     <>
-      <Button icon="import" onClick={() => void pick()}>
+      <Button icon="import" disabled={restoring.value} onClick={() => void pick()}>
         {bm.import}
       </Button>
       <Dialog
         open={!!backup}
-        onClose={() => (pending.value = null)}
+        dismissible={!restoring.value}
+        onClose={close}
         title={bm.confirmTitle}
         size="sm"
         footer={
           <>
-            <Button onClick={() => (pending.value = null)}>{bm.cancel}</Button>
+            <Button disabled={restoring.value} onClick={close}>
+              {bm.cancel}
+            </Button>
             <Button
               variant="danger"
-              loading={busy.value}
+              loading={restoring.value}
               disabled={!selectable?.length}
               onClick={() => void confirm()}
             >

@@ -354,6 +354,70 @@ describe('findDeckCases: 챙길 스킬로 카드 찾기(DECK-14)', () => {
     expect(find([half[0]!], ids).cases[0]!.skills).toHaveLength(31);
     expect(() => find(half, [...ids, 'over'])).toThrow(RangeError);
   });
+  it('꼭 챙길·포기할 스킬을 정해도 첫 경우가 가장 많이 챙기고, 빠진 경우가 있으면 알린다', () => {
+    let seed = 9;
+    const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const ids = Array.from({ length: 12 }, (_, i) => `s${i}`);
+    const some = (p: number) => ids.filter(() => rand() < p);
+    let checked = 0;
+    for (let n = 0; n < 60; n++) {
+      const cards = Array.from({ length: 9 }, (_, i) =>
+        card(String(i), {
+          characterId: `c${Math.floor(rand() * 8)}`,
+          owned: rand() < 0.7,
+          hintSkills: some(0.2),
+        }),
+      );
+      // 모든 조합을 직접 센다
+      const decks: ReadonlySet<string>[] = [];
+      const visit = (at: number, deck: CaseCard[]) => {
+        if (at === cards.length) {
+          decks.push(new Set(deck.flatMap((c) => c.hintSkills)));
+          return;
+        }
+        visit(at + 1, deck);
+        const c = cards[at]!;
+        if (deck.length === 6 || deck.some((d) => d.characterId === c.characterId)) return;
+        if (!c.owned && deck.some((d) => !d.owned)) return;
+        visit(at + 1, [...deck, c]);
+      };
+      visit(0, []);
+      const reachable = new Set(cards.flatMap((c) => c.hintSkills));
+      const [keep, drop] = [new Set(some(0.1)), new Set(some(0.15))];
+      for (const id of keep) drop.delete(id);
+      for (const [k, d] of [
+        [new Set<string>(), new Set<string>()],
+        [keep, new Set<string>()],
+        [new Set<string>(), drop],
+        [keep, drop],
+      ] as const) {
+        // 포기한 스킬 없이 더 늘릴 수 없는 묶음 가운데, 꼭 챙길 스킬이 모두 든 것
+        const clean = decks.filter((x) => ![...d].some((id) => x.has(id)));
+        const key = (x: Iterable<string>) => [...x].sort().join();
+        const all = new Set(
+          clean
+            .filter((x) => x.size && [...k].every((id) => !reachable.has(id) || x.has(id)))
+            .filter((x) => !clean.some((y) => y.size > x.size && [...x].every((id) => y.has(id))))
+            .map(key),
+        );
+        const best = Math.max(0, ...[...all].map((x) => x.split(',').length));
+        for (const limit of [1, 2, 400]) {
+          const r = find(cards, ids, { limit, keep: k, drop: d });
+          const shown = narrowCases(r.cases, k, d);
+          const first = shown[0];
+          // 다 찾았다고 알릴 때는 하나도 빠지지 않아야 한다
+          const got = shown.map((c) => key(c.skills)).sort();
+          if (r.complete) expect(got, `#${n} ${limit} 전부`).toEqual([...all].sort());
+          if (limit === 400) expect(r.complete).toBe(true);
+          expect(first?.skills.length ?? 0, `#${n} ${limit}`).toBe(best);
+          expect((first?.slots ?? []).filter((x) => !x.owned).length).toBeLessThanOrEqual(1);
+          checked += best;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+
   it('상태가 한도를 넘으면 다 찾지 못했다고 알린다', () => {
     const ids = Array.from({ length: 9 }, (_, i) => `s${i}`);
     const cards = ids.map((s) => card(s, { hintSkills: [s] }));

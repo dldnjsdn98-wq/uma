@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "6c56c07f69f2430eaaa659ce37c9d50d68f8da8b8ee1bd7cd63824260e4b24b5",
+  "contentHash": "a73a487cee6496726b1d7cd210a21a8360ead3f450ed6b602234372ea35094e1",
   "files": [
     {
       "path": "affinity.json",
@@ -5164,8 +5164,8 @@
     },
     {
       "path": "future/events.json",
-      "bytes": 122170,
-      "sha256": "c523a13b5af1715cca551875118397b1d137d34e1ebd5bc4b383e769e7211253",
+      "bytes": 127946,
+      "sha256": "7ab4a95509046e98ae74730dea36d956226c24345ea1e36b2ad5a57a8ce6c712",
       "items": 179
     },
     {
@@ -5176,9 +5176,15 @@
     },
     {
       "path": "future/income.json",
-      "bytes": 203249,
-      "sha256": "bf2bfe8c2d5093cbf3a2121f85c937bf6dc5c690efc6c636fad055ebf722fc96",
+      "bytes": 203295,
+      "sha256": "37cbcc302b6853e19893377a920d5a1747dfca0b3d47f0c0e560132c30c024b6",
       "items": 641
+    },
+    {
+      "path": "future/opinions.json",
+      "bytes": 20804,
+      "sha256": "920aab4fc6a3ca10d8ec53ba4713c3702cb538beeafec029b500a73bfeef0e82",
+      "items": 47
     },
     {
       "path": "guides/cm39/campaign.json",
@@ -5194,21 +5200,27 @@
     },
     {
       "path": "guides/cm40/campaign.json",
-      "bytes": 13299,
-      "sha256": "52ad7ea31ad2f98f367b78eaf0b38445b7e40a8b06006d01d5d1bbf5a5881a96",
+      "bytes": 13296,
+      "sha256": "61c3c34eb47c400d76bb56f359f39c9bf4ebb359c196e63cb3b519c649d935c7",
+      "items": null
+    },
+    {
+      "path": "guides/cm40/youtube.json",
+      "bytes": 8279,
+      "sha256": "181c50c0a5a10941e0d98d58a59ac4aa9d595c515792d0392a75cbaaa0ec3a0a",
       "items": null
     },
     {
       "path": "guides/manifest.json",
-      "bytes": 2467,
-      "sha256": "ea84dd337076815b78523f38ce5a55c80632d10ccc33644228ad2daa4d06f3fd",
-      "items": 3
+      "bytes": 2968,
+      "sha256": "c1f152662ab5a17cf526c16b2662af9c31f791f946f71bc71cdad5f1d974ab16",
+      "items": 4
     },
     {
       "path": "guides/scenario-gimmicks.json",
-      "bytes": 13979,
-      "sha256": "0924688cc4fa4f7eecbef19329ed7e435bea5939070072d26a24594d0a3e65a8",
-      "items": 27
+      "bytes": 19268,
+      "sha256": "4cae6cf9a0e2ddb88f03a87f51e2d3775445778cc8602f3860a6e538ca3a3db1",
+      "items": 37
     },
     {
       "path": "inherited-skills.json",
@@ -5224,8 +5236,8 @@
     },
     {
       "path": "limit-break.json",
-      "bytes": 1405,
-      "sha256": "ecdfd0d1288a59d8183cbe008b590335062f87704669169942224814e6aa734b",
+      "bytes": 1499,
+      "sha256": "900cb3ad4527181a81733f410b449ba03d7d657587052d58a3cd4f1aae770af8",
       "items": 3
     },
     {
@@ -5503,6 +5515,12 @@
       "bytes": 185178,
       "sha256": "a5c6d107ead416b48c820165a0fd208955feff628d629b990faae1c79d4cac69",
       "items": 563
+    },
+    {
+      "path": "support-skill-options.json",
+      "bytes": 11447,
+      "sha256": "cd8fa0e81e37bd8389d0cad8d8dbcff4e2d489ed153e5c7052c36af4c76030f0",
+      "items": 119
     },
     {
       "path": "supports.json",

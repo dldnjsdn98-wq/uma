@@ -11,6 +11,8 @@ import {
 } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { AdviceCard } from './advice/AdviceCard.tsx';
+import { AskAi } from './ask/AskAi.tsx';
+import { InheritCard } from './inherit/InheritCard.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import { MissingHints } from './MissingHints.tsx';
@@ -32,6 +34,8 @@ export interface OverlayViewProps {
   onSaveEvent?: () => void;
   /** 일시 정지 중 [다시 시작](UI 점검 #10). 앱으로 보내는 길이 있는 곳만 넘긴다 */
   onResume?: () => void;
+  /** [AI에게 물어보기](TRN-17). 앱으로 보내는 길이 있는 곳만 넘긴다 */
+  onAskAi?: () => void;
   /** 빈 상태 [앱 열기](UI 점검 #10). 앱 창을 띄우는 길이 있는 곳만 넘긴다(안드로이드 패널) */
   onOpenApp?: () => void;
 }
@@ -59,6 +63,7 @@ export function OverlayView({
   onClose,
   onSaveEvent,
   onResume,
+  onAskAi,
   onOpenApp,
 }: OverlayViewProps) {
   return (
@@ -107,13 +112,19 @@ export function OverlayView({
         />
       ) : (
         <div class="training-overlay__body">
-          {(snap.compare || snap.scenario || !!snap.advice?.length) && (
+          {snap.inherit && (
+            <Section title={m.inherit.title}>
+              <InheritCard view={snap.inherit} />
+            </Section>
+          )}
+          {(snap.compare || snap.scenario || !!snap.advice?.length || snap.ask) && (
             <Section title={m.advice.title}>
               <AdviceCard
                 items={snap.advice ?? []}
                 compare={snap.compare}
                 scenario={snap.scenario}
               />
+              {snap.ask && <AskAi view={snap.ask} onAsk={onAskAi} />}
             </Section>
           )}
           {snap.turn ? <TurnSection turn={snap.turn} /> : <p class="uma-muted">{m.noTurn}</p>}

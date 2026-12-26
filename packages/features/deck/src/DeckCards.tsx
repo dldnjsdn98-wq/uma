@@ -35,9 +35,7 @@ export function DeckCards({
             );
           const support = data.catalog.support(row.cardId);
           // 자동 단계는 고를 것이 없어 세지 않는다
-          const chosen = state.eventChoices.filter(
-            (c) => c.cardId === row.cardId && !c.auto,
-          ).length;
+          const chosen = design.choices.filter((c) => c.cardId === row.cardId && !c.auto).length;
           return (
             <li key={row.cardId}>
               <ImageCard

@@ -22,7 +22,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     name: 'GameTora',
     use: '한국어 명칭·출시일, 스킬·인자, 상성, 코스·레이스 목록, 챔피언스 미팅 일정',
     url: 'https://gametora.com/ko/umamusume',
-    checkedAt: '2026-12-24',
+    checkedAt: '2026-12-25',
     match: /gametora/i,
   },
   {
@@ -47,6 +47,12 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     match: /umamusume\.jp/,
   },
   {
+    name: '유튜브 미래시 영상',
+    use: '대회 코스, 유튜버 의견(AI가 정리)',
+    checkedAt: '2026-12-25',
+    match: /youtube\.com/,
+  },
+  {
     name: '사용자 시트 「말딸 미래시 계산기」',
     use: '미래시 수입원·계산 기준',
     checkedAt: '2026-12-10',
@@ -54,7 +60,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
   },
   {
     name: '시트가 인용한 공략·위키',
-    use: 'GameWith·kamigame·wikiru 등, 미래시 항목별 근거',
+    use: 'Game8·kamigame·wikiru 등, 미래시 항목별 근거',
     checkedAt: null,
     match: /^시트 출처$/,
   },
@@ -62,7 +68,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     name: '카카오게임즈 공식 안내',
     use: '대회 금지 스킬',
     checkedAt: '2026-10-28',
-    match: /카카오게임즈/,
+    match: /카카오게임즈|kakaogames/,
   },
   {
     name: '커뮤니티 공략(디시 등)',
@@ -71,10 +77,10 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     match: /커뮤니티|디시/,
   },
   {
-    name: 'GameWith·Game8·게임 내 표기',
+    name: 'Game8·게임 내 표기',
     use: '서포트 돌파 상한·가챠 확률 교차 확인',
     checkedAt: '2026-12-10',
-    match: /GameWith|Game8|가챠 제공 비율/i,
+    match: /Game8|가챠 제공 비율/i,
   },
 ];
 
@@ -96,6 +102,7 @@ export const LIBRARY_LICENSES: readonly LibraryLicense[] = [
   { name: 'Zod', license: 'MIT', path: 'licenses/zod.txt' },
   { name: 'idb', license: 'ISC', path: 'licenses/idb.txt' },
   { name: 'fflate', license: 'MIT', path: 'licenses/fflate.txt' },
+  { name: 'regenerator-runtime', license: 'MIT', path: 'licenses/regenerator-runtime.txt' },
   // Chromium 등 번들 구성 요소 고지는 electron-builder가 설치 폴더에 LICENSES.chromium.html로 함께 넣는다
   {
     name: 'Electron(Chromium 포함)',
@@ -107,6 +114,50 @@ export const LIBRARY_LICENSES: readonly LibraryLicense[] = [
     name: 'electron-updater',
     license: 'MIT',
     path: 'licenses/electron-updater.txt',
+    only: 'desktop',
+  },
+  // 이름과 전문은 모음 파일 하나에 있다(tools/vite-static/licenses.ts)
+  {
+    name: 'electron-updater와 함께 쓰는 15개',
+    license: 'MIT · ISC · BlueOak-1.0.0',
+    path: 'licenses/electron-updater-deps.txt',
+    only: 'desktop',
+  },
+  // 데스크톱의 AI에게 물어보기(T23). SDK와, SDK가 끌어와 main 묶음에 실제로 들어가는 것
+  {
+    name: '@anthropic-ai/sdk',
+    license: 'Apache-2.0',
+    path: 'licenses/anthropic-sdk.txt',
+    only: 'desktop',
+  },
+  {
+    name: '@anthropic-ai/sdk(1.0 이전 부분)',
+    license: 'MIT',
+    path: 'licenses/anthropic-sdk-mit.txt',
+    only: 'desktop',
+  },
+  {
+    name: '@opentelemetry/api',
+    license: 'Apache-2.0',
+    path: 'licenses/opentelemetry-api.txt',
+    only: 'desktop',
+  },
+  {
+    name: 'standardwebhooks',
+    license: 'MIT',
+    path: 'licenses/standardwebhooks.txt',
+    only: 'desktop',
+  },
+  {
+    name: '@stablelib/base64',
+    license: 'MIT',
+    path: 'licenses/stablelib-base64.txt',
+    only: 'desktop',
+  },
+  {
+    name: 'fast-sha256',
+    license: 'Unlicense',
+    path: 'licenses/fast-sha256.txt',
     only: 'desktop',
   },
   { name: 'Capacitor', license: 'MIT', path: 'licenses/capacitor.txt', only: 'android' },

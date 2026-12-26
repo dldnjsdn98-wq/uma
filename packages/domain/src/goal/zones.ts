@@ -84,8 +84,11 @@ const cmp = (a: number, op: Op, b: number) =>
             ? a > b
             : a < b;
 
-/** 위치 조건 키 하나 → 구간. 위치 조건이 아니면 null(제약 없음) */
-function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
+/**
+ * 위치 조건 키 하나 → 구간. 위치 조건이 아니거나 추정 코스라 모르면 null(제약 없음).
+ * branch는 이 항이 든 갈래 전체
+ */
+function termSpans(t: Term, c: CourseAnalysis, branch: readonly Term[]): Span[] | null {
   if (t.kind !== 'compare') return null;
   const { key, op, value } = t;
   const L = c.distance;
@@ -147,24 +150,26 @@ function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
     case 'corner':
     case 'corner_random': {
       if (c.estimated) return null;
-      if (value === 0 && op === '==') return straightsOrGaps();
+      // 직선 목록에는 출발 직후 등이 빠진 코스가 있다(D326). 이 조건은 "코너가 아님"이라 코너의 나머지를 쓴다
+      if (value === 0 && op === '==') return complement(c.corners, L);
       if ((value === 0 && op === '!=') || (op === '>=' && value <= 1)) return [...c.corners];
       return corners((n) => cmp(n, op as Op, value));
     }
     case 'all_corner_random':
       return c.estimated ? null : [...c.corners];
     case 'is_finalcorner':
-      if (!c.finalCorner) return null;
+      if (c.estimated) return null;
+      if (!c.finalCorner) return value === 1 ? afterNoCorner(c, branch) : [{ start: 0, end: L }];
       return value === 1
         ? [{ start: c.finalCorner.start, end: L }]
         : [{ start: 0, end: c.finalCorner.start }];
     case 'is_finalcorner_laterhalf':
-      if (!c.finalCorner) return null;
-      return value === 1
-        ? [{ start: (c.finalCorner.start + c.finalCorner.end) / 2, end: L }]
-        : null;
+      if (c.estimated || value !== 1) return null;
+      if (!c.finalCorner) return [];
+      return [{ start: (c.finalCorner.start + c.finalCorner.end) / 2, end: L }];
     case 'is_finalcorner_random':
-      return c.finalCorner ? [c.finalCorner] : null;
+      if (c.estimated) return null;
+      return c.finalCorner ? [c.finalCorner] : [];
     case 'straight_random':
     case 'is_straight':
       if (c.estimated) return null;
@@ -190,6 +195,17 @@ function termSpans(t: Term, c: CourseAnalysis): Span[] | null {
   }
 }
 
+/**
+ * 코너가 없는 코스(니가타 1000m)의 `is_finalcorner==1`: "최종 코너 뒤 직선"(`corner==0`과 함께)만 최종 직선에서 발동한다.
+ * 이 코스의 실측 마신차가 그렇다: `corner==0`이 붙은 스킬만 값이 있고, 코너가 필요하거나 `corner`가 없는 스킬은 없다(D257).
+ */
+function afterNoCorner(c: CourseAnalysis, branch: readonly Term[]): Span[] {
+  const straight = branch.some(
+    (t) => t.kind === 'compare' && t.key === 'corner' && t.op === '==' && t.value === 0,
+  );
+  return straight && c.lastStraight ? [c.lastStraight] : [];
+}
+
 function complement(spans: readonly Span[], L: number): Span[] {
   const out: Span[] = [];
   let at = 0;
@@ -208,7 +224,7 @@ export function conditionZones(expr: string, course: CourseAnalysis): Span[] {
   for (const branch of parseCondition(expr).branches) {
     let zone: Span[] = [{ start: 0, end: L }];
     for (const term of branch) {
-      const s = termSpans(term, course);
+      const s = termSpans(term, course, branch);
       if (s) zone = intersectSpans(zone, s);
       if (zone.length === 0) break;
     }

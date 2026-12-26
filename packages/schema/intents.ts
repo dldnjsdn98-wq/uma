@@ -37,6 +37,8 @@ export type IntentMap = {
           name?: string;
           required?: string[];
           runnerCardId?: string;
+          /** 목표에 쓸 공략(GuideFile.key). 있던 목표로 전환해도 이 공략으로 바꾼다 */
+          guideKey?: string;
         };
     result: void;
   };
@@ -154,6 +156,12 @@ export type IntentMap = {
    * 인식 중이 아니면 아무 일도 하지 않는다(imports.setPaused와 같은 모양)
    */
   'training.setPaused': { payload: { paused: boolean }; result: void };
+  /**
+   * 이번 턴의 상황을 사용자의 API 키로 AI에게 묻는다(TRN-17). 받는 쪽: training — T15.
+   * - 보내는 쪽: 안드로이드 버블의 [AI에게 물어보기](T19)뿐. **사용자가 단추를 누른 자리에서만 보낸다**: 인터넷으로 나가고 요금이 든다.
+   * - 키·동의·모델이 없거나, 이미 기다리는 중이거나, 답을 받은 뒤 달라진 값이 없으면 아무 일도 하지 않는다. 답을 기다리지 않고 끝난다(답은 오버레이 내용으로 간다).
+   */
+  'training.askAi': { payload: Record<string, never>; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.
@@ -186,6 +194,14 @@ export type IntentMap = {
     payload: { goalId: string; skillId: string; excluded: boolean };
     result: void;
   };
+
+  /**
+   * 사진 한 장을 보관함에 넣는다. 받는 쪽: screens — T10, 보내는 쪽: import(T04)·training(T15)의 [지금 화면 저장]
+   * - 사용자가 직접 요청한 때만 보낸다(자동 저장 금지, 명세 '개인정보').
+   * - 화면을 옮기지 않고 알림도 띄우지 않는다. 결과는 보낸 쪽이 알린다.
+   * - 이미지가 아니거나 너무 크거나 저장하지 못하면 IntentError. 그때 보관함은 그대로다.
+   */
+  'screens.add': { payload: { image: Blob; name?: string }; result: { id: string } };
 
   /** 샘플: T00 계약 시연용(features/_example). 실제 기능은 쓰지 않는다. */
   '_example.echo': { payload: { text: string }; result: { text: string; at: string } };

@@ -3,7 +3,7 @@
  * 규칙(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사·마침표 없음, 메시지는 한 줄,
  * 가운뎃점 나열·화살표 금지. 값이 들어가는 문구는 함수로 둔다.
  */
-import type { FutureEventKind, IncomeCategory, IncomeGroup } from '@uma/schema/data';
+import type { FutureEventKind, IncomeCategory, IncomeGroup, RunningStyle } from '@uma/schema/data';
 
 const n = (v: number) => v.toLocaleString('ko-KR');
 /**
@@ -21,6 +21,13 @@ export const fmtDay = (iso: string): string =>
   `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일`;
 
 const pct = (p: number) => `${p >= 0.995 && p < 1 ? '99' : Math.round(p * 100)}%`;
+
+const STYLE_LABEL: Record<RunningStyle, string> = {
+  '1': '도주',
+  '2': '선행',
+  '3': '선입',
+  '4': '추입',
+};
 
 export const m = {
   title: '미래시',
@@ -288,6 +295,15 @@ export const m = {
     prev: '이전 달',
     next: '다음 달',
     approx: '±7일',
+  },
+  opinions: {
+    title: '유튜버 의견',
+    help: 'AI가 영상을 읽어 정리했고 사람이 대조하지 않았어요. 앱의 추천이 아니라 유튜버의 의견이에요',
+    published: (date: string) => `${date} 영상`,
+    basis: (account: string) => `${account} 기준`,
+    video: (at: number | null) =>
+      at === null ? '영상 보기' : `영상 ${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`,
+    styles: (list: readonly RunningStyle[]) => list.map((s) => STYLE_LABEL[s]).join(', '),
   },
   scenarios: {
     title: '시나리오 비교',

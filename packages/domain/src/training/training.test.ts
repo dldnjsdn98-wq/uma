@@ -375,6 +375,35 @@ describe('세션 상태(이벤트 소싱)', () => {
     expect(s.deck.parents).toEqual(['100201', null]);
   });
 
+  it('덱: 사용자가 비운 칸은 비고, 읽지 못한 빈 칸은 덱을 지우지 않는다(D239)', () => {
+    const full = {
+      scenario: 'mujinto',
+      trainee: '100101',
+      supports: ['30001', '30002', null, null, null, null],
+      parents: ['100201', '100301'],
+    };
+    const nothing = {
+      scenario: null,
+      trainee: null,
+      supports: [null, null],
+      parents: [null, null],
+    };
+    const deck = E('m:deck', { kind: 'deck', deck: full });
+    const seen = E('c1:deck:s1', { kind: 'deck-seen', deck: nothing });
+    expect(replay([deck, seen], ctx).deck).toMatchObject(full);
+    const cleared = E('m:clear', {
+      kind: 'deck',
+      deck: { scenario: null, trainee: null, supports: [null, '30002'], parents: [null, '100301'] },
+    });
+    const d = replay([deck, seen, cleared], ctx).deck;
+    expect(d).toMatchObject({ scenario: null, trainee: null, parents: [null, '100301'] });
+    expect(d.supports.slice(0, 2)).toEqual([null, '30002']);
+    // 주지 않은 칸은 그대로
+    expect(
+      replay([deck, E('m:1', { kind: 'deck', deck: { trainee: null } })], ctx).deck,
+    ).toMatchObject({ ...full, trainee: null });
+  });
+
   it('reduce는 replay(기록 + 새 기록)과 같다', () => {
     const entries = [
       hud('h1', '주니어급 7월 전반', [100, 90, 90, 80, 70]),
@@ -573,6 +602,22 @@ describe('표시 계산', () => {
       remainingHintSkills: ['200332', '200331'],
     });
     expect(r.at(-1)).toMatchObject({ owner: { kind: 'common' }, remaining: 0 });
+  });
+
+  it('덱이 찼으면 제목으로 찾은 덱 밖 카드는 남은 이벤트에 넣지 않는다(D244)', () => {
+    const ev = (id: string) => ({ id, nameKo: id, step: null, condition: null, choices: [] });
+    const deck = ['1', '2', '3', '4', '5', '6'];
+    const all = buildEventIndex({
+      supports: [...deck, '7'].map((id) => ({ id, file: { items: [ev(`s${id}`)] } as never })),
+    });
+    const cards = (supports: (string | null)[]) =>
+      remainingEvents(
+        replay([E('d', { kind: 'deck', deck: { supports } })], { events: all }),
+        all,
+      ).map((o) => (o.owner.kind === 'support' ? o.owner.id : null));
+    expect(cards(deck)).toEqual(deck);
+    // 모르는 칸이 있으면 그 칸의 카드일 수 있다
+    expect(cards([...deck.slice(0, 5), null])).toContain('7');
   });
 
   it('행동 추정과 타임라인', () => {
@@ -1321,6 +1366,29 @@ describe('리뷰 I2: 높게 잘못 읽은 스탯·턴 수정', () => {
       ctx,
     );
     expect(s.turns.map((t) => t.stats[2])).toEqual([113, 120]);
+  });
+
+  it('고친 턴에 같은 오독이 또 와도 다음 턴의 맞는 스탯·Pt를 받는다(D241)', () => {
+    const wrong = { skillPt: 1200, agree: { stats: [2, 2, 2, 2, 2], skillPt: 2 } };
+    const right = { skillPt: 130, agree: { stats: [1, 1, 1, 1, 1], skillPt: 1 } };
+    const s = replay(
+      [
+        hud('h1', '주니어급 7월 전반', [100, 100, 1130, 100, 100], wrong),
+        E('m:fix', {
+          kind: 'set-turn',
+          turn: 13,
+          stats: [null, null, 113, null, null],
+          skillPt: 120,
+        }),
+        hud('h2', '주니어급 7월 전반', [104, 100, 1130, 100, 100], wrong),
+        hud('h3', '주니어급 7월 후반', [105, 101, 125, 101, 101], right),
+      ],
+      ctx,
+    );
+    expect(s.turns.map((t) => [t.stats[0], t.stats[2], t.skillPt])).toEqual([
+      [104, 113, 120],
+      [105, 125, 130],
+    ]);
   });
 
   it('고치지 않아도 같은 낮은 값이 두 번 연속이면 받아들인다', () => {

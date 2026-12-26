@@ -1,11 +1,11 @@
 import { mkdirSync } from 'node:fs';
-import { app, shell } from 'electron';
+import { app, shell, type MessageBoxOptions } from 'electron';
 import { IPC } from '@uma/platform/bridge';
 import type { AppFolderKind, AppFolders } from '@uma/platform';
 import type { ConfigStore } from './config.ts';
 import { dialogsFor, type Dialogs } from './dialogs.ts';
 import type { HandleIpc } from './ipc-guard.ts';
-import { checkDataTarget, type DataTargetCheck } from './locations.ts';
+import { checkDataTarget, type DataTargetCheck, type MoveFailure } from './locations.ts';
 import type { Logger } from './log.ts';
 
 /**
@@ -30,9 +30,18 @@ const DIALOG_TITLE: Record<ChoosableKind, string> = {
 
 const DATA_TARGET_ERROR: Record<Exclude<DataTargetCheck, 'ok' | 'same'>, string> = {
   nested: '지금 데이터 폴더의 안이나 바깥 폴더는 고를 수 없어요.',
+  incomplete:
+    '데이터를 옮기다 멈춘 폴더예요. 안의 파일을 지우고 다시 고르거나 다른 폴더를 골라 주세요.',
   'not-empty': '비어 있는 폴더를 골라 주세요.',
   'not-absolute': '폴더 경로가 올바르지 않아요.',
 };
+
+/** 시작할 때 데이터 폴더를 옮기지 못했다는 안내(D322) */
+export const moveFailedMessage = ({ to, leftover }: MoveFailure): MessageBoxOptions => ({
+  type: 'warning',
+  message: '데이터 폴더를 옮기지 못해 원래 폴더를 계속 써요.',
+  ...(leftover ? { detail: `고른 폴더에 복사하다 만 파일이 남아 있어요: ${to}` } : {}),
+});
 
 const isChoosable = (kind: unknown): kind is ChoosableKind =>
   kind === 'data' || kind === 'backup' || kind === 'screenshots';

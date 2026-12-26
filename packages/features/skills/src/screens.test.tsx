@@ -2,6 +2,7 @@
 /** 화면 동작 고정: 불러오기 실패와 재시도, 목록·상세, 직접 입력, 인자 도감 */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import type * as conditions from '@uma/domain/conditions';
 import { buildSkillIndex } from '@uma/domain/skills';
 import { initRuntime, persisted, startFeatures } from '@uma/runtime';
 import type { Competition, FactorDetail, SkillDetail, SkillIndexItem } from '@uma/schema/data';
@@ -12,6 +13,17 @@ import skills from './index.ts';
 import SkillsPage from './SkillsPage.tsx';
 import { prefsStore } from './store.ts';
 
+const judged = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@uma/domain/conditions', async (original) => {
+  const real = await original<typeof conditions>();
+  return {
+    ...real,
+    judgeWithContext: (...args: Parameters<typeof real.judgeWithContext>) => {
+      judged.count++;
+      return real.judgeWithContext(...args);
+    },
+  };
+});
 vi.mock('./data.ts', () => ({
   loadSkillsData: vi.fn(),
   loadDetails: vi.fn(),
@@ -256,6 +268,24 @@ describe('터치로 읽는 설명(D63)', () => {
     await waitFor(() => expect(names.hidden).toBe(false));
     fireEvent.click(help);
     await waitFor(() => expect(names.hidden).toBe(true));
+  });
+});
+
+describe('판정을 다시 하지 않는 때(D263)', () => {
+  it('북마크나 필수를 누르면 표시만 바뀐다', async () => {
+    render(<SkillsPage {...props} />);
+    const star = await screen.findByRole('button', { name: '우회전 스킬 북마크' });
+    judged.count = 0;
+    fireEvent.click(star);
+    await waitFor(() => expect(star.getAttribute('aria-pressed')).toBe('true'));
+    fireEvent.click(screen.getAllByRole('checkbox', { name: '우회전 스킬 필수' })[0]!);
+    await waitFor(() => expect(prefs.value.value.base.required).toEqual(['1']));
+    // 저장이 끝나면 저장소를 다시 읽어 설정이 새 객체로 온다. 그 뒤까지 기다린다
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(judged.count).toBe(0);
+    // 대회 조건이 바뀌면 다시 판정한다
+    fireEvent.click(screen.getByRole('radio', { name: '추입' }));
+    await waitFor(() => expect(judged.count).toBeGreaterThan(0));
   });
 });
 

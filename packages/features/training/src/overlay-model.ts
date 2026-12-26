@@ -23,6 +23,8 @@ import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
 import type { AdviceView } from './advice/view.ts';
+import type { AskView } from './ask/view.ts';
+import type { InheritView } from './inherit/view.ts';
 import type { ChoiceAdviceView } from './choice-advice-view.ts';
 import type { DeckSlotView } from './deck-view.ts';
 import { m } from './messages.ts';
@@ -62,6 +64,8 @@ export interface OverlaySnapshot {
     title: string;
     /** 내 이벤트 기록(TRN-10)으로 맞춘 이벤트 */
     mine?: boolean;
+    /** 이번에 떴을 때 저장을 마친 기록이다: 버블이 '!'를 지운다 */
+    saved?: boolean;
     /** 어느 카드의 이벤트인지 모르고, 카드마다 결과가 다르다(D127) */
     varies?: boolean;
     choices: {
@@ -97,6 +101,10 @@ export interface OverlaySnapshot {
   compare?: TrainingComparison;
   /** 시나리오의 값(TRN-13 3단계). 읽지 않았으면 생략 */
   scenario?: ScenarioPlan;
+  /** AI에게 물어보기의 단추와 답(TRN-17). 키를 넣지 않았거나 물을 수 없는 때면 생략 */
+  ask?: AskView;
+  /** 계승 인자 선택의 추천(TRN-16). 그 화면이 아니면 생략 */
+  inherit?: InheritView;
   /** 이 패널이 게임의 읽을 자리를 덮음(전체 화면 공유, D85). 없으면 생략 */
   cover?: NonNullable<TrainingCover>;
 }
@@ -123,12 +131,16 @@ interface SnapshotInput {
   deck?: readonly DeckSlotView[] | null;
   gimmicks?: readonly GimmickCard[] | null;
   myEvents?: MyEventIndex | null;
+  /** 지금 이벤트를 방금 내 기록으로 저장했는지 */
+  eventSaved?: boolean;
   cover?: TrainingCover;
   advice?: readonly AdviceView[];
   compare?: TrainingComparison | null;
   scenario?: ScenarioPlan | null;
   missing?: readonly MissingHintView[];
   choice?: ChoiceAdviceView | null;
+  inherit?: InheritView | null;
+  ask?: AskView | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -149,9 +161,11 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
     ...(i.cover ? { cover: i.cover } : {}),
+    ...(i.inherit ? { inherit: i.inherit } : {}),
     ...(i.compare ? { compare: i.compare } : {}),
     ...(i.scenario ? { scenario: i.scenario } : {}),
     ...(i.advice?.length ? { advice: [...i.advice] } : {}),
+    ...(i.ask ? { ask: i.ask } : {}),
     ...(missed.length ? { missed: missedView(missed) } : {}),
   };
 }
@@ -208,6 +222,7 @@ function shownEvent(
       event: {
         title: my.title,
         mine: true,
+        ...(i.eventSaved ? { saved: true } : {}),
         choices: my.choices.map((c, k) => ({
           label: c.label || m.helper.choice(k),
           effects: c.result ? [c.result] : [],

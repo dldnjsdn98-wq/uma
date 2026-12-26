@@ -1,8 +1,10 @@
 import type { Capability } from '@uma/schema';
+import { AI_PROVIDERS, type PlatformAi } from './ai.ts';
 import type { BridgeWatchedFile, DesktopBridge } from './bridge.ts';
 import { capabilitySet, type Platform, type PlatformCapture } from './types.ts';
 import { DISPLAY_MEDIA_CONSTRAINTS, isCaptureCancel, streamFrameSource } from './stream-source.ts';
 import { createOverlayPublisher, type ChannelFactory } from './overlay-channel.ts';
+import { watchOverlayState } from './overlay-state.ts';
 import type { PlatformOverlay } from './types.ts';
 
 /** main이 읽어 보낸 바이트 → File */
@@ -19,10 +21,7 @@ function electronOverlay(
     open: (page, opts = {}) => overlay.open(page, !!opts.clickThrough),
     close: () => overlay.close(),
     setClickThrough: (on) => overlay.setClickThrough(on),
-    onState: (cb) => {
-      void overlay.state().then(cb, () => undefined);
-      return overlay.onState(cb);
-    },
+    onState: (cb) => watchOverlayState(overlay.onState, overlay.state, cb),
     publish(page, data) {
       publisher ??= createOverlayPublisher(channel);
       publisher.publish(page, data);
@@ -32,6 +31,17 @@ function electronOverlay(
     onOutlinesLost: () => () => {},
   };
 }
+
+/** AI에게 물어보기(T23): 요청과 키는 main이 맡고 여기서는 넘기기만 한다 */
+const electronAi = (ai: NonNullable<DesktopBridge['ai']>): PlatformAi => ({
+  providers: AI_PROVIDERS,
+  hasKey: (p) => ai.hasKey(p),
+  setKey: (p, key) => ai.setKey(p, key),
+  clearKey: (p) => ai.clearKey(p),
+  models: (p) => ai.models(p),
+  ask: (req) => ai.ask(req),
+  cancel: () => ai.cancel(),
+});
 
 /** 데스크톱 창 캡처: main이 창 목록과 허락을 맡고, 렌더러는 getDisplayMedia로 스트림을 받는다. */
 function electronCapture(bridge: DesktopBridge): PlatformCapture {
@@ -119,6 +129,7 @@ export function createElectronPlatform(
       : {}),
     ...(bridge.capture ? { capture: electronCapture(bridge) } : {}),
     ...(bridge.overlay ? { overlay: electronOverlay(bridge.overlay, opts.overlayChannel) } : {}),
+    ...(bridge.ai ? { ai: electronAi(bridge.ai) } : {}),
     folders: {
       get: () => bridge.folders.get(),
       choose: (kind) => bridge.folders.choose(kind),

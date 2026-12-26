@@ -16,7 +16,7 @@ import { createMemoryBackend, createStorage } from '@uma/storage';
 import * as ui from '@uma/ui';
 import { m } from './messages.ts';
 import type * as StateNs from './state.ts';
-import type { StoredRow } from './store.ts';
+import { budgetStore, type BudgetState, type StoredRow } from './store.ts';
 
 const h = vi.hoisted(() => ({ failLoads: 0, loads: 0, guides: 0 }));
 
@@ -47,10 +47,12 @@ vi.mock('@uma/data', async (orig) => {
         skill('104', '페이스 업', 110, { passive: true }),
         skill('105', '포지션 센스', 120),
         skill('106', '비 오는 날', 90),
+        // 자료에 비용이 없는 계승 스킬(D189)
+        { ...skill('107', '새 계승 스킬', 0, { inherited: true }), cost: null },
       ],
     },
     skillDetails: {
-      items: ['101', '102', '103', '104', '105', '106'].map((id) => ({
+      items: ['101', '102', '103', '104', '105', '106', '107'].map((id) => ({
         id,
         nameJa: null,
         description: `설명 ${id}`,
@@ -147,6 +149,11 @@ const spyToasts = () => ({
 let toasts: ReturnType<typeof spyToasts>;
 
 let S: typeof StateNs;
+/** 같은 저장소를 쓰는 다른 탭의 구입장 */
+let otherTab: () => Promise<{
+  get(): Promise<BudgetState>;
+  set(next: BudgetState): Promise<void>;
+}>;
 let goal: { profile: Signal<GoalProfile | null>; status: Signal<string> };
 let Page: ComponentType<FeaturePageProps>;
 const show = () => render(<Page {...({} as FeaturePageProps)} />);
@@ -180,6 +187,12 @@ const setState = (patch: Partial<(typeof S.budgetState.value)['value']>) =>
     rows: ROWS,
     ...patch,
   }));
+const pick = async (name: string) => {
+  const box = screen.getByRole('combobox', { name: m.candidates.addLabel });
+  fireEvent.focusIn(box);
+  fireEvent.input(box, { target: { value: name } });
+  fireEvent.click(await screen.findByRole('option', { name }));
+};
 const openRow = (name: string) => {
   fireEvent.click(btn(m.candidates.title(S.budgetState.value.value.rows.length)));
   const table = screen.getByRole('table', { name: m.candidates.caption });
@@ -188,7 +201,8 @@ const openRow = (name: string) => {
 };
 
 beforeAll(async () => {
-  const storage = createStorage(createMemoryBackend());
+  const backend = createMemoryBackend();
+  const storage = createStorage(backend);
   initRuntime({
     storage,
     platform: {
@@ -202,6 +216,11 @@ beforeAll(async () => {
   const feature = (await import('./index.ts')).default;
   await storage.register(feature.storage!);
   S = await import('./state.ts');
+  otherTab = async () => {
+    const other = createStorage(backend);
+    await other.register(feature.storage!);
+    return other.single(budgetStore);
+  };
   const selectors = await import('@uma/feature-goal/selectors');
   goal = {
     profile: selectors.activeGoalProfile as Signal<GoalProfile | null>,
@@ -365,13 +384,6 @@ describe('스킬 구입 화면', () => {
   it('스킬 추가: 이미 있으면 알리고, 없으면 확인된 Lv0 행으로 넣는다', async () => {
     await setState({ rows: [ROWS[0]!] });
     await ready();
-    const pick = async (name: string) => {
-      const box = screen.getByRole('combobox', { name: m.candidates.addLabel });
-      fireEvent.focusIn(box);
-      fireEvent.input(box, { target: { value: name } });
-      const option = await screen.findByRole('option', { name });
-      fireEvent.click(option);
-    };
     await pick('코너 회복');
     await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(m.candidates.duplicate));
     await pick('금색 스킬');
@@ -379,6 +391,48 @@ describe('스킬 구입 화면', () => {
       expect(toasts.success).toHaveBeenCalledWith(m.candidates.added('금색 스킬')),
     );
     expect(stored('금색 스킬')).toMatchObject({ hintLv: 0, reviewed: true, required: true });
+  });
+
+  it('스킬 추가: 다른 탭이 그사이 고친 값을 덮지 않는다', async () => {
+    await setState({ rows: [ROWS[0]!], points: 700 });
+    await ready();
+    const tab = await otherTab();
+    await tab.set({ ...(await tab.get()), points: 900, rows: [ROWS[0]!, ROWS[3]!] });
+    expect(S.budgetState.value.value.points).toBe(700); // 이 화면은 아직 모른다
+    await pick('금색 스킬');
+    await waitFor(() =>
+      expect(toasts.success).toHaveBeenCalledWith(m.candidates.added('금색 스킬')),
+    );
+    const names = (s: BudgetState) => s.rows.map((r) => r.name);
+    const saved = await tab.get();
+    expect(saved.points).toBe(900);
+    expect(names(saved)).toEqual(['코너 회복', '페이스 업', '금색 스킬']);
+    expect(S.budgetState.value.value).toEqual(saved);
+  });
+
+  it('스킬 추가: 다른 탭이 같은 스킬을 먼저 넣었으면 두 번 넣지 않고 이미 있다고 알린다', async () => {
+    await setState({ rows: [ROWS[0]!] });
+    await ready();
+    const tab = await otherTab();
+    await tab.set({ ...(await tab.get()), rows: [ROWS[0]!, ROWS[3]!] });
+    await pick('페이스 업');
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(m.candidates.duplicate));
+    expect(toasts.success).not.toHaveBeenCalled();
+    expect((await tab.get()).rows.map((r) => r.key)).toEqual([ROWS[0]!.key, ROWS[3]!.key]);
+  });
+
+  it('자료에 비용이 없는 계승 스킬도 고를 수 있고, 비용을 넣으면 계산한다(D253)', async () => {
+    await setState({ rows: [] });
+    await ready();
+    const box = screen.getByRole('combobox', { name: m.candidates.addLabel });
+    fireEvent.focusIn(box);
+    fireEvent.input(box, { target: { value: '새 계승' } });
+    fireEvent.click(await screen.findByRole('option', { name: '새 계승 스킬' }));
+    await waitFor(() => expect(stored('새 계승 스킬')).toMatchObject({ cost: null }));
+    expect(await screen.findByText(m.held(['새 계승 스킬']))).toBeTruthy();
+    const d = openRow('새 계승 스킬');
+    fireEvent.input(within(d).getByRole('spinbutton'), { target: { value: '180' } });
+    await waitFor(() => expect(screen.queryByText(m.held(['새 계승 스킬']))).toBeNull());
   });
 
   it('초기화: 확인을 받고 후보와 Pt를 비운다', async () => {

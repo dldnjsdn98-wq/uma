@@ -136,4 +136,44 @@ test.describe('스킬 도감', () => {
     await expect(required()).not.toBeChecked();
     await expect(bookmark()).toHaveAttribute('aria-pressed', 'true');
   });
+
+  test('목표를 지우고 새 목표를 만든 뒤 되돌려도 북마크와 뺀 필수가 그대로다(D261)', async ({
+    page,
+  }) => {
+    const name = '시계(우) 방향◎';
+    const find = async () => {
+      await page.getByRole('searchbox', { name: '스킬 검색' }).fill(name);
+      await expect(page.getByTestId('skill-count')).toHaveText('1개');
+    };
+    const bookmark = page.getByRole('button', { name: `${name} 북마크`, exact: true });
+    const required = page.getByRole('checkbox', { name: `${name} 필수` });
+    const go = (path: string) => page.evaluate((h) => (location.hash = h), path);
+
+    // 도감의 기본 세트에는 북마크와 필수, 목표에서는 둘 다 뺀다
+    await page.goto('./#/skills');
+    await find();
+    await bookmark.click();
+    await required.check();
+    await go('/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await go('/skills');
+    await expect(required).toBeChecked();
+    await required.uncheck();
+    await bookmark.click();
+    await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+
+    await go('/goal');
+    await page.getByRole('button', { name: '삭제', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '삭제', exact: true }).click();
+    await saveNewGoal(page, 'cm40', '교토');
+    await page.getByRole('button', { name: '되돌리기' }).click();
+    // 되돌린 목표로 바꾼다
+    await page.getByTestId('goal-chip').click();
+    await page.getByRole('dialog').getByText('한신').click();
+    await expect(page.getByTestId('goal-chip')).toContainText('한신');
+
+    await go('/skills');
+    await expect(required).not.toBeChecked();
+    await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+  });
 });

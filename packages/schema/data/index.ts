@@ -2,6 +2,7 @@ export * from './common';
 export * from './catalog';
 export * from './skills';
 export * from './support-performance';
+export * from './support-skill-options';
 export * from './affinity';
 export * from './factors';
 export * from './competitions';

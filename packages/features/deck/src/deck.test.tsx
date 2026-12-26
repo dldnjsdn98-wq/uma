@@ -15,11 +15,14 @@ import {
   computeDesign,
   mainPresets,
   obtainableRows,
+  swapCards,
 } from './model.ts';
 import { buildSkillIndex } from '@uma/domain/skills';
 import type { SkillIndexFile } from '@uma/schema/data';
 import rawIndex from '../../../data/generated/skills/index.json';
+import { CompareTab } from './CompareTab.tsx';
 import { MainTab } from './MainTab.tsx';
+import { deckTab } from './view.ts';
 import { SlotDrawer } from './SlotDrawer.tsx';
 import { toast } from '@uma/ui';
 import {
@@ -65,6 +68,11 @@ describe('저장 형식', () => {
     const v4 = deckStateSchema.parse(migrateValue(deckStore, v3, 3));
     expect(v4).toEqual({ ...v3, factorExcluded: {} });
   });
+  it('v4 → v5: 고른 덱 없이 읽고 나머지는 그대로다', () => {
+    const { chosen: _, ...v4 } = { ...DEFAULT_DECK_STATE, required: ['1'] };
+    const v5 = deckStateSchema.parse(migrateValue(deckStore, v4, 4));
+    expect(v5).toEqual({ ...v4, chosen: {} });
+  });
 });
 
 describe('계산(model)', () => {
@@ -79,6 +87,38 @@ describe('계산(model)', () => {
     const status = Object.fromEntries(d.coverage.targets.map((t) => [t.skillId, t.status]));
     expect(status).toEqual({ '1': 'deck', '2': 'deck', '3': 'body', '4': 'inherit' });
     expect(d.coverage.ratio).toBeCloseTo(3 / 4);
+  });
+
+  it('같은 대회·각질의 공략이 여럿이면 목표에서 고른 공략을 쓴다', () => {
+    const guide = (key: string, id: string) =>
+      ({
+        key,
+        eventId: 'cm1',
+        groups: [
+          {
+            id: 'leader',
+            pace: '2',
+            required: [],
+            recommended: [],
+            conditional: [],
+            priority: [{ id, name: id }],
+            stats: null,
+            staminaCut: null,
+            accelMin: null,
+            presets: [],
+          },
+        ],
+        runners: [],
+      }) as unknown as GuideFile;
+    const ctx = ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' });
+    const used = (guideKey?: string) =>
+      computeDesign({
+        ...ctx,
+        data: { ...data, guides: [guide('cm1/a', '1'), guide('cm1/b', '2')] },
+        profile: { ...ctx.profile, goal: { ...ctx.profile.goal, guideKey } },
+      }).guide;
+    expect(used()).toMatchObject({ guideKey: 'cm1/a', prioritizedSkillIds: ['1'] });
+    expect(used('cm1/b')).toMatchObject({ guideKey: 'cm1/b', prioritizedSkillIds: ['2'] });
   });
 
   it('목표에 맞는 공략에 우선순위가 있으면 그 스킬을 덱 대상으로 쓴다', () => {
@@ -106,8 +146,14 @@ describe('계산(model)', () => {
       data: { ...data, guides: [guide] },
     });
     expect(d.guide).toMatchObject({ guideKey: 'cm/cm1', prioritizedSkillIds: ['2', '1'] });
-    // 목표 점수가 높은 4는 공략에 없으니 대상이 아니다
-    expect(d.coverage.targets.map((t) => t.skillId).sort()).toEqual(['1', '2']);
+    // 공략에 없는 3·4는 목표 점수로 채운다. 어느 쪽인지 표시한다
+    const guided = d.coverage.targets.map((t) => [t.skillId, t.guide]);
+    expect(guided.sort()).toEqual([
+      ['1', true],
+      ['2', true],
+      ['3', false],
+      ['4', false],
+    ]);
     // 다른 각질 목표면 공략을 쓰지 않는다
     const other = computeDesign({
       ...ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101' }),
@@ -187,6 +233,88 @@ describe('계산(model)', () => {
     expect(obtainableRows(ctxOf({ ...main, factorExcluded: { g: ['1'] } }))).toEqual(
       obtainableRows(ctxOf(main)),
     );
+  });
+
+  describe('목표에서 제외했거나 대회가 금지한 스킬(D265)', () => {
+    const PLAN = { cardId: '100101', targetSkills: ['1'] };
+    const guide = {
+      key: 'cm/cm1',
+      eventId: 'cm1',
+      groups: [
+        {
+          id: 'leader',
+          pace: '2',
+          required: [{ id: '1', name: '스킬1' }],
+          recommended: [{ id: '2', name: '스킬2' }],
+          conditional: [],
+          priority: [],
+          stats: null,
+          staminaCut: null,
+          accelMin: null,
+          presets: [],
+        },
+      ],
+      runners: [],
+    } as unknown as GuideFile;
+    const excluded = { ...profile, adjustments: { ...profile.adjustments, excluded: ['1'] } };
+    const banned = {
+      ...profile,
+      skills: profile.skills.map((v) =>
+        v.skillId === '1'
+          ? { ...v, suitable: false, judgement: { ...v.judgement, verdict: 'banned' as const } }
+          : v,
+      ),
+    } as GoalProfile;
+    const design = (
+      p: GoalProfile,
+      over: Partial<DeckState> = {},
+      guides: readonly GuideFile[] = [guide],
+    ) =>
+      computeDesign({
+        ...ctxOf({ ...DEFAULT_DECK_STATE, trainee: '100101', ...over }),
+        data: { ...data, guides },
+        profile: p,
+      });
+    const targets = (d: ReturnType<typeof design>) => d.coverage.targets.map((t) => t.skillId);
+
+    it('목표에서 제외한 스킬은 공략이 있든 없든 대상에서 빠진다', () => {
+      expect(targets(design(profile))).toEqual(['1', '2', '3', '4']);
+      expect(targets(design(excluded))).toEqual(['2', '3', '4']);
+      expect(design(excluded, {}, []).skills.map((s) => s.id)).not.toContain('1');
+      expect(design(excluded, { weighting: 'fixed' }).skills.map((s) => s.id)).not.toContain('1');
+      // 가계도 계획의 목표 스킬이어도 빠지고, 필수 스킬 목록에도 없다
+      const planned = design(excluded, { plan: PLAN });
+      expect(planned.requiredStatus).toEqual([]);
+      expect([...planned.mustSkills]).toEqual([]);
+    });
+
+    it('대회가 금지한 스킬은 공략 우선순위에 있어도 대상에서 빠진다', () => {
+      expect(targets(design(banned))).toEqual(['2', '3', '4']);
+      // 가계도 계획으로 온 필수는 금지라고 알리기만 한다(DECK-07)
+      const planned = design(banned, { plan: PLAN });
+      expect(targets(planned)).toEqual(['2', '3', '4']);
+      expect(planned.requiredStatus.map((r) => [r.skillId, r.state])).toEqual([['1', 'banned']]);
+    });
+
+    it('인자작 덱에서 직접 필수로 넣은 스킬은 그대로 둔다', () => {
+      for (const p of [excluded, banned])
+        expect(design(p, { required: ['1'] }).coverage.targets[0]).toMatchObject({
+          skillId: '1',
+          must: true,
+        });
+    });
+
+    it('공략 대상이 모두 빠지면 목표 점수로 고른다', () => {
+      const only = {
+        ...guide,
+        groups: [{ ...guide.groups[0]!, recommended: [] }],
+      } as GuideFile;
+      for (const p of [excluded, banned]) {
+        const d = design(p, {}, [only]);
+        expect(d.guide).toBeNull();
+        expect(targets(d)).toEqual(['2', '3', '4']);
+      }
+    });
   });
 
   it('실제 데이터의 ○를 빼면 ◎도 인자작 대상에서 빠지고, 약점 스킬은 넓히지 않는다(FAC-12)', () => {
@@ -362,6 +490,11 @@ describe('intent deck.designFor', () => {
     expect(s.trainee).toBe('100101');
     expect(s.locked.every((x) => x === null)).toBe(true);
   });
+  it('다른 탭을 보던 중이어도 인자작 덱 탭을 연다(D269)', async () => {
+    deckTab.value = 'main';
+    await intents.send('deck.designFor', { cardId: '100101' });
+    expect(deckTab.value).toBe('factor');
+  });
   it('본육성 덱 제안은 본육성 덱이 비어 있을 때만 적용한다(GDE-03)', async () => {
     const proposal = ['30001', '30002', null, null, null, '30003'];
     await deckState.set({ ...DEFAULT_DECK_STATE });
@@ -408,6 +541,88 @@ describe('카드 상세(완료 기준 3)', () => {
     });
     expect(deckState.value.value.bookmarked).toEqual(['2']);
     expect(screen.getByText('서포트30002 [테스트]')).toBeTruthy();
+  });
+});
+
+describe('바꿔 넣을 카드', () => {
+  /** 30001과 같은 스킬을 주는 보유 카드 12장. 뒤로 갈수록 성능이 좋다 */
+  const swaps = (over: Partial<DeckState> = {}, hint = '1') => {
+    const base = data.catalog.support('30001')!;
+    const more = Array.from({ length: 12 }, (_, i) => ({
+      ...base,
+      id: String(30100 + i),
+      characterId: `30${i}`,
+      hintSkills: [hint],
+    }));
+    const ctx = ctxOf({
+      ...DEFAULT_DECK_STATE,
+      locked: ['30001', null, null, null, null, null],
+      ...over,
+    });
+    const design = computeDesign({
+      ...ctx,
+      ownership: { ...ctx.ownership, hasSupport: () => true },
+    });
+    const at = (n: number) => ({ hint: n, pt: n, training: n });
+    const candidates = [
+      ...design.candidates,
+      ...more.map((c, i) => ({
+        ...design.candidates.find((x) => x.id === '30001')!,
+        id: c.id,
+        characterId: c.characterId,
+        skills: [{ id: hint, route: 'hint' as const }],
+        perf: at(i),
+      })),
+    ];
+    const slots = design.slots.map((r, i) => (i === 0 ? r : null));
+    return swapCards({ ...design, slots, candidates }, 0);
+  };
+  it('같은 핵심을 주는 카드를 성능이 좋은 순으로 10장까지 보인다', () => {
+    const ids = swaps();
+    expect(ids).toHaveLength(10);
+    expect(ids.slice(0, 2)).toEqual(['30111', '30110']);
+    expect(swaps({}, '2')).toEqual([]);
+  });
+  it('핵심 표시가 없는 고정 가중치에서는 보이지 않는다', () => {
+    expect(swaps({ weighting: 'fixed' })).toEqual([]);
+  });
+});
+
+describe('가계도 계획의 필수(D268)', () => {
+  const click = async (el: HTMLElement) =>
+    act(async () => {
+      fireEvent.click(el);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  const planned = {
+    ...DEFAULT_DECK_STATE,
+    trainee: '100101',
+    plan: { cardId: '100101', targetSkills: ['1', '2'] },
+    required: ['2'],
+  };
+  function Compare() {
+    const ctx = ctxOf(deckState.value.value);
+    return <CompareTab ctx={ctx} design={computeDesign(ctx)} />;
+  }
+  const cases = [
+    ['카드 상세', () => <Harness cardId="30002" />, '필수'],
+    ['인자 비교', () => <Compare />, '스킬2 필수'],
+  ] as const;
+  it.each(cases)('%s에서 체크를 풀면 이 스킬만 계획에서 빠진다', async (_, show, label) => {
+    await deckState.set(planned);
+    render(show());
+    const box = () => screen.getByLabelText(label) as HTMLInputElement;
+    expect(box().checked).toBe(true);
+    await click(box());
+    expect(box().checked).toBe(false);
+    expect(deckState.value.value).toMatchObject({
+      plan: { cardId: '100101', targetSkills: ['1'] },
+      required: [],
+    });
+    // 다시 켜면 덱에서 직접 넣은 필수가 된다
+    await click(box());
+    expect(box().checked).toBe(true);
+    expect(deckState.value.value.required).toEqual(['2']);
   });
 });
 

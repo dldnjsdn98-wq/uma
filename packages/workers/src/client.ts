@@ -144,7 +144,13 @@ export function createWorkerClient<A extends WorkerApi>(
           onProgress: o.onProgress,
         });
         o.signal?.addEventListener('abort', onAbort, { once: true });
-        w.postMessage({ kind: 'call', id, method, args } satisfies ToWorker, o.transfer ?? []);
+        try {
+          w.postMessage({ kind: 'call', id, method, args } satisfies ToWorker, o.transfer ?? []);
+        } catch (e) {
+          // 복제할 수 없는 인자 등: 보내지 못한 요청을 남기면 나중에 취소할 때 멀쩡한 Worker를 끝낸다(D314)
+          pending.get(id)?.reject(e);
+          pending.delete(id);
+        }
       });
     },
   };

@@ -5,12 +5,12 @@
 import { signal } from '@preact/signals';
 import type { TrainingMenuRead } from '@uma/domain/training-advice';
 import { DEBUT_TURN, UNKNOWN_TURN } from '@uma/domain/training';
-import { cover, hudRead } from '../frame-watch.ts';
+import { cover, frameCount, hudRead } from '../frame-watch.ts';
 
 interface Noted extends TrainingMenuRead {
   /** 받은 때의 턴 */
   turn: number | null;
-  /** 받은 때까지 처리한 육성 화면 수. 덮여 있었으면 null */
+  /** 받은 때까지 처리한 프레임 수(가린 것도 센다). 덮여 있었으면 null */
   frame: number | null;
   /** 이 사건에서 읽은 값만. 앞의 값을 이어 쓰지 않았으면 없음 */
   own?: Values;
@@ -130,9 +130,11 @@ export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void
     selected,
     ...(prev ? carry(own, valuesOf(prev)) : own),
     ...(special ? { islandSpecial: carrySpecial(own.islandSpecial, special) } : {}),
+    // 같은 훈련을 누른 채 단추가 늦게 읽혔다(`carry`는 앞에서 읽은 칸만 잇는다)
+    ...(!special && own.islandSpecial ? { islandSpecial: own.islandSpecial } : {}),
     ...(prev || special ? { own } : {}),
     turn,
-    frame: cover.peek() === 'hud' ? null : hudRead.peek(),
+    frame: cover.peek() === 'hud' ? null : frameCount(),
   };
   menuReads.value = [...menuReads.peek().filter((x) => x.selected !== selected), noted];
 }
@@ -145,7 +147,7 @@ const withoutCarried = ({ selected, turn, frame, own }: Noted & { own: Values })
   frame,
 });
 
-let last: { turn: number | null; frame: number; session: string | null } | null = null;
+let last: { turn: number | null; session: string | null } | null = null;
 /**
  * 가리지 않은 육성 화면을 처리할 때마다, 그리고 기록이 바뀔 때 부른다. 지난 턴의 값을 지운다.
  * 돌려주는 것: 앞 턴으로 받았지만 이 턴의 것인 훈련
@@ -154,19 +156,19 @@ export function settleTrainingMenu(
   turn: number | null,
   session: string | null,
 ): readonly TrainingMenuRead[] {
-  const frame = hudRead.peek();
   const prev = last;
-  last = { turn, frame, session };
+  last = { turn, session };
   // 다른 육성 화면을 보았거나 멈췄거나 끊겼다(`hudRead`), 다른 육성이다, 시기를 모른다
-  if (!frame || (prev && prev.session !== session) || turn === UNKNOWN_TURN) {
+  if (!hudRead.peek() || (prev && prev.session !== session) || turn === UNKNOWN_TURN) {
     clearTrainingMenu();
     return [];
   }
   if (!prev || prev.turn === turn) return [];
-  // 새 턴: 그 턴에 받은 것과, 같은 프레임에서 턴 글자보다 먼저 받은 것만 남긴다
+  // 새 턴: 그 턴에 받은 것과, 바로 이 프레임에서 턴 글자보다 먼저 받은 것만 남긴다. 사이에 다른 프레임이 있었으면 지난 턴의
+  // 훈련일 수 있다(D249)
   const kept = menuReads
     .peek()
-    .filter((x) => x.turn === turn || (x.frame === prev.frame && frame === prev.frame + 1))
+    .filter((x) => x.turn === turn || x.frame === frameCount() - 1)
     .map((x) => (x.turn === turn || !x.own ? x : withoutCarried({ ...x, own: x.own })));
   // 이 턴의 것으로 밝혀졌으니, 이 턴에 다시 누르면 이어 쓴다
   menuReads.value = kept.map((x) => ({ ...x, turn }));

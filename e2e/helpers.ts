@@ -68,3 +68,55 @@ export async function saveIndividual(page: Page, name: string, factors: readonly
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page).toHaveURL(/#\/factors\/f/);
 }
+
+/**
+ * 화면 공유 대신 합성 그림(캔버스, 720×1280)을 준다. 실제 게임 화면은 쓰지 않는다.
+ * 'load' = 페이지를 열 때마다(열기 전에 부른다), 'now' = 이미 열린 페이지에
+ */
+export async function shareCanvas(page: Page, run: 'load' | 'now' = 'load') {
+  const install = () => {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [720, 1280];
+      const ctx = c.getContext('2d')!;
+      let n = 0;
+      const draw = () => {
+        const g = ctx.createLinearGradient(0, 0, 0, c.height);
+        g.addColorStop(0, '#7cc4f5');
+        g.addColorStop(1, '#8fd36a');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(60, 900, 600, 240);
+        ctx.fillRect(80 + (n++ % 20) * 10, 420, 200, 200);
+      };
+      draw();
+      setInterval(draw, 200);
+      const stream = c.captureStream(5);
+      Object.defineProperty(stream.getVideoTracks()[0]!, 'label', { value: '게임 창' });
+      return stream;
+    };
+  };
+  if (run === 'load') await page.addInitScript(install);
+  else await page.evaluate(install);
+}
+
+/** 보관함에 있는 사진 레코드 */
+export const savedScreens = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ source: string; name: string; width: number; height: number }[]>(
+        (resolve, reject) => {
+          const open = indexedDB.open('uma-gongbang');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const req = open.result
+              .transaction('records')
+              .objectStore('records')
+              .getAll(IDBKeyRange.bound(['screens.items'], ['screens.items', []]));
+            req.onsuccess = () => resolve(req.result.map((r) => ('value' in r ? r.value : r)));
+            req.onerror = () => reject(req.error);
+          };
+        },
+      ),
+  );

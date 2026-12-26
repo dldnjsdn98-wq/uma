@@ -110,6 +110,10 @@ async function readBoth(ctx: Ctx, image: RgbaImage, psm: 7 | 11) {
   return ocr.recognize(image, { lang: 'kor', psm, signal });
 }
 
+/** 저장할 신뢰도. 모르면(음수, 안드로이드 ML Kit 일부) 적지 않는다: 저장 형식은 0~100만 받는다(D270) */
+const confidenceOf = (n: number): Pick<RecognizedRow, 'confidence'> =>
+  n >= 0 ? { confidence: Math.min(100, Math.round(n)) } : {};
+
 async function cardColumn(
   prep: Extract<ColumnPrep, { kind: 'card' }>,
   ctx: Ctx,
@@ -117,7 +121,8 @@ async function cardColumn(
   const { opts } = ctx;
   const { cells, spans } = prep;
   const texts: string[] = cells.map(() => '');
-  const conf: number[] = cells.map(() => 0);
+  /** 음수는 신뢰도를 모른다는 뜻 */
+  const conf: number[] = cells.map(() => -1);
   if (cells.length) {
     const res = await opts.ocr.recognize(prep.stack, { lang: 'kor', psm: 6, signal: opts.signal });
     /** 칸에 들어간 줄 가운데 가장 낮은 신뢰도: 한 줄만 잘못 읽어도 다시 읽는다 */
@@ -148,7 +153,7 @@ async function cardColumn(
     stars: c.stars,
     reviewed: false,
     origin: 'ocr',
-    confidence: Math.round(conf[k]!),
+    ...confidenceOf(texts[k] ? conf[k]! : 0),
     raw: texts[k]!.slice(0, 400),
     sources: [source(ctx)],
     position: { image: ctx.image, column: ctx.column, row: c.row },
@@ -193,7 +198,7 @@ async function blockColumn(
       stars: conflict ? null : (textStars ?? gold),
       reviewed: false,
       origin: 'ocr',
-      confidence: Math.round(line.confidence),
+      ...confidenceOf(line.confidence),
       raw: text.slice(0, 400),
       sources: [source(ctx)],
       position: { image: ctx.image, column: ctx.column, row: i },

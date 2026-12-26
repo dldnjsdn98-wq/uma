@@ -26,6 +26,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
     /** 게임 영역(상태 표시줄·내비게이션 바·레터박스를 뺀 곳). 몇 프레임 같아야 고정하고, 회전·크기 변화 때 다시 찾는다 */
     private val area = GameArea.Stabilizer()
     private val guard = OverlayGuard()
+    private val filter = FrameFilter(gate, guard)
 
     /** 이번 공유에 우리 패널이 찍히는지 */
     private val vote = CapturedVote()
@@ -49,12 +50,14 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
      * 스크롤 끝의 작은 움직임이 걸러진 채 옛 자리가 계속 나가지 않게.
      */
     fun keepAlive(now: Long) {
-        if (!gate.keepAliveDue(now)) return
-        val bmp = padded
         // 가려졌다 돌아온 뒤 새 그림이 없으면 화면 정보(view)도 비어 있다: 다시 처리해 채운다
-        if ((gate.hasNewer || CaptureSession.view == null) && bmp != null) {
+        val idle = filter.idle(now, noView = CaptureSession.view == null)
+        if (idle == FrameFilter.Idle.NONE) return
+        val bmp = padded
+        if (idle == FrameFilter.Idle.LOOK_AGAIN && bmp != null) {
             process(now, bmp, frameW)
-            return
+            // 아직 알림이 겹쳤다고 보면 그동안은 마지막으로 보낸 그림을 다시 올린다
+            if (!filter.holding) return
         }
         if (CaptureSession.mailbox.republish(now - startedAt) != null) {
             gate.markSent(now)
@@ -97,19 +100,19 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         val sig = signature(bmp, w)
         CaptureSession.count(FrameGate.isBlack(sig), w, h)
         val stale = fit.seen(isStale(now, bmp, w, h))
-        if (!gate.offer(now, sig, sensitive = OutlineOverlay.drawn != null)) return
+        if (!filter.look(now, sig, sensitive = OutlineOverlay.drawn != null)) return
         eraseOutlines(bmp, w)
         val frame = if (bmp.width == w) bmp else Bitmap.createBitmap(bmp, 0, 0, w, h)
         // 어긋난 그림으로 영역을 고정하면 다시 회전할 때까지 잘못 자른다
         val game = if (stale) null else gameArea(frame, w, h)
         val crop = game?.takeIf { it.w != w || it.h != h }
         val sent = if (crop != null) Bitmap.createBitmap(frame, crop.x, crop.y, crop.w, crop.h) else frame
-        val shot = if (guard.offer(now, overlayGrid(sent))) encode(frame, sent, crop) else null
+        val shot = if (filter.settle(now, overlayGrid(sent))) encode(frame, sent, crop) else null
         // 올리기 전에 큰 그림부터 놓는다
         if (sent !== frame) sent.recycle()
         if (frame !== bmp) frame.recycle()
         if (shot == null) {
-            // 위쪽에 알림·상태 표시줄이 겹쳤다: 이 프레임은 버리고 다음 프레임을 기다린다
+            // 위쪽에 알림·상태 표시줄이 겹쳤다: 이 프레임은 보류하고 다음 프레임을 기다린다(멈춘 화면이면 keepAlive가 다시 본다)
             CaptureSession.held()
             return
         }

@@ -6,11 +6,12 @@ import type { Competition, SkillIndexFile } from '@uma/schema/data';
 import { factorColor, factorEffectLines } from './factor-model.ts';
 import {
   activeRace,
-  buildRows,
   DEFAULT_FILTERS,
   defaultCompetition,
   filterRows,
+  judgeRows,
   skillSourceLinks,
+  withMarks,
 } from './model.ts';
 import { prefsStore, toggleId, type SkillPrefs } from './store.ts';
 
@@ -142,7 +143,8 @@ describe('현재 목표(T06) 연동', () => {
   it('목표를 바꾸면 판정이 바로 바뀐다(GOAL 완료 기준 4)', () => {
     const verdict = (g: ReturnType<typeof profile>, id: string) => {
       const race = activeRace(prefs(), left, '2026-11-15', g)!;
-      return buildRows(index, race, prefs().base).find((r) => r.id === id)!.judgement.verdict;
+      return withMarks(judgeRows(index, race), prefs().base).find((r) => r.id === id)!.judgement
+        .verdict;
     };
     const rightTurn = profile('a', '2');
     const leftTurn = profile('left', '2');
@@ -158,7 +160,7 @@ describe('현재 목표(T06) 연동', () => {
 describe('목록', () => {
   it('레이스 중 조건이 남은 스킬에만 남은 조건을 붙인다(SKL-02)', () => {
     const race = activeRace(prefs({ raceId: 'b' }), comps, '2026-11-15')!;
-    const rows = buildRows(index, race, { bookmarks: [], required: [] });
+    const rows = withMarks(judgeRows(index, race), { bookmarks: [], required: [] });
     const of = (id: string) => rows.find((r) => r.id === id)!;
     expect(of('3').remaining).toEqual({
       label: '코너 발동',
@@ -171,7 +173,7 @@ describe('목록', () => {
     expect(of('2').remaining).toBeNull();
   });
   const race = activeRace(prefs(), comps, '2026-11-15')!;
-  const rows = buildRows(index, race, { bookmarks: ['2'], required: ['3'] });
+  const rows = withMarks(judgeRows(index, race), { bookmarks: ['2'], required: ['3'] });
 
   it('판정·표시 플래그', () => {
     const by = (id: string) => rows.find((r) => r.id === id)!;
@@ -182,9 +184,8 @@ describe('목록', () => {
   });
 
   it('목표 가치가 있으면 추천순이 그 값을 따른다(UIUX #15)', () => {
-    const valued = buildRows(
-      index,
-      race,
+    const valued = withMarks(
+      judgeRows(index, race),
       { bookmarks: [], required: [] },
       new Map([
         ['3', 5],
@@ -194,7 +195,7 @@ describe('목록', () => {
     expect(valued.find((r) => r.id === '3')!.value).toBe(5);
     expect(valued.find((r) => r.id === '2')!.value).toBeNull();
     expect(filterRows(valued, DEFAULT_FILTERS).map((r) => r.id)).toEqual(['3', '1', '2']);
-    const plain = buildRows(index, race, { bookmarks: [], required: [] });
+    const plain = withMarks(judgeRows(index, race), { bookmarks: [], required: [] });
     expect(plain.every((r) => r.value === null && r.eventOnly === false)).toBe(true);
   });
 

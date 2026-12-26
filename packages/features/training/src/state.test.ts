@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
 import { initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
@@ -45,10 +45,13 @@ vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
 const pipelineOpts = vi.hoisted(() => [] as Record<string, unknown>[]);
 /** 다음 파이프라인의 run()(없으면 끝나지 않음) */
 const runs = vi.hoisted(() => ({ next: null as Promise<void> | null }));
+const exits = vi.hoisted(() => [] as CaptureNs.MenuExitOptions[]);
 vi.mock('@uma/capture', async (orig) => ({
   ...(await orig<typeof CaptureNs>()),
+  menuExitRecognizer: (o: CaptureNs.MenuExitOptions) => (exits.push(o), {}),
   createCapturePipeline: (o: Record<string, unknown>) => {
     pipelineOpts.push(o);
+    (o.registry as CaptureNs.RecognizerRegistry).instantiate();
     // 실제처럼 끊을 때까지 돌고, 끊으면 소스도 멈춘다
     return {
       run: () => runs.next ?? new Promise(() => {}),
@@ -193,10 +196,15 @@ describe('세션 기록', () => {
     ]);
   });
 
-  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결·내 이벤트 기록 포함, TRN-09·10)', async () => {
+  it('백업에 세션이 들어가고 되살아난다(획득 체크·부모 인자 연결·출주표·목적·내 이벤트 기록 포함, TRN-09·10)', async () => {
     const id = S.activeId.value!;
     S.setAcquired('200012', true);
     S.linkParent(0, 'ind-e2e');
+    S.setRaceEntries([
+      { turn: 33, raceId: '101101' },
+      { turn: 20, raceId: '100201' },
+    ]);
+    S.setPurpose('factor');
     const now = new Date().toISOString();
     const mine = {
       id: 'my-backup',
@@ -223,6 +231,13 @@ describe('세션 기록', () => {
     await S.openSession(id);
     expect(S.state.value.acquired['200012']).toEqual({ acquired: true, manual: true });
     expect(S.state.value.parentLinks).toEqual(['ind-e2e', null]);
+    expect(S.state.value).toMatchObject({
+      entries: [
+        { turn: 20, raceId: '100201' },
+        { turn: 33, raceId: '101101' },
+      ],
+      purpose: 'factor',
+    });
     // 내 이벤트 기록: 지운 뒤 가져오면 돌아온다
     await S.deleteMyEvent('my-backup');
     expect(S.myEvents.value.find((e) => e.id === 'my-backup')).toBeUndefined();
@@ -1035,11 +1050,12 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
     const read = (...list: Row[]) => list.forEach((r) => o.onEvent(ev(r)));
     read(...rows);
     let clock = Date.now();
-    return {
+    const t = {
       first: S.activeId.value!,
       read,
       menuReads: () => menu.menuReads.value.map((x) => [x.selected, x.turn]),
-      press: (selected: string, gains: (number | null)[] = [10, null, 5, null, null], pt = 3) =>
+      /** 훈련 하나를 읽음. 프레임은 끝나지 않았다 */
+      menu: (selected: string, gains: (number | null)[] = [10, 0, 5, 0, 0], pt = 3) =>
         o.onEvent({
           type: 'training-menu',
           at: 0,
@@ -1067,6 +1083,19 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
           choices: [],
           votes: { title: 2, total: 2 },
         }),
+      /** 패널이 떠 있는 채 훈련 메뉴를 나옴(D147) */
+      left: (seen: { date: boolean; turns: boolean }) => exits.at(-1)!.onLeft(seen),
+      /** 패널이 턴·스탯 자리를 덮은 프레임 */
+      cover: () =>
+        o.onFrame(
+          {
+            kind: 'training-hud',
+            area: { x: 0, y: 0, width: 720, height: 1148 },
+            occlusions: [{ x: 0, y: 0, width: 720, height: 1148 }],
+            layout: { regions: { date: [0, 0, 0.3, 0.05] } },
+          },
+          { processed: 1 },
+        ),
       /** 육성 메인이 ms 동안 이어짐 */
       stay: (ms: number, kind = 'training-hud') => {
         for (const step of [0, ms]) {
@@ -1075,6 +1104,14 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
           o.onFrame({ kind, area: { x: 0, y: 0, width: 720, height: 1148 } }, { processed: 1 });
           t.mockRestore();
         }
+      },
+    };
+    return {
+      ...t,
+      /** 훈련을 눌러 읽힌 프레임 하나 */
+      press: (...a: Parameters<typeof t.menu>) => {
+        t.menu(...a);
+        t.stay(0);
       },
     };
   };
@@ -1183,6 +1220,75 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
     S.stopLive();
   });
 
+  it('첫 턴들을 못 읽고 지나온 새 육성도, 값을 확인할 때까지 앞 기록에 적지 않는다(2-B2)', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    const kept = rows();
+    const LOW = [98, 121, 130, 72, 104];
+    t.start();
+    // 앞 육성의 값이 확인을 기다리는 동안 나온다
+    t.read(['h5', 8, TWO, 126, [0, 1, 2, 3, 4]]);
+    expect(rows()).toEqual(kept);
+    t.read(['h5', 8, LOW, 110]);
+    t.stay(3000);
+    await moved(t.first);
+    expect(rows()).toEqual([[4, ...LOW, 110]]);
+    expect(S.state.value.deck.trainee).toBe('107702');
+    S.stopLive();
+  });
+
+  it('시작을 취소하고 이어 하는데 일부 칸이 덮였으면 읽은 칸이 줄지 않았으므로 그대로 적는다(2-B2)', async () => {
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    t.start();
+    t.read(['h2', 9, [136, 141, 150, 95, 118], 130, [0, 1, 2]]);
+    expect(rows().at(-1)).toEqual([3, 136, 141, 150, 95, 118, 130]);
+    S.stopLive();
+  });
+
+  it('[되돌리기]의 표시는 그 기록에만 남는다: 다른 기록을 열면 다시 새 육성을 알아본다(2-B3)', async () => {
+    await S.startSession({ trainee: '100201' });
+    const other = S.activeId.value!;
+    S.append(
+      {
+        kind: 'hud',
+        dateText: '주니어급 데뷔 이전',
+        turnsLeft: 2,
+        stats: [300, 300, 300, 300, 300],
+        skillPt: 400,
+        moodText: null,
+        energy: 80,
+      },
+      'c0:hud:h0',
+    );
+    await S.persistNow();
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
+    t.start();
+    t.read(['h5', 11, OTHER, 120]);
+    t.stay(3000);
+    await moved(t.first);
+    await S.undoRollover();
+    await S.openSession(other);
+    const kept = rows();
+    t.read(['h6', 10, [110, 121, 165, 95, 104], 126]);
+    expect(rows()).toEqual(kept);
+    t.stay(5000);
+    await moved(other);
+    expect(rows()).toEqual([[2, 110, 121, 165, 95, 104, 126]]);
+    S.stopLive();
+  });
+
+  it('새 육성인지 기다리며 들고 있던 훈련은 다른 기록을 열면 버린다(2-B3)', async () => {
+    const other = await begin(['h0', 11, ONE, 120]);
+    S.stopLive();
+    const t = await begin(['h0', 11, ONE, 120], ['h1', 5, [208, 141, 191, 83, 113], 239]);
+    t.read(['h5', 11, OTHER, 120]);
+    t.press('speed');
+    await S.openSession(other.first);
+    t.read(['h6', 11, ONE, 125]);
+    t.stay(500);
+    expect(S.state.value.menus).toEqual({});
+    S.stopLive();
+  });
+
   it('[되돌리기] 뒤에는 이어지는 HUD로 다시 넘어가지 않는다', async () => {
     const t = await begin(['h0', 11, ONE, 120], ['h1', 10, TWO, 126]);
     t.start();
@@ -1247,6 +1353,49 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
     t.stay(3000);
     await moved(t.first);
     expect(S.state.value.menus).toEqual({});
+    S.stopLive();
+  });
+
+  it('턴이 넘어간 프레임에서 훈련과 턴 글자 중 어느 것이 먼저 와도 앞 턴의 기록은 그대로다(D240)', async () => {
+    const T10: Row = ['h0', 10, [165, 141, 164, 83, 127], 207];
+    const T9: Row = ['h1', 9, [175, 141, 169, 83, 127], 210];
+    const speed = (turn: number) =>
+      S.state.value.menus[turn]?.find((r) => r.selected === 'speed')?.gains;
+    await import('./advice/advice-state.ts');
+    for (const menuFirst of [true, false]) {
+      const t = await begin(T10);
+      t.stay(0);
+      t.press('speed');
+      t.stay(500);
+      if (menuFirst) t.menu('speed', [25, 0, 9, 0, 0]);
+      t.read(T9);
+      if (!menuFirst) t.menu('speed', [25, 0, 9, 0, 0]);
+      t.stay(500);
+      expect(speed(2)).toEqual([10, 0, 5, 0, 0]);
+      expect(speed(3)).toEqual([25, 0, 9, 0, 0]);
+      expect(t.menuReads()).toEqual([['speed', 3]]);
+      expect(timeline(S.state.value).find((x) => x.turn === 3)?.action).toEqual({
+        kind: 'train',
+        stat: 'speed',
+      });
+      S.stopLive();
+    }
+  });
+
+  it('패널이 턴 글자를 덮은 채 메뉴를 나왔다 들어오면, 턴을 다시 읽을 때까지 적지 않는다(D240)', async () => {
+    const t = await begin(['h0', 10, [165, 141, 164, 83, 127], 207]);
+    t.stay(0);
+    t.press('speed');
+    t.stay(500);
+    t.left({ date: false, turns: false });
+    t.menu('speed', [25, 0, 9, 0, 0]);
+    t.cover();
+    expect(S.state.value.menus[2]![0]!.gains).toEqual([10, 0, 5, 0, 0]);
+    // 패널을 걷으면 새 턴을 읽는다
+    t.read(['h1', 9, [175, 141, 169, 83, 127], 210]);
+    t.stay(500);
+    expect(S.state.value.menus[2]![0]!.gains).toEqual([10, 0, 5, 0, 0]);
+    expect(S.state.value.menus[3]![0]!.gains).toEqual([25, 0, 9, 0, 0]);
     S.stopLive();
   });
 
@@ -1437,4 +1586,125 @@ describe('저장소가 바깥에서 바뀔 때(백업 복원, 리뷰 15)', () =>
     await S.reloadFromStore();
     expect(S.activeId.value).toBeNull();
   }, 10_000);
+});
+
+describe('저장한 이벤트의 버블 표시(TRN-10)', () => {
+  const event = (title: string, key: string, choices = ['가나다', '라마바']) =>
+    S.append({ kind: 'event', title, choices }, key);
+  const rec = (title: string) => ({
+    id: '',
+    title,
+    choices: [
+      { label: '가나다', result: null },
+      { label: '라마바', result: null },
+    ],
+    scenarioId: null,
+    owner: { kind: 'unknown' as const, id: null },
+    trainee: null,
+    picked: null,
+    memo: '',
+    savedAt: '',
+    updatedAt: '',
+  });
+  let off = () => {};
+  /** 오버레이로 마지막에 보낸 이벤트 */
+  const setup = async () => {
+    const publish = vi.fn();
+    let push: (s: { open: boolean; clickThrough: boolean }) => void = () => {};
+    (platform as { overlay?: unknown }).overlay = {
+      onState: (cb: typeof push) => {
+        push = cb;
+        return () => {};
+      },
+      publish,
+    };
+    const O = await import('./overlay-state.ts');
+    off = O.wireOverlay()!;
+    push({ open: true, clickThrough: false });
+    await S.startSession({});
+    S.screenKind.value = 'training-event';
+    return {
+      last: () =>
+        publish.mock.calls.at(-1)![1] as {
+          event: { title: string; saved?: boolean } | null;
+          unknownEvent?: { title: string };
+        },
+    };
+  };
+  afterEach(async () => {
+    off();
+    delete (platform as { overlay?: unknown }).overlay;
+    S.screenKind.value = null;
+    for (const e of S.myEvents.value) await S.deleteMyEvent(e.id);
+  });
+
+  it('저장을 마치면 저장함으로 알리고, 게임으로 돌아와 같은 화면을 다시 읽어도 그대로다', async () => {
+    const o = await setup();
+    event('처음 보는 이벤트 하나', 'c1:event:s1');
+    expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 하나' });
+    S.requestSaveEvent();
+    await S.saveNewMyEvent(rec('처음 보는 이벤트 하나'));
+    expect(o.last().event).toMatchObject({ title: '처음 보는 이벤트 하나', saved: true });
+    event('처음 보는 이벤트 하나', 'c1:event:s2');
+    expect(o.last().event).toMatchObject({ saved: true });
+  });
+
+  it('다른 이벤트를 지나 다시 만나면 보통의 내 기록이다', async () => {
+    const o = await setup();
+    event('처음 보는 이벤트 둘', 'c1:event:s3');
+    S.requestSaveEvent();
+    await S.saveNewMyEvent(rec('처음 보는 이벤트 둘'));
+    event('전혀 다른 새 사건', 'c1:event:s4', ['사아자', '차카타']);
+    expect(o.last().unknownEvent).toEqual({ title: '전혀 다른 새 사건' });
+    event('처음 보는 이벤트 둘', 'c1:event:s5');
+    expect(o.last().event).toMatchObject({ title: '처음 보는 이벤트 둘' });
+    expect(o.last().event!.saved).toBeUndefined();
+  });
+
+  it('턴이 바뀐 뒤 다시 만나면 보통의 내 기록이다', async () => {
+    const o = await setup();
+    const hud = (dateText: string, turnsLeft: number, key: string) =>
+      S.append(
+        {
+          kind: 'hud',
+          dateText,
+          turnsLeft,
+          stats: [100, 90, 95, 80, 70],
+          skillPt: 120,
+          moodText: '보통',
+          energy: 80,
+        },
+        key,
+      );
+    hud('주니어급 7월 전반', 59, 'c1:hud:s1');
+    event('처음 보는 이벤트 넷', 'c1:event:s7');
+    S.requestSaveEvent();
+    await S.saveNewMyEvent(rec('처음 보는 이벤트 넷'));
+    expect(o.last().event).toMatchObject({ saved: true });
+    hud('주니어급 7월 후반', 58, 'c1:hud:s2');
+    event('처음 보는 이벤트 넷', 'c1:event:s8');
+    expect(o.last().event).toMatchObject({ title: '처음 보는 이벤트 넷' });
+    expect(o.last().event!.saved).toBeUndefined();
+  });
+
+  it('취소하거나 저장에 실패하거나 기록을 지우면 못 찾은 이벤트로 남는다', async () => {
+    const o = await setup();
+    event('처음 보는 이벤트 셋', 'c1:event:s6');
+    S.requestSaveEvent();
+    S.closeSaveEvent();
+    expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 셋' });
+    S.requestSaveEvent();
+    // 저장소가 받지 않는 값: 저장 실패
+    const bad = { ...rec('처음 보는 이벤트 셋'), owner: { kind: 'bogus', id: null } };
+    const failed = await S.saveNewMyEvent(bad as never).then(
+      () => false,
+      () => true,
+    );
+    expect(failed).toBe(true);
+    expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 셋' });
+    const saved = await S.saveNewMyEvent(rec('제목을 고쳐 저장'));
+    expect(o.last().event).toMatchObject({ title: '제목을 고쳐 저장', saved: true });
+    await S.deleteMyEvent(saved.id);
+    expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 셋' });
+  });
 });

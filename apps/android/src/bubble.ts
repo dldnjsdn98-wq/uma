@@ -39,6 +39,10 @@ export const eventOnScreen = (data: unknown): boolean | null => {
   return d.event != null || d.unknownEvent != null;
 };
 
+/** 그 이벤트를 방금 [이 이벤트 저장]으로 저장했는지: 할 일이 끝났으므로 배지를 지우고 다시 알리지 않는다 */
+const eventSaved = (data: unknown): boolean =>
+  (data as { event?: { saved?: unknown } | null }).event?.saved === true;
+
 export interface BubbleState {
   found: number;
   event: boolean;
@@ -62,6 +66,8 @@ export function wireBubble(
   prefs: () => BubblePrefs = () => DEFAULT_PREFS,
 ): Platform {
   const state: BubbleState = { found: 0, event: false };
+  /** 이벤트 화면이 떠 있는지(저장한 이벤트 포함). 새로 뜰 때만 알린다 */
+  let onScreen = false;
   let shown: string | null | undefined;
   const render = () => {
     const text = badgeText(state);
@@ -119,8 +125,10 @@ export function wireBubble(
       base.publish(page, data);
       const ev = eventOnScreen(data);
       if (ev === null) return;
-      if (ev && !state.event) alertEvent();
-      state.event = ev;
+      const saved = eventSaved(data);
+      if (ev && !onScreen && !saved) alertEvent();
+      onScreen = ev;
+      state.event = ev && !saved;
       render();
     },
   };
