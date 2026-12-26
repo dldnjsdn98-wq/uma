@@ -202,6 +202,18 @@ describe('보내는 때', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(asked).toHaveLength(1);
   });
+  it('버블의 intent도 같은 길이다: 키가 없으면 아무것도, 있으면 한 번만 보내고 답을 기다리지 않는다', async () => {
+    const send = () => feature.intents!['training.askAi']!({});
+    await send();
+    await tick();
+    expect(listed).not.toHaveBeenCalled();
+    await setUp();
+    await send();
+    await send();
+    await tick();
+    expect(asked).toHaveLength(1);
+    expect(view()).toEqual({ state: 'waiting' });
+  });
   it('같은 상황이면 받은 답을 보이고 다시 보내지 않는다', async () => {
     await setUp();
     await ask();
