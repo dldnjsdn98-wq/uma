@@ -98,13 +98,15 @@ import {
  * 안드로이드(T19)도 같은 등록을 쓴다. 돌려준 함수로 모두 해제
  */
 export function registerTrainingRecognizers(registry: RecognizerRegistry): () => void {
+  /** 스킬 화면에서 고른 줄: 확인 창에서 이름을 못 읽었을 때 쓴다 */
+  const picked = new Map<string, string>();
   const offs = [
     registry.register('training:hud', trainingHudRecognizer),
     registry.register('training:menu', trainingMenuRecognizer),
     registry.register('training:event', trainingEventRecognizer),
     registry.register('training:hint', trainingHintRecognizer),
-    registry.register('training:skills', trainingSkillsRecognizer),
-    registry.register('training:learned', trainingLearnedRecognizer),
+    registry.register('training:skills', () => trainingSkillsRecognizer(picked)),
+    registry.register('training:learned', () => trainingLearnedRecognizer(picked)),
     registry.register('training:start', trainingStartRecognizer),
     registry.register('factor', factorRecognizer),
   ];
