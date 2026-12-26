@@ -5,13 +5,7 @@
  */
 import { computed, effect, signal, untracked } from '@preact/signals';
 import { DEBUT_TURN, resolveScenario } from '@uma/domain/training';
-import {
-  actionName,
-  askRequest,
-  readAnswer,
-  type AiAnswer,
-  type AskRequest,
-} from '@uma/domain/training-ai';
+import { askRequest, readAnswer, type AiAnswer, type AskRequest } from '@uma/domain/training-ai';
 import type { AiError, AiKeyResult, AiModel, AiProvider, AiUsage } from '@uma/platform';
 import { getPlatform, persisted } from '@uma/runtime';
 import { adviceInput, adviceNow, adviceOff, adviceOn, planNow } from '../advice/advice-state.ts';
@@ -40,8 +34,9 @@ export const openAiSettings = () => void (aiSettingsOpen.value = true);
 
 interface Situation {
   /**
-   * 같으면 같은 상황이다: 받을 곳, 시나리오와 목적(앞부분의 글), 턴, 고를 수 있는 행동(눌러 본 훈련이 들어 있다).
-   * 같은 훈련의 값이 조금 뒤에 더 읽힌 것으로는 바뀌지 않는다. 기다리던 질문을 버리면 요금만 나간다
+   * 같으면 같은 상황이다: 받을 곳, 턴, 눌러 본 훈련. 바뀌면 기다리던 질문과 답을 버린다.
+   * 같은 턴에 값이나 고를 수 있는 행동(섬 특훈 단추)을 뒤늦게 더 읽은 것, 덱을 고친 것으로는 버리지 않는다: 버리면 요금만 나간다.
+   * 그때는 답을 둔 채 다시 물을 수 있게 한다(`Outcome.sent`)
    */
   key: string;
   session: string;
@@ -76,18 +71,30 @@ const situation = computed<Situation | null>(() => {
     session,
     provider,
     model?.id,
-    request.system,
     advice.turn?.turn,
     // 데뷔 전의 턴은 모두 같은 값이라 남은 턴으로 가른다
     advice.turn?.turn === DEBUT_TURN && advice.turn.turnsLeft,
-    request.actions.map(actionName),
+    request.actions.flatMap((a) => (a.kind === 'training' && a.pressed ? a.stat : [])),
   ]);
   return { key, session, provider, model, request };
 });
 
 /** 기다리는 질문. 상황이 바뀌면 null이 되고, 늦게 온 답은 버린다 */
 const waiting = signal<{ key: string } | null>(null);
-type Result = { key: string } & ({ answer: AiAnswer } | { error: AiError });
+/** sent = 답을 받은 질문에 보낸 글 */
+interface Answered {
+  answer: AiAnswer;
+  sent: string;
+}
+type Outcome = Answered | { error: AiError };
+/** 다시 묻다 실패하면 앞의 답(got)과 이유(error)가 함께 있다 */
+interface Result {
+  key: string;
+  got?: Answered | undefined;
+  error?: AiError;
+}
+/** 보내는 글 전체. 답을 받은 글과 다르면 그사이 값이 달라진 것이다 */
+const textOf = ({ system, input }: AskRequest) => JSON.stringify([system, input]);
 const result = signal<Result | null>(null);
 
 /** 묻기 전에 설정에서 정할 것 */
@@ -102,22 +109,30 @@ const setupOf = ({ provider, model }: Situation): string | null => {
 export const askNow = computed<AskView | null>(() => {
   const s = situation.value;
   if (!s) return null;
-  if (waiting.value?.key === s.key) return { state: 'waiting' };
+  const r = result.value?.key === s.key ? result.value : null;
+  const answered = (again?: 'ask' | 'waiting') =>
+    r?.got && answerView(r.got.answer, planNow.value, { again, failed: r.error });
+  if (waiting.value?.key === s.key) return answered('waiting') ?? { state: 'waiting' };
   const setup = setupOf(s);
   if (setup) return { state: 'setup', text: setup };
-  const r = result.value;
-  if (r?.key !== s.key) return { state: 'ask' };
-  return 'answer' in r ? answerView(r.answer, planNow.value) : errorView(r.error);
+  return (
+    answered(r?.got?.sent !== textOf(s.request) ? 'ask' : undefined) ??
+    (r?.error ? errorView(r.error) : { state: 'ask' })
+  );
 });
 
 /** 앞의 질문이 끝난 뒤에 다음 것을 보낸다 */
 let queue: Promise<void> = Promise.resolve();
 
-/** 누를 때만 부른다. 기다리는 중이거나 이미 답을 받은 상황이면 아무것도 보내지 않는다 */
+/** 누를 때만 부른다. 기다리는 중이거나, 답을 받은 뒤 달라진 값이 없으면 아무것도 보내지 않는다 */
 export function askAi(): Promise<void> {
   const s = situation.value;
   const view = askNow.value;
-  if (!s || (view?.state !== 'ask' && view?.state !== 'error')) return queue;
+  const open =
+    view?.state === 'ask' ||
+    view?.state === 'error' ||
+    (view?.state === 'answer' && view.again === 'ask');
+  if (!s || !open) return queue;
   const mine = (waiting.value = { key: s.key });
   return (queue = queue.then(() => send(s, mine)));
 }
@@ -125,9 +140,13 @@ export function askAi(): Promise<void> {
 async function send(s: Situation, mine: { key: string }): Promise<void> {
   const ai = getPlatform().ai;
   const stale = () => waiting.value !== mine;
-  const finish = (r: { answer: AiAnswer } | { error: AiError } | null) => {
+  const finish = (r: Outcome | null) => {
     if (stale()) return;
-    result.value = r && { key: s.key, ...r };
+    // 다시 물은 것이 실패해도 요금을 내고 받은 답은 지우지 않는다
+    const got = result.value?.key === s.key ? result.value.got : undefined;
+    if (!r) result.value = got ? { key: s.key, got } : null;
+    else if ('answer' in r) result.value = { key: s.key, got: r };
+    else result.value = { key: s.key, got, error: r.error };
     waiting.value = null;
   };
   if (!ai || !s.model || stale()) return finish(null);
@@ -147,7 +166,7 @@ async function send(s: Situation, mine: { key: string }): Promise<void> {
     return finish({ error: r.error });
   }
   const answer = readAnswer(r.json, s.request);
-  finish(answer ? { answer } : { error: 'bad-output' });
+  finish(answer ? { answer, sent: textOf(s.request) } : { error: 'bad-output' });
 }
 
 const addUsage = (session: string, add?: AiUsage): Promise<unknown> =>

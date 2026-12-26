@@ -758,6 +758,12 @@ describe('우정·힌트·시나리오(3단계)', () => {
     note(menu('speed', {}));
     expect(special()).toEqual(none);
   });
+  it('같은 훈련을 누른 채 [섬 특훈] 단추가 늦게 읽혀도 쓴다', () => {
+    const ready = { state: 'ready', friends: 2, hint: null } as const;
+    note(menu('speed', {}));
+    note(menu('speed', { islandSpecial: ready }));
+    expect(M.menuReads.value.at(-1)!.islandSpecial).toEqual(ready);
+  });
   it('같은 턴에 가려진 채 다시 누르면 앞서 읽은 값을 쓴다', () => {
     note(menu('guts', full));
     note(menu('guts', { gains: [6, 0, 6, 18, 0], hintButtons: [null, true, null, false, null] }));

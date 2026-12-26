@@ -130,6 +130,8 @@ export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void
     selected,
     ...(prev ? carry(own, valuesOf(prev)) : own),
     ...(special ? { islandSpecial: carrySpecial(own.islandSpecial, special) } : {}),
+    // 같은 훈련을 누른 채 단추가 늦게 읽혔다(`carry`는 앞에서 읽은 칸만 잇는다)
+    ...(!special && own.islandSpecial ? { islandSpecial: own.islandSpecial } : {}),
     ...(prev || special ? { own } : {}),
     turn,
     frame: cover.peek() === 'hud' ? null : frameCount(),

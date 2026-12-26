@@ -156,6 +156,12 @@ export type IntentMap = {
    * 인식 중이 아니면 아무 일도 하지 않는다(imports.setPaused와 같은 모양)
    */
   'training.setPaused': { payload: { paused: boolean }; result: void };
+  /**
+   * 이번 턴의 상황을 사용자의 API 키로 AI에게 묻는다(TRN-17). 받는 쪽: training — T15.
+   * - 보내는 쪽: 안드로이드 버블의 [AI에게 물어보기](T19)뿐. **사용자가 단추를 누른 자리에서만 보낸다**: 인터넷으로 나가고 요금이 든다.
+   * - 키·동의·모델이 없거나, 이미 기다리는 중이거나, 답을 받은 뒤 달라진 값이 없으면 아무 일도 하지 않는다. 답을 기다리지 않고 끝난다(답은 오버레이 내용으로 간다).
+   */
+  'training.askAi': { payload: Record<string, never>; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.

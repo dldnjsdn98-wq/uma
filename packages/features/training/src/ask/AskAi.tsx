@@ -1,4 +1,4 @@
-import { Badge, Button } from '@uma/ui';
+import { Badge, Button, HelpIcon } from '@uma/ui';
 import { m } from '../messages.ts';
 import type { AskView } from './view.ts';
 import './ask.css';
@@ -17,7 +17,15 @@ export function AskAi({ view, onAsk, onSettings }: AskAiProps) {
   return (
     <div class="training-ask">
       {view.state === 'answer' ? (
-        <Answer view={view} />
+        <>
+          <Answer view={view} />
+          {view.failed && <span role="status">{view.failed}</span>}
+          {view.again && (onAsk || view.again === 'waiting') && (
+            <Button size="sm" loading={view.again === 'waiting'} onClick={onAsk}>
+              {view.again === 'waiting' ? t.waiting : t.again}
+            </Button>
+          )}
+        </>
       ) : view.state === 'setup' || view.state === 'error' ? (
         <>
           <span role="status">{view.text}</span>
@@ -61,6 +69,7 @@ function Answer({ view }: { view: Extract<AskView, { state: 'answer' }> }) {
           <span class="training-advice__reason uma-muted uma-num">{t.alt(view.alt)}</span>
         )}
       </span>
+      <HelpIcon label={t.help}>{t.help}</HelpIcon>
     </div>
   );
 }
