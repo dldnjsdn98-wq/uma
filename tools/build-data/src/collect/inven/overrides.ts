@@ -5,7 +5,10 @@
  */
 import { z } from 'zod';
 import type { TrainingEvent } from '@uma/schema/data';
+import type { RawEvent } from './fetch';
+import { textOf } from './html';
 import { normalizeEvents, type OwnerPrefix } from './normalize';
+import { splitStep } from './reward-parser';
 
 export const SkillIdOverride = z
   .object({
@@ -36,28 +39,36 @@ export const TitleOverride = z
   .strict();
 export type TitleOverride = z.infer<typeof TitleOverride>;
 
-/** 게임 화면과 다른 체력 값. 그 이벤트에서 from과 같은 체력을 모두 to로 바꾼다 */
-export const EnergyOverride = z
+/**
+ * 게임 화면과 다른 줄. 그 이벤트의 선택지(`choice`가 없으면 모두)에서 `from`과 같은 줄을 `to`의 줄들로 바꾼다.
+ * 문구는 인벤과 같게 적는다. 스킬은 "영웅호걸{203501} 힌트 LV+1"
+ */
+export const LineOverride = z
   .object({
-    kind: z.enum(['chara', 'support']),
-    ownerId: z.string().regex(/^\d+$/),
+    kind: z.enum(['chara', 'support', 'common']),
+    /** 공통 이벤트는 ["0"] */
+    ownerIds: z.array(z.string().regex(/^\d+$/)).min(1),
+    /** 이벤트명(단계 번호 제외) */
     event: z.string().min(1),
-    from: z.object({ value: z.number().int(), max: z.number().int().optional() }).strict(),
-    to: z.number().int(),
+    /** 선택지 index(0부터) */
+    choice: z.number().int().nonnegative().optional(),
+    replace: z
+      .array(z.object({ from: z.string().min(1), to: z.array(z.string().min(1)).min(1) }).strict())
+      .min(1),
     /** 고친 값의 출처 */
     source: z.string().min(1),
     reason: z.string().min(1),
     checkedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   })
   .strict();
-export type EnergyOverride = z.infer<typeof EnergyOverride>;
+export type LineOverride = z.infer<typeof LineOverride>;
 
 export const EventOverridesFile = z
   .object({
     schemaVersion: z.literal(1),
     skillIds: z.array(SkillIdOverride),
     titles: z.array(TitleOverride),
-    energy: z.array(EnergyOverride),
+    lines: z.array(LineOverride),
   })
   .strict();
 export type EventOverridesFile = z.infer<typeof EventOverridesFile>;
@@ -117,33 +128,51 @@ export function applyTitleOverrides(
   });
 }
 
-/** 체력 값을 게임 화면의 것으로 고친다. 인벤 값이 from과 다르면 그대로 두고 `used`에도 더하지 않는다 */
-export function applyEnergyOverrides(
-  events: TrainingEvent[],
-  kind: EnergyOverride['kind'],
+/** 이름{id} → 인벤의 스킬 링크 */
+export const skillLink = (line: string): string =>
+  line.replace(/^(.+)\{(\d+)\}/, '<a data-uma-skill-code="$2">$1</a>');
+
+/**
+ * 인벤 원문의 줄을 고친다(정규화 전). 모든 `from`을 찾은 이벤트에만 적용하고 `used`에 더한다:
+ * 인벤이 값을 바꿨으면 그대로 두고 적용할 곳을 못 찾은 보정으로 알린다.
+ * 선택지 문구도 한 줄로 보아 `from`으로 고칠 수 있다
+ */
+export function applyLineOverrides(
+  events: readonly RawEvent[],
+  kind: LineOverride['kind'],
   ownerId: string,
-  overrides: readonly EnergyOverride[],
-  used: Set<EnergyOverride>,
-): TrainingEvent[] {
-  const mine = overrides.filter((o) => o.kind === kind && o.ownerId === ownerId);
-  if (!mine.length) return events;
+  overrides: readonly LineOverride[],
+  used: Set<LineOverride>,
+): RawEvent[] {
+  // 공통 이벤트는 육성마 상세에도 그대로 들어 있다: 함께 고쳐야 공통으로 알아본다
+  const mine = overrides.filter(
+    (o) =>
+      (o.kind === kind && o.ownerIds.includes(ownerId)) ||
+      (o.kind === 'common' && kind === 'chara'),
+  );
   return events.map((e) => {
-    const o = mine.find((x) => x.event === e.nameKo);
-    if (!o) return e;
-    return {
-      ...e,
-      choices: e.choices.map((c) => ({
-        ...c,
-        outcomes: c.outcomes.map((oc) => ({
-          ...oc,
-          rewards: oc.rewards.map((r) => {
-            if (r.type !== 'energy' || r.value !== o.from.value || r.max !== o.from.max) return r;
-            used.add(o);
-            const { max: _max, ...rest } = r;
-            return { ...rest, value: o.to };
-          }),
-        })),
-      })),
-    };
+    const list = mine.filter((o) => o.event === splitStep(e.name).nameKo);
+    return list.reduce<RawEvent>((event, o) => {
+      const missing = new Set(o.replace.map((r) => r.from));
+      let index = -1;
+      const content = event.content.map((html) => {
+        if (!isCondition(html)) index++;
+        if (isCondition(html) || (o.choice !== undefined && o.choice !== index)) return html;
+        return html.replace(
+          /<div\b([^>]*)>((?:(?!<\/?div\b)[\s\S])*)<\/div>/g,
+          (div, attrs, line) => {
+            const hit = o.replace.find((r) => r.from === textOf(line));
+            if (!hit) return div;
+            missing.delete(hit.from);
+            return hit.to.map((x) => `<div${attrs}>${skillLink(x)}</div>`).join('');
+          },
+        );
+      });
+      if (missing.size) return event;
+      used.add(o);
+      return { ...event, content };
+    }, e);
   });
 }
+
+const isCondition = (html: string): boolean => html.includes('(이벤트 발생 조건)');
