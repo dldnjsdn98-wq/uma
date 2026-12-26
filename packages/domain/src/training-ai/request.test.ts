@@ -162,6 +162,7 @@ describe('보내는 글', () => {
       - 특훈권은 시니어 6월까지 한 장만 가질 수 있어, 있는데 새로 얻으면 버려진다. 클래식 여름 합숙이 시작되면 사라진다.
       - 클래식 여름 합숙 뒤로 계획을 이미 채웠고 우정 훈련이 3명보다 적으면 특훈권을 다음 계획에 남긴다.
       - 시니어 여름 합숙 전에도 우정 훈련이 3명보다 적으면 한 장을 남긴다. 클래식 여름 합숙 전에는 남기지 않는다.
+      - 클래식 1월 전반부터 체력이 낮으면 외출이 남아 있는 한 휴식보다 외출이 낫다. 합숙 중에는 외출이 없다.
       - 우정 훈련이 적은 턴은 스킬 Pt가 적은 훈련보다 레이스가 낫다.
       - 고유 스킬의 레벨은 총 팬 수로 오른다: 시니어 2월 전반까지 6만, 시니어 4월 전반까지 7만, 시니어 12월 후반까지 12만. 더트 적성이 높고 잔디 적성이 낮은 육성마는 시니어 2월 전반까지 4만, 시니어 4월 전반까지 6만, 시니어 12월 후반까지 8만이다. 총 팬 수는 읽지 못해 채웠는지 모른다."
     `);
@@ -353,7 +354,8 @@ describe('고를 수 있는 행동', () => {
       ask(advice(x, { goal: undefined }), { told: { pick: null, alt: null } })!.input.match(
         /추천: .*/,
       )?.[0];
-    expect(told({})).toBe('추천: 섬 특훈');
+    const ready = { state: 'ready' as const, friends: 3, hint: false };
+    expect(told({ menus: [press('speed', { islandSpecial: ready })] })).toBe('추천: 섬 특훈');
     expect(told({ menus: [press('speed')] })).toBe('추천: 스피드 훈련');
     const lit = press('wit', { friendshipButtons: [true, true, false, false, false] });
     expect(told({ scenarioId: null, menus: [lit] })).toBe(

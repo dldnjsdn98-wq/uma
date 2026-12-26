@@ -189,7 +189,9 @@ function ownText(
             ? t.outing.save
             : c.why === 'refill'
               ? t.outing.refill(c.energy)
-              : t.outing.low(moodName(c.mood)),
+              : c.why === 'energy'
+                ? t.outing.energy(c.energy)
+                : t.outing.low(moodName(c.mood)),
         help: t.outing.help[c.why],
       };
     case 'race': {

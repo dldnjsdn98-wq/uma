@@ -20,6 +20,7 @@ export {
   DIRT_FAN_MILESTONES,
   FAIL_ENERGY,
   FAN_MILESTONES,
+  OUTING_FROM_TURN,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
 } from './limits.ts';

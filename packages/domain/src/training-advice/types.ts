@@ -226,6 +226,8 @@ export interface ScenarioStyle {
   firstRace?: Race['grade'];
   /** 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없을 때 대안으로 낼 레이스의 가장 낮은 등급 */
   weakRace?: Race['grade'];
+  /** 이 턴부터 체력이 낮으면 외출이 휴식보다 먼저(합숙 기간은 뺀다). 본육성만 */
+  outingFrom?: number;
   /** 건설 Pt가 있어 평가회가 빠듯하면 휴식을 대안으로 내지 않는다 */
   restBuildsNothing?: true;
   /** 고유 스킬이 총 팬 수로 오름 */
@@ -254,6 +256,8 @@ type Action =
   /** 합숙 중에는 외출이 없고 휴식이 의욕도 올린다 */
   | { kind: 'rest'; why: 'mood'; mood: Mood }
   | { kind: 'outing'; why: 'low'; mood: Mood }
+  /** 체력이 낮고, 이 시나리오에서는 외출이 휴식보다 먼저다. 남은 외출의 횟수는 모른다 */
+  | { kind: 'outing'; why: 'energy'; energy: number }
   /** 휴식과 일반 외출이 없는 시나리오에서 체력을 채워 두는 외출. 기믹이 권하는데 체력을 못 읽었으면 null */
   | { kind: 'outing'; why: 'refill'; energy: number | null }
   /** 무인도: 건설 Pt를 올리지 않고 다음 턴의 섬 특훈을 기다림(대안에만) */

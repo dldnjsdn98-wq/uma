@@ -8,6 +8,7 @@ import {
   EXPIRING_FRIENDS_JUNIOR,
   JUNIOR_LAST_TURN,
   ONE_TICKET_LAST_TURN,
+  OUTING_FROM_TURN,
   SAVE_FROM_TURN,
   SPECIAL_FRIENDS,
   LAST_TURN_BEFORE_CAMP,
@@ -19,7 +20,12 @@ import type { Advice, AdviceInput, ScenarioStyle, TrainingMenuRead, TurnChoice }
  * 우정 훈련이 적을 때는 스킬 Pt가 적은 훈련보다 레이스가 낫다 [H 3:56], 건설 Pt는 훈련·레이스로 얻고 휴식으로는 얻지 못한다 [G 7:42].
  * '적을 때'의 수는 말하지 않아, 눌러 본 훈련에 우정·쌓기·핵심 힌트가 하나도 없을 때로 본다
  */
-export const island: ScenarioStyle = { weakRace: 'Pre-OP', restBuildsNothing: true, fans: true };
+export const island: ScenarioStyle = {
+  weakRace: 'Pre-OP',
+  outingFrom: OUTING_FROM_TURN,
+  restBuildsNothing: true,
+  fans: true,
+};
 
 export interface IslandGain {
   stat: StatName;
@@ -137,8 +143,8 @@ export function islandTucker(i: AdviceInput): 'book' | 'photo' | null {
   return tickets.length && to.some((g) => g.left! > 0) ? 'book' : null;
 }
 
-/** first = 앞에 둠, last = 추천할 다른 것이 없을 때만 추천이고 있으면 대안, alt = 대안에만, spare = 다른 대안도 없을 때의 대안 */
-export type SpecialRank = 'first' | 'last' | 'alt' | 'spare';
+/** first = 앞에 둠, last = 추천할 다른 것이 없을 때만 추천이고 있으면 대안, spare = 다른 대안도 없을 때의 대안 */
+export type SpecialRank = 'first' | 'last' | 'spare';
 export interface RankedSpecial {
   choice: Extract<TurnChoice, { kind: 'special' }>;
   rank: SpecialRank;
@@ -150,9 +156,8 @@ function expiringRank(i: AdviceInput, friends: number | null): SpecialRank | nul
   // 근거가 본육성의 실황이라 인자작은 그대로 둔다
   if (i.factorRun || turn < DEBUT_TURN) return 'first';
   if (friends == null) return 'last';
-  if (friends >= SPECIAL_FRIENDS) return 'first';
-  if (turn <= JUNIOR_LAST_TURN) return friends >= EXPIRING_FRIENDS_JUNIOR ? 'first' : 'alt';
-  return friends === SPECIAL_FRIENDS - 1 ? 'last' : null;
+  const enough = turn <= JUNIOR_LAST_TURN ? EXPIRING_FRIENDS_JUNIOR : SPECIAL_FRIENDS;
+  return friends >= enough ? 'first' : friends === enough - 1 ? 'last' : null;
 }
 
 /**

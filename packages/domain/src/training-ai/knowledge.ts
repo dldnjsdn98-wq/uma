@@ -11,6 +11,7 @@ import {
   DIRT_FAN_MILESTONES,
   FAIL_ENERGY,
   FAN_MILESTONES,
+  OUTING_FROM_TURN,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
 } from '../training-advice/index.ts';
@@ -107,6 +108,7 @@ const SCENARIOS: Readonly<Record<string, readonly string[]>> = {
     '특훈권은 시니어 6월까지 한 장만 가질 수 있어, 있는데 새로 얻으면 버려진다. 클래식 여름 합숙이 시작되면 사라진다.',
     `클래식 여름 합숙 뒤로 계획을 이미 채웠고 우정 훈련이 ${SPECIAL_FRIENDS}명보다 적으면 특훈권을 다음 계획에 남긴다.`,
     `시니어 여름 합숙 전에도 우정 훈련이 ${SPECIAL_FRIENDS}명보다 적으면 한 장을 남긴다. 클래식 여름 합숙 전에는 남기지 않는다.`,
+    `${turnName(OUTING_FROM_TURN)}부터 체력이 낮으면 외출이 남아 있는 한 휴식보다 외출이 낫다. 합숙 중에는 외출이 없다.`,
     '우정 훈련이 적은 턴은 스킬 Pt가 적은 훈련보다 레이스가 낫다.',
     FANS,
   ],
