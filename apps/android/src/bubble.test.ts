@@ -4,6 +4,7 @@ import type { AndroidBridge, Platform } from '@uma/platform';
 
 const found = vi.hoisted(() => ({ value: { running: false, count: 0 } }));
 const sent = vi.hoisted(() => [] as unknown[]);
+const answer = vi.hoisted(() => ({ next: async (): Promise<unknown> => ({ saved: 0 }) }));
 vi.mock('@uma/feature-import/selectors', async () => {
   const { signal } = await import('@preact/signals');
   const s = signal(found.value);
@@ -16,18 +17,17 @@ vi.mock('@uma/feature-import/selectors', async () => {
   };
 });
 vi.mock('@uma/runtime', () => ({
-  intents: { send: async (name: string, payload: unknown) => void sent.push([name, payload]) },
+  intents: {
+    send: async (name: string, payload: unknown) => {
+      sent.push([name, payload]);
+      return answer.next();
+    },
+  },
 }));
 
-const {
-  badgeText,
-  eventOnScreen,
-  isImportsPause,
-  isTrainingResume,
-  isTrainingSaveEvent,
-  syncColorMode,
-  wireBubble,
-} = await import('./bubble.ts');
+const { appliedOwn, badgeText, panelIntent, syncColorMode, wireBubble } =
+  await import('./bubble.ts');
+const { eventOnScreen } = await import('./event-on-screen.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
   __status: (v: unknown) => void;
@@ -90,81 +90,73 @@ describe('가져오기 카드 연결', () => {
         overlay: { publish },
       } as unknown as Platform,
     );
-    expect(publish).toHaveBeenLastCalledWith('imports', { running: false });
+    expect(publish).toHaveBeenLastCalledWith('imports', { running: false, applied: null });
     sel.__status({ running: true, screen: '보유 우마무스메 목록' });
     expect(publish).toHaveBeenLastCalledWith('imports', {
       running: true,
       screen: '보유 우마무스메 목록',
+      applied: null,
     });
     panel({ type: 'imports-pause', paused: true });
-    panel({ type: 'imports-pause', paused: 'yes' });
     expect(sent).toEqual([['imports.setPaused', { paused: true }]]);
-    expect(isImportsPause({ type: 'ready' })).toBe(false);
+  });
+});
+
+describe('패널의 단추 → intent', () => {
+  it.each([
+    [{ type: 'imports-pause', paused: false }, 'imports.setPaused', { paused: false }],
+    [{ type: 'imports-apply' }, 'imports.applyFactors', {}],
+    [{ type: 'training-save-event' }, 'training.saveUnknownEvent', {}],
+    [{ type: 'training-resume' }, 'training.setPaused', { paused: false }],
+    [{ type: 'training-ask-ai' }, 'training.askAi', {}],
+  ])('%o', async (message, name, payload) => {
+    sent.length = 0;
+    await panelIntent(message)!();
+    expect(sent).toEqual([[name, payload]]);
   });
 
-  it('패널의 [이 이벤트 저장]을 training.saveUnknownEvent intent로 넘긴다(TRN-10)', () => {
-    let panel: (m: unknown) => void = () => {};
-    const overlay = {
-      show: vi.fn(async () => true),
-      setBadge: vi.fn(async () => {}),
-      setExpanded: vi.fn(async () => {}),
-      onMessage: vi.fn((cb: (m: unknown) => void) => {
-        panel = cb;
-        return () => {};
-      }),
-    };
-    wireBubble(
-      { overlay } as unknown as AndroidBridge,
-      { overlay: { publish: vi.fn() } } as unknown as Platform,
-    );
+  it.each([
+    [null],
+    ['imports-apply'],
+    [{}],
+    [{ type: 'ready' }],
+    [{ type: 'delete-all' }],
+    [{ type: 'imports-pause', paused: 'yes' }],
+    [{ type: 'imports-undo' }],
+  ])('모르는 것은 버린다: %o', (message) => {
+    expect(panelIntent(message)).toBeNull();
+  });
+});
+
+describe('버블에서 본인 인자 저장(T19b)', () => {
+  const apply = () => panelIntent({ type: 'imports-apply' })!();
+
+  it('결과와 뺀 줄 수를 남기고, 저장하는 동안 또 눌러도 한 번만 보낸다', async () => {
     sent.length = 0;
-    panel({ type: 'training-save-event' });
-    expect(sent).toEqual([['training.saveUnknownEvent', {}]]);
-    expect(isTrainingSaveEvent({ type: 'imports-pause', paused: true })).toBe(false);
-    expect(isTrainingSaveEvent(null)).toBe(false);
+    sel.__status({ running: true, own: { name: null, ready: 7, check: 2 } });
+    let done: (v: unknown) => void = () => {};
+    answer.next = () => new Promise((r) => (done = r));
+    const first = apply();
+    await apply();
+    expect(sent).toHaveLength(1);
+    done({ saved: 7, individualIds: ['a'] });
+    await first;
+    const id = appliedOwn.value!.id;
+    expect(appliedOwn.value).toEqual({ id, saved: 7, skipped: 2, partial: false });
+    answer.next = async () => ({ saved: 3, individualIds: ['b'], failed: true });
+    await apply();
+    expect(appliedOwn.value).toMatchObject({ id: id + 1, saved: 3, partial: true });
   });
 
-  it('패널의 [다시 시작]을 training.setPaused({ paused: false })로 넘긴다(UI/UX #10)', () => {
-    let panel: (m: unknown) => void = () => {};
-    const overlay = {
-      show: vi.fn(async () => true),
-      setBadge: vi.fn(async () => {}),
-      setExpanded: vi.fn(async () => {}),
-      onMessage: vi.fn((cb: (m: unknown) => void) => {
-        panel = cb;
-        return () => {};
-      }),
-    };
-    wireBubble(
-      { overlay } as unknown as AndroidBridge,
-      { overlay: { publish: vi.fn() } } as unknown as Platform,
-    );
-    sent.length = 0;
-    panel({ type: 'training-resume' });
-    expect(sent).toEqual([['training.setPaused', { paused: false }]]);
-    expect(isTrainingResume({ type: 'training-save-event' })).toBe(false);
-  });
-
-  it('패널의 [AI에게 물어보기]를 누를 때만 training.askAi로 넘긴다(TRN-17)', () => {
-    let panel: (m: unknown) => void = () => {};
-    const overlay = {
-      show: vi.fn(async () => true),
-      setBadge: vi.fn(async () => {}),
-      setExpanded: vi.fn(async () => {}),
-      onMessage: vi.fn((cb: (m: unknown) => void) => {
-        panel = cb;
-        return () => {};
-      }),
-    };
-    wireBubble(
-      { overlay } as unknown as AndroidBridge,
-      { overlay: { publish: vi.fn() } } as unknown as Platform,
-    );
-    sent.length = 0;
-    panel({ type: 'ready' });
-    expect(sent).toEqual([]);
-    panel({ type: 'training-ask-ai' });
-    expect(sent).toEqual([['training.askAi', {}]]);
+  it('저장하지 못하면 그렇게 남기고, 인식을 끝내면 결과를 지운다', async () => {
+    answer.next = () => Promise.reject(new Error('x'));
+    await apply();
+    expect(appliedOwn.value).toMatchObject({ saved: null });
+    const overlay = { show: async () => true, setBadge: async () => {} };
+    wireBubble({ overlay } as unknown as AndroidBridge, {} as Platform);
+    sel.__set({ running: true, count: 0 });
+    sel.__set({ running: false, count: 0 });
+    expect(appliedOwn.value).toBeNull();
   });
 });
 
