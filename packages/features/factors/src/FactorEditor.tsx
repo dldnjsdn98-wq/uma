@@ -21,6 +21,7 @@ import {
   unsettledRows,
 } from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
+import { holdOpen } from './in-use.ts';
 import { m } from './messages.ts';
 import { scoreIndividual } from './model.ts';
 import { OverlapPanel } from './origin/OverlapPanel.tsx';
@@ -63,6 +64,8 @@ export function FactorEditor({
   receiptComposite?: string | null;
 }) {
   const [state, setState] = useState<Loaded>({ kind: 'loading' });
+  // 열려 있는 개체는 다른 기능의 [되돌리기]가 지우지 않는다
+  useEffect(() => holdOpen(target), [target]);
   useEffect(() => {
     let live = true;
     const ready =
