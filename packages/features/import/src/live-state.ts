@@ -35,6 +35,7 @@ import {
   newSummary,
   toFactorEntryInput,
   type FactorEntryOut,
+  type FactorIndividual,
   type NewSummary,
   type OwnershipLike,
   type LiveReview,
@@ -393,34 +394,64 @@ async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutco
     }
   }
   if (individuals.length) {
-    const direct = intents.has('factors.addIndividual');
-    let sent = 0;
-    let people = 0;
-    try {
-      // 사람마다 개체 하나. 중간에 실패하면 보낸 사람의 행만 지운다
-      for (const { cardId, factors, keys } of individuals) {
-        if (direct) {
-          const { individualId } = await intents.send('factors.addIndividual', {
-            factors: factors.map(toFactorEntryInput),
-            source: 'capture',
-            ...(cardId && { cardId }),
-          });
-          created.push(individualId);
-        } else await stashFactors(factors);
-        applied.push(...keys);
-        sent += factors.length;
-        people++;
-      }
-    } catch {
-      if (!applied.length) return { ok: false, text: m.review.applyFailed };
-      failed = true;
-    }
-    if (sent) parts.push((direct ? m.live.appliedFactors : m.live.stashedFactors)(sent, people));
+    const r = await sendIndividuals(individuals);
+    applied.push(...r.applied);
+    created.push(...r.created);
+    if (!applied.length) return { ok: false, text: m.review.applyFailed };
+    failed = r.failed;
+    const { sent, people } = r;
+    if (sent) parts.push((r.direct ? m.live.appliedFactors : m.live.stashedFactors)(sent, people));
     if (failed) parts.push(m.live.factorsFailed);
   }
   if (!applied.length) return { ok: false, text: '' };
   live.value = clearApplied(live.value, applied);
   return { ok: !failed, text: parts.join(' · '), created };
+}
+
+/** 사람마다 개체 하나를 만든다. 중간에 실패하면 거기서 멈춘다: 보낸 사람의 행만 applied에 있다 */
+async function sendIndividuals(individuals: readonly FactorIndividual[]) {
+  const direct = intents.has('factors.addIndividual');
+  const applied: string[] = [];
+  const created: string[] = [];
+  let sent = 0;
+  let people = 0;
+  let failed = false;
+  try {
+    for (const { cardId, factors, keys } of individuals) {
+      if (direct) {
+        const { individualId } = await intents.send('factors.addIndividual', {
+          factors: factors.map(toFactorEntryInput),
+          source: 'capture',
+          ...(cardId && { cardId }),
+        });
+        created.push(individualId);
+      } else await stashFactors(factors);
+      applied.push(...keys);
+      sent += factors.length;
+      people++;
+    }
+  } catch {
+    failed = true;
+  }
+  return { direct, applied, created, sent, people, failed };
+}
+
+/**
+ * 본인 것으로 골라진 인자만 저장한다(안드로이드 버블, intent `imports.applyFactors`). [반영]과 같은 규칙이고, 담겠다고 한
+ * 계승 근원과 보유·돌파는 앱에 남긴다. 하나도 저장하지 못하면 던진다
+ */
+export async function applyOwnFactors(): Promise<{ saved: number; individualIds: string[] }> {
+  const mine = payloadOf(live.value).individuals.filter((x) => x.own);
+  if (applying.value || !mine.length) return { saved: 0, individualIds: [] };
+  applying.value = true;
+  try {
+    const r = await sendIndividuals(mine);
+    if (r.failed && !r.sent) throw new Error(m.review.applyFailed);
+    live.value = clearApplied(live.value, r.applied);
+    return { saved: r.sent, individualIds: r.created };
+  } finally {
+    applying.value = false;
+  }
 }
 
 /** 인자 평가가 없으면 임시로 보관한다 */
