@@ -33,6 +33,7 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import kr.gongbang.uma.R
 import kr.gongbang.uma.overlay.OverlayController
+import kr.gongbang.uma.quick.QuickStart
 
 /**
  * 기기 정보·권한 상태·설정 화면 열기·파일 저장(시스템 문서 창)·알림(@uma/platform AndroidDeviceBridge).
@@ -50,6 +51,24 @@ class DevicePlugin : Plugin() {
             return false
         }
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    /** 타일과 바로 가기로 앞에 왔다(T19b). 화면 공유 허락은 앞에 있을 때만 물을 수 있어 이때 알린다 */
+    override fun handleOnResume() {
+        if (QuickStart.waiting) notifyListeners("quickStart", JSObject())
+    }
+
+    /** 기다리던 '연결해 줘'를 가져간다(한 번만) */
+    @PluginMethod
+    fun takeQuickStart(call: PluginCall) {
+        call.resolve(JSObject().put("connect", QuickStart.take()))
+    }
+
+    /** 앱을 뒤로 보낸다: 바로 앞에 쓰던 앱(게임)이나 홈이 보인다. 다른 앱을 누르거나 조작하지 않는다 */
+    @PluginMethod
+    fun leaveApp(call: PluginCall) {
+        val a = activity
+        a.runOnUiThread { call.resolve(JSObject().put("left", a.moveTaskToBack(true))) }
     }
 
     private fun batteryUnrestricted(): Boolean =

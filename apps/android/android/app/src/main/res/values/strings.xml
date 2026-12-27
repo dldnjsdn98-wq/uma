@@ -13,6 +13,10 @@
     <string name="overlay_keepalive_running">버블 표시 중</string>
     <string name="general_channel">알림</string>
     <string name="overlay_bubble">인자 공방 버블</string>
+    <string name="quick_tile">인자 공방</string>
+    <string name="quick_connect">게임 화면 연결</string>
+    <string name="quick_connect_long">육성 도우미를 게임 화면에 연결</string>
+    <string name="quick_connected">연결 중</string>
     <string name="overlay_closed_hint">화면 인식은 계속돼요. 버블은 알림의 [버블 띄우기]로 다시 열어요</string>
     <string name="overlay_move">패널 옮기기</string>
     <string name="overlay_resize">패널 크기 바꾸기</string>

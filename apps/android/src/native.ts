@@ -65,6 +65,9 @@ interface DevicePlugin {
   notify(req: { title: string; body?: string }): Promise<{ shown: boolean }>;
   setSystemBars(req: { color: string; dark: boolean }): Promise<void>;
   vibrate(req: { ms: number }): Promise<void>;
+  leaveApp(): Promise<{ left: boolean }>;
+  takeQuickStart(): Promise<{ connect: boolean }>;
+  addListener(ev: 'quickStart', cb: () => void): Promise<PluginListenerHandle>;
 }
 
 /** 키를 돌려주는 메서드는 없다. 인자에 키와 물어본 내용이 들어 있으므로 여기서 로그를 남기지 않는다 */
@@ -174,6 +177,9 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       endSave: (req) => Device.endSave(req),
       notify: async (req) => (await Device.notify(req)).shown,
       vibrate: (ms = 200) => Device.vibrate({ ms }),
+      leaveApp: async () => (await Device.leaveApp()).left,
+      takeQuickStart: async () => (await Device.takeQuickStart()).connect,
+      onQuickStart: (cb) => listen<void>((h) => Device.addListener('quickStart', h), cb),
     },
   };
 }
