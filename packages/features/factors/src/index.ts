@@ -2,8 +2,9 @@ import { createLogger } from '@uma/core';
 import { defineFeature } from '@uma/schema';
 import { lazyPage, navigate } from '@uma/runtime';
 import { addIndividualFromIntent, factorsBackupSlice, reconcileFactors } from './actions.ts';
+import { cardNameOf } from './cards.ts';
 import { m } from './messages.ts';
-import { linkRaising } from './raising.ts';
+import { fillCardIds, linkRaising } from './raising.ts';
 import { addRerollRound } from './reroll/actions.ts';
 import { REROLL_PATH } from './reroll/paths.ts';
 import { rerollsStore } from './reroll/store.ts';
@@ -28,7 +29,12 @@ export default defineFeature({
   backup: factorsBackupSlice(deps),
   intents: {
     'factors.addIndividual': async (payload) =>
-      addIndividualFromIntent(deps(), payload, await ensureCatalog()),
+      addIndividualFromIntent(
+        deps(),
+        payload,
+        await ensureCatalog(),
+        payload.cardId && !payload.name?.trim() ? await cardNameOf(payload.cardId) : null,
+      ),
     'factors.addRerollRound': async (payload) =>
       addRerollRound(deps(), payload, await ensureCatalog()),
     'factors.linkRaising': (payload) => linkRaising(deps(), payload),
@@ -62,5 +68,7 @@ export default defineFeature({
   setup() {
     // 지난 실행에서 끊긴 저장·삭제가 남긴 사진 참조를 정리한다(화면을 막지 않게 뒤에서)
     void reconcileFactors(deps()).catch((e) => log.warn('인자 평가 사진 정리 실패', e));
+    // 육성 카드를 채우지 않던 때에 연결한 개체(D347)
+    void fillCardIds(deps()).catch((e) => log.warn('육성 카드 채우기 실패', e));
   },
 });

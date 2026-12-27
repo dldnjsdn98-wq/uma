@@ -15,9 +15,16 @@ import {
   type FactorRaising,
 } from '@uma/schema/factors';
 import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
-import { suggestFactorName, type FactorCatalog } from '@uma/domain/factors';
+import {
+  isValidStars,
+  normalizeFactorName,
+  suggestFactorName,
+  type FactorCatalog,
+} from '@uma/domain/factors';
 import {
   clearRaising,
+  fillCardIds,
+  inIndividualOrder,
   listRaisings,
   parseRaisings,
   restoreRaisings,
@@ -107,27 +114,33 @@ export async function whileHolding<T>(owner: string, task: () => Promise<T>): Pr
   }
 }
 
-/** 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다 */
-export async function saveIndividual(
-  deps: FactorDeps,
-  ind: FactorIndividual,
-): Promise<FactorIndividual> {
-  const next = FactorIndividual.parse({ ...ind, updatedAt: nowIso(deps) });
-  const prev = await deps.individuals.get(next.id);
-  if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
-    throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
-  return whileHolding(ownerOf(next.id), async () => {
-    await swapRefs(deps.media, ownerOf(next.id), mediaIdsOf(prev), mediaIdsOf(next));
-    await deps.individuals.put(next.id, next);
-    return next;
+/**
+ * 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다. 육성 카드가 비었는데 키운 정보로 육성마를 알면 채운다(D347):
+ * 편집하는 사이 연결된 카드를 화면의 옛 값이 지우지 않게.
+ */
+export function saveIndividual(deps: FactorDeps, ind: FactorIndividual): Promise<FactorIndividual> {
+  return inIndividualOrder(async () => {
+    const cardId = ind.cardId ?? (await deps.raisings.get(ind.id))?.trainee ?? null;
+    const next = FactorIndividual.parse({ ...ind, cardId, updatedAt: nowIso(deps) });
+    const prev = await deps.individuals.get(next.id);
+    if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
+      throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
+    return whileHolding(ownerOf(next.id), async () => {
+      await swapRefs(deps.media, ownerOf(next.id), mediaIdsOf(prev), mediaIdsOf(next));
+      await deps.individuals.put(next.id, next);
+      return next;
+    });
   });
 }
 
 /** 개체를 지우고 사진 참조를 놓는다(다른 기능이 쓰지 않으면 사진도 지워진다) */
 export async function removeIndividual(deps: FactorDeps, id: string): Promise<boolean> {
-  const prev = await deps.individuals.get(id);
+  const prev = await inIndividualOrder(async () => {
+    const cur = await deps.individuals.get(id);
+    if (cur) await deps.individuals.delete(id);
+    return cur;
+  });
   if (!prev) return false;
-  await deps.individuals.delete(id);
   await clearRaising(deps, id);
   for (const m of new Set(mediaIdsOf(prev))) await deps.media.release(m, ownerOf(id));
   const prefs = await deps.prefs.get();
@@ -187,11 +200,15 @@ export async function clearDraft(deps: FactorDeps): Promise<void> {
 
 // ─── 다른 기능에서 등록(intent) ─────────────────────────
 
-/** 넘겨받은 인자를 확인 전 행으로 바꾼다(이름은 사전 정식명 후보로만 보정) */
+/**
+ * 넘겨받은 인자를 확인 전 행으로 바꾼다(이름은 사전 정식명 후보로만 보정). `trust`면 보내는 쪽에서 사용자가 확인한 줄은
+ * 확인한 것으로 둔다. 별을 모르거나 이름이 고쳐져 사용자가 본 것과 달라지면 확인 전이다.
+ */
 export function entriesFromInput(
   input: readonly unknown[],
   source: string,
   catalog: FactorCatalog | null,
+  trust = false,
 ): FactorEntry[] {
   const out: FactorEntry[] = [];
   for (const raw of input.slice(0, FACTOR_LIMITS.factorsPerIndividual)) {
@@ -203,6 +220,7 @@ export function entriesFromInput(
         delete o.colorCategory;
       if (typeof o.confidence !== 'number' || o.confidence < 0 || o.confidence > 100)
         delete o.confidence;
+      if (typeof o.confirmed !== 'boolean') delete o.confirmed;
     }
     const p = FactorEntryInput.safeParse(r);
     if (!p.success || !p.data.name.trim()) continue;
@@ -218,15 +236,27 @@ export function entriesFromInput(
       ...(p.data.confidence != null ? { confidence: p.data.confidence } : {}),
       ...(p.data.position ? { position: p.data.position } : {}),
     };
-    out.push(catalog ? suggestFactorName(row, catalog) : row);
+    const named = catalog ? suggestFactorName(row, catalog) : row;
+    const seen = normalizeFactorName(named.name) === normalizeFactorName(row.name);
+    const reviewed = trust && !!p.data.confirmed && isValidStars(named.stars) && seen;
+    out.push({ ...named, reviewed });
   }
   return out;
 }
 
+/** 이미 있는 이름이면 뒤에 번호를 붙인다(같은 우마무스메의 개체가 여럿일 수 있다) */
+function numbered(name: string, taken: ReadonlySet<string>): string {
+  let out = name;
+  for (let n = 2; taken.has(out); n++) out = `${name} ${n}`;
+  return out;
+}
+
+/** `cardName`: payload.cardId의 카드 이름(모르면 null). 이름을 보내지 않았을 때 쓴다 */
 export async function addIndividualFromIntent(
   deps: FactorDeps,
   payload: IntentPayload<'factors.addIndividual'>,
   catalog: FactorCatalog | null,
+  cardName: string | null = null,
 ): Promise<{ individualId: string }> {
   const source = (payload.source || 'intent').slice(0, 40);
   const images = [...new Set(payload.images ?? [])];
@@ -234,11 +264,15 @@ export async function addIndividualFromIntent(
     throw new Error(`개체당 사진은 최대 ${FACTOR_LIMITS.imagesPerIndividual}장입니다`);
   for (const id of images)
     if (!(await deps.media.info(id))) throw new Error('넘겨받은 사진을 찾을 수 없습니다');
+  let name = payload.name?.trim().slice(0, FACTOR_LIMITS.name);
+  if (!name && cardName)
+    name = numbered(cardName, new Set((await deps.individuals.list()).map((e) => e.value.name)));
   const ind = newIndividual(deps, {
-    name: payload.name?.trim().slice(0, FACTOR_LIMITS.name) || '가져온 개체',
+    name: name || '가져온 개체',
+    cardId: payload.cardId && /^\d+$/.test(payload.cardId) ? payload.cardId : null,
     source,
     images,
-    factors: entriesFromInput(payload.factors ?? [], source, catalog),
+    factors: entriesFromInput(payload.factors ?? [], source, catalog, true),
   });
   const saved = await saveIndividual(deps, ind);
   return { individualId: saved.id };
@@ -386,6 +420,7 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
         });
       await restoreRerolls(deps, d.rerolls ?? []);
       await restoreRaisings(deps, d.raisings ?? []);
+      await fillCardIds(deps);
       await deps.prefs.set(d.prefs);
     },
   };
