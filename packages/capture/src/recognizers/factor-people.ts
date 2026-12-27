@@ -18,6 +18,8 @@ export interface SeenCard {
 
 /** 한 사람의 첫 줄(파란 인자가 있는 줄) */
 export interface PersonStart {
+  /** 구간 안에서 찾은 순서. 위쪽의 첫 줄을 나중에 찾아도 바뀌지 않는다 */
+  id: number;
   y: number;
   /** 초록 '인자' 띠 바로 아래: 본인 */
   self: boolean;
@@ -166,7 +168,7 @@ function absorb(k: Known, p: Part, shift: number): void {
   if (cardId && !k.person.cardId) k.person = { ...k.person, cardId };
 }
 
-/** 카드 key → 누구의 몇 번째 줄인지. 사람 id는 처음 본 구간과 순서로 정해, 다시 불러도 같다 */
+/** 카드 key → 누구의 몇 번째 줄인지. 사람 id는 처음 본 구간과 첫 줄로 정해, 더 보고 다시 불러도 같다 */
 export function resolvePeople(segments: readonly FactorSegment[]): Map<string, FactorPlace> {
   const known: Known[] = [];
   const placed: { part: Part; to: Known; shift: number }[] = [];
@@ -195,10 +197,9 @@ export function resolvePeople(segments: readonly FactorSegment[]): Map<string, F
     known.push(k);
     placed.push({ part: p, to: k, shift: 0 });
   };
-  for (const p of parts) {
-    const n = known.filter((k) => k.person.id.startsWith(`${p.segment}.`)).length;
-    if (p.start && !attach(p)) add(p, `${p.segment}.${n}`, p.start.self ? 'self' : 'ancestor');
-  }
+  for (const p of parts)
+    if (p.start && !attach(p))
+      add(p, `${p.segment}.${p.start.id}`, p.start.self ? 'self' : 'ancestor');
   // 이은 만큼 목록이 길어지므로, 더 이을 것이 없을 때까지
   let rest = parts.filter((p) => !p.start);
   for (let before = -1; before !== rest.length;) {

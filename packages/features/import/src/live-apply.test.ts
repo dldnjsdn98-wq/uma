@@ -27,8 +27,9 @@ vi.mock('@uma/runtime', async (orig) => {
   };
 });
 
-const { applyLive, live, removePending, sendPending, settings } = await import('./live-state.ts');
-const { applyEvent, emptyLive, factorRows, includePerson, rowsOf } =
+const { applyLive, live, ofConnection, removePending, sendPending, settings } =
+  await import('./live-state.ts');
+const { applyEvent, emptyLive, factorGroups, factorRows, includePerson, rowsOf } =
   await import('./live-review.ts');
 const { m } = await import('./messages.ts');
 
@@ -135,6 +136,13 @@ describe('사람마다 따로 등록', () => {
     expect(r.text).toContain(m.live.factorsFailed);
     expect(factorRows(live.value).map((x) => x.key)).toEqual(['p0']);
   });
+});
+
+it('인자의 줄과 사람은 연결마다 구별한다', () => {
+  const owner = { id: '1.0', role: 'self' as const, cardId: null, row: 0, column: 0 as const };
+  const e = { ...events[1]!, owner } as RecognitionEvent;
+  live.value = [1, 2].map((gen) => ofConnection(gen, e)).reduce(applyEvent, emptyLive());
+  expect(factorGroups(live.value).map((g) => g.rows.length)).toEqual([1, 1]);
 });
 
 describe('보관한 인자', () => {

@@ -334,7 +334,7 @@ function createPeopleReader() {
         const y = frameY + offset;
         const old = seg.starts.find((s) => Math.abs(s.y - y) < seg.pitch / 2);
         if (old) old.self ||= self;
-        else seg.starts.push({ y, self, cardId: null, tries: 0 });
+        else seg.starts.push({ id: seg.starts.length, y, self, cardId: null, tries: 0 });
       };
       for (const c of cards)
         if (c.color === (c.column ? 'red' : 'blue') && !covered(frame, c.name))
@@ -356,7 +356,7 @@ function createPeopleReader() {
         id: g.id,
         owner: g.owner,
         pitch: g.pitch,
-        starts: g.starts.map(({ y, self, cardId }) => ({ y, self, cardId })),
+        starts: g.starts.map(({ id, y, self, cardId }) => ({ id, y, self, cardId })),
         cards: g.tracks().map((t) => {
           all.set(t.key, t.data);
           return {

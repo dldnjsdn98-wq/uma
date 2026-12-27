@@ -3,7 +3,7 @@ import { assetUrl } from '@uma/assets';
 import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, HelpIcon, ImageCard, Switch } from '@uma/ui';
 import { catalog } from './catalog.ts';
-import { includePerson, isIncluded, type FactorGroup } from './live-review.ts';
+import { includePerson, isIncluded, isShown, type FactorGroup } from './live-review.ts';
 import { FactorRowView } from './LiveRows.tsx';
 import { live } from './live-state.ts';
 import { m } from './messages.ts';
@@ -15,8 +15,7 @@ export function FactorGroupView({ group }: { group: FactorGroup }) {
   const included = isIncluded(live.value, rows[0]!.owner);
   const include = (on: boolean) => (live.value = includePerson(live.value, id, on));
   const card = cardId ? (catalog.value?.byId.cards.get(cardId)?.label ?? cardId) : null;
-  // 모르는 줄은 답할 때까지 보인다: 줄을 보고 정한다
-  const open = included || (role === 'unknown' && !live.value.people.has(id));
+  const open = isShown(live.value, rows[0]!.owner);
   return (
     <section aria-label={card ?? text[role]}>
       {id && (

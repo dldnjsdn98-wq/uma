@@ -350,4 +350,32 @@ describe('인자를 사람마다 묶기', () => {
     const { keys } = payloadOf(s).individuals[0]!;
     expect(factorRows(clearApplied(s, keys)).map((r) => r.key)).toEqual(['p', 'u']);
   });
+
+  it('고른 줄이 담지 않은 계승 근원의 것으로 밝혀지면 보내지 않는다', () => {
+    let s = togglePick(list(), 'u', true);
+    expect(sent(s)[0]![1]).toContain('터 다지기');
+    s = applyEvent(s, owned('u', '터 다지기', 1, of('1.1', 'ancestor', 3)));
+    expect(sent(s)).toEqual([['111601', ['스태미나', '마일']]]);
+    // 빼기로 한 모르는 줄도
+    s = includePerson(togglePick(list(), 'u', true), '2.u', false);
+    expect(sent(togglePick(s, 'u', true))).toEqual([['111601', ['스태미나', '마일']]]);
+  });
+
+  it('반영한 줄은 주인이 바뀌거나 같은 칸을 다시 읽어도 돌아오지 않는다', () => {
+    let s = includePerson(list(), '2.u', true);
+    s = clearApplied(s, payloadOf(s).individuals[0]!.keys);
+    s = applyEvent(s, owned('u', '터 다지기', 1, of('1.0', 'self', 1)));
+    s = applyEvent(s, owned('다시', '스태미나', 3, of('1.0', 'self', 0)));
+    expect(sent(s)).toEqual([]);
+    // 아직 반영하지 않은 칸은 받는다
+    s = applyEvent(s, owned('새', '직선 달인', 2, of('1.0', 'self', 5)));
+    expect(sent(s)).toEqual([['111601', ['직선 달인']]]);
+  });
+
+  it('고친 줄은 전체 선택 뒤에 같은 칸을 더 많이 읽어도 밀리지 않는다', () => {
+    let s = applyEvent(list(), owned('a2', '스태미너', 3, of('1.0', 'self', 0), 2));
+    s = editFactor(pickAll(s, 'factors', true), 'a', { name: '근성' });
+    s = applyEvent(s, owned('a2', '스태미너', 3, of('1.0', 'self', 0), 9));
+    expect(sent(s)).toEqual([['111601', ['근성', '마일']]]);
+  });
 });

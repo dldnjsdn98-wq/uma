@@ -60,6 +60,8 @@ export interface LiveReview {
   threshold: number;
   /** 사용자가 담거나 뺀 사람(FactorOwner.id). 모르는 줄을 담으면 본인의 것으로 본다. 본인은 늘 담는다 */
   people: ReadonlyMap<string, boolean>;
+  /** 반영한 인자의 줄과 칸. 같은 것이 다시 오면 받지 않는다: 새 개체로 또 등록된다 */
+  applied: ReadonlySet<string>;
 }
 
 const DEFAULT_THRESHOLD = 0.5;
@@ -69,6 +71,7 @@ export const emptyLive = (threshold = DEFAULT_THRESHOLD): LiveReview => ({
   factors: new Map(),
   threshold,
   people: new Map(),
+  applied: new Set(),
 });
 
 export const ownId = (r: OwnRow): string => r.chosen ?? r.alternatives[0]?.id ?? '';
@@ -87,6 +90,8 @@ export const factorConfident = (r: FactorRow): boolean =>
   !!factorName(r) && !!factorStars(r) && (!!r.edit || (!r.conflict && r.votes.name >= 2));
 
 export function isPicked(s: LiveReview, r: OwnRow | FactorRow): boolean {
+  // 접혀 보이지 않는 줄은 전에 골랐어도 보내지 않는다(고른 뒤에 계승 근원의 줄로 밝혀진 것)
+  if (!('target' in r) && r.owner && !isShown(s, r.owner)) return false;
   if (r.pick !== undefined) return r.pick;
   if ('target' in r) return ownScore(r) >= s.threshold;
   return isIncluded(s, r.owner) && factorConfident(r);
@@ -95,6 +100,10 @@ export function isPicked(s: LiveReview, r: OwnRow | FactorRow): boolean {
 /** 이 사람의 줄을 담는지 */
 export const isIncluded = (s: LiveReview, owner: FactorOwner | undefined): boolean =>
   !owner || owner.role === 'self' || s.people.get(owner.id) === true;
+
+/** 줄을 펴 보이는지. 모르는 줄은 답할 때까지 보인다: 줄을 보고 정한다 */
+export const isShown = (s: LiveReview, owner: FactorOwner | undefined): boolean =>
+  isIncluded(s, owner) || (owner!.role === 'unknown' && !s.people.has(owner!.id));
 
 /** 계승 근원이나 모르는 줄을 담거나 뺀다. 따로 고르고 뺀 줄은 처음으로 돌린다 */
 export function includePerson(s: LiveReview, id: string, on: boolean): LiveReview {
@@ -107,6 +116,12 @@ export function includePerson(s: LiveReview, id: string, on: boolean): LiveRevie
   );
   return { ...s, factors, people: new Map(s.people).set(id, on) };
 }
+
+/** 줄과, 누구의 몇 번째 칸인지 */
+const marksOf = (r: Pick<FactorRow, 'key' | 'owner'>): string[] => [
+  r.key,
+  ...(r.owner ? [`${r.owner.id}/${r.owner.row}/${r.owner.column}`] : []),
+];
 
 export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
   if (e.type === 'candidate') {
@@ -128,6 +143,7 @@ export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
     return { ...s, own };
   }
   if (e.type === 'factor') {
+    if (marksOf(e).some((x) => s.applied.has(x))) return s;
     const factors = new Map(s.factors);
     const prev = factors.get(e.key);
     factors.set(e.key, {
@@ -186,9 +202,9 @@ export const setThreshold = (s: LiveReview, t: number): LiveReview => ({
 /** 대상 하나의 선택을 모두 켜거나 끈다. 담지 않은 사람의 인자는 그대로 둔다 */
 export function pickAll(s: LiveReview, target: LiveTarget, on: boolean): LiveReview {
   if (target === 'factors') {
-    const factors = new Map(
-      [...s.factors].map(([k, r]) => [k, isIncluded(s, r.owner) ? { ...r, pick: on } : r]),
-    );
+    const factors = new Map(s.factors);
+    for (const g of factorGroups(s))
+      for (const r of g.rows) if (isIncluded(s, r.owner)) factors.set(r.key, { ...r, pick: on });
     return { ...s, factors };
   }
   const own = new Map(
@@ -217,9 +233,12 @@ export interface FactorGroup {
 }
 
 const ROLES: FactorOwner['role'][] = ['self', 'ancestor', 'unknown'];
-/** 같은 칸을 두 번 읽었을 때 쓸 줄: 사용자가 건드린 것, 믿을 만한 것, 표가 많은 것 */
+/** 같은 칸을 두 번 읽었을 때 쓸 줄: 사용자가 고친 것, 고르거나 뺀 것, 믿을 만한 것, 표가 많은 것 */
 const weight = (r: FactorRow) =>
-  (r.edit || r.pick !== undefined ? 1000 : 0) + (factorConfident(r) ? 100 : 0) + r.votes.name;
+  (r.edit ? 10_000 : 0) +
+  (r.pick !== undefined ? 1000 : 0) +
+  (factorConfident(r) ? 100 : 0) +
+  r.votes.name;
 
 /** 인자를 사람마다 묶는다: 본인, 계승 근원, 모르는 줄 순서 */
 export function factorGroups(s: LiveReview): FactorGroup[] {
@@ -393,7 +412,7 @@ export function summaryOf(s: LiveReview): LiveSummary {
 }
 
 /**
- * 반영한 행만 목록에서 뺀다(같은 화면을 계속 인식하면 다시 들어온다).
+ * 반영한 행만 목록에서 뺀다. 같은 화면을 계속 인식하면 보유 행은 다시 들어오고, 인자는 다시 받지 않는다.
  * 반영 중에 새로 들어오거나 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다.
  * keys는 반영할 때 payloadOf가 돌려준 것.
  */
@@ -401,7 +420,12 @@ export function clearApplied(s: LiveReview, keys: readonly string[]): LiveReview
   const done = new Set(keys);
   const own = new Map([...s.own].filter(([k]) => !done.has(k)));
   const factors = new Map([...s.factors].filter(([k]) => !done.has(k)));
-  return { ...s, own, factors };
+  const applied = new Set(s.applied);
+  for (const k of keys) {
+    const r = s.factors.get(k);
+    if (r) marksOf(r).forEach((x) => applied.add(x));
+  }
+  return { ...s, own, factors, applied };
 }
 
 export interface OwnershipLike {

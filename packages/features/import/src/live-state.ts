@@ -197,7 +197,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     onEvent(e) {
       // 끊은 연결이 늦게 낸 회차를 새 연결의 것과 섞지 않는다
       if (e.type === 'factor-reroll' && session.value?.source !== source) return;
-      onEvent(e);
+      onEvent(ofConnection(gen, e));
     },
     async beforeIngest(frame) {
       // 녹화 영상에는 [지금 화면 저장]이 없다
@@ -264,6 +264,17 @@ function onSourceEnded(source: FrameSource, reason: 'stopped' | 'ended' | 'error
   if (source.kind !== 'video') stopLive();
   else if (reason === 'stopped') return;
   ended.value = reason === 'error' ? 'error' : 'ended';
+}
+
+/** 인자의 줄과 사람 번호는 연결마다 처음부터 다시 매겨진다. 앞의 연결에서 남은 줄과 섞이지 않게 구별한다 */
+export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent {
+  if (e.type !== 'factor') return e;
+  const mark = (id: string) => `${gen}:${id}`;
+  return {
+    ...e,
+    key: mark(e.key),
+    ...(e.owner && { owner: { ...e.owner, id: mark(e.owner.id) } }),
+  };
 }
 
 function onEvent(e: RecognitionEvent): void {

@@ -12,8 +12,9 @@ const ALL = [...SELF, ...PARENT];
 /** 전체 목록의 from~to줄을 본 구간. 첫 줄이 구간의 y 0이다 */
 function seen(id: number, from: number, to: number, o: Partial<FactorSegment> = {}): FactorSegment {
   const starts: PersonStart[] = [];
-  if (from === 0) starts.push({ y: 0, self: true, cardId: null });
-  if (from <= 10 && to > 10) starts.push({ y: (10 - from) * PITCH, self: false, cardId: '110001' });
+  if (from === 0) starts.push({ id: 0, y: 0, self: true, cardId: null });
+  if (from <= 10 && to > 10)
+    starts.push({ id: 1, y: (10 - from) * PITCH, self: false, cardId: '110001' });
   return {
     id,
     owner: '111601',
@@ -89,5 +90,12 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
     const [first, ...rest] = b.cards;
     const cards = [{ ...first!, name: '본인윈쪽 인자 3가', stars: 9 }, ...rest];
     expect(summary([seen(1, 0, 6), { ...b, cards }])).toEqual([['self', '111601', 8]]);
+  });
+
+  it('위쪽의 첫 줄을 나중에 찾아도 앞에서 정한 사람의 id가 바뀌지 않는다', () => {
+    const all = seen(1, 0, 16);
+    const parent = { ...all, starts: all.starts.filter((s) => !s.self) };
+    const idOf = (s: FactorSegment) => resolvePeople([s]).get('s1:12:0')!.person.id;
+    expect(idOf(parent)).toBe(idOf(all));
   });
 });
