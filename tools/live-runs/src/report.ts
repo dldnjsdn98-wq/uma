@@ -23,6 +23,7 @@ const WHY: Record<string, string> = {
   first: '레이스 먼저',
   fans: '팬 수 기준',
   weak: '약한 훈련',
+  reread: '실패율을 못 읽음',
   light: '우정과 스킬 Pt가 적음',
   recover: '평가회가 체력을 채움',
   points: '스킬 Pt 모자람',

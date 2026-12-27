@@ -33,6 +33,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(NativeOcrPlugin::class.java)
         registerPlugin(DevicePlugin::class.java)
         registerPlugin(AiPlugin::class.java)
+        WebNetworkBlock.install()
         super.onCreate(savedInstanceState)
         current = this
         enableEdgeToEdge()

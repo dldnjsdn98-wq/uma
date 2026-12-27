@@ -99,6 +99,18 @@ describe('서비스 상시 알림 동작', () => {
     expect(xml).not.toMatch(/cleartextTrafficPermitted="true"|src="user"|debug-overrides/);
   });
 
+  it('첫 화면을 열기 전에 WebView의 인터넷 연결을 막는다(D344)', () => {
+    const src = readFileSync(join(javaRoot, 'kr/gongbang/uma/MainActivity.kt'), 'utf8');
+    const block = src.indexOf('WebNetworkBlock.install()');
+    expect(block).toBeGreaterThan(0);
+    expect(block).toBeLessThan(src.indexOf('super.onCreate(savedInstanceState)'));
+    const panel = readFileSync(join(javaRoot, 'kr/gongbang/uma/overlay/PanelWeb.kt'), 'utf8');
+    expect(panel).toMatch(/WebNetworkBlock\.install\(\)\s+val w = WebView\(app\)/);
+    const rule = readFileSync(join(javaRoot, 'kr/gongbang/uma/WebNetworkBlock.kt'), 'utf8');
+    expect(rule).toContain('"127.0.0.1:9"');
+    expect(rule).not.toMatch(/addDirect|addBypassRule/); // 하나라도 있으면 그 주소는 그대로 나간다
+  });
+
   it('Service 클래스는 모두 매니페스트에 exported=false로 선언돼 있다', () => {
     const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
     const services = ['capture.ScreenCaptureService', 'overlay.OverlayKeepAliveService'];
