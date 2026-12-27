@@ -9,6 +9,7 @@ describe('가져오기 FeatureModule', () => {
       'imports.openWithImages',
       'imports.setPaused',
       'imports.applyFactors',
+      'imports.undoApplyFactors',
     ]);
     expect(feature.nav).toMatchObject({ hidden: true });
   });

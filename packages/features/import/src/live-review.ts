@@ -62,8 +62,8 @@ export interface LiveReview {
   threshold: number;
   /** 사용자가 담거나 뺀 사람(FactorOwner.id). 모르는 줄을 담으면 본인의 것으로 본다. 본인은 늘 담는다 */
   people: ReadonlyMap<string, boolean>;
-  /** 반영한 인자의 줄과 칸. 같은 것이 다시 오면 받지 않는다: 새 개체로 또 등록된다 */
-  applied: ReadonlySet<string>;
+  /** 반영한 인자의 줄과 칸 → 반영한 줄의 key. 같은 것이 다시 오면 받지 않는다: 새 개체로 또 등록된다 */
+  applied: ReadonlyMap<string, string>;
 }
 
 const DEFAULT_THRESHOLD = 0.5;
@@ -73,7 +73,7 @@ export const emptyLive = (threshold = DEFAULT_THRESHOLD): LiveReview => ({
   factors: new Map(),
   threshold,
   people: new Map(),
-  applied: new Set(),
+  applied: new Map(),
 });
 
 export const ownId = (r: OwnRow): string => r.chosen ?? r.alternatives[0]?.id ?? '';
@@ -151,13 +151,13 @@ const marksOf = (r: Pick<FactorRow, 'key' | 'owner'>): string[] => [
  * 반영한 줄이 다시 왔다. 모르던 줄이 누구의 몇 번째 칸인지 그사이 밝혀졌으면 그 칸도 반영한 것으로 적고,
  * 같은 칸을 새로 읽어 둔 줄은 뺀다(사용자가 고치거나 고른 줄은 남긴다)
  */
-function markApplied(s: LiveReview, marks: string[]): LiveReview {
+function markApplied(s: LiveReview, marks: string[], key: string): LiveReview {
   if (marks.every((x) => s.applied.has(x))) return s;
   const again = (r: FactorRow) =>
     !r.edit && r.pick === undefined && marksOf(r).some((x) => marks.includes(x));
   return {
     ...s,
-    applied: new Set([...s.applied, ...marks]),
+    applied: new Map([...s.applied, ...marks.map((x) => [x, s.applied.get(x) ?? key] as const)]),
     factors: new Map([...s.factors].filter(([, r]) => !again(r))),
   };
 }
@@ -182,7 +182,8 @@ export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
     return { ...s, own };
   }
   if (e.type === 'factor') {
-    if (marksOf(e).some((x) => s.applied.has(x))) return markApplied(s, marksOf(e));
+    const done = marksOf(e).find((x) => s.applied.has(x));
+    if (done) return markApplied(s, marksOf(e), s.applied.get(done)!);
     const factors = new Map(s.factors);
     const prev = factors.get(e.key);
     factors.set(e.key, {
@@ -358,6 +359,8 @@ export interface LivePayload {
 export interface FactorIndividual {
   /** 본인 것(본인 것이라고 한 모르는 줄 포함). 계승 근원이면 false */
   own: boolean;
+  /** 누구인지(FactorOwner.id). 사람을 나누지 못했으면 null: 앞에 저장한 것과 합치지 않는다 */
+  person: string | null;
   cardId: string | null;
   factors: FactorEntryOut[];
   keys: string[];
@@ -398,18 +401,20 @@ export function payloadOf(s: LiveReview): LivePayload {
   };
 }
 
-/** 등록할 개체들. 본인 것이라고 한 모르는 줄은 그때 열려 있던 본인에 더한다. 그 본인이 없으면 따로 등록한다 */
+/** 등록할 개체들. 본인 것이라고 한 모르는 줄은 그때 열려 있던 본인의 것이다. 어느 본인인지 모르면 따로 등록한다 */
 function individualsOf(s: LiveReview): FactorIndividual[] {
   const out = new Map<string, FactorIndividual>();
   for (const g of factorGroups(s)) {
     const self = g.role === 'unknown' ? g.rows[0]!.owner?.self : undefined;
-    const to = (self && out.get(self)) || {
+    const person = self ?? g.id;
+    const to = out.get(person) ?? {
       own: g.role !== 'ancestor',
+      person: person || null,
       cardId: g.cardId,
       factors: [],
       keys: [],
     };
-    if (!self || !out.has(self)) out.set(g.id, to);
+    out.set(person, to);
     addFactors(s, g, to);
   }
   return [...out.values()].filter((x) => x.factors.length);
@@ -444,6 +449,20 @@ function addFactors(s: LiveReview, g: FactorGroup, to: FactorIndividual): void {
     to.factors.push(out);
   }
   if (to.keys.length > before) to.keys.push(...g.repeats.map((r) => r.key));
+}
+
+/** 앞에 저장한 인자에 새로 읽은 것을 더한다(같은 이름·별은 하나로) */
+export function joinFactors(
+  before: readonly FactorEntryOut[],
+  more: readonly FactorEntryOut[],
+): FactorEntryOut[] {
+  const out = new Map<string, FactorEntryOut>();
+  for (const f of [...before, ...more]) {
+    const k = `${f.name}|${f.stars}`;
+    const same = out.get(k);
+    out.set(k, same ? { ...same, ...(f.confirmed && { confirmed: true }) } : f);
+  }
+  return [...out.values()];
 }
 
 export interface OwnFactors {
@@ -501,12 +520,22 @@ export function clearApplied(s: LiveReview, keys: readonly string[]): LiveReview
   const done = new Set(keys);
   const own = new Map([...s.own].filter(([k]) => !done.has(k)));
   const factors = new Map([...s.factors].filter(([k]) => !done.has(k)));
-  const applied = new Set(s.applied);
+  const applied = new Map(s.applied);
   for (const k of keys) {
     const r = s.factors.get(k);
-    if (r) marksOf(r).forEach((x) => applied.add(x));
+    if (r) marksOf(r).forEach((x) => applied.set(x, k));
   }
   return { ...s, own, factors, applied };
+}
+
+/** 반영한 줄을 되살린다(되돌리기). 그 줄과 칸을 다시 받는다 */
+export function restoreApplied(s: LiveReview, rows: readonly FactorRow[]): LiveReview {
+  const keys = new Set(rows.map((r) => r.key));
+  return {
+    ...s,
+    factors: new Map([...rows.map((r) => [r.key, r] as const), ...s.factors]),
+    applied: new Map([...s.applied].filter(([, k]) => !keys.has(k))),
+  };
 }
 
 export interface OwnershipLike {

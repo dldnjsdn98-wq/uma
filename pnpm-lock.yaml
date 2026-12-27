@@ -714,6 +714,9 @@ importers:
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../factors
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../shell

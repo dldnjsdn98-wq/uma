@@ -12,16 +12,8 @@ import {
 } from './live-review.ts';
 import { FactorGroupView } from './FactorGroupView.tsx';
 import { OwnRowView } from './LiveRows.tsx';
-import {
-  applyLive,
-  applying,
-  changes,
-  live,
-  newCounts,
-  ownedNow,
-  resetLive,
-  summary,
-} from './live-state.ts';
+import { applyLive, applying } from './live-apply.ts';
+import { changes, live, newCounts, ownedNow, resetLive, summary } from './live-state.ts';
 import { m } from './messages.ts';
 
 const TARGETS = ['cards', 'supports', 'factors'] as const;

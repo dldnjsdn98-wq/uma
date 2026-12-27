@@ -8,7 +8,8 @@ import { toast, Toaster } from '@uma/ui';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import { LiveImport } from './LiveImport.tsx';
 import { applyEvent, emptyLive, factorRows } from './live-review.ts';
-import { applyLive, live, sendPending } from './live-state.ts';
+import { applyLive } from './live-apply.ts';
+import { live, sendPending } from './live-state.ts';
 import { liveStore } from './live-store.ts';
 import { m } from './messages.ts';
 

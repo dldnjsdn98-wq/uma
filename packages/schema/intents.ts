@@ -68,11 +68,22 @@ export type IntentMap = {
    * 가져오기에서 본인 것으로 골라진 인자만 저장한다(T19b). 받는 쪽: import — T04, 보내는 쪽: 안드로이드 버블 패널(T19).
    * - 사용자가 단추를 누른 자리에서만 보낸다. 앱 화면의 [반영]과 같은 규칙이고, 보유·돌파·계승 근원은 저장하지 않는다.
    * - `saved`는 저장한 인자 수. 고른 것이 없거나 이미 반영하는 중이면 0. 하나도 저장하지 못하면 IntentError.
-   * - 여러 개체를 열어 봤으면 본인마다 개체 하나를 만든다. 그중 일부만 저장했으면 `failed: true`이고, 못 한 것은 남아 다시 보낼 수 있다. 화면은 옮기지 않는다.
+   * - 여러 개체를 열어 봤으면 본인마다 개체 하나를 만든다. 그중 일부만 저장했으면 `failed: true`이고, 못 한 것은 남아 다시 보낼 수 있다.
+   * - 같은 연결에서 같은 본인을 다시 저장하면 앞에 저장한 인자까지 합친 새 개체로 바꾼다(앞 개체는 지운다). `saved`는 이번에 더한 수다.
+   *   사용자가 앞 개체를 고쳤거나 쓰고 있으면 바꾸지 않고 `edited: true`이고, 새 줄은 검토 목록에 남는다(앱에서 [반영]하면 따로 만든다). 화면은 옮기지 않는다.
    */
   'imports.applyFactors': {
     payload: Record<string, never>;
-    result: { saved: number; individualIds: string[]; failed?: boolean };
+    result: { saved: number; individualIds: string[]; failed?: boolean; edited?: boolean };
+  };
+  /**
+   * 버블에서 마지막으로 저장한 인자를 되돌린다(T19b). 받는 쪽: import — T04, 보내는 쪽: 안드로이드 버블 패널(T19).
+   * - 만든 개체를 지우고 읽은 줄을 검토 목록에 되살린다. 앞 개체에 더한 저장이었으면 앞의 모습으로 바꾼다(id는 달라진다).
+   * - 사용자가 고쳤거나 쓰고 있는 개체는 그대로 두고 `kept`로 센다. 되돌릴 것이 없으면 둘 다 0.
+   */
+  'imports.undoApplyFactors': {
+    payload: Record<string, never>;
+    result: { removed: number; kept: number };
   };
   /**
    * 인자 개체 등록. 받는 쪽: factors — T12
