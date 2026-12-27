@@ -185,7 +185,11 @@ export function OverlayView({
               {snap.ask && <AskAi view={snap.ask} onAsk={onAskAi} />}
             </Section>
           )}
-          {snap.turn ? <TurnSection turn={snap.turn} /> : <p class="uma-muted">{m.noTurn}</p>}
+          {snap.turn ? (
+            <TurnSection turn={snap.turn} />
+          ) : (
+            !snap.trouble && <p class="uma-muted">{m.noTurn}</p>
+          )}
           {snap.unknownEvent && (
             <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
           )}
