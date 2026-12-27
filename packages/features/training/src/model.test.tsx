@@ -114,6 +114,7 @@ describe('육성 도우미 FeatureModule', () => {
     expect(Object.keys(feature.intents ?? {}).sort()).toEqual([
       'training.askAi',
       'training.connect',
+      'training.overlayAction',
       'training.saveUnknownEvent',
       'training.setPaused',
     ]);

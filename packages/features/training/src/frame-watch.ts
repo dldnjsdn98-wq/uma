@@ -38,12 +38,29 @@ let covered = 0;
 /** 이 연결에서 육성 화면을 본 적이 있는지(게임 밖 화면에서 알리지 않게) */
 let inTraining = false;
 
-export function startFrameWatch(): void {
+/** 육성과 상관없는 화면만 이만큼(ms) 이어지면 육성 화면을 열라고 알린다 */
+const AWAY_MS = 5_000;
+/**
+ * 연결했는데 아직 육성 화면을 보지 못함. 한 번 본 뒤에는 알리지 않는다: 레이스와 이벤트 장면도 못 알아보는 화면이라
+ * 육성 중에도 오래 이어진다
+ */
+export const awaitingTraining = signal(false);
+let awaySince: number | null = null;
+/** 이 연결에서 육성 화면을 본 적이 있는지. 일시 정지해도 남는다 */
+let metTraining = false;
+const checkAway = () =>
+  void (awaitingTraining.value = awaySince !== null && Date.now() - awaySince >= AWAY_MS);
+
+/** resumed: 같은 연결의 [다시 시작] */
+export function startFrameWatch(resumed = false): void {
   stopFrameWatch();
+  if (!resumed) metTraining = false;
   lastAt = Date.now();
   timer = setInterval(() => {
     stalled.value = Date.now() - lastAt >= STALL_MS;
     if (stalled.value) hudRead.value = 0;
+    // 화면이 멈춰 있으면 프레임이 오지 않는다
+    checkAway();
   }, 5000);
 }
 
@@ -52,6 +69,8 @@ export function stopFrameWatch(): void {
   timer = undefined;
   covered = 0;
   inTraining = false;
+  awaySince = null;
+  awaitingTraining.value = false;
   stalled.value = false;
   cover.value = null;
   eventHeld.value = false;
@@ -68,6 +87,11 @@ export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
     if (!on) hudRead.value++;
   } else if (kind.startsWith('training-')) hudRead.value = 0;
   inTraining ||= kind.startsWith('training-');
+  // 인자 상세는 결과를 읽는 화면이라 육성과 상관있다
+  metTraining ||= inTraining;
+  if (metTraining || kind === 'factor-detail') awaySince = null;
+  else awaySince ??= lastAt;
+  checkAway();
   covered = on && inTraining ? covered + 1 : 0;
   cover.value = covered >= COVER_FRAMES ? on : null;
   const now = kind === 'training-hud' ? 'hud' : kind === 'training-event' ? 'event' : null;

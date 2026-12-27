@@ -1128,6 +1128,9 @@ importers:
       '@uma/feature-guides':
         specifier: workspace:*
         version: link:../guides
+      '@uma/feature-import':
+        specifier: workspace:*
+        version: link:../import
       '@uma/feature-planner':
         specifier: workspace:*
         version: link:../planner

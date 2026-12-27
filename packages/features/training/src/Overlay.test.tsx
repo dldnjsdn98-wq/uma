@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** 오버레이·버블 패널의 구역 접기(TRN-05). 값은 지어낸 것이다 */
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { m } from './messages.ts';
 import { OverlayView } from './Overlay.tsx';
@@ -68,4 +68,65 @@ it('펼친 구역은 값이 바뀌어도, 잠깐 없어졌다 다시 나와도 �
   expect(isOpen(`${m.deckSkills.row} 1`)).toBe(false);
   fireEvent.click(head(`${m.tabs.events} 3`));
   expect(screen.queryByText('카드 A')).toBeNull();
+});
+
+it('제안(T19b)은 이벤트 선택지 아래에 나오고, 단추는 같은 이름으로 앱에 알린다', () => {
+  const onAction = vi.fn();
+  const snap: OverlaySnapshot = {
+    ...full,
+    deckOffer: { kind: 'near', changed: 1, unread: 0 },
+    result: {
+      trainee: '지어낸 육성마',
+      people: ['a:1', 'b:1'].map((id) => ({
+        id,
+        heads: [{ name: '스피드', stars: 3, color: 'blue' as const }],
+        whites: 4,
+      })),
+      dropped: 2,
+    },
+  };
+  const { rerender } = render(<OverlayView snap={snap} clickThrough={false} onAction={onAction} />);
+  const offer = screen.getByRole('region', { name: m.match.title });
+  const event = screen.getByText('지어낸 이벤트');
+  expect(event.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const press = (name: string, i = 0) =>
+    fireEvent.click(screen.getAllByRole('button', { name })[i]!);
+  press(m.match.load);
+  press(m.offer.close(m.match.title));
+  press(m.factors.send, 1);
+  press(m.offer.close(m.factors.title));
+  expect(onAction.mock.calls.flat()).toEqual([
+    'deck-load',
+    'deck-close',
+    'result-send:b:1',
+    'result-close',
+  ]);
+  expect(screen.getByText(m.factors.several)).toBeTruthy();
+  rerender(
+    <OverlayView
+      snap={{ ...snap, result: { ...snap.result!, state: 'sent' } }}
+      clickThrough={false}
+      onAction={onAction}
+    />,
+  );
+  expect(screen.getByText(m.factors.done)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: m.factors.send })).toBeNull();
+  // 앱으로 보내는 길이 없으면 누를 수 없는 제안을 보이지 않는다
+  rerender(<OverlayView snap={snap} clickThrough={false} />);
+  expect(screen.queryByRole('region', { name: m.match.title })).toBeNull();
+});
+
+it('화면을 읽지 못하는 까닭 한 줄(T19b): 읽은 값은 그대로 두고, 다시 연결할 일이면 [앱 열기]', () => {
+  const onOpenApp = vi.fn();
+  const show = (trouble: 'away' | 'ended') => (
+    <OverlayView snap={{ ...full, trouble }} clickThrough={false} onOpenApp={onOpenApp} />
+  );
+  const { rerender } = render(show('away'));
+  expect(screen.getByText(m.trouble.away)).toBeTruthy();
+  expect(screen.getByText('지어낸 이벤트')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: m.openApp })).toBeNull();
+  rerender(show('ended'));
+  expect(screen.getByText(m.trouble.ended)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: m.openApp }));
+  expect(onOpenApp).toHaveBeenCalled();
 });

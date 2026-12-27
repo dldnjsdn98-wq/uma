@@ -1010,7 +1010,7 @@ export function pauseLive(on: boolean): void {
     stopFrameWatch();
   } else {
     s.pipeline.resume();
-    startFrameWatch();
+    startFrameWatch(true);
   }
   batch(() => {
     paused.value = on;
