@@ -160,6 +160,25 @@ describe('칸에 넣을 카드 고르기(D88)', () => {
     });
     catalog.value = null;
   });
+  it('시나리오는 지난번 것을 채워 짐작으로 넘기고, 직접 고르면 정한 것으로 넘긴다', async () => {
+    const { records } = await import('./state.ts');
+    const log = [{ kind: 'deck', deck: { scenario: 'mujinto' } }];
+    records.value = [{ createdAt: '2026-12-01', log, summary: {} }] as never;
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={onSave} />);
+    const select = screen.getByLabelText<HTMLSelectElement>(m.deck.scenario);
+    expect(select.value).toBe('mujinto');
+    const save = () => fireEvent.click(screen.getByRole('button', { name: m.deck.save }));
+    save();
+    expect([onSave.mock.calls[0]![0].scenario, onSave.mock.calls[0]![4]]).toEqual([
+      null,
+      'mujinto',
+    ]);
+    fireEvent.change(select, { target: { value: 'ura' } });
+    save();
+    expect([onSave.mock.calls[1]![0].scenario, onSave.mock.calls[1]![4]]).toEqual(['ura', null]);
+    records.value = [];
+  });
   it('서포트 종류는 한국어, [칸으로 돌아가기]는 칸을 바꾸지 않는다', async () => {
     const { catalog } = await import('./data.ts');
     const support = (id: string, type: string) => ({
@@ -239,6 +258,7 @@ describe('육성 시작: 덱·가계도에서 불러오기', () => {
       // 본육성 덱을 불러오면 정한 선택지는 비우고, 가계도는 그대로 둔다(TRN-11)
       [],
       { purpose: 'main', decided: false },
+      null,
     );
   });
 

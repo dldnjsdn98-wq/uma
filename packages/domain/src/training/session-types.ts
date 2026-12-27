@@ -103,6 +103,8 @@ export type TrainingEntryBody =
   | { kind: 'menu'; turn: number; reads: readonly MenuGains[] }
   // ── 사용자 ──
   | { kind: 'deck'; deck: Partial<TrainingDeck> }
+  /** 지난 육성에서 미리 채운 시나리오. 정하지도 읽지도 않았을 때만 쓴다 */
+  | { kind: 'scenario-guess'; scenario: string }
   | { kind: 'reject'; target: string }
   | { kind: 'restore'; target: string }
   /** 힌트 Lv 지정(0 = 표에서 뺌) */

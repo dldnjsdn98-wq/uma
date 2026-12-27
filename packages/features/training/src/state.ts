@@ -576,6 +576,7 @@ export async function startNextRun(): Promise<void> {
 
 // ── 사용자 수정 ─────────────────────────────────────────────────────────────
 
+export const guessScenario = (scenario: string) => append({ kind: 'scenario-guess', scenario });
 export const editDeck = (deck: Partial<TrainingDeck>) => append({ kind: 'deck', deck });
 /** 부모 칸에 인자 평가 개체를 연결·해제(TRN-09: 연결이 있을 때만 흰 인자를 보인다) */
 export const linkParent = (slot: 0 | 1, individualId: string | null) =>

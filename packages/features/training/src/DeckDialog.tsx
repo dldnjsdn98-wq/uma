@@ -185,6 +185,8 @@ interface DeckDialogProps {
     choices: readonly PlannedChoice[] | null,
     /** 바꾼 것만 */
     plan: Partial<RunPlan>,
+    /** 미리 채운 시나리오를 그대로 두었으면 그것(deck에는 넣지 않는다): 시작 화면에서 읽으면 그쪽이 맞다 */
+    guess: string | null,
   ) => void;
 }
 
@@ -220,6 +222,7 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
   };
 
   const scenario = scenarioSelect(deck.scenario);
+  const guessed = !initial && !!opened.scenario && deck.scenario === opened.scenario;
 
   const set = (id: string | null) => {
     if (!slot) return;
@@ -254,13 +257,21 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
         <Button
           variant="primary"
           onClick={() =>
-            onSave(initial ? changedOnto(initial, opened, deck) : deck, links, choices, {
-              ...((purpose !== planned.purpose || decided !== planned.decided) && {
-                purpose,
-                decided,
-              }),
-              ...(entries !== planned.entries && { entries }),
-            })
+            onSave(
+              initial
+                ? changedOnto(initial, opened, deck)
+                : { ...deck, scenario: guessed ? null : deck.scenario },
+              links,
+              choices,
+              {
+                ...((purpose !== planned.purpose || decided !== planned.decided) && {
+                  purpose,
+                  decided,
+                }),
+                ...(entries !== planned.entries && { entries }),
+              },
+              guessed ? deck.scenario : null,
+            )
           }
         >
           {initial ? m.deck.apply : m.deck.save}

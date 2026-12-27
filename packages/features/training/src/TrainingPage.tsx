@@ -44,6 +44,7 @@ import {
   purposeDecided,
   setPlannedChoices,
   setPurpose,
+  guessScenario,
   setRaceEntries,
   startSession,
   state,
@@ -173,8 +174,9 @@ export default function TrainingPage(_props: FeaturePageProps) {
           },
         })}
         onClose={() => setDeckOpen(null)}
-        onSave={(deck, links, choices, plan) => {
+        onSave={(deck, links, choices, plan, guess) => {
           const load = () => {
+            if (guess) guessScenario(guess);
             linkParents(links);
             setPlannedChoices(choices);
             if (plan.purpose !== undefined) setPurpose(plan.purpose, !plan.decided);

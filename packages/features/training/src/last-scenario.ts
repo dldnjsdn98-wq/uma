@@ -9,10 +9,12 @@ export function lastScenario(
 ): string | null {
   const recent = [...records].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   for (const { log } of recent) {
-    // 사용자가 정한 것이 읽은 것보다 먼저다
-    for (const kind of ['deck', 'deck-seen'] as const) {
-      const e = log.findLast((x) => x.kind === kind && 'deck' in x && !!x.deck.scenario);
-      const id = e && 'deck' in e ? resolveScenario(e.deck.scenario, scenarios)?.id : undefined;
+    // 정한 것 → 읽은 것 → 그때도 미리 채운 것
+    for (const kind of ['deck', 'deck-seen', 'scenario-guess'] as const) {
+      const names = log.flatMap((e) =>
+        e.kind !== kind ? [] : ((e.kind === 'scenario-guess' ? e.scenario : e.deck.scenario) ?? []),
+      );
+      const id = resolveScenario(names.at(-1), scenarios)?.id;
       if (id) return id;
     }
   }
