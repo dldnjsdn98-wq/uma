@@ -295,8 +295,10 @@ export interface FactorOwner {
   id: string;
   /** self: 이 화면의 본인. ancestor: 부모나 조부모. unknown: 스크롤이 끊겨 누구 것인지 모름 */
   role: 'self' | 'ancestor' | 'unknown';
-  /** 초상으로 알아본 카드. 확실하지 않으면 null */
+  /** 초상으로 알아본 카드. 확실하지 않으면 null. 모르는 줄이면 그때 열려 있던 본인의 카드 */
   cardId: string | null;
+  /** 모르는 줄을 읽을 때 열려 있던 본인의 id. 본인의 첫 줄을 보지 못했으면 없다 */
+  self?: string;
   /** 그 사람의 목록에서 몇 번째 줄(0부터), 어느 열인지. 다시 읽은 같은 칸은 같은 값이다 */
   row: number;
   column: 0 | 1;

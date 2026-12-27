@@ -67,7 +67,7 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
     expect(summary([seen(1, 0, 4), seen(2, 6, 16)])).toEqual([
       ['self', '111601', 4],
       ['ancestor', '110001', 6],
-      ['unknown', null, 4],
+      ['unknown', '111601', 4],
     ]);
   });
 
@@ -97,5 +97,14 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
     const parent = { ...all, starts: all.starts.filter((s) => !s.self) };
     const idOf = (s: FactorSegment) => resolvePeople([s]).get('s1:12:0')!.person.id;
     expect(idOf(parent)).toBe(idOf(all));
+  });
+
+  it('모르는 줄은 그때 열려 있던 본인을 안다. 초상이 다르면 그 본인이 아니다', () => {
+    const lost = seen(3, 6, 9);
+    const selfOf = (segments: FactorSegment[]) =>
+      resolvePeople(segments).get('s3:7:0')!.person.self;
+    const b = { ...seen(4, 0, 3), owner: '110501' };
+    expect(selfOf([seen(1, 0, 4), lost, b])).toBe('1.0');
+    expect(selfOf([b, { ...lost, owner: '100101' }])).toBeUndefined();
   });
 });

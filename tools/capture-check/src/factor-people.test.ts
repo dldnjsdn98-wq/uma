@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadScreenProfiles, type RecognitionEvent } from '@uma/capture';
 import { buildFactorCatalog, normalizeFactorName } from '@uma/domain/factors';
-import type { RgbaImage } from '@uma/vision';
+import type { CaptureScenario } from '../../../fixtures/capture/screens.mjs';
 import { hasKoreanFont, nodeOcr, ROOT, runFrames } from './harness.ts';
 
 const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
@@ -29,12 +29,14 @@ const factorNames = buildFactorCatalog({
   catalog: json('packages/data/generated/factor-catalog.json'),
 }).names();
 
+type Screen = Awaited<ReturnType<CaptureScenario['frames'][number]>>;
+
 /** 캡처(1904×3040)를 폭 952로 줄인 화면에서 목록이 보이는 자리와, 두 캡처가 이어지는 세로 거리 */
 const W = 952;
 const CLIP = { top: 690, bottom: 1318 };
 const JOIN = 541;
 
-async function load(file: string): Promise<RgbaImage> {
+async function load(file: string): Promise<Screen> {
   const { data, info } = await sharp(path.join(ROOT, 'fixtures/capture', file))
     .resize({ width: W })
     .ensureAlpha()
@@ -78,8 +80,8 @@ function expectRows(got: readonly Factor[], want: readonly Row[], names: number)
 
 describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누기', () => {
   const ocr = nodeOcr();
-  let top: RgbaImage;
-  let rest: RgbaImage;
+  let top: Screen;
+  let rest: Screen;
   beforeAll(async () => {
     [top, rest] = [
       await load('tablet/tablet_factor_top.jpg'),
@@ -89,7 +91,7 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
   afterAll(() => ocr.dispose());
 
   /** 목록을 y만큼 내린 화면(0 = 맨 위, JOIN = 둘째 캡처) */
-  const scrolled = (y: number): RgbaImage => {
+  const scrolled = (y: number): Screen => {
     const data = new Uint8ClampedArray(top.data);
     const line = W * 4;
     for (let row = CLIP.top; row < CLIP.bottom; row++) {
@@ -101,7 +103,7 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
     }
     return { ...top, data };
   };
-  const run = (frames: RgbaImage[]) =>
+  const run = (frames: Screen[]) =>
     runFrames(
       frames.map((f) => async () => f),
       { ocr, factorNames, profiles: loadScreenProfiles(), sampler: { skipSimilar: false } },

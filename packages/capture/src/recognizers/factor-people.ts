@@ -42,6 +42,8 @@ export interface FactorPerson {
   id: string;
   role: 'self' | 'ancestor' | 'unknown';
   cardId: string | null;
+  /** 모르는 줄을 읽을 때 열려 있던 본인 */
+  self?: string;
 }
 
 export interface FactorPlace {
@@ -168,6 +170,16 @@ function absorb(k: Known, p: Part, shift: number): void {
   if (cardId && !k.person.cardId) k.person = { ...k.person, cardId };
 }
 
+/** 그 구간을 볼 때 열려 있던 본인: 앞에서 가장 가까운 본인, 없으면 뒤에서. 초상이 다르면 다른 개체다 */
+function selfNear(placed: readonly { part: Part; to: Known }[], p: Part): string | undefined {
+  const selves = placed
+    .filter((x) => x.part.start?.self && !conflicts(x.to.owner, p.owner))
+    .map((x) => ({ id: x.to.person.id, segment: x.part.segment }))
+    .sort((a, b) => a.segment - b.segment);
+  const near = selves.findLast((x) => x.segment <= p.segment) ?? selves[0];
+  return near?.id;
+}
+
 /** 카드 key → 누구의 몇 번째 줄인지. 사람 id는 처음 본 구간과 첫 줄로 정해, 더 보고 다시 불러도 같다 */
 export function resolvePeople(segments: readonly FactorSegment[]): Map<string, FactorPlace> {
   const known: Known[] = [];
@@ -206,7 +218,13 @@ export function resolvePeople(segments: readonly FactorSegment[]): Map<string, F
     before = rest.length;
     rest = rest.filter((p) => !attach(p));
   }
-  for (const p of rest) if (!attach(p)) add(p, `${p.segment}.u`, 'unknown');
+  for (const p of rest) {
+    if (attach(p)) continue;
+    add(p, `${p.segment}.u`, 'unknown');
+    const k = known.at(-1)!;
+    const self = selfNear(placed, p);
+    k.person = { ...k.person, cardId: p.owner, ...(self && { self }) };
+  }
 
   const out = new Map<string, FactorPlace>();
   for (const { part, to, shift } of placed)

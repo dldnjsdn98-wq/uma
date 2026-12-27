@@ -298,6 +298,7 @@ describe('인자를 사람마다 묶기', () => {
     id,
     role,
     cardId: role === 'self' ? '111601' : null,
+    ...(role === 'unknown' && { self: '1.0' }),
     row,
     column,
   });
@@ -377,5 +378,21 @@ describe('인자를 사람마다 묶기', () => {
     s = editFactor(pickAll(s, 'factors', true), 'a', { name: '근성' });
     s = applyEvent(s, owned('a2', '스태미너', 3, of('1.0', 'self', 0), 9));
     expect(sent(s)).toEqual([['111601', ['근성', '마일']]]);
+  });
+
+  it('본인 것이라고 한 줄은 뒤에 연 다른 개체가 아니라, 그때 열려 있던 본인에 넣는다', () => {
+    const b = owned('z', '파워', 3, { ...of('9.0', 'self', 0), cardId: '110501' });
+    const s = includePerson(applyEvent(list(), b), '2.u', true);
+    expect(sent(s)).toEqual([
+      ['111601', ['스태미나', '마일', '터 다지기']],
+      ['110501', ['파워']],
+    ]);
+  });
+
+  it('반영한 모르는 줄의 자리에 새로 읽은 줄이 와도 받는다', () => {
+    let s = includePerson(list(), '2.u', true);
+    s = clearApplied(s, payloadOf(s).individuals[0]!.keys);
+    s = applyEvent(s, owned('새', '직선 달인', 2, of('2.u', 'unknown', 0)));
+    expect(sent(s)).toEqual([[null, ['직선 달인']]]);
   });
 });

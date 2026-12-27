@@ -100,7 +100,12 @@ export function createOwnerWatch() {
     async look(frame: AnalyzedFrame, ctx: RecognizerContext, list: Rect): Promise<boolean> {
       const r = place(list, OWNER);
       if (r.y < 0 || covered(frame, r)) return false;
-      const now = regionSignature(await ctx.analyzer.crop(frame.info.id, r, 200));
+      // 여기서 난 오류로 스크롤 추적까지 놓치지 않는다
+      const img = await attempt(ctx, 'factor owner', () =>
+        ctx.analyzer.crop(frame.info.id, r, 200),
+      );
+      if (!img) return false;
+      const now = regionSignature(img);
       const changed = !!sig && signatureDiff(now, sig) > OWNER_CHANGED;
       if (!sig || changed) {
         sig = now;

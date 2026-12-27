@@ -117,10 +117,12 @@ export function includePerson(s: LiveReview, id: string, on: boolean): LiveRevie
   return { ...s, factors, people: new Map(s.people).set(id, on) };
 }
 
-/** 줄과, 누구의 몇 번째 칸인지 */
+/** 줄과, 누구의 몇 번째 칸인지. 모르는 줄의 칸은 위로 더 보면 번호가 밀려 쓰지 않는다 */
 const marksOf = (r: Pick<FactorRow, 'key' | 'owner'>): string[] => [
   r.key,
-  ...(r.owner ? [`${r.owner.id}/${r.owner.row}/${r.owner.column}`] : []),
+  ...(r.owner && r.owner.role !== 'unknown'
+    ? [`${r.owner.id}/${r.owner.row}/${r.owner.column}`]
+    : []),
 ];
 
 export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
@@ -350,18 +352,16 @@ export function payloadOf(s: LiveReview): LivePayload {
   };
 }
 
-/** 등록할 개체들. 모르는 줄을 담았으면 본인에 더한다(본인이 여럿이면 마지막에 연 개체) */
+/** 등록할 개체들. 본인 것이라고 한 모르는 줄은 그때 열려 있던 본인에 더한다. 그 본인이 없으면 따로 등록한다 */
 function individualsOf(s: LiveReview): FactorIndividual[] {
-  const out: FactorIndividual[] = [];
-  let self: FactorIndividual | null = null;
+  const out = new Map<string, FactorIndividual>();
   for (const g of factorGroups(s)) {
-    let to: FactorIndividual = { cardId: g.cardId, factors: [], keys: [] };
-    if (g.role === 'unknown' && self) to = self;
-    else out.push(to);
-    if (g.role === 'self') self = to;
+    const self = g.role === 'unknown' ? g.rows[0]!.owner?.self : undefined;
+    const to = (self && out.get(self)) || { cardId: g.cardId, factors: [], keys: [] };
+    if (!self || !out.has(self)) out.set(g.id, to);
     addFactors(s, g, to);
   }
-  return out.filter((x) => x.factors.length);
+  return [...out.values()].filter((x) => x.factors.length);
 }
 
 function addFactors(s: LiveReview, g: FactorGroup, to: FactorIndividual): void {

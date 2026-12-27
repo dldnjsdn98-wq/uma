@@ -273,7 +273,13 @@ export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent
   return {
     ...e,
     key: mark(e.key),
-    ...(e.owner && { owner: { ...e.owner, id: mark(e.owner.id) } }),
+    ...(e.owner && {
+      owner: {
+        ...e.owner,
+        id: mark(e.owner.id),
+        ...(e.owner.self && { self: mark(e.owner.self) }),
+      },
+    }),
   };
 }
 

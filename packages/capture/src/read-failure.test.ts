@@ -171,6 +171,26 @@ describe('인자 상세', () => {
     expect(stars.at(-1)).toMatchObject({ stars: 3 });
   });
 
+  it('사람을 나눌 때 초상 자리를 한 번 못 잘라도 그 뒤의 카드를 읽는다', async () => {
+    let first = true;
+    const flaky = port({
+      factorCards: async () => [card],
+      crop: async () => {
+        if (first) {
+          first = false;
+          throw new Error('자르기 실패');
+        }
+        return plain(120);
+      },
+    });
+    const { ocr } = fakeOcr(['스피드']);
+    const r = factorRecognizer({ people: true });
+    const at = { ...info, list: { x: 100, y: 600, width: 400, height: 300 } };
+    const { events, errors } = await run(r, { analyzer: flaky, ocr, options }, times(3, at));
+    expect(errors).toBe(0);
+    expect(factors(events).at(-1)).toMatchObject({ name: '스피드', owner: { role: 'ancestor' } });
+  });
+
   it('사용자가 멈춰서 난 오류는 그대로 올린다', async () => {
     const stop = new AbortController();
     const ocr = {
