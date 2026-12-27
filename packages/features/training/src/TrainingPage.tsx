@@ -196,16 +196,17 @@ function useCaptureSource() {
   const platform = usePlatform();
   const [picking, setPicking] = useState(false);
   const [remembered, setRemembered] = useState<string | null>(null);
-  // 다른 창을 고르면 main이 그 이름을 기억한다: 연결이 바뀔 때마다 다시 읽는다
-  useEffect(() => {
-    void platform.capture?.remembered().then(setRemembered, () => undefined);
-  }, [platform.capture, live.value]);
+  const readName = () => void platform.capture?.remembered().then(setRemembered, () => undefined);
+  useEffect(readName, [platform.capture, live.value]);
   const open = async (start: () => Promise<FrameSource | null>) => {
     try {
       return await connectWith(start);
     } catch {
       toast.error(m.live.failed);
       return 'failed';
+    } finally {
+      // main은 창을 고른 때 이름을 바꿔 기억한다: 연결에 실패했어도 다시 읽어야 단추의 이름이 맞는다
+      readName();
     }
   };
   const onConnect = async () => {

@@ -792,6 +792,21 @@ describe('육성 도우미 화면', () => {
     await waitFor(() => expect(started).toEqual([[], ['w1', { label: '게임 창' }]]));
   });
 
+  it('연결: [다른 창]으로 고른 뒤 실패해도 단추의 이름은 새로 기억한 창이다', async () => {
+    rememberedWindow = 'umamusume';
+    const start = vi.spyOn(capture, 'start').mockImplementation(async () => {
+      rememberedWindow = '게임 창';
+      throw new Error('denied');
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: m.otherWindow }));
+    fireEvent.click(await screen.findByText('게임 창'));
+    expect(
+      await screen.findByRole('button', { name: m.connectRemembered('게임 창') }),
+    ).toBeTruthy();
+    start.mockRestore();
+  });
+
   it('연결: 기억한 창이 없어졌으면 알리고 고르기를 연다', async () => {
     rememberedWindow = 'umamusume';
     windowOpen = false;
