@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
-import { initRuntime, intents } from '@uma/runtime';
+import { getPlatform, initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
 import type { FeatureModule } from '@uma/schema';
 import type * as StateNs from './state.ts';
@@ -478,6 +478,31 @@ describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
     await connectWith(start); // 이미 연결됨
     expect(start).toHaveBeenCalledTimes(1);
     S.stopLive();
+  });
+
+  it('타일·바로 가기의 연결(T19b): 화면 공유로 시작하고, 거절하거나 실패해도 던지지 않는다', async () => {
+    const { connectGame, connecting } = await import('./connect.ts');
+    const platform = getPlatform() as { capture?: unknown };
+    const before = platform.capture;
+    const start = vi
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('x'))
+      .mockResolvedValue(source());
+    platform.capture = { start };
+    try {
+      await connectGame();
+      await connectGame();
+      expect(S.live.value).toBeNull();
+      expect(connecting.value).toBe(false);
+      await connectGame();
+      expect(S.live.value).not.toBeNull();
+      await connectGame(); // 이미 연결됨
+      expect(start).toHaveBeenCalledTimes(3);
+    } finally {
+      S.stopLive();
+      platform.capture = before;
+    }
   });
 
   it('프레임이 한동안 오지 않으면 알리고, 다시 오면 푼다. 멈춘 동안은 세지 않는다', async () => {

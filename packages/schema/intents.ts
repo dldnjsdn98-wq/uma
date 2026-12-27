@@ -198,6 +198,11 @@ export type IntentMap = {
    *   모르는 이름이거나 그사이 제안이 사라졌으면 아무 일도 하지 않는다. 결과는 오버레이 내용으로 간다.
    */
   'training.overlayAction': { payload: { type: string }; result: void };
+  /**
+   * 육성 도우미로 가서 게임 화면 연결을 시작한다(T19b). 받는 쪽: training — T15. 보내는 쪽: 안드로이드의 빠른 설정 타일·바로 가기(T19).
+   * [게임 화면 연결] 단추와 같은 함수다: 화면 공유 허락은 시스템이 묻고, 이미 연결했거나 연결하는 중이면 아무 일도 하지 않는다.
+   */
+  'training.connect': { payload: Record<string, never>; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.

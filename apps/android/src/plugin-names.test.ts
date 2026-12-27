@@ -111,6 +111,21 @@ describe('서비스 상시 알림 동작', () => {
     expect(rule).not.toMatch(/addDirect|addBypassRule/); // 하나라도 있으면 그 주소는 그대로 나간다
   });
 
+  it('다른 앱이 부를 수 있는 것은 앱 화면과 시스템만 붙는 타일뿐이다(T19b)', () => {
+    const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
+    const open = [...manifest.matchAll(/<(activity|service|receiver|provider)\b[^>]*>/g)]
+      .map((m) => m[0])
+      .filter((tag) => tag.includes('android:exported="true"'));
+    const nameOf = (tag: string) => /android:name="([^"]+)"/.exec(tag)?.[1];
+    expect(open.map(nameOf)).toEqual(['.MainActivity', '.quick.QuickTileService']);
+    expect(open[1]).toContain('android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"');
+    // MainActivity는 다른 앱도 열 수 있으므로 '연결해 줘'를 Intent로 받지 않는다
+    const main = readFileSync(join(javaRoot, 'kr/gongbang/uma/MainActivity.kt'), 'utf8');
+    expect(main).not.toMatch(/getIntent\(|\bintent\b|onNewIntent/);
+    const shortcuts = readFileSync(join(javaRoot, '../res/xml/shortcuts.xml'), 'utf8');
+    expect(shortcuts).toContain('android:targetClass="kr.gongbang.uma.quick.QuickStartActivity"');
+  });
+
   it('Service 클래스는 모두 매니페스트에 exported=false로 선언돼 있다', () => {
     const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
     const services = ['capture.ScreenCaptureService', 'overlay.OverlayKeepAliveService'];
