@@ -32,6 +32,21 @@ body {
 .android-import__spacer {
   flex: 1;
 }
+.android-import__own {
+  display: grid;
+  gap: var(--uma-space-1);
+}
+.android-import__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uma-space-2);
+}
+.android-import__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .android-import__diag {
   overflow-wrap: anywhere;
 }

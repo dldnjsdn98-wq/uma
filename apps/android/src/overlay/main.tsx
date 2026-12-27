@@ -83,7 +83,9 @@ mountTrainingOverlay(document.getElementById('overlay')!, platform, {
 render(
   <ImportCard
     subscribe={(cb) => subscribePanel('imports', cb)}
+    subscribeTraining={(cb) => subscribePanel('training', cb)}
     onPause={(paused) => send({ type: 'imports-pause', paused })}
+    onApply={() => send({ type: 'imports-apply' })}
   />,
   document.getElementById('imports')!,
 );
