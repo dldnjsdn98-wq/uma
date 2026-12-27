@@ -20,8 +20,11 @@ import {
   removeIndividual,
   saveDraft,
   saveIndividual,
+  undoAddIndividual,
   type FactorDeps,
 } from './actions.ts';
+import { holdOpen, keepIndividualsUsed } from './in-use.ts';
+import { linkRaising } from './raising.ts';
 import { rerollsStore } from './reroll/store.ts';
 import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
 
@@ -422,5 +425,98 @@ describe('현행 JSON 가져오기', async () => {
     const { deps } = await setup();
     await expect(importLegacyBackup(deps, { kind: 'x' } as never)).rejects.toThrow();
     expect(legacyFactor({ name: '  ' })).toBeNull();
+  });
+});
+
+describe('factors.undoAddIndividual', () => {
+  const raising = (over: object = {}) => ({
+    scenario: null,
+    trainee: null,
+    supports: [null, null, null, null, null, null],
+    parents: [null, null],
+    hintSkillIds: [],
+    source: 'training',
+    ...over,
+  });
+  /** 저장할 때마다 시각이 흐른다 */
+  async function world() {
+    const w = await setup();
+    let t = Date.parse('2026-12-27T00:00:00Z');
+    w.deps.now = () => new Date((t += 1000));
+    const add = async (images: string[] = []) =>
+      (
+        await addIndividualFromIntent(
+          w.deps,
+          { source: 'capture', images, factors: [{ name: '스피드', stars: 3 }] },
+          catalog,
+        )
+      ).individualId;
+    const undo = (id: string) => undoAddIndividual(w.deps, id);
+    const has = async (id: string) => !!(await w.deps.individuals.get(id));
+    return { ...w, add, undo, has };
+  }
+
+  it('방금 등록한 개체를 지우고 사진은 보낸 쪽 것을 남긴다. 이미 없으면 true', async () => {
+    const { media, deps, add, undo, has } = await world();
+    const a = await media.put(png('a'), { owner: 'screens:x' });
+    const [id, other] = [await add([a.id]), await add()];
+    await deps.prefs.set({ ...(await deps.prefs.get()), compare: [id, other] });
+    expect(await undo(id)).toBe(true);
+    expect([await has(id), await has(other)]).toEqual([false, true]);
+    expect((await media.info(a.id))?.owners).toEqual(['screens:x']);
+    expect((await deps.prefs.get()).compare).toEqual([other]);
+    expect(await undo(id)).toBe(true);
+  });
+
+  it('저장한 개체와 직접 등록한 개체는 지우지 않는다', async () => {
+    const { deps, add, undo, has } = await world();
+    const id = await add();
+    await saveIndividual(deps, (await deps.individuals.get(id))!);
+    const at = '2026-12-27T00:00:00.000Z';
+    const mine = newIndividual(deps, { createdAt: at, source: 'capture' });
+    deps.now = () => new Date(at);
+    await saveIndividual(deps, mine);
+    for (const x of [id, mine.id]) expect([await undo(x), await has(x)]).toEqual([false, true]);
+  });
+
+  it('키운 정보가 연결됐거나 다른 개체의 부모면 지우지 않는다. 동시에 연결해도 어긋나지 않는다', async () => {
+    const { deps, add, undo, has } = await world();
+    const [kid, mom] = [await add(), await add()];
+    const link = linkRaising(deps, {
+      individualId: kid,
+      raising: raising({ parents: [mom, null] }),
+    });
+    expect(await Promise.all([undo(kid), undo(mom)])).toEqual([false, false]);
+    await link;
+    expect([await has(kid), await has(mom)]).toEqual([true, true]);
+
+    // 되돌리기가 먼저면 연결이 실패하고 주인 없는 키운 정보가 남지 않는다
+    const gone = await add();
+    const [removed, late] = await Promise.allSettled([
+      undo(gone),
+      linkRaising(deps, { individualId: gone, raising: raising() }),
+    ]);
+    expect(removed).toMatchObject({ value: true });
+    expect(late.status).toBe('rejected');
+    expect(await deps.raisings.get(gone)).toBeUndefined();
+  });
+
+  it('편집기·임시 입력에 있거나 다른 기능이 쓰면 지우지 않고, 놓으면 지운다', async () => {
+    const { deps, add, undo } = await world();
+    const id = await add();
+    const close = [holdOpen(id), holdOpen(id)];
+    close[0]!();
+    expect(await undo(id)).toBe(false);
+    close[1]!();
+    await saveDraft(deps, (await deps.individuals.get(id))!);
+    expect(await undo(id)).toBe(false);
+    await clearDraft(deps);
+    const off = keepIndividualsUsed(async (x) => x === id);
+    expect(await undo(id)).toBe(false);
+    off();
+    const broken = keepIndividualsUsed(() => Promise.reject(new Error('못 읽음')));
+    expect(await undo(id)).toBe(false);
+    broken();
+    expect(await undo(id)).toBe(true);
   });
 });

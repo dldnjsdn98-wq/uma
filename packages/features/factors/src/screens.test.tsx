@@ -315,6 +315,18 @@ describe('편집기: 모두 맞아요, 저장', () => {
     });
   });
 
+  it('편집기에 열려 있는 개체는 되돌리기로 지우지 않고, 떠나면 지운다', async () => {
+    const { individualId } = await intents.send('factors.addIndividual', {
+      source: 'capture',
+      factors: [{ name: '스피드', stars: 3 }],
+    });
+    const undo = () => intents.send('factors.undoAddIndividual', { individualId });
+    const view = await open(individualId);
+    expect(await undo()).toEqual({ removed: false });
+    view.unmount();
+    expect(await undo()).toEqual({ removed: true });
+  });
+
   it('[저장]은 확인하지 않은 줄을 확인으로 바꾸지 않는다', async () => {
     const ind = await seed('가', {
       factors: [entry('r1', '스피드', 2, true), entry('r2', '파워', 2, false)],
