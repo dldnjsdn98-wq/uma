@@ -200,11 +200,17 @@ describe('저절로 잇기', () => {
 it('지난번 시나리오: 가장 늦게 시작한 기록의 것. 정한 것이 읽은 것보다 먼저다', () => {
   const list = ['ura', 'larc'].map((id) => ({ id, nameKo: id, aliases: [] })) as never;
   const rec = (createdAt: string, ...log: [string, string | null][]) =>
-    ({ createdAt, log: log.map(([kind, scenario]) => ({ kind, deck: { scenario } })) }) as never;
+    ({
+      createdAt,
+      log: log.map(([kind, scenario]) => ({ kind, scenario, deck: { scenario } })),
+    }) as never;
   expect(lastScenario([], list)).toBeNull();
   const old = rec('2026-12-01', ['deck', 'ura']);
   expect(lastScenario([old, rec('2026-12-02', ['deck', null])], list)).toBe('ura');
   const both = rec('2026-12-03', ['deck', 'larc'], ['deck-seen', 'ura']);
   expect(lastScenario([both, old], list)).toBe('larc');
   expect(lastScenario([rec('2026-12-04', ['deck-seen', '모르는 글자']), both], list)).toBe('larc');
+  // 한 글자를 잘못 읽은 시작 화면이 미리 채운 것을 이긴다
+  const misread = rec('2026-12-05', ['deck-seen', 'URA 파이널스'], ['scenario-guess', 'larc']);
+  expect(lastScenario([misread], list)).toBe('ura');
 });
