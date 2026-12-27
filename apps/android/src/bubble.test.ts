@@ -25,7 +25,7 @@ vi.mock('@uma/runtime', () => ({
   },
 }));
 
-const { appliedOwn, badgeText, panelIntent, syncColorMode, wireBubble } =
+const { ownOutcome, badgeText, panelIntent, syncColorMode, wireBubble } =
   await import('./bubble.ts');
 const { eventOnScreen } = await import('./event-on-screen.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
@@ -90,12 +90,12 @@ describe('가져오기 카드 연결', () => {
         overlay: { publish },
       } as unknown as Platform,
     );
-    expect(publish).toHaveBeenLastCalledWith('imports', { running: false, applied: null });
+    expect(publish).toHaveBeenLastCalledWith('imports', { running: false, outcome: null });
     sel.__status({ running: true, screen: '보유 우마무스메 목록' });
     expect(publish).toHaveBeenLastCalledWith('imports', {
       running: true,
       screen: '보유 우마무스메 목록',
-      applied: null,
+      outcome: null,
     });
     panel({ type: 'imports-pause', paused: true });
     expect(sent).toEqual([['imports.setPaused', { paused: true }]]);
@@ -106,9 +106,15 @@ describe('패널의 단추 → intent', () => {
   it.each([
     [{ type: 'imports-pause', paused: false }, 'imports.setPaused', { paused: false }],
     [{ type: 'imports-apply' }, 'imports.applyFactors', {}],
+    [{ type: 'imports-undo' }, 'imports.undoApplyFactors', {}],
     [{ type: 'training-save-event' }, 'training.saveUnknownEvent', {}],
     [{ type: 'training-resume' }, 'training.setPaused', { paused: false }],
     [{ type: 'training-ask-ai' }, 'training.askAi', {}],
+    [
+      { type: 'training-action', action: 'result-send:abc' },
+      'training.overlayAction',
+      { type: 'result-send:abc' },
+    ],
   ])('%o', async (message, name, payload) => {
     sent.length = 0;
     await panelIntent(message)!();
@@ -122,41 +128,66 @@ describe('패널의 단추 → intent', () => {
     [{ type: 'ready' }],
     [{ type: 'delete-all' }],
     [{ type: 'imports-pause', paused: 'yes' }],
-    [{ type: 'imports-undo' }],
+    [{ type: 'training-action' }],
+    [{ type: 'training-action', action: '' }],
+    [{ type: 'training-action', action: { type: 'x' } }],
+    [{ type: 'training-action', action: 'x'.repeat(201) }],
   ])('모르는 것은 버린다: %o', (message) => {
     expect(panelIntent(message)).toBeNull();
   });
 });
 
-describe('버블에서 본인 인자 저장(T19b)', () => {
-  const apply = () => panelIntent({ type: 'imports-apply' })!();
+describe('버블에서 본인 인자 저장·되돌리기(T19b)', () => {
+  const press = (type: string) => panelIntent({ type })!();
+  const own = (ready: number, check = 0) =>
+    sel.__status({ running: true, own: { name: null, ready, check } });
 
-  it('결과와 뺀 줄 수를 남기고, 저장하는 동안 또 눌러도 한 번만 보낸다', async () => {
+  it('결과와 뺀 줄 수를 남기고, 하는 동안 또 누르거나 되돌려도 한 번만 보낸다', async () => {
     sent.length = 0;
-    sel.__status({ running: true, own: { name: null, ready: 7, check: 2 } });
+    own(7, 2);
     let done: (v: unknown) => void = () => {};
     answer.next = () => new Promise((r) => (done = r));
-    const first = apply();
-    await apply();
+    const first = press('imports-apply');
+    await press('imports-apply');
+    await press('imports-undo');
     expect(sent).toHaveLength(1);
+    own(0);
     done({ saved: 7, individualIds: ['a'] });
     await first;
-    const id = appliedOwn.value!.id;
-    expect(appliedOwn.value).toEqual({ id, saved: 7, skipped: 2, partial: false });
+    const { id, ...rest } = ownOutcome.value!;
+    expect(rest).toEqual({
+      did: 'apply',
+      ok: true,
+      count: 7,
+      skipped: 2,
+      partial: false,
+      edited: false,
+      kept: 0,
+      left: 0,
+    });
+    own(3);
+    answer.next = async () => ({ saved: 0, individualIds: [], edited: true });
+    await press('imports-apply');
+    expect(ownOutcome.value).toMatchObject({ id: id + 1, count: 0, edited: true, left: 3 });
     answer.next = async () => ({ saved: 3, individualIds: ['b'], failed: true });
-    await apply();
-    expect(appliedOwn.value).toMatchObject({ id: id + 1, saved: 3, partial: true });
+    await press('imports-apply');
+    expect(ownOutcome.value).toMatchObject({ count: 3, partial: true });
+    answer.next = async () => ({ removed: 1, kept: 1 });
+    await press('imports-undo');
+    expect(ownOutcome.value).toMatchObject({ did: 'undo', count: 1, kept: 1, skipped: 0 });
   });
 
-  it('저장하지 못하면 그렇게 남기고, 인식을 끝내면 결과를 지운다', async () => {
+  it('하지 못하면 그렇게 남기고, 인식을 끝내면 결과를 지운다', async () => {
     answer.next = () => Promise.reject(new Error('x'));
-    await apply();
-    expect(appliedOwn.value).toMatchObject({ saved: null });
+    await press('imports-apply');
+    expect(ownOutcome.value).toMatchObject({ did: 'apply', ok: false });
+    await press('imports-undo');
+    expect(ownOutcome.value).toMatchObject({ did: 'undo', ok: false });
     const overlay = { show: async () => true, setBadge: async () => {} };
     wireBubble({ overlay } as unknown as AndroidBridge, {} as Platform);
     sel.__set({ running: true, count: 0 });
     sel.__set({ running: false, count: 0 });
-    expect(appliedOwn.value).toBeNull();
+    expect(ownOutcome.value).toBeNull();
   });
 });
 

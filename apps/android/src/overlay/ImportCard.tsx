@@ -7,9 +7,9 @@ import { Badge, Button, IconButton } from '@uma/ui';
 import type { LiveStatus } from '@uma/feature-import/selectors';
 import { eventOnScreen } from '../event-on-screen.ts';
 import { M } from './messages.ts';
-import type { AppliedOwn } from './protocol.ts';
+import type { OwnOutcome } from './protocol.ts';
 
-type ImportData = LiveStatus & { applied?: AppliedOwn | null };
+type ImportData = LiveStatus & { outcome?: OwnOutcome | null };
 
 export const isLiveStatus = (v: unknown): v is ImportData =>
   !!v &&
@@ -26,6 +26,8 @@ export function ImportCard(props: {
   subscribeTraining: Subscribe;
   onPause: (paused: boolean) => void;
   onApply: () => void;
+  onUndo: () => void;
+  onOpenApp: () => void;
 }) {
   const [s, setS] = useState<ImportData | null>(null);
   const [event, setEvent] = useState(false);
@@ -50,7 +52,13 @@ export function ImportCard(props: {
       </div>
       {s.reroll && <div class="android-import__row uma-num">{s.reroll}</div>}
       {!event && (
-        <OwnFactors own={s.own ?? null} applied={s.applied ?? null} onApply={props.onApply} />
+        <OwnFactors
+          own={s.own ?? null}
+          outcome={s.outcome ?? null}
+          onApply={props.onApply}
+          onUndo={props.onUndo}
+          onOpenApp={props.onOpenApp}
+        />
       )}
       {s.diag && <div class="android-import__diag uma-muted uma-num">{s.diag}</div>}
     </section>
@@ -61,68 +69,101 @@ type Own = NonNullable<LiveStatus['own']>;
 /** 누른 뒤 답이 오지 않으면 단추를 다시 쓸 수 있게 하는 시간(ms) */
 const ANSWER_MS = 10_000;
 
+/** 결과 한 줄. 짧은 말은 배지로, 할 일이 있는 말은 문장으로 */
+function outcomeText(o: OwnOutcome): { badge?: string; tone: 'ok' | 'warn'; note?: string } {
+  if (o.did === 'undo') {
+    if (!o.ok) return { badge: M.undoFailed, tone: 'warn' };
+    if (o.kept > 0) return { tone: 'warn', note: M.kept };
+    return { badge: M.undone(o.count), tone: 'ok' };
+  }
+  if (!o.ok) return { badge: M.applyFailed, tone: 'warn' };
+  const note = o.edited ? M.edited : undefined;
+  if (o.partial) return { badge: M.appliedPartly(o.count), tone: 'warn', note };
+  // 고쳐서 못 더한 것뿐이면 "저장할 인자가 없어요"라고 하지 않는다
+  if (o.edited && !o.count) return { tone: 'warn', note };
+  return { badge: M.applied(o.count), tone: 'ok', note };
+}
+
 /**
- * 본인 인자 저장 제안과 결과(T19b). 저장은 누를 때만 한다. 닫으면 값이 바뀔 때까지 나오지 않는다.
- * 결과는 저장할 것이 다시 생기면(다음 개체를 읽으면) 제안으로 바뀐다. 실패하거나 일부만 저장했으면 함께 보인다.
+ * 본인 인자 저장 제안과 결과(T19b). 저장과 되돌리기는 누를 때만 한다. 닫으면 값이 바뀔 때까지 나오지 않는다.
+ * 잘된 결과는 저장할 것이 다시 생기면(이어서 읽으면) 제안으로 바뀌고, 사용자가 알아야 할 결과는 함께 보인다.
  */
-function OwnFactors(props: { own: Own | null; applied: AppliedOwn | null; onApply: () => void }) {
-  const { own, applied, onApply } = props;
+function OwnFactors(props: {
+  own: Own | null;
+  outcome: OwnOutcome | null;
+  onApply: () => void;
+  onUndo: () => void;
+  onOpenApp: () => void;
+}) {
+  const { own, outcome: o } = props;
   const ready = own?.ready ?? 0;
-  const key = [applied?.id, own?.name, ready, own?.check].join();
+  const canUndo = own?.saved === true;
+  const key = [o?.id, own?.name, ready, own?.check, canUndo].join();
   const [closed, setClosed] = useState<string | null>(null);
-  /** 누를 때의 결과 번호. 번호가 바뀌면 답이 온 것이다 */
-  const [asked, setAsked] = useState<number | null>(null);
-  const last = applied?.id ?? 0;
-  const busy = asked === last;
+  /** 누른 단추와 그때의 결과 번호. 번호가 바뀌면 답이 온 것이다 */
+  const [asked, setAsked] = useState<{ did: OwnOutcome['did']; last: number } | null>(null);
+  const last = o?.id ?? 0;
+  const busy = asked?.last === last ? asked.did : null;
   useEffect(() => {
     if (!busy) return undefined;
     const t = setTimeout(() => setAsked(null), ANSWER_MS);
     return () => clearTimeout(t);
   }, [busy]);
-  const result = applied && (!ready || applied.partial || applied.saved === null) ? applied : null;
-  if (closed === key || (!ready && !result)) return null;
-  const skipped = ready ? (own?.check ?? 0) : (result?.skipped ?? 0);
+  const needsEye = !!o && (!o.ok || o.partial || o.edited || o.kept > 0);
+  const result = o && (!ready || needsEye) ? o : null;
+  if (closed === key || (!ready && !canUndo && !result)) return null;
+  const text = result && outcomeText(result);
+  /** 다시 눌러도 더할 수 없는 줄만 남았다: 앱에서 넣는다 */
+  const inApp = result?.edited === true && !result.partial && ready > 0 && ready === result.left;
+  const skipped = inApp ? 0 : ready ? (own?.check ?? 0) : (result?.skipped ?? 0);
+  const press = (did: OwnOutcome['did'], run: () => void) => () => {
+    if (busy) return; // 두 번 하지 않는다
+    setAsked({ did, last });
+    run();
+  };
   return (
     <div class="android-import__own" role="group" aria-label={M.own}>
       <div class="android-import__head">
         <div class="android-import__row">
-          {result && (
+          {text?.badge && (
             <span role="status">
-              <Badge tone={result.saved === null || result.partial ? 'warn' : 'ok'}>
-                {result.saved === null
-                  ? M.applyFailed
-                  : result.partial
-                    ? M.appliedPartly(result.saved)
-                    : M.applied(result.saved)}
-              </Badge>
+              <Badge tone={text.tone}>{text.badge}</Badge>
             </span>
           )}
-          {ready > 0 && (
-            <>
-              <span class="android-import__name">{own?.name ?? M.own}</span>
-              <span class="uma-num">{M.lines(ready)}</span>
-            </>
+          {(ready > 0 || !text?.badge) && (
+            <span class="android-import__name">{own?.name ?? M.own}</span>
           )}
+          {ready > 0 && <span class="uma-num">{M.lines(ready)}</span>}
         </div>
         <IconButton size="sm" icon="close" label={M.close} onClick={() => setClosed(key)} />
       </div>
+      {text?.note && <div role="status">{text.note}</div>}
       {skipped > 0 && (
         <div class="uma-muted uma-num">{ready ? M.willSkip(skipped) : M.didSkip(skipped)}</div>
       )}
-      {ready > 0 && (
-        <Button
-          size="sm"
-          variant="primary"
-          block
-          loading={busy}
-          onClick={() => {
-            if (busy) return; // 두 번 저장하지 않는다
-            setAsked(last);
-            onApply();
-          }}
-        >
-          {M.apply}
-        </Button>
+      {(ready > 0 || canUndo) && (
+        <div class="android-import__buttons">
+          {inApp && (
+            <Button size="sm" variant="primary" onClick={props.onOpenApp}>
+              {M.openApp}
+            </Button>
+          )}
+          {ready > 0 && !inApp && (
+            <Button
+              size="sm"
+              variant="primary"
+              loading={busy === 'apply'}
+              onClick={press('apply', props.onApply)}
+            >
+              {M.apply}
+            </Button>
+          )}
+          {canUndo && (
+            <Button size="sm" loading={busy === 'undo'} onClick={press('undo', props.onUndo)}>
+              {M.undo}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

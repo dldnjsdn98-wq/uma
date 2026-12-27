@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { ImportCard, isLiveStatus } from './ImportCard.tsx';
+import type { OwnOutcome } from './protocol.ts';
 
 afterEach(cleanup);
 
@@ -19,6 +20,8 @@ function setup() {
   let training: (d: unknown) => void = () => {};
   const onPause = vi.fn();
   const onApply = vi.fn();
+  const onUndo = vi.fn();
+  const onOpenApp = vi.fn();
   render(
     <ImportCard
       subscribe={(cb) => {
@@ -31,6 +34,8 @@ function setup() {
       }}
       onPause={onPause}
       onApply={onApply}
+      onUndo={onUndo}
+      onOpenApp={onOpenApp}
     />,
   );
   return {
@@ -38,6 +43,8 @@ function setup() {
     training: (d: unknown) => act(() => training(d)),
     onPause,
     onApply,
+    onUndo,
+    onOpenApp,
   };
 }
 
@@ -75,6 +82,18 @@ describe('ImportCard', () => {
 
 describe('본인 인자 저장(T19b)', () => {
   const own = { name: '스페셜 위크', ready: 7, check: 2 };
+  const outcome = (over: Partial<OwnOutcome>): OwnOutcome => ({
+    id: 1,
+    did: 'apply',
+    ok: true,
+    count: 0,
+    skipped: 0,
+    partial: false,
+    edited: false,
+    kept: 0,
+    left: 0,
+    ...over,
+  });
   const button = (name: string) => screen.queryByRole('button', { name });
   // 누른 뒤에는 이름에 '불러오는 중'이 붙을 수 있어 자리로 찾는다
   const save = () => [...screen.getByRole('group').querySelectorAll('button')].at(-1)!;
@@ -97,30 +116,66 @@ describe('본인 인자 저장(T19b)', () => {
 
   it('저장한 수와 뺀 줄 수를 보이고, 다음 개체를 읽으면 다시 제안한다', () => {
     const { push } = setup();
-    const applied = { id: 1, saved: 7, skipped: 2, partial: false };
     push({ ...status, own });
     fireEvent.click(save());
-    push({ ...status, own: { ...own, ready: 0 }, applied });
+    push({ ...status, own: { ...own, ready: 0 }, outcome: outcome({ count: 7, skipped: 2 }) });
     expect(screen.getByRole('status').textContent).toBe('인자 7개 저장됨');
     expect(screen.getByText('확실하지 않은 2줄은 앱에 남겼어요')).toBeTruthy();
     expect(button('본인 인자 저장')).toBeNull();
-    push({ ...status, own: { name: null, ready: 5, check: 0 }, applied });
+    expect(button('되돌리기')).toBeNull(); // 되돌릴 수 있을 때만
+    push({ ...status, own: { name: null, ready: 5, check: 0 }, outcome: outcome({ count: 7 }) });
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByText('인자 5개')).toBeTruthy();
     expect(button('본인 인자 저장')).toBeTruthy();
   });
 
-  it.each([
-    [{ id: 1, saved: 3, skipped: 0, partial: true }, '인자 3개만 저장됨'],
-    [{ id: 1, saved: null, skipped: 0, partial: false }, '저장하지 못했어요'],
-  ])('일부만 되거나 실패하면 알리고 바로 다시 누를 수 있다', (applied, text) => {
+  it('되돌릴 수 있으면 [되돌리기]가 있고, 이어서 읽은 줄이 있으면 두 단추가 함께 있다', () => {
+    const { push, onApply, onUndo } = setup();
+    push({ ...status, own: { ...own, ready: 0, saved: true }, outcome: outcome({ count: 7 }) });
+    expect(button('본인 인자 저장')).toBeNull();
+    expect(button('되돌리기')).toBeTruthy();
+    push({ ...status, own: { ...own, ready: 2, saved: true }, outcome: outcome({ count: 7 }) });
+    const apply = button('본인 인자 저장')!;
+    fireEvent.click(button('되돌리기')!);
+    fireEvent.click(apply); // 되돌리는 동안에는 저장하지 않는다
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it.each<[Partial<OwnOutcome>, string]>([
+    [{ count: 3, partial: true }, '인자 3개만 저장됨'],
+    [{ ok: false }, '저장하지 못했어요'],
+    [{ did: 'undo', ok: false }, '되돌리지 못했어요'],
+    [{ did: 'undo', kept: 1 }, '고치셨거나 쓰고 있는 인자는 그대로 두었어요'],
+  ])('알아야 할 결과는 저장할 것이 있어도 보이고 바로 다시 누를 수 있다: %o', (over, text) => {
     const { push, onApply } = setup();
     push({ ...status, own });
     fireEvent.click(save());
-    push({ ...status, own, applied });
+    push({ ...status, own, outcome: outcome(over) });
     expect(screen.getByRole('status').textContent).toBe(text);
     fireEvent.click(button('본인 인자 저장')!);
     expect(onApply).toHaveBeenCalledTimes(2);
+  });
+
+  it('앞에 저장한 인자를 고쳤으면 앱에서 넣게 하고, 더 읽으면 다시 저장할 수 있다', () => {
+    const { push, onOpenApp } = setup();
+    const o = outcome({ edited: true, left: 3 });
+    push({ ...status, own: { ...own, ready: 3 }, outcome: o });
+    expect(screen.queryByText('저장할 인자가 없어요')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe(
+      '앞에 저장한 인자를 고치셨어요. 새로 읽은 줄은 앱에서 넣어 주세요',
+    );
+    expect(button('본인 인자 저장')).toBeNull();
+    fireEvent.click(button('앱 열기')!);
+    expect(onOpenApp).toHaveBeenCalledTimes(1);
+    push({ ...status, own: { ...own, ready: 9 }, outcome: o });
+    expect(button('본인 인자 저장')).toBeTruthy();
+  });
+
+  it('되돌리고 나면 그렇게 알린다', () => {
+    const { push } = setup();
+    push({ ...status, own: null, outcome: outcome({ did: 'undo', count: 1 }) });
+    expect(screen.getByRole('status').textContent).toBe('되돌림');
   });
 
   it('답이 오지 않으면 잠시 뒤 다시 누를 수 있다', () => {
