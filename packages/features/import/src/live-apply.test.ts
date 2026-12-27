@@ -27,7 +27,7 @@ vi.mock('@uma/runtime', async (orig) => {
   };
 });
 
-const { applyLive, live, ofConnection, removePending, sendPending, settings } =
+const { applyLive, applyOwnFactors, live, ofConnection, removePending, sendPending, settings } =
   await import('./live-state.ts');
 const { applyEvent, emptyLive, factorGroups, factorRows, includePerson, rowsOf, togglePick } =
   await import('./live-review.ts');
@@ -197,5 +197,63 @@ describe('보관한 인자', () => {
     store.failUpdate = true;
     expect(await removePending('p1')).toBe(m.live.pendingRemoveFailed);
     expect(pending()).toEqual(['p1']);
+  });
+});
+
+describe('본인 인자만 저장(버블)', () => {
+  const owner = { id: '1.1', role: 'ancestor' as const, cardId: null, row: 0, column: 0 as const };
+  beforeEach(() => {
+    const parent = { ...events[1]!, key: 'p0', name: '파워', owner } as RecognitionEvent;
+    live.value = includePerson(applyEvent(live.value, parent), '1.1', true);
+  });
+
+  it('보유와 담겠다고 한 계승 근원은 앱에 남긴다', async () => {
+    const own = vi.fn(async () => ({ added: 1, changed: 0 }));
+    handlers.set('collection.applyOwnership', own);
+    const send = vi.fn(async (_: unknown) => ({ individualId: 'i1' }));
+    handlers.set('factors.addIndividual', send);
+    const both = await Promise.all([applyOwnFactors(), applyOwnFactors()]);
+    // 두 번 눌러도 한 번만 저장한다
+    expect(both).toEqual([
+      { saved: 1, individualIds: ['i1'] },
+      { saved: 0, individualIds: [] },
+    ]);
+    expect(own).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(rowsOf(live.value, 'cards')).toHaveLength(1);
+    expect(factorRows(live.value).map((x) => x.key)).toEqual(['p0']);
+    expect(await applyOwnFactors()).toEqual({ saved: 0, individualIds: [] });
+  });
+
+  it('저장하지 못하면 알리고 줄을 남긴다. 다시 누를 수 있다', async () => {
+    handlers.set('factors.addIndividual', fail);
+    await expect(applyOwnFactors()).rejects.toThrow(m.review.applyFailed);
+    expect(factorRows(live.value)).toHaveLength(2);
+    handlers.set('factors.addIndividual', async () => ({ individualId: 'i1' }));
+    expect((await applyOwnFactors()).saved).toBe(1);
+  });
+
+  it('저장한 줄이 다시 읽혀도 또 저장하지 않는다', async () => {
+    const send = vi.fn(async (_: unknown) => ({ individualId: 'i1' }));
+    handlers.set('factors.addIndividual', send);
+    await applyOwnFactors();
+    live.value = applyEvent(live.value, events[1]!);
+    expect(await applyOwnFactors()).toEqual({ saved: 0, individualIds: [] });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('본인이 둘일 때 하나만 저장하면 failed로 알리고, 다시 누르면 남은 것만 보낸다', async () => {
+    const other = { ...owner, id: '2.0', role: 'self' as const };
+    live.value = applyEvent(live.value, {
+      ...events[1]!,
+      key: 's2',
+      name: '근성',
+      owner: other,
+    } as RecognitionEvent);
+    let n = 0;
+    handlers.set('factors.addIndividual', async () => (n++ ? fail() : { individualId: 'i1' }));
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i1'], failed: true });
+    handlers.set('factors.addIndividual', async () => ({ individualId: 'i2' }));
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i2'] });
   });
 });

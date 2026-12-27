@@ -16,6 +16,7 @@ import {
   isPicked,
   newSummary,
   payloadOf,
+  ownFactors,
   pickAll,
   rowsOf,
   setThreshold,
@@ -302,7 +303,7 @@ describe('인자를 사람마다 묶기', () => {
     row,
     column,
   });
-  const owned = (key: string, name: string, stars: 1 | 2 | 3, owner: Owner, votes = 3) => ({
+  const owned = (key: string, name: string | null, stars: 1 | 2 | 3, owner: Owner, votes = 3) => ({
     ...(fac(key, name, stars, false, votes) as Extract<RecognitionEvent, { type: 'factor' }>),
     owner,
   });
@@ -336,6 +337,22 @@ describe('인자를 사람마다 묶기', () => {
     ]);
     s = includePerson(includePerson(s, '1.1', false), '2.u', true);
     expect(sent(s)).toEqual([['111601', ['스태미나', '마일', '터 다지기']]]);
+  });
+
+  it('버블에는 저장할 본인 인자와, 확실하지 않아 빠지는 줄을 센다', () => {
+    expect(ownFactors(emptyLive())).toBeNull();
+    // 본인 둘은 저장되고, 누구 것인지 모르는 줄은 확인할 것이다
+    expect(ownFactors(list())).toEqual({ cards: ['111601'], ready: 2, check: 1 });
+    // 담은 계승 근원은 세지 않는다
+    expect(ownFactors(includePerson(list(), '1.1', true))!.ready).toBe(2);
+    expect(ownFactors(includePerson(list(), '2.u', true))).toMatchObject({ ready: 3, check: 0 });
+    expect(ownFactors(includePerson(list(), '2.u', false))).toMatchObject({ ready: 2, check: 0 });
+    // 이름을 못 읽은 줄은 세고, 사용자가 뺀 줄은 세지 않는다
+    let s = applyEvent(list(), owned('n', null, 2, of('1.0', 'self', 1)));
+    expect(ownFactors(s)!.check).toBe(2);
+    s = togglePick(s, 'n', true);
+    expect(ownFactors(s)).toMatchObject({ ready: 2, check: 2 });
+    expect(ownFactors(togglePick(s, 'n', false))!.check).toBe(1);
   });
 
   it('더 보고 본인의 줄로 밝혀지면 묻지 않고 옮긴다', () => {

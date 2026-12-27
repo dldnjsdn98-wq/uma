@@ -30,7 +30,8 @@ import {
   restoreRaisings,
   type RaisingRecord,
 } from './raising.ts';
-import { restoreRerolls } from './reroll/queue.ts';
+import { isIndividualInUse } from './in-use.ts';
+import { inOrder, restoreRerolls } from './reroll/queue.ts';
 import {
   DRAFT_ID,
   EDIT_OWNER,
@@ -142,11 +143,17 @@ export async function removeIndividual(deps: FactorDeps, id: string): Promise<bo
   });
   if (!prev) return false;
   await clearRaising(deps, id);
+  await releaseRemoved(deps, prev);
+  return true;
+}
+
+/** 지운 개체의 사진 참조를 놓고 비교 목록에서 뺀다 */
+async function releaseRemoved(deps: FactorDeps, prev: FactorIndividual): Promise<void> {
+  const { id } = prev;
   for (const m of new Set(mediaIdsOf(prev))) await deps.media.release(m, ownerOf(id));
   const prefs = await deps.prefs.get();
   if (prefs.compare.includes(id))
     await deps.prefs.set({ ...prefs, compare: prefs.compare.filter((x) => x !== id) });
-  return true;
 }
 
 // ─── 임시 입력(FAC-07) ───────────────────────────────────
@@ -275,7 +282,40 @@ export async function addIndividualFromIntent(
     factors: entriesFromInput(payload.factors ?? [], source, catalog, true),
   });
   const saved = await saveIndividual(deps, ind);
+  justAdded.set(saved.id, versionOf(saved));
   return { individualId: saved.id };
+}
+
+/**
+ * 이번 실행에서 `factors.addIndividual`로 만든 개체 → 만들 때의 모습. 저장하면 고친 시각이, 연결하면 육성 카드가 달라진다.
+ * 저장된 시각만으로는 직접 등록한 개체와 확실히 가를 수 없어 메모리에만 둔다: 앱을 다시 켜면 되돌리지 않는다.
+ */
+const justAdded = new Map<string, string>();
+const versionOf = (ind: FactorIndividual) => `${ind.updatedAt} ${ind.cardId}`;
+
+/**
+ * intent `factors.undoAddIndividual`. 방금 다른 기능이 등록했고 그 뒤로 손대지 않은 개체만 지운다. 이미 없으면 true.
+ * 연결(`inOrder`)과 저장(`inIndividualOrder`)이 사이에 끼지 못하게 두 줄을 모두 잡고 판단한다.
+ */
+export async function undoAddIndividual(deps: FactorDeps, id: string): Promise<boolean> {
+  const done = await inOrder(() =>
+    inIndividualOrder(async (): Promise<FactorIndividual | boolean> => {
+      const cur = await deps.individuals.get(id);
+      if (!cur) return true;
+      if (justAdded.get(id) !== versionOf(cur)) return false;
+      const linked = (await listRaisings(deps)).some(
+        (r) => r.individualId === id || r.raising.parents.includes(id),
+      );
+      if (linked || (await deps.draft.get()).individual?.id === id) return false;
+      if (await isIndividualInUse(id)) return false;
+      await deps.individuals.delete(id);
+      return cur;
+    }),
+  );
+  if (typeof done === 'boolean') return done;
+  justAdded.delete(id);
+  await releaseRemoved(deps, done);
+  return true;
 }
 
 /**
@@ -397,6 +437,7 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
       const deps = getDeps();
       const d = parseBackup(payload);
       const blobs = new Map((payload.media ?? []).map((m) => [m.path, m.blob]));
+      justAdded.clear();
       await deps.individuals.clear();
       await deps.media.releaseOwners(OWNER_PREFIX);
       await deps.draft.set({ individual: null });
