@@ -356,6 +356,8 @@ export interface LivePayload {
 }
 
 export interface FactorIndividual {
+  /** 본인 것(본인 것이라고 한 모르는 줄 포함). 계승 근원이면 false */
+  own: boolean;
   cardId: string | null;
   factors: FactorEntryOut[];
   keys: string[];
@@ -401,7 +403,12 @@ function individualsOf(s: LiveReview): FactorIndividual[] {
   const out = new Map<string, FactorIndividual>();
   for (const g of factorGroups(s)) {
     const self = g.role === 'unknown' ? g.rows[0]!.owner?.self : undefined;
-    const to = (self && out.get(self)) || { cardId: g.cardId, factors: [], keys: [] };
+    const to = (self && out.get(self)) || {
+      own: g.role !== 'ancestor',
+      cardId: g.cardId,
+      factors: [],
+      keys: [],
+    };
     if (!self || !out.has(self)) out.set(g.id, to);
     addFactors(s, g, to);
   }
@@ -437,6 +444,30 @@ function addFactors(s: LiveReview, g: FactorGroup, to: FactorIndividual): void {
     to.factors.push(out);
   }
   if (to.keys.length > before) to.keys.push(...g.repeats.map((r) => r.key));
+}
+
+export interface OwnFactors {
+  /** 본인의 카드(모르면 null). 여러 개체를 열어 봤으면 여럿이다 */
+  cards: (string | null)[];
+  /** 지금 저장하면 보낼 인자 수 */
+  ready: number;
+  /** 본인 것이거나 누구 것인지 모르는 줄 가운데, 읽은 값이 확실하지 않아 저장에 들어가지 않는 줄. 사용자가 뺀 줄은 세지 않는다 */
+  check: number;
+}
+
+/** 본인 인자를 저장하면 어떻게 되는지. 읽은 본인 인자가 없으면 null */
+export function ownFactors(s: LiveReview): OwnFactors | null {
+  const mine = individualsOf(s).filter((x) => x.own);
+  const sent = new Set(mine.flatMap((x) => x.keys));
+  const groups = factorGroups(s).filter(
+    (g) => g.role !== 'ancestor' && isShown(s, g.rows[0]!.owner),
+  );
+  if (!groups.length) return null;
+  return {
+    cards: groups.filter((g) => g.role === 'self').map((g) => g.cardId),
+    ready: mine.reduce((n, x) => n + x.factors.length, 0),
+    check: groups.flatMap((g) => g.rows).filter((r) => !sent.has(r.key) && r.pick !== false).length,
+  };
 }
 
 /** 보낼 인자 수 */

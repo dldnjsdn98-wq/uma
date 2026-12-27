@@ -23,6 +23,9 @@ describe('toLiveStatus', () => {
     const s = toLiveStatus({ ...base, diag: '원본 720×1680 → …' });
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
     expect(s.counts).toEqual({ cards: 3, supports: 1, factors: 0 });
+    expect(s).not.toHaveProperty('own');
+    const own = { name: '젠틸돈나', ready: 18, check: 1 };
+    expect(toLiveStatus({ ...base, own }).own).toEqual(own);
   });
 });
 

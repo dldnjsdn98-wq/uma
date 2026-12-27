@@ -65,6 +65,16 @@ export type IntentMap = {
    */
   'imports.setPaused': { payload: { paused: boolean }; result: void };
   /**
+   * 가져오기에서 본인 것으로 골라진 인자만 저장한다(T19b). 받는 쪽: import — T04, 보내는 쪽: 안드로이드 버블 패널(T19).
+   * - 사용자가 단추를 누른 자리에서만 보낸다. 앱 화면의 [반영]과 같은 규칙이고, 보유·돌파·계승 근원은 저장하지 않는다.
+   * - `saved`는 저장한 인자 수. 고른 것이 없거나 이미 반영하는 중이면 0. 하나도 저장하지 못하면 IntentError.
+   * - 여러 개체를 열어 봤으면 본인마다 개체 하나를 만든다. 그중 일부만 저장했으면 `failed: true`이고, 못 한 것은 남아 다시 보낼 수 있다. 화면은 옮기지 않는다.
+   */
+  'imports.applyFactors': {
+    payload: Record<string, never>;
+    result: { saved: number; individualIds: string[]; failed?: boolean };
+  };
+  /**
    * 인자 개체 등록. 받는 쪽: factors — T12
    * - 새 개체를 "확인 전"으로 만든다(이름은 사전 정식명 후보로만 보정). 인자는 `confirmed: true`인 줄만 확인한 것으로 두고
    *   나머지는 reviewed=false다. '전체 목록 확인'은 언제나 받는 쪽에서 사용자가 한다.

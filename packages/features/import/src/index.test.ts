@@ -8,6 +8,7 @@ describe('가져오기 FeatureModule', () => {
     expect(Object.keys(feature.intents ?? {})).toEqual([
       'imports.openWithImages',
       'imports.setPaused',
+      'imports.applyFactors',
     ]);
     expect(feature.nav).toMatchObject({ hidden: true });
   });

@@ -9,17 +9,20 @@ import {
   clock,
   frames,
   lastFrame,
+  live,
   lastFrameAt,
   paused,
   screenKind,
   session,
   summary,
 } from './live-state.ts';
+import { catalog } from './catalog.ts';
+import { ownFactors } from './live-review.ts';
 import { rerollStatus } from './reroll-state.ts';
 import { diagText } from '@uma/capture';
-import { staleNote, toLiveStatus, type LiveStatus } from './live-status.ts';
+import { staleNote, toLiveStatus, type LiveOwn, type LiveStatus } from './live-status.ts';
 
-export type { LiveStatus } from './live-status.ts';
+export type { LiveOwn, LiveStatus } from './live-status.ts';
 
 export interface LiveFound {
   /** 지금 화면을 읽는 중인지 */
@@ -31,6 +34,14 @@ export interface LiveFound {
 export const liveFound = computed<LiveFound>(() => {
   const s = summary.value;
   return { running: session.value !== null, count: s.cards + s.supports + s.factors };
+});
+
+const own = computed<LiveOwn | null>(() => {
+  const x = ownFactors(live.value);
+  if (!x) return null;
+  const id = x.cards.length === 1 ? x.cards[0] : null;
+  const name = (id && catalog.value?.byId.cards.get(id)?.label) || null;
+  return { name, ready: x.ready, check: x.check };
 });
 
 /**
@@ -51,6 +62,7 @@ export const liveStatus = computed<LiveStatus>(() => {
     counts: { cards: s.cards, supports: s.supports, factors: s.factors },
     frames: frames.value,
     reroll: rerollStatus.value,
+    own: own.value,
     diag:
       appSettings.value.showPreview && last
         ? [diagText(last, game), staleNote(lastFrameAt.value, clock.value)]
