@@ -231,6 +231,7 @@ export const m = {
     supports: '서포트 카드',
     parents: '부모',
     slot: (i: number) => `${i + 1}번`,
+    pickFor: (slot: string) => `${slot} 고르기`,
     /** 스크린 리더용 칸 이름(부모 1번과 서포트 1번을 구별) */
     parentSlot: (i: number) => `부모 ${i + 1}번`,
     supportSlot: (i: number) => `서포트 ${i + 1}번`,
@@ -257,6 +258,20 @@ export const m = {
     save: '시작',
     apply: '반영',
     moved: '새 육성으로 넘어가 고친 것을 반영하지 않았어요',
+  },
+  /** 저장한 덱과 잇기(TRN-11) */
+  match: {
+    linked: {
+      factor: '저장한 인자작 덱의 선택지를 불러왔어요',
+      main: '저장한 본육성 덱이라 목적을 본육성으로 정했어요',
+    },
+    undo: '되돌리기',
+    near: (changed: number, unread: number) =>
+      changed
+        ? `저장한 인자작 덱과 서포트 ${changed}장이 달라요`
+        : `저장한 인자작 덱과 같아 보여요${unread ? `. ${unread}장은 못 읽었어요` : ''}`,
+    load: '선택지 불러오기',
+    skip: '닫기',
   },
   /** 육성 목적과 출주표 */
   plan: {
