@@ -125,6 +125,21 @@ const marksOf = (r: Pick<FactorRow, 'key' | 'owner'>): string[] => [
     : []),
 ];
 
+/**
+ * 반영한 줄이 다시 왔다. 모르던 줄이 누구의 몇 번째 칸인지 그사이 밝혀졌으면 그 칸도 반영한 것으로 적고,
+ * 같은 칸을 새로 읽어 둔 줄은 뺀다(사용자가 고치거나 고른 줄은 남긴다)
+ */
+function markApplied(s: LiveReview, marks: string[]): LiveReview {
+  if (marks.every((x) => s.applied.has(x))) return s;
+  const again = (r: FactorRow) =>
+    !r.edit && r.pick === undefined && marksOf(r).some((x) => marks.includes(x));
+  return {
+    ...s,
+    applied: new Set([...s.applied, ...marks]),
+    factors: new Map([...s.factors].filter(([, r]) => !again(r))),
+  };
+}
+
 export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
   if (e.type === 'candidate') {
     const own = new Map(s.own);
@@ -145,7 +160,7 @@ export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
     return { ...s, own };
   }
   if (e.type === 'factor') {
-    if (marksOf(e).some((x) => s.applied.has(x))) return s;
+    if (marksOf(e).some((x) => s.applied.has(x))) return markApplied(s, marksOf(e));
     const factors = new Map(s.factors);
     const prev = factors.get(e.key);
     factors.set(e.key, {
@@ -201,12 +216,13 @@ export const setThreshold = (s: LiveReview, t: number): LiveReview => ({
   ...s,
   threshold: Math.min(1, Math.max(0, t)),
 });
-/** 대상 하나의 선택을 모두 켜거나 끈다. 담지 않은 사람의 인자는 그대로 둔다 */
+/** 대상 하나의 선택을 모두 켜거나 끈다. 담지 않은 사람의 인자는 켜지 않는다 */
 export function pickAll(s: LiveReview, target: LiveTarget, on: boolean): LiveReview {
   if (target === 'factors') {
     const factors = new Map(s.factors);
     for (const g of factorGroups(s))
-      for (const r of g.rows) if (isIncluded(s, r.owner)) factors.set(r.key, { ...r, pick: on });
+      for (const r of g.rows)
+        if (!on || isIncluded(s, r.owner)) factors.set(r.key, { ...r, pick: on });
     return { ...s, factors };
   }
   const own = new Map(

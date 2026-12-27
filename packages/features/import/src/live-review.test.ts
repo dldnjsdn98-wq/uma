@@ -395,4 +395,21 @@ describe('인자를 사람마다 묶기', () => {
     s = applyEvent(s, owned('새', '직선 달인', 2, of('2.u', 'unknown', 0)));
     expect(sent(s)).toEqual([[null, ['직선 달인']]]);
   });
+
+  it('반영한 모르는 줄이 본인의 칸으로 밝혀지면 그 칸을 새 줄로 다시 읽어도 받지 않는다', () => {
+    let s = includePerson(list(), '2.u', true);
+    s = clearApplied(s, payloadOf(s).individuals[0]!.keys);
+    // 밝혀지기 전에 새 줄로 먼저 읽어 두었어도 뺀다
+    s = applyEvent(s, owned('먼저', '터 다지기', 1, of('1.0', 'self', 1)));
+    s = applyEvent(s, owned('u', '터 다지기', 1, of('1.0', 'self', 1)));
+    expect(sent(s)).toEqual([]);
+    s = applyEvent(s, owned('다시', '터 다지기', 1, of('1.0', 'self', 1)));
+    expect(sent(s)).toEqual([]);
+  });
+
+  it('전체 해제는 아직 답하지 않은 줄에서 고른 것도 끈다', () => {
+    const s = togglePick(list(), 'u', true);
+    expect(sent(s)[0]![1]).toContain('터 다지기');
+    expect(sent(pickAll(s, 'factors', false))).toEqual([]);
+  });
 });
