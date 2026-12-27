@@ -3,7 +3,10 @@ import { Button, Segmented, Select, Switch } from '@uma/ui';
 import type { AppSettings, BubbleAlert } from './settings.ts';
 import { Row } from './SettingsRow.tsx';
 
-type BubblePrefs = Pick<AppSettings, 'bubbleAlert' | 'bubbleCollapseSec' | 'skillOutlines'>;
+type BubblePrefs = Pick<
+  AppSettings,
+  'bubbleAlert' | 'bubbleCollapseSec' | 'skillOutlines' | 'leaveOnConnect'
+>;
 
 const COLLAPSE_OPTIONS = [
   { value: '0', label: '접지 않음' },
@@ -14,7 +17,7 @@ const COLLAPSE_OPTIONS = [
 
 /**
  * 설정 > 폰(안드로이드 앱에서만, T19): '폰 준비' 화면(권한·화면 캡처 점검·버블 띄우기)으로 가는 길과
- * 버블 알림 방식·자동 접힘(TRN-07), 스킬 화면 테두리(TRN-12). '폰 준비' 화면은 공용 라우터 밖(앱 진입점)이라 해시를 바꿔 연다.
+ * 버블 알림 방식·자동 접힘(TRN-07), 스킬 화면 테두리(TRN-12), 연결하면 게임으로 가기(T19b). '폰 준비' 화면은 공용 라우터 밖(앱 진입점)이라 해시를 바꿔 연다.
  */
 export function AndroidSettings({
   platform,
@@ -39,6 +42,16 @@ export function AndroidSettings({
         >
           열기
         </Button>
+      </Row>
+      <Row
+        label="연결하면 게임으로 가기"
+        help="화면 공유를 허용하면 앱을 뒤로 보내고 버블을 띄워요. 끄면 앱에 그대로 있어요"
+      >
+        <Switch
+          label={<span class="uma-visually-hidden">연결하면 게임으로 가기</span>}
+          checked={value.leaveOnConnect}
+          onChange={(leaveOnConnect) => onChange({ leaveOnConnect })}
+        />
       </Row>
       <Row label="이벤트 알림" help="육성 중 이벤트 화면이 뜰 때 버블이 알리는 방식">
         <Segmented<BubbleAlert>
