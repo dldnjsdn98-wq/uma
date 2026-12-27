@@ -96,6 +96,12 @@ export const m = {
     confirmedAll: (n: number) => `${n}종 확인됨`,
     leaveConfirm: '저장하지 않은 입력이 있어요. 나갈까요?',
   },
+  trainee: {
+    title: '육성마',
+    pick: '육성마 고르기',
+    clear: '비우기',
+    unknown: '알 수 없는 카드',
+  },
   photos: {
     title: '사진',
     add: '사진 추가',

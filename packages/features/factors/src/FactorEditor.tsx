@@ -25,6 +25,7 @@ import { attachComposite } from './receipts.ts';
 import { ScorePanel } from './ScorePanel.tsx';
 import { catalog, deps, guideStatsFor } from './state.ts';
 import { prefsStore } from './store.ts';
+import { TraineePicker } from './TraineePicker.tsx';
 import { usePhotos } from './use-photos.ts';
 import { useRecognize } from './use-recognize.ts';
 import { STATUS_ICON, STATUS_TONE } from './view.tsx';
@@ -205,6 +206,13 @@ function Editor({
           </Button>
         </div>
       </div>
+
+      <TraineePicker
+        cardId={ind.cardId}
+        known={origins.raising?.trainee ?? null}
+        disabled={locked}
+        onChange={(cardId) => change({ ...latest.current, cardId })}
+      />
 
       <div class="factors-editor">
         <div class="factors-stack">
