@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createNameDictionary } from '@uma/capture';
 import catalog from '../../../data/generated/factor-catalog.json' with { type: 'json' };
+import details from '../../../data/generated/factor-details.json' with { type: 'json' };
 import index from '../../../data/generated/skills/index.json' with { type: 'json' };
 import { factorNamesOf } from './live-dictionaries.ts';
 
 const races = createNameDictionary(factorNamesOf(index.items, catalog));
+const all = createNameDictionary(factorNamesOf(index.items, catalog, details.items));
 const plain = createNameDictionary(factorNamesOf(index.items, { ...catalog, raceNames: [] }));
 const onlyRaces = createNameDictionary(catalog.raceNames);
 
@@ -38,5 +40,21 @@ describe('인자 이름 사전에 레이스 이름을 더함(FAC-11)', () => {
             changed.push(`${name}: ${raw} → ${after?.name}`);
         }
     expect(changed).toEqual([]);
+  });
+});
+
+describe('시나리오 인자 이름', () => {
+  it('비슷한 이름끼리 가려 읽는다', () => {
+    for (const [raw, name] of [
+      ['풍식제 시나리오-당근', '풍식제 시나리오・당근'],
+      ['품식제 시나리오 · 마늘', '풍식제 시나리오・마늘'],
+      ['품식제 시나리오-딸기', '풍식제 시나리오・딸기'],
+    ] as const)
+      expect(all.correct(raw)).toMatchObject({ name, ambiguous: false });
+  });
+
+  it('다른 인자를 읽는 결과는 바뀌지 않는다', () => {
+    const names = [...catalog.raceNames, ...index.items.map((s) => s.name)];
+    for (const name of names) expect(all.correct(name)).toEqual(races.correct(name));
   });
 });

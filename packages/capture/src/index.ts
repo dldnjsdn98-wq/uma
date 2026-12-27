@@ -77,7 +77,7 @@ export function registerDefaultRecognizers(registry: RecognizerRegistry): () => 
   const offs = [
     registry.register('ownership:cards', () => ownershipRecognizer('cards')),
     registry.register('ownership:supports', () => ownershipRecognizer('supports')),
-    registry.register('factor', factorRecognizer),
+    registry.register('factor', () => factorRecognizer({ people: true })),
     registry.register('factor-reroll', factorRerollRecognizer),
   ];
   return () => offs.forEach((off) => off());

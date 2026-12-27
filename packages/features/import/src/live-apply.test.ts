@@ -27,8 +27,10 @@ vi.mock('@uma/runtime', async (orig) => {
   };
 });
 
-const { applyLive, live, removePending, sendPending, settings } = await import('./live-state.ts');
-const { applyEvent, emptyLive, factorRows, rowsOf } = await import('./live-review.ts');
+const { applyLive, live, ofConnection, removePending, sendPending, settings } =
+  await import('./live-state.ts');
+const { applyEvent, emptyLive, factorGroups, factorRows, includePerson, rowsOf, togglePick } =
+  await import('./live-review.ts');
 const { m } = await import('./messages.ts');
 
 const fail = async () => {
@@ -101,6 +103,75 @@ describe('applyLive', () => {
     expect(rowsOf(live.value, 'cards')).toHaveLength(0);
     expect(factorRows(live.value)).toHaveLength(0);
   });
+});
+
+describe('사람마다 따로 등록', () => {
+  const owner = {
+    id: '1.1',
+    role: 'ancestor' as const,
+    cardId: '110501',
+    row: 0,
+    column: 0 as const,
+  };
+  const targets = ['cards', 'supports', 'factors'] as const;
+  beforeEach(() => {
+    handlers.set('collection.applyOwnership', async () => ({ added: 1, changed: 0 }));
+    const parent = { ...events[1]!, key: 'p0', name: '파워', owner } as RecognitionEvent;
+    live.value = includePerson(applyEvent(live.value, parent), '1.1', true);
+  });
+
+  it('개체를 하나씩 만든다', async () => {
+    const send = vi.fn(async (_: unknown) => ({ individualId: 'i' }));
+    handlers.set('factors.addIndividual', send);
+    const r = await applyLive(targets);
+    expect(r).toMatchObject({
+      ok: true,
+      text: expect.stringContaining(m.live.appliedFactors(2, 2)),
+    });
+    expect(send.mock.calls.map(([p]) => (p as { factors: { name: string }[] }).factors)).toEqual([
+      [expect.objectContaining({ name: '스피드' })],
+      [expect.objectContaining({ name: '파워' })],
+    ]);
+    // 우마무스메는 알아본 사람만 적는다
+    expect(send.mock.calls[0]![0]).not.toHaveProperty('cardId');
+    expect(send.mock.calls[1]![0]).toMatchObject({ cardId: '110501' });
+  });
+
+  it('둘째에서 실패하면 보낸 사람만 지워, 다시 눌러도 같은 개체를 또 만들지 않는다', async () => {
+    let n = 0;
+    handlers.set('factors.addIndividual', async () => (n++ ? fail() : { individualId: 'i' }));
+    const r = await applyLive(targets);
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain(m.live.factorsFailed);
+    expect(factorRows(live.value).map((x) => x.key)).toEqual(['p0']);
+    expect(r.created).toEqual(['i']);
+  });
+
+  it('확인한 줄은 확인으로 보내고 만든 개체를 돌려준다. 임시 보관에는 확인을 남기지 않는다', async () => {
+    live.value = togglePick(live.value, 'p0', true);
+    const before = live.value;
+    await applyLive(['factors']);
+    const kept = settings.value.value.pendingFactors.flatMap((x) => x.factors);
+    expect(kept).toHaveLength(3);
+    expect(kept.some((f) => 'confirmed' in f)).toBe(false);
+
+    live.value = before;
+    let n = 0;
+    const send = vi.fn(async (_: unknown) => ({ individualId: `i${n++}` }));
+    handlers.set('factors.addIndividual', send);
+    expect((await applyLive(['factors'])).created).toEqual(['i0', 'i1']);
+    const rows = send.mock.calls.map(
+      ([p]) => (p as { factors: { confirmed?: true }[] }).factors[0],
+    );
+    expect(rows.map((f) => f!.confirmed)).toEqual([undefined, true]);
+  });
+});
+
+it('인자의 줄과 사람은 연결마다 구별한다', () => {
+  const owner = { id: '1.0', role: 'self' as const, cardId: null, row: 0, column: 0 as const };
+  const e = { ...events[1]!, owner } as RecognitionEvent;
+  live.value = [1, 2].map((gen) => ofConnection(gen, e)).reduce(applyEvent, emptyLive());
+  expect(factorGroups(live.value).map((g) => g.rows.length)).toEqual([1, 1]);
 });
 
 describe('보관한 인자', () => {

@@ -34,13 +34,20 @@ import {
   changeSummary,
   newSummary,
   toFactorEntryInput,
+  type FactorEntryOut,
   type NewSummary,
   type OwnershipLike,
   type LiveReview,
   type LiveTarget,
 } from './live-review.ts';
 import { liveStore } from './live-store.ts';
-import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
+import {
+  candidatesLogLine,
+  frameLogLine,
+  toFrameDiag,
+  type AndroidGameArea,
+  type FrameDiag,
+} from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
 import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
@@ -196,7 +203,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     onEvent(e) {
       // 끊은 연결이 늦게 낸 회차를 새 연결의 것과 섞지 않는다
       if (e.type === 'factor-reroll' && session.value?.source !== source) return;
-      onEvent(e);
+      onEvent(ofConnection(gen, e));
     },
     async beforeIngest(frame) {
       // 녹화 영상에는 [지금 화면 저장]이 없다
@@ -225,6 +232,9 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (diagEnabled.value) {
         const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
         debugLog(frameLogLine(info, stats.lastMs, game));
+        // 판정 못 한 화면은 후보마다 어긋난 탐침 색(화면 배치 보정 근거)
+        if (info.kind === 'other' && info.candidates?.length)
+          debugLog(candidatesLogLine(info, info.candidates));
       }
     },
   });
@@ -263,6 +273,23 @@ function onSourceEnded(source: FrameSource, reason: 'stopped' | 'ended' | 'error
   if (source.kind !== 'video') stopLive();
   else if (reason === 'stopped') return;
   ended.value = reason === 'error' ? 'error' : 'ended';
+}
+
+/** 인자의 줄과 사람 번호는 연결마다 처음부터 다시 매겨진다. 앞의 연결에서 남은 줄과 섞이지 않게 구별한다 */
+export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent {
+  if (e.type !== 'factor') return e;
+  const mark = (id: string) => `${gen}:${id}`;
+  return {
+    ...e,
+    key: mark(e.key),
+    ...(e.owner && {
+      owner: {
+        ...e.owner,
+        id: mark(e.owner.id),
+        ...(e.owner.self && { self: mark(e.owner.self) }),
+      },
+    }),
+  };
 }
 
 function onEvent(e: RecognitionEvent): void {
@@ -318,13 +345,11 @@ export function resetLive(): void {
   live.value = emptyLive(live.value.threshold);
 }
 
-export function dismissIndividualChange(): void {
-  live.value = { ...live.value, individualChange: false };
-}
-
 export interface ApplyOutcome {
   ok: boolean;
   text: string;
+  /** 만든 인자 개체 id(본인이 먼저). 화면은 옮기지 않는다 */
+  created?: string[];
 }
 
 /** 선택한 항목을 반영하는 중인지 */
@@ -349,9 +374,11 @@ async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutco
   const p = payloadOf(live.value);
   const cards = targets.includes('cards') ? p.cards : [];
   const supports = targets.includes('supports') ? p.supports : [];
-  const factors = targets.includes('factors') ? p.factors : [];
+  const individuals = targets.includes('factors') ? p.individuals : [];
   const parts: string[] = [];
-  const applied: LiveTarget[] = [];
+  /** 반영한 행 */
+  const applied: string[] = [];
+  const created: string[] = [];
   let failed = false;
   if (cards.length || supports.length) {
     if (!intents.has('collection.applyOwnership'))
@@ -359,44 +386,56 @@ async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutco
     try {
       const r = await intents.send('collection.applyOwnership', { cards, supports });
       parts.push(m.live.appliedOwnership(r.added, r.changed));
-      if (cards.length) applied.push('cards');
-      if (supports.length) applied.push('supports');
+      if (cards.length) applied.push(...p.keys.cards);
+      if (supports.length) applied.push(...p.keys.supports);
     } catch {
       return { ok: false, text: m.review.applyFailed };
     }
   }
-  if (factors.length) {
+  if (individuals.length) {
+    const direct = intents.has('factors.addIndividual');
+    let sent = 0;
+    let people = 0;
     try {
-      if (intents.has('factors.addIndividual')) {
-        await intents.send('factors.addIndividual', {
-          factors: factors.map(toFactorEntryInput),
-          source: 'capture',
-        });
-        parts.push(m.live.appliedFactors(factors.length));
-      } else {
-        await settings.update((s) => ({
-          ...s,
-          pendingFactors: [
-            ...s.pendingFactors.slice(-49),
-            { id: createId('capf'), createdAt: new Date().toISOString(), factors },
-          ],
-        }));
-        parts.push(m.live.stashedFactors(factors.length));
+      // 사람마다 개체 하나. 중간에 실패하면 보낸 사람의 행만 지운다
+      for (const { cardId, factors, keys } of individuals) {
+        if (direct) {
+          const { individualId } = await intents.send('factors.addIndividual', {
+            factors: factors.map(toFactorEntryInput),
+            source: 'capture',
+            ...(cardId && { cardId }),
+          });
+          created.push(individualId);
+        } else await stashFactors(factors);
+        applied.push(...keys);
+        sent += factors.length;
+        people++;
       }
-      applied.push('factors');
     } catch {
       if (!applied.length) return { ok: false, text: m.review.applyFailed };
       failed = true;
-      parts.push(m.live.factorsFailed);
     }
+    if (sent) parts.push((direct ? m.live.appliedFactors : m.live.stashedFactors)(sent, people));
+    if (failed) parts.push(m.live.factorsFailed);
   }
   if (!applied.length) return { ok: false, text: '' };
-  live.value = clearApplied(
-    live.value,
-    applied.flatMap((t) => p.keys[t]),
-  );
-  return { ok: !failed, text: parts.join(' · ') };
+  live.value = clearApplied(live.value, applied);
+  return { ok: !failed, text: parts.join(' · '), created };
 }
+
+/** 인자 평가가 없으면 임시로 보관한다 */
+const stashFactors = (factors: FactorEntryOut[]) =>
+  settings.update((s) => ({
+    ...s,
+    pendingFactors: [
+      ...s.pendingFactors.slice(-49),
+      {
+        id: createId('capf'),
+        createdAt: new Date().toISOString(),
+        factors: factors.map(({ confirmed: _, ...f }) => f),
+      },
+    ],
+  }));
 
 /** 지금 보내는 중인 보관 묶음 id(보관 목록에서 지울 때까지) */
 export const sendingPending = signal<ReadonlySet<string>>(new Set());
