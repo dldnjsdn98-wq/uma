@@ -1,6 +1,9 @@
 /** 게임 화면 연결 상태(D87): 겹친 연결 막기, 화면이 오지 않는지 보기 */
 import { signal } from '@preact/signals';
 import type { FrameSource } from '@uma/capture';
+import { getPlatform } from '@uma/runtime';
+import { toast } from '@uma/ui';
+import { m } from './messages.ts';
 import { live, startLive } from './state.ts';
 
 /** 연결하는 중(고르기·허락부터 인식 시작까지) */
@@ -22,5 +25,16 @@ export async function connectWith(
     return 'connected';
   } finally {
     connecting.value = false;
+  }
+}
+
+/** 육성 도우미 화면 밖(타일·바로 가기)에서 게임 화면 연결. 창 고르기가 필요한 플랫폼에서는 기억한 창이 있을 때만 된다 */
+export async function connectGame(): Promise<void> {
+  const { capture } = getPlatform();
+  if (!capture) return;
+  try {
+    await connectWith(() => capture.start());
+  } catch {
+    toast.error(m.live.failed);
   }
 }
