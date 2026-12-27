@@ -115,3 +115,18 @@ it('제안(T19b)은 이벤트 선택지 아래에 나오고, 단추는 같은 �
   rerender(<OverlayView snap={snap} clickThrough={false} />);
   expect(screen.queryByRole('region', { name: m.match.title })).toBeNull();
 });
+
+it('화면을 읽지 못하는 까닭 한 줄(T19b): 읽은 값은 그대로 두고, 다시 연결할 일이면 [앱 열기]', () => {
+  const onOpenApp = vi.fn();
+  const show = (trouble: 'away' | 'ended') => (
+    <OverlayView snap={{ ...full, trouble }} clickThrough={false} onOpenApp={onOpenApp} />
+  );
+  const { rerender } = render(show('away'));
+  expect(screen.getByText(m.trouble.away)).toBeTruthy();
+  expect(screen.getByText('지어낸 이벤트')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: m.openApp })).toBeNull();
+  rerender(show('ended'));
+  expect(screen.getByText(m.trouble.ended)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: m.openApp }));
+  expect(onOpenApp).toHaveBeenCalled();
+});

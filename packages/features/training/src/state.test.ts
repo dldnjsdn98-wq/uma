@@ -76,6 +76,11 @@ vi.mock('@uma/feature-goal/selectors', async () => {
   return { activeGoalProfile: signal(null) };
 });
 
+vi.mock('@uma/feature-import/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { liveFound: signal({ running: false, count: 0 }) };
+});
+
 const platform = {
   kind: 'web',
   capabilities: new Set(),
@@ -494,6 +499,64 @@ describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
     expect(W.stalled.value).toBe(false);
     S.stopLive();
     vi.useRealTimers();
+  });
+});
+
+describe('화면을 읽지 못하는 까닭(T19b)', () => {
+  const source = (kind = 'window') =>
+    ({ kind, stop() {}, onEnded: undefined }) as unknown as CaptureNs.FrameSource;
+  afterEach(() => {
+    S.stopLive();
+    S.ended.value = null;
+    vi.useRealTimers();
+  });
+
+  it('육성 화면을 못 본 채 몇 초 이어질 때만 알리고, 한 번 본 뒤의 장면에서는 알리지 않는다', async () => {
+    const W = await import('./frame-watch.ts');
+    const O = await import('./overlay-state.ts');
+    await S.startSession({});
+    vi.useFakeTimers();
+    await S.startLive(source());
+    W.watchFrame('other', null);
+    vi.advanceTimersByTime(3000);
+    W.watchFrame('owned-cards', null);
+    expect(O.troubleNow.value).toBeNull();
+    // 화면이 멈춰 프레임이 오지 않아도 센다
+    vi.advanceTimersByTime(8000);
+    expect(O.troubleNow.value).toBe('away');
+    // 결과 인자를 읽는 화면은 육성과 상관있다
+    W.watchFrame('factor-detail', null);
+    expect(O.troubleNow.value).toBeNull();
+    W.watchFrame('training-hud', null);
+    W.watchFrame('other', null);
+    vi.advanceTimersByTime(20_000);
+    expect(O.troubleNow.value).toBeNull();
+    S.pauseLive(true);
+    S.pauseLive(false);
+    W.watchFrame('other', null);
+    vi.advanceTimersByTime(20_000);
+    expect(O.troubleNow.value).toBeNull();
+    vi.advanceTimersByTime(W.STALL_MS);
+    expect(O.troubleNow.value).toBe('stalled');
+  });
+
+  it('공유가 끝나면 알리고, 읽은 값은 그대로다. 직접 끊은 것과 가져오기가 읽는 동안은 알리지 않는다', async () => {
+    const O = await import('./overlay-state.ts');
+    const live = await import('@uma/feature-import/selectors');
+    await S.startSession({});
+    S.setTurn(30, [1, 2, 3, 4, 5]);
+    let end: (r: 'ended') => void = () => {};
+    const src = { ...source(), onEnded: (cb: typeof end) => void (end = cb) };
+    await S.startLive(src as unknown as CaptureNs.FrameSource);
+    end('ended');
+    expect(O.troubleNow.value).toBe('ended');
+    expect(S.state.value.turns).toHaveLength(1);
+    (live.liveFound as unknown as { value: unknown }).value = { running: true, count: 0 };
+    expect(O.troubleNow.value).toBeNull();
+    (live.liveFound as unknown as { value: unknown }).value = { running: false, count: 0 };
+    await S.startLive(source());
+    S.stopLive();
+    expect(O.troubleNow.value).toBeNull();
   });
 });
 

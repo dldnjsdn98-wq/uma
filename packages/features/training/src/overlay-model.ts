@@ -107,11 +107,16 @@ export interface OverlaySnapshot {
   inherit?: InheritView;
   /** 이 패널이 게임의 읽을 자리를 덮음(전체 화면 공유, D85). 없으면 생략 */
   cover?: NonNullable<TrainingCover>;
+  /** 화면을 읽지 못하는 까닭(T19b). 읽는 중이면 생략 */
+  trouble?: OverlayTrouble;
   /** 저장한 덱과 잇기(TRN-11). 없으면 생략 */
   deckOffer?: DeckOffer;
   /** 끝난 육성의 인자 등록. 없으면 생략 */
   result?: ResultOffer;
 }
+
+/** away: 연결했지만 육성 화면을 아직 못 봄, stalled: 화면이 오지 않음, ended: 공유가 끝남 */
+export type OverlayTrouble = 'away' | 'stalled' | 'ended';
 
 export type DeckOffer =
   { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
@@ -165,6 +170,7 @@ interface SnapshotInput {
   choice?: ChoiceAdviceView | null;
   inherit?: InheritView | null;
   ask?: AskView | null;
+  trouble?: OverlayTrouble | null;
   deckOffer?: DeckOffer | null;
   result?: ResultOffer | null;
 }
@@ -187,6 +193,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
     ...(i.cover ? { cover: i.cover } : {}),
+    ...(i.trouble ? { trouble: i.trouble } : {}),
     ...(i.deckOffer ? { deckOffer: i.deckOffer } : {}),
     ...(i.result ? { result: i.result } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),

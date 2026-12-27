@@ -131,6 +131,22 @@ export function OverlayView({
           </Badge>
         </div>
       )}
+      {snap?.trouble && (
+        <div class="training-overlay__band" role="status">
+          <Badge
+            tone={snap.trouble === 'away' ? 'neutral' : 'warn'}
+            icon={snap.trouble === 'away' ? 'info' : 'warning'}
+          >
+            {m.trouble[snap.trouble]}
+          </Badge>
+          {/* 다시 연결하려면 화면 공유를 다시 허락해야 한다 */}
+          {snap.trouble !== 'away' && onOpenApp && (
+            <Button size="sm" icon="external" onClick={onOpenApp}>
+              {m.openApp}
+            </Button>
+          )}
+        </div>
+      )}
       {snap?.live === 'paused' && onResume && (
         <div class="training-overlay__band">
           <Button size="sm" variant="primary" onClick={onResume}>
