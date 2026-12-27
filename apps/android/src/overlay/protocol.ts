@@ -4,8 +4,8 @@
  *   `window.UmaOverlayHost`(WebViewCompat.addWebMessageListener) — `postMessage(json)` / 'message' 이벤트.
  * 앱 → 패널: `platform.overlay.publish` → OverlayPlugin.post → `data`(패널이 'ready'를 보낸 뒤부터 닿는다).
  * 네이티브 → 패널: 상태나 밝기가 바뀔 때와 패널이 `ready`를 보냈을 때 `state`.
- * 패널 → 네이티브: `close`·`click-through`·`collapse`·`open-app`은 네이티브가 처리하고, `ready`·`imports-pause`·`training-save-event`·`training-resume`·`training-ask-ai`는 앱으로 넘긴다.
- * 내용(page): 'training' = 육성 도우미 오버레이, 'imports' = 가져오기 카드(LiveStatus).
+ * 패널 → 네이티브: `close`·`click-through`·`collapse`·`open-app`은 네이티브가 처리하고, `ready`·`imports-pause`·`training-save-event`·`training-resume`·`training-ask-ai`·`imports-apply`는 앱으로 넘긴다.
+ * 내용(page): 'training' = 육성 도우미 오버레이, 'imports' = 가져오기 카드(LiveStatus, 저장 결과 AppliedOwn).
  */
 import type { OverlayPage, OverlayState } from '@uma/platform';
 
@@ -27,7 +27,21 @@ export type PanelOutbound =
   /** 육성 패널의 [다시 시작](라이브 일시 정지 중): 앱이 training.setPaused({ paused: false })로 */
   | { type: 'training-resume' }
   /** 육성 패널의 [AI에게 물어보기](TRN-17): 앱이 training.askAi로 묻고, 답은 'training' 내용으로 온다 */
-  | { type: 'training-ask-ai' };
+  | { type: 'training-ask-ai' }
+  /** 가져오기 카드의 [본인 인자 저장](T19b): 앱이 imports.applyFactors로. 카드에 보인 본인 인자만 저장한다 */
+  | { type: 'imports-apply' };
+
+/** 가져오기 카드에 보내는 값: LiveStatus + 버블에서 저장한 결과(T19b) */
+export interface AppliedOwn {
+  /** 저장할 때마다 바뀐다: 카드가 답이 온 것을 안다 */
+  id: number;
+  /** 저장한 인자 수. null = 하나도 저장하지 못함(오류) */
+  saved: number | null;
+  /** 누를 때 확실하지 않아 뺀 줄 수 */
+  skipped: number;
+  /** 여러 본인 중 일부만 저장함: 다시 누르면 나머지를 저장한다 */
+  partial: boolean;
+}
 
 /** 네이티브가 패널 WebView에 넣는 객체(WebMessageListener) */
 export interface OverlayHost {
