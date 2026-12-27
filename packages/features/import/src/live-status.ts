@@ -13,8 +13,21 @@ export interface LiveStatus {
   frames: number;
   /** 재획득 화면을 읽었을 때만: 읽는 회차와 줄 수 한 줄 */
   reroll?: string | null;
+  /** 읽은 본인 인자(버블의 [본인 인자 저장]). 없으면 싣지 않는다 */
+  own?: LiveOwn;
   /** 인식 진단일 때만: 진단 한 줄 */
   diag: string | null;
+}
+
+export interface LiveOwn {
+  /** 우마무스메 이름. 모르거나 여러 개체를 열어 봤으면 null */
+  name: string | null;
+  /** 저장하면 들어갈 인자 수 */
+  ready: number;
+  /** 확실하지 않아 저장에 들어가지 않는 줄 수. 저장은 할 수 있다 */
+  check: number;
+  /** 버블에서 저장한 것을 되돌릴 수 있는지 */
+  saved?: boolean;
 }
 
 export function toLiveStatus(i: {
@@ -24,6 +37,7 @@ export function toLiveStatus(i: {
   counts: { cards: number; supports: number; factors: number };
   frames: number;
   reroll?: string | null;
+  own?: LiveOwn | null;
   diag: string | null;
 }): LiveStatus {
   const screen = !i.running
@@ -40,6 +54,7 @@ export function toLiveStatus(i: {
     counts: { ...i.counts },
     frames: i.frames,
     reroll: i.reroll ?? null,
+    ...(i.own && { own: { ...i.own } }),
     diag: i.diag,
   };
 }
