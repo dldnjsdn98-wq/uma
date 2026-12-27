@@ -34,6 +34,7 @@ import {
   changeSummary,
   newSummary,
   toFactorEntryInput,
+  type FactorEntryOut,
   type NewSummary,
   type OwnershipLike,
   type LiveReview,
@@ -318,10 +319,6 @@ export function resetLive(): void {
   live.value = emptyLive(live.value.threshold);
 }
 
-export function dismissIndividualChange(): void {
-  live.value = { ...live.value, individualChange: false };
-}
-
 export interface ApplyOutcome {
   ok: boolean;
   text: string;
@@ -349,9 +346,10 @@ async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutco
   const p = payloadOf(live.value);
   const cards = targets.includes('cards') ? p.cards : [];
   const supports = targets.includes('supports') ? p.supports : [];
-  const factors = targets.includes('factors') ? p.factors : [];
+  const individuals = targets.includes('factors') ? p.individuals : [];
   const parts: string[] = [];
-  const applied: LiveTarget[] = [];
+  /** 반영한 행 */
+  const applied: string[] = [];
   let failed = false;
   if (cards.length || supports.length) {
     if (!intents.has('collection.applyOwnership'))
@@ -359,44 +357,50 @@ async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutco
     try {
       const r = await intents.send('collection.applyOwnership', { cards, supports });
       parts.push(m.live.appliedOwnership(r.added, r.changed));
-      if (cards.length) applied.push('cards');
-      if (supports.length) applied.push('supports');
+      if (cards.length) applied.push(...p.keys.cards);
+      if (supports.length) applied.push(...p.keys.supports);
     } catch {
       return { ok: false, text: m.review.applyFailed };
     }
   }
-  if (factors.length) {
+  if (individuals.length) {
+    const direct = intents.has('factors.addIndividual');
+    let sent = 0;
+    let people = 0;
     try {
-      if (intents.has('factors.addIndividual')) {
-        await intents.send('factors.addIndividual', {
-          factors: factors.map(toFactorEntryInput),
-          source: 'capture',
-        });
-        parts.push(m.live.appliedFactors(factors.length));
-      } else {
-        await settings.update((s) => ({
-          ...s,
-          pendingFactors: [
-            ...s.pendingFactors.slice(-49),
-            { id: createId('capf'), createdAt: new Date().toISOString(), factors },
-          ],
-        }));
-        parts.push(m.live.stashedFactors(factors.length));
+      // 사람마다 개체 하나. 중간에 실패하면 보낸 사람의 행만 지운다
+      for (const { factors, keys } of individuals) {
+        if (direct)
+          await intents.send('factors.addIndividual', {
+            factors: factors.map(toFactorEntryInput),
+            source: 'capture',
+          });
+        else await stashFactors(factors);
+        applied.push(...keys);
+        sent += factors.length;
+        people++;
       }
-      applied.push('factors');
     } catch {
       if (!applied.length) return { ok: false, text: m.review.applyFailed };
       failed = true;
-      parts.push(m.live.factorsFailed);
     }
+    if (sent) parts.push((direct ? m.live.appliedFactors : m.live.stashedFactors)(sent, people));
+    if (failed) parts.push(m.live.factorsFailed);
   }
   if (!applied.length) return { ok: false, text: '' };
-  live.value = clearApplied(
-    live.value,
-    applied.flatMap((t) => p.keys[t]),
-  );
+  live.value = clearApplied(live.value, applied);
   return { ok: !failed, text: parts.join(' · ') };
 }
+
+/** 인자 평가가 없으면 임시로 보관한다 */
+const stashFactors = (factors: FactorEntryOut[]) =>
+  settings.update((s) => ({
+    ...s,
+    pendingFactors: [
+      ...s.pendingFactors.slice(-49),
+      { id: createId('capf'), createdAt: new Date().toISOString(), factors },
+    ],
+  }));
 
 /** 지금 보내는 중인 보관 묶음 id(보관 목록에서 지울 때까지) */
 export const sendingPending = signal<ReadonlySet<string>>(new Set());

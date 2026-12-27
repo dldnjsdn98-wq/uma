@@ -1,0 +1,215 @@
+/**
+ * 인자 상세(계승 탭)의 줄을 사람마다 나누기(순수).
+ *
+ * 탭에는 본인, 부모, 조부모의 인자가 위에서부터 이어진다. 한 사람의 목록은 늘 파란 인자 줄로 시작하고, 본인의 목록만
+ * 초록 '인자' 띠 바로 아래에 있다. 스크롤 추적이 이어진 동안(구간)은 자리로 나누고, 끊긴 구간끼리는 같은 자리의 줄이
+ * 같을 때만 잇는다. 이을 수 없으면 누구 것인지 모르는 것으로 둔다.
+ */
+import { editDistance } from './edit-distance.ts';
+
+export interface SeenCard {
+  key: string;
+  /** 구간 안의 세로 자리 */
+  y: number;
+  column: 0 | 1;
+  name: string | null;
+  stars: number | null;
+}
+
+/** 한 사람의 첫 줄(파란 인자가 있는 줄) */
+export interface PersonStart {
+  y: number;
+  /** 초록 '인자' 띠 바로 아래: 본인 */
+  self: boolean;
+  /** 초상으로 알아본 카드 */
+  cardId: string | null;
+}
+
+/** 스크롤 추적이 이어진 구간 하나 */
+export interface FactorSegment {
+  id: number;
+  /** 화면 위쪽 초상으로 알아본 본인의 카드 */
+  owner: string | null;
+  /** 줄 간격 */
+  pitch: number;
+  starts: readonly PersonStart[];
+  cards: readonly SeenCard[];
+}
+
+export interface FactorPerson {
+  id: string;
+  role: 'self' | 'ancestor' | 'unknown';
+  cardId: string | null;
+}
+
+export interface FactorPlace {
+  person: FactorPerson;
+  /** 그 사람의 목록에서 몇 번째 줄인지(0부터) */
+  row: number;
+  column: 0 | 1;
+}
+
+type Cell = Pick<SeenCard, 'name' | 'stars'>;
+/** 줄 번호와 열 → 칸 */
+type Cells = Map<string, Cell>;
+const at = (row: number, column: number) => `${row}:${column}`;
+
+interface Part {
+  segment: number;
+  owner: string | null;
+  start: PersonStart | null;
+  cells: Cells;
+  cards: { key: string; row: number; column: 0 | 1 }[];
+  /** 목록의 끝까지 보였으면 줄 수(다음 사람의 첫 줄이 있다) */
+  length: number | null;
+}
+
+interface Known {
+  person: FactorPerson;
+  owner: string | null;
+  cells: Cells;
+  length: number | null;
+}
+
+/** 글자 몇 개를 다르게 읽은 같은 이름 */
+const SAME_NAME = 0.66;
+
+function partsOf(s: FactorSegment): Part[] {
+  const starts = [...s.starts].sort((a, b) => a.y - b.y);
+  const slack = s.pitch / 2;
+  const make = (start: PersonStart | null, from: number, to: number): Part => {
+    const mine = s.cards.filter((c) => c.y >= from - slack && c.y < to - slack);
+    const base = start?.y ?? Math.min(...mine.map((c) => c.y));
+    const cards = mine.map((c) => ({
+      key: c.key,
+      row: Math.round((c.y - base) / s.pitch),
+      column: c.column,
+    }));
+    const cells: Cells = new Map();
+    mine.forEach((c, i) => {
+      const { row, column } = cards[i]!;
+      if (c.name || c.stars) cells.set(at(row, column), { name: c.name, stars: c.stars });
+    });
+    const last = Math.max(-1, ...cards.map((c) => c.row));
+    return {
+      segment: s.id,
+      owner: s.owner,
+      start,
+      cells,
+      cards,
+      length: Number.isFinite(to) ? last + 1 : null,
+    };
+  };
+  const out = starts.map((st, i) => make(st, st.y, starts[i + 1]?.y ?? Infinity));
+  const before = make(null, -Infinity, starts[0]?.y ?? Infinity);
+  return before.cards.length ? [before, ...out] : out;
+}
+
+/** 겹친 칸 견주기. same: 같은 목록이면 true, 다른 목록이면 false, 겹친 칸이 모자라면 null. exact = 글자까지 같은 이름의 수 */
+function compare(a: Known, p: Part, shift: number): { same: boolean | null; exact: number } {
+  let [cells, names, wrongStars, exact] = [0, 0, 0, 0];
+  for (const [k, c] of p.cells) {
+    const [row, column] = k.split(':').map(Number) as [number, number];
+    const o = a.cells.get(at(row + shift, column));
+    if (!o || !o.name || !c.name) continue;
+    cells++;
+    if (o.name === c.name) exact++;
+    const wrong = editDistance(o.name, c.name) / Math.max(o.name.length, c.name.length);
+    if (1 - wrong >= SAME_NAME) names++;
+    if (o.stars && c.stars && o.stars !== c.stars) wrongStars++;
+  }
+  if (names >= Math.max(2, cells / 2) && wrongStars <= cells / 5) return { same: true, exact };
+  return { same: cells >= 4 ? false : null, exact };
+}
+
+const conflicts = (a: string | null, b: string | null) => !!a && !!b && a !== b;
+
+/** 이 부분이 아는 사람의 목록에 이어지면 몇 줄 아래인지. 아니면 null */
+function shiftOnto(k: Known, p: Part): number | null {
+  if (conflicts(k.owner, p.owner)) return null;
+  if (p.start) {
+    if (p.start.self !== (k.person.role === 'self') || k.person.role === 'unknown') return null;
+    if (conflicts(k.person.cardId, p.start.cardId)) return null;
+    const { same } = compare(k, p, 0);
+    // 본인은 한 화면에 하나라, 아직 겹친 칸이 모자라면 같은 사람으로 본다
+    return (same ?? p.start.self) ? 0 : null;
+  }
+  const rows = [...k.cells.keys()].map((x) => Number(x.split(':')[0]));
+  const height = Math.max(0, ...p.cards.map((c) => c.row)) + 1;
+  /**
+   * 자리를 모르고 잇는 것이라 닮은 이름(레이스의 진수·속, ·체, ·지)만으로는 잇지 않는다. 글자까지 같은 이름이 둘 이상이고
+   * 가장 많은 자리 하나로 본다(이름은 사전으로 고쳐 온 것이라 같은 줄이면 대개 똑같다)
+   */
+  let best: { shift: number; exact: number; tie: boolean } | null = null;
+  for (let shift = 0; shift <= Math.max(-1, ...rows); shift++) {
+    // 목록이 끝난 자리는 어긋날 수 없다
+    if (k.length !== null && shift + height > k.length) continue;
+    if (k.length !== null && p.length !== null && shift + p.length !== k.length) continue;
+    const { same, exact } = compare(k, p, shift);
+    if (!same || exact < 2 || (best && exact < best.exact)) continue;
+    const tie: boolean = best !== null && exact === best.exact;
+    best = { shift, exact, tie };
+  }
+  return best && !best.tie ? best.shift : null;
+}
+
+function absorb(k: Known, p: Part, shift: number): void {
+  for (const [key, c] of p.cells) {
+    const [row, column] = key.split(':').map(Number) as [number, number];
+    const to = at(row + shift, column);
+    const old = k.cells.get(to);
+    k.cells.set(to, { name: old?.name ?? c.name, stars: old?.stars ?? c.stars });
+  }
+  if (p.length !== null) k.length ??= p.length + shift;
+  k.owner ??= p.owner;
+  const cardId = p.start?.cardId ?? null;
+  if (cardId && !k.person.cardId) k.person = { ...k.person, cardId };
+}
+
+/** 카드 key → 누구의 몇 번째 줄인지. 사람 id는 처음 본 구간과 순서로 정해, 다시 불러도 같다 */
+export function resolvePeople(segments: readonly FactorSegment[]): Map<string, FactorPlace> {
+  const known: Known[] = [];
+  const placed: { part: Part; to: Known; shift: number }[] = [];
+  const parts = segments.flatMap(partsOf);
+  const attach = (p: Part): boolean => {
+    const hits = known.flatMap((k) => {
+      const shift = shiftOnto(k, p);
+      return shift === null ? [] : [{ k, shift }];
+    });
+    // 둘 이상에 이어지면 가를 수 없다. 첫 줄부터 아는 목록은 먼저 본 사람으로 본다
+    if (!hits.length || (!p.start && hits.length > 1)) return false;
+    const { k, shift } = hits[0]!;
+    absorb(k, p, shift);
+    placed.push({ part: p, to: k, shift });
+    return true;
+  };
+  const add = (p: Part, id: string, role: FactorPerson['role']) => {
+    const cardId = role === 'self' ? (p.start?.cardId ?? p.owner) : (p.start?.cardId ?? null);
+    const k: Known = {
+      person: { id, role, cardId },
+      owner: p.owner,
+      cells: new Map(),
+      length: null,
+    };
+    absorb(k, p, 0);
+    known.push(k);
+    placed.push({ part: p, to: k, shift: 0 });
+  };
+  for (const p of parts) {
+    const n = known.filter((k) => k.person.id.startsWith(`${p.segment}.`)).length;
+    if (p.start && !attach(p)) add(p, `${p.segment}.${n}`, p.start.self ? 'self' : 'ancestor');
+  }
+  // 이은 만큼 목록이 길어지므로, 더 이을 것이 없을 때까지
+  let rest = parts.filter((p) => !p.start);
+  for (let before = -1; before !== rest.length;) {
+    before = rest.length;
+    rest = rest.filter((p) => !attach(p));
+  }
+  for (const p of rest) if (!attach(p)) add(p, `${p.segment}.u`, 'unknown');
+
+  const out = new Map<string, FactorPlace>();
+  for (const { part, to, shift } of placed)
+    for (const c of part.cards)
+      out.set(c.key, { person: to.person, row: c.row + shift, column: c.column });
+  return out;
+}

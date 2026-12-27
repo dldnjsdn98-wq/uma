@@ -4,7 +4,7 @@ import { createDataClient, fetchFromBaseUrl } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import { catalog, loadCatalog } from './catalog.ts';
 
-/** 청·적 인자. 여기에 스킬 이름과 특수 인자, 레이스 이름을 더한다 */
+/** 청·적 인자. 여기에 스킬 이름과 특수 인자, 시나리오 인자, 레이스 이름을 더한다 */
 const BASE_FACTORS = [
   '스피드',
   '스태미나',
@@ -22,16 +22,21 @@ const BASE_FACTORS = [
   '선입',
   '추입',
 ];
-/** 인자 이름 사전: 청·적 인자, 스킬, 특수 인자, 레이스 */
+/**
+ * 인자 이름 사전: 청·적 인자, 스킬, 특수 인자, 레이스, 시나리오 인자. 시나리오 인자는 효과 데이터(details)에만 있다. 그 데이터의
+ * 나머지는 표기만 다른 이름(텐노상 (봄))이나 미출시라 넣지 않는다: 같은 이름이 둘이면 애매한 것으로 본다
+ */
 export const factorNamesOf = (
   skills: readonly { name: string }[],
   catalog: { items: readonly { name: string }[]; raceNames: readonly string[] },
+  details: readonly { name: string; kind: string | null; localized: boolean }[] = [],
 ): string[] => [
   ...new Set([
     ...BASE_FACTORS,
     ...skills.map((s) => s.name),
     ...catalog.items.map((f) => f.name),
     ...catalog.raceNames,
+    ...details.filter((f) => f.kind === 'scenario' && f.localized).map((f) => f.name),
   ]),
 ];
 let dictionary: Promise<string[]> | null = null;
@@ -39,11 +44,12 @@ let dictionary: Promise<string[]> | null = null;
 export function factorDictionary(): Promise<string[]> {
   dictionary ??= (async () => {
     const client = createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) });
-    const [skills, catalog] = await Promise.all([
+    const [skills, catalog, details] = await Promise.all([
       client.load('skillIndex'),
       client.load('factorCatalog'),
+      client.load('factorDetails'),
     ]);
-    return factorNamesOf(skills.items, catalog);
+    return factorNamesOf(skills.items, catalog, details.items);
   })().catch(() => {
     dictionary = null;
     return BASE_FACTORS;

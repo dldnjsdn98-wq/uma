@@ -1,0 +1,156 @@
+/**
+ * 인자 상세(계승 탭)의 줄을 본인과 계승 근원으로 나누기. 실기기 태블릿 캡처 두 장(본인의 위쪽, 본인의 끝과 부모)을 겹친 줄로
+ * 이어 긴 목록을 만들고, 그 안을 스크롤한 화면으로 읽는다.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadScreenProfiles, type RecognitionEvent } from '@uma/capture';
+import { buildFactorCatalog, normalizeFactorName } from '@uma/domain/factors';
+import type { RgbaImage } from '@uma/vision';
+import { hasKoreanFont, nodeOcr, ROOT, runFrames } from './harness.ts';
+
+const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+interface Row {
+  name: string;
+  stars: number;
+}
+const truth = json('fixtures/capture/tablet/truth-125.json').factors as Record<
+  string,
+  { own: Row[]; parent?: Row[] }
+>;
+const TOP = truth['tablet_factor_top.jpg']!.own;
+const REST = truth['tablet_factor_parent.jpg']!;
+const SELF = [...TOP, ...REST.own.slice(2)];
+const factorNames = buildFactorCatalog({
+  skills: json('packages/data/generated/skills/index.json').items,
+  details: json('packages/data/generated/factor-details.json').items,
+  catalog: json('packages/data/generated/factor-catalog.json'),
+}).names();
+
+/** 캡처(1904×3040)를 폭 952로 줄인 화면에서 목록이 보이는 자리와, 두 캡처가 이어지는 세로 거리 */
+const W = 952;
+const CLIP = { top: 690, bottom: 1318 };
+const JOIN = 541;
+
+async function load(file: string): Promise<RgbaImage> {
+  const { data, info } = await sharp(path.join(ROOT, 'fixtures/capture', file))
+    .resize({ width: W })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
+}
+
+type Factor = Extract<RecognitionEvent, { type: 'factor' }>;
+const latest = (events: readonly RecognitionEvent[]) => {
+  const m = new Map<string, Factor>();
+  for (const e of events) if (e.type === 'factor') m.set(e.key, e);
+  return [...m.values()];
+};
+/** 사람마다 [역할, 카드, 줄 순서의 인자]. 같은 칸을 두 번 읽었으면 하나로 */
+const people = (events: readonly RecognitionEvent[]) => {
+  const out = new Map<
+    string,
+    { role: string; cardId: string | null; cells: Map<number, Factor> }
+  >();
+  for (const f of latest(events)) {
+    const o = f.owner!;
+    const p = out.get(o.id) ?? { role: o.role, cardId: o.cardId, cells: new Map() };
+    p.cells.set(o.row * 2 + o.column, f);
+    out.set(o.id, p);
+  }
+  return [...out.values()].map((p) => ({
+    role: p.role,
+    cardId: p.cardId,
+    rows: [...p.cells].sort((a, b) => a[0] - b[0]).map(([, f]) => f),
+  }));
+};
+/** 별은 모두 맞아야 하고, 이름은 테서랙트가 틀리는 것이 있어 맞은 수로 본다 */
+function expectRows(got: readonly Factor[], want: readonly Row[], names: number) {
+  expect(got.map((f) => f.stars)).toEqual(want.map((r) => r.stars));
+  const same = got.filter(
+    (f, i) => normalizeFactorName(f.name ?? '') === normalizeFactorName(want[i]!.name),
+  );
+  expect(same.length, got.map((f) => f.name).join(' | ')).toBeGreaterThanOrEqual(names);
+}
+
+describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누기', () => {
+  const ocr = nodeOcr();
+  let top: RgbaImage;
+  let rest: RgbaImage;
+  beforeAll(async () => {
+    [top, rest] = [
+      await load('tablet/tablet_factor_top.jpg'),
+      await load('tablet/tablet_factor_parent.jpg'),
+    ];
+  });
+  afterAll(() => ocr.dispose());
+
+  /** 목록을 y만큼 내린 화면(0 = 맨 위, JOIN = 둘째 캡처) */
+  const scrolled = (y: number): RgbaImage => {
+    const data = new Uint8ClampedArray(top.data);
+    const line = W * 4;
+    for (let row = CLIP.top; row < CLIP.bottom; row++) {
+      const src = row + y;
+      // 첫 캡처의 아래 끝은 반쯤 잘린 줄이라 조금 앞에서 둘째 캡처로 넘어간다
+      const from = src < CLIP.bottom - 60 ? top : rest;
+      const s = from === top ? src : src - JOIN;
+      data.set(from.data.subarray(s * line, (s + 1) * line), row * line);
+    }
+    return { ...top, data };
+  };
+  const run = (frames: RgbaImage[]) =>
+    runFrames(
+      frames.map((f) => async () => f),
+      { ocr, factorNames, profiles: loadScreenProfiles(), sampler: { skipSimilar: false } },
+    );
+  const slow = (from: number, to: number, step = 60) =>
+    Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => scrolled(from + i * step));
+
+  it('천천히 내리면 본인 18개와 계승 근원을 나누고, 초상으로 카드를 안다', async () => {
+    const got = people((await run([scrolled(0), scrolled(0), ...slow(0, 540), rest, rest])).events);
+    expect(got.map((p) => [p.role, p.cardId])).toEqual([
+      ['self', '111601'],
+      ['ancestor', '110001'],
+    ]);
+    expectRows(got[0]!.rows, SELF, 18);
+    // 본인의 인자는 모두 충돌 없이 두 표 이상이라 검토 목록에서 저절로 골라진다
+    expect(got[0]!.rows.filter((f) => f.conflict || f.votes.name < 2)).toEqual([]);
+    for (const f of got[0]!.rows) expect(f.votes.total).toBeLessThanOrEqual(6);
+    expectRows(got[1]!.rows, REST.parent!.slice(0, got[1]!.rows.length), 6);
+    expect(got[1]!.rows.length).toBeGreaterThanOrEqual(12);
+  }, 120_000);
+
+  it('빠르게 넘겨 스크롤이 끊겨도 겹친 줄로 잇는다', async () => {
+    const twice = (y: number) => [scrolled(y), scrolled(y), scrolled(y)];
+    const got = people((await run([...twice(0), ...twice(330), rest, rest, rest])).events);
+    expect(got.map((p) => p.role)).toEqual(['self', 'ancestor']);
+    expectRows(got[0]!.rows, SELF, 15);
+  }, 120_000);
+
+  it('중간부터 보면 본인의 줄은 모름으로 두고, 계승 근원은 가른다', async () => {
+    const got = people((await run([rest, rest, rest])).events);
+    expect(got.map((p) => [p.role, p.rows.length > 4]).sort()).toEqual([
+      ['ancestor', true],
+      ['unknown', false],
+    ]);
+  }, 120_000);
+
+  it('폴드 캡처도 본인의 첫 줄과 카드를 읽는다', async () => {
+    const { data, info } = await sharp(path.join(ROOT, 'fixtures/capture/fold/fold_factor_01.jpg'))
+      .resize({ width: 720 })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const img = { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
+    const [self, ...others] = people((await run([img, img, img])).events);
+    expect(others).toEqual([]);
+    expect([self!.role, self!.cardId]).toEqual(['self', '110501']);
+    expect(self!.rows.slice(0, 2).map((f) => [f.color, f.stars])).toEqual([
+      ['blue', 2],
+      ['red', 2],
+    ]);
+  }, 120_000);
+});

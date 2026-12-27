@@ -4,11 +4,13 @@
  * - 인식 사건(RecognitionEvent)을 key로 모아 대상(말·서포트·인자)별 행을 만든다. 같은 key가 다시 오면 갱신.
  * - 선택: 사용자가 건드리지 않은 행은 "높은 일치도 자동 선택" 기준값으로 정한다. 건드린 행은 그대로 둔다.
  * - 사용자가 고친 값(다른 후보·돌파·인자 이름·별)은 이후 사건이 와도 덮어쓰지 않는다.
+ * - 인자는 사람마다 묶는다. 본인만 저절로 고르고, 계승 근원과 누구 것인지 모르는 줄은 사용자가 담겠다고 한 것만 고른다.
  * - 같은 id를 가리키는 행이 여럿이면(대안을 바꿔서) 반영할 때 하나로 합친다.
  */
 import type {
   CandidateAlternative,
   FactorColor,
+  FactorOwner,
   RecognitionEvent,
   RgbaPixels,
 } from '@uma/schema/capture';
@@ -43,6 +45,8 @@ export interface FactorRow {
   votes: { name: number; stars: number; total: number };
   raw: string[];
   thumb?: RgbaPixels;
+  /** 누구의 몇 번째 줄인지(없으면 모두 한 사람으로 본다) */
+  owner?: FactorOwner;
   /** 사용자가 고친 값 */
   edit?: { name?: string; stars?: 1 | 2 | 3 };
   pick?: boolean;
@@ -54,8 +58,8 @@ export interface LiveReview {
   factors: Map<string, FactorRow>;
   /** 자동 선택 기준(일치도 0~1) */
   threshold: number;
-  /** 다른 개체로 보인다는 알림이 왔는지(사용자가 닫을 때까지) */
-  individualChange: boolean;
+  /** 사용자가 담거나 뺀 사람(FactorOwner.id). 모르는 줄을 담으면 본인의 것으로 본다. 본인은 늘 담는다 */
+  people: ReadonlyMap<string, boolean>;
 }
 
 const DEFAULT_THRESHOLD = 0.5;
@@ -64,7 +68,7 @@ export const emptyLive = (threshold = DEFAULT_THRESHOLD): LiveReview => ({
   own: new Map(),
   factors: new Map(),
   threshold,
-  individualChange: false,
+  people: new Map(),
 });
 
 export const ownId = (r: OwnRow): string => r.chosen ?? r.alternatives[0]?.id ?? '';
@@ -85,11 +89,26 @@ export const factorConfident = (r: FactorRow): boolean =>
 export function isPicked(s: LiveReview, r: OwnRow | FactorRow): boolean {
   if (r.pick !== undefined) return r.pick;
   if ('target' in r) return ownScore(r) >= s.threshold;
-  return factorConfident(r);
+  return isIncluded(s, r.owner) && factorConfident(r);
+}
+
+/** 이 사람의 줄을 담는지 */
+export const isIncluded = (s: LiveReview, owner: FactorOwner | undefined): boolean =>
+  !owner || owner.role === 'self' || s.people.get(owner.id) === true;
+
+/** 계승 근원이나 모르는 줄을 담거나 뺀다. 따로 고르고 뺀 줄은 처음으로 돌린다 */
+export function includePerson(s: LiveReview, id: string, on: boolean): LiveReview {
+  const factors = new Map(
+    [...s.factors].map(([k, r]) => {
+      if (r.owner?.id !== id) return [k, r];
+      const { pick: _, ...rest } = r;
+      return [k, rest];
+    }),
+  );
+  return { ...s, factors, people: new Map(s.people).set(id, on) };
 }
 
 export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
-  if (e.type === 'individual-change') return { ...s, individualChange: true };
   if (e.type === 'candidate') {
     const own = new Map(s.own);
     const prev = own.get(e.key);
@@ -121,6 +140,7 @@ export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
       votes: e.votes,
       raw: e.raw,
       at: prev?.at ?? e.at,
+      ...(e.owner ? { owner: e.owner } : {}),
       ...(e.thumb ? { thumb: e.thumb } : prev?.thumb ? { thumb: prev.thumb } : {}),
     });
     return { ...s, factors };
@@ -163,10 +183,12 @@ export const setThreshold = (s: LiveReview, t: number): LiveReview => ({
   ...s,
   threshold: Math.min(1, Math.max(0, t)),
 });
-/** 대상 하나의 선택을 모두 켜거나 끈다 */
+/** 대상 하나의 선택을 모두 켜거나 끈다. 담지 않은 사람의 인자는 그대로 둔다 */
 export function pickAll(s: LiveReview, target: LiveTarget, on: boolean): LiveReview {
   if (target === 'factors') {
-    const factors = new Map([...s.factors].map(([k, r]) => [k, { ...r, pick: on }]));
+    const factors = new Map(
+      [...s.factors].map(([k, r]) => [k, isIncluded(s, r.owner) ? { ...r, pick: on } : r]),
+    );
     return { ...s, factors };
   }
   const own = new Map(
@@ -181,6 +203,43 @@ export function rowsOf(s: LiveReview, target: 'cards' | 'supports'): OwnRow[] {
 }
 export const factorRows = (s: LiveReview): FactorRow[] =>
   [...s.factors.values()].sort((a, b) => a.at - b.at);
+
+/** 한 사람의 인자 */
+export interface FactorGroup {
+  /** 사람을 나누지 못하는 화면에서 읽었으면 '' */
+  id: string;
+  role: FactorOwner['role'];
+  cardId: string | null;
+  /** 게임 화면의 줄 순서 */
+  rows: FactorRow[];
+  /** rows와 같은 칸을 다시 읽은 줄(스크롤이 끊겼다 이어짐). 보이지 않고, 반영하면 함께 지운다 */
+  repeats: FactorRow[];
+}
+
+const ROLES: FactorOwner['role'][] = ['self', 'ancestor', 'unknown'];
+/** 같은 칸을 두 번 읽었을 때 쓸 줄: 사용자가 건드린 것, 믿을 만한 것, 표가 많은 것 */
+const weight = (r: FactorRow) =>
+  (r.edit || r.pick !== undefined ? 1000 : 0) + (factorConfident(r) ? 100 : 0) + r.votes.name;
+
+/** 인자를 사람마다 묶는다: 본인, 계승 근원, 모르는 줄 순서 */
+export function factorGroups(s: LiveReview): FactorGroup[] {
+  const groups = new Map<string, FactorGroup>();
+  for (const r of factorRows(s)) {
+    const { id = '', role = 'self', cardId = null } = r.owner ?? {};
+    const g = groups.get(id) ?? { id, role, cardId, rows: [], repeats: [] };
+    groups.set(id, g);
+    g.cardId ??= cardId;
+    const same = g.rows.findIndex(
+      (x) => r.owner && x.owner?.row === r.owner.row && x.owner.column === r.owner.column,
+    );
+    if (same < 0) g.rows.push(r);
+    else if (weight(r) > weight(g.rows[same]!)) g.repeats.push(...g.rows.splice(same, 1, r));
+    else g.repeats.push(r);
+  }
+  const place = (r: FactorRow) => (r.owner ? r.owner.row * 2 + r.owner.column : 0);
+  for (const g of groups.values()) g.rows.sort((a, b) => place(a) - place(b));
+  return [...groups.values()].sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role));
+}
 
 /**
  * 화면 인식이 모은 인자(임시 보관 store와 같은 모양, 색은 캡처 분류 blue·red·green·white, 일치도 0~1).
@@ -225,9 +284,16 @@ export function toFactorEntryInput(f: FactorEntryOut): FactorEntryInput {
 export interface LivePayload {
   cards: string[];
   supports: { id: string; limitBreak: LimitBreak }[];
-  factors: FactorEntryOut[];
+  /** 사람마다 따로 등록할 인자 */
+  individuals: FactorIndividual[];
   /** 대상별로 이 반영에 들어간 행 key(반영 뒤 이 행만 지운다) */
-  keys: Record<LiveTarget, string[]>;
+  keys: Record<'cards' | 'supports', string[]>;
+}
+
+export interface FactorIndividual {
+  cardId: string | null;
+  factors: FactorEntryOut[];
+  keys: string[];
 }
 
 /** 저장 형식 상한(live-store)과 맞춘다 */
@@ -237,7 +303,7 @@ const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) : t);
 export function payloadOf(s: LiveReview): LivePayload {
   const cards = new Set<string>();
   const supports = new Map<string, LimitBreak>();
-  const keys: LivePayload['keys'] = { cards: [], supports: [], factors: [] };
+  const keys: LivePayload['keys'] = { cards: [], supports: [] };
   for (const r of s.own.values()) {
     if (!isPicked(s, r)) continue;
     const id = ownId(r);
@@ -257,20 +323,43 @@ export function payloadOf(s: LiveReview): LivePayload {
       );
     }
   }
-  const factors: FactorEntryOut[] = [];
-  const seen = new Set<string>();
-  for (const r of factorRows(s)) {
+  return {
+    cards: [...cards],
+    supports: [...supports].map(([id, limitBreak]) => ({ id, limitBreak })),
+    individuals: individualsOf(s),
+    keys,
+  };
+}
+
+/** 등록할 개체들. 모르는 줄을 담았으면 본인에 더한다(본인이 여럿이면 마지막에 연 개체) */
+function individualsOf(s: LiveReview): FactorIndividual[] {
+  const out: FactorIndividual[] = [];
+  let self: FactorIndividual | null = null;
+  for (const g of factorGroups(s)) {
+    let to: FactorIndividual = { cardId: g.cardId, factors: [], keys: [] };
+    if (g.role === 'unknown' && self) to = self;
+    else out.push(to);
+    if (g.role === 'self') self = to;
+    addFactors(s, g, to);
+  }
+  return out.filter((x) => x.factors.length);
+}
+
+function addFactors(s: LiveReview, g: FactorGroup, to: FactorIndividual): void {
+  // 자리를 모르고 읽은 같은 인자는 합친다(같은 이름·별)
+  const seen = new Set(to.factors.map((f) => `${f.name}|${f.stars}`));
+  const before = to.keys.length;
+  for (const r of g.rows) {
     if (!isPicked(s, r)) continue;
     const name = factorName(r);
     const stars = factorStars(r);
     if (!name || !stars) continue;
-    keys.factors.push(r.key);
-    // 추적이 끊겨 같은 카드가 두 행이 된 경우를 합친다(같은 이름·별)
+    to.keys.push(r.key);
     const k = `${name}|${stars}`;
     if (seen.has(k)) continue;
     seen.add(k);
     const raw = clip(r.raw.slice(0, 3).join(' / '), 200);
-    factors.push({
+    to.factors.push({
       name: clip(name, 80),
       stars,
       ...(r.color ? { colorCategory: r.color } : {}),
@@ -278,13 +367,12 @@ export function payloadOf(s: LiveReview): LivePayload {
       confidence: r.edit?.name ? 1 : r.votes.total ? r.votes.name / r.votes.total : 0,
     });
   }
-  return {
-    cards: [...cards],
-    supports: [...supports].map(([id, limitBreak]) => ({ id, limitBreak })),
-    factors,
-    keys,
-  };
+  if (to.keys.length > before) to.keys.push(...g.repeats.map((r) => r.key));
 }
+
+/** 보낼 인자 수 */
+export const factorCount = (p: LivePayload): number =>
+  p.individuals.reduce((n, x) => n + x.factors.length, 0);
 
 export interface LiveSummary {
   cards: number;
@@ -300,7 +388,7 @@ export function summaryOf(s: LiveReview): LiveSummary {
     cards: p.cards.length,
     supports: p.supports.length,
     limitBreaks: p.supports.filter((x) => x.limitBreak !== null).length,
-    factors: p.factors.length,
+    factors: factorCount(p),
   };
 }
 
@@ -342,7 +430,7 @@ export function changeSummary(p: LivePayload, owned: OwnershipLike): ChangeSumma
     const cur = owned.ssr.get(id) ?? null;
     if (limitBreak !== null && (cur === null || limitBreak > cur)) limitBreaks++;
   }
-  return { added, limitBreaks, factors: p.factors.length };
+  return { added, limitBreaks, factors: factorCount(p) };
 }
 
 /** 보유에 없던 행(CAP-03): 지금 고른(없으면 대표) 후보가 보유에 없다. 선택 여부와 관계없다 */

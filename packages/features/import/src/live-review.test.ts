@@ -9,7 +9,9 @@ import {
   editLimitBreak,
   emptyLive,
   factorName,
+  factorGroups,
   factorRows,
+  includePerson,
   isNewRow,
   isPicked,
   newSummary,
@@ -110,7 +112,7 @@ describe('live review', () => {
     expect(payloadOf(s)).toMatchObject({
       cards: [],
       supports: [{ id: '30002', limitBreak: 4 }],
-      factors: [],
+      individuals: [],
     });
     // 고른 후보가 대안에서 빠지면 대표로
     s = applyEvent(s, cand('a', 'supports', [['30001', 0.7]], 3));
@@ -139,15 +141,15 @@ describe('live review', () => {
       raw: ['x'.repeat(300)],
     });
     const p = payloadOf(s);
-    expect(p.keys.factors).toEqual(['a']);
-    expect(p.factors[0]).toMatchObject({
+    expect(p.individuals[0]!.keys).toEqual(['a']);
+    expect(p.individuals[0]!.factors[0]).toMatchObject({
       name: '스피드',
       stars: 3,
       colorCategory: 'blue',
       confidence: 1,
     });
-    expect(p.factors[0]!.raw).toHaveLength(200);
-    expect(factorRows(clearApplied(s, p.keys.factors)).map((r) => r.key)).toEqual(['b']);
+    expect(p.individuals[0]!.factors[0]!.raw).toHaveLength(200);
+    expect(factorRows(clearApplied(s, p.individuals[0]!.keys)).map((r) => r.key)).toEqual(['b']);
   });
 
   it('인자: 충돌·표 부족은 자동 선택 안 함, 고치면 선택되고 중복은 합친다', () => {
@@ -161,14 +163,14 @@ describe('live review', () => {
     expect(factorRows(s).map((r) => isPicked(s, r))).toEqual([true, false, false, true, false]);
     s = editFactor(s, 'f2', { stars: 3 });
     s = editFactor(s, 'f5', { name: '지능' });
-    expect(payloadOf(s).factors.map((f) => [f.name, f.stars])).toEqual([
+    expect(payloadOf(s).individuals[0]!.factors.map((f) => [f.name, f.stars])).toEqual([
       ['스피드', 3],
       ['근성', 3],
       ['지능', 2],
     ]);
   });
 
-  it('전체 선택·반영 후 정리·개체 변화 알림', () => {
+  it('전체 선택·반영 후 정리', () => {
     let s = run([
       cand('a', 'cards', [['1', 0.1]]),
       cand('b', 'supports', [['2', 0.1]], 1),
@@ -183,8 +185,6 @@ describe('live review', () => {
     expect(rowsOf(s, 'cards').map((r) => r.key)).toEqual(['c']);
     expect(rowsOf(s, 'supports')).toHaveLength(1);
     expect(factorRows(s)).toHaveLength(1);
-    s = applyEvent(s, { type: 'individual-change', at: 3 });
-    expect(s.individualChange).toBe(true);
   });
 
   it('반영 전 변경 요약: 새 보유와 돌파 변경(큰 값·미입력 채움)', () => {
@@ -283,10 +283,71 @@ describe('보유에 없던 N종(CAP-03)', () => {
     s = editFactor(s, 'f1', { name: '가을 ' });
     expect(typedName(s.factors.get('f1')!)).toBe('가을 ');
     expect(factorName(s.factors.get('f1')!)).toBe('가을');
-    expect(payloadOf(s).factors.map((f) => f.name)).toEqual(['가을']);
+    expect(payloadOf(s).individuals[0]!.factors.map((f) => f.name)).toEqual(['가을']);
     s = editFactor(s, 'f1', { name: ' ' });
     expect(typedName(s.factors.get('f1')!)).toBe(' ');
     expect(factorName(s.factors.get('f1')!)).toBeNull();
-    expect(payloadOf(s).factors).toEqual([]);
+    expect(payloadOf(s).individuals).toEqual([]);
+  });
+});
+
+describe('인자를 사람마다 묶기', () => {
+  type Owner = NonNullable<Extract<RecognitionEvent, { type: 'factor' }>['owner']>;
+  /** 사람 id의 몇 번째 줄 */
+  const of = (id: string, role: Owner['role'], row: number, column: 0 | 1 = 0): Owner => ({
+    id,
+    role,
+    cardId: role === 'self' ? '111601' : null,
+    row,
+    column,
+  });
+  const owned = (key: string, name: string, stars: 1 | 2 | 3, owner: Owner, votes = 3) => ({
+    ...(fac(key, name, stars, false, votes) as Extract<RecognitionEvent, { type: 'factor' }>),
+    owner,
+  });
+  const list = () =>
+    run([
+      owned('b', '마일', 2, of('1.0', 'self', 0, 1)),
+      owned('p', '스피드', 3, of('1.1', 'ancestor', 0)),
+      owned('a', '스태미나', 3, of('1.0', 'self', 0)),
+      owned('u', '터 다지기', 1, of('2.u', 'unknown', 0)),
+    ]);
+  const sent = (s: ReturnType<typeof list>) =>
+    payloadOf(s).individuals.map((x) => [x.cardId, x.factors.map((f) => f.name)]);
+
+  it('화면의 줄 순서로 묶고, 저절로 고르는 것은 본인뿐이다', () => {
+    const s = list();
+    expect(factorGroups(s).map((g) => [g.role, g.rows.map((r) => r.key)])).toEqual([
+      ['self', ['a', 'b']],
+      ['ancestor', ['p']],
+      ['unknown', ['u']],
+    ]);
+    expect(sent(s)).toEqual([['111601', ['스태미나', '마일']]]);
+    // 전체 선택도 담지 않은 사람은 건드리지 않는다
+    expect(sent(pickAll(s, 'factors', true))).toEqual(sent(s));
+  });
+
+  it('담겠다고 한 계승 근원은 다른 개체로, 본인 것이라고 한 줄은 본인에 넣는다', () => {
+    let s = includePerson(list(), '1.1', true);
+    expect(sent(s)).toEqual([
+      ['111601', ['스태미나', '마일']],
+      [null, ['스피드']],
+    ]);
+    s = includePerson(includePerson(s, '1.1', false), '2.u', true);
+    expect(sent(s)).toEqual([['111601', ['스태미나', '마일', '터 다지기']]]);
+  });
+
+  it('더 보고 본인의 줄로 밝혀지면 묻지 않고 옮긴다', () => {
+    const s = applyEvent(list(), owned('u', '터 다지기', 1, of('1.0', 'self', 1)));
+    expect(factorGroups(s).map((g) => g.role)).toEqual(['self', 'ancestor']);
+    expect(sent(s)).toEqual([['111601', ['스태미나', '마일', '터 다지기']]]);
+  });
+
+  it('같은 칸을 두 번 읽었으면 더 믿을 만한 줄 하나만 보이고, 반영하면 둘 다 지운다', () => {
+    const s = applyEvent(list(), owned('a2', '스태미너', 2, of('1.0', 'self', 0), 1));
+    const [self] = factorGroups(s);
+    expect(self!.rows.map((r) => r.key)).toEqual(['a', 'b']);
+    const { keys } = payloadOf(s).individuals[0]!;
+    expect(factorRows(clearApplied(s, keys)).map((r) => r.key)).toEqual(['p', 'u']);
   });
 });

@@ -1,13 +1,20 @@
 /** 실시간 인식 공통 검토 패널(CAP-07): 대상 탭, "보유에 없던" 거르기, 행 목록, 반영 */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Badge, Button, Chip, EmptyState, HelpIcon, IconButton, Panel, Tabs, toast } from '@uma/ui';
-import { factorRows, isNewRow, pickAll, rowsOf, type LiveTarget } from './live-review.ts';
-import { FactorRowView, OwnRowView } from './LiveRows.tsx';
+import { Button, Chip, EmptyState, HelpIcon, Panel, Tabs, toast } from '@uma/ui';
+import {
+  factorGroups,
+  isIncluded,
+  isNewRow,
+  pickAll,
+  rowsOf,
+  type LiveTarget,
+} from './live-review.ts';
+import { FactorGroupView } from './FactorGroupView.tsx';
+import { OwnRowView } from './LiveRows.tsx';
 import {
   applyLive,
   applying,
   changes,
-  dismissIndividualChange,
   live,
   newCounts,
   ownedNow,
@@ -31,18 +38,6 @@ function useReviewTab(counts: Record<LiveTarget, number>) {
     prev.current = counts;
   });
   return [tab, setTab] as const;
-}
-
-/** 다른 개체로 보인다는 알림 */
-function IndividualNotice() {
-  return (
-    <div class="import-results__bar import-live__notice" role="alert">
-      <Badge tone="warn" icon="warning">
-        {m.live.individual}
-      </Badge>
-      <IconButton icon="close" size="sm" label={m.live.remove} onClick={dismissIndividualChange} />
-    </div>
-  );
 }
 
 /** 반영 전 요약과 [비우기]·[반영] */
@@ -82,11 +77,14 @@ export function LiveReviewPanel() {
   const [onlyNew, setOnlyNew] = useState(false);
   const s = live.value;
   const own = { cards: rowsOf(s, 'cards'), supports: rowsOf(s, 'supports') };
-  const factors = factorRows(s);
+  const groups = factorGroups(s);
   const counts = {
     cards: own.cards.length,
     supports: own.supports.length,
-    factors: factors.length,
+    // 담지 않은 계승 근원은 세지 않는다
+    factors: groups
+      .filter((g) => g.role !== 'ancestor' || isIncluded(s, g.rows[0]!.owner))
+      .reduce((n, g) => n + g.rows.length, 0),
   };
   const [tab, setTab] = useReviewTab(counts);
   const owned = ownedNow.value;
@@ -94,13 +92,12 @@ export function LiveReviewPanel() {
   const filterNew = onlyNew && !!owned && !!fresh?.kinds;
   const rows =
     tab === 'factors'
-      ? factors.map((r) => <FactorRowView key={r.key} row={r} />)
+      ? groups.map((g) => <FactorGroupView key={g.id} group={g} />)
       : own[tab]
           .filter((r) => !filterNew || !owned || isNewRow(r, owned))
           .map((r) => <OwnRowView key={r.key} row={r} target={tab} />);
   return (
     <Panel class="import-results" padded={false}>
-      {s.individualChange && <IndividualNotice />}
       <div class="import-results__bar">
         <Tabs<LiveTarget>
           label={m.review.title}
@@ -138,7 +135,7 @@ export function LiveReviewPanel() {
       ) : (
         <EmptyState icon="search" title={m.live.empty} />
       )}
-      <ReviewFoot empty={TARGETS.every((t) => !counts[t])} />
+      <ReviewFoot empty={!s.own.size && !s.factors.size} />
     </Panel>
   );
 }

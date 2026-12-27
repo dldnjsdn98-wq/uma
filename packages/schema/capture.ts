@@ -289,6 +289,19 @@ export interface CandidateAlternative {
 /** 인자 색 분류 후보 */
 export type FactorColor = 'blue' | 'red' | 'green' | 'white';
 
+/** 인자 상세(계승 탭)의 줄이 누구의 몇 번째 줄인지. 탭에는 본인, 부모, 조부모가 이어진다 */
+export interface FactorOwner {
+  /** 한 사람의 줄은 같은 값 */
+  id: string;
+  /** self: 이 화면의 본인. ancestor: 부모나 조부모. unknown: 스크롤이 끊겨 누구 것인지 모름 */
+  role: 'self' | 'ancestor' | 'unknown';
+  /** 초상으로 알아본 카드. 확실하지 않으면 null */
+  cardId: string | null;
+  /** 그 사람의 목록에서 몇 번째 줄(0부터), 어느 열인지. 다시 읽은 같은 칸은 같은 값이다 */
+  row: number;
+  column: 0 | 1;
+}
+
 /**
  * 인식기가 내는 사건. 검토 패널(CAP-07)이 key로 모아 후보 목록을 만든다.
  * 같은 key의 사건이 다시 오면 갱신이다(일치도·돌파·다수결이 바뀜).
@@ -321,13 +334,15 @@ export type RecognitionEvent =
       /** 다수결 별 수 */
       stars: 1 | 2 | 3 | null;
       color: FactorColor | null;
-      /** 이름·별 표: 득표/전체 */
+      /** 고른 이름의 표, 고른 별의 표, 이름을 읽은 횟수. 별은 프레임마다 세어 이름보다 훨씬 많다 */
       votes: { name: number; stars: number; total: number };
       /** 프레임마다 다르게 읽혀 다수가 없으면 true */
       conflict: boolean;
       /** 읽은 원문(최다 순) */
       raw: string[];
       thumb?: RgbaPixels;
+      /** 누구의 인자인지(인자 상세). 목록을 더 보면 바뀔 수 있어, 바뀌면 같은 key로 다시 온다 */
+      owner?: FactorOwner;
     }
   | {
       /** 재획득 회차 하나에서 지금까지 읽은 줄 모두(FAC-11). 같은 key가 다시 오면 통째로 바꾼다 */
