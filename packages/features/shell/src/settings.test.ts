@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { settingsStore } from './settings.ts';
 
 describe('shell.settings', () => {
-  it('v1 → v6: 밀도·사이드바 기본값, theme → colorMode, uiTheme 기본값, 버블은 배지만·접지 않음, 스킬 화면 테두리 켬', async () => {
+  it('v1 → v7: 밀도·사이드바 기본값, theme → colorMode, uiTheme 기본값, 버블은 배지만·접지 않음, 스킬 화면 테두리와 연결하면 게임으로 가기 켬', async () => {
     const v1 = defineStore({
       name: 'shell.settings',
       version: 1,
@@ -30,10 +30,11 @@ describe('shell.settings', () => {
       bubbleAlert: 'badge',
       bubbleCollapseSec: 0,
       skillOutlines: true,
+      leaveOnConnect: true,
     });
   });
 
-  it('v4 → v6: 기본값(자동 펼침·접지 않음)은 배지만으로, 고른 값은 그대로', async () => {
+  it('v4 → v7: 기본값(자동 펼침·접지 않음)은 배지만으로, 고른 값은 그대로', async () => {
     const v4 = defineStore({
       name: 'shell.settings',
       version: 4,
@@ -74,6 +75,7 @@ describe('shell.settings', () => {
         ...base,
         ...after,
         skillOutlines: true,
+        leaveOnConnect: true,
       });
     }
   });
@@ -86,7 +88,7 @@ describe('shell.settings', () => {
       defaults: () => ({}),
       migrations: { 2: (p) => p, 3: (p) => p, 4: (p) => p, 5: (p) => p },
     });
-    const { skillOutlines: _new, ...defaults } = settingsStore.defaults();
+    const { skillOutlines: _new, leaveOnConnect: _later, ...defaults } = settingsStore.defaults();
     const saved = { ...defaults, showPreview: true, lastRoute: '/deck', bubbleAlert: 'expand' };
     const backend = createMemoryBackend();
     const old = createStorage(backend);
@@ -94,6 +96,10 @@ describe('shell.settings', () => {
     await old.single(v5).set(saved);
     const next = createStorage(backend);
     await next.register([settingsStore]);
-    expect(await next.single(settingsStore).get()).toEqual({ ...saved, skillOutlines: true });
+    expect(await next.single(settingsStore).get()).toEqual({
+      ...saved,
+      skillOutlines: true,
+      leaveOnConnect: true,
+    });
   });
 });

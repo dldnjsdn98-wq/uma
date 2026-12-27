@@ -68,7 +68,34 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!--
+          타일과 바로 가기(T19b)의 화면 없는 길목. 다른 앱은 부를 수 없다: 바로 가기는 시스템이 이 앱의 이름으로 연다.
+          앱과 다른 태스크여야 패널만 펼 때 앱 화면이 게임 앞으로 오지 않는다.
+        -->
+        <activity
+            android:name=".quick.QuickStartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- 빠른 설정 타일. 시스템이 붙어야 해서 exported지만, 이 권한은 시스템만 갖는다 -->
+        <service
+            android:name=".quick.QuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_capture"
+            android:label="@string/quick_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- 화면 캡처 포그라운드 서비스(상시 알림, 다른 앱이 부를 수 없음) -->
         <service

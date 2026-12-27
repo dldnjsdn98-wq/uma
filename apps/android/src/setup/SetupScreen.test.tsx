@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import type { AndroidBridge } from '@uma/platform';
 import { M } from './messages.ts';
-import { SetupScreen, needsSetup } from './SetupScreen.tsx';
+import { needsSetup } from './needs-setup.ts';
+import { SetupScreen } from './SetupScreen.tsx';
 
 afterEach(cleanup);
 
