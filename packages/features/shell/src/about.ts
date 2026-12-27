@@ -161,4 +161,23 @@ export const LIBRARY_LICENSES: readonly LibraryLicense[] = [
     only: 'desktop',
   },
   { name: 'Capacitor', license: 'MIT', path: 'licenses/capacitor.txt', only: 'android' },
+  // 네이티브 라이브러리. 이름 목록이 APK와 다르면 Gradle 빌드가 멈춘다(apps/android/android/app/licenses.gradle)
+  {
+    name: 'AndroidX·Kotlin 등 62개',
+    license: 'Apache-2.0',
+    path: 'licenses/android-apache.txt',
+    only: 'android',
+  },
+  {
+    name: 'ML Kit·Google Play 서비스 11개',
+    license: '구글 약관',
+    path: 'licenses/android-google.txt',
+    only: 'android',
+  },
+  {
+    name: 'ML Kit에 든 오픈소스',
+    license: '항목마다 다름',
+    path: 'licenses/mlkit-third-party.txt',
+    only: 'android',
+  },
 ];

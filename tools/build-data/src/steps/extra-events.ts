@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { SourceRef, type TrainingEventsFile } from '@uma/schema/data';
 import { normalizeEvents } from '../collect/inven/normalize';
+import { skillLink } from '../collect/inven/overrides';
 
 export const ExtraEvent = z
   .object({
@@ -19,10 +20,6 @@ export type ExtraEvent = z.infer<typeof ExtraEvent>;
 export const ExtraEventsSource = z
   .object({ note: z.string(), items: z.array(ExtraEvent) })
   .strict();
-
-/** 이름{id} → 인벤의 스킬 링크 */
-const skillLink = (line: string): string =>
-  line.replace(/^(.+)\{(\d+)\}/, '<a data-uma-skill-code="$2">$1</a>');
 
 /** 띄어쓰기·문장부호·앞의 단계 번호만 다른 제목은 같은 이벤트로 본다 */
 export const titleKey = (name: string): string =>

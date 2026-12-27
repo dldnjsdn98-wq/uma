@@ -194,9 +194,13 @@ describe('오버레이 칸', () => {
   const view = (s: never) => <OverlayView snap={s} clickThrough={false} />;
   const shown = () => screen.queryAllByText(/^스킬 \d+$/).length;
 
-  it('개수와 세 줄만 보이다가 누르면 모두 펼치고, 턴이 바뀌어도 펼친 채로 둔다', () => {
+  const unfold = (n: number) =>
+    fireEvent.click(screen.getByRole('button', { name: `${m.missing.title} ${n}` }));
+
+  it('접힌 채 개수만 보이고, 펼치면 세 줄, [모두 보기]면 전부다. 턴이 바뀌어도 펼친 채로 둔다', () => {
     const { rerender } = render(view(snap(rows(5))));
-    expect(screen.getByRole('button', { name: `${m.missing.title} 5` })).toBeTruthy();
+    expect(shown()).toBe(0);
+    unfold(5);
     expect(shown()).toBe(3);
     fireEvent.click(screen.getByRole('button', { name: m.missing.more }));
     expect(shown()).toBe(5);
@@ -208,6 +212,8 @@ describe('오버레이 칸', () => {
 
   it('세 줄 이하면 펼치는 단추가 없고, 없으면 칸도 없다', () => {
     const { rerender } = render(view(snap(rows(3))));
+    unfold(3);
+    expect(shown()).toBe(3);
     expect(screen.queryByRole('button', { name: m.missing.more })).toBeNull();
     rerender(view({ ...(snap([]) as object), missing: undefined } as never));
     expect(screen.queryByRole('region', { name: m.missing.title })).toBeNull();

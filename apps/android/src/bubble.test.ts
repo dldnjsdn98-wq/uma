@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { signal } from '@preact/signals';
 import type { AndroidBridge, Platform } from '@uma/platform';
 
 const found = vi.hoisted(() => ({ value: { running: false, count: 0 } }));
@@ -24,6 +25,7 @@ const {
   isImportsPause,
   isTrainingResume,
   isTrainingSaveEvent,
+  syncColorMode,
   wireBubble,
 } = await import('./bubble.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
@@ -56,6 +58,16 @@ describe('wireBubble', () => {
     expect(overlay.setBadge).toHaveBeenLastCalledWith('3');
     sel.__set({ running: false, count: 3 });
     expect(overlay.setBadge).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('syncColorMode', () => {
+  it('지금 색 모드를 넘기고 설정이 바뀌면 다시 넘긴다', () => {
+    const mode = signal<'system' | 'light' | 'dark'>('dark');
+    const setColorMode = vi.fn(async () => {});
+    syncColorMode({ overlay: { setColorMode } } as unknown as AndroidBridge, () => mode.value);
+    mode.value = 'light';
+    expect(setColorMode.mock.calls).toEqual([['dark'], ['light']]);
   });
 });
 
@@ -131,6 +143,28 @@ describe('가져오기 카드 연결', () => {
     panel({ type: 'training-resume' });
     expect(sent).toEqual([['training.setPaused', { paused: false }]]);
     expect(isTrainingResume({ type: 'training-save-event' })).toBe(false);
+  });
+
+  it('패널의 [AI에게 물어보기]를 누를 때만 training.askAi로 넘긴다(TRN-17)', () => {
+    let panel: (m: unknown) => void = () => {};
+    const overlay = {
+      show: vi.fn(async () => true),
+      setBadge: vi.fn(async () => {}),
+      setExpanded: vi.fn(async () => {}),
+      onMessage: vi.fn((cb: (m: unknown) => void) => {
+        panel = cb;
+        return () => {};
+      }),
+    };
+    wireBubble(
+      { overlay } as unknown as AndroidBridge,
+      { overlay: { publish: vi.fn() } } as unknown as Platform,
+    );
+    sent.length = 0;
+    panel({ type: 'ready' });
+    expect(sent).toEqual([]);
+    panel({ type: 'training-ask-ai' });
+    expect(sent).toEqual([['training.askAi', {}]]);
   });
 });
 

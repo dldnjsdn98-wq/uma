@@ -286,7 +286,16 @@ export function turnTracker() {
   const hud = (e: Hud) => {
     const date = parseTrainingDate(e.dateText, lastTurn, e.turnsLeft);
     const before = isBeforeDebut(e.dateText);
-    const read = before ? (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null) : null;
+    // 데뷔 이전의 '실전'(남은 턴 0)은 데뷔전 날이다(D332). 옛 기록의 0은 잘못 읽은 것일 수 있어, 앞 턴이 멀면 믿지 않는다
+    const debutDay =
+      before &&
+      e.turnsLeft === 0 &&
+      (!!e.raceDay || lastTurn == null || lastTurn >= DEBUT_TURN - 2);
+    const read = debutDay
+      ? DEBUT_TURN
+      : before
+        ? (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null)
+        : null;
     // 턴은 되돌아갔는데 값은 아직 앞 육성의 것일 수 있다: 확인된 HUD가 같은 key로 다시 온다(D126)
     const at = lastTurn == null ? undefined : turns.get(lastTurn);
     const now = before ? read : (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null);
@@ -309,7 +318,9 @@ export function turnTracker() {
       ? e.turnsLeft
       : turn !== UNKNOWN_TURN && turn < DEBUT_TURN
         ? DEBUT_TURN - turn
-        : null;
+        : debutDay
+          ? 0
+          : null;
     turns.set(turn, {
       turn,
       dateText: e.dateText ?? prev?.dateText ?? null,

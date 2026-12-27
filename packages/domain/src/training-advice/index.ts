@@ -13,6 +13,7 @@ export * from './actions.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
 export { litTrainings, markComparison, pressedFacts } from './trainings.ts';
+export { comingPt } from './fixed.ts';
 export { scenarioPlan, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
 export {
   BOND_LAST_TURN,
@@ -20,9 +21,11 @@ export {
   DIRT_FAN_MILESTONES,
   FAIL_ENERGY,
   FAN_MILESTONES,
+  LOW_TRAINING_PT,
+  OUTING_FROM_TURN,
+  LAST_CAMP_FAIL,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
-  SPECIAL_FRIENDS_WHEN_SAVING,
 } from './limits.ts';
 export { ADVICE_GROUPS, FACTOR_POINTS, TRAINING_POINTS } from './types.ts';
 export type {

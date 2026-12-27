@@ -66,13 +66,21 @@ export type IntentMap = {
   'imports.setPaused': { payload: { paused: boolean }; result: void };
   /**
    * 인자 개체 등록. 받는 쪽: factors — T12
-   * - 새 개체를 "확인 전"으로 만든다(인자는 모두 reviewed=false, 이름은 사전 정식명 후보로만 보정).
+   * - 새 개체를 "확인 전"으로 만든다(이름은 사전 정식명 후보로만 보정). 인자는 `confirmed: true`인 줄만 확인한 것으로 두고
+   *   나머지는 reviewed=false다. '전체 목록 확인'은 언제나 받는 쪽에서 사용자가 한다.
+   * - `cardId`: 이 개체의 육성 카드 id. 확실히 알 때만 보낸다(D347). 가계도와 부모 연결이 쓴다. 형식이 틀리면 버린다.
    * - `images`는 받는 쪽이 `factors:<개체 id>`로 retain한다(보낸 쪽은 자기 참조를 그대로 둬도 된다).
-   * - `source`: 'capture' | 'training' | 'screens' | 'receipts' 등(40자 이하). `name`이 없으면 기본 이름.
+   * - `source`: 'capture' | 'training' | 'screens' | 'receipts' 등(40자 이하). `name`이 없으면 `cardId`의 카드 이름(겹치면 번호), 그것도 모르면 기본 이름.
    * - 화면 이동은 하지 않는다. 편집기는 `#/factors/<individualId>`.
    */
   'factors.addIndividual': {
-    payload: { images?: MediaId[]; factors?: FactorEntryInput[]; source: string; name?: string };
+    payload: {
+      images?: MediaId[];
+      factors?: FactorEntryInput[];
+      source: string;
+      name?: string;
+      cardId?: string;
+    };
     result: { individualId: string };
   };
   /**
@@ -106,7 +114,8 @@ export type IntentMap = {
    *   `factorRaisings.byId(id)`로 먼저 보고 묻고, 무엇이 남는지는 `factorRaisings.preview(id, raising)`으로 본다.
    * - `parents`는 카드 id가 아니라 인자 개체 id다. 저장된 개체가 아니면 그 칸은 비운다.
    * - 모르는 칸은 null, 힌트를 모르면 빈 배열.
-   * - 없는 개체, 자기 자신이 부모인 경우, 형식이 틀린 값은 IntentError. 개체는 바꾸지 않고 화면도 옮기지 않는다.
+   * - 없는 개체, 자기 자신이 부모인 경우, 형식이 틀린 값은 IntentError. 화면은 옮기지 않는다.
+   * - 개체의 육성 카드(`cardId`)가 비어 있고 `trainee`를 알면 그 카드로 채운다(D347). 개체의 다른 값은 바꾸지 않는다.
    */
   'factors.linkRaising': {
     payload: { individualId: string; raising: FactorRaisingInput };
@@ -156,6 +165,12 @@ export type IntentMap = {
    * 인식 중이 아니면 아무 일도 하지 않는다(imports.setPaused와 같은 모양)
    */
   'training.setPaused': { payload: { paused: boolean }; result: void };
+  /**
+   * 이번 턴의 상황을 사용자의 API 키로 AI에게 묻는다(TRN-17). 받는 쪽: training — T15.
+   * - 보내는 쪽: 안드로이드 버블의 [AI에게 물어보기](T19)뿐. **사용자가 단추를 누른 자리에서만 보낸다**: 인터넷으로 나가고 요금이 든다.
+   * - 키·동의·모델이 없거나, 이미 기다리는 중이거나, 답을 받은 뒤 달라진 값이 없으면 아무 일도 하지 않는다. 답을 기다리지 않고 끝난다(답은 오버레이 내용으로 간다).
+   */
+  'training.askAi': { payload: Record<string, never>; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.

@@ -27,7 +27,8 @@ describe('CSV 여섯 개', () => {
     expect(main!.turns.map((t) => t.why ?? t.verdict)).toEqual([
       'pick',
       'pick',
-      'pick',
+      // 무인도의 클래식부터는 체력이 낮으면 외출이 먼저이고 고른 휴식은 대안이다
+      'alt',
       // 의욕이 저조라 외출이 먼저이고 고른 훈련은 대안이다
       'alt',
       'pick',

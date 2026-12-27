@@ -95,6 +95,12 @@ class OverlayPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun setColorMode(call: PluginCall) = ui(call) {
+        OverlayController.setColorMode(context, call.getString("mode") ?: "system")
+        call.resolve()
+    }
+
+    @PluginMethod
     fun setClickThrough(call: PluginCall) = ui(call) {
         OverlayController.setClickThrough(call.getBoolean("on", false) == true)
         call.resolve()

@@ -13,7 +13,13 @@ import {
 } from './actions.ts';
 import { ChipEditDialog } from './ChipEditDialog.tsx';
 import { useEditorState } from './editor-state.ts';
-import { joinSameNames, normalizeForSave } from './editor.ts';
+import {
+  confirmWhole,
+  isAllConfirmed,
+  joinSameNames,
+  normalizeForSave,
+  unsettledRows,
+} from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { m } from './messages.ts';
 import { scoreIndividual } from './model.ts';
@@ -25,6 +31,7 @@ import { attachComposite } from './receipts.ts';
 import { ScorePanel } from './ScorePanel.tsx';
 import { catalog, deps, guideStatsFor } from './state.ts';
 import { prefsStore } from './store.ts';
+import { TraineePicker } from './TraineePicker.tsx';
 import { usePhotos } from './use-photos.ts';
 import { useRecognize } from './use-recognize.ts';
 import { STATUS_ICON, STATUS_TONE } from './view.tsx';
@@ -95,7 +102,7 @@ function Editor({
   const recognition = useRecognize(editor);
   const photos = usePhotos(editor, {
     takePasted: isNew && !fromDraft,
-    isRecognizing: recognition.isRecognizing,
+    recognition,
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [raisingOpen, setRaisingOpen] = useState(false);
@@ -122,6 +129,9 @@ function Editor({
     inTurn(async () => {
       try {
         await photos.settled();
+        // 넣자마자 읽기 시작한 사진이 있으면 끝까지 읽고 저장한다(저장하면 화면이 바뀌어 읽던 것이 사라진다)
+        const reading = recognition.finished();
+        if (reading) await reading;
         const snapshot = latest.current;
         const saved = await saveIndividual(deps(), normalizeForSave(snapshot, cat));
         stored.current = true;
@@ -137,10 +147,30 @@ function Editor({
         toast.error(m.editor.saveFailed);
       }
     });
+  /** [모두 맞아요, 저장]. 확인할 수 없는 줄이나 답하지 않은 사진이 있으면 저장하지 않고 그 자리로 데려간다 */
+  const confirmSave = () => {
+    if (!cat) return;
+    const now = joinSameNames(latest.current, cat);
+    const [first] = unsettledRows(now);
+    if (first) {
+      if (now.factors.length !== latest.current.factors.length) change(now);
+      return setEditing(first.id);
+    }
+    if (recognition.asks.length) {
+      // 포커스를 옮기면 그 자리로 스크롤된다
+      return document.querySelector<HTMLElement>('.factors-ask .uma-btn')?.focus();
+    }
+    const whole = confirmWhole(now);
+    if (!whole) return;
+    change(whole);
+    void save();
+  };
   const keepDraft = () =>
     inTurn(async () => {
       try {
         await photos.settled();
+        const reading = recognition.finished();
+        if (reading) await reading;
         const snapshot = latest.current;
         await saveDraft(deps(), snapshot);
         markSaved(snapshot);
@@ -168,6 +198,20 @@ function Editor({
   // 분류가 붙은 줄이 아니라 저장된 줄을 고친다(자동 분류가 '고른 분류'로 저장되지 않게)
   const editRow = ind.factors.find((f) => f.id === editing);
   const { locked } = recognition;
+  const unsettled = cat ? unsettledRows(joinSameNames(ind, cat)).length : 0;
+  const asked = recognition.asks.length;
+  const confirming =
+    cat && ind.factors.length > 0 && (asked > 0 || !isAllConfirmed(ind))
+      ? {
+          ready: !unsettled && !asked,
+          label: unsettled
+            ? m.editor.toSettle(unsettled)
+            : asked
+              ? m.editor.toAnswer(asked)
+              : m.editor.confirmSave,
+          run: confirmSave,
+        }
+      : null;
 
   return (
     <div class="factors-page">
@@ -183,8 +227,7 @@ function Editor({
             class="factors-name"
             value={ind.name}
             maxLength={FACTOR_LIMITS.name}
-            disabled={locked}
-            onChange={(name) => change({ ...ind, name })}
+            onChange={(name) => change({ ...latest.current, name })}
           />
           {ev && (
             <Badge
@@ -200,11 +243,22 @@ function Editor({
           <Button variant="ghost" disabled={locked} onClick={keepDraft}>
             {m.editor.saveDraft}
           </Button>
-          <Button variant="primary" icon="check" disabled={locked} onClick={save}>
+          <Button
+            variant={confirming ? 'secondary' : 'primary'}
+            icon="check"
+            disabled={locked}
+            onClick={save}
+          >
             {m.editor.save}
           </Button>
         </div>
       </div>
+
+      <TraineePicker
+        cardId={ind.cardId}
+        known={origins.raising?.trainee ?? null}
+        onChange={(cardId) => change({ ...latest.current, cardId })}
+      />
 
       <div class="factors-editor">
         <div class="factors-stack">
@@ -216,6 +270,7 @@ function Editor({
             catalog={cat}
             locked={locked}
             onEdit={setEditing}
+            onConfirmSave={confirming}
           />
           {!isNew && (
             <OverlapPanel

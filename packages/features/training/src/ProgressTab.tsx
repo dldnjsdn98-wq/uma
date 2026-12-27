@@ -7,6 +7,7 @@ import {
   type TimelineRow,
 } from '@uma/domain/training';
 import {
+  Badge,
   Button,
   Chart,
   Chip,
@@ -16,6 +17,7 @@ import {
   HelpIcon,
   IconButton,
   Input,
+  Notice,
   Panel,
   ProgressBar,
   Segmented,
@@ -27,7 +29,15 @@ import { useState } from 'preact/hooks';
 import { m } from './messages.ts';
 import { fmtNum, snapshotLabel, statTotal } from './model.ts';
 import { TurnStats } from './TurnStats.tsx';
-import { canSendFactors, sendFactors, setTurn, state } from './state.ts';
+import { names } from './data.ts';
+import {
+  canSendFactors,
+  results,
+  resultSent,
+  resultTrainee,
+  sendFactors,
+} from './result-factors.ts';
+import { setTurn, state } from './state.ts';
 
 const timelineColumns = (onEdit: (r: TimelineRow) => void): Column<TimelineRow>[] => [
   { key: 'turn', header: m.turn, cell: (r) => snapshotLabel(r), sortValue: (r) => r.turn },
@@ -195,41 +205,67 @@ function TurnEditor({ row, onClose }: { row: TimelineRow; onClose: () => void })
   );
 }
 
-/** 읽은 결과 인자와 [인자 평가에 등록] */
+const factorColor = (c: string | null) =>
+  c === 'blue' || c === 'red' || c === 'green' || c === 'white' ? c : undefined;
+
+/** 읽은 결과 인자와 [인자 평가에 등록]. 여러 우마무스메를 봤으면 사람마다 하나씩 */
 function FactorsPanel() {
-  const factors = state.value.factors.filter((f) => f.name);
-  if (!factors.length) return null;
-  const color = (c: string | null) =>
-    c === 'blue' || c === 'red' || c === 'green' || c === 'white' ? c : undefined;
+  const { people, dropped } = results.value;
+  const [busy, setBusy] = useState(false);
+  if (!people.length) return null;
+  const trainee = resultTrainee.value;
+  const done = resultSent.value;
+  const send = async (rows: (typeof people)[number]) => {
+    setBusy(true);
+    try {
+      const r = await sendFactors(rows);
+      if (r === 'sent') toast.success(m.factors.sent);
+      else toast.show(m.factors.unlinked, { tone: 'warning' });
+    } catch {
+      toast.error(m.factors.failed);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Panel>
-      <div class="training-bar">
-        <strong>{m.factors.title}</strong>
-        <span class="training-spacer" />
-        {canSendFactors() && (
-          <Button
-            size="sm"
-            onClick={() =>
-              void sendFactors().then(
-                (ok) => ok && toast.success(m.factors.sent),
-                () => toast.error(m.factors.failed),
-              )
-            }
-          >
-            {m.factors.send}
-          </Button>
-        )}
+      <div class="training-stack">
+        <div class="training-bar">
+          <strong>{m.factors.title}</strong>
+          {trainee && <span class="uma-muted">{names.card(trainee)}</span>}
+          {done && (
+            <Badge tone="ok" icon="check">
+              {m.factors.done}
+            </Badge>
+          )}
+        </div>
+        {trainee && people.length > 1 && !done && <Notice>{m.factors.several}</Notice>}
+        {people.map((rows) => (
+          <div key={rows[0]!.key} class="training-bar">
+            <ChipGroup label={m.factors.title}>
+              {rows.map((f) => {
+                const fc = factorColor(f.color);
+                return (
+                  <Chip key={f.key} {...(fc ? { factor: fc } : {})}>
+                    {f.name} {f.stars ? '★'.repeat(f.stars) : ''}
+                  </Chip>
+                );
+              })}
+            </ChipGroup>
+            <span class="training-spacer" />
+            {canSendFactors() && !done && (
+              <Button
+                size="sm"
+                disabled={busy || !rows.some((f) => f.stars)}
+                onClick={() => void send(rows)}
+              >
+                {m.factors.send}
+              </Button>
+            )}
+          </div>
+        ))}
+        {dropped > 0 && <span class="uma-muted">{m.factors.dropped(dropped)}</span>}
       </div>
-      <ChipGroup label={m.factors.title}>
-        {factors.map((f) => {
-          const fc = color(f.color);
-          return (
-            <Chip key={f.key} {...(fc ? { factor: fc } : {})}>
-              {f.name} {f.stars ? '★'.repeat(f.stars) : ''}
-            </Chip>
-          );
-        })}
-      </ChipGroup>
     </Panel>
   );
 }

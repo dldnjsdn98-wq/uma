@@ -202,6 +202,18 @@ describe('보내는 때', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(asked).toHaveLength(1);
   });
+  it('버블의 intent도 같은 길이다: 키가 없으면 아무것도, 있으면 한 번만 보내고 답을 기다리지 않는다', async () => {
+    const send = () => feature.intents!['training.askAi']!({});
+    await send();
+    await tick();
+    expect(listed).not.toHaveBeenCalled();
+    await setUp();
+    await send();
+    await send();
+    await tick();
+    expect(asked).toHaveLength(1);
+    expect(view()).toEqual({ state: 'waiting' });
+  });
   it('같은 상황이면 받은 답을 보이고 다시 보내지 않는다', async () => {
     await setUp();
     await ask();
@@ -256,6 +268,62 @@ describe('상황이 바뀌면', () => {
     await reply({ pick: 1, alt: 0, reason: '' });
     expect(view()).toMatchObject({ state: 'answer', title: '스피드 훈련' });
     expect(view()).not.toHaveProperty('scope');
+  });
+  it('섬 특훈 단추를 늦게 읽어도 멈추지 않는다. 답은 물은 때의 번호로 읽고, 달라졌으니 다시 물을 수 있다', async () => {
+    await setUp();
+    press('speed');
+    await ask();
+    const rest = Number(/^(\d+)\. 휴식$/m.exec(asked[0]!.input)![1]);
+    press('speed', { islandSpecial: { state: 'ready', friends: 3, hint: false } });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(view()).toEqual({ state: 'waiting' });
+    await reply({ pick: rest, alt: 0, reason: '' });
+    expect(view()).toMatchObject({ state: 'answer', title: '휴식', again: 'ask' });
+    await ask();
+    expect(asked[1]!.input).toMatch(/^\d+\. 섬 특훈$/m);
+    await reply({ pick: 1, alt: 0, reason: '' });
+    expect(view()).not.toHaveProperty('again');
+  });
+  it.each([
+    ['체력을 새로 읽음', () => readHud({ energy: 40 }, 1), '체력: 40%'],
+    ['육성 목적을 바꿈', () => S.setPurpose('factor'), '목적: 인자작'],
+  ])('%s: 답을 둔 채 [다시 묻기]를 보인다', async (_, change, text) => {
+    await setUp();
+    await ask();
+    await reply({ pick: 1, alt: 0, reason: '' });
+    await ask();
+    expect(asked).toHaveLength(1);
+    change();
+    expect(view()).toMatchObject({ state: 'answer', title: '스피드 훈련', again: 'ask' });
+    render(
+      <OverlayView snap={published.at(-1)!} clickThrough={false} onAskAi={() => void K.askAi()} />,
+    );
+    expect(screen.getByRole('button', { name: m.ask.help })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: m.ask.again }));
+    await tick();
+    expect(asked).toHaveLength(2);
+    expect(asked[1]!.input).toContain(text);
+  });
+  it('다시 묻는 동안에도, 실패해도 앞의 답은 남는다', async () => {
+    await setUp();
+    await ask();
+    await reply({ pick: 1, alt: 0, reason: '' });
+    readHud({ energy: 40 }, 1);
+    await ask();
+    expect(view()).toMatchObject({ title: '스피드 훈련', again: 'waiting' });
+    await ask();
+    expect(asked).toHaveLength(2);
+    answer!({ ok: false, error: 'offline' });
+    await tick();
+    const failed = { title: '스피드 훈련', again: 'ask', failed: m.ask.error.offline };
+    expect(view()).toMatchObject(failed);
+    render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+    expect(screen.getByText(m.ask.error.offline)).toBeTruthy();
+    // 새 답을 받으면 바뀌고 이유는 사라진다
+    await ask();
+    await reply({ pick: 2, alt: 0, reason: '' });
+    expect(view()).toMatchObject({ title: '스태미나 훈련' });
+    expect(view()).not.toHaveProperty('failed');
   });
   it('이벤트 화면이 떠도 같은 턴이면 기다리고, 연결을 끊으면 멈춘다', async () => {
     await setUp();

@@ -17,6 +17,7 @@ import kr.gongbang.uma.R
 internal class PanelWindow(
     private val app: Context,
     private val screen: OverlayScreen,
+    private val theme: OverlayTheme,
     prefs: OverlayPrefs,
 ) {
     var web: PanelWeb? = null
@@ -75,12 +76,13 @@ internal class PanelWindow(
     /** 지금 테마의 색으로 칠한다(만들 때와 라이트·다크가 바뀔 때). 바탕색이 바뀌었으면 true */
     fun paint(): Boolean {
         val was = paintedColor
-        paintedColor = ContextCompat.getColor(app, R.color.overlay_panel)
+        val colors = theme.context()
+        paintedColor = ContextCompat.getColor(colors, R.color.overlay_panel)
         root.background = GradientDrawable().apply {
             cornerRadius = screen.dp(12).toFloat()
             setColor(paintedColor)
         }
-        val grip = ContextCompat.getColor(app, R.color.overlay_grip)
+        val grip = ContextCompat.getColor(colors, R.color.overlay_grip)
         gripBar.background = GradientDrawable().apply {
             cornerRadius = screen.dp(2).toFloat()
             setColor(grip)

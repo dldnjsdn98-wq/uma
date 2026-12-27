@@ -104,6 +104,7 @@ export function EventsTab({
         <EventCalendar
           month={month.value}
           onMonth={(v) => (month.value = v)}
+          pastHidden={!includePast.value}
           rows={shown}
           today={today}
           onPick={(id) => (selected.value = id)}

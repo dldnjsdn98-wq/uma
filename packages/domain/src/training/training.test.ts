@@ -375,6 +375,19 @@ describe('세션 상태(이벤트 소싱)', () => {
     expect(s.deck.parents).toEqual(['100201', null]);
   });
 
+  it('미리 채운 시나리오는 정하지도 읽지도 않았을 때만 쓴다', () => {
+    const scenarios = [
+      { id: 'ura', nameKo: 'URA 파이널즈', aliases: [] },
+      { id: 'mujinto', nameKo: '무인도에 어서 오세요', aliases: [] },
+    ] as never;
+    const guess = E('g', { kind: 'scenario-guess', scenario: 'ura' });
+    const of = (...log: TrainingEntry[]) => replay(log, { scenarios }).deck.scenario;
+    expect(of(guess)).toBe('ura');
+    const read = E('c1:deck:s9', { kind: 'deck-seen', deck: { scenario: '무인도에 어서 오세요' } });
+    expect(of(guess, read)).toBe('mujinto');
+    expect(of(E('d', { kind: 'deck', deck: { scenario: 'mujinto' } }), guess)).toBe('mujinto');
+  });
+
   it('덱: 사용자가 비운 칸은 비고, 읽지 못한 빈 칸은 덱을 지우지 않는다(D239)', () => {
     const full = {
       scenario: 'mujinto',
@@ -925,6 +938,36 @@ describe('실기기 HUD·힌트 문구(APK 106 확인 결과)', () => {
     expect(parseTrainingDate('주니어급 데뷔이전', null, 8)!.turn).toBe(4);
     expect(parseTrainingDate('주니어급 데뷔 이전', 3, null)!.turn).toBe(3);
     expect(parseTrainingDate('주니어급 데뷔 이전', null, null)).toBeNull();
+  });
+  it("데뷔 이전의 '실전'(남은 턴 0)은 데뷔전 날이고, 레이스 날로 남는다(D332)", () => {
+    const day = (key: string, stats: number[], turnsLeft: number) =>
+      hud(key, '주니어급 데뷔 이전', stats, { turnsLeft });
+    const [a, b] = [
+      [150, 126, 112, 83, 133],
+      [162, 126, 118, 83, 133],
+    ];
+    const s = replay([day('a', a!, 1), day('b', b!, 0)], ctx);
+    expect(s.turns.map((t) => [t.turn, t.turnsLeft])).toEqual([
+      [11, 1],
+      [12, 0],
+    ]);
+    // 옛 기록에서 멀리 떨어진 턴의 0은 잘못 읽은 것이다
+    const early = replay([day('a', a!, 9), day('b', a!, 0)], ctx);
+    expect(early.turns.at(-1)).toMatchObject({ turn: 3, turnsLeft: 9 });
+    // 이제 인식기는 '실전'일 때만 0을 낸다: 여러 턴을 놓쳤어도 데뷔전 날이다
+    const read = entryFromRecognition({
+      type: 'training-hud',
+      at: 0,
+      key: 'h1',
+      dateText: '주니어급 데뷔 이전',
+      turnsLeft: 0,
+      stats: b!,
+      skillPt: null,
+      moodText: null,
+      energy: null,
+    })!;
+    const missed = replay([day('a', a!, 9), E(read.key, read.body)], ctx);
+    expect(missed.turns.at(-1)).toMatchObject({ turn: 12, turnsLeft: 0 });
   });
   it('시기를 못 읽어도 스탯은 남는다(패널이 "아직 HUD를 읽지 못했어요"로 남지 않게)', () => {
     const s = replay(
@@ -2220,6 +2263,37 @@ describe('끝의 ○를 다르게 읽은 힌트(D187, 실기기 APK 129)', () =>
       uncertain: false,
     });
     expect(dict.match('KEEP IT REAL.')).toMatchObject({ score: 1, skill: { id: '900001' } });
+  });
+});
+
+describe("이름 없는 '확인 필요' 줄(D335, 실기기 APK 143)", () => {
+  const dict = buildSkillDictionary([
+    { id: '200011', name: '시계(우) 방향◎', cost: 110 },
+    { id: '200012', name: '시계(우) 방향○', cost: 90 },
+    { id: '200013', name: '시계(우) 방향×', cost: 50 },
+    { id: '203432', name: '약동', cost: 170 },
+    { id: '203872', name: '약동하는 발걸음', cost: 120 },
+    { id: '200722', name: '비 온 뒤○', cost: 90 },
+  ]);
+  const run = (body: TrainingEntry | Parameters<typeof E>[1]) =>
+    replay([E('hint:n1', body as Parameters<typeof E>[1])], { ...ctx, skills: dict });
+
+  it('문장 부호와 글자로 읽힌 낫표를 떼고 맞춘다. ○와 ◎가 갈리지 않으면 확인 필요로 둔다', () => {
+    const wind = run({ kind: 'hint', text: '시계(우) 방향으,의 힌트 Lv이 5 올랐다' });
+    expect(wind.unresolved).toEqual([]);
+    expect(wind.hints['200012']).toMatchObject({ hintLv: 5, uncertain: true });
+    const beat = run({ kind: 'hint', text: 'r약동,의 힌트 Lv이 4 올랐다.' });
+    expect(beat.unresolved).toEqual([]);
+    expect(beat.hints['203432']).toMatchObject({ hintLv: 4, uncertain: false });
+  });
+
+  it('스킬과 전혀 닮지 않은 글자는 줄을 만들지 않는다. 힌트 문장이면 이름을 몰라도 남긴다', () => {
+    const seen = (name: string) =>
+      run({ kind: 'skill-seen', name, hintLv: 2, cost: null, acquired: false }).unresolved;
+    expect(seen('~22ㅋ 쓰비니ㅋ')).toEqual([]);
+    expect(seen('시계(우) 방향이')).toHaveLength(1);
+    expect(run({ kind: 'hint', text: '~22ㅋ 쓰비니ㅋ' }).unresolved).toEqual([]);
+    expect(run({ kind: 'hint', text: 'ㅋ쓰비니의 힌트 Lv이 2 올랐다' }).unresolved).toHaveLength(1);
   });
 });
 

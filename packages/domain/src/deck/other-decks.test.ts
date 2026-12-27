@@ -74,7 +74,10 @@ describe('otherDecks', () => {
   });
 
   it('핵심이 조금 적어도 성능이 더 좋은 덱이 있으면 맨 앞에 넣는다', () => {
-    const at = (n: number) => ({ perf: { hint: n, pt: n, training: n } });
+    const at = (n: number) => {
+      const perf = { hint: n, pt: n, training: n };
+      return { perf, rentalPerf: perf };
+    };
     const candidates = [
       cand('1', ['a', 'b', 'c']),
       cand('2', ['a', 'b'], at(100)),

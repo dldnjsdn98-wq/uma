@@ -11,6 +11,7 @@
 import { effect } from '@preact/signals';
 import type { AndroidBridge, Platform, PlatformOverlay } from '@uma/platform';
 import { intents } from '@uma/runtime';
+import type { ColorMode } from '@uma/ui';
 import { liveFound, liveStatus } from '@uma/feature-import/selectors';
 
 /** 패널의 가져오기 카드 → 앱: 일시정지·다시 시작 */
@@ -27,6 +28,10 @@ export const isTrainingSaveEvent = (m: unknown): m is { type: 'training-save-eve
 /** 패널의 [다시 시작](라이브 일시 정지 중) → 앱: 인식 다시 시작 */
 export const isTrainingResume = (m: unknown): m is { type: 'training-resume' } =>
   !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'training-resume';
+
+/** 패널의 [AI에게 물어보기](TRN-17) → 앱: 사용자가 누른 자리에서만 온다. 요청은 앱 화면을 거쳐 네이티브에서만 나간다 */
+export const isTrainingAskAi = (m: unknown): m is { type: 'training-ask-ai' } =>
+  !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'training-ask-ai';
 
 /**
  * 육성 오버레이 값(OverlaySnapshot) 중 버블이 보는 부분만: 이벤트 화면인지.
@@ -59,6 +64,10 @@ export interface BubblePrefs {
 }
 
 const DEFAULT_PREFS: BubblePrefs = { alert: 'badge', collapseSec: 0 };
+
+/** 앱 설정의 색 모드를 버블·패널에 넘긴다(D342). 저장된 설정을 읽은 뒤에 부른다: 먼저 부르면 기본값이 잠깐 칠해진다 */
+export const syncColorMode = (bridge: AndroidBridge, mode: () => ColorMode) =>
+  effect(() => void bridge.overlay.setColorMode?.(mode()).catch(() => undefined));
 
 export function wireBubble(
   bridge: AndroidBridge,
@@ -118,6 +127,7 @@ export function wireBubble(
       void intents.send('training.saveUnknownEvent', {}).catch(() => undefined);
     else if (isTrainingResume(m))
       void intents.send('training.setPaused', { paused: false }).catch(() => undefined);
+    else if (isTrainingAskAi(m)) void intents.send('training.askAi', {}).catch(() => {});
   });
   const overlay: PlatformOverlay = {
     ...base,

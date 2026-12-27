@@ -12,6 +12,7 @@ import { MAX_PIXELS, autoCrop } from './image-io.ts';
 import { m } from './messages.ts';
 import { deps, takePastedImages } from './state.ts';
 import { EDIT_OWNER } from './store.ts';
+import type { Recognition } from './use-recognize.ts';
 
 const media = () => mediaOf(getStorage());
 
@@ -40,11 +41,14 @@ async function storePhoto(file: Blob): Promise<{ id: string; bmp: ImageBitmap } 
 
 /**
  * @param takePasted 목록에서 붙여넣은 사진을 가져와 넣는다(새 개체)
- * @param isRecognizing 인식 중이면 붙여넣기를 막는다
+ * @param recognition 넣자마자 읽는다. 읽는 중에 더 넣으면 멈추고 모두 넣은 뒤 처음부터 읽는다
  */
 export function usePhotos(
   { ind, latest, change, written }: EditorState,
-  { takePasted, isRecognizing }: { takePasted: boolean; isRecognizing: () => boolean },
+  {
+    takePasted,
+    recognition,
+  }: { takePasted: boolean; recognition: Pick<Recognition, 'recognize' | 'interrupt'> },
 ) {
   const platform = usePlatform();
   /** 이 화면에서 새로 넣은 사진(EDIT_OWNER로 잡음) */
@@ -62,8 +66,23 @@ export function usePhotos(
 
   // 사진 넣기는 차례로 한다(연달아 붙여도 앞의 사진이 빠지지 않게)
   const adding = useRef<Promise<void>>(Promise.resolve());
-  const addFiles = (files: readonly Blob[]) =>
-    (adding.current = adding.current.then(() => addFilesNow(files)).catch(() => undefined));
+  /** 아직 넣지 않은 묶음 수와, 다 넣으면 읽을지 */
+  const queued = useRef(0);
+  const unread = useRef(false);
+  const addFiles = (files: readonly Blob[]) => {
+    queued.current++;
+    return (adding.current = adding.current
+      .then(async () => {
+        if (await recognition.interrupt()) unread.current = true;
+        await addFilesNow(files);
+      })
+      .catch(() => undefined)
+      .then(() => {
+        if (--queued.current || !unread.current) return;
+        unread.current = false;
+        void recognition.recognize();
+      }));
+  };
   const addFilesNow = async (files: readonly Blob[]) => {
     const images = files.filter((f) => f.type.startsWith('image/'));
     if (images.length < files.length) toast.error(m.photos.notImage);
@@ -79,6 +98,7 @@ export function usePhotos(
       const crop = wantsAutoCrop(now) ? autoCrop(photo.bmp) : null;
       photo.bmp.close();
       change(withPhoto(now, photo.id, crop));
+      unread.current = true;
       if (crop) toast.success(m.photos.cropAuto);
     }
   };
@@ -95,8 +115,6 @@ export function usePhotos(
       const files = imagesFromClipboard(e);
       if (!files.length) return;
       e.preventDefault();
-      // 인식 중에는 사진을 바꾸지 않는다(버튼과 같은 규칙)
-      if (isRecognizing()) return toast.show(m.photos.busy);
       void addFiles(files);
     };
     window.addEventListener('paste', onPaste);
@@ -108,7 +126,7 @@ export function usePhotos(
       multiple: true,
       filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
     });
-    await addFiles(files);
+    if (files.length) await addFiles(files);
   };
 
   const removePhoto = (id: string) => change(withoutPhoto(ind, id));

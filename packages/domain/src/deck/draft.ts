@@ -144,15 +144,15 @@ export function planSearch(
   const required = uncovered.filter((s) => s.must).map((s) => s.id);
   const excludedCharacters = new Set(opts.excludedCharacters ?? []);
 
+  const hitsOf = (card: DeckCandidate) =>
+    card.skills.flatMap(({ id, route }): Hit[] => {
+      const skill = skillMap.get(id);
+      return skill ? [{ skill, route, value: Math.max(0, skill.value) * routeFactor[route] }] : [];
+    });
   /** 카드를 쓰는 방법(함께 얻는 스킬 묶음)마다 한 줄 */
   const rowsOf = (card: DeckCandidate): PoolRow[] =>
     (card.options?.length ? card.options : [null]).map((option) => {
-      const hits = card.skills.flatMap(({ id, route }): Hit[] => {
-        const skill = !option || option.includes(id) ? skillMap.get(id) : undefined;
-        return skill
-          ? [{ skill, route, value: Math.max(0, skill.value) * routeFactor[route] }]
-          : [];
-      });
+      const hits = hitsOf(card).filter((h) => !option || option.includes(h.skill.id));
       return {
         card,
         hits,
@@ -161,9 +161,10 @@ export function planSearch(
           : hits,
       };
     });
-  const pool = candidates
-    .filter((c) => c.characterId === null || !excludedCharacters.has(c.characterId))
-    .flatMap((c) => rowsOf(c).filter((r) => r.hits.length));
+  const usable = candidates.filter(
+    (c) => c.characterId === null || !excludedCharacters.has(c.characterId),
+  );
+  const pool = usable.flatMap((c) => rowsOf(c).filter((r) => r.hits.length));
   const fixed = opts.fixed ?? [];
   const fixedIds = new Set(fixed.map((f) => f.cardId));
 
@@ -184,7 +185,8 @@ export function planSearch(
     pool,
     fixed,
     fixedRows: new Map(candidates.filter((c) => fixedIds.has(c.id)).map((c) => [c.id, rowsOf(c)])),
-    skillMax: Math.max(1, ...pool.map((r) => r.hits.reduce((n, h) => n + h.value, 0))),
+    // 정해 둔 선택지로 방법이 줄어도 점수의 기준은 같아야 하므로 카드가 주는 스킬 전부로 센다(D341)
+    skillMax: Math.max(1, ...usable.map((c) => hitsOf(c).reduce((n, h) => n + h.value, 0))),
     providers: countProviders(required, pool),
   };
 }
@@ -405,12 +407,14 @@ export function inSlotOrder(plan: SearchPlan, { draft }: Run): Run {
     characters: new Set(plan.excludedCharacters),
     rentals: 0,
   };
-  for (const slot of layOut(draft.chosen.map(toRow), plan)) {
+  layOut(draft.chosen.map(toRow), plan).forEach((slot, i) => {
     const c = slot && of.get(slot.cardId)!;
-    if (!c) continue;
+    if (!c) return;
     const reason = c.reason === 'fixed' ? c.reason : undefined;
-    addChoice(plan, next, evaluate(plan, next, c.row, [c.rental])[0]!, reason);
-  }
+    // 대여 칸에 놓인 보유 카드는 대여로 본다. 저장했다가 칸만 보고 다시 셀 때와 같아야 한다(D341)
+    const rental = c.rental || (plan.rentalSlots > 0 && i === plan.slots - 1);
+    addChoice(plan, next, evaluate(plan, next, c.row, [rental])[0]!, reason);
+  });
   return { draft: next, total: next.chosen.reduce((n, c) => n + c.total, 0) };
 }
 

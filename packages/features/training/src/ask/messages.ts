@@ -11,6 +11,7 @@ export const ask = {
   waiting: 'AI의 답을 기다리는 중',
   badge: 'AI',
   same: '같은 추천',
+  help: 'AI의 답은 틀릴 수 있어요',
   alt: (name: string) => `대안 ${name}`,
   unseen: '안 눌러 봄',
   settings: 'AI 설정 열기',
@@ -36,9 +37,10 @@ export const ask = {
   providers: { claude: 'Claude', gemini: 'Gemini' } satisfies Record<AiProvider, string>,
   notice: {
     title: '보내는 내용',
+    /** `askRequest`(`@uma/domain/training-ai`)가 보내는 것, docs/08과 같아야 한다 */
     sent: [
       '보내요',
-      '이번 턴에 읽은 숫자와 게임 안의 이름, 목표 스탯, 육성 목적, 출주표. 직접 고친 기믹 이름은 적은 그대로',
+      '이번 턴에 읽은 숫자와 게임 안의 이름, 목표 스탯, 못 받은 힌트, 육성 목적, 출주표, 앱의 추천과 이유. 직접 고친 기믹 이름은 적은 그대로',
     ],
     kept: ['안 보내요', '화면 사진, 닉네임, 트레이너 ID, 보유 목록'],
     to: '받는 곳',

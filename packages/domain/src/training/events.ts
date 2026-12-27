@@ -34,6 +34,7 @@ export function entryFromRecognition(
           kind: 'hud',
           dateText: e.dateText,
           turnsLeft: e.turnsLeft,
+          ...(e.turnsLeft === 0 ? { raceDay: true } : {}),
           stats: [...e.stats],
           skillPt: e.skillPt,
           moodText: e.moodText,

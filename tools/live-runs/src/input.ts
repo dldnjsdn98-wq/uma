@@ -13,6 +13,7 @@ import {
   type TrainingState,
 } from '@uma/domain/training';
 import {
+  comingPt,
   pointGap,
   shortfalls,
   type AdviceInput,
@@ -267,6 +268,7 @@ export function choiceInput(c: Context, event: Placed<EventRow>): ChoiceAdviceIn
     energy,
     mood,
     gaps: shortfalls({
+      scenarioId: run.scenario?.id ?? null,
       ...targetsOf(run),
       turn: last ? { ...last, turn: last.turn!, goal: undefined } : null,
     } as Parameters<typeof shortfalls>[0]),
@@ -277,6 +279,7 @@ export function choiceInput(c: Context, event: Placed<EventRow>): ChoiceAdviceIn
       gradeOf: gradeOf(run),
       factorRun: run.purpose === 'factor',
       skillPt: last?.skillPt,
+      coming: comingPt(run.scenario?.id, last?.turn ?? undefined),
     }),
     factorRun: run.purpose === 'factor',
   };

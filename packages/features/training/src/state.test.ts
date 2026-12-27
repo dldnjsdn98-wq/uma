@@ -139,11 +139,9 @@ describe('세션 기록', () => {
     expect(events()).toHaveLength(0);
   });
 
-  it('구입장·인자 평가 처리기가 없으면 보내지 않는다', async () => {
+  it('구입장 처리기가 없으면 보내지 않는다', async () => {
     expect(S.canSendBudget()).toBe(false);
     expect(await S.sendToBudget(false)).toBe(0);
-    expect(S.canSendFactors()).toBe(false);
-    expect(await S.sendFactors()).toBe(false);
   });
 
   it('구입장 처리기가 있으면 힌트를 { hints }로 보낸다', async () => {
@@ -164,35 +162,6 @@ describe('세션 기록', () => {
     expect(got).toEqual([
       { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: false, points: 120 },
       { hints: [], owned: ['200762'], mode: 'merge', open: false, points: 120 },
-    ]);
-  });
-
-  it('결과 인자는 인자 분류로 바꿔 factors.addIndividual로 보낸다', async () => {
-    S.append(
-      { kind: 'factor', name: '스피드', stars: 3, color: 'blue', conflict: false },
-      'c1:factor:f1',
-    );
-    S.append(
-      { kind: 'factor', name: '좋은 출발', stars: 2, color: 'white', conflict: true },
-      'c1:factor:f2',
-    );
-    const got: unknown[] = [];
-    const off = intents.register('factors', {
-      'factors.addIndividual': async (p) => {
-        got.push(p);
-        return { individualId: 'x' };
-      },
-    });
-    expect(await S.sendFactors()).toBe(true);
-    off();
-    expect(got).toEqual([
-      {
-        factors: [
-          { name: '스피드', stars: 3, colorCategory: 'stat', confidence: 90 },
-          { name: '좋은 출발', stars: 2, confidence: 50 },
-        ],
-        source: 'training',
-      },
     ]);
   });
 
@@ -578,6 +547,75 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
     });
     expect(S.activeId.value).toBe(first);
     expect(S.activeLog.value).toHaveLength(size);
+    S.stopLive();
+  });
+
+  it('[이어서 하기]: 끝낸 동안 읽은 것을 적고 이어 간다(D340)', async () => {
+    const { onEvent, first } = await begin();
+    onEvent(hud('h2', 6, [152, 154, 135, 109, 139]));
+    S.reopenSession();
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.ended).toBe(false);
+    expect(S.state.value.turns.at(-1)?.stats).toEqual([152, 154, 135, 109, 139]);
+    onEvent(hud('h3', 5, [160, 154, 140, 109, 139]));
+    expect(S.state.value.turns.at(-1)?.stats).toEqual([160, 154, 140, 109, 139]);
+    // 저장하고 다시 열어도 이어진 채다. 두 번째 끝내기도 듣는다
+    await S.closeSession();
+    await S.openSession(first);
+    expect(S.state.value.ended).toBe(false);
+    S.endSession();
+    expect(S.state.value.ended).toBe(true);
+  });
+
+  it('[이어서 하기]: 읽은 시각을 지키고, 같은 이벤트의 보충과 눌러 본 훈련도 되살린다', async () => {
+    const { onEvent } = await begin();
+    const event = (energy?: number) => ({
+      type: 'training-event',
+      at: 0,
+      key: 'e1',
+      title: '남은 이벤트',
+      titleRaw: [],
+      choices: [],
+      votes: { title: 2, total: 2 },
+      ...(energy ? { energy } : {}),
+    });
+    S.reopenSession();
+    onEvent(event());
+    S.endSession();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(5_000);
+    onEvent(event(42));
+    onEvent({
+      type: 'training-hint',
+      at: 0,
+      key: 'n1',
+      text: '외장 탱크의 힌트 Lv이 올랐다',
+      raw: [],
+      votes: { text: 2, total: 2 },
+    });
+    onEvent({
+      type: 'training-menu',
+      selected: 'speed',
+      gains: [9, 0, 3, 0, 0],
+      skillPt: 2,
+      failRate: 0,
+    });
+    now.mockRestore();
+    S.reopenSession();
+    const find = (kind: string) => S.activeLog.value.filter((e) => e.kind === kind);
+    expect(find('event')).toMatchObject([{ energy: 42 }]);
+    expect(find('hint')).toMatchObject([{ at: 5_000 }]);
+    const turn = S.state.value.turns.at(-1)!.turn;
+    expect(S.state.value.menus[turn]).toMatchObject([{ selected: 'speed', skillPt: 2 }]);
+    S.stopLive();
+  });
+
+  it('[이어서 하기]: 끝낸 뒤 새 육성을 읽기 시작했으면 그 값은 적지 않는다', async () => {
+    const { onEvent, first } = await begin();
+    const before = S.state.value.turns;
+    onEvent(hud('h2', 8, [116, 141, 142, 109, 139]));
+    S.reopenSession();
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.turns).toEqual(before);
     S.stopLive();
   });
 

@@ -15,7 +15,12 @@ import kr.gongbang.uma.R
  * 버블을 끄는 동안만 화면 아래 가운데에 뜨는 닫기 자리(X 원). 터치는 받지 않는다: 놓은 자리는 버블의 끌기가 판정한다.
  * 메인 스레드에서만 쓴다.
  */
-internal class CloseTarget(private val app: Context, private val wm: WindowManager, private val screen: OverlayScreen) {
+internal class CloseTarget(
+    private val app: Context,
+    private val wm: WindowManager,
+    private val screen: OverlayScreen,
+    private val theme: OverlayTheme,
+) {
     private var view: Mark? = null
     private var box = OverlayGeometry.Box(0, 0, 0, 0)
 
@@ -32,7 +37,7 @@ internal class CloseTarget(private val app: Context, private val wm: WindowManag
         over = false
         val p = screen.windowParams(box.x, box.y, box.w, box.h)
         p.flags = p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        val v = Mark(app, screen)
+        val v = Mark(app, screen, theme.context())
         try {
             wm.addView(v, p)
             view = v
@@ -65,7 +70,7 @@ internal class CloseTarget(private val app: Context, private val wm: WindowManag
     }
 
     @SuppressLint("ViewConstructor")
-    private class Mark(ctx: Context, private val screen: OverlayScreen) : View(ctx) {
+    private class Mark(ctx: Context, private val screen: OverlayScreen, private val colors: Context) : View(ctx) {
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -82,7 +87,7 @@ internal class CloseTarget(private val app: Context, private val wm: WindowManag
                 invalidate()
             }
 
-        private fun color(id: Int) = ContextCompat.getColor(context, id)
+        private fun color(id: Int) = ContextCompat.getColor(colors, id)
 
         override fun onDraw(c: Canvas) {
             val cx = width / 2f

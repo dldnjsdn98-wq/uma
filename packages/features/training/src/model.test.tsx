@@ -107,11 +107,12 @@ const log = [
 const state = replay(log, { events: index, skills });
 
 describe('육성 도우미 FeatureModule', () => {
-  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.saveUnknownEvent·setPaused', () => {
+  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.askAi·saveUnknownEvent·setPaused', () => {
     expect(validateFeatures([feature])).toEqual([]);
     expect(feature.nav).toEqual({ group: 'train' });
     // TRN-10: 오버레이·버블 [이 이벤트 저장]
     expect(Object.keys(feature.intents ?? {}).sort()).toEqual([
+      'training.askAi',
       'training.saveUnknownEvent',
       'training.setPaused',
     ]);
@@ -135,6 +136,41 @@ describe('표시 계산', () => {
       '체력 -20~-5',
       '스킬 Pt +20',
     ]);
+  });
+
+  it('갈래의 종류가 다르거나 이름이 있으면 나눠 적고, 값만 다르면 범위로 적는다(D339)', () => {
+    const say = (...outcomes: [string | null, ...EventReward[]][]) =>
+      describeChoice(
+        summarizeChoice({
+          index: 0,
+          label: null,
+          kind: 'choice',
+          outcomes: outcomes.map(([when, ...rewards]) => ({ when, rewards, raw: [] })),
+        }),
+      );
+    const hp = (value: number): EventReward => ({ type: 'energy', value });
+    const pt = (value: number): EventReward => ({ type: 'skillPt', value });
+    const stat = (name: 'speed' | 'power', value: number): EventReward => ({
+      type: 'stat',
+      stat: name,
+      value,
+    });
+    // '마음을 담은 컵케이크'
+    expect(
+      say([null, hp(30), pt(10)], ['또는', hp(30), pt(10), stat('speed', -5), stat('power', 5)]),
+    ).toEqual(['체력 +30', '스킬 Pt +10', '갈래 1: 더 없음', '갈래 2: 스피드 -5 · 파워 +5']);
+    // '우당탕탕 대운동회!'
+    expect(say([null, pt(30)], ['또는', hp(-5)])).toEqual([
+      '갈래 1: 스킬 Pt +30',
+      '갈래 2: 체력 -5',
+    ]);
+    // '레이스 우승!'
+    expect(say(['G1', pt(45)], ['op', pt(30)], ['공통', hp(-15)])).toEqual([
+      '체력 -15',
+      'G1: 스킬 Pt +45',
+      'op: 스킬 Pt +30',
+    ]);
+    expect(say([null, hp(-5)], ['또는', hp(-20)])).toEqual(['체력 -20~-5']);
   });
 
   it("조건이 맞아야 더해 받는 것은 섞지 않고 조건을 붙인다('전설급 회식!?', T01 자료)", () => {
@@ -460,6 +496,8 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
         clickThrough={false}
       />,
     );
+    // 덱은 접힌 채 시작한다
+    fireEvent.click(screen.getByRole('button', { name: `${m.deckSkills.row} 4` }));
     fireEvent.click(screen.getByRole('button', { name: '서포트30001' }));
     expect(screen.getByText('좋은 출발')).toBeTruthy();
     expect(screen.getByText(m.deckSkills.acquired)).toBeTruthy();
