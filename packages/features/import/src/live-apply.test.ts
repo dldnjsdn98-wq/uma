@@ -106,7 +106,13 @@ describe('applyLive', () => {
 });
 
 describe('사람마다 따로 등록', () => {
-  const owner = { id: '1.1', role: 'ancestor' as const, cardId: null, row: 0, column: 0 as const };
+  const owner = {
+    id: '1.1',
+    role: 'ancestor' as const,
+    cardId: '110501',
+    row: 0,
+    column: 0 as const,
+  };
   const targets = ['cards', 'supports', 'factors'] as const;
   beforeEach(() => {
     handlers.set('collection.applyOwnership', async () => ({ added: 1, changed: 0 }));
@@ -126,6 +132,9 @@ describe('사람마다 따로 등록', () => {
       [expect.objectContaining({ name: '스피드' })],
       [expect.objectContaining({ name: '파워' })],
     ]);
+    // 우마무스메는 알아본 사람만 적는다
+    expect(send.mock.calls[0]![0]).not.toHaveProperty('cardId');
+    expect(send.mock.calls[1]![0]).toMatchObject({ cardId: '110501' });
   });
 
   it('둘째에서 실패하면 보낸 사람만 지워, 다시 눌러도 같은 개체를 또 만들지 않는다', async () => {

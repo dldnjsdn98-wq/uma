@@ -386,11 +386,12 @@ async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutco
     let people = 0;
     try {
       // 사람마다 개체 하나. 중간에 실패하면 보낸 사람의 행만 지운다
-      for (const { factors, keys } of individuals) {
+      for (const { cardId, factors, keys } of individuals) {
         if (direct)
           await intents.send('factors.addIndividual', {
             factors: factors.map(toFactorEntryInput),
             source: 'capture',
+            ...(cardId && { cardId }),
           });
         else await stashFactors(factors);
         applied.push(...keys);
