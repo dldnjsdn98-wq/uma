@@ -17,10 +17,14 @@ function electronOverlay(
   channel?: ChannelFactory,
 ): PlatformOverlay {
   let publisher: ReturnType<typeof createOverlayPublisher> | null = null;
+  const { setCollapsed, drag, showApp } = overlay;
   return {
-    open: (page, opts = {}) => overlay.open(page, !!opts.clickThrough),
+    open: (page, { clickThrough, ...opts } = {}) => overlay.open(page, !!clickThrough, opts),
     close: () => overlay.close(),
     setClickThrough: (on) => overlay.setClickThrough(on),
+    ...(setCollapsed ? { setCollapsed: (on: boolean) => setCollapsed(on) } : {}),
+    ...(drag ? { drag: (on: boolean) => drag(on) } : {}),
+    ...(showApp ? { showApp: (on: boolean) => showApp(on) } : {}),
     onState: (cb) => watchOverlayState(overlay.onState, overlay.state, cb),
     publish(page, data) {
       publisher ??= createOverlayPublisher(channel);
@@ -45,6 +49,12 @@ const electronAi = (ai: NonNullable<DesktopBridge['ai']>): PlatformAi => ({
 
 /** 데스크톱 창 캡처: main이 창 목록과 허락을 맡고, 렌더러는 getDisplayMedia로 스트림을 받는다. */
 function electronCapture(bridge: DesktopBridge): PlatformCapture {
+  /** 읽고 있는 화면 수(육성 도우미와 가져오기가 함께 읽을 수 있다) */
+  let reading = 0;
+  const count = (n: number) => {
+    reading += n;
+    void bridge.capture.setActive?.(reading > 0).catch(() => undefined);
+  };
   return {
     picker: 'app',
     listSources: () => bridge.capture.listSources(),
@@ -61,7 +71,10 @@ function electronCapture(bridge: DesktopBridge): PlatformCapture {
       if (!name) name = (await bridge.capture.listSources()).find((s) => s.id === id)?.name;
       try {
         const stream = await navigator.mediaDevices.getDisplayMedia(DISPLAY_MEDIA_CONSTRAINTS);
-        return streamFrameSource(stream, { kind: 'window', label: name ?? '게임 창' });
+        const source = streamFrameSource(stream, { kind: 'window', label: name ?? '게임 창' });
+        count(1);
+        source.onEnded?.(() => count(-1));
+        return source;
       } catch (e) {
         if (isCaptureCancel(e)) return null;
         throw e;

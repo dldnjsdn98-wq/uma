@@ -45,13 +45,41 @@ describe('오버레이 창', () => {
     const p = createElectronPlatform(bridgeWith(overlay), { overlayChannel: fakeChannels() });
     expect(p.has('overlayWindow')).toBe(true);
     expect(await p.overlay!.open('training', { clickThrough: true })).toBe(true);
-    expect(overlay.open).toHaveBeenCalledWith('training', true);
+    expect(overlay.open).toHaveBeenCalledWith('training', true, {});
     await p.overlay!.setClickThrough(false);
     expect(overlay.setClickThrough).toHaveBeenCalledWith(false);
     const seen: unknown[] = [];
     p.overlay!.onState((s) => seen.push(s));
     await Promise.resolve();
     expect(seen).toEqual([{ open: true, clickThrough: false }]);
+  });
+
+  it('접기·끌기·앱 창은 다리에 있을 때만 있고, 열 때의 접힘·포커스를 넘긴다(T15b)', async () => {
+    const base = {
+      open: vi.fn(async () => true),
+      close: vi.fn(async () => {}),
+      setClickThrough: vi.fn(async () => {}),
+      state: vi.fn(async () => ({ open: false, clickThrough: false })),
+      onState: vi.fn(() => () => {}),
+    };
+    const old = createElectronPlatform(bridgeWith(base), { overlayChannel: fakeChannels() });
+    expect(old.overlay!.setCollapsed).toBeUndefined();
+    expect(old.overlay!.drag).toBeUndefined();
+    expect(old.overlay!.showApp).toBeUndefined();
+    const more = {
+      ...base,
+      setCollapsed: vi.fn(async () => {}),
+      drag: vi.fn(async () => true),
+      showApp: vi.fn(async () => {}),
+    };
+    const o = createElectronPlatform(bridgeWith(more), { overlayChannel: fakeChannels() }).overlay!;
+    await o.open('training', { collapsed: true, inactive: true });
+    expect(base.open).toHaveBeenCalledWith('training', false, { collapsed: true, inactive: true });
+    await o.setCollapsed!(true);
+    expect(more.setCollapsed).toHaveBeenCalledWith(true);
+    expect(await o.drag!(false)).toBe(true);
+    await o.showApp!(false);
+    expect(more.showApp).toHaveBeenCalledWith(false);
   });
 
   it('늦게 온 첫 상태는 먼저 온 변화를 덮지 않고, 구독을 끊으면 알리지 않는다(D290)', async () => {

@@ -73,6 +73,8 @@ export interface DesktopBridge {
     select(id: string): Promise<boolean>;
     remembered(): Promise<string | null>;
     forget(): Promise<void>;
+    /** 화면을 읽는 중인지 알린다. 그동안 main이 앱 창을 최소화해도 느려지지 않게 한다 */
+    setActive?(on: boolean): Promise<void>;
   };
   /** 스크린샷 폴더 감시(T10b). 돌려준 함수로 멈춘다 */
   folderWatch: {
@@ -83,9 +85,16 @@ export interface DesktopBridge {
    * 없으면(이전 preload) 오버레이 능력을 켜지 않는다.
    */
   overlay?: {
-    open(page: OverlayPage, clickThrough: boolean): Promise<boolean>;
+    open(
+      page: OverlayPage,
+      clickThrough: boolean,
+      opts?: { collapsed?: boolean; inactive?: boolean },
+    ): Promise<boolean>;
     close(): Promise<void>;
     setClickThrough(on: boolean): Promise<void>;
+    setCollapsed?(on: boolean): Promise<void>;
+    drag?(on: boolean): Promise<boolean>;
+    showApp?(on: boolean): Promise<void>;
     state(): Promise<OverlayState>;
     /** main이 보내는 상태 변경 */
     onState(cb: (s: OverlayState) => void): () => void;
@@ -122,6 +131,7 @@ export const IPC = {
   captureSelect: 'uma:capture:select',
   captureRemembered: 'uma:capture:remembered',
   captureForget: 'uma:capture:forget',
+  captureActive: 'uma:capture:active',
   folderWatchStart: 'uma:folder-watch:start',
   folderWatchStop: 'uma:folder-watch:stop',
   /** main → 렌더러 새 파일 알림 */
@@ -129,6 +139,9 @@ export const IPC = {
   overlayOpen: 'uma:overlay:open',
   overlayClose: 'uma:overlay:close',
   overlayClickThrough: 'uma:overlay:click-through',
+  overlayCollapse: 'uma:overlay:collapse',
+  overlayDrag: 'uma:overlay:drag',
+  overlayShowApp: 'uma:overlay:show-app',
   overlayState: 'uma:overlay:state',
   /** main → 렌더러 오버레이 상태 알림 */
   overlayChanged: 'uma:overlay:changed',

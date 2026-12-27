@@ -162,11 +162,23 @@ export type OverlayPage = 'training' | 'imports';
 export interface OverlayOpenOptions {
   /** 클릭 통과(마우스가 아래 게임 창으로 간다). 기본 false */
   clickThrough?: boolean;
+  /** 작은 아이콘으로 접은 채 연다. 이미 열려 있으면 그렇게 바꾼다(적지 않으면 그대로). 데스크톱만 */
+  collapsed?: boolean;
+  /** 게임의 포커스를 뺏지 않고 띄운다. 데스크톱만 */
+  inactive?: boolean;
 }
 
 export interface OverlayState {
   open: boolean;
+  /** 접혀 있는 동안에는 켜져 있어도 아이콘을 누를 수 있다 */
   clickThrough: boolean;
+  /** 작은 아이콘으로 접혀 있음(데스크톱만) */
+  collapsed?: boolean;
+  /**
+   * 접기·펴기 전역 단축키. 오버레이가 열려 있는 동안만 등록한다. 클릭 통과 중이면 통과를 끄고, 아니면 접고 편다.
+   * 화면에 보일 이름('Ctrl+Shift+O'), 다른 앱이 먼저 쓰고 있어 등록하지 못했으면 null(데스크톱만)
+   */
+  shortcut?: string | null;
 }
 
 /**
@@ -179,6 +191,16 @@ export interface PlatformOverlay {
   open(page: OverlayPage, opts?: OverlayOpenOptions): Promise<boolean>;
   close(): Promise<void>;
   setClickThrough(on: boolean): Promise<void>;
+  /** 작은 아이콘(56px)으로 접기·펴기. 가까운 화면 모서리를 기준으로 줄고 늘어난다. 데스크톱만 */
+  setCollapsed?(on: boolean): Promise<void>;
+  /**
+   * 접은 아이콘 끌기. 누를 때 `true`, 뗄 때 `false`로 부르면 그사이 창이 마우스를 따라간다. 데스크톱만.
+   * 뗄 때 창이 움직였으면 true를 준다. false면 누른 것이므로 펴면 된다.
+   * (`-webkit-app-region: drag`로 만든 자리는 누르기를 받지 못해 이 함수로 끈다)
+   */
+  drag?(on: boolean): Promise<boolean>;
+  /** 앱 창을 앞으로(false면 최소화). 오버레이 창에서도 부를 수 있다. 데스크톱만 */
+  showApp?(on: boolean): Promise<void>;
   /** 열림·클릭 통과 상태가 바뀔 때(사용자가 오버레이를 직접 닫아도). 돌려준 함수로 끊는다 */
   onState(cb: (s: OverlayState) => void): () => void;
   /** 오버레이에 보여 줄 내용. 마지막 값을 기억했다가 오버레이가 새로 열리면 다시 보낸다 */

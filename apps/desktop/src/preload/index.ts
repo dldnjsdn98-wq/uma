@@ -42,6 +42,7 @@ const bridge: DesktopBridge = {
     select: (id) => ipcRenderer.invoke(IPC.captureSelect, id),
     remembered: () => ipcRenderer.invoke(IPC.captureRemembered),
     forget: () => ipcRenderer.invoke(IPC.captureForget),
+    setActive: (on) => ipcRenderer.invoke(IPC.captureActive, on),
   },
   folderWatch: {
     start: (onFiles) => {
@@ -55,9 +56,13 @@ const bridge: DesktopBridge = {
     },
   },
   overlay: {
-    open: (page, clickThrough) => ipcRenderer.invoke(IPC.overlayOpen, page, clickThrough),
+    open: (page, clickThrough, opts) =>
+      ipcRenderer.invoke(IPC.overlayOpen, page, clickThrough, opts),
     close: () => ipcRenderer.invoke(IPC.overlayClose),
     setClickThrough: (on) => ipcRenderer.invoke(IPC.overlayClickThrough, on),
+    setCollapsed: (on) => ipcRenderer.invoke(IPC.overlayCollapse, on),
+    drag: (on) => ipcRenderer.invoke(IPC.overlayDrag, on),
+    showApp: (on) => ipcRenderer.invoke(IPC.overlayShowApp, on),
     state: () => ipcRenderer.invoke(IPC.overlayState),
     onState: (cb) => {
       const listener = (_e: IpcRendererEvent, s: OverlayState) => cb(s);
