@@ -413,3 +413,35 @@ describe('인자를 사람마다 묶기', () => {
     expect(sent(pickAll(s, 'factors', false))).toEqual([]);
   });
 });
+
+describe('사용자가 보고 고른 줄(확인함)', () => {
+  const confirmed = (s: ReturnType<typeof run>) =>
+    payloadOf(s).individuals.flatMap((x) =>
+      x.factors.filter((f) => f.confirmed).map((f) => f.name),
+    );
+  const s0 = run([fac('a', '스피드', 3), fac('b', '마일', 2)]);
+
+  it('저절로 골라졌거나 한꺼번에 고른 줄은 확인으로 넘기지 않는다', () => {
+    expect(payloadOf(s0).individuals[0]!.factors).toHaveLength(2);
+    expect(confirmed(s0)).toEqual([]);
+    expect(confirmed(pickAll(s0, 'factors', true))).toEqual([]);
+  });
+
+  it('직접 고르거나 고친 줄만 확인으로 넘긴다. 뒤의 전체 선택은 그대로 둔다', () => {
+    let s = togglePick(togglePick(s0, 'a', false), 'a', true);
+    s = editFactor(s, 'b', { stars: 1 });
+    expect(confirmed(s)).toEqual(['스피드', '마일']);
+    expect(confirmed(pickAll(s, 'factors', true))).toEqual(['스피드', '마일']);
+    expect(toFactorEntryInput(payloadOf(s).individuals[0]!.factors[0]!).confirmed).toBe(true);
+    // 껐다가 전체 선택으로 켜진 줄은 다시 본 것이 아니다
+    s = pickAll(pickAll(s, 'factors', false), 'factors', true);
+    expect(confirmed(s)).toEqual([]);
+  });
+
+  it('고른 뒤에 다르게 읽히면 확인이 아니고, 다시 고르면 확인이다', () => {
+    let s = applyEvent(togglePick(s0, 'a', true), fac('a', '스피드', 2));
+    expect(confirmed(s)).toEqual([]);
+    s = togglePick(s, 'a', true);
+    expect(confirmed(s)).toEqual(['스피드']);
+  });
+});

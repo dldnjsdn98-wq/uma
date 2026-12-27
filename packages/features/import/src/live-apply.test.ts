@@ -29,7 +29,7 @@ vi.mock('@uma/runtime', async (orig) => {
 
 const { applyLive, live, ofConnection, removePending, sendPending, settings } =
   await import('./live-state.ts');
-const { applyEvent, emptyLive, factorGroups, factorRows, includePerson, rowsOf } =
+const { applyEvent, emptyLive, factorGroups, factorRows, includePerson, rowsOf, togglePick } =
   await import('./live-review.ts');
 const { m } = await import('./messages.ts');
 
@@ -144,6 +144,26 @@ describe('사람마다 따로 등록', () => {
     expect(r.ok).toBe(false);
     expect(r.text).toContain(m.live.factorsFailed);
     expect(factorRows(live.value).map((x) => x.key)).toEqual(['p0']);
+    expect(r.created).toEqual(['i']);
+  });
+
+  it('확인한 줄은 확인으로 보내고 만든 개체를 돌려준다. 임시 보관에는 확인을 남기지 않는다', async () => {
+    live.value = togglePick(live.value, 'p0', true);
+    const before = live.value;
+    await applyLive(['factors']);
+    const kept = settings.value.value.pendingFactors.flatMap((x) => x.factors);
+    expect(kept).toHaveLength(3);
+    expect(kept.some((f) => 'confirmed' in f)).toBe(false);
+
+    live.value = before;
+    let n = 0;
+    const send = vi.fn(async (_: unknown) => ({ individualId: `i${n++}` }));
+    handlers.set('factors.addIndividual', send);
+    expect((await applyLive(['factors'])).created).toEqual(['i0', 'i1']);
+    const rows = send.mock.calls.map(
+      ([p]) => (p as { factors: { confirmed?: true }[] }).factors[0],
+    );
+    expect(rows.map((f) => f!.confirmed)).toEqual([undefined, true]);
   });
 });
 

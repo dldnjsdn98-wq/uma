@@ -50,6 +50,8 @@ export interface FactorRow {
   /** 사용자가 고친 값 */
   edit?: { name?: string; stars?: 1 | 2 | 3 };
   pick?: boolean;
+  /** 사용자가 이 줄을 직접 고르거나 고친 때의 이름과 별. 지금 값과 같으면 확인한 줄이다 */
+  checked?: { name: string | null; stars: 1 | 2 | 3 | null };
   at: number;
 }
 
@@ -89,6 +91,26 @@ export const factorStars = (r: FactorRow): 1 | 2 | 3 | null => r.edit?.stars ?? 
 export const factorConfident = (r: FactorRow): boolean =>
   !!factorName(r) && !!factorStars(r) && (!!r.edit || (!r.conflict && r.votes.name >= 2));
 
+/**
+ * 사용자가 보고 맞다고 한 줄인지: 이 줄을 직접 고르거나 고쳤고, 그 뒤 읽은 값이 바뀌지 않았다.
+ * 저절로 골라진 줄과, 전체 선택·[따로 담기]·[본인 것]으로 한꺼번에 고른 줄은 아니다.
+ */
+export const factorChecked = (r: FactorRow): boolean =>
+  !!r.checked && r.checked.name === factorName(r) && r.checked.stars === factorStars(r);
+
+/** 직접 고르거나 고친 줄에 지금 값을 적는다 */
+const check = (r: FactorRow): FactorRow => ({
+  ...r,
+  pick: true,
+  checked: { name: factorName(r), stars: factorStars(r) },
+});
+/** 고른 표시만 바꾼다. 끄면 확인도 거둔다 */
+const setPick = ({ checked, ...r }: FactorRow, on: boolean): FactorRow => ({
+  ...r,
+  pick: on,
+  ...(on && checked && { checked }),
+});
+
 export function isPicked(s: LiveReview, r: OwnRow | FactorRow): boolean {
   // 접혀 보이지 않는 줄은 전에 골랐어도 보내지 않는다(고른 뒤에 계승 근원의 줄로 밝혀진 것)
   if (!('target' in r) && r.owner && !isShown(s, r.owner)) return false;
@@ -110,8 +132,8 @@ export function includePerson(s: LiveReview, id: string, on: boolean): LiveRevie
   const factors = new Map(
     [...s.factors].map(([k, r]) => {
       if (r.owner?.id !== id) return [k, r];
-      const { pick: _, ...rest } = r;
-      return [k, rest];
+      const { pick: _, checked, ...rest } = r;
+      return [k, r.edit && checked ? { ...rest, checked } : rest];
     }),
   );
   return { ...s, factors, people: new Map(s.people).set(id, on) };
@@ -188,16 +210,22 @@ const patchOwn = (s: LiveReview, key: string, patch: Partial<OwnRow>): LiveRevie
   own.set(key, { ...row, ...patch });
   return { ...s, own };
 };
-const patchFactor = (s: LiveReview, key: string, patch: Partial<FactorRow>): LiveReview => {
+const patchFactor = (
+  s: LiveReview,
+  key: string,
+  patch: (r: FactorRow) => FactorRow,
+): LiveReview => {
   const row = s.factors.get(key);
   if (!row) return s;
   const factors = new Map(s.factors);
-  factors.set(key, { ...row, ...patch });
+  factors.set(key, patch(row));
   return { ...s, factors };
 };
 
 export function togglePick(s: LiveReview, key: string, on: boolean): LiveReview {
-  return s.own.has(key) ? patchOwn(s, key, { pick: on }) : patchFactor(s, key, { pick: on });
+  return s.own.has(key)
+    ? patchOwn(s, key, { pick: on })
+    : patchFactor(s, key, (r) => (on ? check(r) : setPick(r, false)));
 }
 export const chooseCandidate = (s: LiveReview, key: string, id: string): LiveReview =>
   patchOwn(s, key, { chosen: id, pick: true });
@@ -208,9 +236,7 @@ export function editFactor(
   key: string,
   edit: { name?: string; stars?: 1 | 2 | 3 },
 ): LiveReview {
-  const row = s.factors.get(key);
-  if (!row) return s;
-  return patchFactor(s, key, { edit: { ...row.edit, ...edit }, pick: true });
+  return patchFactor(s, key, (r) => check({ ...r, edit: { ...r.edit, ...edit } }));
 }
 export const setThreshold = (s: LiveReview, t: number): LiveReview => ({
   ...s,
@@ -221,8 +247,7 @@ export function pickAll(s: LiveReview, target: LiveTarget, on: boolean): LiveRev
   if (target === 'factors') {
     const factors = new Map(s.factors);
     for (const g of factorGroups(s))
-      for (const r of g.rows)
-        if (!on || isIncluded(s, r.owner)) factors.set(r.key, { ...r, pick: on });
+      for (const r of g.rows) if (!on || isIncluded(s, r.owner)) factors.set(r.key, setPick(r, on));
     return { ...s, factors };
   }
   const own = new Map(
@@ -291,6 +316,8 @@ export interface FactorEntryOut {
   raw?: string;
   /** 이름 표 비율(0~1). 사용자가 고쳤으면 1 */
   confidence?: number;
+  /** 사용자가 보고 맞다고 한 줄(`factorChecked`). 임시 보관에는 남기지 않는다 */
+  confirmed?: true;
 }
 
 /** 캡처 색 → 인자 분류 후보(흰색은 분류 후보가 아니라 뺀다) */
@@ -315,6 +342,7 @@ export function toFactorEntryInput(f: FactorEntryOut): FactorEntryInput {
     ...(f.confidence != null
       ? { confidence: Math.round(Math.min(1, Math.max(0, f.confidence)) * 100) }
       : {}),
+    ...(f.confirmed && { confirmed: true }),
   };
 }
 
@@ -382,7 +410,7 @@ function individualsOf(s: LiveReview): FactorIndividual[] {
 
 function addFactors(s: LiveReview, g: FactorGroup, to: FactorIndividual): void {
   // 자리를 모르고 읽은 같은 인자는 합친다(같은 이름·별)
-  const seen = new Set(to.factors.map((f) => `${f.name}|${f.stars}`));
+  const seen = new Map(to.factors.map((f) => [`${f.name}|${f.stars}`, f]));
   const before = to.keys.length;
   for (const r of g.rows) {
     if (!isPicked(s, r)) continue;
@@ -391,16 +419,22 @@ function addFactors(s: LiveReview, g: FactorGroup, to: FactorIndividual): void {
     if (!name || !stars) continue;
     to.keys.push(r.key);
     const k = `${name}|${stars}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
+    const same = seen.get(k);
+    if (same) {
+      if (factorChecked(r)) same.confirmed = true;
+      continue;
+    }
     const raw = clip(r.raw.slice(0, 3).join(' / '), 200);
-    to.factors.push({
+    const out: FactorEntryOut = {
       name: clip(name, 80),
       stars,
       ...(r.color ? { colorCategory: r.color } : {}),
       ...(raw ? { raw } : {}),
       confidence: r.edit?.name ? 1 : r.votes.total ? r.votes.name / r.votes.total : 0,
-    });
+      ...(factorChecked(r) && { confirmed: true }),
+    };
+    seen.set(k, out);
+    to.factors.push(out);
   }
   if (to.keys.length > before) to.keys.push(...g.repeats.map((r) => r.key));
 }

@@ -1,5 +1,6 @@
 /** 실시간 인식 공통 검토 패널(CAP-07): 대상 탭, "보유에 없던" 거르기, 행 목록, 반영 */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { navigate } from '@uma/runtime';
 import { Button, Chip, EmptyState, HelpIcon, Panel, Tabs, toast } from '@uma/ui';
 import {
   factorGroups,
@@ -46,8 +47,13 @@ function ReviewFoot({ empty }: { empty: boolean }) {
   const total = sum.cards + sum.supports + sum.factors;
   const doApply = async () => {
     const r = await applyLive(TARGETS);
-    if (r.ok) toast.success(r.text);
-    else if (r.text) toast.error(r.text);
+    if (!r.text) return;
+    const id = r.created?.[0];
+    const open = id && {
+      duration: 8000,
+      action: { label: m.live.openFactors, onClick: () => navigate(`/factors/${id}`) },
+    };
+    (r.ok ? toast.success : toast.error)(r.text, open || {});
   };
   return (
     <div class="import-results__foot">
