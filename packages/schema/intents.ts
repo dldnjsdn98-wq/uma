@@ -84,6 +84,17 @@ export type IntentMap = {
     result: { individualId: string };
   };
   /**
+   * 방금 `factors.addIndividual`로 등록한 개체 되돌리기. 받는 쪽: factors — T12, 보내는 쪽: import(T04)
+   * - 이번 실행에서 등록했고 그 뒤로 한 번도 저장하지 않은 개체만 지운다. 이미 없으면 `removed: true`.
+   * - 지우지 않고 `removed: false`: 직접 등록한 개체, 저장한 개체, 키운 정보가 연결된 개체, 다른 개체의 부모,
+   *   편집기나 임시 입력에 있는 개체, 다른 기능이 쓰고 있다고 알린 개체(`keepIndividualsUsed`), 앱을 다시 켠 뒤.
+   * - 사진은 이 개체의 참조만 놓는다. 화면은 옮기지 않는다.
+   */
+  'factors.undoAddIndividual': {
+    payload: { individualId: string };
+    result: { removed: boolean };
+  };
+  /**
    * 읽은 재획득 회차 넘기기(FAC-11). 받는 쪽: factors — T12, 보내는 쪽: 화면 인식(T04)
    * - `rerollId`가 없으면 새 묶음을 만든다. 같은 육성의 다음 회차는 돌려받은 id를 함께 보낸다. 없는 묶음이면 IntentError.
    * - `round`: 0 = 처음, n = 재획득 n. 회차를 확실히 모르면 보내지 말고 사용자에게 먼저 묻는다.

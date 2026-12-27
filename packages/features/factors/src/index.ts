@@ -1,7 +1,12 @@
 import { createLogger } from '@uma/core';
 import { defineFeature } from '@uma/schema';
 import { lazyPage, navigate } from '@uma/runtime';
-import { addIndividualFromIntent, factorsBackupSlice, reconcileFactors } from './actions.ts';
+import {
+  addIndividualFromIntent,
+  factorsBackupSlice,
+  reconcileFactors,
+  undoAddIndividual,
+} from './actions.ts';
 import { cardNameOf } from './cards.ts';
 import { m } from './messages.ts';
 import { fillCardIds, linkRaising } from './raising.ts';
@@ -35,6 +40,9 @@ export default defineFeature({
         await ensureCatalog(),
         payload.cardId && !payload.name?.trim() ? await cardNameOf(payload.cardId) : null,
       ),
+    'factors.undoAddIndividual': async ({ individualId }) => ({
+      removed: await undoAddIndividual(deps(), individualId),
+    }),
     'factors.addRerollRound': async (payload) =>
       addRerollRound(deps(), payload, await ensureCatalog()),
     'factors.linkRaising': (payload) => linkRaising(deps(), payload),
