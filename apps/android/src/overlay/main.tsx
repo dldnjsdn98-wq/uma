@@ -76,6 +76,8 @@ mountTrainingOverlay(document.getElementById('overlay')!, platform, {
   onResume: () => send({ type: 'training-resume' }),
   // [AI에게 물어보기](TRN-17): 누른 것만 알린다. 키와 요청은 앱이 맡고, 앱을 앞으로 가져오지 않는다
   onAskAi: () => send({ type: 'training-ask-ai' }),
+  // 그 밖의 단추(T19b): 받은 문자열을 그대로 앱에 알린다. 앱을 앞으로 가져오지 않는다
+  onAction: (action) => send({ type: 'training-action', action }),
   // 빈 상태의 [앱 열기]: 네이티브가 패널을 접고 앱 화면을 앞으로
   onOpenApp: () => send({ type: 'open-app' }),
 });
@@ -86,6 +88,8 @@ render(
     subscribeTraining={(cb) => subscribePanel('training', cb)}
     onPause={(paused) => send({ type: 'imports-pause', paused })}
     onApply={() => send({ type: 'imports-apply' })}
+    onUndo={() => send({ type: 'imports-undo' })}
+    onOpenApp={() => send({ type: 'open-app' })}
   />,
   document.getElementById('imports')!,
 );

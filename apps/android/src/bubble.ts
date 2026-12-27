@@ -13,37 +13,54 @@ import { intents } from '@uma/runtime';
 import type { ColorMode } from '@uma/ui';
 import { liveFound, liveStatus } from '@uma/feature-import/selectors';
 import { eventOnScreen } from './event-on-screen.ts';
-import type { AppliedOwn } from './overlay/protocol.ts';
+import type { OwnOutcome } from './overlay/protocol.ts';
 
-/** 버블에서 마지막으로 저장한 결과. 가져오기 카드가 보인다 */
-export const appliedOwn = signal<AppliedOwn | null>(null);
-let saving = false;
+/** 버블에서 마지막으로 저장하거나 되돌린 결과. 가져오기 카드가 보인다 */
+export const ownOutcome = signal<OwnOutcome | null>(null);
+let working = false;
 
-/** [본인 인자 저장]: 저장하는 동안 또 눌러도 한 번만 한다. 오류도 결과로 남겨 카드에 알린다 */
-async function saveOwnFactors(): Promise<void> {
-  if (saving) return;
-  saving = true;
-  const id = (appliedOwn.value?.id ?? 0) + 1;
-  const skipped = liveStatus.value.own?.check ?? 0;
-  try {
-    const { saved, failed } = await intents.send('imports.applyFactors', {});
-    appliedOwn.value = { id, saved, skipped, partial: !!failed };
-  } catch {
-    appliedOwn.value = { id, saved: null, skipped, partial: false };
-  } finally {
-    saving = false;
-  }
+/** 육성 패널 단추 이름의 한도. 뒤에 대상 id가 붙을 수 있다 */
+const ACTION_MAX = 200;
+
+/** 하는 동안 또 눌러도 한 번만 한다. 오류도 결과로 남겨 카드에 알린다 */
+async function settle(
+  did: OwnOutcome['did'],
+  run: () => Promise<Partial<OwnOutcome>>,
+): Promise<void> {
+  if (working) return;
+  working = true;
+  const id = (ownOutcome.value?.id ?? 0) + 1;
+  const skipped = did === 'apply' ? (liveStatus.value.own?.check ?? 0) : 0;
+  const done = await run().catch(() => ({ ok: false }));
+  ownOutcome.value = {
+    ...{ id, did, ok: true, count: 0, skipped, partial: false, edited: false, kept: 0 },
+    ...done,
+    left: liveStatus.value.own?.ready ?? 0,
+  };
+  working = false;
 }
+
+const saveOwnFactors = () =>
+  settle('apply', async () => {
+    const r = await intents.send('imports.applyFactors', {});
+    return { count: r.saved, partial: !!r.failed, edited: !!r.edited };
+  });
+
+const undoOwnFactors = () =>
+  settle('undo', async () => {
+    const r = await intents.send('imports.undoApplyFactors', {});
+    return { count: r.removed, kept: r.kept };
+  });
 
 /**
  * 패널이 보낸 메시지 → 부를 intent. 모르는 이름이나 모양이 다른 값은 null(버린다). 모두 사용자가 단추를 누른 자리에서만 온다.
- * - 가져오기 카드: 일시정지·다시 시작, [본인 인자 저장](T19b)
+ * - 가져오기 카드: 일시정지·다시 시작, [본인 인자 저장]·[되돌리기](T19b)
  * - 육성: [이 이벤트 저장](TRN-10, 패널이 open-app도 함께 보내 대화상자가 앱에서 열린다), [다시 시작],
- *   [AI에게 물어보기](TRN-17, 요청은 앱을 거쳐 네이티브에서만 나간다)
+ *   [AI에게 물어보기](TRN-17, 요청은 앱을 거쳐 네이티브에서만 나간다), 그 밖의 단추(이름은 training이 가린다)
  */
 export function panelIntent(message: unknown): (() => Promise<unknown>) | null {
   if (!message || typeof message !== 'object') return null;
-  const m = message as { type?: unknown; paused?: unknown };
+  const m = message as { type?: unknown; paused?: unknown; action?: unknown };
   switch (m.type) {
     case 'imports-pause': {
       const { paused } = m;
@@ -53,12 +70,20 @@ export function panelIntent(message: unknown): (() => Promise<unknown>) | null {
     }
     case 'imports-apply':
       return saveOwnFactors;
+    case 'imports-undo':
+      return undoOwnFactors;
     case 'training-save-event':
       return () => intents.send('training.saveUnknownEvent', {});
     case 'training-resume':
       return () => intents.send('training.setPaused', { paused: false });
     case 'training-ask-ai':
       return () => intents.send('training.askAi', {});
+    case 'training-action': {
+      const { action } = m;
+      return typeof action === 'string' && action && action.length <= ACTION_MAX
+        ? () => intents.send('training.overlayAction', { type: action })
+        : null;
+    }
     default:
       return null;
   }
@@ -110,7 +135,7 @@ export function wireBubble(
     const { running, count } = liveFound.value;
     if (!running) {
       announced = false;
-      appliedOwn.value = null;
+      ownOutcome.value = null;
     }
     // 화면을 읽기 시작하면(발견 0건이어도) 버블을 띄운다. 배지는 발견이 있을 때만
     if (running && !announced) {
@@ -141,7 +166,7 @@ export function wireBubble(
   const base = platform.overlay;
   if (!base) return platform;
   // 가져오기 카드: 배지와 같은 상태에서 만든 요약을 패널로(숫자·이름만)
-  effect(() => base.publish('imports', { ...liveStatus.value, applied: appliedOwn.value }));
+  effect(() => base.publish('imports', { ...liveStatus.value, outcome: ownOutcome.value }));
   bridge.overlay.onMessage((m) => void panelIntent(m)?.().catch(() => undefined));
   const overlay: PlatformOverlay = {
     ...base,

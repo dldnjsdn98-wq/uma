@@ -22,6 +22,9 @@ body {
   display: grid;
   gap: var(--uma-space-1);
   padding: var(--uma-space-2) var(--uma-space-3);
+  /* 좁은 패널에서 낱말 가운데("인/자 7")가 나뉘지 않게 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .android-import__row {
   display: flex;
@@ -41,6 +44,15 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--uma-space-2);
+}
+/* 좁으면 아래로 내려가고, 줄마다 폭을 채운다 */
+.android-import__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.android-import__buttons > * {
+  flex: 1;
 }
 .android-import__name {
   overflow: hidden;
