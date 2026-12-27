@@ -259,14 +259,15 @@ export const m = {
     apply: '반영',
     moved: '새 육성으로 넘어가 고친 것을 반영하지 않았어요',
   },
-  /** 저장한 덱과 잇기(TRN-11) */
   /** 패널에서 화면을 읽지 못하는 까닭 */
   trouble: {
     away: '게임의 육성 화면을 열어 주세요',
     stalled: '게임 화면이 오지 않아요',
     ended: '화면 공유가 끝났어요',
   },
+  /** 버블 패널의 제안(T19b) */
   offer: { close: (title: string) => `${title} 닫기` },
+  /** 저장한 덱과 잇기(TRN-11) */
   match: {
     title: '저장한 덱',
     linked: {
