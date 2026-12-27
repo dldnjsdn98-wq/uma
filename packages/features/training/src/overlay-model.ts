@@ -107,7 +107,31 @@ export interface OverlaySnapshot {
   inherit?: InheritView;
   /** 이 패널이 게임의 읽을 자리를 덮음(전체 화면 공유, D85). 없으면 생략 */
   cover?: NonNullable<TrainingCover>;
+  /** 저장한 덱과 잇기(TRN-11). 없으면 생략 */
+  deckOffer?: DeckOffer;
+  /** 끝난 육성의 인자 등록. 없으면 생략 */
+  result?: ResultOffer;
 }
+
+export type DeckOffer =
+  { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
+
+export interface ResultOffer {
+  /** 육성마 이름(모르면 null) */
+  trainee: string | null;
+  /** 화면에서 본 사람마다. id는 `RESULT_SEND` 뒤에 붙여 보낸다 */
+  people: {
+    id: string;
+    heads: { name: string; stars: number | null; color: 'blue' | 'red' | 'green' }[];
+    whites: number;
+  }[];
+  /** 누구의 것인지 몰라 뺀 줄 수 */
+  dropped: number;
+  state?: 'sending' | 'sent' | 'unlinked' | 'failed';
+}
+
+/** 이 사람의 인자를 등록하는 동작 이름의 앞부분 */
+export const RESULT_SEND = 'result-send:';
 
 export interface OverlayDeckSlot {
   kind: 'trainee' | 'support' | 'parent';
@@ -141,6 +165,8 @@ interface SnapshotInput {
   choice?: ChoiceAdviceView | null;
   inherit?: InheritView | null;
   ask?: AskView | null;
+  deckOffer?: DeckOffer | null;
+  result?: ResultOffer | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -161,6 +187,8 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
     ...(i.cover ? { cover: i.cover } : {}),
+    ...(i.deckOffer ? { deckOffer: i.deckOffer } : {}),
+    ...(i.result ? { result: i.result } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),
     ...(i.compare ? { compare: i.compare } : {}),
     ...(i.scenario ? { scenario: i.scenario } : {}),

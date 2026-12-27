@@ -18,6 +18,7 @@ import { m } from './messages.ts';
 import { MissingHints } from './MissingHints.tsx';
 import { fmtNum as num } from './model.ts';
 import { ChoiceMark, MissedList, PlannedMark } from './PlannedMarks.tsx';
+import { Offers } from './Offers.tsx';
 import type { OverlayDeckSlot, OverlaySnapshot } from './overlay-model.ts';
 
 export interface OverlayViewProps {
@@ -36,6 +37,8 @@ export interface OverlayViewProps {
   onResume?: () => void;
   /** [AI에게 물어보기](TRN-17). 앱으로 보내는 길이 있는 곳만 넘긴다 */
   onAskAi?: () => void;
+  /** 제안의 단추(T19b). 앱으로 보내는 길이 있는 곳만 넘긴다: 없으면 제안을 보이지 않는다 */
+  onAction?: (type: string) => void;
   /** 빈 상태 [앱 열기](UI 점검 #10). 앱 창을 띄우는 길이 있는 곳만 넘긴다(안드로이드 패널) */
   onOpenApp?: () => void;
 }
@@ -101,6 +104,7 @@ export function OverlayView({
   onSaveEvent,
   onResume,
   onAskAi,
+  onAction,
   onOpenApp,
 }: OverlayViewProps) {
   const fold = useFolds();
@@ -170,6 +174,7 @@ export function OverlayView({
             <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
           )}
           {snap.event && <EventSection event={snap.event} />}
+          {onAction && <Offers snap={snap} onAction={onAction} />}
           {!!snap.missed?.length && (
             <Fold title={missedTitle(snap.missed)} count={snap.missed.length} {...fold('missed')}>
               <MissedList missed={snap.missed} />

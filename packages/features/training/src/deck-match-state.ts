@@ -5,6 +5,7 @@
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { deckSelection } from '@uma/feature-deck/selectors';
 import { matchSavedDeck, nearDeck, type DeckMatch } from './deck-match.ts';
+import type { DeckOffer } from './overlay-model.ts';
 import {
   activeId,
   activeLog,
@@ -51,6 +52,19 @@ export const nearSaved = computed(() =>
   match.value?.kind === 'near' && skipped.value !== activeId.value ? match.value : null,
 );
 export const skipNear = () => void (skipped.value = activeId.value);
+
+/** 버블·오버레이의 제안(T19b). 저절로 이은 것의 알림은 닫으면 거기서만 사라진다: 앱 화면에는 [되돌리기]가 남는다 */
+const linkedClosed = signal<string | null>(null);
+export const deckOffer = computed<DeckOffer | null>(() => {
+  const deck = linkedDeck.value;
+  if (deck) return linkedClosed.value === activeId.value ? null : { kind: 'linked', deck };
+  const near = nearSaved.value;
+  return near && { kind: 'near', changed: near.changed, unread: near.unread };
+});
+export function closeDeckOffer(): void {
+  if (linkedDeck.value) linkedClosed.value = activeId.value;
+  else skipNear();
+}
 
 export function loadNear(): void {
   const saved = deckSelection.value;

@@ -15,6 +15,7 @@ import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
 import { cover, eventHeld } from './frame-watch.ts';
+import { deckOffer } from './deck-match-state.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
 import { inheritNow } from './inherit/inherit-state.ts';
 import { excludedKin, factorRun, missingRaw } from './missing-state.ts';
@@ -22,6 +23,8 @@ import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
 import { overlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
+import { runPanelAction } from './panel-actions.ts';
+import { resultOffer } from './result-factors.ts';
 import {
   activeId,
   currentEventSaved,
@@ -138,6 +141,8 @@ const snapshot = computed<OverlaySnapshot>(() =>
     choice: choiceNow.value,
     inherit: inheritNow.value,
     ask: askNow.value,
+    deckOffer: deckOffer.value,
+    result: resultOffer.value,
   }),
 );
 
@@ -153,6 +158,7 @@ export function wireOverlay(): (() => void) | undefined {
     if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
     if (a.type === 'resume') void intents.send('training.setPaused', { paused: false });
     if (a.type === 'ask-ai') void askAi();
+    if (a.type === 'panel') runPanelAction(a.action);
   });
   const stop = effect(() => {
     const snap = snapshot.value;

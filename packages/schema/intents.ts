@@ -171,6 +171,12 @@ export type IntentMap = {
    * - 키·동의·모델이 없거나, 이미 기다리는 중이거나, 답을 받은 뒤 달라진 값이 없으면 아무 일도 하지 않는다. 답을 기다리지 않고 끝난다(답은 오버레이 내용으로 간다).
    */
   'training.askAi': { payload: Record<string, never>; result: void };
+  /**
+   * 버블 패널에서 누른 단추(T19b). 받는 쪽: training — T15. 보내는 쪽: 안드로이드 패널(T19).
+   * - `type`: 오버레이의 `onAction`이 준 문자열 그대로. 뒤에 대상이 붙을 수 있으니(`result-send:<대상>`) 보내는 쪽이 이름을 가리지 않는다.
+   *   모르는 이름이거나 그사이 제안이 사라졌으면 아무 일도 하지 않는다. 결과는 오버레이 내용으로 간다.
+   */
+  'training.overlayAction': { payload: { type: string }; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.
