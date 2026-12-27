@@ -25,7 +25,12 @@ export const fromBubble = signal<readonly string[]>([]);
 export const undoable = (): SavedIndividual[] =>
   saved.value.filter((x) => fromBubble.value.includes(x.id));
 
+let epoch = 0;
+/** 기억을 지울 때마다 바뀐다. 등록을 기다리는 사이 지웠으면 옛것을 다시 적지 않게 견준다 */
+export const savedEpoch = (): number => epoch;
+
 export function forgetSaved(): void {
+  epoch++;
   saved.value = [];
   fromBubble.value = [];
 }

@@ -5,6 +5,7 @@ import { signal } from '@preact/signals';
 import { createId } from '@uma/core';
 import { intents } from '@uma/runtime';
 import type { IntentResult } from '@uma/schema';
+import type { FactorIndividual as FactorRecord } from '@uma/schema/factors';
 import {
   clearApplied,
   joinFactors,
@@ -15,7 +16,7 @@ import {
   type FactorIndividual,
   type LiveTarget,
 } from './live-review.ts';
-import { fromBubble, saved, undoable, type SavedIndividual } from './live-saved.ts';
+import { fromBubble, saved, savedEpoch, undoable, type SavedIndividual } from './live-saved.ts';
 import { live, settings } from './live-state.ts';
 import { m } from './messages.ts';
 
@@ -102,10 +103,10 @@ const removeIndividual = async (individualId: string): Promise<boolean> =>
 /** 지웠는지 확실하지 않으면(오류) 지운 것으로 본다 */
 const probablyRemoved = (id: string) => removeIndividual(id).catch(() => true);
 
-/** 바꿔 만든 개체의 이름이 'OO 2'가 되지 않게 앞 개체의 이름을 쓴다 */
-async function nameOf(id: string): Promise<string | undefined> {
+/** 저장된 개체. 사용자가 지웠으면 null, 아직 목록을 읽지 못해 모르면 undefined */
+async function lookUp(id: string): Promise<FactorRecord | null | undefined> {
   const { factorIndividuals } = await import('@uma/feature-factors/selectors');
-  return factorIndividuals.byId(id)?.name;
+  return factorIndividuals.byId(id) ?? (factorIndividuals.ready.value ? null : undefined);
 }
 
 /**
@@ -114,11 +115,13 @@ async function nameOf(id: string): Promise<string | undefined> {
  * 둘 다 없어지지는 않는다.
  */
 async function replaceIndividual(
-  id: string,
+  { id, cardId: known }: SavedIndividual,
   factors: readonly FactorEntryOut[],
   cardId: string | null,
 ): Promise<string | null> {
-  const next = await addIndividual(factors, cardId, await nameOf(id));
+  // 앞 개체의 이름을 쓴다: 새로 붙이면 'OO 2'가 된다. 우마무스메를 이제 알았으면 그 이름으로 바꾼다
+  const name = known === cardId ? (await lookUp(id))?.name : undefined;
+  const next = await addIndividual(factors, cardId, name);
   if (await probablyRemoved(id)) return next;
   return (await probablyRemoved(next)) ? null : next;
 }
@@ -132,11 +135,13 @@ async function register(
   apart: boolean,
 ): Promise<{ to: Omit<SavedIndividual, 'rows'>; edited: boolean } | null> {
   const { person, factors } = x;
-  const before = person ? saved.value.find((y) => y.person === person) : undefined;
+  const last = person ? saved.value.find((y) => y.person === person) : undefined;
+  // 사용자가 지운 인자를 되살리지 않는다
+  const before = last && (await lookUp(last.id)) !== null ? last : undefined;
   const cardId = x.cardId ?? before?.cardId ?? null;
   if (before) {
     const all = joinFactors(before.factors, factors);
-    const id = await replaceIndividual(before.id, all, cardId);
+    const id = await replaceIndividual(before, all, cardId);
     if (id) return { to: { id, person, cardId, factors: all, before }, edited: false };
     if (!apart) return null;
   }
@@ -155,15 +160,17 @@ async function sendIndividuals(individuals: readonly FactorIndividual[], apart: 
   try {
     for (const x of individuals) {
       if (direct) {
+        const epoch = savedEpoch();
         const r = await register(x, apart);
         edited ||= !r || r.edited;
         if (!r) continue;
         const { to } = r;
         const rows = x.keys.flatMap((k) => live.value.factors.get(k) ?? []);
-        saved.value = [
-          ...saved.value.filter((y) => !to.person || y.person !== to.person),
-          { ...to, rows },
-        ];
+        if (epoch === savedEpoch())
+          saved.value = [
+            ...saved.value.filter((y) => !to.person || y.person !== to.person),
+            { ...to, rows },
+          ];
         created.push(to.id);
       } else await stashFactors(x.factors);
       live.value = clearApplied(live.value, x.keys);
@@ -187,6 +194,7 @@ export async function applyOwnFactors(): Promise<IntentResult<'imports.applyFact
   try {
     const r = await sendIndividuals(mine, false);
     if (r.failed && !r.sent) throw new Error(m.review.applyFailed);
+    // 기다리는 사이 목록을 비웠으면 saved에 없어 되돌릴 것으로 치지 않는다
     if (r.created.length) fromBubble.value = r.created;
     return {
       saved: r.sent,
@@ -209,8 +217,10 @@ export async function undoOwnFactors(): Promise<IntentResult<'imports.undoApplyF
   applying.value = true;
   try {
     for (const x of undoable()) {
-      const { before } = x;
-      const back = before && (await replaceIndividual(x.id, before.factors, before.cardId));
+      const epoch = savedEpoch();
+      // 사용자가 이미 지웠으면 앞의 모습도 되살리지 않는다
+      const before = (await lookUp(x.id)) === null ? undefined : x.before;
+      const back = before && (await replaceIndividual(x, before.factors, before.cardId));
       const done = before ? !!back : await removeIndividual(x.id);
       fromBubble.value = fromBubble.value.filter((id) => id !== x.id);
       if (!done) {
@@ -218,6 +228,7 @@ export async function undoOwnFactors(): Promise<IntentResult<'imports.undoApplyF
         continue;
       }
       out.removed++;
+      if (epoch !== savedEpoch()) continue;
       saved.value = saved.value.flatMap((y) =>
         y.id !== x.id ? [y] : before && back ? [{ ...before, id: back }] : [],
       );

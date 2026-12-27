@@ -28,6 +28,19 @@ vi.mock('@uma/runtime', async (orig) => {
 });
 
 const { applyLive, applyOwnFactors, undoOwnFactors } = await import('./live-apply.ts');
+/** 인자 평가에 저장된 개체 이름. null이면 아직 읽지 못함 */
+const list = vi.hoisted(() => ({ names: null as Map<string, string> | null }));
+vi.mock('@uma/feature-factors/selectors', () => ({
+  factorIndividuals: {
+    ready: {
+      get value() {
+        return list.names !== null;
+      },
+    },
+    byId: (id: string) => (list.names?.has(id) ? { id, name: list.names.get(id) } : undefined),
+  },
+}));
+
 const { liveStatus } = await import('./selectors.ts');
 const { live, ofConnection, removePending, resetLive, sendPending, settings } =
   await import('./live-state.ts');
@@ -261,30 +274,43 @@ describe('본인 인자만 저장(버블)', () => {
 });
 
 describe('이어서 저장하고 되돌리기', () => {
-  type Sent = { factors: { name: string; confirmed?: true }[]; cardId?: string };
+  type Sent = { factors: { name: string; confirmed?: true }[]; cardId?: string; name?: string };
   /** 인자 평가 흉내: id → 등록한 것 */
   let store: Map<string, Sent>;
   /** 사용자가 고친 개체 */
   let edited: Set<string>;
   const names = () => [...store.values()].map((x) => x.factors.map((f) => f.name));
-  const read = (key: string, name: string, row: number, person = '1.0', role = 'self') => {
-    const owner = { id: person, role, cardId: '111601', row, column: 0 };
+  const read = (
+    key: string,
+    name: string,
+    row: number,
+    person = '1.0',
+    role = 'self',
+    cardId: string | null = '111601',
+  ) => {
+    const owner = { id: person, role, cardId, row, column: 0 };
     live.value = applyEvent(live.value, { ...events[1]!, key, name, owner } as RecognitionEvent);
+  };
+  const remove = (id: string) => {
+    store.delete(id);
+    list.names!.delete(id);
   };
   const listed = () => factorRows(live.value).map((x) => x.key);
 
   beforeEach(() => {
     store = new Map();
+    list.names = new Map();
     edited = new Set();
     let n = 0;
     handlers.set('factors.addIndividual', async (p) => {
       store.set(`i${++n}`, p as Sent);
+      list.names!.set(`i${n}`, (p as Sent).name ?? `개체 ${n}`);
       return { individualId: `i${n}` };
     });
     handlers.set('factors.undoAddIndividual', async (p) => {
       const { individualId: id } = p as { individualId: string };
       if (edited.has(id)) return { removed: false };
-      store.delete(id);
+      remove(id);
       return { removed: true };
     });
     resetLive();
@@ -355,6 +381,44 @@ describe('이어서 저장하고 되돌리기', () => {
     handlers.set('factors.undoAddIndividual', fail);
     await applyOwnFactors();
     expect(names()).toContainEqual(['스피드', '파워']);
+  });
+
+  it('사용자가 지운 개체의 인자는 이어서 저장하거나 되돌려도 되살리지 않는다', async () => {
+    await applyOwnFactors();
+    remove('i1');
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    expect(names()).toEqual([['파워']]);
+    read('c', '근성', 2);
+    await applyOwnFactors();
+    remove('i3');
+    await undoOwnFactors();
+    expect(names()).toEqual([]);
+    expect(listed()).toEqual(['c']);
+  });
+
+  it('이름은 앞 개체의 것을 쓰고, 우마무스메를 뒤에 알았으면 새로 붙인다', async () => {
+    await applyOwnFactors();
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    expect(store.get('i2')!.name).toBe('개체 1');
+
+    read('d', '근성', 0, '2.0', 'self', null);
+    await applyOwnFactors();
+    read('e', '지능', 1, '2.0');
+    await applyOwnFactors();
+    expect(store.get('i4')).toMatchObject({ cardId: '111601' });
+    expect(store.get('i4')).not.toHaveProperty('name');
+  });
+
+  it('저장을 기다리는 사이 목록을 비우면 그 개체를 기억하지 않는다', async () => {
+    const wait = applyOwnFactors();
+    resetLive();
+    await wait;
+    expect(await undoOwnFactors()).toEqual({ removed: 0, kept: 0 });
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    expect(names()).toEqual([['스피드'], ['파워']]);
   });
 
   it('버블에는 저장한 뒤에도 이름과 되돌릴 수 있음을 알린다. 앱에서 반영한 것은 아니다', async () => {
