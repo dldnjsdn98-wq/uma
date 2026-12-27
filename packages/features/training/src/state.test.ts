@@ -502,6 +502,23 @@ describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
   });
 });
 
+describe('부모로 이은 개체는 쓰는 것으로 알린다(TRN-09, T19b)', () => {
+  it('아직 저장하지 않은 지금 기록과 저장된 다른 기록을 모두 본다. 푼 것은 뺀다', async () => {
+    const { usedAsParent } = await import('./parent-use.ts');
+    await S.startSession({});
+    S.linkParent(0, 'ind-old');
+    S.linkParent(1, 'ind-dropped');
+    S.linkParent(1, null);
+    // 다른 기록으로 넘어가도 저장된 기록에 남아 있다
+    await S.startSession({});
+    S.linkParent(0, 'ind-now');
+    const used = await Promise.all(
+      ['ind-now', 'ind-old', 'ind-dropped', 'ind-other'].map(usedAsParent),
+    );
+    expect(used).toEqual([true, true, false, false]);
+  });
+});
+
 describe('화면을 읽지 못하는 까닭(T19b)', () => {
   const source = (kind = 'window') =>
     ({ kind, stop() {}, onEnded: undefined }) as unknown as CaptureNs.FrameSource;
