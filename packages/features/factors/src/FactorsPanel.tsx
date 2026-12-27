@@ -14,6 +14,7 @@ export function FactorsPanel({
   catalog: cat,
   locked,
   onEdit,
+  onConfirmSave,
 }: {
   editor: EditorState;
   /** 인자 사전을 읽기 전이면 null */
@@ -23,6 +24,8 @@ export function FactorsPanel({
   catalog: FactorCatalog | null;
   locked: boolean;
   onEdit: (id: string) => void;
+  /** 전부 확인하고 저장하는 단추. 이미 다 확인했거나 인자가 없으면 null */
+  onConfirmSave: { label: string; ready: boolean; run: () => void } | null;
 }) {
   const [text, setText] = useState('');
   const addRows = () => {
@@ -80,17 +83,29 @@ export function FactorsPanel({
             />
             <HelpIcon>{m.editor.completeHelp}</HelpIcon>
           </div>
-          <Button
-            size="sm"
-            disabled={locked}
-            onClick={() => {
-              const r = confirmAll(ind);
-              if (r.count) change(r.individual);
-              toast.success(m.editor.confirmedAll(r.count));
-            }}
-          >
-            {m.editor.confirmAll}
-          </Button>
+          <div class="factors-row">
+            <Button
+              variant="ghost"
+              disabled={locked}
+              onClick={() => {
+                const r = confirmAll(ind);
+                if (r.count) change(r.individual);
+                toast.success(m.editor.confirmedAll(r.count));
+              }}
+            >
+              {m.editor.confirmAll}
+            </Button>
+            {onConfirmSave && (
+              <Button
+                variant="primary"
+                icon={onConfirmSave.ready ? 'check' : 'warning'}
+                disabled={locked}
+                onClick={onConfirmSave.run}
+              >
+                {onConfirmSave.label}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </Panel>
