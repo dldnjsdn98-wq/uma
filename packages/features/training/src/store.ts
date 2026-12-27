@@ -60,6 +60,10 @@ const settingsSchema = z.object({
   adviceOff: z.array(z.string().max(40)).max(20).optional(),
   /** 우마플랜 구독 중(TRN-16). 사용자가 직접 켠다. 없으면 끔 */
   umaPlan: z.boolean().optional(),
+  /** 게임 화면을 연결하면 오버레이로 보기(T15b, 데스크톱). 없으면 켬 */
+  autoOverlay: z.boolean().optional(),
+  /** 게임을 창 모드로 두라는 안내를 봤다 */
+  windowTipSeen: z.boolean().optional(),
   /** 턴이 있는 기록을 연 채 본 육성 시작 화면의 덱. 새 기록을 열 때 적고 지운다(D132) */
   nextDeck: z
     .object({

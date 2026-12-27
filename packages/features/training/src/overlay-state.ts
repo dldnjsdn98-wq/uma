@@ -8,23 +8,25 @@ import { comingPt, pointGap, shortfalls, usesTargets } from '@uma/domain/trainin
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
-import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
 import { adviceNow, adviceOn, compareNow, scenarioNow } from './advice/advice-state.ts';
 import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
-import { cover, eventHeld } from './frame-watch.ts';
+import { cover, eventHeld, stalled } from './frame-watch.ts';
+import { reconnect } from './connect.ts';
+import { desktopOverlay, type FoldableState } from './desktop-overlay.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
 import { inheritNow } from './inherit/inherit-state.ts';
 import { excludedKin, factorRun, missingRaw } from './missing-state.ts';
 import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
-import { overlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
+import { overlaySnapshot, type OverlaySnapshot, type OverlayTrouble } from './overlay-model.ts';
 import {
   activeId,
   currentEventSaved,
+  ended,
   live,
   liveDiag,
   myEventIndex,
@@ -34,7 +36,7 @@ import {
   state,
 } from './state.ts';
 
-export const overlayState = signal<OverlayState>({ open: false, clickThrough: false });
+export const overlayState = signal<FoldableState>({ open: false, clickThrough: false });
 
 /** 덱 줄(TRN-09): 칸 9개와 칸마다의 스킬. 부모는 연결한 인자 개체가 있을 때만 */
 export const deckSlots = computed<DeckSlotView[]>(() =>
@@ -111,6 +113,15 @@ export const missingNow = computed<MissingHintView[]>(() =>
   missingHintViews(missingRaw.value, (id) => tiers.value?.byId(id)?.name, names),
 );
 
+/** 화면을 읽지 못하는 까닭. 앱 창을 띄울 수 있는 곳(데스크톱)에서만 알린다: 안드로이드 패널은 스스로 안내한다 */
+const trouble = computed<OverlayTrouble | null>(() => {
+  if (!desktopOverlay(getPlatform().overlay)?.showApp) return null;
+  if (!live.value) return ended.value;
+  if (paused.value) return null;
+  if (stalled.value) return 'stalled';
+  return activeId.value && !latestTurn(state.value) ? 'open-training' : null;
+});
+
 const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
@@ -138,6 +149,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     choice: choiceNow.value,
     inherit: inheritNow.value,
     ask: askNow.value,
+    trouble: trouble.value,
   }),
 );
 
@@ -153,6 +165,7 @@ export function wireOverlay(): (() => void) | undefined {
     if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
     if (a.type === 'resume') void intents.send('training.setPaused', { paused: false });
     if (a.type === 'ask-ai') void askAi();
+    if (a.type === 'reconnect') void reconnect();
   });
   const stop = effect(() => {
     const snap = snapshot.value;

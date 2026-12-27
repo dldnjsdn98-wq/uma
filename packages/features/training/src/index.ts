@@ -61,23 +61,27 @@ export default defineFeature({
       { wireSkillOutlines },
       { wireAsk },
       { wireDeckMatch },
+      { wireAutoOverlay },
     ] = await Promise.all([
       import('./state.ts'),
       import('./overlay-state.ts'),
       import('./skill-outlines.ts'),
       import('./ask/ask-state.ts'),
       import('./deck-match-state.ts'),
+      import('./auto-overlay.ts'),
     ]);
     void initTraining();
     const off = wireOverlay();
     const offOutlines = wireSkillOutlines();
     const offAsk = wireAsk();
     const offMatch = wireDeckMatch();
+    const offAuto = wireAutoOverlay();
     return () => {
       off?.();
       offOutlines?.();
       offAsk?.();
       offMatch();
+      offAuto?.();
       void persistNow();
     };
   },

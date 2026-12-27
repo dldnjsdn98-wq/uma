@@ -41,6 +41,23 @@ export const m = {
   /** 오버레이에 띄우는 짧은 힌트(클릭 통과 중에는 오버레이를 누를 수 없다) */
   clickThroughOffHint: (kind: string) =>
     kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
+  fold: '접기',
+  /** 접은 아이콘을 누르면 펴진다. 화면 낭독기에는 남은 턴과 알릴 것도 읽는다 */
+  unfold: (turns: number | null, look: boolean) =>
+    ['오버레이 펴기', turns != null && `목표까지 ${turns}턴`, look && '볼 것이 있어요']
+      .filter(Boolean)
+      .join(', '),
+  overlayMore: '더 보기',
+  autoOverlay: '연결하면 오버레이로 보기',
+  autoOverlayHelp: '오버레이가 저절로 뜨고 이 창은 최소화돼요. 오버레이의 [앱 열기]로 돌아와요',
+  windowTip: '게임을 창 모드나 테두리 없는 창으로 두면 오버레이가 위에 보여요',
+  trouble: {
+    'open-training': '게임의 육성 화면을 열어 주세요',
+    stalled: '게임 화면이 오지 않아요. 창이 최소화됐는지 확인해 주세요',
+    ended: '화면 공유가 끝났어요',
+    error: '문제가 생겨 화면을 더 읽지 못해요',
+  },
+  reconnect: '다시 연결',
   empty: '진행 중인 육성이 없어요',
   waiting: '연결하면 턴과 이벤트를 자동으로 읽어요',
   load: {

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { usePlatform } from '@uma/runtime';
 import { Badge, Button, HelpIcon, IconButton, Switch, toast } from '@uma/ui';
 import { AdviceSettings } from './advice/AdviceSettings.tsx';
+import { AutoOverlaySwitch } from './AutoOverlaySwitch.tsx';
 import { stalled } from './frame-watch.ts';
 import { m } from './messages.ts';
 import { overlayState, setClickThrough } from './overlay-state.ts';
@@ -71,6 +72,7 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
           {m.video}
         </Button>
       )}
+      {(!on || overlayState.value.open) && <AutoOverlaySwitch />}
       {overlayState.value.open && (
         <span class="training-bar__switch">
           <Switch

@@ -3,10 +3,10 @@
  * (Platform 계약은 바꾸지 않음, 2026-12-15 총괄 승인). 안드로이드 버블은 T19가 PanelOutbound → intent로 잇는다.
  * 동작 이름만 보낸다(화면·글자 없음).
  */
-const ACTIONS = ['save-event', 'resume', 'ask-ai'] as const;
+const ACTIONS = ['save-event', 'resume', 'ask-ai', 'reconnect'] as const;
 /**
  * save-event: [이 이벤트 저장](TRN-10), resume: 일시 정지 중 [다시 시작](UI 점검 #10),
- * ask-ai: [AI에게 물어보기](TRN-17). 요청은 앱 창에서만 나간다
+ * ask-ai: [AI에게 물어보기](TRN-17). 요청은 앱 창에서만 나간다. reconnect: [다시 연결](T15b)
  */
 export interface OverlayAction {
   type: (typeof ACTIONS)[number];

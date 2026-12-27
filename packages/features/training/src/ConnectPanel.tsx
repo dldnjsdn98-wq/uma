@@ -1,5 +1,7 @@
 import { usePlatform } from '@uma/runtime';
 import { Button, EmptyState, HelpIcon } from '@uma/ui';
+import { AutoOverlaySwitch } from './AutoOverlaySwitch.tsx';
+import { showWindowTip } from './auto-overlay.ts';
 import { ConnectButtons, type ConnectActions } from './ConnectButtons.tsx';
 import { m } from './messages.ts';
 
@@ -25,17 +27,22 @@ export function ConnectPanel({
       icon="screen"
       title={title}
       action={
-        <div class="training-bar training-connect">
-          {canCapture && <ConnectButtons {...connect} />}
-          {onManual && (
-            <Button variant={canCapture ? 'secondary' : 'primary'} icon="plus" onClick={onManual}>
-              {m.startManual}
+        <div class="training-stack">
+          <div class="training-bar training-connect">
+            {canCapture && <ConnectButtons {...connect} />}
+            {onManual && (
+              <Button variant={canCapture ? 'secondary' : 'primary'} icon="plus" onClick={onManual}>
+                {m.startManual}
+              </Button>
+            )}
+            <Button variant="ghost" icon="upload" onClick={onVideo}>
+              {m.video}
             </Button>
-          )}
-          <Button variant="ghost" icon="upload" onClick={onVideo}>
-            {m.video}
-          </Button>
-          <HelpIcon label={m.live.privacy}>{m.live.privacy}</HelpIcon>
+            <HelpIcon label={m.live.privacy}>{m.live.privacy}</HelpIcon>
+          </div>
+          {canCapture && showWindowTip() && <span class="uma-muted">{m.windowTip}</span>}
+          {/* 시작한 육성이 있으면 상태 줄(LiveBar)에 있다 */}
+          {canCapture && onManual && <AutoOverlaySwitch />}
         </div>
       }
     />

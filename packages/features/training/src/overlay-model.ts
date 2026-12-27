@@ -107,7 +107,12 @@ export interface OverlaySnapshot {
   inherit?: InheritView;
   /** 이 패널이 게임의 읽을 자리를 덮음(전체 화면 공유, D85). 없으면 생략 */
   cover?: NonNullable<TrainingCover>;
+  /** 화면을 읽지 못하는 까닭(T15b, 데스크톱). 읽는 중이면 생략 */
+  trouble?: OverlayTrouble;
 }
+
+/** open-training: 연결했지만 육성 화면을 아직 못 봄, stalled: 화면이 오지 않음, ended·error: 공유가 끝남 */
+export type OverlayTrouble = 'open-training' | 'stalled' | 'ended' | 'error';
 
 export interface OverlayDeckSlot {
   kind: 'trainee' | 'support' | 'parent';
@@ -141,6 +146,7 @@ interface SnapshotInput {
   choice?: ChoiceAdviceView | null;
   inherit?: InheritView | null;
   ask?: AskView | null;
+  trouble?: OverlayTrouble | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -161,6 +167,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
     ...(i.cover ? { cover: i.cover } : {}),
+    ...(i.trouble ? { trouble: i.trouble } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),
     ...(i.compare ? { compare: i.compare } : {}),
     ...(i.scenario ? { scenario: i.scenario } : {}),
@@ -285,6 +292,16 @@ export function overlayDeck(
         })) ?? null,
     }));
 }
+
+/** 접은 아이콘에 표시할 것이 있는지: 고를 것이 떴거나, 읽지 못하고 있다 */
+export const needsLook = (s: OverlaySnapshot | null): boolean =>
+  !!s &&
+  ((!!s.event && !s.event.saved) ||
+    !!s.unknownEvent ||
+    !!s.inherit ||
+    !!s.cover ||
+    s.live === 'paused' ||
+    (!!s.trouble && s.trouble !== 'open-training'));
 
 /** 오버레이가 받은 값 검사(다른 버전·깨진 값은 버린다) */
 export function isOverlaySnapshot(v: unknown): v is OverlaySnapshot {

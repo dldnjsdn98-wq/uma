@@ -8,6 +8,8 @@ import {
   EmptyState,
   HelpIcon,
   IconButton,
+  Notice,
+  Popover,
 } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { AdviceCard } from './advice/AdviceCard.tsx';
@@ -36,8 +38,12 @@ export interface OverlayViewProps {
   onResume?: () => void;
   /** [AI에게 물어보기](TRN-17). 앱으로 보내는 길이 있는 곳만 넘긴다 */
   onAskAi?: () => void;
-  /** 빈 상태 [앱 열기](UI 점검 #10). 앱 창을 띄우는 길이 있는 곳만 넘긴다(안드로이드 패널) */
+  /** 빈 상태 [앱 열기](UI 점검 #10). 앱 창을 띄우는 길이 있는 곳만 넘긴다 */
   onOpenApp?: () => void;
+  /** 작은 아이콘으로 접기(T15b, 데스크톱). 주면 머리에 [앱 열기]와 [접기]를 두고 나머지는 [더 보기]에 넣는다 */
+  onFold?: () => void;
+  /** 화면이 오지 않거나 공유가 끝났을 때 [다시 연결](T15b) */
+  onReconnect?: () => void;
 }
 
 /** 구역: 1px 레일선 + 짧은 제목(UI 점검 #10). 좁은 패널에서 접을 수 있다(기본 펼침) */
@@ -102,6 +108,8 @@ export function OverlayView({
   onResume,
   onAskAi,
   onOpenApp,
+  onFold,
+  onReconnect,
 }: OverlayViewProps) {
   const fold = useFolds();
   return (
@@ -111,6 +119,8 @@ export function OverlayView({
         clickThrough={clickThrough}
         onClickThrough={onClickThrough}
         onClose={onClose}
+        onOpenApp={onOpenApp}
+        onFold={onFold}
       />
       {clickThrough && (
         <div class="training-overlay__band" role="status">
@@ -127,6 +137,7 @@ export function OverlayView({
           </Badge>
         </div>
       )}
+      {snap?.trouble && <Trouble trouble={snap.trouble} onReconnect={onReconnect} />}
       {snap?.live === 'paused' && onResume && (
         <div class="training-overlay__band">
           <Button size="sm" variant="primary" onClick={onResume}>
@@ -165,7 +176,11 @@ export function OverlayView({
               {snap.ask && <AskAi view={snap.ask} onAsk={onAskAi} />}
             </Section>
           )}
-          {snap.turn ? <TurnSection turn={snap.turn} /> : <p class="uma-muted">{m.noTurn}</p>}
+          {snap.turn ? (
+            <TurnSection turn={snap.turn} />
+          ) : snap.trouble ? null : (
+            <p class="uma-muted">{m.noTurn}</p>
+          )}
           {snap.unknownEvent && (
             <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
           )}
@@ -214,24 +229,98 @@ type Snap = OverlaySnapshot;
 const missedTitle = (missed: NonNullable<Snap['missed']>) =>
   missed.some((x) => x.sure) ? m.planned.missed : m.planned.maybeMissed;
 
-/** 머리: 제목, 인식 상태, 클릭 통과·닫기 */
+function LiveBadge({ snap }: { snap: Snap | null }) {
+  if (!snap) return null;
+  return (
+    <Badge
+      tone={snap.live === 'on' ? 'ok' : snap.live === 'paused' ? 'warn' : 'neutral'}
+      icon={snap.live === 'on' ? 'activity' : snap.live === 'paused' ? 'warning' : 'info'}
+    >
+      {m.live[snap.live]}
+    </Badge>
+  );
+}
+
+/** 읽지 못하는 까닭과 [다시 연결]. 육성 화면을 기다리는 것은 다시 연결할 일이 아니다 */
+function Trouble({
+  trouble,
+  onReconnect,
+}: {
+  trouble: NonNullable<Snap['trouble']>;
+  onReconnect: (() => void) | undefined;
+}) {
+  const waiting = trouble === 'open-training';
+  return (
+    <div class="training-overlay__band" role="status">
+      {waiting ? (
+        <span>{m.trouble[trouble]}</span>
+      ) : (
+        <Notice tone="warn">{m.trouble[trouble]}</Notice>
+      )}
+      {!waiting && onReconnect && (
+        <Button size="sm" variant="primary" onClick={onReconnect}>
+          {m.reconnect}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** 머리: 제목, 인식 상태, 클릭 통과·닫기(접을 수 있으면 앱 열기·접기·더 보기) */
 function OverlayHead({
   snap,
   clickThrough,
   onClickThrough,
   onClose,
-}: Pick<OverlayViewProps, 'snap' | 'clickThrough' | 'onClickThrough' | 'onClose'>) {
+  onOpenApp,
+  onFold,
+}: Pick<
+  OverlayViewProps,
+  'snap' | 'clickThrough' | 'onClickThrough' | 'onClose' | 'onOpenApp' | 'onFold'
+>) {
+  if (onFold)
+    return (
+      <header class="training-overlay__head">
+        <strong>{m.title}</strong>
+        <LiveBadge snap={snap} />
+        <span class="training-overlay__tools">
+          {onOpenApp && <IconButton icon="external" label={m.openApp} onClick={onOpenApp} />}
+          <IconButton icon="minus" label={m.fold} onClick={onFold} />
+          <Popover
+            align="end"
+            label={m.overlayMore}
+            trigger={<IconButton icon="more" label={m.overlayMore} />}
+          >
+            {(close) => (
+              <div class="training-overlay__menu">
+                {onClickThrough && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="click-through"
+                    onClick={() => {
+                      close();
+                      onClickThrough(!clickThrough);
+                    }}
+                  >
+                    {clickThrough ? m.clickThroughOff : m.clickThroughOn}
+                  </Button>
+                )}
+                {onClose && (
+                  <Button size="sm" variant="ghost" icon="close" onClick={onClose}>
+                    {m.overlayClose}
+                  </Button>
+                )}
+              </div>
+            )}
+          </Popover>
+        </span>
+      </header>
+    );
   return (
     <header class="training-overlay__head">
       <strong>{m.title}</strong>
-      {snap && (
-        <Badge
-          tone={snap.live === 'on' ? 'ok' : snap.live === 'paused' ? 'warn' : 'neutral'}
-          icon={snap.live === 'on' ? 'activity' : snap.live === 'paused' ? 'warning' : 'info'}
-        >
-          {m.live[snap.live]}
-        </Badge>
-      )}
+      <LiveBadge snap={snap} />
       <span class="training-overlay__tools">
         {/* 터치에서 44px(작은 아이콘 단추는 28px에 머문다): 기본 크기 */}
         {onClickThrough && (
