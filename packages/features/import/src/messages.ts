@@ -179,6 +179,7 @@ export const m = {
     stashedFactors: (n: number, people: number) =>
       people > 1 ? `개체 ${people} · 인자 ${n}종 임시 보관` : `인자 ${n}종 임시 보관`,
     openFactors: '인자 확인',
+    factorsApart: '앞에 저장한 개체를 고치셔서 새로 읽은 줄은 따로 만들었어요',
     factorsFailed: '인자는 반영하지 못했어요. 다시 시도하세요',
     pending: '임시 보관한 인자',
     pendingHelp: '인자 평가 기능이 연결되면 보낼 수 있어요',

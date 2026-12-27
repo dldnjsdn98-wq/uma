@@ -62,8 +62,12 @@ export default defineFeature({
       pauseLive(paused);
     },
     'imports.applyFactors': async () => {
-      const { applyOwnFactors } = await import('./live-state.ts');
+      const { applyOwnFactors } = await import('./live-apply.ts');
       return applyOwnFactors();
+    },
+    'imports.undoApplyFactors': async () => {
+      const { undoOwnFactors } = await import('./live-apply.ts');
+      return undoOwnFactors();
     },
   },
 });
