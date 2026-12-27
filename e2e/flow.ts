@@ -101,9 +101,9 @@ async function addIndividual(page: Page, { go }: FlowEnv) {
   // 목표(한신 2200)에 맞춘 목표 점수가 바로 붙는다
   await expect(page.getByRole('progressbar', { name: '목표 스킬' })).toBeVisible();
   await page.getByLabel('개체 이름').fill('E2E 개체');
-  await page.getByRole('button', { name: '모두 확인' }).click();
-  await page.getByRole('checkbox', { name: '전체 목록 확인' }).check();
-  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '모두 맞아요, 저장' }).click();
+  await expect(page.getByText('저장됨', { exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '전체 목록 확인' })).toBeChecked();
   await page.getByRole('button', { name: '목록' }).click();
   await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();
 }

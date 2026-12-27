@@ -34,17 +34,11 @@ export function PhotoPanel({ editor, photos, recognition }: Props) {
           <strong>{m.photos.title}</strong>
           <div class="factors-row">
             {intents.has('receipts.openWithImages') && ind.images.length > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="receipt"
-                disabled={locked}
-                onClick={() => sendToReceipts(ind)}
-              >
+              <Button size="sm" variant="ghost" icon="receipt" onClick={() => sendToReceipts(ind)}>
                 {m.photos.receipts}
               </Button>
             )}
-            <Button size="sm" icon="image" disabled={locked} onClick={photos.pick}>
+            <Button size="sm" icon="image" onClick={photos.pick}>
               {m.photos.add}
             </Button>
           </div>
@@ -85,17 +79,16 @@ export function PhotoPanel({ editor, photos, recognition }: Props) {
           ) : (
             <Button
               size="sm"
-              variant="primary"
               disabled={!ind.images.length && !ind.composite}
-              onClick={recognition.recognize}
+              onClick={() => void recognition.recognize()}
             >
-              {m.photos.recognize}
+              {recognition.again ? m.photos.again : m.photos.recognize}
             </Button>
           )}
         </div>
         {recognition.asks.map((part) => (
           <div
-            class="factors-stack"
+            class="factors-stack factors-ask"
             role="group"
             aria-label={`사진 ${part.image + 1}`}
             key={part.image}
