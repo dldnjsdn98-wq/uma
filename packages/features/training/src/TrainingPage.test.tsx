@@ -163,13 +163,17 @@ vi.mock('@uma/feature-goal/selectors', async () => {
 });
 
 const started: unknown[][] = [];
+/** 기억한 창의 이름, 그 창이 지금 있는지(없으면 start()가 null) */
+let rememberedWindow: string | null = null;
+let windowOpen = true;
 const capture = {
   picker: 'app' as const,
   listSources: async () => [{ id: 'w1', name: '게임 창', remembered: true } as CaptureSourceInfo],
   start: async (...args: unknown[]) => {
     started.push(args);
-    return { kind: 'window', stop() {} };
+    return args.length || windowOpen ? { kind: 'window', stop() {} } : null;
   },
+  remembered: async () => rememberedWindow,
 };
 const platform = {
   kind: 'desktop',
@@ -213,6 +217,8 @@ beforeEach(async () => {
 afterEach(async () => {
   cleanup();
   toast.clear();
+  rememberedWindow = null;
+  windowOpen = true;
   S.stopLive();
   for (const r of [...S.records.value]) await S.removeSession(r.id);
 });
@@ -772,7 +778,32 @@ describe('육성 도우미 화면', () => {
     expect(S.live.value).not.toBeNull();
   });
 
+  it('연결: 기억한 창이 있으면 한 번에 연결하고, [다른 창]으로 고를 수 있다', async () => {
+    rememberedWindow = 'umamusume';
+    started.length = 0;
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: m.connectRemembered('umamusume') }));
+    await waitFor(() => expect(S.live.value).not.toBeNull());
+    expect(started).toEqual([[]]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => S.stopLive());
+    fireEvent.click(await screen.findByRole('button', { name: m.otherWindow }));
+    fireEvent.click(await screen.findByText('게임 창'));
+    await waitFor(() => expect(started).toEqual([[], ['w1', { label: '게임 창' }]]));
+  });
+
+  it('연결: 기억한 창이 없어졌으면 알리고 고르기를 연다', async () => {
+    rememberedWindow = 'umamusume';
+    windowOpen = false;
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: m.connectRemembered('umamusume') }));
+    expect(await screen.findByRole('dialog', { name: m.live.pickTitle })).toBeTruthy();
+    expect(toast.visible.value.map((t) => t.message)).toEqual([m.live.windowGone]);
+    expect(S.live.value).toBeNull();
+  });
+
   it('연결: 창을 고르면 인식 중, 일시 정지·다시 시작·연결 끊기', async () => {
+    started.length = 0;
     show();
     fireEvent.click(btn(m.connect));
     fireEvent.click(await screen.findByText('게임 창'));

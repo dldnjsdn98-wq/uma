@@ -40,7 +40,7 @@ export function SourcePicker({
               <span class="training-source__blank" />
             )}
             <span>{s.name}</span>
-            {s.remembered && <Badge tone="accent">기억한 창</Badge>}
+            {s.remembered && <Badge tone="accent">{m.live.remembered}</Badge>}
           </button>
         ))}
       </div>
