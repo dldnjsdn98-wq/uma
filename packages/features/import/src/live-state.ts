@@ -20,6 +20,7 @@ import {
   type ScreenKind,
 } from '@uma/capture';
 import { isVisible } from '@uma/data';
+import type { IntentResult } from '@uma/schema';
 import type { ServerDates } from '@uma/schema/data';
 import { ASSET_BASE, getPlatform, intents, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
@@ -440,7 +441,7 @@ async function sendIndividuals(individuals: readonly FactorIndividual[]) {
  * 본인 것으로 골라진 인자만 저장한다(안드로이드 버블, intent `imports.applyFactors`). [반영]과 같은 규칙이고, 담겠다고 한
  * 계승 근원과 보유·돌파는 앱에 남긴다. 하나도 저장하지 못하면 던진다
  */
-export async function applyOwnFactors(): Promise<{ saved: number; individualIds: string[] }> {
+export async function applyOwnFactors(): Promise<IntentResult<'imports.applyFactors'>> {
   const mine = payloadOf(live.value).individuals.filter((x) => x.own);
   if (applying.value || !mine.length) return { saved: 0, individualIds: [] };
   applying.value = true;
@@ -448,7 +449,7 @@ export async function applyOwnFactors(): Promise<{ saved: number; individualIds:
     const r = await sendIndividuals(mine);
     if (r.failed && !r.sent) throw new Error(m.review.applyFailed);
     live.value = clearApplied(live.value, r.applied);
-    return { saved: r.sent, individualIds: r.created };
+    return { saved: r.sent, individualIds: r.created, ...(r.failed && { failed: true }) };
   } finally {
     applying.value = false;
   }

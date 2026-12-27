@@ -232,4 +232,28 @@ describe('본인 인자만 저장(버블)', () => {
     handlers.set('factors.addIndividual', async () => ({ individualId: 'i1' }));
     expect((await applyOwnFactors()).saved).toBe(1);
   });
+
+  it('저장한 줄이 다시 읽혀도 또 저장하지 않는다', async () => {
+    const send = vi.fn(async (_: unknown) => ({ individualId: 'i1' }));
+    handlers.set('factors.addIndividual', send);
+    await applyOwnFactors();
+    live.value = applyEvent(live.value, events[1]!);
+    expect(await applyOwnFactors()).toEqual({ saved: 0, individualIds: [] });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('본인이 둘일 때 하나만 저장하면 failed로 알리고, 다시 누르면 남은 것만 보낸다', async () => {
+    const other = { ...owner, id: '2.0', role: 'self' as const };
+    live.value = applyEvent(live.value, {
+      ...events[1]!,
+      key: 's2',
+      name: '근성',
+      owner: other,
+    } as RecognitionEvent);
+    let n = 0;
+    handlers.set('factors.addIndividual', async () => (n++ ? fail() : { individualId: 'i1' }));
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i1'], failed: true });
+    handlers.set('factors.addIndividual', async () => ({ individualId: 'i2' }));
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i2'] });
+  });
 });
