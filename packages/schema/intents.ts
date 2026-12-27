@@ -66,13 +66,21 @@ export type IntentMap = {
   'imports.setPaused': { payload: { paused: boolean }; result: void };
   /**
    * 인자 개체 등록. 받는 쪽: factors — T12
-   * - 새 개체를 "확인 전"으로 만든다(인자는 모두 reviewed=false, 이름은 사전 정식명 후보로만 보정).
+   * - 새 개체를 "확인 전"으로 만든다(이름은 사전 정식명 후보로만 보정). 인자는 `confirmed: true`인 줄만 확인한 것으로 두고
+   *   나머지는 reviewed=false다. '전체 목록 확인'은 언제나 받는 쪽에서 사용자가 한다.
+   * - `cardId`: 이 개체의 육성 카드 id. 확실히 알 때만 보낸다(D347). 가계도와 부모 연결이 쓴다. 형식이 틀리면 버린다.
    * - `images`는 받는 쪽이 `factors:<개체 id>`로 retain한다(보낸 쪽은 자기 참조를 그대로 둬도 된다).
-   * - `source`: 'capture' | 'training' | 'screens' | 'receipts' 등(40자 이하). `name`이 없으면 기본 이름.
+   * - `source`: 'capture' | 'training' | 'screens' | 'receipts' 등(40자 이하). `name`이 없으면 `cardId`의 카드 이름(겹치면 번호), 그것도 모르면 기본 이름.
    * - 화면 이동은 하지 않는다. 편집기는 `#/factors/<individualId>`.
    */
   'factors.addIndividual': {
-    payload: { images?: MediaId[]; factors?: FactorEntryInput[]; source: string; name?: string };
+    payload: {
+      images?: MediaId[];
+      factors?: FactorEntryInput[];
+      source: string;
+      name?: string;
+      cardId?: string;
+    };
     result: { individualId: string };
   };
   /**
@@ -106,7 +114,8 @@ export type IntentMap = {
    *   `factorRaisings.byId(id)`로 먼저 보고 묻고, 무엇이 남는지는 `factorRaisings.preview(id, raising)`으로 본다.
    * - `parents`는 카드 id가 아니라 인자 개체 id다. 저장된 개체가 아니면 그 칸은 비운다.
    * - 모르는 칸은 null, 힌트를 모르면 빈 배열.
-   * - 없는 개체, 자기 자신이 부모인 경우, 형식이 틀린 값은 IntentError. 개체는 바꾸지 않고 화면도 옮기지 않는다.
+   * - 없는 개체, 자기 자신이 부모인 경우, 형식이 틀린 값은 IntentError. 화면은 옮기지 않는다.
+   * - 개체의 육성 카드(`cardId`)가 비어 있고 `trainee`를 알면 그 카드로 채운다(D347). 개체의 다른 값은 바꾸지 않는다.
    */
   'factors.linkRaising': {
     payload: { individualId: string; raising: FactorRaisingInput };
