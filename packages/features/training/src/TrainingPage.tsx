@@ -10,8 +10,9 @@ import { askAi, askNow, openAiSettings } from './ask/ask-state.ts';
 import { AskAi } from './ask/AskAi.tsx';
 import { InheritCard } from './inherit/InheritCard.tsx';
 import { inheritNow } from './inherit/inherit-state.ts';
+import { ConnectButtons, type ConnectActions } from './ConnectButtons.tsx';
 import { ConnectPanel } from './ConnectPanel.tsx';
-import { connecting, connectWith } from './connect.ts';
+import { connectWith } from './connect.ts';
 import { loadBase } from './data.ts';
 import { DeckDialog } from './DeckDialog.tsx';
 import { EventsTab } from './EventsTab.tsx';
@@ -55,7 +56,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
   const platform = usePlatform();
   const [tab, setTab] = useState<Tab>('now');
   const [deckOpen, setDeckOpen] = useState<'new' | 'edit' | null>(null);
-  const { onConnect, onVideo, picker } = useCaptureSource();
+  const { connect, onVideo, picker } = useCaptureSource();
   useEffect(() => void loadBase(), []);
   // 고치는 사이 새 육성으로 넘어갔다: 앞 육성의 덱과 출주표를 새 기록에 적지 않는다
   const editing = useRef<string | null>(null);
@@ -83,13 +84,13 @@ export default function TrainingPage(_props: FeaturePageProps) {
       {/* 연결 단추는 한 화면에 하나만: 연결 전에는 가운데(ConnectPanel), 그 뒤에는 머리(UI 점검 #24, B4) */}
       <PageHeader
         title={m.title}
-        actions={hasSession ? <HeaderActions onConnect={onConnect} connectable={!waiting} /> : null}
+        actions={hasSession ? <HeaderActions connect={connect} connectable={!waiting} /> : null}
       />
       <LoadNotice />
       {hasSession ? (
         <>
           <LiveBar {...(waiting ? {} : { onVideo })} />
-          {waiting && <ConnectPanel title={m.waiting} onConnect={onConnect} onVideo={onVideo} />}
+          {waiting && <ConnectPanel title={m.waiting} connect={connect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
           {inheritNow.value && (
             <Panel class="training-stack">
@@ -144,7 +145,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
         <>
           <ConnectPanel
             title={m.empty}
-            onConnect={onConnect}
+            connect={connect}
             onVideo={onVideo}
             onManual={() => setDeckOpen('new')}
           />
@@ -194,41 +195,57 @@ export default function TrainingPage(_props: FeaturePageProps) {
 function useCaptureSource() {
   const platform = usePlatform();
   const [picking, setPicking] = useState(false);
-  const connect = async (start: () => Promise<FrameSource | null>) => {
+  const [remembered, setRemembered] = useState<string | null>(null);
+  const readName = () => void platform.capture?.remembered().then(setRemembered, () => undefined);
+  useEffect(readName, [platform.capture, live.value]);
+  const open = async (start: () => Promise<FrameSource | null>) => {
     try {
-      await connectWith(start);
+      return await connectWith(start);
     } catch {
       toast.error(m.live.failed);
+      return 'failed';
+    } finally {
+      // main은 창을 고른 때 이름을 바꿔 기억한다: 연결에 실패했어도 다시 읽어야 단추의 이름이 맞는다
+      readName();
     }
   };
-  const onConnect = () => {
-    if (!platform.capture) return;
-    if (platform.capture.picker === 'app') setPicking(true);
-    else void connect(() => platform.capture!.start());
+  const onConnect = async () => {
+    const { capture } = platform;
+    if (!capture) return;
+    if (capture.picker !== 'app') return void (await open(() => capture.start()));
+    if (!remembered) return setPicking(true);
+    const got = await open(() => capture.start());
+    if (got === 'cancelled') toast.show(m.live.windowGone, { tone: 'warning' });
+    if (got === 'cancelled' || got === 'failed') setPicking(true);
   };
   const onVideo = async () => {
     const [file] = await platform.files.open({
       filters: [{ name: '영상', extensions: ['mp4', 'webm', 'mkv', 'mov'] }],
     });
-    if (file) await connect(async () => videoFileSource(file, { fps: 2 }));
+    if (file) await open(async () => videoFileSource(file, { fps: 2 }));
   };
   const picker = {
     open: picking,
     onClose: () => setPicking(false),
     onPick: (s: CaptureSourceInfo) => {
       setPicking(false);
-      void connect(() => platform.capture!.start(s.id, { label: s.name }));
+      void open(() => platform.capture!.start(s.id, { label: s.name }));
     },
   };
-  return { onConnect, onVideo, picker };
+  const connect: ConnectActions = {
+    remembered,
+    onConnect: () => void onConnect(),
+    onOther: () => setPicking(true),
+  };
+  return { connect, onVideo, picker };
 }
 
 /** 머리 단추: 게임 화면 연결·끊기, 오버레이 열기·닫기(플랫폼에 있을 때만) */
 function HeaderActions({
-  onConnect,
+  connect,
   connectable,
 }: {
-  onConnect: () => void;
+  connect: ConnectActions;
   /** 연결 전이라 가운데에 연결 단추가 있으면 false */
   connectable: boolean;
 }) {
@@ -241,11 +258,7 @@ function HeaderActions({
             {m.disconnect}
           </Button>
         ) : (
-          connectable && (
-            <Button variant="primary" icon="screen" loading={connecting.value} onClick={onConnect}>
-              {m.connect}
-            </Button>
-          )
+          connectable && <ConnectButtons {...connect} />
         ))}
       {platform.overlay && (
         <Button

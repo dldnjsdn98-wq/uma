@@ -13,6 +13,10 @@ export const m = {
   title: '육성 도우미',
   startManual: '직접 시작',
   connect: '게임 화면 연결',
+  /** 기억한 창에 바로 연결. 창의 제목이 길 수 있어 자른다 */
+  connectRemembered: (name: string) =>
+    `${[...name].length > 20 ? `${[...name].slice(0, 20).join('')}…` : name} 연결`,
+  otherWindow: '다른 창',
   video: '녹화 영상',
   disconnect: '연결 끊기',
   pause: '일시 정지',
@@ -57,6 +61,8 @@ export const m = {
     startNext: '새 육성 시작',
     cover: { event: '패널이 이벤트 제목을 가려요', hud: '패널이 턴·스탯을 가려요' },
     failed: '게임 화면을 연결하지 못했어요',
+    remembered: '기억한 창',
+    windowGone: '기억한 창을 찾지 못했어요. 창을 골라 주세요',
     pickTitle: '게임 창 고르기',
     pickEmpty: '캡처할 수 있는 창이 없어요',
     privacy: '화면은 기기 안에서만 읽어요. [지금 화면 저장]을 누를 때만 이 기기의 보관함에 남겨요',
