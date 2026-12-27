@@ -36,6 +36,7 @@ import {
   resultSent,
   resultTrainee,
   sendFactors,
+  sendState,
 } from './result-factors.ts';
 import { setTurn, state } from './state.ts';
 
@@ -211,20 +212,17 @@ const factorColor = (c: string | null) =>
 /** 읽은 결과 인자와 [인자 평가에 등록]. 여러 우마무스메를 봤으면 사람마다 하나씩 */
 function FactorsPanel() {
   const { people, dropped } = results.value;
-  const [busy, setBusy] = useState(false);
   if (!people.length) return null;
   const trainee = resultTrainee.value;
   const done = resultSent.value;
   const send = async (rows: (typeof people)[number]) => {
-    setBusy(true);
     try {
       const r = await sendFactors(rows);
+      if (!r) return;
       if (r === 'sent') toast.success(m.factors.sent);
       else toast.show(m.factors.unlinked, { tone: 'warning' });
     } catch {
       toast.error(m.factors.failed);
-    } finally {
-      setBusy(false);
     }
   };
   return (
@@ -256,7 +254,7 @@ function FactorsPanel() {
             {canSendFactors() && !done && (
               <Button
                 size="sm"
-                disabled={busy || !rows.some((f) => f.stars)}
+                disabled={sendState.value === 'sending' || !rows.some((f) => f.stars)}
                 onClick={() => void send(rows)}
               >
                 {m.factors.send}

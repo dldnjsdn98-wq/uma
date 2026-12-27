@@ -6,17 +6,19 @@
 const ACTIONS = ['save-event', 'resume', 'ask-ai'] as const;
 /**
  * save-event: [이 이벤트 저장](TRN-10), resume: 일시 정지 중 [다시 시작](UI 점검 #10),
- * ask-ai: [AI에게 물어보기](TRN-17). 요청은 앱 창에서만 나간다
+ * ask-ai: [AI에게 물어보기](TRN-17). 요청은 앱 창에서만 나간다.
+ * panel: 그 밖의 단추(T19b). action은 intent `training.overlayAction`의 type과 같은 이름이다
  */
-export interface OverlayAction {
-  type: (typeof ACTIONS)[number];
-}
+export type OverlayAction = { type: (typeof ACTIONS)[number] } | { type: 'panel'; action: string };
 
 const OVERLAY_ACTIONS_CHANNEL = 'uma-training-actions';
 
 const isAction = (v: unknown): v is OverlayAction => {
-  const t = !!v && typeof v === 'object' ? (v as { type?: unknown }).type : null;
-  return (ACTIONS as readonly unknown[]).includes(t);
+  if (!v || typeof v !== 'object') return false;
+  const { type, action } = v as { type?: unknown; action?: unknown };
+  return type === 'panel'
+    ? typeof action === 'string'
+    : (ACTIONS as readonly unknown[]).includes(type);
 };
 
 /** 오버레이 창에서: 보낼 수 없으면(BroadcastChannel 없음) false */

@@ -259,8 +259,17 @@ export const m = {
     apply: '반영',
     moved: '새 육성으로 넘어가 고친 것을 반영하지 않았어요',
   },
+  /** 패널에서 화면을 읽지 못하는 까닭 */
+  trouble: {
+    away: '게임의 육성 화면을 열어 주세요',
+    stalled: '게임 화면이 오지 않아요',
+    ended: '화면 공유가 끝났어요',
+  },
+  /** 버블 패널의 제안(T19b) */
+  offer: { close: (title: string) => `${title} 닫기` },
   /** 저장한 덱과 잇기(TRN-11) */
   match: {
+    title: '저장한 덱',
     linked: {
       factor: '저장한 인자작 덱의 선택지를 불러왔어요',
       main: '저장한 본육성 덱이라 목적을 본육성으로 정했어요',
@@ -359,6 +368,7 @@ export const m = {
     failed: '인자 평가에 등록하지 못했어요',
     unlinked: '인자만 등록했어요. 키운 정보는 육성 기록에서 연결할 수 있어요',
     done: '등록함',
+    whites: (n: number) => `흰 인자 ${n}`,
     several: '여러 우마무스메를 봤어요. 이번 육성마의 인자를 등록해 주세요',
     dropped: (n: number) => `누구의 것인지 모르는 인자 ${n}개는 뺐어요`,
   },
