@@ -9,13 +9,11 @@ import { m } from './messages.ts';
 export function TraineePicker({
   cardId,
   known,
-  disabled,
   onChange,
 }: {
   cardId: string | null;
   /** 키운 정보로 아는 육성마. 비워도 저장할 때 이 카드로 채워지므로 비우기를 두지 않는다 */
   known: string | null;
-  disabled: boolean;
   onChange: (cardId: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,7 +45,7 @@ export function TraineePicker({
         <Button
           size="sm"
           icon={id ? undefined : 'plus'}
-          disabled={disabled || !view}
+          disabled={!view}
           aria-label={label ? `${m.trainee.title}: ${label}` : m.trainee.pick}
           onClick={() => setOpen(true)}
         >
