@@ -50,7 +50,7 @@ export interface MissingHintInput {
 }
 
 /** 칸 순서와 관계없이 같은 6장인지. 빈 칸이 있으면 같다고 하지 않는다 */
-function sameSix(a: readonly (string | null)[], b: readonly (string | null)[]): boolean {
+export function sameSix(a: readonly (string | null)[], b: readonly (string | null)[]): boolean {
   const key = (xs: readonly (string | null)[]) =>
     xs.length === 6 && xs.every(Boolean) ? [...xs].sort().join('|') : null;
   return key(a) !== null && key(a) === key(b);

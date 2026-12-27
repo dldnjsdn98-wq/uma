@@ -231,6 +231,7 @@ export const m = {
     supports: '서포트 카드',
     parents: '부모',
     slot: (i: number) => `${i + 1}번`,
+    pickFor: (slot: string) => `${slot} 고르기`,
     /** 스크린 리더용 칸 이름(부모 1번과 서포트 1번을 구별) */
     parentSlot: (i: number) => `부모 ${i + 1}번`,
     supportSlot: (i: number) => `서포트 ${i + 1}번`,
@@ -257,6 +258,20 @@ export const m = {
     save: '시작',
     apply: '반영',
     moved: '새 육성으로 넘어가 고친 것을 반영하지 않았어요',
+  },
+  /** 저장한 덱과 잇기(TRN-11) */
+  match: {
+    linked: {
+      factor: '저장한 인자작 덱의 선택지를 불러왔어요',
+      main: '저장한 본육성 덱이라 목적을 본육성으로 정했어요',
+    },
+    undo: '되돌리기',
+    near: (changed: number, unread: number) =>
+      changed
+        ? `저장한 인자작 덱과 서포트 ${changed}장이 달라요`
+        : `저장한 인자작 덱과 같아 보여요${unread ? `. ${unread}장은 못 읽었어요` : ''}`,
+    load: '선택지 불러오기',
+    skip: '닫기',
   },
   /** 육성 목적과 출주표 */
   plan: {
@@ -328,8 +343,10 @@ export const m = {
     acquiredHelp: '습득 화면을 읽으면 채워요. 눌러서 직접 고칠 수 있어요',
     manual: '직접 지정',
     noFactors: '인자 정보 없음',
-    link: '연결',
+    linkOne: (name: string) => `${name} 연결`,
     linkPick: '인자 평가 개체',
+    linkSame: '같은 카드의 개체',
+    linkOther: '다른 개체',
     unlink: '연결 끊기',
     linked: (name: string) => `연결: ${name}`,
     noIndividuals: '인자 평가에 등록한 개체가 없어요',
@@ -340,6 +357,10 @@ export const m = {
     send: '인자 평가에 등록',
     sent: '인자 평가에 등록했어요',
     failed: '인자 평가에 등록하지 못했어요',
+    unlinked: '인자만 등록했어요. 키운 정보는 육성 기록에서 연결할 수 있어요',
+    done: '등록함',
+    several: '여러 우마무스메를 봤어요. 이번 육성마의 인자를 등록해 주세요',
+    dropped: (n: number) => `누구의 것인지 모르는 인자 ${n}개는 뺐어요`,
   },
   records: {
     empty: '저장된 육성 기록이 없어요',
