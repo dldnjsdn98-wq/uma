@@ -8,6 +8,7 @@ import {
   type StorageBackend,
 } from '@uma/storage';
 import { buildFactorCatalog } from '@uma/domain/factors';
+import { toIndividualSource } from '@uma/domain/lineage-search';
 import {
   addIndividualFromIntent,
   attachReceiptComposite,
@@ -238,6 +239,64 @@ describe('factors.addIndividual', () => {
       nameMethod: 'exact',
     });
     expect((await media.info(a.id))?.owners).toContain(`factors:${individualId}`);
+  });
+  it('육성 카드를 받으면 개체에 적고, 이름이 없으면 카드 이름으로 짓는다(D347)', async () => {
+    const { deps } = await setup();
+    const add = async (
+      p: { cardId?: string; name?: string },
+      cardName: string | null = '[꿈] 말',
+    ) =>
+      deps.individuals.get(
+        (await addIndividualFromIntent(deps, { source: 'capture', ...p }, catalog, cardName))
+          .individualId,
+      );
+    expect(await add({ cardId: '100101' })).toMatchObject({ cardId: '100101', name: '[꿈] 말' });
+    // 같은 우마무스메의 다른 개체와 섞이지 않게 번호를 붙인다
+    expect(await add({ cardId: '100101' })).toMatchObject({ name: '[꿈] 말 2' });
+    expect(await add({ cardId: '100101', name: '내 이름' })).toMatchObject({ name: '내 이름' });
+    expect(await add({ cardId: '100101' }, null)).toMatchObject({ name: '가져온 개체' });
+    // 틀린 카드 id 때문에 인자까지 잃지 않는다
+    expect(await add({ cardId: '모름' }, null)).toMatchObject({ cardId: null });
+    expect(await add({}, null)).toMatchObject({ cardId: null });
+  });
+  it('가져온 개체가 육성 카드를 알면 가계도 후보가 된다(D347)', async () => {
+    const { deps } = await setup();
+    const { individualId } = await addIndividualFromIntent(
+      deps,
+      { source: 'capture', cardId: '100101', factors: [{ name: '잔디', stars: 2 }] },
+      catalog,
+    );
+    const ind = (await deps.individuals.get(individualId))!;
+    expect(toIndividualSource(ind, catalog)).toMatchObject({ cardId: '100101' });
+  });
+  it('보낸 쪽에서 사용자가 확인한 줄만, 본 이름 그대로일 때 확인으로 둔다', async () => {
+    const { deps } = await setup();
+    const { individualId } = await addIndividualFromIntent(
+      deps,
+      {
+        source: 'capture',
+        factors: [
+          { name: '스피드', stars: 3, confirmed: true },
+          { name: '파워', stars: 2 },
+          { name: '근성', confirmed: true },
+          // 사전 이름으로 고치면 사용자가 본 이름이 아니다
+          { name: '스태미너', stars: 1, confirmed: true },
+          { name: '지능', stars: 1, confirmed: 'yes' } as never,
+          { name: '사전에 없는 인자', stars: 1, confirmed: true },
+        ],
+      },
+      catalog,
+    );
+    const ind = (await deps.individuals.get(individualId))!;
+    expect(ind.factors.map((f) => [f.name, f.reviewed])).toEqual([
+      ['스피드', true],
+      ['파워', false],
+      ['근성', false],
+      ['스태미나', false],
+      ['지능', false],
+      ['사전에 없는 인자', true],
+    ]);
+    expect(ind.complete).toBe(false);
   });
   it('없는 사진은 거부', async () => {
     const { deps } = await setup();
