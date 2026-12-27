@@ -49,8 +49,8 @@ test('육성 기록을 인자 평가에 연결하면 개체 화면에 출처와 
     .getByRole('button', { name: /사일런스 스즈카/ })
     .click();
   const parent = win.getByRole('dialog');
-  await parent.getByRole('combobox').selectOption({ label: '조부모 후보' });
-  await parent.getByRole('button', { name: '연결', exact: true }).click();
+  await parent.getByRole('option', { name: /^조부모 후보/ }).click();
+  await expect(parent).toContainText('연결: 조부모 후보');
   await win.keyboard.press('Escape');
   await expect(parent).toBeHidden();
 

@@ -139,11 +139,9 @@ describe('세션 기록', () => {
     expect(events()).toHaveLength(0);
   });
 
-  it('구입장·인자 평가 처리기가 없으면 보내지 않는다', async () => {
+  it('구입장 처리기가 없으면 보내지 않는다', async () => {
     expect(S.canSendBudget()).toBe(false);
     expect(await S.sendToBudget(false)).toBe(0);
-    expect(S.canSendFactors()).toBe(false);
-    expect(await S.sendFactors()).toBe(false);
   });
 
   it('구입장 처리기가 있으면 힌트를 { hints }로 보낸다', async () => {
@@ -164,35 +162,6 @@ describe('세션 기록', () => {
     expect(got).toEqual([
       { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: false, points: 120 },
       { hints: [], owned: ['200762'], mode: 'merge', open: false, points: 120 },
-    ]);
-  });
-
-  it('결과 인자는 인자 분류로 바꿔 factors.addIndividual로 보낸다', async () => {
-    S.append(
-      { kind: 'factor', name: '스피드', stars: 3, color: 'blue', conflict: false },
-      'c1:factor:f1',
-    );
-    S.append(
-      { kind: 'factor', name: '좋은 출발', stars: 2, color: 'white', conflict: true },
-      'c1:factor:f2',
-    );
-    const got: unknown[] = [];
-    const off = intents.register('factors', {
-      'factors.addIndividual': async (p) => {
-        got.push(p);
-        return { individualId: 'x' };
-      },
-    });
-    expect(await S.sendFactors()).toBe(true);
-    off();
-    expect(got).toEqual([
-      {
-        factors: [
-          { name: '스피드', stars: 3, colorCategory: 'stat', confidence: 90 },
-          { name: '좋은 출발', stars: 2, confidence: 50 },
-        ],
-        source: 'training',
-      },
     ]);
   });
 

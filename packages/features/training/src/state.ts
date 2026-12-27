@@ -636,7 +636,6 @@ export const setTurn = (turn: number, stats: (number | null)[], skillPt?: number
 // ── 다른 기능으로 보내기 ────────────────────────────────────────────────────
 
 export const canSendBudget = () => intents.has('skillBudget.importCandidates');
-export const canSendFactors = () => intents.has('factors.addIndividual');
 
 /**
  * 힌트 → 스킬 구입장 후보(T13). 지금 스킬 Pt도 함께 보낸다. 보낸 개수.
@@ -656,28 +655,6 @@ export async function sendToBudget(open: boolean): Promise<number> {
     ...(pt != null ? { points: pt } : {}),
   });
   return hints.length;
-}
-
-/** 결과 인자 → 인자 평가 개체(T12) */
-/** 화면의 인자 카드 색 → 인자 분류 후보(흰색은 분류 후보가 아니라 뺀다, import와 같은 규칙) */
-const COLOR_TO_CATEGORY = { blue: 'stat', red: 'aptitude', green: 'unique' } as const;
-
-export async function sendFactors(): Promise<boolean> {
-  const factors = state.value.factors
-    .filter((f) => f.name && f.stars)
-    .map((f) => {
-      const category = f.color && f.color !== 'white' ? COLOR_TO_CATEGORY[f.color] : undefined;
-      return {
-        name: f.name!,
-        stars: f.stars!,
-        ...(category ? { colorCategory: category } : {}),
-        // 일치도 0~100(다수결 충돌이면 낮게)
-        confidence: f.conflict ? 50 : 90,
-      };
-    });
-  if (!factors.length || !canSendFactors()) return false;
-  await intents.send('factors.addIndividual', { factors, source: 'training' });
-  return true;
 }
 
 export const canLinkRaising = () => intents.has('factors.linkRaising');
