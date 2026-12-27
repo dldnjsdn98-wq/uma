@@ -11,6 +11,7 @@ export * from './events.ts';
 export * from './choices.ts';
 export * from './scenario.ts';
 export * from './raising.ts';
+export * from './result-factors.ts';
 export * from './deck-skills.ts';
 export * from './my-events.ts';
 export * from './skill-outlines.ts';
