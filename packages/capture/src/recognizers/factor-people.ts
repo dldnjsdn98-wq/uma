@@ -166,7 +166,8 @@ function absorb(k: Known, p: Part, shift: number): void {
   }
   if (p.length !== null) k.length ??= p.length + shift;
   k.owner ??= p.owner;
-  const cardId = p.start?.cardId ?? null;
+  // 본인의 카드는 위쪽 초상으로 안다. 처음에 가려졌다가 뒤에 알 수 있다
+  const cardId = p.start?.cardId ?? (k.person.role === 'self' ? k.owner : null);
   if (cardId && !k.person.cardId) k.person = { ...k.person, cardId };
 }
 

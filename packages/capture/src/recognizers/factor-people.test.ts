@@ -107,4 +107,10 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
     expect(selfOf([seen(1, 0, 4), lost, b])).toBe('1.0');
     expect(selfOf([b, { ...lost, owner: '100101' }])).toBeUndefined();
   });
+
+  it('위쪽 초상을 뒤에 알아보면 본인의 카드로 적는다', () => {
+    expect(summary([seen(1, 0, 5, { owner: null }), seen(2, 3, 8)])).toEqual([
+      ['self', '111601', 8],
+    ]);
+  });
 });
