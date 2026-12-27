@@ -14,6 +14,7 @@ import { ConnectButtons, type ConnectActions } from './ConnectButtons.tsx';
 import { ConnectPanel } from './ConnectPanel.tsx';
 import { connectWith } from './connect.ts';
 import { loadBase } from './data.ts';
+import { DeckMatch } from './DeckMatch.tsx';
 import { DeckDialog } from './DeckDialog.tsx';
 import { EventsTab } from './EventsTab.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
@@ -43,6 +44,7 @@ import {
   purposeDecided,
   setPlannedChoices,
   setPurpose,
+  guessScenario,
   setRaceEntries,
   startSession,
   state,
@@ -92,6 +94,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
           <LiveBar {...(waiting ? {} : { onVideo })} />
           {waiting && <ConnectPanel title={m.waiting} connect={connect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
+          <DeckMatch />
           {inheritNow.value && (
             <Panel class="training-stack">
               <h2 class="uma-strong">{m.inherit.title}</h2>
@@ -171,8 +174,9 @@ export default function TrainingPage(_props: FeaturePageProps) {
           },
         })}
         onClose={() => setDeckOpen(null)}
-        onSave={(deck, links, choices, plan) => {
+        onSave={(deck, links, choices, plan, guess) => {
           const load = () => {
+            if (guess) guessScenario(guess);
             linkParents(links);
             setPlannedChoices(choices);
             if (plan.purpose !== undefined) setPurpose(plan.purpose, !plan.decided);

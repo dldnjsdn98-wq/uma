@@ -140,14 +140,17 @@ function foldDeck(
     supports: [...EMPTY_DECK.supports],
     parents: [...EMPTY_DECK.parents],
   };
+  let guess: string | null = null;
   for (const e of log) {
     if (e.kind === 'deck') mergeDeck(deck, e.deck, false);
+    else if (e.kind === 'scenario-guess') guess = e.scenario;
     else if (e.kind === 'deck-seen' && !rejected.has(e.key)) {
       const { scenario, ...seen } = e.deck;
       const id = scenario ? matchScenario(scenario, scenarios ?? [])?.id : undefined;
       mergeDeck(deck, id ? { ...seen, scenario: id } : seen, true);
     }
   }
+  deck.scenario ??= guess;
   return deck;
 }
 

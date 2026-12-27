@@ -20,7 +20,9 @@ import { plannerTrainings } from '@uma/feature-planner/selectors';
 import { catalog, scenarios } from './data.ts';
 import { m } from './messages.ts';
 import { slotLabel } from './model.ts';
+import { lastScenario } from './last-scenario.ts';
 import { EntriesField, PurposePick } from './RunPlan.tsx';
+import { records } from './state.ts';
 import {
   applySource,
   planParentLinks,
@@ -101,6 +103,23 @@ function scenarioSelect(saved: string | null) {
   };
 }
 
+const idAt = (d: TrainingDeck, s: DeckSlotRef): string | null =>
+  s.kind === 'trainee'
+    ? d.trainee
+    : ((s.kind === 'support' ? d.supports : d.parents)[s.index] ?? null);
+
+/** 이 칸 다음에 고를 빈 칸. 육성마 다음은 서포트. 없으면 null */
+function nextEmpty(d: TrainingDeck, s: DeckSlotRef): DeckSlotRef | null {
+  if (s.kind === 'parent') {
+    const index = s.index === 0 ? 1 : 0;
+    return d.parents[index] ? null : { kind: 'parent', index };
+  }
+  const from = s.kind === 'support' ? s.index : -1;
+  const empty = d.supports.flatMap((id, i) => (id || i === from ? [] : [i]));
+  const index = empty.find((i) => i > from) ?? empty[0];
+  return index === undefined ? null : { kind: 'support', index };
+}
+
 function SlotTile({
   slot,
   id,
@@ -166,12 +185,17 @@ interface DeckDialogProps {
     choices: readonly PlannedChoice[] | null,
     /** 바꾼 것만 */
     plan: Partial<RunPlan>,
+    /** 미리 채운 시나리오를 그대로 두었으면 그것(deck에는 넣지 않는다): 시작 화면에서 읽으면 그쪽이 맞다 */
+    guess: string | null,
   ) => void;
 }
 
 /** 열 때마다 새로 만든다. 연 뒤에 effect로 비우면 그 사이에 고른 칸이 지워진다(D155) */
 function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDialogProps, 'open'>) {
-  const [opened] = useState<TrainingDeck>(() => clone(initial ?? EMPTY_DECK));
+  // 새로 시작할 때 시나리오는 지난번 것이다. 대개 같은 시나리오를 이어서 한다
+  const [opened] = useState<TrainingDeck>(() =>
+    clone(initial ?? { ...EMPTY_DECK, scenario: lastScenario(records.value, scenarios.value) }),
+  );
   const [deck, setDeck] = useState(opened);
   const [links, setLinks] = useState<ParentLinks>([null, null]);
   const [choices, setChoices] = useState<readonly PlannedChoice[] | null>(null);
@@ -198,6 +222,7 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
   };
 
   const scenario = scenarioSelect(deck.scenario);
+  const guessed = !initial && !!opened.scenario && deck.scenario === opened.scenario;
 
   const set = (id: string | null) => {
     if (!slot) return;
@@ -208,7 +233,8 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
       else n.parents[slot.index] = id;
       return n;
     });
-    setSlot(null);
+    // 빈 칸을 채웠으면 같은 줄의 다음 빈 칸으로 이어 간다. 고쳤거나 비웠으면 닫는다
+    setSlot(id && !idAt(deck, slot) ? nextEmpty(deck, slot) : null);
   };
 
   const tile = (s: DeckSlotRef, id: string | null, label: string) => (
@@ -231,13 +257,21 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
         <Button
           variant="primary"
           onClick={() =>
-            onSave(initial ? changedOnto(initial, opened, deck) : deck, links, choices, {
-              ...((purpose !== planned.purpose || decided !== planned.decided) && {
-                purpose,
-                decided,
-              }),
-              ...(entries !== planned.entries && { entries }),
-            })
+            onSave(
+              initial
+                ? changedOnto(initial, opened, deck)
+                : { ...deck, scenario: guessed ? null : deck.scenario },
+              links,
+              choices,
+              {
+                ...((purpose !== planned.purpose || decided !== planned.decided) && {
+                  purpose,
+                  decided,
+                }),
+                ...(entries !== planned.entries && { entries }),
+              },
+              guessed ? deck.scenario : null,
+            )
           }
         >
           {initial ? m.deck.apply : m.deck.save}
@@ -301,9 +335,19 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
         <EntriesField trainee={deck.trainee} entries={entries} onChange={setEntries} />
         {slot && (
           <div class="training-deck__picker">
+            <strong>{m.deck.pickFor(slotLabel(slot))}</strong>
             <Picker
-              label={m.deck.pick}
-              options={slot.kind === 'support' ? options.supports : options.cards}
+              // 칸마다 새로 만들어 검색어를 비운다
+              key={slotLabel(slot)}
+              label={m.deck.pickFor(slotLabel(slot))}
+              options={
+                slot.kind === 'support'
+                  ? // 다른 칸에 넣은 카드는 다시 넣을 수 없다
+                    options.supports.filter(
+                      (o) => !deck.supports.some((id, i) => id === o.value && i !== slot.index),
+                    )
+                  : options.cards
+              }
               value={null}
               onChange={(v) => set(v)}
               mode="inline"
