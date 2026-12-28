@@ -212,6 +212,27 @@ describe.skipIf(!hasKoreanFont)('선택지의 자리(T26)', () => {
     }
   }, 60_000);
 
+  it('제자리에서 다음 이벤트로 바뀌면 새 key로 먼저 지우고, 그 뒤에 이벤트와 새 자리를 낸다', async () => {
+    const next = await device('event_support_r');
+    const events = await run([...still(three, 4), ...still(next, 6)], { ocr });
+    const seen = events.filter((e) => e.type === 'training-spots' || e.type === 'training-event');
+    const keys = [...new Set(seen.map((e) => e.key))];
+    expect(keys.length).toBeGreaterThanOrEqual(2);
+    for (const key of keys) {
+      const mine = seen.filter((e) => e.key === key);
+      expect(mine[0], key).toMatchObject({ type: 'training-spots', screen: null, spots: [] });
+      // 자리는 그 이벤트의 선택지가 나간 뒤에만 낸다
+      const placed = mine.findIndex((e) => e.type === 'training-spots' && e.screen);
+      const told = mine.findIndex((e) => e.type === 'training-event' && e.choices.length > 0);
+      expect(told, key).toBeGreaterThan(0);
+      expect(placed, key).toBeGreaterThan(told);
+    }
+    // 앞 이벤트의 단추가 사라진 프레임부터는 그 자리가 없다
+    expect(spotsIn(events).filter((e) => e.key === keys[0] && e.at >= 1600 && e.screen)).toEqual(
+      [],
+    );
+  }, 60_000);
+
   it('다른 화면으로 가면 그 프레임에서 지우고, 피할 자리도 없다', async () => {
     const events = await run([...still(three, 4), await device('skill_top')], { ocr });
     expect(spotsIn(events).at(-1)).toMatchObject({ screen: null, spots: [], avoid: [], at: 1600 });

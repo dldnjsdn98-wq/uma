@@ -45,6 +45,8 @@ export interface EventNote {
   key: string;
   choices: readonly Rect[] | null;
   avoid: readonly Rect[];
+  /** 이 프레임에서 시작한 이벤트면, 이미 먼저 낸 지우기(`eventOpened`) */
+  opened?: SpotsEvent;
 }
 const notes = new WeakMap<FrameInfo, { menu?: MenuNote; event?: EventNote }>();
 export const noteMenu = ({ info }: AnalyzedFrame, menu: MenuNote) => notes.set(info, { menu });
@@ -137,51 +139,69 @@ function profileAreas({ layout, area }: FrameInfo, found: boolean): Rect[] {
   );
 }
 
+/** 이 프레임의 자리. 적어 둔 것이 없으면 테두리를 지우고 피할 자리만 낸다 */
+function spotsEvent(
+  frame: AnalyzedFrame,
+  key: string,
+  { menu, event }: { menu?: MenuNote; event?: EventNote },
+): SpotsEvent {
+  const { info } = frame;
+  const norm = (r: Rect): NormRect => {
+    const n = (v: number) => Math.round(v * 1e4) / 1e4;
+    return [
+      n(r.x / info.width),
+      n(r.y / info.height),
+      n(r.width / info.width),
+      n(r.height / info.height),
+    ];
+  };
+  const choices = event?.choices;
+  const found = menu ? buttonSpots(frame, menu) : choices ? choiceSpots(frame, choices) : [];
+  const training = info.kind === 'training-hud' || info.kind === 'training-event';
+  return {
+    type: 'training-spots',
+    at: frame.at,
+    key,
+    screen: menu ? 'menu' : choices ? 'event' : null,
+    // 우리 버블·패널과 겹치면 그 자리는 모르는 것으로 둔다
+    spots: found.map(({ rect, tag }): TrainingSpot | null =>
+      [rect, tag].some((r) => coveredBy(info.occlusions, r, 0))
+        ? null
+        : { rect: norm(rect), tag: norm(tag) },
+    ),
+    avoid: training
+      ? [...profileAreas(info, !!choices), ...((menu ?? event)?.avoid ?? [])].map(norm)
+      : [],
+  };
+}
+
+/** 다른 이벤트가 시작됐다: 새 key로 지운다. 그 이벤트의 `training-event`보다 먼저 나가야 해서 이벤트 인식기가 낸다 */
+export const eventOpened = (frame: AnalyzedFrame, note: EventNote): SpotsEvent =>
+  spotsEvent(frame, note.key, { event: { ...note, choices: null } });
+
+const contentOf = ({ key, screen, spots, avoid }: SpotsEvent) =>
+  JSON.stringify([key, screen, spots, avoid]);
+
 export function trainingSpotsRecognizer(): ScreenRecognizer {
-  let last = JSON.stringify([null, [], []]);
   let key = '';
+  let last = JSON.stringify([key, null, [], []]);
   return {
     id: 'training:spots',
     kinds: KINDS,
     async recognize(frame, ctx) {
-      const { info } = frame;
-      const norm = (r: Rect): NormRect => {
-        const n = (v: number) => Math.round(v * 1e4) / 1e4;
-        return [
-          n(r.x / info.width),
-          n(r.y / info.height),
-          n(r.width / info.width),
-          n(r.height / info.height),
-        ];
-      };
-      const { menu, event } = notes.get(info) ?? {};
-      const found = menu
-        ? buttonSpots(frame, menu)
-        : event?.choices
-          ? choiceSpots(frame, event.choices)
-          : [];
-      // 우리 버블·패널과 겹치면 그 자리는 모르는 것으로 둔다
-      const spots = found.map(({ rect, tag }): TrainingSpot | null =>
-        [rect, tag].some((r) => coveredBy(info.occlusions, r, 0))
-          ? null
-          : { rect: norm(rect), tag: norm(tag) },
-      );
-      const screen = menu ? 'menu' : event?.choices ? 'event' : null;
-      const training = info.kind === 'training-hud' || info.kind === 'training-event';
-      const avoid = training
-        ? [...profileAreas(info, !!event?.choices), ...((menu ?? event)?.avoid ?? [])].map(norm)
-        : [];
-      const now = JSON.stringify([screen, spots, avoid]);
-      const next = (menu ?? event)?.key ?? key;
+      const note = notes.get(frame.info) ?? {};
+      const { opened } = note.event ?? {};
+      key = (note.menu ?? note.event)?.key ?? key;
+      if (opened) last = contentOf(opened);
+      const e = spotsEvent(frame, key, note);
+      const now = contentOf(e);
       // 받는 쪽은 멈출 때 자리를 버린다: 다시 시작해 화면을 새로 본 프레임에서는 그대로여도 한 번 낸다
-      const fresh = frame.kindChanged && training;
-      if (now === last && next === key && !fresh) return [];
+      const fresh = frame.kindChanged && !opened && e.avoid.length > 0;
+      if (now === last && !fresh) return [];
       last = now;
-      key = next;
       ctx.debug?.(
-        `UmaCapture spots key=${key || '-'} screen=${screen ?? '-'} open=${spots.map((s) => (s ? 1 : 0)).join('') || '-'} avoid=${avoid.length}`,
+        `UmaCapture spots key=${key || '-'} screen=${e.screen ?? '-'} open=${e.spots.map((s) => (s ? 1 : 0)).join('') || '-'} avoid=${e.avoid.length}`,
       );
-      const e: SpotsEvent = { type: 'training-spots', at: frame.at, key, screen, spots, avoid };
       return [e];
     },
   };

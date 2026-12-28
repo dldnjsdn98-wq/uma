@@ -34,7 +34,7 @@ import {
   voteKey,
   withLatin,
 } from './training-region.ts';
-import { noteEvent } from './training-spots.ts';
+import { eventOpened, noteEvent } from './training-spots.ts';
 
 /**
  * 띠가 이만큼 덮였으면 단추가 아니라 우리 라이트 패널의 끝이 창에 걸친 것이다(D365). 단추가 조금이라도 비어져 나왔으면 이보다
@@ -752,6 +752,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       return [e, ...hints];
     },
   };
+  let opened = 0;
   return {
     ...recognizer,
     async recognize(frame, ctx) {
@@ -759,12 +760,19 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       if (frame.info.kind !== 'training-event' || menu) return events;
       const choices = await attempt(ctx, 'choice spots', () => choicesNow(frame, ctx, reads));
       const dialog = dialogRect(frame);
-      noteEvent(frame, {
+      const note = {
         key: `e${segment}`,
         choices,
         avoid: [...(choices ?? []), ...(dialog ? [dialog] : [])],
-      });
-      return events;
+      };
+      if (segment === opened) {
+        noteEvent(frame, note);
+        return events;
+      }
+      opened = segment;
+      const clear = eventOpened(frame, note);
+      noteEvent(frame, { ...note, opened: clear });
+      return [clear, ...events];
     },
   };
 }
