@@ -34,6 +34,7 @@ import {
   voteKey,
   withLatin,
 } from './training-region.ts';
+import { noteEvent } from './training-spots.ts';
 
 /**
  * 띠가 이만큼 덮였으면 단추가 아니라 우리 라이트 패널의 끝이 창에 걸친 것이다(D365). 단추가 조금이라도 비어져 나왔으면 이보다
@@ -263,6 +264,8 @@ interface EventReads {
   /** 다 읽은 뒤 다르게 읽힌 제목과, 그것을 읽어 본 횟수 */
   other: { title: string | null; tries: number; view?: TitleView; at?: number };
   choices: string[];
+  /** 그 선택지를 읽은 단추의 그림. 단추마다 하나씩 읽지 못했으면 null */
+  choiceSigs: Uint8Array[] | null;
   choiceReads: number;
   /** 제목이 바뀐 듯해 선택지를 미룬 프레임 수(이어진 것만) */
   waits: number;
@@ -289,6 +292,7 @@ const newReads = (): EventReads => ({
   tries: 0,
   other: { title: null, tries: 0 },
   choices: [],
+  choiceSigs: null,
   choiceReads: 0,
   waits: 0,
   bands: 0,
@@ -312,21 +316,46 @@ async function readChoices(
   key: string,
   /** 다 읽은 뒤: 단추가 둘 이상 새로 나온 때만 다시 읽는다 */
   lateOnly: boolean,
-): Promise<{ read: string[]; bands: number; under: boolean } | null> {
+): Promise<{ read: string[]; sigs: Uint8Array[] | null; bands: number; under: boolean } | null> {
   const found = await findChoices(frame, ctx);
   if (lateOnly && found.bands.length < 2) return null;
   const slots = found.bands.length ? found.bands : fixedChoices(frame);
   // 단추 하나라도 패널에 덮이면 일부만 읽게 되니 다음 프레임으로 미룬다(D85)
   if (slots.some((s) => covered(frame, s, COVER_LINE))) return null;
   const read: string[] = [];
+  const sigs: Uint8Array[] = [];
   for (const b of slots) {
     const r = await readRegion(frame, ctx, b);
+    sigs.push(r.sig);
     if (r.text && r.text.length >= 2 && !/힌트/.test(r.text)) read.push(r.text);
   }
   ctx.debug?.(
     `UmaCapture choices key=${key} bands=${found.bands.length} read=${read.length} window=${found.window ? 1 : 0}`,
   );
-  return { read, bands: found.bands.length, under: found.under };
+  // 글자를 못 읽은 단추가 있으면 어느 글자가 어느 단추인지 모른다
+  const matched = found.bands.length > 0 && read.length === found.bands.length;
+  return { read, sigs: matched ? sigs : null, bands: found.bands.length, under: found.under };
+}
+
+/**
+ * 지금 화면에서 읽어 둔 선택지의 단추들(같은 순서, T26). 누르면 단추만 사라지고 이벤트는 이어지므로 프레임마다 본다. 글자는
+ * 다시 읽지 않고, 단추의 수와 그림이 읽은 때와 같은지로 안다
+ */
+async function choicesNow(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  { choiceSigs: sigs }: EventReads,
+): Promise<Rect[] | null> {
+  if (!sigs) return null;
+  const { bands } = await findChoices(frame, ctx);
+  if (bands.length !== sigs.length) return null;
+  for (const [i, b] of bands.entries()) {
+    // 버블이 걸친 단추는 그림이 달라도 같은 단추로 본다: 그 자리는 어차피 비운다
+    if (covered(frame, b, 0)) continue;
+    const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, b, 4096));
+    if (signatureMaxDiff(sig, sigs[i]!) > CHANGED) return null;
+  }
+  return bands;
 }
 
 /** 프로필의 고정 선택지 칸(처음부터 이어진 것만) */
@@ -546,7 +575,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
   };
   const inherit = inheritReader();
   const vote = () => majorityVote(reads.titles, voteKey);
-  return {
+  const recognizer: ScreenRecognizer = {
     id: 'training:event',
     // 인자 계승은 HUD가 없어 `other`로 보인다. 앞뒤 이벤트의 결과 창과 겹쳐 세지 않게 여기서 함께 본다
     kinds: ['training-event', 'training-hud', 'other'],
@@ -635,7 +664,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
             : changed);
         if (next) {
           replace();
-          return this.recognize(frame, ctx);
+          return recognizer.recognize(frame, ctx);
         }
       }
       const key = `e${segment}`;
@@ -672,8 +701,10 @@ export function trainingEventRecognizer(): ScreenRecognizer {
           // 늦게 나온 단추는 등장 효과가 끝난 다음 프레임에 한 번 더 읽는다
           reads.choiceReads = late ? 1 : reads.choiceReads + 1;
           // 단추 없이 읽은 글자는 배경 그림일 수 있다: 단추를 찾으면 그쪽을 쓴다
-          if (got.read.length >= reads.choices.length || (got.bands >= 2 && reads.bands < 2))
+          if (got.read.length >= reads.choices.length || (got.bands >= 2 && reads.bands < 2)) {
             reads.choices = got.read;
+            reads.choiceSigs = got.sigs;
+          }
           reads.bands = Math.max(reads.bands, got.bands);
         }
       }
@@ -719,6 +750,21 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         `UmaCapture event key=${key} title_len=${v.value?.length ?? 0} votes=${v.votes}/${v.total} choices=${choices.length} hp=${reads.condition.energy ?? 'n'} mood_len=${reads.condition.moodText?.length ?? 'n'}`,
       );
       return [e, ...hints];
+    },
+  };
+  return {
+    ...recognizer,
+    async recognize(frame, ctx) {
+      const events = await recognizer.recognize(frame, ctx);
+      if (frame.info.kind !== 'training-event' || menu) return events;
+      const choices = await attempt(ctx, 'choice spots', () => choicesNow(frame, ctx, reads));
+      const dialog = dialogRect(frame);
+      noteEvent(frame, {
+        key: `e${segment}`,
+        choices,
+        avoid: [...(choices ?? []), ...(dialog ? [dialog] : [])],
+      });
+      return events;
     },
   };
 }

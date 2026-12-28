@@ -5,9 +5,16 @@
 import { TRAINING_STATS, type IslandSpecial, type RecognitionEvent } from '@uma/schema/capture';
 import { binarizeForOcr, readDigits, readGains, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
-import { readIsland, readSpecial, type SpecialRead } from './training-island.ts';
-import { readButtonMarks, readPartners } from './training-partners.ts';
+import {
+  islandAreas,
+  readIsland,
+  readSpecial,
+  SPECIAL,
+  type SpecialRead,
+} from './training-island.ts';
+import { faceColumn, readButtonMarks, readPartners } from './training-partners.ts';
 import { attempt, covered, region } from './training-region.ts';
+import { noteMenu } from './training-spots.ts';
 
 /** 게임 열의 왼쪽 끝과 폭, 화면 아래 끝. 메뉴의 단추들은 이 폭에 비례하고 아래에서부터 놓인다 */
 function column(frame: AnalyzedFrame) {
@@ -160,6 +167,52 @@ async function selectedButton(
   return null;
 }
 
+/** 가운데가 x인 단추 아래에서 '결정' 화살표의 노랑이 차지하는 비율. 덮였으면 null */
+async function confirmShare(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  x: number,
+): Promise<number | null> {
+  const c = column(frame);
+  const rect: Rect = {
+    x: x - CONFIRM.half * c.unit,
+    y: c.bottom - (CONFIRM.up + CONFIRM.height) * c.unit,
+    width: 2 * CONFIRM.half * c.unit,
+    height: CONFIRM.height * c.unit,
+  };
+  if (covered(frame, rect)) return null;
+  const { data } = await ctx.analyzer.crop(frame.info.id, rect, 60);
+  let n = 0;
+  for (let k = 0; k < data.length; k += 4) if (isConfirm(data[k]!, data[k + 1]!, data[k + 2]!)) n++;
+  return n / (data.length / 4);
+}
+/** 화살표가 뚜렷한 비율 */
+const CONFIRM_ON = 0.3;
+
+/** 지금 단추들의 배치. index가 null이면 [섬 특훈]을 골라 훈련 단추는 모두 내려와 있다 */
+type Shown = Pick<Selection, 'layout'> & { index: number | null };
+
+/**
+ * 고른 훈련을 못 찾았을 때 단추들이 어디 있는지(T26). 우리 창이 화살표 자리를 덮었으면 앞에 본 그대로 두고, 다 보이는데
+ * 없으면 바뀌는 중이라 모른다
+ */
+async function buttonsWithout(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+  before: Shown | null,
+): Promise<Shown | null> {
+  const c = column(frame);
+  const special = await confirmShare(frame, ctx, c.left + SPECIAL.x * c.unit);
+  if (special !== null && special >= CONFIRM_ON) return { layout: LAYOUTS[0]!, index: null };
+  const row: Rect = {
+    x: c.left,
+    y: c.bottom - (CONFIRM.up + CONFIRM.height) * c.unit,
+    width: c.unit,
+    height: CONFIRM.height * c.unit,
+  };
+  return covered(frame, row, 0) ? before : null;
+}
+
 /** 그 배치에서 고른 훈련(0~4). '결정' 화살표가 하나만 뚜렷하지 않으면 null */
 async function confirmAt(
   frame: AnalyzedFrame,
@@ -169,22 +222,13 @@ async function confirmAt(
   const c = column(frame);
   const share: number[] = [];
   for (let i = 0; i < TRAINING_STATS.length; i++) {
-    const rect: Rect = {
-      x: buttonX(c, layout, i) - CONFIRM.half * c.unit,
-      y: c.bottom - (CONFIRM.up + CONFIRM.height) * c.unit,
-      width: 2 * CONFIRM.half * c.unit,
-      height: CONFIRM.height * c.unit,
-    };
-    if (covered(frame, rect)) return null;
-    const { data } = await ctx.analyzer.crop(frame.info.id, rect, 60);
-    let n = 0;
-    for (let k = 0; k < data.length; k += 4)
-      if (isConfirm(data[k]!, data[k + 1]!, data[k + 2]!)) n++;
-    share.push(n / (data.length / 4));
+    const found = await confirmShare(frame, ctx, buttonX(c, layout, i));
+    if (found === null) return null;
+    share.push(found);
   }
   const best = share.indexOf(Math.max(...share));
   const rest = Math.max(...share.filter((_, i) => i !== best));
-  return share[best]! >= 0.3 && rest <= share[best]! / 2 ? best : null;
+  return share[best]! >= CONFIRM_ON && rest <= share[best]! / 2 ? best : null;
 }
 
 /** 스탯 다섯 칸과 스킬 Pt의 큰 숫자와 작은 추가분. 칸이 덮였거나 못 읽었으면 null, 표시가 없으면 0 */
@@ -219,6 +263,38 @@ async function gainCells(
     });
   };
   return { main: await read(GAIN_ROW), extra: await read(EXTRA_ROW) };
+}
+
+/** 상승량이 뜨는 두 줄. 작은 추가분의 윗변부터 스탯 칸까지 */
+function gainArea(frame: AnalyzedFrame): Rect | null {
+  const s0 = region(frame, 'stat0');
+  const pt = region(frame, 'pt');
+  if (!s0 || !pt) return null;
+  const { left, unit } = column(frame);
+  const height = EXTRA_ROW.above * unit;
+  return { x: left, y: s0.y - height, width: pt.x + pt.width - left, height };
+}
+
+/** 메뉴에서 읽는 자리: '돌아간다', 단추 다섯과 그 위아래(화살표, `!`, 실패율), 얼굴 줄, 상승량, 무인도의 칸 */
+function menuAreas(frame: AnalyzedFrame, l: MenuLayout, island: boolean): Rect[] {
+  const c = column(frame);
+  const up = (from: number, to: number, x: number, width: number): Rect => ({
+    x,
+    y: c.bottom - to * c.unit,
+    width,
+    height: (to - from) * c.unit,
+  });
+  const reach = (l.pitch / 2) * c.unit;
+  const first = buttonX(c, l, 0) - reach;
+  const { x, width, white, height } = BACK_BUTTON;
+  const gains = gainArea(frame);
+  return [
+    up(white[1]!, white[0]! + height, c.area.x + x * c.unit, width * c.unit),
+    up(CONFIRM.up, l.fail.up + FAIL_RATE.height, first, buttonX(c, l, 4) + reach - first),
+    faceColumn(frame).rect,
+    ...(gains ? [gains] : []),
+    ...(island ? islandAreas(frame, l.camp) : []),
+  ];
 }
 
 /** 왼쪽 끝에 글자가 걸쳤는지: 두 자리 수의 앞자리가 잘리면 25를 5로 읽는다(둘레의 흰 여백 8px은 뺀다) */
@@ -471,6 +547,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let inside = false;
   const watch = createMenuWatch();
   let selected: number | null = null;
+  let shown: Shown | null = null;
+  /** 이번 메뉴에서 무인도의 칸을 보았는지 */
+  let island = false;
   let reads = 0;
   let readAt = 0;
   /** 지금까지 읽은 작은 추가분(칸마다). 이번에 못 읽었으면 이것을 쓴다 */
@@ -554,10 +633,25 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         start(null);
         buttonRings = [];
         watchSpecial = createSpecialWatch();
+        shown = null;
+        island = false;
       }
       inside = menu;
       if (!menu) return [];
       const at = await selectedButton(frame, ctx);
+      shown = at ?? (await buttonsWithout(frame, ctx, shown));
+      if (shown) {
+        const { layout, index } = shown;
+        const c = column(frame);
+        island ||= !!known.island || !!known.islandSpecial;
+        noteMenu(frame, {
+          key: `m${visit}`,
+          camp: layout.camp,
+          selected: index,
+          buttons: TRAINING_STATS.map((_, i) => buttonX(c, layout, i)),
+          avoid: menuAreas(frame, layout, island),
+        });
+      }
       // 바뀌는 중이거나 덮였다: 앞에 고른 것을 그대로 둔다(다시 고른 것으로 보지 않게)
       if (!at) return [];
       const now = at.index;
