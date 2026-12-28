@@ -21,6 +21,7 @@ import {
   scenarioOuting,
   scenarioSave,
   scenarioSpecial,
+  scenarioWastes,
   styleOf,
 } from './scenario.ts';
 import { trainingFacts, type PressedTrainings } from './trainings.ts';
@@ -427,6 +428,10 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
 
 type LineUp = ReturnType<typeof lineUp>;
 
+/** 체력을 모를 때 실패율이 안전선을 넘는 훈련. 추천하지 않고, 대안에만 실패율과 함께 나올 수 있다(D367) */
+const tooRisky = (i: AdviceInput, c: TurnChoice): boolean =>
+  i.turn?.energy == null && c.kind === 'training' && (c.facts.failRate ?? 0) > c.facts.safeFail;
+
 /** 지금 쓰지 않으면 특훈권을 잃음 */
 const losing = (c: TurnChoice | null) =>
   c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring');
@@ -443,7 +448,13 @@ function firstTwo(
     !enough && i.turn?.energy != null && weakTurn(i, off, style, pressed)
       ? lightTurn(i, off, style, pressed)
       : null;
-  const pick = line[0] ?? race;
+  const first = line.find((c) => !tooRisky(i, c)) ?? race;
+  // 실패율이 높다는 것은 체력이 낮다는 뜻이다: 위험한 훈련을 건너뛰어 앞에 온 레이스는 추천하지 않는다
+  const skipped = !!line[0] && tooRisky(i, line[0]);
+  const pick = skipped && first?.kind === 'race' ? null : first;
+  // 평가회 전에 계획을 채울 마지막 기회는 위험해도 대안에 남긴다
+  const fills = line.find((c) => tooRisky(i, c) && completes(c));
+  if (fills) return { pick, alt: fills };
   if (!pick) return { pick: null, alt: null };
 
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
@@ -525,6 +536,8 @@ function reread(
   i: AdviceInput,
   facts: readonly TrainingFacts[],
   pick: TurnChoice | null,
+  /** 위험해서 추천하지 않은 훈련이 있음: 못 읽은 것이 더 나을 수 있다 */
+  risky = false,
 ): Press | null {
   const resting = pick?.kind === 'rest' || pick?.kind === 'outing';
   if (pick && pick.kind !== 'training' && !(resting && pick.why === 'energy')) return null;
@@ -540,7 +553,7 @@ function reread(
       (f) =>
         hasReason(f, facts) ||
         (points && byPoints(f, facts)) ||
-        (!!pick && f.unknown.includes('fill')),
+        ((!!pick || risky) && f.unknown.includes('fill')),
     )
     // 실패하지 않고 많이 채운다고 쳐도 추천보다 뒤면 물을 것이 없다
     .filter(
@@ -581,20 +594,46 @@ function withLate(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
 /** 읽으면 바뀔 수 있는 훈련이 있으면 추천은 다시 눌러 보기, 대안은 읽은 것에서 고른 추천이다 */
 function withReread(
   i: AdviceInput,
-  { facts, trainings, rank }: LineUp,
+  { facts, trainings, rank, line }: LineUp,
   base: TurnAdvice,
 ): TurnAdvice {
   const { pick, alt } = base;
-  const again = reread(i, facts, pick);
+  const risky = pick ? undefined : line.find((c) => tooRisky(i, c));
+  const again = reread(i, facts, pick, !!risky);
   if (!again) return base;
   const asked = (c: TurnChoice | null) =>
     c?.kind === 'training' && again.stats.includes(c.facts.stat);
   const kept = mustShow(i, { trainings, rank }, base);
-  const next = kept || asked(pick) ? alt : pick;
+  const next = kept || asked(pick) ? alt : (pick ?? risky ?? null);
   return {
     pick: { ...again, ...(asked(pick) && pick?.gimmick ? { gimmick: pick.gimmick } : {}) },
     alt: asked(next) ? null : next,
   };
+}
+
+/**
+ * 훈련하면 특훈권이 버려질 때 그 사실을 늘 알린다(D370). 우정이 적어 섬 특훈을 권하지 않았어도 대안으로 둔다. 실황에서 섬 특훈만큼 고른
+ * 레이스와 외출로 기다리기, 꼭 남길 대안이 이미 있으면 그것을 두고 훈련의 이유에 적는다
+ */
+function withTicket(
+  i: AdviceInput,
+  off: ReadonlySet<AdviceGroup>,
+  lined: LineUp,
+  { pick, alt }: TurnAdvice,
+): TurnAdvice {
+  const wastes = (c: TurnChoice | null) =>
+    c?.kind === 'training' && scenarioWastes(i, c.facts.stat);
+  if (off.has('scenario') || pick?.kind === 'special' || alt?.kind === 'special')
+    return { pick, alt };
+  const special = scenarioSpecial(i, null)?.choice;
+  const keep =
+    alt?.kind === 'race' ||
+    (alt?.kind === 'outing' && alt.why === 'save') ||
+    !!alt?.gimmick ||
+    mustShow(i, lined, { pick, alt });
+  if (special && wastes(pick) && !keep) return { pick, alt: special };
+  const mark = (c: TurnChoice | null) => (c && wastes(c) ? { ...c, ticket: true as const } : c);
+  return { pick: mark(pick), alt: mark(alt) };
 }
 
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
@@ -603,7 +642,7 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
   if (raceOnly(i) && (i.turn?.turnsLeft === 0 || !i.menus?.length))
     return { pick: null, alt: null };
   const lined = lineUp(i, off);
-  const { pick, alt } = withReread(i, lined, withEntry(i, off, lined));
+  const { pick, alt } = withTicket(i, off, lined, withReread(i, lined, withEntry(i, off, lined)));
   const book = off.has('scenario') ? null : scenarioOuting(i);
   // 특훈권이 곧 나오는지만 본다(우정 수와 관계없이)
   const ticket = !off.has('scenario') && scenarioSpecial(i, null)?.choice.why === 'expiring';
