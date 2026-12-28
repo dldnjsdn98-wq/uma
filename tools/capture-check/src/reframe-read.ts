@@ -223,7 +223,14 @@ export const CASES: Case[] = [
       'event_support_sr event_support_r event_scenario event_legend_dinner event_hint_hanshin hint_01 hint_02',
     ),
   },
-  { name: '인자 계승', runs: shots(TABLET.inherit, 'inherit132_3 inherit132_1 inherit132_5') },
+  {
+    name: '인자 계승',
+    // 계승은 늘 육성 화면에 이어서 나온다
+    runs: shots(TABLET.inherit, 'inherit132_3 inherit132_1 inherit132_5').map((run) => [
+      ...shots(TABLET.main, 'hud_left09')[0]!,
+      ...run,
+    ]),
+  },
   {
     name: '스킬 습득',
     runs: [
