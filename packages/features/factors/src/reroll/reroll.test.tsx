@@ -48,6 +48,7 @@ vi.mock('../photo-input.ts', async (orig) => ({
 }));
 
 const { toast } = await import('@uma/ui');
+const { activeGoalProfile, goalProfileStatus } = await import('@uma/feature-goal/selectors');
 const { default: factors } = await import('../index.ts');
 const { default: FactorsPage } = await import('../FactorsPage.tsx');
 const { deps, ensureCatalog } = await import('../state.ts');
@@ -121,6 +122,114 @@ beforeEach(async () => {
   await waitFor(() => expect(rerolls.value).toEqual([]));
 });
 afterEach(cleanup);
+
+describe('회차 추천(FAC-11)', () => {
+  const PROFILE = {
+    skills: [],
+    index: {},
+    balance: [],
+    statProfile: { weights: { speed: 0.4, stamina: 0.2, power: 0.2, guts: 0.1, wit: 0.1 } },
+    race: { ground: 1, status: 'confirmed' },
+    course: { distanceType: 'middle', trackName: '' },
+    goal: { id: 'g', name: '목표', pace: '2', target: { kind: 'custom' } },
+  };
+  const setGoal = (profile: unknown, status: string) => {
+    (activeGoalProfile as { value: unknown }).value = profile;
+    (goalProfileStatus as { value: unknown }).value = status;
+  };
+  const noRequired = async () =>
+    deps().prefs.set({
+      ...(await deps().prefs.get()),
+      criteria: { minSkills: 0, minHidden: 0, required: [] },
+    });
+  /** 화면에서 읽어 보낸 것처럼 넣는다(모두 확인 전) */
+  const send = async (rounds: Record<number, [string, 1 | 2 | 3 | null][]>, partial?: number) => {
+    let id: string | undefined;
+    for (const [round, rows] of Object.entries(rounds))
+      ({ rerollId: id } = await addRerollRound(
+        deps(),
+        {
+          ...(id ? { rerollId: id } : {}),
+          round: Number(round),
+          factors: rows.map(([name, stars]) => ({ name, stars })),
+          complete: Number(round) !== partial,
+          source: 'capture',
+        },
+        null,
+      ));
+    await waitFor(() =>
+      expect(rerolls.value?.[0]?.rounds).toHaveLength(Object.keys(rounds).length),
+    );
+    await open(`reroll/${id}`);
+  };
+  const panel = () => screen.getByRole('region', { name: '회차 추천' });
+  const text = () => panel().textContent;
+  afterEach(() => setGoal(null, 'none'));
+
+  it('조건 인자가 없어도 목표가 있으면 추천과 까닭을 표보다 위에 보인다. 모두 확인 전이어도 나온다', async () => {
+    await noRequired();
+    setGoal(PROFILE, 'ready');
+    await send(
+      {
+        0: [['근성', 1]],
+        1: [['스피드', 3]],
+        3: [
+          ['잔디', 3],
+          ['중거리', 3],
+        ],
+      },
+      0,
+    );
+    expect(text()).toBe(
+      '추천: 재획득 3재획득 1보다 적인자(잔디 3★)가 목표에 더 맞아요' +
+        '대안: 재획득 1. 청인자(스피드 3★)가 더 좋아요덜 읽은 회차는 뺐어요(기존 인자)',
+    );
+    const table = screen.getByRole('table', { name: '재획득 비교' });
+    expect(panel().compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('조건 인자를 더 채운 회차를 추천한다', async () => {
+    await send({
+      0: [['스피드', 3]],
+      1: [
+        ['스피드', 3],
+        ['중거리', 2],
+      ],
+    });
+    expect(text()).toBe('추천: 재획득 1조건 인자를 모두 채운 회차는 이것뿐이에요');
+  });
+
+  it('별을 확인해야 정할 수 있으면 그 회차를 열게 한다', async () => {
+    await send({ 0: [['스피드', 2]], 1: [['스피드', null]] });
+    expect(text()).toContain('재획득 1의 스피드 별을 확인하면 정할 수 있어요');
+    await click('재획득 1 열기');
+    expect(screen.getByRole('dialog', { name: '재획득 1' })).toBeTruthy();
+  });
+
+  it('정할 것이 없으면 무엇을 하면 되는지 한 줄과 단추 하나', async () => {
+    const buttons = () =>
+      within(panel())
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+    await noRequired();
+    await send({ 0: [['스피드', 3]] });
+    expect([text(), buttons()]).toEqual([
+      '추천다른 회차도 넣으면 추천이 나와요재획득 1 추가',
+      ['재획득 1 추가'],
+    ]);
+    await deps().rerolls.clear();
+    await send({ 0: [['스피드', 3]], 1: [['스피드', 1]] });
+    expect(buttons()).toEqual(['목표 정하기']);
+    await click('목표 정하기', panel());
+    expect(path()).toBe('/goal');
+    cleanup();
+    // 목표를 계산하는 중에는 '목표를 정하면'이라고 하지 않는다
+    setGoal(null, 'loading');
+    await openAgain();
+    expect(screen.queryByRole('region', { name: '회차 추천' })).toBeNull();
+  });
+  const openAgain = () => open(`reroll/${rerolls.value![0]!.id}`);
+});
 
 describe('재획득 비교 화면', () => {
   it('회차를 넣고 비교한 뒤, 남긴 회차만 개체로 등록한다', async () => {
