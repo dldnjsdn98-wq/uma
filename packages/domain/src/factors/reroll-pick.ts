@@ -10,6 +10,7 @@ import { factorContextFromProfile } from './context.ts';
 import { evaluateIndividual, type ClassifiedFactor } from './evaluate.ts';
 import { isValidStars } from './parse.ts';
 import { compareReroll } from './reroll.ts';
+import { onlyIn, overviewRounds, type EffectiveMarks, type EffectiveSkill } from './reroll-view.ts';
 import { goalScore, type GoalScore, type ScorePart } from './score.ts';
 
 /**
@@ -22,8 +23,8 @@ export const REROLL_CLOSE_POINTS = 2;
 export type RerollPickReason =
   | { kind: 'met'; met: number; total: number }
   | { kind: 'lacking'; stars: number }
-  /** 목표 스킬 인자: 종류가 더 많음 / 별이 더 많음 / 더 가치 있는 것이 있음(count 0) */
-  | { kind: 'skills'; by: 'types' | 'stars' | 'value'; count: number }
+  /** 유효 스킬: 종류가 더 많음 / 별이 더 많음 / 더 가치 있음(count 0). names = 견준 회차에 없는 것(앞이 좋은 것) */
+  | { kind: 'skills'; by: 'types' | 'stars' | 'value'; count: number; names: string[] }
   /** 가장 크게 보탠 인자 */
   | { kind: Exclude<ScorePart, 'skills'>; factor: string; stars: number };
 
@@ -53,6 +54,8 @@ export interface RerollPickInput {
   profile: GoalProfile | null;
   /** 목표에 맞는 공략의 목표 스탯(개체 점수와 같은 값을 쓰게) */
   guideStats?: Partial<Record<StatKeyName, number | null>> | null;
+  /** 유효 스킬의 근거. 이유의 수와 이름에만 쓰고 순서에는 쓰지 않는다 */
+  marks?: EffectiveMarks;
 }
 
 interface Standing {
@@ -62,6 +65,8 @@ interface Standing {
   score: GoalScore | null;
   /** 반올림하지 않은 총점 */
   points: number;
+  /** 유효 스킬(이유에만 쓴다) */
+  effective: readonly EffectiveSkill[];
 }
 
 const isUnknown = (f: Pick<FactorEntry, 'stars' | 'conflict'>) =>
@@ -110,16 +115,19 @@ function leads(a: Standing, b: Standing): { part: ScorePart; by: number }[] {
 }
 
 function reasonFor(part: ScorePart, a: Standing, b: Standing): RerollPickReason {
-  const of = (s: Standing) => s.score!.contributions.filter((c) => c.part === part);
   if (part !== 'skills') {
-    const best = of(a).reduce((x, y) => (y.value > x.value ? y : x));
+    const best = a
+      .score!.contributions.filter((c) => c.part === part)
+      .reduce((x, y) => (y.value > x.value ? y : x));
     return { kind: part, factor: best.factor, stars: best.stars };
   }
-  const stars = (s: Standing) => of(s).reduce((n, c) => n + c.stars, 0);
-  const types = of(a).length - of(b).length;
-  if (types > 0) return { kind: 'skills', by: 'types', count: types };
-  if (stars(a) > stars(b)) return { kind: 'skills', by: 'stars', count: stars(a) - stars(b) };
-  return { kind: 'skills', by: 'value', count: 0 };
+  const names = onlyIn(a, b).map((e) => e.name);
+  const stars = (s: Standing) => s.effective.reduce((n, e) => n + (e.stars ?? 0), 0);
+  const types = a.effective.length - b.effective.length;
+  if (types > 0) return { kind: 'skills', by: 'types', count: types, names };
+  const more = stars(a) - stars(b);
+  if (more > 0) return { kind: 'skills', by: 'stars', count: more, names };
+  return { kind: 'skills', by: 'value', count: 0, names };
 }
 
 /** 가장 크게 앞선 분야와, 뚜렷하게(1점 이상) 앞선 다음 분야 */
@@ -148,7 +156,7 @@ function alternativeTo(
 /** 남길 회차 추천. 확률과 한 번 더 재획득할지는 말하지 않는다 */
 export function pickReroll(
   rounds: readonly FactorRerollRound[],
-  { required, catalog, profile, guideStats = null }: RerollPickInput,
+  { required, catalog, profile, guideStats = null, marks }: RerollPickInput,
 ): RerollPick {
   const complete = rounds.filter((r) => r.complete);
   const skipped = rounds.filter((r) => !r.complete).map((r) => r.round);
@@ -158,10 +166,19 @@ export function pickReroll(
 
   const ctx = factorContextFromProfile(profile);
   const criteria = { minSkills: 0, minHidden: 0, required: [] };
+  const views = overviewRounds(complete, { catalog, profile, ...(marks ? { marks } : {}) });
+  const effectiveOf = new Map(views.map((v) => [v.round, v.effective]));
   const standing = (r: FactorRerollRound, rows: readonly ClassifiedFactor[]): Standing => {
     const { met, lacking } = compareReroll([r], required, catalog)[0]!;
     const score = profile ? goalScore(rows, profile, catalog, { guideStats }) : null;
-    return { round: r.round, met, lacking, score, points: score ? pointsOf(score) : 0 };
+    return {
+      round: r.round,
+      met,
+      lacking,
+      score,
+      points: score ? pointsOf(score) : 0,
+      effective: effectiveOf.get(r.round)!,
+    };
   };
   const reads = complete.map((r) => {
     const { rows } = evaluateIndividual(
