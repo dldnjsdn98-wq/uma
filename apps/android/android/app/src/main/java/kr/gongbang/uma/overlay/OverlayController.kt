@@ -15,6 +15,7 @@ import android.widget.Toast
 import java.util.concurrent.CopyOnWriteArraySet
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
+import kr.gongbang.uma.WebText
 import kr.gongbang.uma.capture.CaptureSession
 import kr.gongbang.uma.capture.OverlayOcclusion
 import org.json.JSONObject
@@ -424,6 +425,7 @@ object OverlayController {
     private val rotation = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
             main.post {
+                panel?.web?.let { WebText.follow(it.view, newConfig) }
                 repaint()
                 relayout()
             }

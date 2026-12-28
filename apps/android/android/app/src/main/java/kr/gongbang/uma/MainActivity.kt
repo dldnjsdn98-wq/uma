@@ -1,5 +1,6 @@
 package kr.gongbang.uma
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.OnBackPressedCallback
@@ -78,6 +79,11 @@ class MainActivity : BridgeActivity() {
         onCaptureRunning = l
         CaptureSession.addRunningListener(l)
         web.keepVisible = CaptureSession.running
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        bridge?.webView?.let { WebText.follow(it, newConfig) }
     }
 
     override fun onResume() {
