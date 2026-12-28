@@ -64,6 +64,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
             gate.markSent(now)
             CaptureSession.flow.onPublished()
             OutlineOverlay.frameSent()
+            OverlayController.frameSent()
         }
     }
 
@@ -122,6 +123,7 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
         CaptureSession.updateView(if (contentVisible && !stale) CaptureView(sw, sh, w, h, crop) else null)
         publish(now, shot, crop, w, h)
         OutlineOverlay.frameSent()
+        OverlayController.frameSent()
     }
 
     private fun isStale(now: Long, bmp: Bitmap, w: Int, h: Int): Boolean {
@@ -264,8 +266,13 @@ internal class FrameProcessor(private val screen: CaptureScreen, private val opt
                 ).let { CaptureSession.overlayCaptured = vote.offer(it) }
             }
         }
-        if (CaptureSession.overlayCaptured != true) return emptyList()
-        return listOfNotNull(o.bubble, o.panel).mapNotNull { OverlayOcclusion.toFrame(it, sw, sh, w, h, crop, outW, outH) }
+        // 한 줄은 읽는 자리를 피해 두므로, 찍히는지 아직 모를 때도 넘긴다(패널을 펴 보기 전에는 알 수 없다)
+        val seen = when (CaptureSession.overlayCaptured) {
+            true -> listOfNotNull(o.bubble, o.panel) + OverlayController.lineOccluded(SystemClock.elapsedRealtime())
+            null -> OverlayController.lineOccluded(SystemClock.elapsedRealtime())
+            false -> emptyList()
+        }
+        return seen.mapNotNull { OverlayOcclusion.toFrame(it, sw, sh, w, h, crop, outW, outH) }
     }
 
     private companion object {
