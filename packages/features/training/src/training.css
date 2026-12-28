@@ -70,8 +70,9 @@
   gap: var(--uma-space-2);
   padding: var(--uma-space-1) 0;
 }
+/* 이름이 한두 글자 폭으로 눌리면 배지를 아랫줄로 내린다(T24) */
 .training-row__main {
-  flex: 1;
+  flex: 1 1 12ch;
   min-width: 0;
 }
 .training-choice {
@@ -205,8 +206,8 @@
   gap: var(--uma-space-2);
   margin-left: auto;
 }
-/* 상태와 단추가 제목과 한 줄에 안 들어가는 폭: 제목은 화면 낭독기에만 남기고 한 줄로 둔다(D164의 두 줄 대신) */
-@container training-overlay (max-width: 19.5em) {
+/* 상태와 단추가 제목과 한 줄에 안 들어가는 폭(큰 글자를 따라가게 ch, T24): 제목은 화면 낭독기에만 남기고 한 줄로 둔다(D164의 두 줄 대신) */
+@container training-overlay (max-width: 31.4ch) {
   .training-overlay__head > strong:has(+ .uma-badge) {
     position: absolute;
     width: 1px;
@@ -251,6 +252,8 @@
 .training-offer,
 .training-offer__person {
   display: grid;
+  /* 긴 이름이 제안을 패널보다 넓히지 않게 한다(T24) */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: var(--uma-space-2);
 }
@@ -259,6 +262,12 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
+}
+/* 문장이 든 배지는 좁거나 글자가 크면 줄을 바꾼다(T24) */
+:is(.training-overlay__band, .training-offer) .uma-badge {
+  height: auto;
+  padding-block: var(--uma-space-1);
+  white-space: normal;
 }
 /* 5스탯 한 줄(UI 점검 #10): 이름 위·값 아래. 네 자리 값이 다 안 들어가는 폭에서만 다음 줄로 넘긴다(D164) */
 .training-overlay__stats {

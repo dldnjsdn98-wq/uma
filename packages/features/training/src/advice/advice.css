@@ -93,8 +93,9 @@
 .training-compare--marked thead th:last-child {
   width: 15.5%;
 }
-/* 더 좁은 패널(최소 200, D149). 기기의 글자 크기 설정이 크면 더 일찍 나누도록 em으로 잰다(D164): 훈련마다 두 줄. 윗줄은 이름·목표·실패율, 아랫줄은 스탯 다섯 칸 */
-@container (max-width: 19.5em) {
+/* 더 좁은 패널(최소 200, D149)이나 큰 글자: 훈련마다 두 줄. 윗줄은 이름·목표·실패율, 아랫줄은 스탯 다섯 칸.
+   ch로 잰다: em은 기기의 글자 크기 설정을 따라가지 않아 표가 겹쳤다(T24) */
+@container (max-width: 31.4ch) {
   .training-compare :is(table, thead, tbody) {
     display: block;
   }
@@ -125,6 +126,29 @@
   }
   .training-compare td[colspan] {
     grid-column: 3 / 6;
+  }
+}
+/* 가장 좁은 패널에 큰 글자: 스탯 다섯 칸을 셋과 둘로 나눈다(T24) */
+@container (max-width: 15ch) {
+  .training-compare tr {
+    grid-template-columns: repeat(3, minmax(0, auto));
+    column-gap: var(--uma-space-2);
+  }
+  .training-compare :is(th, td):nth-child(5),
+  .training-compare :is(th, td):nth-child(6) {
+    grid-row: 3;
+  }
+  .training-compare th:first-child {
+    grid-column: 1;
+  }
+  .training-compare__fill {
+    grid-column: 2;
+  }
+  .training-compare__fail {
+    grid-column: 3;
+  }
+  .training-compare td[colspan] {
+    grid-column: 2 / 4;
   }
 }
 /* 보일 추천 고르기(팝오버) */
