@@ -79,6 +79,28 @@ describe('육성 HUD', () => {
     const only = (await fresh.recognize(frame(0, infoOf('training-hud', HUD, [panel])), ctx))[0]!;
     expect(only).toMatchObject({ moodText: null, energy: null, dateText: null, skillPt: 320 });
   });
+  it('덮은 채 턴이 넘어가면 앞 턴의 의욕과 체력을 새 턴의 것으로 내지 않는다(D350)', async () => {
+    const r = trainingHudRecognizer();
+    let date = '클래식급 4월 후반';
+    const { ctx } = context((y) => (y > 1300 ? '300' : y > 200 ? '호조' : date));
+    const at = async (i: number, over?: Box[]) =>
+      (await r.recognize(frame(i, infoOf('training-hud', HUD, over)), ctx))[0];
+    const panel = { x: 250, y: 200, width: 750, height: 60 };
+    expect(await at(0)).toMatchObject({ moodText: '호조' });
+    // 시기 칸은 보인다. 그림이 달라야 다시 읽는다
+    date = '클래식급 5월 전반';
+    const crop = ctx.analyzer.crop;
+    ctx.analyzer.crop = async (id, b, w) => {
+      const img = await crop(id, b, w);
+      if (b.y < 100) img.data.forEach((_, i) => i % 4 < 3 && (img.data[i] = i % 24 < 12 ? 0 : 255));
+      return img;
+    };
+    expect(await at(1, [panel])).toMatchObject({
+      dateText: '클래식급 5월 전반',
+      moodText: null,
+      energy: null,
+    });
+  });
 });
 
 describe('이벤트 화면', () => {

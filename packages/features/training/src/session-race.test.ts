@@ -220,6 +220,58 @@ describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록
     expect(S.state.value.turns.at(-1)!.skillPt).not.toBe(200);
   });
 
+  describe('[새 육성 시작] 뒤에 끝난 육성의 화면을 잘못 읽어도 새 기록에 섞이지 않는다(D359)', () => {
+    type Hud = ReturnType<typeof hud>;
+    const end = (skillPt: number) => ({
+      ...hud('h1', 0, OLD),
+      dateText: '시니어급 12월 후반',
+      turnsLeft: null,
+      skillPt,
+    });
+    const begin = async () => {
+      await S.startSession({ trainee: '100101' });
+      const on = await connect();
+      on(end(240));
+      S.endSession();
+      await S.startNextRun();
+      return { on, second: S.activeId.value, count: S.records.value.length };
+    };
+    it.each<[string, (h: ReturnType<typeof end>) => object]>([
+      ['스탯 하나를 다르게', (h) => ({ ...h, stats: h.stats.map((v, i) => (i ? v : v + 1)) })],
+      ['스탯 둘만', (h) => ({ ...h, stats: [h.stats[0], h.stats[1], null, null, null] })],
+      ['스탯 하나만', (h) => ({ ...h, stats: [h.stats[0], null, null, null, null] })],
+      ['시기를 못 읽음', (h) => ({ ...h, dateText: null })],
+      ['모두 덮임', (h) => ({ ...h, agree: { stats: [0, 0, 0, 0, 0], skillPt: 2 } })],
+    ])('%s', async (_name, read) => {
+      const { on, second, count } = await begin();
+      on(read(end(140)));
+      expect(turns()).toEqual([]);
+      on(hud('h2', 11, NEW));
+      on(hud('h3', 10, NEW));
+      await settle();
+      expect(S.activeId.value).toBe(second);
+      expect(turns()).toEqual([1, 2]);
+      expect(S.rolledFrom.value).toBeNull();
+      expect(S.records.value).toHaveLength(count);
+    });
+
+    it('시작 화면을 본 새 육성은 읽은 칸이 모자라도 놓치지 않는다', async () => {
+      const { on } = await begin();
+      on({
+        type: 'training-start',
+        at: 0,
+        key: 's1',
+        trainee: [],
+        supports: [],
+        parents: [],
+        scenario: null,
+      });
+      const few: Hud = hud('h2', 0, OLD);
+      on({ ...few, dateText: null, turnsLeft: null, stats: [100, null, null, null, null] });
+      expect(turns()).toEqual([0]);
+    });
+  });
+
   it('새 육성의 첫 턴을 읽은 뒤에 끝난 육성으로 보이는 값이 오면 그 턴도 옮기지 않는다(D101)', async () => {
     await S.startSession({ trainee: '100101' });
     const on = await connect();

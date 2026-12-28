@@ -27,7 +27,7 @@ export const settingsSchema = z.object({
   bubbleCollapseSec: z.number().int().min(0).max(120),
   /** 안드로이드: 스킬 습득 화면의 목표 스킬 줄에 색 테두리 그리기(TRN-12). 기본 켜짐 */
   skillOutlines: z.boolean(),
-  /** 안드로이드: 화면 공유로 연결하면 앱을 뒤로 보내 게임으로 간다(T19b). 기본 켜짐 */
+  /** 안드로이드: 화면 공유로 연결하면 게임으로 간다(T19b). 기본 켜짐 */
   leaveOnConnect: z.boolean(),
 });
 
