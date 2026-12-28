@@ -464,13 +464,12 @@ goal?: {
 설정 '인식 진단'이 켜져 있으면 추천이 바뀔 때마다 로그에 한 줄을 남긴다(`advice-diag.ts`). 안드로이드는 logcat의 `Capacitor/Console`에서 `UmaCapture advice`로 찾는다. 숫자와 id만 적고, 이유의 글과 이름은 넣지 않는다. 같은 추천이면 다시 남기지 않는다.
 
 ```text
-UmaCapture advice turn=61 pick=wit:friendship,fail=4 alt=rest:energy more=power
-UmaCapture advice event=s30001-af8941e6 choice=2 why=hint
+UmaCapture advice turn=61 pick=training:wit/best alt=rest/energy more=power needs=n row=n
 ```
 
-- 추천 하나는 `행동:규칙[,값…]`이고, 없거나 모르면 `n`이다. 화면에 추천이 보이지 않는 때(이벤트, 멈춤)에는 남기지 않는다.
-- 행동: 훈련은 `speed`·`stamina`·`power`·`guts`·`wit`, 그 밖은 `rest`·`outing`·`special`·`race.<레이스 id>`(가장 앞의 것)·`press.<훈련+훈련>`.
-- 규칙: `TurnChoice`의 `why`. 훈련은 `plan`·`friendship`·`bond`·`hint`·`fill`·`skillPt` 가운데 견주는 순서에서 먼저 걸린 것(인자작은 `hint`가 `friendship`보다 먼저)이고, 기믹 말고 이유가 없으면 `gimmick`, 추천과 견준 대안이면 `나은 점<못한 점`이다. 다시 눌러 보기는 `press.…:reread`다.
-- 값: `fail`(실패율), `best=1`(모든 면에서 앞섬), `need`(필요한 팬 수), `short`(출주표의 레이스에 팬이 확실히 모자람), `row`(이어 나간 수), `last=1`, `gimmick=1`, `ticket=1`(특훈권이 버려질 수 있음).
-- `more`: 추천 옆의 '…도 눌러 보기'.
-- 이벤트: 자료의 이벤트 id와 1부터 세는 선택지 번호. 추천이 있을 때만 남긴다.
+확인표 도구가 이 모양을 읽는다. 바꾸려면 총괄과 맞춘다.
+
+- `turn`: 숫자. 턴을 모르면 줄을 남기지 않는다. 화면에 추천이 보이지 않는 때(이벤트, 멈춤)와, 턴이 막 바뀌어 앞 턴에 눌러 본 훈련이 아직 남아 있는 사이에도 남기지 않는다.
+- `pick`, `alt`: `종류[:대상]/까닭`, 없으면 `n`. 종류와 까닭은 `TurnChoice`의 `kind`와 `why`다. 훈련은 `training:<스탯>`이고 까닭은 `best`·`fills`(`fillsMost`)·`safe`(`onlySafe`)·`other` 가운데 화면의 이유와 같은 순서로 먼저 걸린 것이다. 눌러 보기는 `press:wit+speed/reread`, 출주표는 `race:<레이스 id>/entry`다.
+- `more`: 추천 옆의 '…도 눌러 보기'. `needs`: 이유에 보인 '팬 n명 필요'의 수. `row`: 바로 앞까지 이어 나간 수(`inRow`). 없으면 `n`. `needs`와 `row`는 추천이 레이스가 아니면 대안의 레이스에서 적는다.
+- 이벤트 선택지 추천은 남기지 않는다.
