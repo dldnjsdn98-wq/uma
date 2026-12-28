@@ -169,6 +169,8 @@ export interface TurnSnapshot {
    * 가려져도 이 턴의 값이다
    */
   carried?: CarriedCells;
+  /** 남은 턴 자리에 '실전'이 적힌 턴: 레이스만 할 수 있다(D332) */
+  raceDay?: true;
   /** 사용자가 고친 칸이 있으면 true */
   edited: boolean;
   /**
