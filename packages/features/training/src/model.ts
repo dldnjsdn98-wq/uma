@@ -8,7 +8,7 @@ import {
   matchEventTitle,
   matchHintSkill,
   parseHintText,
-  parseTrainingDate,
+  hudTurn,
   placeSkillLine,
   type ChoiceSummary,
   type RewardSummary,
@@ -143,9 +143,15 @@ export function turnLabel(turn: number | null | undefined): string | null {
   return `${m.years[y]} ${mo}월 ${(turn - 1) % 2 ? '후반' : '전반'}`;
 }
 
-/** 줄의 턴 이름. 턴을 모르면 화면의 시기 글자라도(예: '주니어급 데뷔 이전', D106) */
-export const snapshotLabel = (t: { turn: number; dateText: string | null }): string =>
-  turnLabel(t.turn) ?? t.dateText ?? '—';
+/** 줄의 턴 이름. 턴을 모르면 화면의 시기 글자라도(예: '주니어급 데뷔 이전', D106). 짐작한 턴은 괄호로 구별한다(D373) */
+export function snapshotLabel(t: {
+  turn: number;
+  dateText: string | null;
+  guessed?: true;
+}): string {
+  const label = turnLabel(t.turn) ?? t.dateText ?? '—';
+  return t.guessed ? `(${label})` : label;
+}
 
 export interface OwnerLabelSource {
   support(id: string): string | undefined;
@@ -209,7 +215,7 @@ export function matchDiag(
   const conf = (n: number | undefined) => (n == null ? 'n' : n.toFixed(2));
   switch (body.kind) {
     case 'hud':
-      return `UmaCapture match hud turn=${parseTrainingDate(body.dateText, null, body.turnsLeft)?.turn ?? 'n'}`;
+      return `UmaCapture match hud turn=${hudTurn(body) ?? 'n'}`;
     case 'event': {
       const c = ctx.events ? matchEventTitle(ctx.events, body.title) : [];
       return `UmaCapture match event id=${c[0]?.id ?? 'n'} conf=${conf(c[0]?.score)} cands=${c.length}`;

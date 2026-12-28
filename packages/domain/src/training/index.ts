@@ -5,6 +5,7 @@
 export * from './text.ts';
 export * from './catalog.ts';
 export { placeSkillLine, type PlacedLine } from './skill-line.ts';
+export { isOwnSkillScreen, type ShownSkillLine } from './skill-owner.ts';
 export * from './session.ts';
 export * from './views.ts';
 export * from './events.ts';

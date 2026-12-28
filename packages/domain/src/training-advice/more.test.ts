@@ -60,20 +60,29 @@ const plan = (
   );
 const more = (...a: Parameters<typeof plan>) => plan(...a).pick?.more ?? null;
 
-it('쌓을 서포트가 더 많을 수 있으면 가장 모자란 스탯의 훈련 하나를 말한다', () => {
-  const two = [menu('speed', { partners: faces(2) }), menu('power')];
-  expect(plan(two).pick).toMatchObject({ kind: 'training', facts: { stat: 'speed' } });
-  expect(more(two)).toBe('stamina');
+it('남은 서포트가 고르게 나뉘어도 추천보다 많으면 가장 모자란 스탯의 훈련 하나를 말한다', () => {
+  // 여섯 가운데 하나도 안 나왔고 두 훈련이 남았다: 한 훈련에 3명
+  const none = [menu('speed'), menu('stamina'), menu('guts')];
+  expect(plan(none).pick).toMatchObject({ kind: 'training', facts: { bond: 0 } });
+  expect(more(none)).toBe('power');
+  // 추천이 이미 2명을 쌓으면 남은 4명이 나뉘어 2명씩이라 앞서지 못한다
+  const two = [menu('speed', { partners: faces(2) }), menu('stamina'), menu('guts')];
+  expect(more(two)).toBeNull();
+  // 하나만 남았으면 4명이 모두 거기에 있을 수 있다
+  expect(more([...two, menu('power')])).toBe('wit');
 });
 
 it('남은 서포트로는 뒤집을 수 없으면 말하지 않는다', () => {
+  // 한두 개만 눌러 봤을 때는 남은 것이 여럿으로 나뉜다(TC-67)
+  expect(more([menu('speed', { partners: faces(2) })])).toBeNull();
+  expect(more([menu('speed', { partners: faces(2) }), menu('power')])).toBeNull();
   // 여섯 가운데 다섯을 보았다
-  expect(more([menu('speed', { partners: faces(3) }), menu('power', { partners: full(2) })])).toBe(
-    null,
-  );
+  const seen = [menu('speed', { partners: faces(3) }), menu('power', { partners: full(2) })];
+  expect(more([...seen, menu('stamina'), menu('guts')])).toBeNull();
   // 시나리오 인물은 덱의 서포트가 아니다
   const crowd = menu('power', { partners: faces(4, { type: 'none' }) });
-  expect(more([menu('speed', { partners: faces(2) }), crowd])).toBe('stamina');
+  const rest = [menu('stamina'), menu('guts')];
+  expect(more([menu('speed', { partners: faces(2) }), crowd, ...rest])).toBe('wit');
   // 쌓는 때가 지났으면 채우는 양만 남는다: 가장 모자란 스탯을 이미 눌러 봤으면 더 묻지 않는다
   expect(more([menu('speed'), menu('stamina')], {}, 45)).toBeNull();
   expect(more([menu('speed'), menu('power')], {}, 45)).toBe('stamina');
@@ -113,8 +122,9 @@ it('다섯을 다 눌러 봤거나, 훈련이 아닌 이유의 추천에는 붙�
 });
 
 it('끈 종류의 까닭으로는 말하지 않는다', () => {
-  const two = [menu('speed', { partners: faces(2) }), menu('stamina')];
-  expect(more(two)).toBe('power');
+  const three = [menu('speed'), menu('stamina'), menu('guts')];
+  expect(more(three)).toBe('power');
+  expect(more(three, {}, 20, new Set(['bond']))).toBeNull();
   expect(more([menu('speed'), menu('power')], {}, 20, new Set(['bond']))).toBe('stamina');
   expect(more([menu('speed'), menu('power')], {}, 20, new Set(['bond', 'stats']))).toBeNull();
 });

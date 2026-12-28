@@ -37,9 +37,9 @@ const W = 952;
 const CLIP = { top: 690, bottom: 1318 };
 const JOIN = 541;
 
-async function load(file: string): Promise<Screen> {
+async function load(file: string, width = W): Promise<Screen> {
   const { data, info } = await sharp(path.join(ROOT, 'fixtures/capture', file))
-    .resize({ width: W })
+    .resize({ width })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -172,6 +172,43 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
     const got = people(r.events);
     expect(got.map((p) => p.role)).toEqual(['self', 'ancestor']);
     expectRows(got[0]!.rows, SELF, 18);
+  }, 120_000);
+
+  it('패널을 편 실제 화면: 인자 상세로 알고, 보이는 줄만 읽는다(D369, APK 148)', async () => {
+    const real = json('fixtures/capture/tablet/truth-148.json') as {
+      occlusions: Record<string, NormRect>;
+      factors: Record<string, Partial<Record<'own' | 'parent' | 'unknownOwner', Row[]>>>;
+    };
+    const panels = ['bubble', 'panel'].map((k) => real.occlusions[k]!);
+    // 기기가 처리하는 크기(폭 720)
+    for (const [file, sure] of [
+      ['tablet_factor148_panel_mid.jpg', ['스태미나']],
+      ['tablet_factor148_panel_end.jpg', ['모든 거리 제패', '건투', '실전 단련형', '재충전']],
+    ] as const) {
+      const shot = await load(`tablet/${file}`, 720);
+      const r = await runFrames(
+        [0, 1, 2].map(() => async () => shot),
+        {
+          ocr,
+          factorNames,
+          profiles: loadScreenProfiles(),
+          sampler: { skipSimilar: false },
+          occlusions: panels,
+        },
+      );
+      expect(new Set(r.kinds), file).toEqual(new Set(['factor-detail']));
+      const t = real.factors[file]!;
+      const stars = new Map(
+        [...(t.own ?? []), ...(t.parent ?? []), ...(t.unknownOwner ?? [])].map((x) => [
+          x.name,
+          x.stars,
+        ]),
+      );
+      // 폭 720에서는 분홍 '중거리'를 '주거리'로 읽어 애매하다고 표시한다. 저장에는 들어가지 않는다
+      const read = latest(r.events).filter((f) => f.name && !f.conflict);
+      expect(read.map((f) => f.name).sort(), file).toEqual([...sure].sort());
+      for (const f of read) expect(f.stars, f.name!).toBe(stars.get(f.name!));
+    }
   }, 120_000);
 
   it('목록까지 덮은 패널이면 보이는 줄로 스크롤을 따라가고, 덮인 줄은 지어내지 않는다(D369)', async () => {

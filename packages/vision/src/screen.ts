@@ -311,9 +311,17 @@ function viewProbes(
   return { seen, hidden, doubt };
 }
 
-/** 가린 탐침 중에 두 화면이 함께 쓰지 않는 것이 있는가: 있으면 보이는 것만으로 둘을 가를 수 없다 */
+/** 이긴 화면에만 있는 탐침이 이만큼 보이고 다 맞으면, 다른 화면은 가려서 우연히 남은 것으로 본다 */
+const OWN_PROBES = 2;
+
+/**
+ * 가린 탐침 중에 두 화면이 함께 쓰지 않는 것이 있는가: 있으면 보이는 것만으로 둘을 가를 수 없다.
+ * a(이긴 화면)에만 있는 자리가 충분히 보이면 가른 것이다
+ */
 function splitByHidden(a: Match, b: Match): boolean {
   const key = (p: ScreenProbe) => JSON.stringify([p.at, p.color, p.texture]);
+  const others = new Set(b.layout.probes.map(key));
+  if (a.seen.filter((p) => !others.has(key(p))).length >= OWN_PROBES) return false;
   const missing = (from: Match, other: Match) => {
     const shared = new Set(other.layout.probes.map(key));
     return from.hidden.some((p) => !shared.has(key(p)));
@@ -325,6 +333,7 @@ function splitByHidden(a: Match, b: Match): boolean {
 interface Match {
   layout: ScreenLayout;
   score: number;
+  seen: readonly ScreenProbe[];
   hidden: readonly ScreenProbe[];
   doubt: boolean;
 }
@@ -383,7 +392,7 @@ export function classifyScreen(
     if (!occluded.length && best && n * 1000 + n < best.score) continue;
     const exact = countExactProbes(img, area, view.seen, search, match);
     if (exact === null) continue;
-    const hit: Match = { layout, score: n * 1000 + exact, hidden: view.hidden, doubt: view.doubt };
+    const hit: Match = { layout, score: n * 1000 + exact, ...view };
     if (hit.score > (matched.get(layout.kind)?.score ?? -1)) matched.set(layout.kind, hit);
     if (!best || hit.score > best.score) best = hit;
   }

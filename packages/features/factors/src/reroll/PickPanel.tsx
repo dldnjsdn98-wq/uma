@@ -1,11 +1,7 @@
-import { useMemo } from 'preact/hooks';
 import { navigate } from '@uma/runtime';
-import type { FactorReroll } from '@uma/schema/factors';
-import { pickReroll, type FactorCatalog, type RerollPickInput } from '@uma/domain/factors';
-import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
+import type { RerollPick } from '@uma/domain/factors';
 import { Button, Icon, Panel } from '@uma/ui';
 import { m } from '../messages.ts';
-import { guideStatsFor } from '../state.ts';
 import { rm } from './messages.ts';
 
 interface View {
@@ -17,29 +13,14 @@ interface View {
 
 /** 남길 회차 추천(FAC-11). 고르는 규칙은 @uma/domain/factors의 pickReroll */
 export function PickPanel({
-  reroll,
-  required,
-  catalog,
+  pick,
   onOpenRound,
   addRound,
 }: {
-  reroll: FactorReroll;
-  required: RerollPickInput['required'];
-  catalog: FactorCatalog;
+  pick: RerollPick;
   onOpenRound: (round: number) => void;
   addRound: { label: string; run: () => void };
 }) {
-  const profile = activeGoalProfile.value;
-  const guideStats = guideStatsFor(profile);
-  const pick = useMemo(
-    () => pickReroll(reroll.rounds, { required, catalog, profile, guideStats }),
-    [reroll, required, catalog, profile, guideStats],
-  );
-  const status = goalProfileStatus.value;
-  // 목표를 계산하는 중에 다른 추천을 잠깐 보이지 않는다. 계산하지 못했고 조건도 없으면 견줄 것이 없다
-  if (!profile && (status === 'loading' || (status === 'error' && !required.length))) return null;
-  if (!reroll.rounds.length) return null;
-
   const setGoal = { label: m.setGoal, run: () => navigate('/goal') };
   const openRound = (round: number) => ({
     label: rm.pick.open(round),

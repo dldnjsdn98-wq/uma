@@ -112,6 +112,31 @@ describe('태블릿 실기기 프레임: 화면 판별', () => {
     }
     expect(got).toEqual(KINDS);
   }, 60_000);
+
+  it('육성 시작: 처음 자리의 패널에 가려도 서포트 상세와 헷갈리지 않는다', async () => {
+    const img = await load('tablet_start.jpg');
+    const { width: W, height: H } = img;
+    // PanelPlace.kt의 처음 자리: 게임 폭 u의 0.86배, 위 0.41u, 아래 가운데에서 0.115u 위
+    const u = Math.min(W, (H * 9) / 16);
+    const y = 0.41 * u;
+    const panel = { x: (W - 0.86 * u) / 2, y, w: 0.86 * u, h: H / 2 - 0.115 * u - y };
+    const data = new Uint8ClampedArray(img.data);
+    for (let j = Math.round(panel.y); j < Math.round(panel.y + panel.h); j++)
+      for (let i = Math.round(panel.x); i < Math.round(panel.x + panel.w); i++)
+        data.set([36, 46, 32, 255], (j * W + i) * 4);
+    const info = await createFrameAnalyzer({
+      matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+      templates: async () => [],
+    }).ingest(
+      { ...img, data },
+      {
+        profiles,
+        manualArea: null,
+        occlusions: [[panel.x / W, panel.y / H, panel.w / W, panel.h / H]],
+      },
+    );
+    expect(info.kind).toBe('training-start');
+  });
 });
 
 describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드', () => {

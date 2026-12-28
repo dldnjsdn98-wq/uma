@@ -43,6 +43,7 @@ import { overlaySnapshot, type OverlaySnapshot, type OverlayTrouble } from './ov
 import { pastOffer } from './past-plan.ts';
 import { runPanelAction } from './panel-actions.ts';
 import { resultOffer } from './result-factors.ts';
+import { otherRunner } from './skill-owner.ts';
 import {
   activeId,
   currentEventSaved,
@@ -143,7 +144,8 @@ export const troubleNow = computed<OverlayTrouble | null>(() => {
   if (liveFound.value.running) return null;
   if (!live.value) return ended.value && 'ended';
   if (paused.value) return null;
-  return stalled.value ? 'stalled' : awaitingTraining.value ? 'away' : null;
+  if (stalled.value) return 'stalled';
+  return otherRunner.value ? 'other' : awaitingTraining.value ? 'away' : null;
 });
 
 /** 패널이 가려 앞 턴의 값을 보이는 칸(D350). 가린 것이 아니면 곧 읽으니 알리지 않는다 */
