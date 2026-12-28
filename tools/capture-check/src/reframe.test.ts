@@ -6,7 +6,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
-import { CASES, measure } from './reframe-read.ts';
+import { CASES, FOLD, measure, readUnderPanel } from './reframe-read.ts';
 import { p, reframe, TABLET, type Piece, type Screen, type Target } from './reframe.ts';
 
 /** 견줄 때의 폭(px) */
@@ -60,8 +60,6 @@ function shift(made: Gray, real: Gray, r: { x: number; y: number; width: number;
   return best;
 }
 
-/** 접은 폴드: 위의 101px은 상태 표시줄 자리다 */
-const FOLD: Target = { aspect: 1080 / 2419, notch: 101 / 1080 };
 const OPEN: Target = { aspect: 0.9 };
 
 const TOP = {
@@ -177,5 +175,21 @@ describe.skipIf(!hasKoreanFont)('옮긴 화면을 원본과 같게 읽는다', (
       }
     },
     60_000,
+  );
+
+  // 패널의 아래 끝 높이: 0.115는 앱이 처음 두는 자리, 나머지는 더 위로 옮긴 자리
+  it.each([0.115, 0.19, 0.27])(
+    '라이트 패널의 아래 끝을 선택지로 세지 않는다(D365): %f',
+    async (up) => {
+      const shot = { file: 'tablet/tablet_event_support_sr.jpg', screen: TABLET.event };
+      const { kind, same, missing, wrong } = await readUnderPanel(shot, FOLD, up, ocr);
+      expect({ kind, same, missing, wrong }).toEqual({
+        kind: 'training-event',
+        same: 4,
+        missing: [],
+        wrong: [],
+      });
+    },
+    30_000,
   );
 });

@@ -34,6 +34,12 @@ import {
   withLatin,
 } from './training-region.ts';
 
+/**
+ * 띠가 이만큼 덮였으면 단추가 아니라 우리 라이트 패널의 끝이 창에 걸친 것이다(D365). 단추가 조금이라도 비어져 나왔으면 이보다
+ * 덜 덮여 단추로 남고, 전처럼 읽기를 미룬다(D85)
+ */
+const PANEL_BAND = 0.9;
+
 /** 선택지 칸 두 개로 단추 간격(step)과 탐색 창을 정한다(게임 영역 안으로 자름) */
 function choiceGeometry(frame: AnalyzedFrame) {
   const c0 = region(frame, 'choice0');
@@ -70,16 +76,14 @@ async function findChoices(
   const bands = findLightBands(img, { minHeight: Math.max(3, Math.round(slotH * 0.6)) }).filter(
     (b) => b.height <= slotH * 2.2,
   );
-  return {
-    window,
-    // 가로는 보정된 칸 범위(왼쪽 아이콘 제외)를 그대로 쓰고, 세로만 찾은 띠로 바꾼다
-    bands: bands.slice(0, 5).map((b) => ({
-      x: g.c0.x,
-      y: window.y + b.y / k,
-      width: g.c0.width,
-      height: b.height / k,
-    })),
-  };
+  // 가로는 보정된 칸 범위(왼쪽 아이콘 제외)를 그대로 쓰고, 세로만 찾은 띠로 바꾼다
+  const rects = bands.map((b) => ({
+    x: g.c0.x,
+    y: window.y + b.y / k,
+    width: g.c0.width,
+    height: b.height / k,
+  }));
+  return { window, bands: rects.filter((r) => !covered(frame, r, PANEL_BAND)).slice(0, 5) };
 }
 
 /** 대화창(선택 결과·힌트 문구) 자리: 둘째 칸 아래 0.8간격부터 4간격 */

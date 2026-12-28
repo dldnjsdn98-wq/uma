@@ -22,7 +22,15 @@ import {
 } from '@uma/vision';
 import type { NormRect } from '@uma/schema/capture';
 import { loadCv, readTemplates, ROOT } from './harness.ts';
-import { FOLD_REROLL, reframe, TABLET, type Image, type Screen, type Target } from './reframe.ts';
+import {
+  FOLD_REROLL,
+  reframe,
+  TABLET,
+  type Image,
+  type Reframed,
+  type Screen,
+  type Target,
+} from './reframe.ts';
 
 const noMatch: FeatureMatcher = {
   match: async () => ({ groups: [], scale: 1, keypoints: 0 }),
@@ -31,6 +39,8 @@ const noMatch: FeatureMatcher = {
 
 export interface ReadOptions {
   safe?: readonly NormRect[];
+  /** 앱 패널이 덮은 자리(프레임 대비) */
+  occlusions?: readonly NormRect[];
   /** 없으면 글자는 읽지 않는다 */
   ocr?: OcrEngine | null;
   /** 카드 그림을 대조한다 */
@@ -62,6 +72,7 @@ export async function read(images: readonly Image[], o: ReadOptions = {}) {
     registry,
     ocr: o.ocr ?? null,
     areaCandidates: () => o.safe ?? [],
+    occlusions: () => o.occlusions ?? [],
     recognizer: o.factorNames ? { factorNames: o.factorNames } : {},
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => events.push(e),
@@ -180,6 +191,33 @@ export const TARGETS: Record<string, Target> = {
   '태블릿 4:3': { aspect: 3 / 4 },
   '펼친 폴드 0.90': { aspect: 0.9 },
 };
+/** 접은 폴드: 위의 101px은 상태 표시줄 자리다 */
+export const FOLD: Target = { aspect: 1080 / 2419, notch: 101 / 1080 };
+
+/**
+ * 라이트 패널을 이벤트 제목과 선택지 사이에 칠한다. up = 패널의 아래 끝이 게임 영역의 가운데에서 얼마나 위인지(열 폭 대비).
+ * 앱이 처음 두는 자리는 0.115(`PanelPlace.first`)이고, 아래에 단추 막대가 있거나 사용자가 옮기면 더 위다
+ */
+function withPanel({ image, safe }: Reframed, up: number): { image: Image; panel: NormRect } {
+  const { width: w, height: h } = image;
+  const [, top, , tall] = safe[0] ?? [0, 0, 1, 1];
+  const u = Math.min(w, (tall * h * 9) / 16);
+  const [x0, x1] = [w * 0.07, w * 0.93].map(Math.round) as [number, number];
+  const y0 = Math.round(top * h + u * 0.41);
+  const y1 = Math.round((top + tall / 2) * h - u * up);
+  const data = new Uint8ClampedArray(image.data);
+  for (let y = y0; y < y1; y++) data.fill(255, (y * w + x0) * 4, (y * w + x1) * 4);
+  return { image: { ...image, data }, panel: [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h] };
+}
+
+/** 라이트 패널을 펴 둔 채 읽은 값과, 패널이 없을 때와의 차이 */
+export async function readUnderPanel(s: Shot, target: Target, up: number, ocr: OcrEngine | null) {
+  const made = await reframe(s.file, s.screen, target);
+  const { image, panel } = withPanel(made, up);
+  const want = await read([made.image], { ocr, safe: made.safe });
+  const got = await read([image], { ocr, safe: made.safe, occlusions: [panel] });
+  return { kind: got.kind, ...compare(want.values, got.values) };
+}
 
 interface Shot {
   file: string;
