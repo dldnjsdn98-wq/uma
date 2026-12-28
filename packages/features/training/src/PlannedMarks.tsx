@@ -10,9 +10,18 @@ export function PlannedMark({ planned }: { planned: PlannedView }) {
       <Badge tone="ok" icon="deck">
         {m.planned.mark}
       </Badge>
+      <PlannedSkills planned={planned} />
+    </span>
+  );
+}
+
+/** 정한 선택지로 얻는 스킬 */
+export function PlannedSkills({ planned }: { planned: PlannedView }) {
+  return (
+    <>
       <span class="uma-strong">{planned.skills.join(', ') || m.planned.chain}</span>
       {planned.branched && <span class="uma-muted">{m.planned.branched}</span>}
-    </span>
+    </>
   );
 }
 
