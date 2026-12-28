@@ -1,0 +1,84 @@
+/**
+ * 다른 육성마의 스킬 화면을 지금 기록에 적지 않는다(D375). 한 프레임에서 읽은 줄을 모아 두었다가, 화면 맨 위의 고유
+ * 스킬로 누구의 화면인지 보고 넣거나 버린다. 알 수 없으면 전처럼 넣는다
+ */
+import { signal } from '@preact/signals';
+import type { TrainingRecognitionEvent } from '@uma/schema/capture';
+import { isOwnSkillScreen } from '@uma/domain/training';
+import { catalog, skills } from './data.ts';
+
+type Event<T> = Extract<TrainingRecognitionEvent, { type: T }>;
+type SkillEvent = Event<'training-skill'>;
+
+/** 지금 기록의 육성마와 다른 우마무스메의 스킬 화면을 보고 있다. 육성 화면을 읽거나 기록을 바꾸면 풀린다 */
+export const otherRunner = signal(false);
+
+export function skillOwnerWatch<T>(o: {
+  /** 지금 기록과 그 육성마 */
+  now(): { session: string | null; trainee: string | null };
+  write(x: T): void;
+  /** 누구의 화면인지 알기 전에 넣은 것을 뺀다 */
+  retract(xs: readonly T[]): void;
+}) {
+  let lines = new Map<string, SkillEvent>();
+  let order: readonly string[] = [];
+  let waiting: T[] = [];
+  let written: T[] = [];
+  /** 이 육성마의 화면으로 확인함. 정렬을 바꾸면 산 계승 고유가 맨 위로 올 수 있어, 한 번 확인하면 그대로 둔다 */
+  let own = false;
+  let session: string | null = null;
+  const reset = () => {
+    lines = new Map();
+    order = [];
+    waiting = [];
+    written = [];
+    own = false;
+    otherRunner.value = false;
+  };
+  const follow = () => {
+    const now = o.now().session;
+    if (now !== session) reset();
+    session = now;
+  };
+  const judge = () => {
+    const { trainee } = o.now();
+    if (own || !trainee || !skills.value || !catalog.value) return;
+    const shown = order.map((key) => {
+      const e = lines.get(key);
+      return { name: e?.name ?? null, acquired: !!e?.acquired, priced: e?.cost != null };
+    });
+    const mine = isOwnSkillScreen(shown, trainee, catalog.value.cards, skills.value);
+    // 남의 화면으로 알았으면 아래쪽의 산 계승 고유로 뒤집지 않는다
+    if (mine && !otherRunner.value) own = true;
+    if (mine === false) otherRunner.value = true;
+  };
+  otherRunner.value = false;
+  return {
+    rows(e: Event<'training-skill-rows'>) {
+      follow();
+      order = e.rows.map((r) => r.key);
+    },
+    skill(e: SkillEvent, x: T) {
+      follow();
+      lines.set(e.key, e);
+      waiting.push(x);
+    },
+    /** 프레임 하나를 다 읽었다 */
+    frame() {
+      if (!waiting.length && !order.length) return;
+      follow();
+      judge();
+      const list = waiting;
+      waiting = [];
+      if (otherRunner.value) {
+        if (written.length) o.retract(written);
+        written = [];
+        return;
+      }
+      for (const x of list) o.write(x);
+      if (!own) written.push(...list);
+    },
+    /** 육성 메인을 읽었다: 다음 스킬 화면은 처음부터 다시 본다 */
+    left: reset,
+  };
+}

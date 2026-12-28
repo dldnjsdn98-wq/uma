@@ -177,6 +177,8 @@ export interface TurnSnapshot {
   carried?: CarriedCells;
   /** 남은 턴 자리에 '실전'이 적힌 턴: 레이스만 할 수 있다(D332) */
   raceDay?: true;
+  /** 남은 턴을 못 읽어(가려짐, 오독) 값이 나아간 것만 보고 짐작한 턴이다. 읽으면 없어진다(D106, D373) */
+  guessed?: true;
   /** 사용자가 고친 칸이 있으면 true */
   edited: boolean;
   /**

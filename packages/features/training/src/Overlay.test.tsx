@@ -130,3 +130,36 @@ it('화면을 읽지 못하는 까닭 한 줄(T19b): 읽은 값은 그대로 두
   fireEvent.click(screen.getByRole('button', { name: m.openApp }));
   expect(onOpenApp).toHaveBeenCalled();
 });
+
+it('힌트가 여섯 개를 넘으면 몇 개 더 있는지 보이고 펼 수 있다(D376)', () => {
+  const hints = Array.from({ length: 9 }, (_, i) => ({
+    name: `힌트 ${i + 1}`,
+    lv: 1,
+    important: false,
+    uncertain: false,
+  }));
+  render(view({ ...full, hints }));
+  expect(screen.queryByText(/힌트 7 Lv1/)).toBeNull();
+  fireEvent.click(head(m.hints.more(3)));
+  expect(screen.getByText(/힌트 9 Lv1/)).toBeTruthy();
+  fireEvent.click(head(m.missing.less));
+  expect(screen.queryByText(/힌트 7 Lv1/)).toBeNull();
+  cleanup();
+  render(view({ ...full, hints: hints.slice(0, 6) }));
+  expect(screen.queryByRole('button', { name: /^외 / })).toBeNull();
+});
+
+it('짐작한 턴은 괄호와 까닭을 함께 보인다(D373)', () => {
+  const turn = {
+    label: '(주니어 4월 후반)',
+    stats: [150, 126, 112, 83, 133],
+    skillPt: 120,
+    mood: null,
+    energy: null,
+    turnsLeft: null,
+    guessed: true as const,
+  };
+  render(view({ ...full, turn }));
+  expect(screen.getByText('(주니어 4월 후반)')).toBeTruthy();
+  expect(screen.getByText(m.guessed)).toBeTruthy();
+});

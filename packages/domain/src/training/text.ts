@@ -111,6 +111,13 @@ export function similarity(a: string, b: string): number {
 /** 주니어급 데뷔전 턴(6월 후반). 그 전 턴은 HUD에 "주니어급 데뷔 이전"으로만 나온다 */
 export const DEBUT_TURN = 12;
 
+/**
+ * 주니어급 데뷔전 전("주니어급 데뷔 이전"): 시기 글자로는 턴을 가를 수 없다. 뒤의 글자는 잘못 읽을 수 있어 '데뷔'만 본다
+ * (D372). 데뷔 뒤의 시기에는 '데뷔'가 없다
+ */
+export const isBeforeDebut = (text: string | null | undefined): boolean =>
+  !!text && /데뷔/.test(text.normalize('NFKC').replace(/\s+/g, ''));
+
 /** "클래식급 4월 후반" → { year: 2, month: 4, half: 1, turn: 32 }. 못 읽으면 null */
 export function parseTrainingDate(
   text: string | null | undefined,
@@ -126,7 +133,7 @@ export function parseTrainingDate(
     return { year: 4, month: 0, half: 0, turn: 72 + round };
   }
   // 실기기: 첫 목표(데뷔전) 전에는 "주니어급 데뷔 이전". 남은 턴 = 데뷔전까지 → 턴 = 12 − 남은 턴
-  if (/데뷔(?:이전|전$|前)/.test(t)) {
+  if (isBeforeDebut(t)) {
     const turn =
       // 0은 쓰지 않는다(실기기 APK 109: 트레이닝 화면에서 남은 턴이 0으로 읽혀 턴 12로 뛰었다)
       turnsLeft != null && turnsLeft >= 1 && turnsLeft < DEBUT_TURN
