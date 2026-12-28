@@ -154,7 +154,7 @@ export interface AndroidDeviceBridge {
   notify(req: { title: string; body?: string }): Promise<boolean>;
   /** 짧게 진동(ms, 20~1000). 진동기가 없으면 조용히 넘어간다 */
   vibrate(ms?: number): Promise<void>;
-  /** 앱을 뒤로 보낸다(T19b): 바로 앞에 쓰던 앱이나 홈이 보인다. 보내지 못했으면 false */
+  /** 게임을 연다(T19b). 게임을 찾지 못하면 앱을 뒤로 보내 바로 앞에 쓰던 앱이나 홈이 보인다. 둘 다 못 했으면 false */
   leaveApp?(): Promise<boolean>;
   /** 빠른 설정 타일·바로 가기로 연결을 부탁했는지. 한 번 가져가면 사라진다 */
   takeQuickStart?(): Promise<boolean>;

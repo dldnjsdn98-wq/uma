@@ -345,6 +345,9 @@ export function turnTracker() {
         !ef?.skillPt &&
         held(pt, e.skillPt, e.agree?.skillPt, prev?.skillPt, prev?.carried?.skillPt),
     };
+    // 시기를 못 읽었거나 이 턴에 남은 턴을 읽은 적이 있으면, '실전'은 다음 턴의 것일 수 있다
+    const raceDay =
+      !e.turnsLeft && !prev?.turnsLeft && ((!!e.raceDay && !!e.dateText) || !!prev?.raceDay);
     turns.set(turn, {
       turn,
       dateText: e.dateText ?? prev?.dateText ?? null,
@@ -355,7 +358,7 @@ export function turnTracker() {
       energy: e.energy ?? prev?.energy ?? null,
       ...mergeGoal(e.goal, prev?.goal),
       at: e.at,
-      ...(e.raceDay || prev?.raceDay ? { raceDay: true as const } : {}),
+      ...(raceDay ? { raceDay: true as const } : {}),
       ...(carried.skillPt || carried.stats.includes(true) ? { carried } : {}),
       edited: prev?.edited ?? false,
       ...(ef ? { editedFields: ef } : {}),

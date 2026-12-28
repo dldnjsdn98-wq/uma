@@ -56,7 +56,7 @@ describe('이미지 산출물', () => {
 });
 
 describe('ORB 템플릿', () => {
-  it.each(['cards', 'supports'] as const)('%s: 메타 검증·파싱', (kind) => {
+  it.each(['cards', 'supports', 'low-supports'] as const)('%s: 메타 검증·파싱', (kind) => {
     const p = orbTemplatePaths(kind);
     const meta = OrbTemplateIndex.parse(json(p.meta));
     const buf = readFileSync(path.join(root, p.bin));
