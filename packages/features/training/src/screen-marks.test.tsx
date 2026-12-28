@@ -65,6 +65,8 @@ vi.mock('@uma/feature-shell/selectors', async (orig) => {
 const native = {
   outlines: [] as readonly OverlayOutline[],
   line: null as BubbleLine | null,
+  /** 받은 한 줄 모두 */
+  lines: [] as (BubbleLine | null)[],
   canDraw: true,
   /** 지우기도 실패함 */
   stuck: false,
@@ -94,6 +96,7 @@ const overlay = {
   },
   setBubbleLine: async (line: BubbleLine | null) => {
     native.line = line;
+    native.lines.push(line);
     look();
     return true;
   },
@@ -220,6 +223,7 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     spots('menu', 5);
     expect(await seen()).toBe('3 추천');
     spots(null, 0);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(await seen()).toBe('추천: 근성');
     spots('menu', 3); // 그 단추의 자리를 모른다
     expect(await seen()).toBe('추천: 근성');
@@ -244,10 +248,10 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     await settle();
     native.stuck = true;
     spots(null, 0);
-    await settle();
+    await vi.advanceTimersByTimeAsync(1200); // 자리가 돌아오길 기다리는 1초가 지난 뒤에도
     expect(native.line).toBeNull();
     native.stuck = false;
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(400);
     expect(await seen()).toBe('추천: 근성');
   });
 
@@ -284,6 +288,45 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(await seen()).toBe('추천: 근성');
     spots('menu', 5);
     expect(await seen()).toBe('3 추천');
+  });
+
+  it('다른 훈련을 고르는 동안 자리를 잠깐 잃어도 한 줄로 바뀌지 않는다', async () => {
+    pressGuts();
+    spots('menu', 5);
+    expect(await seen()).toBe('3 추천');
+    native.lines = [];
+    spots(null, 0);
+    expect(await seen()).toBeNull();
+    await vi.advanceTimersByTimeAsync(400);
+    spots(null, 0); // 피할 자리만 바뀌어 다시 와도 이어서 기다린다
+    await vi.advanceTimersByTimeAsync(400);
+    spots('menu', 5);
+    expect(await seen()).toBe('3 추천');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(native.lines.filter((x) => x)).toEqual([]);
+    // 돌아오지 않으면 프레임이 더 오지 않아도 1초 뒤에 한 줄이다
+    spots(null, 0);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(native.line).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await seen()).toBe('추천: 근성');
+  });
+
+  it('추천이 바뀌었거나 테두리를 그리지 못했으면 기다리지 않는다', async () => {
+    pressGuts();
+    spots('menu', 5);
+    expect(await seen()).toBe('3 추천');
+    M.clearTrainingMenu();
+    readHud({ energy: 30 });
+    expect(await seen()).toBe('추천: 휴식');
+    readHud();
+    pressGuts();
+    native.canDraw = false;
+    spots(null, 0);
+    spots('menu', 5);
+    await settle();
+    spots(null, 0);
+    expect(await seen()).toBe('추천: 근성');
   });
 
   it('훈련을 눌러 메뉴가 사라지면 한 줄로 바꾸지 않는다. 메인으로 돌아오면 한 줄이다', async () => {

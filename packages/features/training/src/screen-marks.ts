@@ -15,6 +15,8 @@ import { watchRows } from './skill-rows.ts';
 
 /** 실패한 뒤 다시 보내는 간격(ms). 권한이 없으면 계속 실패하므로 몇 번만 한다 */
 const RETRY_MS = [500, 1000, 2000, 4000];
+/** 두르던 자리를 잃고 한 줄로 바꾸기 전에 기다리는 시간. 다른 훈련을 고르면 단추가 움직이는 동안 자리를 모른다 */
+const HOLD_MS = 1000;
 
 /**
  * 바뀐 값만 보낸다. 실패하면 간격을 늘려 다시 보낸다: 화면이 멈춰 있으면 다음 갱신이 오지 않고, 지우기에 실패하면
@@ -60,7 +62,10 @@ export function wireScreenMarks(): (() => void) | undefined {
     (list) => overlay.setOutlines(list),
     [],
     // 지우기에 실패했으면 옛 테두리가 남아 있을 수 있어, 다시 보내는 동안에는 한 줄을 보이지 않는다
-    (ok, sent, again) => (drawn.value = ok ? 'ok' : again && !sent.length ? 'wait' : 'failed'),
+    (ok, sent, again) => {
+      if (sent.length) circled = ok ? textNow() : null;
+      drawn.value = ok ? 'ok' : again && !sent.length ? 'wait' : 'failed';
+    },
   );
   const toLine = sender<BubbleLine | null>((line) => overlay.setBubbleLine(line), null);
 
@@ -69,10 +74,33 @@ export function wireScreenMarks(): (() => void) | undefined {
   const list = computed<readonly OverlayOutline[]>(() =>
     advice.value.outline ? [advice.value.outline] : outlines.value,
   );
+  const textNow = () => advice.peek().line?.text ?? null;
+  /** 마지막으로 테두리를 그린 추천의 글자 */
+  let circled: string | null = null;
+  /** 자리를 막 잃어 한 줄을 미루는 추천. 화면이 멈춰 프레임이 오지 않아도 풀리게 타이머로 푼다 */
+  const held = signal<string | null>(null);
+  let holding: ReturnType<typeof setTimeout> | undefined;
+  const release = () => {
+    clearTimeout(holding);
+    held.value = null;
+  };
+  const stopHold = effect(() => {
+    const { outline, line: now } = advice.value;
+    if (outline) return release();
+    // 같은 추천을 기다리는 중이다(피할 자리만 바뀜)
+    if (now && now.text === held.peek()) return;
+    release();
+    if (now && now.text === circled) {
+      held.value = now.text;
+      holding = setTimeout(release, HOLD_MS);
+    }
+    circled = null;
+  });
   /** 지금 보일 한 줄. 버블이 없으면 보내지 않고, 다시 뜨면 보낸다 */
   const line = computed(() => {
     const { outline, line: text } = advice.value;
     if (!overlayState.value.open || drawn.value === 'wait') return null;
+    if (!outline && text?.text === held.value) return null;
     return outline && drawn.value === 'ok' ? null : text;
   });
   /**
@@ -97,7 +125,7 @@ export function wireScreenMarks(): (() => void) | undefined {
   const offLog = logChanges(
     computed(() => {
       const { outline, spot, id } = advice.value;
-      if (drawn.value === 'wait') return null;
+      if (drawn.value === 'wait' || held.value) return null;
       if (!id || (!line.value && !(outline && drawn.value === 'ok'))) return onScreenDiag(null);
       return onScreenDiag(
         line.value ? { line: outline ? 'failed' : 'nospot', id } : { outline: spot!, id },
@@ -112,6 +140,8 @@ export function wireScreenMarks(): (() => void) | undefined {
   return () => {
     offLost();
     offLog();
+    stopHold();
+    release();
     stop();
     stopWatch();
     watchRows(false);
