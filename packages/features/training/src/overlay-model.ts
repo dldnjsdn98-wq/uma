@@ -61,6 +61,8 @@ export interface OverlaySnapshot {
     turnsLeft: number | null;
     /** 패널이 가려 앞 턴의 값을 보이는 칸(D350). 없으면 생략 */
     carried?: CarriedCells;
+    /** 턴을 읽지 못해 짐작했다(D373). label에 괄호가 있다 */
+    guessed?: true;
   } | null;
   /** 지금 이벤트 화면이 떠 있으면 선택지 결과 */
   event: {
@@ -81,7 +83,7 @@ export interface OverlaySnapshot {
       advice?: string;
     }[];
   } | null;
-  /** 최근에 오른 힌트(최대 6) */
+  /** 아직 배우지 않은 힌트. 중요한 것부터 */
   hints: { name: string; lv: number; important: boolean; uncertain: boolean }[];
   /** 못 받은 힌트(TRN-14). 없거나 덱을 모르거나 끝난 육성이면 생략 */
   missing?: MissingHintView[];
@@ -120,8 +122,8 @@ export interface OverlaySnapshot {
   result?: ResultOffer;
 }
 
-/** away: 연결했지만 육성 화면을 아직 못 봄, stalled: 화면이 오지 않음, ended: 공유가 끝남 */
-export type OverlayTrouble = 'away' | 'stalled' | 'ended';
+/** other: 다른 우마무스메의 스킬 화면이라 적지 않음(D375), away: 연결했지만 육성 화면을 아직 못 봄, stalled: 화면이 오지 않음, ended: 공유가 끝남 */
+export type OverlayTrouble = 'away' | 'stalled' | 'ended' | 'other';
 
 export type DeckOffer =
   { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
@@ -231,6 +233,7 @@ function overlayTurn(s: TrainingState, carried?: CarriedCells | null): OverlaySn
     energy: t.energy,
     turnsLeft: t.turnsLeft,
     ...(carried ? { carried } : {}),
+    ...(t.guessed ? { guessed: true } : {}),
   };
 }
 
@@ -289,7 +292,7 @@ function shownEvent(
     : { event: null };
 }
 
-/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순으로 6개 */
+/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순 */
 function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hints'] {
   return hintRows(s, i.skills, { tiers: i.tiers ?? null })
     .filter((h) => !h.acquired)
@@ -299,8 +302,7 @@ function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hint
       important: isImportant(gradeOf(i.profile, h.skillId)),
       uncertain: h.uncertain,
     }))
-    .sort((a, b) => Number(b.important) - Number(a.important) || b.lv - a.lv)
-    .slice(0, 6);
+    .sort((a, b) => Number(b.important) - Number(a.important) || b.lv - a.lv);
 }
 
 function overlayRemaining(

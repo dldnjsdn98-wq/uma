@@ -14,6 +14,7 @@ import {
   buildEventIndex,
   buildSkillDictionary,
   entryFromRecognition,
+  hudTurn,
   hintRows,
   hintsForBudget,
   inferAction,
@@ -971,6 +972,34 @@ describe('실기기 HUD·힌트 문구(APK 106 확인 결과)', () => {
     })!;
     const missed = replay([day('a', a!, 9), E(read.key, read.body)], ctx);
     expect(missed.turns.at(-1)).toMatchObject({ turn: 12, turnsLeft: 0 });
+    // 시기 글자를 조금 틀리게 읽어도, 전혀 못 알아봐도 6월 전반에 머물지 않는다(D372)
+    for (const dateText of ['주니어급 데뷔 이진', '주니어급 네뷔 미전']) {
+      const e = { ...read.body, dateText } as typeof read.body;
+      const s = replay([day('a', a!, 1), E(read.key, e)], ctx);
+      expect(s.turns.map((t) => [t.turn, t.turnsLeft])).toEqual([
+        [11, 1],
+        [12, 0],
+      ]);
+    }
+    expect(hudTurn(read.body as never)).toBe(12);
+    expect(hudTurn({ dateText: '주니어급 데뷔 이전', turnsLeft: 0 })).toBeNull();
+  });
+  it('남은 턴이 가려진 채 스탯만 오르면 다음 턴으로 짐작하되 짐작이라고 남기고, 읽으면 바로잡는다(D373)', () => {
+    const at = (key: string, speed: number, turnsLeft: number | null) =>
+      hud(key, '주니어급 데뷔 이전', [speed, 126, 112, 83, 133], { turnsLeft });
+    const april = at('a', 150, 5);
+    const guess = replay([april, at('b', 162, null)], ctx);
+    expect(guess.turns.at(-1)).toMatchObject({ turn: 8, guessed: true });
+    // 같은 턴이었다
+    const same = replay([april, at('b', 162, null), at('c', 162, 5)], ctx);
+    expect(same.turns.map((t) => [t.turn, t.guessed])).toEqual([[7, undefined]]);
+    // 짐작이 맞았다
+    const next = replay([april, at('b', 162, null), at('c', 170, 3)], ctx);
+    expect(next.turns.map((t) => [t.turn, t.guessed])).toEqual([
+      [7, undefined],
+      [8, undefined],
+      [9, undefined],
+    ]);
   });
   it('시기를 못 읽어도 스탯은 남는다(패널이 "아직 HUD를 읽지 못했어요"로 남지 않게)', () => {
     const s = replay(

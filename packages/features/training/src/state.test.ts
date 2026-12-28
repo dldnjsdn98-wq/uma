@@ -1851,3 +1851,76 @@ describe('저장한 이벤트의 버블 표시(TRN-10)', () => {
     expect(o.last().unknownEvent).toEqual({ title: '처음 보는 이벤트 셋' });
   });
 });
+
+describe('다른 우마무스메의 스킬 화면(D375)', () => {
+  it('진행 중인 기록에 힌트와 배운 스킬을 적지 않고 알린다', async () => {
+    const { buildSkillDictionary } = await import('@uma/domain/training');
+    const D = (await import('./data.ts')) as unknown as Record<string, { value: unknown }>;
+    const O = await import('./overlay-state.ts');
+    D['skills']!.value = buildSkillDictionary([
+      { id: '1', name: '남의 고유 스킬', cost: null },
+      { id: '2', name: '나의 고유 스킬', cost: null },
+      { id: '200762', name: '외장 탱크', cost: 180 },
+    ]);
+    D['catalog']!.value = {
+      cards: [
+        { id: 'other', skills: { unique: ['1'] } },
+        { id: 'mine', skills: { unique: ['2'] } },
+      ],
+      card: () => undefined,
+    };
+    await S.startSession({ trainee: 'mine' });
+    const src = { kind: 'video', label: 'v', frames: async function* () {}, stop: () => {} };
+    await S.startLive(src as never);
+    const o = pipelineOpts.at(-1)! as {
+      onEvent(e: unknown): void;
+      onFrame(i: unknown, s: unknown): void;
+    };
+    const look = (unique: string, visit: number) => {
+      const key = (i: number) => `k${visit}:${i}`;
+      const row = (i: number, name: string) => ({
+        key: key(i),
+        rect: [0, 0, 1, 1],
+        name,
+        sure: true,
+      });
+      o.onEvent({ type: 'screen', at: 0, kind: 'training-skills', profileId: 'p' });
+      o.onEvent({
+        type: 'training-skill-rows',
+        at: 0,
+        moving: false,
+        rows: [row(0, unique), row(1, '외장 탱크')],
+      });
+      const line = { type: 'training-skill', at: 0, raw: [] };
+      o.onEvent({ ...line, key: key(0), name: unique, hintLv: null, cost: null, acquired: true });
+      o.onEvent({ ...line, key: key(1), name: '외장 탱크', hintLv: 3, cost: 126 });
+      o.onFrame({ kind: 'training-skills', area: {} }, { processed: 1 });
+    };
+    look('남의 고유 스킬', 1);
+    expect(S.activeLog.value.filter((e) => e.kind === 'skill-seen')).toEqual([]);
+    expect(O.troubleNow.value).toBe('other');
+    // 배운 것도 적지 않는다(확인·완료 창은 'other' 화면이다)
+    o.onEvent({ type: 'screen', at: 0, kind: 'other', profileId: null });
+    const bought = { type: 'training-skill', at: 0, raw: [], hintLv: null, cost: null };
+    o.onEvent({ ...bought, key: 'learned1:0', name: '외장 탱크', acquired: true });
+    expect(S.state.value.acquired).toEqual({});
+    // 다시 이 육성마의 화면이면 적는다
+    o.onEvent({
+      type: 'training-hud',
+      at: 0,
+      key: 'h1',
+      dateText: '클래식급 7월 전반',
+      turnsLeft: 3,
+      stats: [400, 300, 300, 200, 300],
+      skillPt: 200,
+      moodText: '보통',
+      energy: 60,
+    });
+    expect(O.troubleNow.value).toBeNull();
+    look('나의 고유 스킬', 2);
+    expect(S.state.value.hints['200762']?.hintLv).toBe(3);
+    S.stopLive();
+    D['skills']!.value = null;
+    D['catalog']!.value = null;
+  });
+});

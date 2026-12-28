@@ -4,7 +4,7 @@
  */
 import { mergeGoal } from './hud-goal.ts';
 import type { TrainingEntry, TurnSnapshot } from './session-types.ts';
-import { DEBUT_TURN, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
+import { DEBUT_TURN, isBeforeDebut, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
 
 /** 시기를 읽지 못한 HUD 기록의 턴(표시는 '—'). 나중에 시기를 읽은 턴이 오면 그쪽이 최신이 된다 */
 export const UNKNOWN_TURN = 0;
@@ -113,10 +113,6 @@ export const cleanStat = (v: number | null | undefined) =>
 
 type Hud = Extract<TrainingEntry, { kind: 'hud' }>;
 type SetTurn = Extract<TrainingEntry, { kind: 'set-turn' }>;
-
-/** 주니어급 데뷔전 전("주니어급 데뷔 이전"): 시기 글자로는 턴을 가를 수 없다 */
-const isBeforeDebut = (text: string | null | undefined) =>
-  !!text && /데뷔(?:이전|전$|前)/.test(text.normalize('NFKC').replace(/\s+/g, ''));
 
 /** 이 비율 아래로 내려가야 줄었다고 본다(끝자리 오독은 뺀다) */
 const DROPPED = 0.97;
@@ -268,8 +264,13 @@ export function turnTracker() {
       return turnBeforeDebut(e, read);
     }
     // 바로 다음 턴으로 이어지면 앞의 줄도 맞다. 건너뛰었으면 아직 모른다
-    if (read <= last + 1) weak.delete(last);
-    else weak.add(read);
+    if (read <= last + 1) {
+      weak.delete(last);
+      if (row?.guessed) {
+        const { guessed: _, ...known } = row;
+        turns.set(last, known);
+      }
+    } else weak.add(read);
     guessed = null;
     return read;
   };
@@ -285,7 +286,14 @@ export function turnTracker() {
 
   const hud = (e: Hud) => {
     const date = parseTrainingDate(e.dateText, lastTurn, e.turnsLeft);
-    const before = isBeforeDebut(e.dateText);
+    // 데뷔 전의 첫 '실전'은 데뷔전이다: 시기 글자를 못 알아봐도 그 날로 본다(D372)
+    const debutRace =
+      !!e.raceDay &&
+      !date &&
+      lastTurn != null &&
+      lastTurn >= DEBUT_TURN - 2 &&
+      lastTurn < DEBUT_TURN;
+    const before = debutRace || isBeforeDebut(e.dateText);
     // 데뷔 이전의 '실전'(남은 턴 0)은 데뷔전 날이다(D332). 옛 기록의 0은 잘못 읽은 것일 수 있어, 앞 턴이 멀면 믿지 않는다
     const debutDay =
       before &&
@@ -362,6 +370,7 @@ export function turnTracker() {
       ...(carried.skillPt || carried.stats.includes(true) ? { carried } : {}),
       edited: prev?.edited ?? false,
       ...(ef ? { editedFields: ef } : {}),
+      ...(guessed === turn ? { guessed: true as const } : {}),
     });
   };
 

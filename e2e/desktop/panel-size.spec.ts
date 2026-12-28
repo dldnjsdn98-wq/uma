@@ -78,6 +78,8 @@ const SNAPSHOT = {
       skills: [{ name: LONG, lv: 3, acquired: true, important: true }],
     },
   ],
+  deckOffer: { kind: 'linked', deck: 'factor' },
+  pastOffer: { kind: 'used', entries: 12, purpose: 'factor' },
   result: {
     trainee: '시험용 육성마 [시험용 긴 의상 이름]',
     people: [factors('a'), factors('b')],

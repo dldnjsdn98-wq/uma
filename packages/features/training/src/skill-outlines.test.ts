@@ -158,6 +158,18 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     off();
   });
 
+  it('다른 우마무스메의 스킬 화면으로 밝혀지면 지운다(D375)', async () => {
+    const { otherRunner } = await import('./skill-owner.ts');
+    const off = O.wireSkillOutlines()!;
+    rows([row()]);
+    expect(sent.at(-1)).toEqual([box]);
+    otherRunner.value = true;
+    expect(sent.at(-1)).toEqual([]);
+    otherRunner.value = false;
+    expect(sent.at(-1)).toEqual([box]);
+    off();
+  });
+
   it('멈춘 사이 화면이 바뀌어도, 다시 시작하자마자 옛 자리에 그리지 않는다', () => {
     const off = O.wireSkillOutlines()!;
     rows([row()]);

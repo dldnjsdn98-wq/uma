@@ -11,6 +11,7 @@ import { getPlatform } from '@uma/runtime';
 import { skills, tiers } from './data.ts';
 import { m } from './messages.ts';
 import { gradeOf } from './model.ts';
+import { otherRunner } from './skill-owner.ts';
 import { skillReads, skillRows, watchRows } from './skill-rows.ts';
 import { ended, live, paused, screenKind, state } from './state.ts';
 
@@ -20,6 +21,8 @@ export const outlines = computed<OverlayOutline[]>(() => {
   const shown = skillRows.value;
   if (!live.value || ended.value || paused.value || screenKind.value !== 'training-skills')
     return [];
+  // 이 기록의 목표는 다른 우마무스메에게 맞지 않는다(D375)
+  if (otherRunner.value) return [];
   if (!appSettings.value.skillOutlines || !profile || !shown || shown.moving) return [];
   const { acquired, ended: over } = state.value;
   // 끝낸 육성의 획득 표시로는 그리지 않는다(다음 육성을 기다리는 중)
