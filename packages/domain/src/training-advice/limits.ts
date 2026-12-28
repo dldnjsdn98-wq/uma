@@ -45,6 +45,10 @@ export const CAMP_READY_ENERGY = 100 - REST_MIN_GAIN;
 export const BOND_LAST_TURN = 36;
 /** [트레이닝] 위와 같은 문장의 "2명 이상" */
 export const BOND_MIN = 2;
+/**
+ * 덱의 서포트 수. 한 턴에 저마다 훈련 하나에만 나온다: [실황] 47편에서 한 턴의 우정과 쌓을 서포트를 모두 더해 6명을 넘은 적이 없다
+ */
+export const DECK_SIZE = 6;
 /** [트레이닝] 우정 훈련은 "인연 게이지가 주황색 이상이 된 서포트 카드가 주 스탯과 동일한 트레이닝에 있을 경우" */
 export const FRIENDSHIP_BANDS: readonly (string | null)[] = ['orange', 'max'];
 
