@@ -33,6 +33,8 @@ export interface GuideTargets {
    * 공략에 priority가 있으면 그 순서, 없으면 required → recommended → conditional 순서
    */
   prioritizedSkillIds: string[];
+  /** 조건부 후보(발동 조건이 맞을 때만 좋은 스킬). 우선순위에 없을 수 있다 */
+  conditionalSkillIds: string[];
   /** 'guide' = 공략이 우선순위를 정함, 'lists' = 스킬 목록 순서로 만든 값 */
   prioritySource: 'guide' | 'lists';
   /**
@@ -136,6 +138,7 @@ export function itemTargets(item: GuideItem, { profile }: GuideTargetsOptions = 
     staminaCut: r?.staminaCut ?? g.staminaCut,
     accelMin: r?.accelMin ?? g.accelMin,
     prioritizedSkillIds: prioritized.ids,
+    conditionalSkillIds: expandSkillRefs(g.conditional, profile).ids,
     prioritySource: custom.length ? 'guide' : 'lists',
     pendingCategories: prioritized.pending,
   };

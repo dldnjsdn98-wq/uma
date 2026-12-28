@@ -156,6 +156,11 @@ export const ScreenProbe = z.object({
   anchor: Anchor.optional(),
   /** 가로 기준점(선택, 넓은 화면에서만. 없으면 레이아웃의 anchorsX.default → center) */
   anchorX: AnchorX.optional(),
+  /**
+   * 실제 화면에서 자리를 잰 화면비(폭/높이) 범위(선택). 이 범위 밖에서는 판정에 쓰지 않고
+   * `ScreenLayout.unverified`로 옮겨 진단에만 쓴다. 없으면 모든 화면비에서 판정에 쓴다.
+   */
+  measured: z.tuple([z.number(), z.number()]).optional(),
 });
 export type ScreenProbe = z.infer<typeof ScreenProbe>;
 
@@ -195,6 +200,8 @@ export const ScreenLayout = z.object({
   kind: z.enum(SCREEN_KINDS),
   /** 모두 맞아야 이 화면이다 */
   probes: z.array(ScreenProbe).min(1),
+  /** 이 화면비에서 자리를 재지 않아 판정에 쓰지 않는 탐침. 프로필에 적지 않고 화면비로 옮길 때 채운다 */
+  unverified: z.array(ScreenProbe).optional(),
   /** 스크롤되는 목록 영역(없으면 고정 화면) */
   list: NormRect.optional(),
   /** 목록 열 수(인자 2열 등) */

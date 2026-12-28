@@ -12,6 +12,7 @@ import {
   live,
   lastFrameAt,
   paused,
+  factorHidden,
   screenKind,
   session,
   summary,
@@ -66,6 +67,7 @@ export const liveStatus = computed<LiveStatus>(() => {
     frames: frames.value,
     reroll: rerollStatus.value,
     own: own.value,
+    covered: factorHidden.value,
     diag:
       appSettings.value.showPreview && last
         ? [diagText(last, game), staleNote(lastFrameAt.value, clock.value)]

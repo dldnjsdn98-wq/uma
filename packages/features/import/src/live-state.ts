@@ -9,6 +9,7 @@ import {
   createCapturePipeline,
   createFrameKeeper,
   createRecognizerRegistry,
+  factorCovered,
   loadScreenProfiles,
   registerDefaultRecognizers,
   type CapturePipeline,
@@ -78,6 +79,8 @@ export interface LiveSession {
 
 export const session = signal<LiveSession | null>(null);
 export const screenKind = signal<ScreenKind | null>(null);
+/** 지금 우리 패널이 인자 상세를 덮어 읽지 못한다 */
+export const factorHidden = signal(false);
 export const paused = signal(false);
 export const frames = signal(0);
 export const lastMs = signal(0);
@@ -227,6 +230,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       frames.value = stats.processed;
       lastFrame.value = toFrameDiag(info);
       lastFrameAt.value = Date.now();
+      factorHidden.value = factorCovered(info);
       lastMs.value = Math.round(stats.lastMs);
       if (diagEnabled.value) {
         const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
@@ -246,6 +250,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     frames.value = 0;
     lastFrame.value = null;
     screenKind.value = null;
+    factorHidden.value = false;
   });
   startRerollRun();
   lastPreviewAt = -Infinity;
@@ -324,6 +329,7 @@ export function stopLive(): void {
   batch(() => {
     session.value = null;
     screenKind.value = null;
+    factorHidden.value = false;
     paused.value = false;
     preview.value?.close();
     preview.value = null;

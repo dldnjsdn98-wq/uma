@@ -316,6 +316,11 @@ function TurnSection({ turn }: { turn: NonNullable<Snap['turn']> }) {
           {m.carried.help}
         </span>
       )}
+      {turn.guessed && (
+        <span class="uma-muted" role="status">
+          {m.guessed}
+        </span>
+      )}
     </section>
   );
 }
@@ -389,11 +394,18 @@ function EventSection({ event }: { event: NonNullable<Snap['event']> }) {
   );
 }
 
+/** 처음에 보이는 힌트 수 */
+const FIRST_HINTS = 6;
+
 function HintsSection({ hints }: { hints: Snap['hints'] }) {
+  const [all, setAll] = useState(false);
+  const more = hints.length - FIRST_HINTS;
+  const shown = all ? hints : hints.slice(0, FIRST_HINTS);
+  const unsure = shown.some((h) => h.uncertain);
   return (
     <Section title={m.tabs.hints}>
       <ChipGroup label={m.tabs.hints}>
-        {hints.map((h) => (
+        {shown.map((h) => (
           <Chip
             key={h.name}
             {...(h.uncertain
@@ -408,9 +420,16 @@ function HintsSection({ hints }: { hints: Snap['hints'] }) {
           </Chip>
         ))}
       </ChipGroup>
-      {/* 패널에서는 고칠 수 없다: 무엇을 하면 되는지 알린다(D198) */}
-      {hints.some((h) => h.uncertain) && (
-        <HelpIcon label={m.hints.check}>{m.hints.checkHelp}</HelpIcon>
+      {(more > 0 || unsure) && (
+        <div class="training-bar">
+          {more > 0 && (
+            <Button size="sm" variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? m.missing.less : m.hints.more(more)}
+            </Button>
+          )}
+          {/* 패널에서는 고칠 수 없다: 무엇을 하면 되는지 알린다(D198) */}
+          {unsure && <HelpIcon label={m.hints.check}>{m.hints.checkHelp}</HelpIcon>}
+        </div>
       )}
     </Section>
   );

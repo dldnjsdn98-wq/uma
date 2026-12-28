@@ -15,6 +15,8 @@ export interface LiveStatus {
   reroll?: string | null;
   /** 읽은 본인 인자(버블의 [본인 인자 저장]). 없으면 싣지 않는다 */
   own?: LiveOwn;
+  /** 우리 패널이 읽을 자리를 덮어 읽지 못한다('factor' = 인자 상세). 덮지 않았으면 싣지 않는다 */
+  covered?: 'factor';
   /** 인식 진단일 때만: 진단 한 줄 */
   diag: string | null;
 }
@@ -38,6 +40,7 @@ export function toLiveStatus(i: {
   frames: number;
   reroll?: string | null;
   own?: LiveOwn | null;
+  covered?: boolean;
   diag: string | null;
 }): LiveStatus {
   const screen = !i.running
@@ -55,6 +58,7 @@ export function toLiveStatus(i: {
     frames: i.frames,
     reroll: i.reroll ?? null,
     ...(i.own && { own: { ...i.own } }),
+    ...(i.covered && i.running && !i.paused && { covered: 'factor' as const }),
     diag: i.diag,
   };
 }
