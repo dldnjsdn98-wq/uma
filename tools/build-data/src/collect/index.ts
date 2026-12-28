@@ -44,6 +44,10 @@ export async function collect(name: string | undefined, opts: CollectOptions): P
       return collectSkillEffects(opts);
     case 'utools-margins':
       return collectUtoolsMargins(opts);
+    case 'fan-goals': {
+      const { collectFanGoals } = await import('./fan-goals');
+      return collectFanGoals();
+    }
     case 'races': {
       const { collectRaces } = await import('./races');
       return collectRaces();

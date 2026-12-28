@@ -32,6 +32,10 @@ export const Race = z
     direction: z.enum(['right', 'left', 'straight']),
     /** 육성 일정에 나오는 칸. 비어 있으면 일정 밖 변형(구판·시나리오·스토리용) */
     schedule: z.array(RaceSlot),
+    /** 출전에 필요한 팬 수. 육성 일정에 나오는 레이스에만 있다(해가 달라도 같다) */
+    fansNeeded: z.number().int().nonnegative().optional(),
+    /** 1착의 팬 수(보너스 전). 한국판 팬 표에 없으면 비운다 */
+    fansFirst: z.number().int().positive().optional(),
   })
   .strict();
 export type Race = z.infer<typeof Race>;
