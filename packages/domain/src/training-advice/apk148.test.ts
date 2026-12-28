@@ -75,6 +75,29 @@ describe('D367 체력을 모를 때(5턴)', () => {
     expect(p.pick).toMatchObject({ kind: 'training', facts: { stat: 'wit' } });
     expect(p.alt).toMatchObject({ facts: { stat: 'power', failRate: 11 } });
   });
+  it('위험한 훈련을 건너뛰어 레이스를 추천하지 않는다: 레이스도 체력을 쓴다', () => {
+    const races = [
+      {
+        id: '1',
+        nameKo: 'G1',
+        grade: 'G1',
+        terrain: 'turf',
+        distance: 1600,
+        schedule: [15, 16].map((t) => ({ year: 1, month: 8, half: t - 14 })),
+      },
+    ] as unknown as NonNullable<AdviceInput['races']>;
+    const aptitudes = { turf: 7, dirt: 1, short: 5, mile: 7, middle: 6, long: 1 };
+    const goal = { text: '팬을 5000명 모은다', status: 'short' as const, fansLeft: null };
+    const p = plan({ ...turn, turn: 15, goal }, [speed, power], { races, aptitudes });
+    expect(p.pick).toBeNull();
+  });
+  it('평가회 전에 계획을 채울 마지막 기회는 위험해도 대안에 남는다', () => {
+    const island = { gain: 78, left: 0, goal: 'plan' as const, evalTurns: 1, done: false };
+    const p = plan(turn, [{ ...power, island }, wit]);
+    expect(p.pick).toMatchObject({ facts: { stat: 'wit' } });
+    expect(p.alt).toMatchObject({ facts: { stat: 'power', plan: 1 } });
+    expect(plan(turn, [{ ...power, island }]).alt).toMatchObject({ facts: { plan: 1 } });
+  });
   it('체력을 알면 휴식이 먼저다', () => {
     expect(plan({ ...turn, energy: 43 }, [speed, power]).pick).toMatchObject({ kind: 'rest' });
   });
@@ -130,6 +153,12 @@ describe('D370 특훈권이 버려지는 훈련(17턴)', () => {
     const rest = plan({ ...turn }, [guts(0, { failRate: 12 })]);
     expect(rest.pick).toMatchObject({ kind: 'rest' });
     expect(rest.alt).toMatchObject({ kind: 'training', ticket: true });
+  });
+  it('기믹이 권한 대안은 덮지 않고 훈련에 표시한다', () => {
+    const gimmicks = [{ name: '기믹', actions: [{ kind: 'rest' as const }] }];
+    const p = plan({ ...turn, energy: 90 }, [guts(0, { failRate: 0 })], { gimmicks });
+    expect(p.pick).toMatchObject({ kind: 'training', ticket: true });
+    expect(p.alt).toMatchObject({ kind: 'rest', gimmick: '기믹' });
   });
   it('시나리오 추천을 껐으면 말하지 않는다', () => {
     const p = trainingAdvice(

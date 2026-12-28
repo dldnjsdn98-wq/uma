@@ -45,11 +45,20 @@ type Hud = Extract<TrainingEntry, { kind: 'hud' }>;
  * 체력을 읽지 못한다. 스탯이나 스킬 Pt가 달라졌으면 시기만 아직 안 바뀐 다음 턴일 수 있어 잇지 않는다(D350)
  */
 function mergeCondition(before: Hud, next: Hud): Partial<Pick<Hud, 'energy' | 'moodText'>> {
-  const changed = (now: number | null, was: number | null) =>
+  const day = (e: Hud) => e.dateText?.replace(/\s/g, '');
+  const differs = <T>(now: T | null | undefined, was: T | null | undefined) =>
     now != null && was != null && now !== was;
+  // 확인 수가 0인 칸은 이 화면에서 읽은 값이 아니라 견주지 않는다
+  const cells = (e: Hud) => [
+    ...e.stats.map((v, i) => (e.agree?.stats[i] === 0 ? null : v)),
+    e.agree?.skillPt === 0 ? null : e.skillPt,
+  ];
+  const was = cells(before);
+  // 남은 턴을 못 읽은 것은 다른 턴이라는 뜻이 아니다
   if (
-    changed(next.skillPt, before.skillPt) ||
-    next.stats.some((v, i) => changed(v, before.stats[i] ?? null))
+    differs(day(next), day(before)) ||
+    differs(next.turnsLeft, before.turnsLeft) ||
+    cells(next).some((v, i) => differs(v, was[i]))
   )
     return {};
   return {
@@ -67,9 +76,11 @@ function mergeHud(before: Hud, next: Hud): Hud {
   const sameTurn =
     (next.dateText ?? before.dateText) === before.dateText &&
     (next.turnsLeft ?? before.turnsLeft) === before.turnsLeft;
-  const merged: Hud = sameTurn
-    ? { ...next, ...mergeGoal(next.goal, before.goal), ...mergeCondition(before, next) }
-    : next;
+  const merged: Hud = {
+    ...next,
+    ...mergeCondition(before, next),
+    ...(sameTurn ? mergeGoal(next.goal, before.goal) : {}),
+  };
   // 남은 턴이 있던 화면이 '실전'이 됐으면 시기만 아직 못 읽은 다음 턴이다: 이 턴을 레이스만 하는 턴으로 적지 않는다
   const { raceDay: _, ...rest } = merged;
   const now: Hud = before.turnsLeft && merged.raceDay ? rest : merged;

@@ -448,7 +448,13 @@ function firstTwo(
     !enough && i.turn?.energy != null && weakTurn(i, off, style, pressed)
       ? lightTurn(i, off, style, pressed)
       : null;
-  const pick = line.find((c) => !tooRisky(i, c)) ?? race;
+  const first = line.find((c) => !tooRisky(i, c)) ?? race;
+  // 실패율이 높다는 것은 체력이 낮다는 뜻이다: 위험한 훈련을 건너뛰어 앞에 온 레이스는 추천하지 않는다
+  const skipped = !!line[0] && tooRisky(i, line[0]);
+  const pick = skipped && first?.kind === 'race' ? null : first;
+  // 평가회 전에 계획을 채울 마지막 기회는 위험해도 대안에 남긴다
+  const fills = line.find((c) => tooRisky(i, c) && completes(c));
+  if (fills) return { pick, alt: fills };
   if (!pick) return { pick: null, alt: null };
 
   // 안 눌러 본 우정 훈련은 추천이나 대안 가운데 하나에 꼭 들어간다
@@ -623,6 +629,7 @@ function withTicket(
   const keep =
     alt?.kind === 'race' ||
     (alt?.kind === 'outing' && alt.why === 'save') ||
+    !!alt?.gimmick ||
     mustShow(i, lined, { pick, alt });
   if (special && wastes(pick) && !keep) return { pick, alt: special };
   const mark = (c: TurnChoice | null) => (c && wastes(c) ? { ...c, ticket: true as const } : c);

@@ -2684,6 +2684,14 @@ describe('같은 화면을 다시 읽을 때 체력과 의욕(D367, 실기기 AP
     // 새로 읽은 값이 있으면 그것이다
     expect(last(row(43, '보통'), row(null, '보통'), row(42, '양호'))).toEqual([5, 42, 'good']);
   });
+  it('아직 확인하지 않은 칸(앞 턴의 값)이 바뀐 것과, 남은 턴이 잠깐 안 읽힌 것은 다른 턴이 아니다', () => {
+    const agree = (n: number, first = n) => ({ agree: { stats: [first, n, n, n, n], skillPt: n } });
+    const stale = { stats: [140, ...S5.slice(1)], ...agree(2, 0) };
+    expect(last(row(43, '보통', stale), row(null, '보통', agree(2)))).toEqual([5, 43, 'normal']);
+    const day = (turnsLeft: number | null, energy: number | null) =>
+      hud('h9', '클래식급 4월 전반', S5, { turnsLeft, energy, moodText: '보통', skillPt: 278 });
+    expect(last(day(7, 43), day(null, null), day(7, null))).toEqual([31, 43, 'normal']);
+  });
   it('스탯이나 Pt가 달라졌으면 다음 턴일 수 있어 잇지 않는다(D350)', () => {
     expect(last(row(43, '보통'), row(null, null, { skillPt: 290 }))).toEqual([5, null, null]);
   });
