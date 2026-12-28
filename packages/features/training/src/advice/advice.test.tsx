@@ -1095,7 +1095,7 @@ describe("'인식 진단'의 추천 줄", () => {
     expect(lines).toEqual([]);
     await diagnose(true);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^UmaCapture advice turn=31 pick=training:speed\/fills alt=/);
+    expect(lines[0]).toMatch(/^UmaCapture advice turn=31 pick=speed:fill,fail=0/);
     // 같은 추천이면 다시 남기지 않는다: 값만 바뀌거나, 이벤트 화면에 가렸다 돌아와도
     readHud({ skillPt: 101 });
     eventHeld.value = true;
@@ -1116,6 +1116,32 @@ describe("'인식 진단'의 추천 줄", () => {
     expect(M.menuReads.value.map((r) => r.turn)).toEqual([31, 31]);
     expect(lines).toEqual([]);
     M.clearTrainingMenu();
-    expect(lines).toEqual(['UmaCapture advice turn=32 pick=n alt=n more=n needs=n row=n']);
+    expect(lines).toEqual(['UmaCapture advice turn=32 pick=n alt=n']);
+  });
+  it('이벤트는 그 화면이 떠 있을 때만 남긴다', async () => {
+    const data = await import('../data.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const choice = (index: number, value: number) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [{ type: 'stat', stat: 'speed', value }], raw: [] }],
+    });
+    const event = { id: 's1-e1', nameKo: '다른 이벤트', step: null, condition: null, jpRef: null };
+    const items = [{ ...event, choices: [choice(0, 5), choice(1, 20)] }];
+    const file = { items } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    const events = () => lines.filter((l) => l.includes('event='));
+    try {
+      await diagnose(true);
+      S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+      expect(events()).toEqual([]);
+      S.screenKind.value = 'training-event';
+      expect(events()).toEqual(['UmaCapture advice event=s1-e1 choice=2 why=stat']);
+    } finally {
+      S.screenKind.value = null;
+      data.deckEvents.value = null;
+    }
   });
 });

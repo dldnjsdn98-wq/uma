@@ -9,6 +9,7 @@ import {
   latestTurn,
   resolveScenario,
   type CarriedCells,
+  type ChoiceAdvice,
 } from '@uma/domain/training';
 import { comingPt, pointGap, shortfalls, usesTargets } from '@uma/domain/training-advice';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
@@ -17,7 +18,7 @@ import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/select
 import { liveFound } from '@uma/feature-import/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
-import { planDiag } from './advice/advice-diag.ts';
+import { choiceDiag, planDiag } from './advice/advice-diag.ts';
 import {
   adviceInput,
   adviceNow,
@@ -29,7 +30,7 @@ import {
 import { menuReads } from './advice/menu-reads.ts';
 import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
-import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
+import { catalog, deckEvents, names, races, scenarios, skills, tiers } from './data.ts';
 import { awaitingTraining, cover, eventHeld, hudCovered, stalled } from './frame-watch.ts';
 import { deckOffer } from './deck-match-state.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
@@ -88,7 +89,7 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
  * 지금 이벤트의 추천 선택지(TRN-15). [추천 보기]를 따른다.
  * 체력과 의욕은 이벤트 화면에서 읽은 것만 쓴다. 턴 기록의 값은 훈련이나 휴식 전의 것일 수 있다
  */
-export const choiceNow = computed<ChoiceAdviceView | null>(() => {
+const choicePlan = computed<ChoiceAdvice | null>(() => {
   if (!activeId.value || !adviceOn.value) return null;
   const s = state.value;
   const profile = activeGoalProfile.value;
@@ -103,7 +104,7 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
     factorRun: factorRun.value,
   };
   const gaps = shortfalls(target);
-  const advice = choiceAdvice({
+  return choiceAdvice({
     state: s,
     events: deckEvents.value?.index ?? null,
     tiers: tiers.value,
@@ -126,8 +127,11 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
     gaps,
     gapsUnread: !gaps && !!target.targetStats && usesTargets(target),
   });
-  return advice && choiceAdviceView(advice);
 });
+/** 그 표시용 값 */
+export const choiceNow = computed<ChoiceAdviceView | null>(
+  () => choicePlan.value && choiceAdviceView(choicePlan.value),
+);
 
 /** 못 받은 힌트(TRN-14)의 표시용 값 */
 export const missingNow = computed<MissingHintView[]>(() =>
@@ -147,14 +151,18 @@ export const carriedNow = computed<CarriedCells | null>(() =>
   hudCovered.value ? (latestTurn(state.value)?.carried ?? null) : null,
 );
 
+/** 이벤트 화면이 떠 있음. 패널이 제목을 덮어 화면을 못 알아보는 동안에도 보던 선택지는 그대로 둔다(D85) */
+const eventOnScreen = computed(
+  () =>
+    !state.value.ended &&
+    (screenKind.value === 'training-event' || (screenKind.value === 'other' && eventHeld.value)),
+);
+
 const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
     live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
-    // 패널이 제목을 덮어 화면을 못 알아보는 동안에도 보던 선택지는 그대로 둔다(D85)
-    eventOnScreen:
-      !state.value.ended &&
-      (screenKind.value === 'training-event' || (screenKind.value === 'other' && eventHeld.value)),
+    eventOnScreen: eventOnScreen.value,
     cover: cover.value,
     carried: carriedNow.value,
     events: deckEvents.value?.index ?? null,
@@ -183,27 +191,36 @@ const snapshot = computed<OverlaySnapshot>(() =>
 );
 
 /**
- * 이번 턴의 추천의 진단 줄. 보일 추천이 없는 화면이거나 턴을 모르면 null. 턴이 막 바뀌어 앞 턴에 눌러 본 훈련이 아직 남아 있는 사이의 추천은
+ * 이번 턴의 추천의 진단 줄. 보일 추천이 없는 화면이면 null. 턴이 막 바뀌어 앞 턴에 눌러 본 훈련이 아직 남아 있는 사이의 추천은
  * 적지 않는다(`settleTrainingMenu`가 곧 지운다)
  */
 const planLine = computed(() => {
   const plan = planNow.value;
-  const turn = adviceInput.value?.turn?.turn;
-  if (!plan || !turn || menuReads.value.some((r) => r.turn !== turn)) return null;
-  return planDiag(plan, turn);
+  const turn = adviceInput.value?.turn?.turn ?? null;
+  if (!plan || (turn != null && menuReads.value.some((r) => r.turn !== turn))) return null;
+  return planDiag(plan, turn, races.value);
+});
+/**
+ * 지금 이벤트의 추천 선택지의 진단 줄. 그 이벤트가 떠 있고 추천이 있을 때만: 추천이 없는 것은 이미 골랐거나 아직 덜 읽어서일 수도
+ * 있어 '없음'이라고 적지 않는다
+ */
+const choiceLine = computed(() => {
+  const advice = live.value && eventOnScreen.value ? choicePlan.value : null;
+  const id = state.value.current?.eventId;
+  return advice && id ? choiceDiag(id, advice) : null;
 });
 /** 줄이 바뀔 때마다 한 번 남긴다. 가려졌다 같은 추천이 돌아오면 다시 남기지 않는다. 진단을 끄면 계산도 하지 않는다 */
-function logChanges(): () => void {
+function logChanges(line: { readonly value: string | null }): () => void {
   let last: string | null = null;
   return effect(() => {
     if (!diagOn.value) {
       last = null;
       return;
     }
-    const now = planLine.value && `${activeId.value} ${planLine.value}`;
+    const now = line.value && `${activeId.value} ${line.value}`;
     if (!now || now === last) return;
     last = now;
-    debugLog(planLine.value!);
+    debugLog(line.value!);
   });
 }
 
@@ -225,12 +242,12 @@ export function wireOverlay(): (() => void) | undefined {
     const snap = snapshot.value;
     if (overlayState.value.open) overlay.publish('training', snap);
   });
-  const offLog = logChanges();
+  const offLogs = [planLine, choiceLine].map(logChanges);
   return () => {
     off();
     offActions();
     stop();
-    offLog();
+    for (const f of offLogs) f();
     overlayWired = false;
   };
 }

@@ -1,6 +1,13 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { TrainingFacts, TurnChoice } from '@uma/domain/training-advice';
-import { planDiag } from './advice-diag.ts';
+import raceData from '../../../../data/generated/races.json';
+import type { Race } from '@uma/schema/data';
+import { choiceDiag, planDiag } from './advice-diag.ts';
+
+const RACES = raceData.items as unknown as Race[];
+const NHK = RACES.find((r) => r.nameKo === 'NHK 마일컵')!;
+const TURN =
+  (NHK.schedule[0]!.year - 1) * 24 + (NHK.schedule[0]!.month - 1) * 2 + NHK.schedule[0]!.half;
 
 const facts = (x: Partial<TrainingFacts> = {}): TrainingFacts => ({
   stat: 'wit',
@@ -40,55 +47,77 @@ const race = {
   streakRisk: true,
   terrain: 'turf',
   distance: 'mile',
-  names: ['NHK 마일컵'],
+  names: [NHK.nameKo],
 } as const;
-const entry = {
-  kind: 'race',
-  why: 'entry',
-  raceId: '100101',
-  name: '페브러리 스테이크스',
-  cost: null,
-  lowEnergy: null,
-  streak: null,
-} as const;
-const line = (pick: TurnChoice | null, alt: TurnChoice | null = null) =>
-  planDiag({ pick, alt }, 61);
+const line = (pick: TurnChoice | null, alt: TurnChoice | null = null, turn: number | null = 61) =>
+  planDiag({ pick, alt }, turn, RACES);
 
-it('확인표 도구가 읽는 모양이다', () => {
+it('추천, 대안, 더 눌러 볼 훈련을 한 줄로 적는다', () => {
   expect(
     line(
-      { ...training({}, { best: true }), more: 'power' },
+      { ...training({ friendship: true, failRate: 4 }), more: 'power' },
       { kind: 'rest', why: 'energy', energy: 40, minFail: 4 },
     ),
-  ).toBe(
-    'UmaCapture advice turn=61 pick=training:wit/best alt=rest/energy more=power needs=n row=n',
-  );
-  expect(line(null)).toBe('UmaCapture advice turn=61 pick=n alt=n more=n needs=n row=n');
+  ).toBe('UmaCapture advice turn=61 pick=wit:friendship,fail=4 alt=rest:energy more=power');
+  expect(line(null, null, null)).toBe('UmaCapture advice turn=n pick=n alt=n');
 });
 
-it.each<[TurnChoice, string]>([
-  [training({}, { best: true, fillsMost: 'wit', onlySafe: true }), 'training:wit/best'],
-  [training({}, { fillsMost: 'all', onlySafe: true }), 'training:wit/fills'],
-  [training({}, { onlySafe: true }), 'training:wit/safe'],
-  [training({ friendship: true }), 'training:wit/other'],
-  [{ kind: 'press', why: 'reread', stats: ['wit', 'speed'], names: [] }, 'press:wit+speed/reread'],
-  [{ kind: 'press', why: 'hint', stats: ['guts'], names: ['스킬'] }, 'press:guts/hint'],
-  [{ kind: 'special', why: 'expiring', friends: 2, hint: false }, 'special/expiring'],
-  [{ kind: 'outing', why: 'gimmick', gimmick: '기믹의 이름' }, 'outing/gimmick'],
-  [{ ...race, names: [...race.names] }, 'race/weak'],
-  [entry, 'race:100101/entry'],
-  // 직접 적은 이름이 id 자리에 있어도 내보내지 않는다
-  [{ ...entry, raceId: '직접 적은 이름' }, 'race:n/entry'],
-])('추천 하나: %#', (c, want) => {
-  expect(/ pick=(\S+) alt=n /.exec(line(c))![1]).toBe(want);
-  expect(line(c)).toMatch(/^[\x20-\x7e]+$/);
+describe('추천 하나', () => {
+  const pick = (c: TurnChoice, turn = 61) => /pick=(\S+)/.exec(line(c, null, turn))![1];
+  it.each<[TurnChoice, string]>([
+    [training({ plan: 1, friendship: true }), 'wit:plan,fail=0'],
+    [training({ bond: 2, failRate: null }), 'wit:bond,fail=n'],
+    [
+      training({ hint: { supportId: null, names: ['가'] } }, { best: true }),
+      'wit:hint,fail=0,best=1',
+    ],
+    [training({ fill: 20 }), 'wit:fill,fail=0'],
+    [training({ needPt: 90 }), 'wit:skillPt,fail=0'],
+    [training({}, { versus: { better: 'bond', by: 1, worse: 'fail' } }), 'wit:bond<fail,fail=0'],
+    [
+      { kind: 'press', why: 'friendship', stats: ['speed', 'wit'], names: [] },
+      'press.speed+wit:friendship',
+    ],
+    [{ kind: 'press', why: 'reread', stats: ['guts'], names: [] }, 'press.guts:reread'],
+    [{ kind: 'special', why: 'expiring', friends: 2, hint: false }, 'special:expiring'],
+    [{ kind: 'outing', why: 'gimmick', gimmick: '기믹의 이름' }, 'outing:gimmick,gimmick=1'],
+  ])('%#: 행동과 규칙', (c, want) => expect(pick(c)).toBe(want));
+  it('인자작은 힌트가 우정보다 먼저다. 기믹 말고 이유가 없으면 기믹이다', () => {
+    const both = training({ friendship: true, hint: { supportId: null, names: ['가'] } });
+    expect(pick(both)).toBe('wit:friendship,fail=0');
+    expect(planDiag({ pick: both, alt: null, factorRun: true }, 61, RACES)).toContain('wit:hint,');
+    expect(pick({ ...training({}), gimmick: '이름' })).toBe('wit:gimmick,fail=0,gimmick=1');
+  });
+  it('레이스는 id로 적고, 팬 수·연속 출전·특훈권을 붙인다', () => {
+    expect(pick({ ...race, names: [...race.names] }, TURN)).toBe(`race.${NHK.id}:weak`);
+    const more = { needs: [20_000], inRow: 2, last: true, ticket: true as const };
+    expect(pick({ ...race, names: [...race.names], ...more }, TURN)).toBe(
+      `race.${NHK.id}:weak,need=20000,last=1,row=2,ticket=1`,
+    );
+    expect(pick({ ...race, names: ['자료에 없는 레이스'] })).toBe('race.n:weak');
+    const entry = {
+      kind: 'race',
+      why: 'entry',
+      cost: null,
+      lowEnergy: null,
+      streak: null,
+    } as const;
+    expect(pick({ ...entry, raceId: NHK.id, name: NHK.nameKo, fansShort: 6000 })).toBe(
+      `race.${NHK.id}:entry,short=6000`,
+    );
+    // 직접 적은 이름이 id 자리에 있어도 내보내지 않는다
+    expect(pick({ ...entry, raceId: '직접 적은 이름', name: null })).toBe('race.n:entry');
+  });
 });
 
-it('필요한 팬 수와 이어 나간 수는 추천이나 대안의 레이스에서 적는다', () => {
-  const far = { ...race, names: ['가', '나'], needs: [20_000, 350], inRow: 2 };
-  expect(line(far)).toMatch(/ needs=20000 row=2$/);
-  expect(line(training({}), far)).toMatch(/ needs=20000 row=2$/);
-  // 이유에 보이는 것은 가장 앞 레이스의 것뿐이다
-  expect(line({ ...far, needs: [null, 350] })).toMatch(/ needs=n row=2$/);
-  expect(line({ ...entry, fansShort: 4000, inRow: 1 })).toMatch(/ needs=n row=1$/);
+it('선택지는 이벤트의 id와 1부터 세는 번호로 적는다', () => {
+  const advice = {
+    choiceIndex: 1,
+    reason: { kind: 'energy', energy: 40, gain: 30 },
+    branched: false,
+    harm: { chainEnds: null, statuses: [] },
+  } as const;
+  expect(
+    choiceDiag('s30001-af8941e6', { ...advice, harm: { chainEnds: null, statuses: [] } }),
+  ).toBe('UmaCapture advice event=s30001-af8941e6 choice=2 why=energy');
 });
