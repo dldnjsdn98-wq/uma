@@ -1,5 +1,5 @@
 /** 육성 시작 화면의 대조 순서(D138): 대조기는 한 종류의 색인만 들고 있어, 종류를 바꿀 때마다 다시 만든다 */
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { FrameInfo } from '@uma/vision';
 import type { AnalyzedFrame, FrameAnalyzerPort, RecognizerContext } from '../registry.ts';
 import { trainingStartRecognizer } from './training-start.ts';
@@ -94,4 +94,58 @@ it('가렸던 칸은 보인 프레임만으로 평균을 내고, 세 번 볼 때
   matches = 0;
   await run([true, true, true, false, false, false, false, false]);
   expect(matches).toBe(6);
+});
+
+describe('SR·R 서포트(D353)', () => {
+  /** 칸(support0~2)마다 종류별로 맞는 카드. Error면 그 종류를 읽지 못한다 */
+  async function read(at: Partial<Record<string, [id: string, count: number][] | Error>>[]) {
+    const asked: string[] = [];
+    const ctx = {
+      analyzer: {
+        match: async (_id: number, r: { x: number; y: number }, kind: string) => {
+          const slot = r.y / 100;
+          asked.push(`${kind}:${slot}`);
+          const hits = at[slot]![kind] ?? [];
+          if (hits instanceof Error) throw hits;
+          return hits.length
+            ? [{ x: r.x, y: r.y, hits: hits.map(([id, count]) => ({ id, count })) }]
+            : [];
+        },
+      } as unknown as FrameAnalyzerPort,
+      ocr: null,
+      signal: new AbortController().signal,
+      options: {},
+    } as unknown as RecognizerContext;
+    const regions = Object.fromEntries(at.map((_, i) => [`support${i}`, [0.1, i / 10, 0.1, 0.05]]));
+    const info = {
+      id: 0,
+      kind: 'training-start',
+      area: { x: 0, y: 0, width: 100, height: 1000 },
+      layout: { regions },
+    } as unknown as FrameInfo;
+    const [e] = await trainingStartRecognizer().recognize(
+      { index: 0, at: 0, info, kindChanged: true } as AnalyzedFrame,
+      ctx,
+    );
+    const supports = e?.type === 'training-start' ? e.supports : [];
+    return { asked, ids: supports.slice(0, at.length).map((s) => s.map((a) => a.id)) };
+  }
+
+  it('SSR로 찾은 칸은 SR·R과 견주지 않고, 못 찾은 칸만 견준다', async () => {
+    const { asked, ids } = await read([
+      { supports: [['30001', 12]], 'low-supports': [['20001', 90]] },
+      { 'low-supports': [['20002', 60]] },
+    ]);
+    expect(ids).toEqual([['30001'], ['20002']]);
+    expect(asked).toEqual(['supports:0', 'supports:1', 'low-supports:1']);
+  });
+
+  it('조금만 맞으면 비우고, SR·R 자료를 못 읽어도 나머지 칸은 낸다', async () => {
+    const low = new Error('templates-unavailable');
+    expect((await read([{ 'low-supports': [['10041', 14]] }])).ids).toEqual([[]]);
+    expect((await read([{ supports: [['30001', 80]] }, { 'low-supports': low }])).ids).toEqual([
+      ['30001'],
+      [],
+    ]);
+  });
 });

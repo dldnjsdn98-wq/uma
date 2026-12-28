@@ -3,6 +3,8 @@
  * 경로는 이 패키지 루트 기준 상대 경로다. 앱은 빌드 도구(Vite 등)로 이 폴더를 정적 자산으로 내보내고
  * 기준 URL을 넘겨 쓴다: assetUrl('cards', '100101', 48, base)
  */
+import type { OrbTemplateKind } from '@uma/schema/data';
+
 export type ImageKind = 'cards' | 'supports';
 /** 화면 썸네일 크기 단계(05 문서 5.3). 생략하면 원본 크기 */
 export type ThumbSize = 32 | 48 | 72 | 112;
@@ -33,7 +35,7 @@ export const supportImage = (id: string | number, size?: ThumbSize): string =>
   imagePath('supports', id, size);
 
 /** ORB 템플릿 파일 경로 */
-export const orbTemplatePaths = (kind: ImageKind): { meta: string; bin: string } => ({
+export const orbTemplatePaths = (kind: OrbTemplateKind): { meta: string; bin: string } => ({
   meta: `vision/orb-${kind}.json`,
   bin: `vision/orb-${kind}.bin`,
 });
