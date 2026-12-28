@@ -137,6 +137,15 @@ export const m = {
     restoreOne: (name: string) => `${name} 다시 넣기`,
     restoreAll: '모두 다시 넣기',
   },
+  overlap: {
+    skip: '본육성에서 얻는 스킬 빼기',
+    help: '본육성 덱과 최종 주자로 얻을 수 있는 스킬은 챙기지 않아요. 힌트와 이벤트는 확률이라 못 얻을 수도 있어요. 직접 필수로 넣은 스킬은 그대로 챙겨요',
+    title: (n: number) => `본육성에서 얻음 ${n}개`,
+    mark: '본육성에서 얻음',
+    noDeck: '본육성 덱을 정하면 겹치는 스킬을 빼고 추천해요',
+    setDeck: '본육성 덱 정하기',
+    nothingLeft: '목표 스킬을 모두 본육성에서 얻을 수 있어 추천할 카드가 없어요',
+  },
   options: {
     heading: '다른 추천 덱',
     title: (n: number) => `추천 ${n}`,
@@ -195,7 +204,7 @@ export const m = {
     slot: (i: number) => (i === RENTAL_SLOT ? '6번 대여' : `${i + 1}번`),
     clear: '비우기',
     obtainable: (n: number) => `획득 가능 스킬 ${n}`,
-    help: '본육성에서 얻는 스킬과 같은 계열은 인자작 추천 우선순위를 낮춰요(×0.15)',
+    help: '여기서 얻을 수 있는 스킬과 같은 계열은 인자작 덱에서 챙기지 않아요. 인자작 덱 탭에서 끌 수 있어요',
     skillsTitle: (n: number) => `본육성 획득 가능 스킬 ${n}개`,
     unsuitable: '목표 부적합',
     filter: {

@@ -23,8 +23,9 @@ import { DeckCards } from './DeckCards.tsx';
 import { ChosenDeck, DeckOptions } from './DeckOptions.tsx';
 import { DeckSkills } from './DeckSkills.tsx';
 import { DeckTree } from './DeckTree.tsx';
+import { MainOverlap } from './MainOverlap.tsx';
 import { m } from './messages.ts';
-import type { Design, DesignContext } from './model.ts';
+import { skipsMain, type Design, type DesignContext } from './model.ts';
 import { traineeId } from './store.ts';
 import {
   ExcludedSkills,
@@ -160,6 +161,8 @@ export function FactorTab({
 }: Pick<ShownDesign, 'ctx' | 'design'> & Partial<ShownDesign>) {
   const { data, state } = ctx;
   const missing = missingTargets(design);
+  const nothingLeft =
+    skipsMain(state) && !design.coverage.targets.length && !design.slots.some(Boolean);
   const [selected, setSelected] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
   // 다른 기능이 스킬을 넘기면(deck.wantSkills) 카드 찾기를 펼친다
@@ -178,9 +181,16 @@ export function FactorTab({
       <Collapsible title={cm.title(state.required.length)} open={finding} onOpenChange={setFinding}>
         <CasesPanel ctx={ctx} design={design} />
       </Collapsible>
+      <MainOverlap ctx={ctx} />
       <ChosenDeck ctx={ctx} design={design} best={best} lost={lost} />
-      <Summary data={data} design={design} />
-      <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
+      {nothingLeft ? (
+        <p role="status">{m.overlap.nothingLeft}</p>
+      ) : (
+        <>
+          <Summary data={data} design={design} />
+          <DeckCards ctx={ctx} design={design} selected={selected} onPick={setSelected} />
+        </>
+      )}
       {retryEvents && (
         <div class="deck-row" role="alert">
           {cm.failed}
