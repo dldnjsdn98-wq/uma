@@ -8,7 +8,7 @@ import type {
   AndroidBridge,
   AndroidCaptureStartOptions,
 } from './android-bridge.ts';
-import { cleanOutlines } from './outlines.ts';
+import { cleanLine, cleanOutlines } from './outlines.ts';
 import { watchOverlayState } from './overlay-state.ts';
 import {
   capabilitySet,
@@ -120,6 +120,13 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
     async setOutlines(outlines) {
       try {
         return (await bridge.overlay.setOutlines?.(cleanOutlines(outlines))) ?? false;
+      } catch {
+        return false;
+      }
+    },
+    async setBubbleLine(line) {
+      try {
+        return (await bridge.overlay.setBubbleLine?.(cleanLine(line))) ?? false;
       } catch {
         return false;
       }

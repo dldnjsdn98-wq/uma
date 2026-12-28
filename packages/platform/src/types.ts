@@ -1,7 +1,7 @@
 import type { Capability } from '@uma/schema';
 import type { CaptureSourceInfo, FrameSource } from '@uma/schema/capture';
 import type { PlatformAi } from './ai.ts';
-import type { OverlayOutline } from './outlines.ts';
+import type { BubbleLine, OverlayOutline } from './outlines.ts';
 import { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
 export type PlatformKind = 'web' | 'desktop' | 'android';
@@ -194,6 +194,12 @@ export interface PlatformOverlay {
    * 돌려준 함수로 끊는다. 지원하지 않는 기기에서는 부르지 않는다.
    */
   onOutlinesLost(cb: () => void): () => void;
+  /**
+   * 버블 옆 한 줄(T26). null이면 지운다. 터치는 모두 게임으로 가고, 패널을 펼치면 숨는다.
+   * 받아들였거나 지웠으면 true, 버블이 없거나 지원하지 않는 기기면 아무 일 없이 false.
+   * 버블을 닫거나 화면 공유가 끝나면 스스로 지우고 되살리지 않는다: 버블이 다시 뜨면(onState) 그때의 글자를 다시 보낸다.
+   */
+  setBubbleLine(line: BubbleLine | null): Promise<boolean>;
 }
 
 /**
