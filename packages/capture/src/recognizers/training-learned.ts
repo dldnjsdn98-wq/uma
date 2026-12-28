@@ -90,10 +90,15 @@ type Dialog = { kind: 'confirm'; top: number } | { kind: 'done' } | null;
 const NAME_TRIES = 4;
 
 /**
- * 확인 창이 닫히고 완료 창이 뜨는 사이에 스킬 화면이 잠깐 보일 수 있다(D366, 실기기 0.5초). 확인 창을 마지막으로 본 뒤 이만큼
- * 안에 완료 창이 떠야 그 확인 창의 것이다: 취소하고 다시 골라 사는 데는 이보다 오래 걸린다
+ * 확인 창이 닫히고 완료 창이 뜨는 사이에 스킬 화면이 잠깐 보일 수 있다(D366, 실기기 0.5초). 스킬 화면을 처음 본 뒤 이만큼 안에
+ * 완료 창이 떠야 그 확인 창의 것이다: 취소하고 다시 골라 사는 데는 이보다 오래 걸린다
  */
 const DONE_WITHIN_MS = 2000;
+/**
+ * 마지막으로 본 확인 창과 그 스킬 화면 사이. 멈춘 화면은 2초(`keepAliveMs`)마다 한 장만 오므로 확인 창은 누르기 한참 전에
+ * 본 것일 수 있다. 이보다 훨씬 길면 그 사이를 못 본 것이라 믿지 않는다
+ */
+const CONFIRM_GAP_MS = 4000;
 /** 고른 줄의 이름이 확인 창의 어느 이름과도 이만큼 닮지 않았으면 다시 고른 것이다 */
 const SAME_NAME = 0.6;
 
@@ -116,9 +121,9 @@ export function trainingLearnedRecognizer(
     total: number | null;
   } | null = null;
   let confirmed = false;
-  /** 확인 창을 마지막으로 본 때, 그 뒤에 스킬 화면이 보였는지 */
+  /** 확인 창을 마지막으로 본 때와, 그 뒤에 스킬 화면을 처음 본 때(아직이면 null) */
   let confirmAt = -Infinity;
-  let away = false;
+  let awayAt: number | null = null;
   /** 확인 창이 떴을 때 스킬 화면에서 고른 표시가 보이던 줄. 스킬 화면이 잠깐 다시 보이면 picked는 비워진다 */
   let chosen: string[] = [];
   const forget = () => {
@@ -126,12 +131,13 @@ export function trainingLearnedRecognizer(
     title = null;
     list = null;
     confirmed = false;
-    away = false;
+    awayAt = null;
     chosen = [];
   };
   /** 확인 창에서 스킬 화면으로 돌아왔는데 취소한 것이 분명한지: 오래 지났거나 다른 스킬을 골랐다 */
   const cancelled = (at: number) => {
-    if (at - confirmAt > DONE_WITHIN_MS) return true;
+    const from = awayAt ?? at;
+    if (from - confirmAt > CONFIRM_GAP_MS || at - from > DONE_WITHIN_MS) return true;
     const known = [...names.keys()];
     return (
       !list?.left &&
@@ -232,17 +238,17 @@ export function trainingLearnedRecognizer(
       if (kind === 'training-skills' || kind === 'training-hud' || kind === 'training-event') {
         armed = kind === 'training-skills';
         if (!armed || !confirmed || cancelled(frame.at)) forget();
-        else away = true;
+        else awayAt ??= frame.at;
         return [];
       }
       if (!armed || !ctx.ocr) return [];
       const dialog = await attempt(ctx, 'learn', () => findDialog(frame, ctx));
       if (dialog?.kind === 'confirm') {
         // 스킬 화면을 거쳐 온 확인 창은 새로 고른 것이다: 앞의 이름을 섞지 않는다
-        if (away) {
+        if (awayAt !== null) {
           names = new Map();
           list = null;
-          away = false;
+          awayAt = null;
           confirmed = false;
         }
         if (!confirmed) chosen = [...picked.values()];
@@ -251,8 +257,8 @@ export function trainingLearnedRecognizer(
         await attempt(ctx, 'learn names', () => readNames(frame, ctx, dialog.top));
       }
       if (dialog?.kind !== 'done') return [];
-      if (away && cancelled(frame.at)) forget();
-      away = false;
+      if (awayAt !== null && cancelled(frame.at)) forget();
+      awayAt = null;
       // 확인 창은 고른 줄을 모두 산다. 못 읽은 카드가 있으면 고른 표시를 보던 줄로 채우되, 창의 카드 수와 꼭 맞을 때만이다:
       // 사지 않은 스킬을 배운 것으로 적느니 못 배운 것으로 남긴다
       let filled = 0;

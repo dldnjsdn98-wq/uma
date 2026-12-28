@@ -14,7 +14,7 @@ import {
   registerTrainingRecognizers,
   type RecognitionEvent,
 } from '@uma/capture';
-import type { NormRect } from '@uma/schema/capture';
+import type { FrameSource, NormRect } from '@uma/schema/capture';
 import { createFrameAnalyzer, type RgbaImage } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
 
@@ -53,19 +53,28 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
   async function run(
     images: RgbaImage[],
     occlusionsAt: (frame: number) => NormRect[] = () => [],
+    /** 프레임마다의 시각(ms). 없으면 0.4초 간격 */
+    times?: readonly number[],
   ): Promise<Skill[]> {
     const registry = createRecognizerRegistry();
     registerTrainingRecognizers(registry);
     const events: RecognitionEvent[] = [];
     let index = -1;
+    const even = arraySource(
+      images.map((image, k) => async () => {
+        index = k;
+        return image;
+      }),
+      { intervalMs: 400 },
+    );
+    const source: FrameSource = {
+      ...even,
+      async *frames() {
+        for await (const f of even.frames()) yield { ...f, at: times?.[f.index] ?? f.at };
+      },
+    };
     await createCapturePipeline({
-      source: arraySource(
-        images.map((image, k) => async () => {
-          index = k;
-          return image;
-        }),
-        { intervalMs: 400 },
-      ),
+      source,
       analyzer: localAnalyzer(
         createFrameAnalyzer({
           matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
@@ -137,6 +146,23 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
         `${n}`,
       ).toEqual(NAMES);
     }
+  }, 120_000);
+
+  it('멈춘 확인 창은 2초에 한 장만 온다: 누르기 한참 전에 본 것이어도 배운 것으로 낸다(D366)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const learned = async (times: number[]) =>
+      (await run([picked, picked, confirm, picked, done], undefined, times))
+        .filter((e) => e.acquired)
+        .map((e) => hangul(e.name));
+    // 확인 창의 마지막 프레임 → 1.9초 뒤 스킬 화면 → 0.55초 뒤 완료
+    expect(await learned([0, 400, 1000, 2900, 3450])).toEqual(NAMES);
+    // 인식이 한참 멈춰 그 사이를 못 봤거나, 스킬 화면으로 돌아온 지 오래면 취소했을 수 있다
+    expect(await learned([0, 400, 1000, 9000, 9550])).toEqual([]);
+    expect(await learned([0, 400, 1000, 1500, 4000])).toEqual([]);
   }, 120_000);
 
   it('취소하고 다른 스킬을 골라 사면 새 확인 창의 것만 낸다(D366)', async () => {
