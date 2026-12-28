@@ -70,6 +70,7 @@ interface PlatformOverlay {
 - 인식을 다시 시작하거나 다시 연결하면 자리가 그대로여도 한 번 다시 낸다. 받는 쪽은 멈출 때 자리를 버린다.
 - `avoid`는 `screen: null`인 화면(육성 메인 등)에서도 낸다. `avoid`만 바뀌어도 낸다.
 - `event`의 `key`는 `training-event`의 `key`와 글자까지 같다. 다르면 한 줄로 대신한다.
+- 이벤트가 바뀐 프레임에서는 `screen: null`을 **새 이벤트의 `key`** 로 낸다. 앞에서 이미 null이었어도 한 번 내고, 같은 프레임의 `training-event`보다 먼저다. 같은 이벤트에서 자리를 모르게 되거나 `avoid`만 바뀌면 `key`는 그대로다.
 
 K1의 뜻
 
