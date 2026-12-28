@@ -24,6 +24,8 @@ const PLUS_MAX = 0.92;
 const GAP_MAX = 0.9;
 /** 앞 숫자의 왼쪽에서 다음 숫자의 왼쪽까지(숫자 높이 대비). 실측 1.14 이하: 더 떨어진 숫자 아닌 조각은 배경이다(D330) */
 const ADVANCE_MAX = 1.22;
+/** 읽은 숫자와 이만큼(좁은 쪽 폭 대비) 겹치면 그 숫자의 테두리 조각이다 */
+const OVERLAP = 0.4;
 /** 묶음 뒤 이만큼 안에 글자가 더 있으면 끊어 읽은 것일 수 있다: 11을 1로 내지 않는다 */
 const TAIL_MAX = 1.6;
 /** 윗변이 '+'의 아랫변보다 이만큼(숫자 높이 대비) 넘게 위에 있어야 같은 줄이다. 아니면 그 아래 스탯 표의 조각이다 */
@@ -217,7 +219,7 @@ function gainsIn(img: RgbaImage, digitHeight: number, pale: boolean): Gain[] {
   const scale = big.width / img.width;
   const unit = digitHeight * scale;
   const { blobs, label } = findBlobs(gainInk(big, pale));
-  const glyphs = blobs
+  const all = blobs
     .filter((b) => {
       const h = heightOf(b);
       const w = widthOf(b);
@@ -230,7 +232,18 @@ function gainsIn(img: RgbaImage, digitHeight: number, pale: boolean): Gain[] {
       const char = matchGain(sampleCells(b, inkAt), widthOf(b) / heightOf(b));
       return { b, char, plus: char === PLUS && heightOf(b) <= unit * PLUS_MAX };
     });
-  const isDigit = (g: (typeof glyphs)[0]) => g.char !== null && g.char !== PLUS;
+  const isDigit = (g: (typeof all)[0]) => g.char !== null && g.char !== PLUS;
+  // 글자끼리는 겹치지 않는다: 읽은 숫자와 가로로 겹친 조각은 그 숫자를 두른 테두리다(좁은 1에서 생긴다, D371)
+  const digits = all.filter(isDigit);
+  const glyphs = all.filter(
+    ({ b, char }) =>
+      char !== null ||
+      !digits.some(
+        ({ b: d }) =>
+          Math.min(b.right, d.right) - Math.max(b.left, d.left) >=
+          Math.min(widthOf(b), widthOf(d)) * OVERLAP,
+      ),
+  );
   const out: Gain[] = [];
   const centre = (from: Blob, to: Blob) => (from.left + to.right + 1) / 2 / scale;
   for (let i = 0; i < glyphs.length; i++) {

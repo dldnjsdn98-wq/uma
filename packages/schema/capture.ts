@@ -581,7 +581,10 @@ export type TrainingRecognitionEvent =
       /** 훈련 메뉴에 들어온 뒤로 같은 값. 고른 훈련마다 다르다 */
       key: string;
       selected: TrainingStat;
-      /** 스피드·스태미나·파워·근성·지능 순. 표시가 없으면 0, 있는데 못 읽었으면 null */
+      /**
+       * 스피드·스태미나·파워·근성·지능 순. 표시가 없으면 0, 있는데 못 읽었으면 null. 큰 숫자 위의 작은 추가분(무인도)도 더한
+       * 값이다. 추가분만 못 읽었으면 큰 숫자이고, 읽히면 같은 key로 다시 온다
+       */
       gains: (number | null)[];
       /** 스킬 Pt 상승량. 규칙은 gains와 같다 */
       skillPt: number | null;
