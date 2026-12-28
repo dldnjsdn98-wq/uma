@@ -1,7 +1,7 @@
 /** 출주표(사용자가 정한 턴별 레이스). 추천에 쓰는 것은 `training-advice`가 한다 */
 import type { Race } from '@uma/schema/data';
 import { distanceType, type DistanceType } from '../race/index.ts';
-import type { RaceEntry, TrainingEntry } from './session-types.ts';
+import type { RaceEntry, TrainingEntry, TrainingPurpose } from './session-types.ts';
 import { DEBUT_TURN, textKey } from './text.ts';
 import { UNKNOWN_TURN } from './turns.ts';
 
@@ -103,8 +103,14 @@ export interface PastRun {
   log: readonly TrainingEntry[];
 }
 
-/** 같은 육성마의 가장 최근 출주표. 비어 있는 것은 건너뛴다. 없으면 null */
-export function lastEntries(runs: readonly PastRun[], trainee: string | null): RaceEntry[] | null {
+/** 지난 육성의 출주표와 그때의 목적 */
+export interface PastPlan {
+  entries: RaceEntry[];
+  purpose: TrainingPurpose | null;
+}
+
+/** 같은 육성마의 가장 최근 출주표와 그 육성의 목적. 출주표가 비어 있는 것은 건너뛴다. 없으면 null */
+export function lastPlan(runs: readonly PastRun[], trainee: string | null): PastPlan | null {
   if (!trainee) return null;
   const mine = runs
     .filter((r) => r.trainee === trainee)
@@ -112,7 +118,13 @@ export function lastEntries(runs: readonly PastRun[], trainee: string | null): R
   for (const { log } of mine) {
     const last = log.findLast((e) => e.kind === 'race-entries');
     const entries = last ? cleanEntries(last.entries) : [];
-    if (entries.length) return entries;
+    if (!entries.length) continue;
+    const purpose = log.findLast((e) => e.kind === 'set-purpose')?.purpose;
+    return { entries, purpose: purpose === 'main' || purpose === 'factor' ? purpose : null };
   }
   return null;
 }
+
+/** 그 가운데 출주표만 */
+export const lastEntries = (runs: readonly PastRun[], trainee: string | null): RaceEntry[] | null =>
+  lastPlan(runs, trainee)?.entries ?? null;

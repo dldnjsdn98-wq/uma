@@ -30,6 +30,7 @@ import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
 import { overlaySnapshot, type OverlaySnapshot, type OverlayTrouble } from './overlay-model.ts';
+import { pastOffer } from './past-plan.ts';
 import { runPanelAction } from './panel-actions.ts';
 import { resultOffer } from './result-factors.ts';
 import {
@@ -165,6 +166,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
     ask: askNow.value,
     trouble: troubleNow.value,
     deckOffer: deckOffer.value,
+    pastOffer: pastOffer.value,
     result: resultOffer.value,
   }),
 );

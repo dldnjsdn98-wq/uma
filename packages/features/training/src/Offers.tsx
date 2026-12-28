@@ -5,6 +5,7 @@ import {
   RESULT_SEND,
   type DeckOffer,
   type OverlaySnapshot,
+  type PastOffer,
   type ResultOffer,
 } from './overlay-model.ts';
 
@@ -15,6 +16,7 @@ export function Offers({ snap, onAction }: { snap: OverlaySnapshot; onAction: On
   return (
     <>
       {snap.deckOffer && <DeckCard offer={snap.deckOffer} onAction={onAction} />}
+      {snap.pastOffer && <PastCard offer={snap.pastOffer} onAction={onAction} />}
       {snap.result && <ResultCard result={snap.result} onAction={onAction} />}
     </>
   );
@@ -52,6 +54,25 @@ function DeckCard({ offer, onAction }: { offer: DeckOffer; onAction: OnAction })
         onClick={() => onAction(linked ? 'deck-undo' : 'deck-load')}
       >
         {linked ? m.match.undo : m.match.load}
+      </Button>
+    </Card>
+  );
+}
+
+function PastCard({ offer, onAction }: { offer: PastOffer; onAction: OnAction }) {
+  const used = offer.kind === 'used';
+  const what = [offer.purpose && m.plan.purposes[offer.purpose], m.plan.entries(offer.entries)]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <Card title={m.past.title} onClose={() => onAction('past-close')}>
+      <span>{used ? m.past.used(what) : what}</span>
+      <Button
+        size="sm"
+        variant={used ? 'secondary' : 'primary'}
+        onClick={() => onAction(used ? 'past-undo' : 'past-use')}
+      >
+        {used ? m.match.undo : m.past.use}
       </Button>
     </Card>
   );
