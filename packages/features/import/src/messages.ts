@@ -146,7 +146,18 @@ export const m = {
     conflictHelp: '프레임마다 다르게 읽혔어요. 원본과 비교해 고르세요',
     unnamed: '이름 미인식',
     votes: (a: number, b: number) => `${a}/${b}표`,
-    individual: '다른 개체로 보여요. 지금 목록을 먼저 반영하고 새로 읽으세요',
+    people: {
+      self: '본인',
+      ancestor: '계승 근원',
+      unknown: '누구의 인자인지 몰라요',
+      unknownHelp:
+        '스크롤이 끊겨 본인의 목록과 이어지는지 알 수 없어요. 천천히 다시 내리면 저절로 이어져요',
+      count: (n: number) => `인자 ${n}`,
+      include: '따로 담기',
+      includeHelp: '본인과 다른 개체로 등록해요',
+      mine: '본인 것',
+      drop: '빼기',
+    },
     summary: (c: number, s: number, lb: number, f: number) =>
       [c ? `우마무스메 ${c}` : '', s ? `서포트 ${s}(돌파 ${lb})` : '', f ? `인자 ${f}종` : '']
         .filter(Boolean)
@@ -163,8 +174,12 @@ export const m = {
     apply: '반영',
     applyN: (n: number) => `${n}개 반영`,
     appliedOwnership: (added: number, changed: number) => `보유 +${added}, 돌파 변경 ${changed}`,
-    appliedFactors: (n: number) => `인자 ${n}종 보냄`,
-    stashedFactors: (n: number) => `인자 ${n}종 임시 보관`,
+    appliedFactors: (n: number, people: number) =>
+      people > 1 ? `개체 ${people} · 인자 ${n}종 보냄` : `인자 ${n}종 보냄`,
+    stashedFactors: (n: number, people: number) =>
+      people > 1 ? `개체 ${people} · 인자 ${n}종 임시 보관` : `인자 ${n}종 임시 보관`,
+    openFactors: '인자 확인',
+    factorsApart: '앞에 저장한 개체를 고치셔서 새로 읽은 줄은 따로 만들었어요',
     factorsFailed: '인자는 반영하지 못했어요. 다시 시도하세요',
     pending: '임시 보관한 인자',
     pendingHelp: '인자 평가 기능이 연결되면 보낼 수 있어요',

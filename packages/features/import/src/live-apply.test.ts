@@ -27,8 +27,25 @@ vi.mock('@uma/runtime', async (orig) => {
   };
 });
 
-const { applyLive, live, removePending, sendPending, settings } = await import('./live-state.ts');
-const { applyEvent, emptyLive, factorRows, rowsOf } = await import('./live-review.ts');
+const { applyLive, applyOwnFactors, undoOwnFactors } = await import('./live-apply.ts');
+/** 인자 평가에 저장된 개체 이름. null이면 아직 읽지 못함 */
+const list = vi.hoisted(() => ({ names: null as Map<string, string> | null }));
+vi.mock('@uma/feature-factors/selectors', () => ({
+  factorIndividuals: {
+    ready: {
+      get value() {
+        return list.names !== null;
+      },
+    },
+    byId: (id: string) => (list.names?.has(id) ? { id, name: list.names.get(id) } : undefined),
+  },
+}));
+
+const { liveStatus } = await import('./selectors.ts');
+const { live, ofConnection, removePending, resetLive, sendPending, settings } =
+  await import('./live-state.ts');
+const { applyEvent, emptyLive, factorGroups, factorRows, includePerson, rowsOf, togglePick } =
+  await import('./live-review.ts');
 const { m } = await import('./messages.ts');
 
 const fail = async () => {
@@ -103,6 +120,75 @@ describe('applyLive', () => {
   });
 });
 
+describe('사람마다 따로 등록', () => {
+  const owner = {
+    id: '1.1',
+    role: 'ancestor' as const,
+    cardId: '110501',
+    row: 0,
+    column: 0 as const,
+  };
+  const targets = ['cards', 'supports', 'factors'] as const;
+  beforeEach(() => {
+    handlers.set('collection.applyOwnership', async () => ({ added: 1, changed: 0 }));
+    const parent = { ...events[1]!, key: 'p0', name: '파워', owner } as RecognitionEvent;
+    live.value = includePerson(applyEvent(live.value, parent), '1.1', true);
+  });
+
+  it('개체를 하나씩 만든다', async () => {
+    const send = vi.fn(async (_: unknown) => ({ individualId: 'i' }));
+    handlers.set('factors.addIndividual', send);
+    const r = await applyLive(targets);
+    expect(r).toMatchObject({
+      ok: true,
+      text: expect.stringContaining(m.live.appliedFactors(2, 2)),
+    });
+    expect(send.mock.calls.map(([p]) => (p as { factors: { name: string }[] }).factors)).toEqual([
+      [expect.objectContaining({ name: '스피드' })],
+      [expect.objectContaining({ name: '파워' })],
+    ]);
+    // 우마무스메는 알아본 사람만 적는다
+    expect(send.mock.calls[0]![0]).not.toHaveProperty('cardId');
+    expect(send.mock.calls[1]![0]).toMatchObject({ cardId: '110501' });
+  });
+
+  it('둘째에서 실패하면 보낸 사람만 지워, 다시 눌러도 같은 개체를 또 만들지 않는다', async () => {
+    let n = 0;
+    handlers.set('factors.addIndividual', async () => (n++ ? fail() : { individualId: 'i' }));
+    const r = await applyLive(targets);
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain(m.live.factorsFailed);
+    expect(factorRows(live.value).map((x) => x.key)).toEqual(['p0']);
+    expect(r.created).toEqual(['i']);
+  });
+
+  it('확인한 줄은 확인으로 보내고 만든 개체를 돌려준다. 임시 보관에는 확인을 남기지 않는다', async () => {
+    live.value = togglePick(live.value, 'p0', true);
+    const before = live.value;
+    await applyLive(['factors']);
+    const kept = settings.value.value.pendingFactors.flatMap((x) => x.factors);
+    expect(kept).toHaveLength(3);
+    expect(kept.some((f) => 'confirmed' in f)).toBe(false);
+
+    live.value = before;
+    let n = 0;
+    const send = vi.fn(async (_: unknown) => ({ individualId: `i${n++}` }));
+    handlers.set('factors.addIndividual', send);
+    expect((await applyLive(['factors'])).created).toEqual(['i0', 'i1']);
+    const rows = send.mock.calls.map(
+      ([p]) => (p as { factors: { confirmed?: true }[] }).factors[0],
+    );
+    expect(rows.map((f) => f!.confirmed)).toEqual([undefined, true]);
+  });
+});
+
+it('인자의 줄과 사람은 연결마다 구별한다', () => {
+  const owner = { id: '1.0', role: 'self' as const, cardId: null, row: 0, column: 0 as const };
+  const e = { ...events[1]!, owner } as RecognitionEvent;
+  live.value = [1, 2].map((gen) => ofConnection(gen, e)).reduce(applyEvent, emptyLive());
+  expect(factorGroups(live.value).map((g) => g.rows.length)).toEqual([1, 1]);
+});
+
 describe('보관한 인자', () => {
   it('보내면 보관함에서 지우고 null을 돌려준다', async () => {
     handlers.set('factors.addIndividual', async () => ({ individualId: 'i1' }));
@@ -126,5 +212,221 @@ describe('보관한 인자', () => {
     store.failUpdate = true;
     expect(await removePending('p1')).toBe(m.live.pendingRemoveFailed);
     expect(pending()).toEqual(['p1']);
+  });
+});
+
+describe('본인 인자만 저장(버블)', () => {
+  const owner = { id: '1.1', role: 'ancestor' as const, cardId: null, row: 0, column: 0 as const };
+  beforeEach(() => {
+    const parent = { ...events[1]!, key: 'p0', name: '파워', owner } as RecognitionEvent;
+    live.value = includePerson(applyEvent(live.value, parent), '1.1', true);
+  });
+
+  it('보유와 담겠다고 한 계승 근원은 앱에 남긴다', async () => {
+    const own = vi.fn(async () => ({ added: 1, changed: 0 }));
+    handlers.set('collection.applyOwnership', own);
+    const send = vi.fn(async (_: unknown) => ({ individualId: 'i1' }));
+    handlers.set('factors.addIndividual', send);
+    const both = await Promise.all([applyOwnFactors(), applyOwnFactors()]);
+    // 두 번 눌러도 한 번만 저장한다
+    expect(both).toEqual([
+      { saved: 1, individualIds: ['i1'] },
+      { saved: 0, individualIds: [] },
+    ]);
+    expect(own).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(rowsOf(live.value, 'cards')).toHaveLength(1);
+    expect(factorRows(live.value).map((x) => x.key)).toEqual(['p0']);
+    expect(await applyOwnFactors()).toEqual({ saved: 0, individualIds: [] });
+  });
+
+  it('저장하지 못하면 알리고 줄을 남긴다. 다시 누를 수 있다', async () => {
+    handlers.set('factors.addIndividual', fail);
+    await expect(applyOwnFactors()).rejects.toThrow(m.review.applyFailed);
+    expect(factorRows(live.value)).toHaveLength(2);
+    handlers.set('factors.addIndividual', async () => ({ individualId: 'i1' }));
+    expect((await applyOwnFactors()).saved).toBe(1);
+  });
+
+  it('저장한 줄이 다시 읽혀도 또 저장하지 않는다', async () => {
+    const send = vi.fn(async (_: unknown) => ({ individualId: 'i1' }));
+    handlers.set('factors.addIndividual', send);
+    await applyOwnFactors();
+    live.value = applyEvent(live.value, events[1]!);
+    expect(await applyOwnFactors()).toEqual({ saved: 0, individualIds: [] });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('본인이 둘일 때 하나만 저장하면 failed로 알리고, 다시 누르면 남은 것만 보낸다', async () => {
+    const other = { ...owner, id: '2.0', role: 'self' as const };
+    live.value = applyEvent(live.value, {
+      ...events[1]!,
+      key: 's2',
+      name: '근성',
+      owner: other,
+    } as RecognitionEvent);
+    let n = 0;
+    handlers.set('factors.addIndividual', async () => (n++ ? fail() : { individualId: 'i1' }));
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i1'], failed: true });
+    handlers.set('factors.addIndividual', async () => ({ individualId: 'i2' }));
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i2'] });
+  });
+});
+
+describe('이어서 저장하고 되돌리기', () => {
+  type Sent = { factors: { name: string; confirmed?: true }[]; cardId?: string; name?: string };
+  /** 인자 평가 흉내: id → 등록한 것 */
+  let store: Map<string, Sent>;
+  /** 사용자가 고친 개체 */
+  let edited: Set<string>;
+  const names = () => [...store.values()].map((x) => x.factors.map((f) => f.name));
+  const read = (
+    key: string,
+    name: string,
+    row: number,
+    person = '1.0',
+    role = 'self',
+    cardId: string | null = '111601',
+  ) => {
+    const owner = { id: person, role, cardId, row, column: 0 };
+    live.value = applyEvent(live.value, { ...events[1]!, key, name, owner } as RecognitionEvent);
+  };
+  const remove = (id: string) => {
+    store.delete(id);
+    list.names!.delete(id);
+  };
+  const listed = () => factorRows(live.value).map((x) => x.key);
+
+  beforeEach(() => {
+    store = new Map();
+    list.names = new Map();
+    edited = new Set();
+    let n = 0;
+    handlers.set('factors.addIndividual', async (p) => {
+      store.set(`i${++n}`, p as Sent);
+      list.names!.set(`i${n}`, (p as Sent).name ?? `개체 ${n}`);
+      return { individualId: `i${n}` };
+    });
+    handlers.set('factors.undoAddIndividual', async (p) => {
+      const { individualId: id } = p as { individualId: string };
+      if (edited.has(id)) return { removed: false };
+      remove(id);
+      return { removed: true };
+    });
+    resetLive();
+    read('a', '스피드', 0);
+  });
+
+  it('덜 보고 저장한 뒤 이어서 저장하면 한 개체로 합친다. 되돌리면 앞의 모습이 된다', async () => {
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i1'] });
+    read('b', '파워', 1);
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i2'] });
+    expect([...store.keys()]).toEqual(['i2']);
+    expect(names()).toEqual([['스피드', '파워']]);
+
+    expect(await undoOwnFactors()).toEqual({ removed: 1, kept: 0 });
+    expect(names()).toEqual([['스피드']]);
+    expect(listed()).toEqual(['b']);
+    // 되살린 줄은 다시 저장할 수 있고, 여전히 한 개체다
+    await applyOwnFactors();
+    expect(names()).toEqual([['스피드', '파워']]);
+  });
+
+  it('처음 저장을 되돌리면 개체를 지우고 줄을 되살려 다시 받는다', async () => {
+    await applyOwnFactors();
+    expect(listed()).toEqual([]);
+    expect(await undoOwnFactors()).toEqual({ removed: 1, kept: 0 });
+    expect(store.size).toBe(0);
+    expect(listed()).toEqual(['a']);
+    read('a', '스태미나', 0);
+    expect(factorRows(live.value)[0]!.name).toBe('스태미나');
+    // 되돌릴 것이 더 없다
+    expect(await undoOwnFactors()).toEqual({ removed: 0, kept: 0 });
+  });
+
+  it('고친 개체는 지우지도 바꾸지도 않고, 새 줄은 남긴다. 앱에서 반영하면 따로 만든다', async () => {
+    await applyOwnFactors();
+    edited.add('i1');
+    read('b', '파워', 1);
+    expect(await applyOwnFactors()).toEqual({ saved: 0, individualIds: [], edited: true });
+    expect(names()).toEqual([['스피드']]);
+    expect(listed()).toEqual(['b']);
+    expect(await undoOwnFactors()).toEqual({ removed: 0, kept: 1 });
+    expect(names()).toEqual([['스피드']]);
+
+    const r = await applyLive(['factors']);
+    expect(r.text).toContain(m.live.factorsApart);
+    expect(names()).toEqual([['스피드'], ['파워']]);
+    expect(listed()).toEqual([]);
+  });
+
+  it('다른 사람과는 합치지 않는다. 앱에서 반영한 것에도 이어서 더한다', async () => {
+    await applyLive(['factors']);
+    read('c', '근성', 0, '2.0');
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    expect(names().sort()).toEqual([['근성'], ['스피드', '파워']]);
+  });
+
+  it('바꾸다 실패해도 인자가 사라지지 않는다', async () => {
+    await applyOwnFactors();
+    read('b', '파워', 1);
+    const add = handlers.get('factors.addIndividual')!;
+    handlers.set('factors.addIndividual', fail);
+    await expect(applyOwnFactors()).rejects.toThrow();
+    expect(names()).toEqual([['스피드']]);
+    expect(listed()).toEqual(['b']);
+    // 앞 개체를 지웠는지 모르면 새것을 남긴다
+    handlers.set('factors.addIndividual', add);
+    handlers.set('factors.undoAddIndividual', fail);
+    await applyOwnFactors();
+    expect(names()).toContainEqual(['스피드', '파워']);
+  });
+
+  it('사용자가 지운 개체의 인자는 이어서 저장하거나 되돌려도 되살리지 않는다', async () => {
+    await applyOwnFactors();
+    remove('i1');
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    expect(names()).toEqual([['파워']]);
+    read('c', '근성', 2);
+    await applyOwnFactors();
+    remove('i3');
+    await undoOwnFactors();
+    expect(names()).toEqual([]);
+    expect(listed()).toEqual(['c']);
+  });
+
+  it('이름은 앞 개체의 것을 쓰고, 우마무스메를 뒤에 알았으면 새로 붙인다', async () => {
+    await applyOwnFactors();
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    expect(store.get('i2')!.name).toBe('개체 1');
+
+    read('d', '근성', 0, '2.0', 'self', null);
+    await applyOwnFactors();
+    read('e', '지능', 1, '2.0');
+    await applyOwnFactors();
+    expect(store.get('i4')).toMatchObject({ cardId: '111601' });
+    expect(store.get('i4')).not.toHaveProperty('name');
+  });
+
+  it('저장을 기다리는 사이 목록을 비우면 그 개체를 기억하지 않는다', async () => {
+    const wait = applyOwnFactors();
+    resetLive();
+    await wait;
+    expect(await undoOwnFactors()).toEqual({ removed: 0, kept: 0 });
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    expect(names()).toEqual([['스피드'], ['파워']]);
+  });
+
+  it('버블에는 저장한 뒤에도 이름과 되돌릴 수 있음을 알린다. 앱에서 반영한 것은 아니다', async () => {
+    expect(liveStatus.value.own).toEqual({ name: null, ready: 1, check: 0 });
+    await applyOwnFactors();
+    expect(liveStatus.value.own).toEqual({ name: null, ready: 0, check: 0, saved: true });
+    await undoOwnFactors();
+    await applyLive(['factors']);
+    expect(liveStatus.value.own).toBeUndefined();
   });
 });

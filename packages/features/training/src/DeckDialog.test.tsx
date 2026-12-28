@@ -127,6 +127,58 @@ describe('육성 시작: 시나리오 선택지', () => {
 });
 
 describe('칸에 넣을 카드 고르기(D88)', () => {
+  it('빈 칸을 채우면 다음 빈 칸으로 이어지고, 이미 넣은 카드는 빠진다. 채운 칸을 고치면 닫힌다', async () => {
+    const { catalog } = await import('./data.ts');
+    const card = (id: string) => ({ id, type: 'wit', rarity: 3, display: { label: id, name: id } });
+    const supports = ['30001', '30002', '30003', '30004', '30005', '30006', '30007'].map(card);
+    catalog.value = {
+      cards: [card('100101')],
+      supports,
+      card: (id: string) => (id === '100101' ? card(id) : undefined),
+      support: (id: string) => supports.find((x) => x.id === id),
+    } as never;
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={onSave} />);
+    const options = () => screen.queryAllByRole('option').filter((o) => o.closest('.uma-picker'));
+    const pick = (name: string) =>
+      fireEvent.click(options().find((o) => o.textContent!.startsWith(name))!);
+    fireEvent.click(screen.getByRole('button', { name: '육성마: 고르기' }));
+    pick('100101');
+    // 육성마 다음은 서포트 1번. 여섯 번만 더 누른다
+    expect(screen.getByRole('combobox', { name: m.deck.pickFor('서포트 1번') })).toBeTruthy();
+    for (const id of ['30001', '30002', '30003', '30004', '30005']) pick(id);
+    expect(options().map((o) => o.textContent!.slice(0, 5))).toEqual(['30006', '30007']);
+    pick('30006');
+    expect(options()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: '서포트 2번: 30002' }));
+    pick('30007');
+    expect(options()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: m.deck.save }));
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      trainee: '100101',
+      supports: ['30001', '30007', '30003', '30004', '30005', '30006'],
+    });
+    catalog.value = null;
+  });
+  it('시나리오는 지난번 것을 채워 짐작으로 넘기고, 직접 고르면 정한 것으로 넘긴다', async () => {
+    const { records } = await import('./state.ts');
+    const log = [{ kind: 'deck', deck: { scenario: 'mujinto' } }];
+    records.value = [{ createdAt: '2026-12-01', log, summary: {} }] as never;
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={onSave} />);
+    const select = screen.getByLabelText<HTMLSelectElement>(m.deck.scenario);
+    expect(select.value).toBe('mujinto');
+    const save = () => fireEvent.click(screen.getByRole('button', { name: m.deck.save }));
+    save();
+    expect([onSave.mock.calls[0]![0].scenario, onSave.mock.calls[0]![4]]).toEqual([
+      null,
+      'mujinto',
+    ]);
+    fireEvent.change(select, { target: { value: 'ura' } });
+    save();
+    expect([onSave.mock.calls[1]![0].scenario, onSave.mock.calls[1]![4]]).toEqual(['ura', null]);
+    records.value = [];
+  });
   it('서포트 종류는 한국어, [칸으로 돌아가기]는 칸을 바꾸지 않는다', async () => {
     const { catalog } = await import('./data.ts');
     const support = (id: string, type: string) => ({
@@ -206,6 +258,7 @@ describe('육성 시작: 덱·가계도에서 불러오기', () => {
       // 본육성 덱을 불러오면 정한 선택지는 비우고, 가계도는 그대로 둔다(TRN-11)
       [],
       { purpose: 'main', decided: false },
+      null,
     );
   });
 

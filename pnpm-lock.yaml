@@ -714,6 +714,9 @@ importers:
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../factors
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../shell
@@ -1125,6 +1128,9 @@ importers:
       '@uma/feature-guides':
         specifier: workspace:*
         version: link:../guides
+      '@uma/feature-import':
+        specifier: workspace:*
+        version: link:../import
       '@uma/feature-planner':
         specifier: workspace:*
         version: link:../planner

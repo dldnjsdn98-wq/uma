@@ -4,7 +4,7 @@
  * [지금 화면 저장]을 눌렀을 때의 한 장뿐이다(`saveScreen`).
  */
 import { batch, computed, signal } from '@preact/signals';
-import { createId, createLogger } from '@uma/core';
+import { createLogger } from '@uma/core';
 import {
   createCapturePipeline,
   createFrameKeeper,
@@ -26,7 +26,6 @@ import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
 import {
   applyEvent,
-  clearApplied,
   emptyLive,
   payloadOf,
   setThreshold,
@@ -37,10 +36,16 @@ import {
   type NewSummary,
   type OwnershipLike,
   type LiveReview,
-  type LiveTarget,
 } from './live-review.ts';
+import { forgetSaved } from './live-saved.ts';
 import { liveStore } from './live-store.ts';
-import { frameLogLine, toFrameDiag, type AndroidGameArea, type FrameDiag } from '@uma/capture';
+import {
+  candidatesLogLine,
+  frameLogLine,
+  toFrameDiag,
+  type AndroidGameArea,
+  type FrameDiag,
+} from '@uma/capture';
 import { ownership } from '@uma/feature-collection/selectors';
 import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
@@ -79,17 +84,16 @@ export const lastMs = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 export const lastFrame = signal<FrameDiag | null>(null);
 /**
- * 개발용 진단(안드로이드 + 설정 '인식 진단'). 화면 수명과 무관하게 설정을 따른다: 전에는 가져오기 화면의
+ * 개발용 진단(안드로이드·데스크톱 + 설정 '인식 진단'). 화면 수명과 무관하게 설정을 따른다: 전에는 가져오기 화면의
  * 상태 줄이 켜고 화면을 벗어나면 껐기 때문에, 다른 화면으로 가면 인식은 계속되는데 진단 줄(frame·card·lb)만 멈췄다(APK 106).
  */
 export const diagEnabled = computed(() => {
-  let android = false;
+  const on = appSettings.value.showPreview;
   try {
-    android = getPlatform().kind === 'android';
+    return on && getPlatform().kind !== 'web';
   } catch {
-    /* 실행 환경 준비 전 */
+    return false; // 실행 환경 준비 전
   }
-  return android && appSettings.value.showPreview;
 });
 
 /** 진단 로그 출력(숫자·id만, 프레임 그림·픽셀은 넣지 않는다) */
@@ -163,6 +167,7 @@ let generation = 0;
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {
   stopLive(); // 이전 세션을 끝내고 순번을 올린다
+  forgetSaved();
   const gen = ++generation;
   syncThreshold();
   const assetBase = absoluteAssetBase(ASSET_BASE);
@@ -186,7 +191,8 @@ export async function startLive(source: FrameSource): Promise<void> {
     sampler: { fps: 3, skipSimilar: () => screenKind.value !== 'factor-reroll' },
     manualArea: () => manualArea.value,
     diagnostics: () => diagEnabled.value,
-    // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console"로 나간다: grep UmaCapture)
+    // 진단을 켰을 때만 숫자·id 로그. 안드로이드 디버그 빌드는 logcat "Capacitor/Console", 데스크톱은 --enable-logging
+    // --log-file=…로 남긴 파일에 나간다(grep UmaCapture)
     debug: () => (diagEnabled.value ? debugLog : null),
     // 소스가 게임 영역 후보를 내면(안드로이드 T19: 가운데 9:16 기둥 등) 분석기 후보에 더한다
     areaCandidates: () =>
@@ -196,7 +202,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     onEvent(e) {
       // 끊은 연결이 늦게 낸 회차를 새 연결의 것과 섞지 않는다
       if (e.type === 'factor-reroll' && session.value?.source !== source) return;
-      onEvent(e);
+      onEvent(ofConnection(gen, e));
     },
     async beforeIngest(frame) {
       // 녹화 영상에는 [지금 화면 저장]이 없다
@@ -225,6 +231,9 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (diagEnabled.value) {
         const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
         debugLog(frameLogLine(info, stats.lastMs, game));
+        // 판정 못 한 화면은 후보마다 어긋난 탐침 색(화면 배치 보정 근거)
+        if (info.kind === 'other' && info.candidates?.length)
+          debugLog(candidatesLogLine(info, info.candidates));
       }
     },
   });
@@ -263,6 +272,23 @@ function onSourceEnded(source: FrameSource, reason: 'stopped' | 'ended' | 'error
   if (source.kind !== 'video') stopLive();
   else if (reason === 'stopped') return;
   ended.value = reason === 'error' ? 'error' : 'ended';
+}
+
+/** 인자의 줄과 사람 번호는 연결마다 처음부터 다시 매겨진다. 앞의 연결에서 남은 줄과 섞이지 않게 구별한다 */
+export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent {
+  if (e.type !== 'factor') return e;
+  const mark = (id: string) => `${gen}:${id}`;
+  return {
+    ...e,
+    key: mark(e.key),
+    ...(e.owner && {
+      owner: {
+        ...e.owner,
+        id: mark(e.owner.id),
+        ...(e.owner.self && { self: mark(e.owner.self) }),
+      },
+    }),
+  };
 }
 
 function onEvent(e: RecognitionEvent): void {
@@ -315,87 +341,8 @@ export async function saveScreen(): Promise<SnapshotResult> {
 
 export function resetLive(): void {
   stopLive();
+  forgetSaved();
   live.value = emptyLive(live.value.threshold);
-}
-
-export function dismissIndividualChange(): void {
-  live.value = { ...live.value, individualChange: false };
-}
-
-export interface ApplyOutcome {
-  ok: boolean;
-  text: string;
-}
-
-/** 선택한 항목을 반영하는 중인지 */
-export const applying = signal(false);
-
-/** 선택한 항목 반영. 이미 반영하는 중이면 아무것도 하지 않는다(같은 인자가 두 번 가지 않게, 알릴 문구 없음) */
-export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
-  if (applying.value) return { ok: false, text: '' };
-  applying.value = true;
-  try {
-    return await applySelected(targets);
-  } finally {
-    applying.value = false;
-  }
-}
-
-/**
- * 보유·돌파는 collection.applyOwnership, 인자는 factors.addIndividual(없으면 임시 보관).
- * 보유만 반영되고 인자가 실패하면 반영한 행은 지우고(다시 눌러도 남은 인자만 보낸다) ok는 false로 알린다
- */
-async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
-  const p = payloadOf(live.value);
-  const cards = targets.includes('cards') ? p.cards : [];
-  const supports = targets.includes('supports') ? p.supports : [];
-  const factors = targets.includes('factors') ? p.factors : [];
-  const parts: string[] = [];
-  const applied: LiveTarget[] = [];
-  let failed = false;
-  if (cards.length || supports.length) {
-    if (!intents.has('collection.applyOwnership'))
-      return { ok: false, text: m.review.noCollection };
-    try {
-      const r = await intents.send('collection.applyOwnership', { cards, supports });
-      parts.push(m.live.appliedOwnership(r.added, r.changed));
-      if (cards.length) applied.push('cards');
-      if (supports.length) applied.push('supports');
-    } catch {
-      return { ok: false, text: m.review.applyFailed };
-    }
-  }
-  if (factors.length) {
-    try {
-      if (intents.has('factors.addIndividual')) {
-        await intents.send('factors.addIndividual', {
-          factors: factors.map(toFactorEntryInput),
-          source: 'capture',
-        });
-        parts.push(m.live.appliedFactors(factors.length));
-      } else {
-        await settings.update((s) => ({
-          ...s,
-          pendingFactors: [
-            ...s.pendingFactors.slice(-49),
-            { id: createId('capf'), createdAt: new Date().toISOString(), factors },
-          ],
-        }));
-        parts.push(m.live.stashedFactors(factors.length));
-      }
-      applied.push('factors');
-    } catch {
-      if (!applied.length) return { ok: false, text: m.review.applyFailed };
-      failed = true;
-      parts.push(m.live.factorsFailed);
-    }
-  }
-  if (!applied.length) return { ok: false, text: '' };
-  live.value = clearApplied(
-    live.value,
-    applied.flatMap((t) => p.keys[t]),
-  );
-  return { ok: !failed, text: parts.join(' · ') };
 }
 
 /** 지금 보내는 중인 보관 묶음 id(보관 목록에서 지울 때까지) */

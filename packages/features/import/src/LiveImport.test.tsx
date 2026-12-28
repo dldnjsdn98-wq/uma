@@ -4,10 +4,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { RecognitionEvent } from '@uma/schema/capture';
 import { getStorage, initRuntime, intents } from '@uma/runtime';
+import { toast, Toaster } from '@uma/ui';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import { LiveImport } from './LiveImport.tsx';
 import { applyEvent, emptyLive, factorRows } from './live-review.ts';
-import { applyLive, live, sendPending } from './live-state.ts';
+import { applyLive } from './live-apply.ts';
+import { live, sendPending } from './live-state.ts';
 import { liveStore } from './live-store.ts';
 import { m } from './messages.ts';
 
@@ -27,7 +29,10 @@ beforeAll(async () => {
     ],
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  toast.visible.value.forEach((t) => toast.dismiss(t.id));
+});
 
 describe('보관한 인자', () => {
   it('보내는 동안 보내기와 지우기를 막고, 같은 묶음을 두 번 보내지 않는다', async () => {
@@ -104,6 +109,24 @@ describe('반영', () => {
     await waitFor(() => expect(factorRows(live.value).map((f) => f.key)).toEqual(['f1']));
     expect(button(m.live.applyN(1)).disabled).toBe(false);
     expect(send).toHaveBeenCalledTimes(2);
+    off();
+  });
+
+  it('만든 개체를 여는 단추를 알림에 둔다', async () => {
+    const off = intents.register('test', {
+      'factors.addIndividual': async () => ({ individualId: 'i9' }),
+    });
+    live.value = applyEvent(emptyLive(), factor('f0', '스피드'));
+    render(
+      <>
+        <LiveImport />
+        <Toaster />
+      </>,
+    );
+    await click(button(m.live.applyN(1)));
+    await waitFor(() => button(m.live.openFactors));
+    await click(button(m.live.openFactors));
+    expect(location.hash).toBe('#/factors/i9');
     off();
   });
 });

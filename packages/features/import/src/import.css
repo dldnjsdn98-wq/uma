@@ -117,8 +117,15 @@
   justify-items: center;
   text-align: center;
 }
+/* 사람마다의 머리: 줄 목록과 같은 안쪽 여백 */
+.import-live__person {
+  padding: var(--uma-space-2) var(--uma-space-4);
+}
 .import-live__row {
   grid-template-columns: auto auto auto 1fr auto;
+}
+.import-live__factor {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
 }
 .import-live__controls {
   display: flex;
@@ -251,5 +258,11 @@
   }
   .import-row > :nth-child(n + 5) {
     grid-column: 2 / -1;
+  }
+  .import-live__factor {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .import-live__factor > .import-live__controls {
+    grid-column: 3;
   }
 }

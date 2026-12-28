@@ -10,7 +10,12 @@ afterEach(() => {
 });
 
 const android = { ...createWebPlatform(), kind: 'android' } as Platform;
-const prefs = { bubbleAlert: 'expand' as const, bubbleCollapseSec: 0, skillOutlines: true };
+const prefs = {
+  bubbleAlert: 'expand' as const,
+  bubbleCollapseSec: 0,
+  skillOutlines: true,
+  leaveOnConnect: true,
+};
 
 describe('AndroidSettings', () => {
   it('안드로이드가 아니면 그리지 않는다', () => {
@@ -54,5 +59,12 @@ describe('AndroidSettings', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(toggle);
     expect(onChange).toHaveBeenLastCalledWith({ skillOutlines: false });
+  });
+
+  it('연결하면 게임으로 가기를 끈다(T19b)', () => {
+    const onChange = vi.fn();
+    render(<AndroidSettings platform={android} value={prefs} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('switch', { name: '연결하면 게임으로 가기' }));
+    expect(onChange).toHaveBeenLastCalledWith({ leaveOnConnect: false });
   });
 });

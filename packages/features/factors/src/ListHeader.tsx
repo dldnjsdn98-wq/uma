@@ -10,6 +10,13 @@ import { draftStore } from './store.ts';
 
 const draft = persisted(draftStore);
 
+/** 게임 화면에서 바로 읽기(가져오기의 실시간 인식). 화면을 읽을 수 없는 곳에서는 두지 않는다 */
+export const ReadButton = () => (
+  <Button icon="screen" onClick={() => navigate('/import/live')}>
+    {m.read}
+  </Button>
+);
+
 /** 목록 머리말: 이어서 입력·영수증·추가, 더보기(기준·백업·현행 JSON 가져오기) */
 export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
   const platform = usePlatform();
@@ -67,6 +74,7 @@ export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
               {m.openReceipts}
             </Button>
           )}
+          {platform.capture && <ReadButton />}
           <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
             {m.add}
           </Button>

@@ -8,6 +8,7 @@ import {
   type StorageBackend,
 } from '@uma/storage';
 import { buildFactorCatalog } from '@uma/domain/factors';
+import { toIndividualSource } from '@uma/domain/lineage-search';
 import {
   addIndividualFromIntent,
   attachReceiptComposite,
@@ -19,8 +20,11 @@ import {
   removeIndividual,
   saveDraft,
   saveIndividual,
+  undoAddIndividual,
   type FactorDeps,
 } from './actions.ts';
+import { holdOpen, keepIndividualsUsed } from './in-use.ts';
+import { linkRaising } from './raising.ts';
 import { rerollsStore } from './reroll/store.ts';
 import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
 
@@ -239,6 +243,64 @@ describe('factors.addIndividual', () => {
     });
     expect((await media.info(a.id))?.owners).toContain(`factors:${individualId}`);
   });
+  it('육성 카드를 받으면 개체에 적고, 이름이 없으면 카드 이름으로 짓는다(D347)', async () => {
+    const { deps } = await setup();
+    const add = async (
+      p: { cardId?: string; name?: string },
+      cardName: string | null = '[꿈] 말',
+    ) =>
+      deps.individuals.get(
+        (await addIndividualFromIntent(deps, { source: 'capture', ...p }, catalog, cardName))
+          .individualId,
+      );
+    expect(await add({ cardId: '100101' })).toMatchObject({ cardId: '100101', name: '[꿈] 말' });
+    // 같은 우마무스메의 다른 개체와 섞이지 않게 번호를 붙인다
+    expect(await add({ cardId: '100101' })).toMatchObject({ name: '[꿈] 말 2' });
+    expect(await add({ cardId: '100101', name: '내 이름' })).toMatchObject({ name: '내 이름' });
+    expect(await add({ cardId: '100101' }, null)).toMatchObject({ name: '가져온 개체' });
+    // 틀린 카드 id 때문에 인자까지 잃지 않는다
+    expect(await add({ cardId: '모름' }, null)).toMatchObject({ cardId: null });
+    expect(await add({}, null)).toMatchObject({ cardId: null });
+  });
+  it('가져온 개체가 육성 카드를 알면 가계도 후보가 된다(D347)', async () => {
+    const { deps } = await setup();
+    const { individualId } = await addIndividualFromIntent(
+      deps,
+      { source: 'capture', cardId: '100101', factors: [{ name: '잔디', stars: 2 }] },
+      catalog,
+    );
+    const ind = (await deps.individuals.get(individualId))!;
+    expect(toIndividualSource(ind, catalog)).toMatchObject({ cardId: '100101' });
+  });
+  it('보낸 쪽에서 사용자가 확인한 줄만, 본 이름 그대로일 때 확인으로 둔다', async () => {
+    const { deps } = await setup();
+    const { individualId } = await addIndividualFromIntent(
+      deps,
+      {
+        source: 'capture',
+        factors: [
+          { name: '스피드', stars: 3, confirmed: true },
+          { name: '파워', stars: 2 },
+          { name: '근성', confirmed: true },
+          // 사전 이름으로 고치면 사용자가 본 이름이 아니다
+          { name: '스태미너', stars: 1, confirmed: true },
+          { name: '지능', stars: 1, confirmed: 'yes' } as never,
+          { name: '사전에 없는 인자', stars: 1, confirmed: true },
+        ],
+      },
+      catalog,
+    );
+    const ind = (await deps.individuals.get(individualId))!;
+    expect(ind.factors.map((f) => [f.name, f.reviewed])).toEqual([
+      ['스피드', true],
+      ['파워', false],
+      ['근성', false],
+      ['스태미나', false],
+      ['지능', false],
+      ['사전에 없는 인자', true],
+    ]);
+    expect(ind.complete).toBe(false);
+  });
   it('없는 사진은 거부', async () => {
     const { deps } = await setup();
     await expect(
@@ -363,5 +425,98 @@ describe('현행 JSON 가져오기', async () => {
     const { deps } = await setup();
     await expect(importLegacyBackup(deps, { kind: 'x' } as never)).rejects.toThrow();
     expect(legacyFactor({ name: '  ' })).toBeNull();
+  });
+});
+
+describe('factors.undoAddIndividual', () => {
+  const raising = (over: object = {}) => ({
+    scenario: null,
+    trainee: null,
+    supports: [null, null, null, null, null, null],
+    parents: [null, null],
+    hintSkillIds: [],
+    source: 'training',
+    ...over,
+  });
+  /** 저장할 때마다 시각이 흐른다 */
+  async function world() {
+    const w = await setup();
+    let t = Date.parse('2026-12-27T00:00:00Z');
+    w.deps.now = () => new Date((t += 1000));
+    const add = async (images: string[] = []) =>
+      (
+        await addIndividualFromIntent(
+          w.deps,
+          { source: 'capture', images, factors: [{ name: '스피드', stars: 3 }] },
+          catalog,
+        )
+      ).individualId;
+    const undo = (id: string) => undoAddIndividual(w.deps, id);
+    const has = async (id: string) => !!(await w.deps.individuals.get(id));
+    return { ...w, add, undo, has };
+  }
+
+  it('방금 등록한 개체를 지우고 사진은 보낸 쪽 것을 남긴다. 이미 없으면 true', async () => {
+    const { media, deps, add, undo, has } = await world();
+    const a = await media.put(png('a'), { owner: 'screens:x' });
+    const [id, other] = [await add([a.id]), await add()];
+    await deps.prefs.set({ ...(await deps.prefs.get()), compare: [id, other] });
+    expect(await undo(id)).toBe(true);
+    expect([await has(id), await has(other)]).toEqual([false, true]);
+    expect((await media.info(a.id))?.owners).toEqual(['screens:x']);
+    expect((await deps.prefs.get()).compare).toEqual([other]);
+    expect(await undo(id)).toBe(true);
+  });
+
+  it('저장한 개체와 직접 등록한 개체는 지우지 않는다', async () => {
+    const { deps, add, undo, has } = await world();
+    const id = await add();
+    await saveIndividual(deps, (await deps.individuals.get(id))!);
+    const at = '2026-12-27T00:00:00.000Z';
+    const mine = newIndividual(deps, { createdAt: at, source: 'capture' });
+    deps.now = () => new Date(at);
+    await saveIndividual(deps, mine);
+    for (const x of [id, mine.id]) expect([await undo(x), await has(x)]).toEqual([false, true]);
+  });
+
+  it('키운 정보가 연결됐거나 다른 개체의 부모면 지우지 않는다. 동시에 연결해도 어긋나지 않는다', async () => {
+    const { deps, add, undo, has } = await world();
+    const [kid, mom] = [await add(), await add()];
+    const link = linkRaising(deps, {
+      individualId: kid,
+      raising: raising({ parents: [mom, null] }),
+    });
+    expect(await Promise.all([undo(kid), undo(mom)])).toEqual([false, false]);
+    await link;
+    expect([await has(kid), await has(mom)]).toEqual([true, true]);
+
+    // 되돌리기가 먼저면 연결이 실패하고 주인 없는 키운 정보가 남지 않는다
+    const gone = await add();
+    const [removed, late] = await Promise.allSettled([
+      undo(gone),
+      linkRaising(deps, { individualId: gone, raising: raising() }),
+    ]);
+    expect(removed).toMatchObject({ value: true });
+    expect(late.status).toBe('rejected');
+    expect(await deps.raisings.get(gone)).toBeUndefined();
+  });
+
+  it('편집기·임시 입력에 있거나 다른 기능이 쓰면 지우지 않고, 놓으면 지운다', async () => {
+    const { deps, add, undo } = await world();
+    const id = await add();
+    const close = [holdOpen(id), holdOpen(id)];
+    close[0]!();
+    expect(await undo(id)).toBe(false);
+    close[1]!();
+    await saveDraft(deps, (await deps.individuals.get(id))!);
+    expect(await undo(id)).toBe(false);
+    await clearDraft(deps);
+    const off = keepIndividualsUsed(async (x) => x === id);
+    expect(await undo(id)).toBe(false);
+    off();
+    const broken = keepIndividualsUsed(() => Promise.reject(new Error('못 읽음')));
+    expect(await undo(id)).toBe(false);
+    broken();
+    expect(await undo(id)).toBe(true);
   });
 });

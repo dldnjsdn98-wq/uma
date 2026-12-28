@@ -29,11 +29,11 @@ import {
 } from './normalize';
 import { buildReport } from './report';
 import {
-  applyEnergyOverrides,
+  applyLineOverrides,
   applySkillIdOverrides,
   applyTitleOverrides,
   EventOverridesFile,
-  type EnergyOverride,
+  type LineOverride,
   type SkillIdOverride,
   type TitleOverride,
 } from './overrides';
@@ -62,8 +62,8 @@ function stringifySource(src: KrEventsSource): string {
 }
 
 interface NormalizeOptions {
-  /** 체력 값 보정 */
-  energy?: readonly EnergyOverride[];
+  /** 게임 화면과 다른 줄 보정 */
+  lines?: readonly LineOverride[];
   /** 이미 있는 공통 이벤트. 주면 raw.common 대신 쓴다(새 주인만 더할 때) */
   common?: TrainingEvent[];
   /** 적용할 곳을 못 찾은 보정을 받는다. 없으면 오류로 멈춘다 */
@@ -77,10 +77,10 @@ export function normalizeInven(
   legacyDir = LEGACY_DATA,
   overrides: SkillIdOverride[] = [],
   titles: readonly TitleOverride[] = [],
-  { common, onStale, energy = [] }: NormalizeOptions = {},
+  { common, onStale, lines = [] }: NormalizeOptions = {},
 ): NormalizedInven {
   const usedTitles = new Set<TitleOverride>();
-  const usedEnergy = new Set<EnergyOverride>();
+  const usedLines = new Set<LineOverride>();
   const usedOverrides = new Set<number>();
   const skillName = new Map(skills.map((x) => [x.id, x.name]));
   // 이름이 정확히 하나인 스킬만(동명 스킬은 id를 정할 수 없음)
@@ -98,15 +98,21 @@ export function normalizeInven(
     const r = resolveSkillNames(events, idByName);
     jp.resolvedNames += r.resolved;
     const fixed = applySkillIdOverrides(r.events, kind, ownerId, overrides, usedOverrides);
-    if (kind === 'common') return fixed;
-    const named = applyTitleOverrides(fixed, kind, ownerId, titles, usedTitles);
-    return applyEnergyOverrides(named, kind, ownerId, energy, usedEnergy);
+    return kind === 'common'
+      ? fixed
+      : applyTitleOverrides(fixed, kind, ownerId, titles, usedTitles);
   };
 
   const commonRaw = [...raw.common.values()].sort((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
   );
-  const commonEvents = common ?? resolve(normalizeEvents(commonRaw, 'g', '0'), 'common', '0');
+  const commonEvents =
+    common ??
+    resolve(
+      normalizeEvents(applyLineOverrides(commonRaw, 'common', '0', lines, usedLines), 'g', '0'),
+      'common',
+      '0',
+    );
   const commonByKey = new Map(commonEvents.map((e) => [eventKey(e), e]));
   const variants: string[] = [];
   const searchFilled: string[] = [];
@@ -115,7 +121,8 @@ export function normalizeInven(
     const detail = (kind === 'umamusume' ? raw.umamusume : raw.supportCard).get(code)?.events ?? [];
     const m = mergeSearchEvents(detail, raw.searchOwners?.[kind].get(code));
     for (const n of m.added) searchFilled.push(`${kind === 'umamusume' ? 'c' : 's'}${code} ${n}`);
-    return m.events;
+    const owner = kind === 'umamusume' ? 'chara' : 'support';
+    return applyLineOverrides(m.events, owner, code, lines, usedLines);
   };
 
   const chara = raw.list.umamusume.map((it): KrOwnerEvents => {
@@ -174,10 +181,11 @@ export function normalizeInven(
     reportStale(
       `적용할 곳을 못 찾은 제목 보정(overrides.json): ${staleTitles.map((o) => `${o.kind} ${o.ownerId} "${o.from}"`).join(', ')}`,
     );
-  const staleEnergy = energy.filter((x) => !usedEnergy.has(x));
-  if (staleEnergy.length)
+  // 공통 이벤트를 새로 만들지 않을 때는 공통 보정을 적용할 곳이 없을 수 있다
+  const staleLines = lines.filter((x) => !usedLines.has(x) && !(common && x.kind === 'common'));
+  if (staleLines.length)
     reportStale(
-      `적용할 곳을 못 찾은 체력 보정(overrides.json): ${staleEnergy.map((o) => `${o.kind} ${o.ownerId} "${o.event}"`).join(', ')}`,
+      `적용할 곳을 못 찾은 줄 보정(overrides.json): ${staleLines.map((o) => `${o.kind} ${o.ownerIds.join('/')} "${o.event}"`).join(', ')}`,
     );
   return {
     chara,
@@ -288,7 +296,7 @@ async function rebuildFromCache({ opts, base, outDir, overrides }: CollectContex
     LEGACY_DATA,
     overrides.skillIds,
     overrides.titles,
-    { onStale: (m) => stale.push(m), energy: overrides.energy },
+    { onStale: (m) => stale.push(m), lines: overrides.lines },
   );
   /** 있던 주인의 순서와 확인일을 지키고, 이벤트가 없는 새 주인은 뺀다 */
   const keepDates = (kind: 'chara' | 'support'): KrOwnerEvents[] => {
@@ -347,7 +355,9 @@ async function addNewOwners({ opts, base, outDir, overrides }: CollectContext): 
     overrides.titles.filter((o) => ids[o.kind].has(o.ownerId)),
     {
       common: base.common[0]!.events,
-      energy: overrides.energy.filter((o) => ids[o.kind].has(o.ownerId)),
+      lines: overrides.lines.filter(
+        (o) => o.kind === 'common' || o.ownerIds.some((id) => ids[o.kind as 'chara'].has(id)),
+      ),
     },
   );
   const today = checkedAtOf(raw);
@@ -387,7 +397,7 @@ async function reportChanges({ opts, base, overrides }: CollectContext): Promise
     LEGACY_DATA,
     overrides.skillIds,
     overrides.titles,
-    { onStale: (m) => lines.push(m), energy: overrides.energy },
+    { onStale: (m) => lines.push(m), lines: overrides.lines },
   );
   lines.push(
     ...ownerChanges('chara', base.chara, norm.chara),

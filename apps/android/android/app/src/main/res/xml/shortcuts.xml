@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 아이콘을 길게 누르면 나오는 바로 가기(T19b) -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="connect"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_connect"
+        android:shortcutShortLabel="@string/quick_connect"
+        android:shortcutLongLabel="@string/quick_connect_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="kr.gongbang.uma"
+            android:targetClass="kr.gongbang.uma.quick.QuickStartActivity" />
+    </shortcut>
+</shortcuts>

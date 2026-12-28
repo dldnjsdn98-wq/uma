@@ -375,6 +375,19 @@ describe('세션 상태(이벤트 소싱)', () => {
     expect(s.deck.parents).toEqual(['100201', null]);
   });
 
+  it('미리 채운 시나리오는 정하지도 읽지도 않았을 때만 쓴다', () => {
+    const scenarios = [
+      { id: 'ura', nameKo: 'URA 파이널즈', aliases: [] },
+      { id: 'mujinto', nameKo: '무인도에 어서 오세요', aliases: [] },
+    ] as never;
+    const guess = E('g', { kind: 'scenario-guess', scenario: 'ura' });
+    const of = (...log: TrainingEntry[]) => replay(log, { scenarios }).deck.scenario;
+    expect(of(guess)).toBe('ura');
+    const read = E('c1:deck:s9', { kind: 'deck-seen', deck: { scenario: '무인도에 어서 오세요' } });
+    expect(of(guess, read)).toBe('mujinto');
+    expect(of(E('d', { kind: 'deck', deck: { scenario: 'mujinto' } }), guess)).toBe('mujinto');
+  });
+
   it('덱: 사용자가 비운 칸은 비고, 읽지 못한 빈 칸은 덱을 지우지 않는다(D239)', () => {
     const full = {
       scenario: 'mujinto',

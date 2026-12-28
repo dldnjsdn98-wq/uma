@@ -157,7 +157,8 @@ const plan = (choices: PlannedChoice[]): TrainingEntryBody => ({ kind: 'plan-cho
 describe('못 받은 힌트(TRN-14)', () => {
   it('덱에서 얻을 수 있는 스킬을 한 줄씩, 주는 카드와 길을 함께. 약점 스킬은 넣지 않는다', () => {
     const rows = list(state([A, B]));
-    expect(ids(rows)).toEqual([TANK, LO, START, RAIN, HI, BITE]);
+    // 이벤트로만 받는 것 → 훈련 힌트로도 받는 것, 각각 덱 칸 순
+    expect(ids(rows)).toEqual([START, RAIN, BITE, TANK, LO, HI]);
     // 여러 카드가 주면 한 줄로
     expect(row(rows, START)).toMatchObject({
       cards: [
@@ -219,7 +220,8 @@ describe('못 받은 힌트(TRN-14)', () => {
       later,
     );
     const rows = list(s, { gradeOf: (id) => grades[id] ?? null });
-    expect(ids(rows)).toEqual([START, HI, BITE, TANK, LO, RAIN]);
+    // 핵심(HI, 훈련 힌트)과 필수(BITE, 이벤트만)는 한 묶음이라 이벤트로만 받는 것이 앞이다
+    expect(ids(rows)).toEqual([START, BITE, HI, TANK, LO, RAIN]);
     expect(rows[0]!.planned).toBe(true);
     // 자동 단계의 스킬은 앞세우지 않는다
     const auto = list(
@@ -229,7 +231,7 @@ describe('못 받은 힌트(TRN-14)', () => {
       ),
       { gradeOf: (id) => grades[id] ?? null },
     );
-    expect(auto[0]!.skillId).toBe(HI);
+    expect(ids(auto).slice(0, 3)).toEqual([BITE, HI, START]);
     expect(row(auto, START)!.planned).toBe(false);
     expect(rows.at(-1)!.gone).toBe(true);
   });

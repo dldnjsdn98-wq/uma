@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
-import { initRuntime, intents } from '@uma/runtime';
+import { getPlatform, initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
 import type { FeatureModule } from '@uma/schema';
 import type * as StateNs from './state.ts';
@@ -76,6 +76,11 @@ vi.mock('@uma/feature-goal/selectors', async () => {
   return { activeGoalProfile: signal(null) };
 });
 
+vi.mock('@uma/feature-import/selectors', async () => {
+  const { signal } = await import('@preact/signals');
+  return { liveFound: signal({ running: false, count: 0 }) };
+});
+
 const platform = {
   kind: 'web',
   capabilities: new Set(),
@@ -139,11 +144,9 @@ describe('세션 기록', () => {
     expect(events()).toHaveLength(0);
   });
 
-  it('구입장·인자 평가 처리기가 없으면 보내지 않는다', async () => {
+  it('구입장 처리기가 없으면 보내지 않는다', async () => {
     expect(S.canSendBudget()).toBe(false);
     expect(await S.sendToBudget(false)).toBe(0);
-    expect(S.canSendFactors()).toBe(false);
-    expect(await S.sendFactors()).toBe(false);
   });
 
   it('구입장 처리기가 있으면 힌트를 { hints }로 보낸다', async () => {
@@ -164,35 +167,6 @@ describe('세션 기록', () => {
     expect(got).toEqual([
       { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: false, points: 120 },
       { hints: [], owned: ['200762'], mode: 'merge', open: false, points: 120 },
-    ]);
-  });
-
-  it('결과 인자는 인자 분류로 바꿔 factors.addIndividual로 보낸다', async () => {
-    S.append(
-      { kind: 'factor', name: '스피드', stars: 3, color: 'blue', conflict: false },
-      'c1:factor:f1',
-    );
-    S.append(
-      { kind: 'factor', name: '좋은 출발', stars: 2, color: 'white', conflict: true },
-      'c1:factor:f2',
-    );
-    const got: unknown[] = [];
-    const off = intents.register('factors', {
-      'factors.addIndividual': async (p) => {
-        got.push(p);
-        return { individualId: 'x' };
-      },
-    });
-    expect(await S.sendFactors()).toBe(true);
-    off();
-    expect(got).toEqual([
-      {
-        factors: [
-          { name: '스피드', stars: 3, colorCategory: 'stat', confidence: 90 },
-          { name: '좋은 출발', stars: 2, confidence: 50 },
-        ],
-        source: 'training',
-      },
     ]);
   });
 
@@ -506,6 +480,31 @@ describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
     S.stopLive();
   });
 
+  it('타일·바로 가기의 연결(T19b): 화면 공유로 시작하고, 거절하거나 실패해도 던지지 않는다', async () => {
+    const { connectGame, connecting } = await import('./connect.ts');
+    const platform = getPlatform() as { capture?: unknown };
+    const before = platform.capture;
+    const start = vi
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('x'))
+      .mockResolvedValue(source());
+    platform.capture = { start };
+    try {
+      await connectGame();
+      await connectGame();
+      expect(S.live.value).toBeNull();
+      expect(connecting.value).toBe(false);
+      await connectGame();
+      expect(S.live.value).not.toBeNull();
+      await connectGame(); // 이미 연결됨
+      expect(start).toHaveBeenCalledTimes(3);
+    } finally {
+      S.stopLive();
+      platform.capture = before;
+    }
+  });
+
   it('프레임이 한동안 오지 않으면 알리고, 다시 오면 푼다. 멈춘 동안은 세지 않는다', async () => {
     const W = await import('./frame-watch.ts');
     vi.useFakeTimers();
@@ -525,6 +524,81 @@ describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
     expect(W.stalled.value).toBe(false);
     S.stopLive();
     vi.useRealTimers();
+  });
+});
+
+describe('부모로 이은 개체는 쓰는 것으로 알린다(TRN-09, T19b)', () => {
+  it('아직 저장하지 않은 지금 기록과 저장된 다른 기록을 모두 본다. 푼 것은 뺀다', async () => {
+    const { usedAsParent } = await import('./parent-use.ts');
+    await S.startSession({});
+    S.linkParent(0, 'ind-old');
+    S.linkParent(1, 'ind-dropped');
+    S.linkParent(1, null);
+    // 다른 기록으로 넘어가도 저장된 기록에 남아 있다
+    await S.startSession({});
+    S.linkParent(0, 'ind-now');
+    const used = await Promise.all(
+      ['ind-now', 'ind-old', 'ind-dropped', 'ind-other'].map(usedAsParent),
+    );
+    expect(used).toEqual([true, true, false, false]);
+  });
+});
+
+describe('화면을 읽지 못하는 까닭(T19b)', () => {
+  const source = (kind = 'window') =>
+    ({ kind, stop() {}, onEnded: undefined }) as unknown as CaptureNs.FrameSource;
+  afterEach(() => {
+    S.stopLive();
+    S.ended.value = null;
+    vi.useRealTimers();
+  });
+
+  it('육성 화면을 못 본 채 몇 초 이어질 때만 알리고, 한 번 본 뒤의 장면에서는 알리지 않는다', async () => {
+    const W = await import('./frame-watch.ts');
+    const O = await import('./overlay-state.ts');
+    await S.startSession({});
+    vi.useFakeTimers();
+    await S.startLive(source());
+    W.watchFrame('other', null);
+    vi.advanceTimersByTime(3000);
+    W.watchFrame('owned-cards', null);
+    expect(O.troubleNow.value).toBeNull();
+    // 화면이 멈춰 프레임이 오지 않아도 센다
+    vi.advanceTimersByTime(8000);
+    expect(O.troubleNow.value).toBe('away');
+    // 결과 인자를 읽는 화면은 육성과 상관있다
+    W.watchFrame('factor-detail', null);
+    expect(O.troubleNow.value).toBeNull();
+    W.watchFrame('training-hud', null);
+    W.watchFrame('other', null);
+    vi.advanceTimersByTime(20_000);
+    expect(O.troubleNow.value).toBeNull();
+    S.pauseLive(true);
+    S.pauseLive(false);
+    W.watchFrame('other', null);
+    vi.advanceTimersByTime(20_000);
+    expect(O.troubleNow.value).toBeNull();
+    vi.advanceTimersByTime(W.STALL_MS);
+    expect(O.troubleNow.value).toBe('stalled');
+  });
+
+  it('공유가 끝나면 알리고, 읽은 값은 그대로다. 직접 끊은 것과 가져오기가 읽는 동안은 알리지 않는다', async () => {
+    const O = await import('./overlay-state.ts');
+    const live = await import('@uma/feature-import/selectors');
+    await S.startSession({});
+    S.setTurn(30, [1, 2, 3, 4, 5]);
+    let end: (r: 'ended') => void = () => {};
+    const src = { ...source(), onEnded: (cb: typeof end) => void (end = cb) };
+    await S.startLive(src as unknown as CaptureNs.FrameSource);
+    end('ended');
+    expect(O.troubleNow.value).toBe('ended');
+    expect(S.state.value.turns).toHaveLength(1);
+    (live.liveFound as unknown as { value: unknown }).value = { running: true, count: 0 };
+    expect(O.troubleNow.value).toBeNull();
+    (live.liveFound as unknown as { value: unknown }).value = { running: false, count: 0 };
+    await S.startLive(source());
+    S.stopLive();
+    expect(O.troubleNow.value).toBeNull();
   });
 });
 

@@ -8,23 +8,28 @@ import { comingPt, pointGap, shortfalls, usesTargets } from '@uma/domain/trainin
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
+import { liveFound } from '@uma/feature-import/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
 import { adviceNow, adviceOn, compareNow, scenarioNow } from './advice/advice-state.ts';
 import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
-import { cover, eventHeld } from './frame-watch.ts';
+import { awaitingTraining, cover, eventHeld, stalled } from './frame-watch.ts';
+import { deckOffer } from './deck-match-state.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
 import { inheritNow } from './inherit/inherit-state.ts';
 import { excludedKin, factorRun, missingRaw } from './missing-state.ts';
 import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
-import { overlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
+import { overlaySnapshot, type OverlaySnapshot, type OverlayTrouble } from './overlay-model.ts';
+import { runPanelAction } from './panel-actions.ts';
+import { resultOffer } from './result-factors.ts';
 import {
   activeId,
   currentEventSaved,
+  ended,
   live,
   liveDiag,
   myEventIndex,
@@ -111,6 +116,14 @@ export const missingNow = computed<MissingHintView[]>(() =>
   missingHintViews(missingRaw.value, (id) => tiers.value?.byId(id)?.name, names),
 );
 
+/** 화면을 읽지 못하는 까닭(T19b). 가져오기가 읽는 동안에는 그 카드가 알린다 */
+export const troubleNow = computed<OverlayTrouble | null>(() => {
+  if (liveFound.value.running) return null;
+  if (!live.value) return ended.value && 'ended';
+  if (paused.value) return null;
+  return stalled.value ? 'stalled' : awaitingTraining.value ? 'away' : null;
+});
+
 const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
@@ -138,6 +151,9 @@ const snapshot = computed<OverlaySnapshot>(() =>
     choice: choiceNow.value,
     inherit: inheritNow.value,
     ask: askNow.value,
+    trouble: troubleNow.value,
+    deckOffer: deckOffer.value,
+    result: resultOffer.value,
   }),
 );
 
@@ -153,6 +169,7 @@ export function wireOverlay(): (() => void) | undefined {
     if (a.type === 'save-event') void intents.send('training.saveUnknownEvent', {});
     if (a.type === 'resume') void intents.send('training.setPaused', { paused: false });
     if (a.type === 'ask-ai') void askAi();
+    if (a.type === 'panel') runPanelAction(a.action);
   });
   const stop = effect(() => {
     const snap = snapshot.value;

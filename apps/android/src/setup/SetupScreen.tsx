@@ -7,6 +7,7 @@ import {
 } from '@uma/platform';
 import { Badge, Button, HelpIcon, PageHeader } from '@uma/ui';
 import { M } from './messages.ts';
+import { requiredOf } from './needs-setup.ts';
 import './setup.css';
 
 /**
@@ -211,7 +212,3 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
     </main>
   );
 }
-
-/** 필수 권한(알림, 다른 앱 위에 표시): 하나라도 빠지면 앱을 켤 때마다 이 화면이 먼저 뜬다 */
-const requiredOf = (p: AndroidPermissionStatus): boolean[] => [p.notifications, p.overlay];
-export const needsSetup = (p: AndroidPermissionStatus): boolean => requiredOf(p).includes(false);
