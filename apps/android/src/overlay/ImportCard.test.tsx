@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { ImportCard, isLiveStatus } from './ImportCard.tsx';
 import type { OwnOutcome } from './protocol.ts';
@@ -61,6 +61,8 @@ describe('ImportCard', () => {
     push(status);
     expect(screen.getByText('보유 우마무스메 목록')).toBeTruthy();
     expect(screen.getByText('우마무스메 3 · 서포트 1 · 인자 2')).toBeTruthy();
+    expect(screen.queryByText(status.diag)).toBeNull(); // 진단은 접어 둔다
+    fireEvent.click(screen.getByRole('button', { name: '인식 진단' }));
     expect(screen.getByText(status.diag)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '일시정지' }));
     expect(onPause).toHaveBeenCalledWith(true);
@@ -81,6 +83,9 @@ describe('ImportCard', () => {
 });
 
 describe('본인 인자 저장(T19b)', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
   const own = { name: '스페셜 위크', ready: 7, check: 2 };
   const outcome = (over: Partial<OwnOutcome>): OwnOutcome => ({
     id: 1,
@@ -121,6 +126,7 @@ describe('본인 인자 저장(T19b)', () => {
     push({ ...status, own: { ...own, ready: 0 }, outcome: outcome({ count: 7, skipped: 2 }) });
     expect(screen.getByRole('status').textContent).toBe('인자 7개 저장됨');
     expect(screen.getByText('확실하지 않은 2줄은 앱에 남겼어요')).toBeTruthy();
+    wait(700);
     expect(button('본인 인자 저장')).toBeNull();
     expect(button('되돌리기')).toBeNull(); // 되돌릴 수 있을 때만
     push({ ...status, own: { name: null, ready: 5, check: 0 }, outcome: outcome({ count: 7 }) });
@@ -153,6 +159,7 @@ describe('본인 인자 저장(T19b)', () => {
     fireEvent.click(save());
     push({ ...status, own, outcome: outcome(over) });
     expect(screen.getByRole('status').textContent).toBe(text);
+    wait(700);
     fireEvent.click(button('본인 인자 저장')!);
     expect(onApply).toHaveBeenCalledTimes(2);
   });
@@ -179,14 +186,12 @@ describe('본인 인자 저장(T19b)', () => {
   });
 
   it('답이 오지 않으면 잠시 뒤 다시 누를 수 있다', () => {
-    vi.useFakeTimers();
     const { push, onApply } = setup();
     push({ ...status, own });
     fireEvent.click(save());
-    act(() => void vi.advanceTimersByTime(10_000));
+    wait(10_000);
     fireEvent.click(save());
     expect(onApply).toHaveBeenCalledTimes(2);
-    vi.useRealTimers();
   });
 
   it('닫으면 값이 바뀔 때까지 나오지 않는다', () => {
@@ -197,6 +202,59 @@ describe('본인 인자 저장(T19b)', () => {
     expect(button('본인 인자 저장')).toBeNull();
     push({ ...status, own: { ...own, ready: 8 } });
     expect(button('본인 인자 저장')).toBeTruthy();
+  });
+
+  it('빠르게 두 번 눌러도 저장이 취소되지 않는다: 저장 단추가 잠깐 남고, [되돌리기]는 다른 자리다(D368)', () => {
+    const { push, onApply, onUndo } = setup();
+    push({ ...status, own });
+    const slot = save();
+    fireEvent.click(slot);
+    push({ ...status, own: { ...own, ready: 0, saved: true }, outcome: outcome({ count: 7 }) });
+    expect(screen.getByRole('status').textContent).toBe('인자 7개 저장됨');
+    expect(save()).toBe(slot); // 같은 자리에 같은 단추
+    fireEvent.click(save());
+    expect(button('되돌리기')).toBeNull();
+    wait(700);
+    expect(slot.isConnected).toBe(false);
+    expect(button('되돌리기')!.closest('.android-import__head')).toBeTruthy();
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(onUndo).not.toHaveBeenCalled();
+  });
+
+  it('닫은 결과는 이벤트를 지나거나 읽은 값이 바뀌어도 나오지 않고, 새로 저장하면 나온다(D374)', () => {
+    const { push, training } = setup();
+    const saved = { ...own, ready: 0, saved: true };
+    push({ ...status, own: saved, outcome: outcome({ count: 21 }) });
+    fireEvent.click(button('닫기')!);
+    training({ v: 1, event: { title: '이벤트' } });
+    training({ v: 1, event: null });
+    push({ ...status, own: { ...saved, name: null, check: 5 }, outcome: outcome({ count: 21 }) });
+    expect(screen.queryByRole('group')).toBeNull();
+    push({ ...status, own: saved, outcome: outcome({ id: 2, count: 3 }) });
+    expect(screen.getByRole('status').textContent).toBe('인자 3개 저장됨');
+  });
+
+  it('닫지 않은 결과는 다른 화면에서 1분이 지나면 접힌다. 그 화면에 있거나 돌아오면 남는다(D374)', () => {
+    const { push } = setup();
+    const at = (name: string) =>
+      push({
+        ...status,
+        screen: name,
+        own: { ...own, ready: 0, saved: true },
+        outcome: outcome({ count: 21 }),
+      });
+    at('인자 상세');
+    wait(120_000);
+    at('인식할 화면 대기 중');
+    wait(50_000);
+    at('인자 상세');
+    wait(50_000);
+    expect(button('되돌리기')).toBeTruthy();
+    at('인식할 화면 대기 중');
+    wait(60_000);
+    expect(screen.queryByRole('group')).toBeNull();
+    at('인자 상세');
+    expect(screen.queryByRole('group')).toBeNull();
   });
 
   it('이벤트 화면에서는 접어 선택지를 밀어내지 않는다', () => {

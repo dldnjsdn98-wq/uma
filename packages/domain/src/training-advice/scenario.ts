@@ -2,6 +2,7 @@
  * 시나리오마다 다른 규칙과 훈련 메뉴의 값(TRN-13 3·4단계). 시나리오 하나 = `scenarios/`의 파일 하나이고 여기에 이어 준다.
  * 원문을 직접 읽어 확인한 것만 둔다(지시서 T21 결정 기록)
  */
+import type { StatName } from '../training/index.ts';
 import { aoharu } from './scenarios/aoharu.ts';
 import { climax } from './scenarios/climax.ts';
 import { daihoshoku } from './scenarios/daihoshoku.ts';
@@ -10,6 +11,7 @@ import { grandMasters } from './scenarios/grand-masters.ts';
 import {
   island,
   islandDeadline,
+  islandWastes,
   islandPlan,
   islandReady,
   islandSave,
@@ -55,6 +57,9 @@ export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
 
 /** 시나리오에만 있는 행동을 지금 할 수 있음 */
 export const specialReady = (i: AdviceInput) => islandReady(i);
+
+/** 이 훈련을 하면 시나리오에만 있는 행동의 기회가 버려짐 */
+export const scenarioWastes = (i: AdviceInput, stat: StatName) => islandWastes(i, stat);
 
 /** 시나리오에만 있는 행동을 미루고 기다릴 만함 */
 export const scenarioSave = (i: AdviceInput) => islandSave(i);

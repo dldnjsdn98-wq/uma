@@ -1,6 +1,7 @@
 /** 세션 기록 배열: 자동 기록 갱신(같은 key)과 순번 */
 import { mergeGoal } from './hud-goal.ts';
 import type { MenuGains, TrainingEntry, TrainingEntryBody } from './session-types.ts';
+import { parseMood } from './text.ts';
 
 export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
   'hud',
@@ -40,6 +41,33 @@ function mergeEvent(before: EventEntry, now: EventEntry): EventEntry {
 type Hud = Extract<TrainingEntry, { kind: 'hud' }>;
 
 /**
+ * 같은 턴의 체력과 의욕: 이번에 못 읽었으면 앞서 읽은 것을 남긴다(D367). 지능 훈련을 고르고 있으면 체력 막대가 회복 미리보기로 바뀌어
+ * 체력을 읽지 못한다. 스탯이나 스킬 Pt가 달라졌으면 시기만 아직 안 바뀐 다음 턴일 수 있어 잇지 않는다(D350)
+ */
+function mergeCondition(before: Hud, next: Hud): Partial<Pick<Hud, 'energy' | 'moodText'>> {
+  const day = (e: Hud) => e.dateText?.replace(/\s/g, '');
+  const differs = <T>(now: T | null | undefined, was: T | null | undefined) =>
+    now != null && was != null && now !== was;
+  // 확인 수가 0인 칸은 이 화면에서 읽은 값이 아니라 견주지 않는다
+  const cells = (e: Hud) => [
+    ...e.stats.map((v, i) => (e.agree?.stats[i] === 0 ? null : v)),
+    e.agree?.skillPt === 0 ? null : e.skillPt,
+  ];
+  const was = cells(before);
+  // 남은 턴을 못 읽은 것은 다른 턴이라는 뜻이 아니다
+  if (
+    differs(day(next), day(before)) ||
+    differs(next.turnsLeft, before.turnsLeft) ||
+    cells(next).some((v, i) => differs(v, was[i]))
+  )
+    return {};
+  return {
+    energy: next.energy ?? before.energy,
+    moodText: parseMood(next.moodText) ? next.moodText : (before.moodText ?? next.moodText),
+  };
+}
+
+/**
  * 같은 화면(key)의 HUD를 다시 읽음. agree 0인 칸은 이번에 읽은 값이 아니므로(확인을 기다림, 패널에 가려짐), 앞에서 이 화면에서
  * 읽은 값이 있으면 그것을 남긴다. 확인 전의 HUD가 확인된 기록을 밀어내지 않게 한다(D134)
  */
@@ -48,7 +76,11 @@ function mergeHud(before: Hud, next: Hud): Hud {
   const sameTurn =
     (next.dateText ?? before.dateText) === before.dateText &&
     (next.turnsLeft ?? before.turnsLeft) === before.turnsLeft;
-  const merged: Hud = sameTurn ? { ...next, ...mergeGoal(next.goal, before.goal) } : next;
+  const merged: Hud = {
+    ...next,
+    ...mergeCondition(before, next),
+    ...(sameTurn ? mergeGoal(next.goal, before.goal) : {}),
+  };
   // 남은 턴이 있던 화면이 '실전'이 됐으면 시기만 아직 못 읽은 다음 턴이다: 이 턴을 레이스만 하는 턴으로 적지 않는다
   const { raceDay: _, ...rest } = merged;
   const now: Hud = before.turnsLeft && merged.raceDay ? rest : merged;
