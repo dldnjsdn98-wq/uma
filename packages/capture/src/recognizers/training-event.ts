@@ -657,7 +657,8 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       if (dialog?.result) reads.resultAt = frame.at;
       const showing = frame.at - reads.resultAt < RESULT_LINGER_MS;
       const place = JSON.stringify(occlusions);
-      const moved = reads.under !== null && reads.under !== place;
+      // 막 움직인 프레임에는 창이 아직 앞의 자리에 찍혀 있을 수 있다(D131)
+      const moved = !swept.length && reads.under !== null && reads.under !== place;
       if (!frame.kindChanged && !waiting && !showing && (!late || reads.bands < 2 || moved)) {
         const got = await attempt(ctx, `choices key=${key}`, () =>
           readChoices(frame, ctx, key, late),

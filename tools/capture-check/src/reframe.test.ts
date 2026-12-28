@@ -201,4 +201,10 @@ describe.skipIf(!hasKoreanFont)('옮긴 화면을 원본과 같게 읽는다', (
     const { missing, wrong } = await readUnderPanel(shot, FOLD, up, ocr, true);
     expect({ missing, wrong }).toEqual({ missing: [], wrong: [] });
   }, 30_000);
+
+  it('패널을 치우는 순간에 아직 찍힌 패널을 선택지로 읽지 않는다(D365)', async () => {
+    const shot = { file: 'tablet/tablet_event_support_sr.jpg', screen: TABLET.event };
+    const { missing, wrong } = await readUnderPanel(shot, FOLD, 0.19, ocr, true);
+    expect({ missing, wrong }).toEqual({ missing: [], wrong: [] });
+  }, 30_000);
 });

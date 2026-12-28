@@ -227,9 +227,14 @@ export async function readUnderPanel(
   const made = await reframe(s.file, s.screen, target);
   const { image, panel } = withPanel(made, up);
   const want = await read([made.image], { ocr, safe: made.safe });
-  const panels = away ? [[panel], []] : [[panel]];
-  const images = away ? [image, made.image] : [image];
-  const got = await read(images, { ocr, safe: made.safe, occlusions: panels });
+  // 치운 직후의 프레임에는 창이 아직 찍혀 있다
+  const images = away ? [image, image, image, image, image, ...Array(4).fill(made.image)] : [image];
+  const got = await read(images, {
+    ocr,
+    safe: made.safe,
+    occlusions: images.map((_, i) => (i < 4 ? [panel] : [])),
+    ...(away && { frames: 1 }),
+  });
   return { kind: got.kind, ...compare(want.values, got.values) };
 }
 
