@@ -119,6 +119,8 @@ export async function runFrames(
     profiles?: readonly ScreenProfile[];
     /** 게임 영역 후보(실기기 안전 영역 등) */
     areaCandidates?: readonly NormRect[];
+    /** 프레임에 찍힌 우리 패널·버블(정규화) */
+    occlusions?: readonly NormRect[];
     /** 샘플러 설정(기본 초당 3장, 비슷한 프레임은 건너뜀) */
     sampler?: SamplerOptions;
     /** 진단 줄 받기(숫자·id만) */
@@ -140,6 +142,7 @@ export async function runFrames(
     analyzer,
     profiles: o.profiles ?? syntheticProfiles(),
     ...(o.areaCandidates ? { areaCandidates: () => o.areaCandidates! } : {}),
+    ...(o.occlusions ? { occlusions: () => o.occlusions! } : {}),
     registry,
     ocr: o.ocr ?? null,
     recognizer: {

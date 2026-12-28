@@ -27,6 +27,13 @@ describe('toLiveStatus', () => {
     const own = { name: '젠틸돈나', ready: 18, check: 1 };
     expect(toLiveStatus({ ...base, own }).own).toEqual(own);
   });
+
+  it('패널이 인자를 덮은 것은 읽는 동안만 알린다', () => {
+    expect(toLiveStatus({ ...base, covered: true }).covered).toBe('factor');
+    expect(toLiveStatus({ ...base, covered: false })).not.toHaveProperty('covered');
+    expect(toLiveStatus({ ...base, covered: true, paused: true })).not.toHaveProperty('covered');
+    expect(toLiveStatus({ ...base, covered: true, running: false })).not.toHaveProperty('covered');
+  });
 });
 
 describe('staleNote(진단 줄이 옛 값일 때)', () => {
