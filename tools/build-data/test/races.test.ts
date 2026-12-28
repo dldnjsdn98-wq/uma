@@ -2,8 +2,12 @@
  * 레이스 목록(T06) 변환과 check:data 규칙.
  */
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Race } from '@uma/schema/data';
 import type { RacesSource } from '../src/collect/races';
-import { buildRaces } from '../src/steps/races';
+import { GENERATED } from '../src/paths';
+import { addRaceAliases, buildRaces } from '../src/steps/races';
 
 type SrcRace = RacesSource['races'][number];
 const race = (over: Partial<SrcRace> = {}): SrcRace => ({
@@ -95,5 +99,32 @@ describe('buildRaces', () => {
     ['없는 레이스의 일정', src([race()], [{ race: 1, year: 1, month: 6, half: 2 }])],
   ])('%s면 실패한다', (_, input) => {
     expect(() => buildRaces(input, courses)).toThrow();
+  });
+});
+
+describe('다른 표기(D357)', () => {
+  const races = JSON.parse(fs.readFileSync(path.join(GENERATED, 'races.json'), 'utf8'))
+    .items as Race[];
+  const alias = (id: string, ...aliases: string[]) => ({ items: [{ id, aliases }] });
+
+  it('이름은 그대로 두고 다른 표기만 더한다', () => {
+    const of = (id: string) => races.find((r) => r.id === id)!;
+    expect([of('408801').nameKo, of('408801').aliases]).toEqual([
+      '부용꽃 스테이크스',
+      ['제비꽃 스테이크스'],
+    ]);
+    expect([of('202501').nameKo, of('202501').aliases]).toEqual(['올 커머스', ['올커머']]);
+    expect(races.filter((r) => r.aliases)).toHaveLength(2);
+  });
+  it('없는 레이스, 자기 이름, 같은 때 열리는 레이스의 이름은 넣을 수 없다', () => {
+    expect(() => addRaceAliases(races, alias('1', '별칭'))).toThrow('없는 레이스 1');
+    expect(() => addRaceAliases(races, alias('408801', '부용꽃 스테이크스'))).toThrow(
+      '구별할 수 없음',
+    );
+    const same = races.find(
+      (r) =>
+        r.id !== '408801' && r.schedule.some((s) => s.year === 1 && s.month === 9 && s.half === 2),
+    )!;
+    expect(() => addRaceAliases(races, alias('408801', same.nameKo))).toThrow('구별할 수 없음');
   });
 });
