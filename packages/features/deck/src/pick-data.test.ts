@@ -15,6 +15,8 @@ import {
   computeDesign,
   deckChoices,
   designOf,
+  mainKin,
+  mainPresets,
   type Design,
   type DesignContext,
 } from './model.ts';
@@ -82,7 +84,7 @@ const numbers = (d: Design) => ({
 });
 
 describe('추천 덱 고르기(실제 데이터)', () => {
-  it('고정한 카드의 선택지를 정해 두었든 아니든, 고른 뒤에도 스킬·점수·대여가 같다', async () => {
+  it('고정한 카드의 선택지나 본육성 덱을 정해 두었든 아니든, 고른 뒤에도 스킬·점수·대여가 같다', async () => {
     const { client, data, profile, pinnedEvents } = await setup();
     const listed = listedSupports(data.catalog, { includeUpcoming: false, today })
       .filter((s) => s.rarity === 3)
@@ -95,6 +97,8 @@ describe('추천 덱 고르기(실제 데이터)', () => {
     );
     expect(decided.some((c) => c.skillIds.includes(tension))).toBe(true);
 
+    const preset = mainPresets({ data, profile })[0]!.preset.cards;
+    expect(preset).toHaveLength(6);
     let seed = 5;
     const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
     let compared = 0;
@@ -111,6 +115,7 @@ describe('추천 덱 고르기(실제 데이터)', () => {
           ...DEFAULT_DECK_STATE,
           locked: [n % 3 ? PINNED : null, null, null, null, null, null],
           eventChoices: n % 3 === 1 ? decided : [],
+          ...(n % 2 && { mainDeck: [...preset] }),
         },
         ownership: { hasSupport: (id) => owned.has(id), supportLB: (id) => owned.get(id) },
         includeUpcoming: false,
@@ -119,6 +124,8 @@ describe('추천 덱 고르기(실제 데이터)', () => {
         skillBookmarks: new Set(),
       };
       const best = computeDesign(ctx);
+      const kin = mainKin(ctx);
+      expect(kin.size > 0).toBe(n % 2 === 1);
       const others = otherDecks(best.search, best).map(({ slots }) =>
         designOf(ctx, {
           slots: slots.map((s) => s?.cardId ?? null),
@@ -134,6 +141,7 @@ describe('추천 덱 고르기(실제 데이터)', () => {
         const eventChoices = deckChoices(ctx, deck, events);
         const chosen = { [profile.goal.id]: { slots, eventChoices } };
         const used = chosenDesign({ ...ctx, state: { ...ctx.state, chosen } }, best)!.design;
+        expect(deck.coverage.targets.filter((t) => kin.has(t.skillId))).toEqual([]);
         expect(numbers(used), `#${n} 추천 ${i + 1}`).toEqual(numbers(deck));
         compared++;
       }

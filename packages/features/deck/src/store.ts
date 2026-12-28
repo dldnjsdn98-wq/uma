@@ -19,7 +19,7 @@ const eventChoiceSchema = z.object({
 export type DeckEventChoice = z.infer<typeof eventChoiceSchema>;
 
 /**
- * 인자작 덱 설정(store: deck.state, v5). 추천 결과는 저장하지 않고 다시 계산한다.
+ * 인자작 덱 설정(store: deck.state, v6). 추천 결과는 저장하지 않고 다시 계산한다.
  * - trainee: 인자작 대상 육성 카드. plan은 가계도가 deck.designFor로 넘긴 계획(목표 스킬 포함)
  * - locked: 인자작 덱에서 직접 고정한 카드(칸 0~5, 5 = 대여). 나머지는 자동 설계로 채운다
  * - mainDeck: 본육성 덱 6장(5 = 대여)
@@ -30,6 +30,7 @@ export type DeckEventChoice = z.infer<typeof eventChoiceSchema>;
  *   eventChoices는 그 덱의 카드에서 고를 선택지. 고정·대상이 바뀌어 맞지 않으면 저장할 때 지운다
  * - eventChoices: 고정한 카드에서 고를 이벤트 선택지(v3). 고정이 풀린 카드의 것은 저장할 때 지운다
  * - shrewd: 육성 중 '수완가'(스킬 Pt 10% 할인)를 가정할지(v2)
+ * - skipMain: 본육성에서 얻을 수 있는 스킬을 인자작 덱의 대상에서 뺄지(v6). 본육성 덱이 비었으면 하는 일이 없다
  */
 export const deckStateSchema = z.object({
   trainee: Id.nullable(),
@@ -49,6 +50,7 @@ export const deckStateSchema = z.object({
   bookmarked: z.array(Id),
   excluded: z.array(Id),
   shrewd: z.boolean(),
+  skipMain: z.boolean(),
   eventChoices: z.array(eventChoiceSchema),
   factorExcluded: z.record(z.string().min(1), z.array(Id)),
   chosen: z.record(
@@ -76,6 +78,7 @@ export const DEFAULT_DECK_STATE: DeckState = {
   bookmarked: [],
   excluded: [],
   shrewd: false,
+  skipMain: true,
   eventChoices: [],
   factorExcluded: {},
   chosen: {},
@@ -87,7 +90,7 @@ export const traineeId = (s: Pick<DeckState, 'plan' | 'trainee'>): string | null
 
 export const deckStore = defineStore<DeckState>({
   name: 'deck.state',
-  version: 5,
+  version: 6,
   schema: deckStateSchema,
   defaults: () => structuredClone(DEFAULT_DECK_STATE),
   migrations: {
@@ -99,6 +102,8 @@ export const deckStore = defineStore<DeckState>({
     4: (prev) => ({ ...(prev as object), factorExcluded: {} }),
     // v5: 목표별로 고른 덱 추가(고른 것 없음)
     5: (prev) => ({ ...(prev as object), chosen: {} }),
+    // v6: 본육성에서 얻는 스킬 빼기 추가(기본 켜짐)
+    6: (prev) => ({ ...(prev as object), skipMain: true }),
   },
 });
 

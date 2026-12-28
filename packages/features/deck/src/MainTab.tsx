@@ -189,7 +189,7 @@ function Warnings({ ctx, runner }: { ctx: DesignContext; runner: CardView | unde
 }
 
 /**
- * 본육성 덱(DECK-05): 1~5번 보유, 6번 대여. 여기서 얻는 스킬은 인자작 추천에서 낮춘다.
+ * 본육성 덱(DECK-05): 1~5번 보유, 6번 대여. 여기서 얻는 스킬은 인자작 추천에서 뺀다.
  * 획득 가능 스킬 목록(드로어), 공략 편성 비교·적용(되돌리기), 선택기 유형·등급·보유 필터.
  */
 export function MainTab({ ctx }: { ctx: DesignContext }) {
