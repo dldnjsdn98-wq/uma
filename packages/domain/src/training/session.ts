@@ -33,6 +33,18 @@ export function reduce(
 /** 마지막 턴 스냅숏(현재 상황) */
 export const latestTurn = (s: TrainingState): TurnSnapshot | null => s.turns.at(-1) ?? null;
 
+/** 마지막 턴에서 앞 턴의 값을 이어 온 칸을 모르는 것으로 비운 것. 지금 값으로 셈할 때 쓴다(D350) */
+export function latestRead(s: TrainingState): TurnSnapshot | null {
+  const t = latestTurn(s);
+  if (!t?.carried) return t;
+  const { stats, skillPt } = t.carried;
+  return {
+    ...t,
+    stats: t.stats.map((v, i) => (stats[i] ? null : v)),
+    skillPt: skillPt ? null : t.skillPt,
+  };
+}
+
 /** 새 육성으로 보는 기준: 턴이 이만큼 이상 되돌아가고 **그리고** 줄 수 없는 값이 여럿 함께 줄었을 때 */
 export const NEW_RUN_TURN_BACK = 3;
 /**

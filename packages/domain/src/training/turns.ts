@@ -321,6 +321,30 @@ export function turnTracker() {
         : debutDay
           ? 0
           : null;
+    /** 이번에 읽은 값도, 이 턴에 앞서 읽은 값도 아니다 */
+    const held = (
+      out: number | null,
+      now: number | null | undefined,
+      agree: number | undefined,
+      before: number | null | undefined,
+      was: boolean | undefined,
+    ) => out != null && (now == null || agree === 0) && (before == null || !!was);
+    const carried = {
+      stats: stats.map(
+        (v, i) =>
+          !ef?.stats[i] &&
+          held(
+            v,
+            cleanStat(e.stats[i]),
+            e.agree?.stats[i],
+            prev?.stats[i],
+            prev?.carried?.stats[i],
+          ),
+      ),
+      skillPt:
+        !ef?.skillPt &&
+        held(pt, e.skillPt, e.agree?.skillPt, prev?.skillPt, prev?.carried?.skillPt),
+    };
     turns.set(turn, {
       turn,
       dateText: e.dateText ?? prev?.dateText ?? null,
@@ -331,6 +355,7 @@ export function turnTracker() {
       energy: e.energy ?? prev?.energy ?? null,
       ...mergeGoal(e.goal, prev?.goal),
       at: e.at,
+      ...(carried.skillPt || carried.stats.includes(true) ? { carried } : {}),
       edited: prev?.edited ?? false,
       ...(ef ? { editedFields: ef } : {}),
     });
@@ -356,8 +381,14 @@ export function turnTracker() {
       skillPt: false,
       mood: false,
     };
+    const { carried: held, ...kept } = base;
+    const carried = held && {
+      stats: held.stats.map((x, i) => x && userStats[i] == null),
+      skillPt: held.skillPt && e.skillPt === undefined,
+    };
     turns.set(e.turn, {
-      ...base,
+      ...kept,
+      ...(carried && (carried.skillPt || carried.stats.includes(true)) ? { carried } : {}),
       stats: STAT_KEYS.map((_, i) => userStats[i] ?? base.stats[i] ?? null),
       skillPt: e.skillPt !== undefined ? e.skillPt : base.skillPt,
       mood: e.mood !== undefined ? e.mood : base.mood,

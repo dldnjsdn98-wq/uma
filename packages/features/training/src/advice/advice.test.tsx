@@ -415,6 +415,67 @@ describe('보이고 숨는 때', () => {
     watchFrame('training-hud', null);
     expect(kinds()).toEqual(['stat-gap']);
   });
+  describe('패널이 스탯 칸을 덮은 채 턴이 넘어가면(D350)', () => {
+    /** 덮여서 앞의 값을 그대로 낸 HUD */
+    const covered = (dateText: string, n: number) =>
+      readHud(
+        { dateText, moodText: null, energy: null, agree: { stats: [0, 0, 0, 0, 0], skillPt: 0 } },
+        n,
+      );
+    const frames = (n: number, ...f: Parameters<typeof watchFrame>) => {
+      for (let i = 0; i < n; i++) watchFrame(...f);
+    };
+    beforeEach(() => {
+      readHud({ agree: { stats: [2, 2, 2, 2, 2], skillPt: 2 } });
+      watchFrame('training-hud', null);
+    });
+
+    it('덮은 프레임이 얼마 안 됐어도, 레이스처럼 모르는 화면으로 나가도 앞 턴의 값으로 추천하지 않는다', () => {
+      expect(kinds()).toEqual(['stat-gap']);
+      frames(4, 'other', null);
+      covered('클래식급 4월 후반', 2);
+      frames(1, 'training-hud', 'hud');
+      expect(kinds()).toEqual([]);
+      frames(4, 'training-hud', 'hud');
+      expect(kinds()).toEqual([]);
+      frames(4, 'other', null);
+      expect(kinds()).toEqual([]);
+      frames(1, 'training-hud', null);
+      expect(kinds()).toEqual(['stat-gap']);
+    });
+
+    it('오버레이와 진행 탭에서 지난 턴 값으로 구별하고, 읽으면 그대로 보인다', async () => {
+      const { TurnStats } = await import('../TurnStats.tsx');
+      const last = () => published.at(-1)!;
+      expect(last().turn!.carried).toBeUndefined();
+      covered('클래식급 4월 후반', 2);
+      frames(4, 'training-hud', 'hud');
+      expect(last().turn).toMatchObject({
+        stats: [600, 500, 550, 300, 400],
+        carried: { stats: [true, true, true, true, true], skillPt: true },
+      });
+      const { rerender } = render(<OverlayView snap={last()} clickThrough={false} />);
+      expect(screen.getByText('(600)')).toBeTruthy();
+      // 안내는 하나만
+      expect(screen.getByText(m.carried.help)).toBeTruthy();
+      expect(screen.queryByText(m.live.cover.hud)).toBeNull();
+      const app = render(<TurnStats />);
+      expect(app.getAllByText(m.carried.label)).toHaveLength(6);
+      app.unmount();
+      readHud({ dateText: '클래식급 4월 후반', agree: { stats: [2, 2, 2, 2, 2], skillPt: 2 } }, 2);
+      frames(1, 'training-hud', null);
+      expect(last().turn!.carried).toBeUndefined();
+      rerender(<OverlayView snap={last()} clickThrough={false} />);
+      expect(screen.queryByText(m.carried.help)).toBeNull();
+    });
+
+    it('같은 턴에서 잠깐 가려진 것은 그대로다', () => {
+      covered('클래식급 4월 전반', 1);
+      frames(5, 'training-hud', 'hud');
+      expect(published.at(-1)!.turn!.carried).toBeUndefined();
+      expect(kinds()).toEqual(['stat-gap']);
+    });
+  });
   it('읽은 적 없이 덮였으면 없다', async () => {
     S.stopLive();
     await S.startSession({ trainee: STILL });
