@@ -75,6 +75,34 @@ describe('ImportCard', () => {
     expect(screen.queryByText(status.diag)).toBeNull();
   });
 
+  it('패널이 인자를 가린 채 이어지면 알리고, 잠깐씩 바뀌어도 깜박이지 않는다(D369)', () => {
+    vi.useFakeTimers();
+    const { push } = setup();
+    const waiting = { ...status, screen: '인식할 화면 대기 중' };
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    const note = () => screen.queryByText('패널이 화면을 가려요. 패널을 옮기거나 접어 주세요');
+    push({ ...waiting, covered: 'factor' });
+    wait(500);
+    push(waiting);
+    wait(500);
+    push({ ...waiting, covered: 'factor' });
+    wait(500);
+    expect(note()).toBeNull(); // 이어지지 않았다
+    wait(200);
+    expect(note()).toBeTruthy();
+    expect(screen.queryByText('인식할 화면 대기 중')).toBeNull();
+    push(status);
+    wait(1000);
+    push({ ...waiting, covered: 'factor' });
+    wait(1000);
+    expect(note()).toBeTruthy();
+    push(status);
+    wait(1500);
+    expect(note()).toBeNull();
+    expect(screen.getByText('보유 우마무스메 목록')).toBeTruthy();
+    vi.useRealTimers();
+  });
+
   it('모양이 다른 값은 무시한다', () => {
     expect(isLiveStatus(status)).toBe(true);
     expect(isLiveStatus({ running: true })).toBe(false);
