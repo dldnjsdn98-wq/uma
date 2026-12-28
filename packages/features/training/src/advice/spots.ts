@@ -16,9 +16,12 @@ export const onSpots = ({ key, screen, spots: list, avoid }: AdviceSpots, conn: 
     avoid,
   });
 
-/** 멈췄거나 끊겼다: 그 사이 화면이 바뀔 수 있어 옛 자리를 버린다. 다시 시작하면 새로 온다 */
-export const clearSpots = (): void => void (spots.value = null);
-
 /** 이벤트 화면에 마지막으로 들어온 시각. 그 전에 읽은 이벤트는 지금 뜬 것이 아니다 */
 export const eventSince = signal(0);
 export const onEventScreen = (): void => void (eventSince.value = Date.now());
+
+/** 멈췄거나 끊겼다: 그 사이 화면이 바뀔 수 있어 옛 자리를 버린다. 다시 시작하면 화면 사건과 자리가 새로 온다 */
+export function clearSpots(): void {
+  spots.value = null;
+  eventSince.value = 0;
+}
