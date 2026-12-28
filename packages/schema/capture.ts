@@ -499,6 +499,14 @@ export interface HudGoal {
   fansLeft: number | null;
 }
 
+/** 훈련 단추나 선택지 하나에 추천을 보일 자리(T26). 여기에 그려도 그 화면에서 읽는 값을 가리지 않는다 */
+export interface TrainingSpot {
+  /** 테두리를 그려도 되는 자리 */
+  rect: NormRect;
+  /** 표시 글자를 두어도 되는 자리 */
+  tag: NormRect;
+}
+
 export type TrainingRecognitionEvent =
   | {
       type: 'training-hud';
@@ -614,6 +622,22 @@ export type TrainingRecognitionEvent =
       island?: TrainingIsland;
       /** [섬 특훈] 단추. 다른 시나리오이거나, 섬 합숙이라 단추가 없거나, 가려졌거나 또렷하지 않으면 칸이 없다 */
       islandSpecial?: IslandSpecial;
+    }
+  | {
+      /**
+       * 추천을 게임 화면 위에 두를 자리(T26). 자리가 바뀔 때만 내고, 화면을 나오면 그 프레임에서 `screen: null`을 낸다.
+       * 자리는 모두 프레임 대비 0~1이다
+       */
+      type: 'training-spots';
+      at: number;
+      /** `event`면 같은 이벤트의 `training-event`와 같다. `menu`면 훈련 메뉴에 들어온 뒤로 같다 */
+      key: string;
+      /** 자리를 아는 화면. 화면을 나왔거나 자리를 모르면 null: 테두리를 지운다 */
+      screen: 'menu' | 'event' | null;
+      /** 훈련 단추(TRAINING_STATS 순) 또는 선택지(`training-event`의 choices와 같은 순서). 가렸거나 모르면 null */
+      spots: (TrainingSpot | null)[];
+      /** 지금 화면에서 읽는 자리. 버블 옆 한 줄이 피한다 */
+      avoid: NormRect[];
     }
   | {
       type: 'training-start';
