@@ -118,6 +118,7 @@
 ## ORB 템플릿 (`packages/assets/vision`)
 
 - 원본 PNG → RGBA2GRAY → 긴 변 400px INTER_LINEAR → ORB(650점, edgeThreshold 15, fastThreshold 10). 카드 271 + SSR 316.
+- SR·R(`orb-low-supports`, 247장, 카드마다 400점, 3.95MB)은 육성 시작 화면에서만 쓴다. 저장소의 WebP로 만들어 원본이 필요 없다: `pnpm --filter @uma/build-data vision:low`. 카드를 더하면 함께 돌린다(D353).
 - 엔진은 `@techstark/opencv-js 5.0.0-release.1` — 현행 `vendor/opencv.js`와 **같은 파일**이라 런타임(T03)과 특징점이 일치한다. 현행 템플릿(Python OpenCV)과 비교하면 특징점 98~99%가 같은 위치.
 - 형식: `.bin`(템플릿마다 Float32 x,y × count, 그다음 32바이트 기술자 × count) + `.json` 메타(`OrbTemplateIndex`). 크기 15.3MB(현행 JSON+base64 21.9MB). 파서: `@uma/assets`의 `parseOrbTemplates`.
 

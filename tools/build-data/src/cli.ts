@@ -60,6 +60,11 @@ async function main(): Promise<void> {
       await buildVision(required('src', '원본 dist/assets 경로'));
       return;
     }
+    case 'vision-low': {
+      const { buildLowSupports } = await import('./vision');
+      await buildLowSupports();
+      return;
+    }
     case 'collect': {
       const { collect } = await import('./collect/index');
       // 사용법: collect <대상> [--out …] [--raw …] [--source inven] [--refresh|--refresh-all|--offline] — 대상은 첫 인자

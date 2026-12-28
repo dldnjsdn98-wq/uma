@@ -135,7 +135,7 @@
 |---|---|---|---|
 | `assetUrl(kind, id, size?, base?)` | `('cards'\|'supports', id, 32\|48\|72\|112?, string?) => string` | 이미지 경로(WebP). size 생략 = 원본, 32·48 → 96px, 72·112 → 224px 썸네일 | 구현 |
 | `cardImage(id, size?)`, `supportImage(id, size?)`, `THUMB_SIZES`, `joinUrl` | | 같은 경로의 단축형 | 구현 |
-| `orbTemplatePaths(kind)`, `parseOrbTemplates(meta, bin)` | | ORB 템플릿 파일 경로 / 복사 없는 Float32Array·Uint8Array 뷰 | 구현 |
+| `orbTemplatePaths(kind)`, `parseOrbTemplates(meta, bin)` | | ORB 템플릿 파일 경로 / 복사 없는 Float32Array·Uint8Array 뷰. kind는 `cards`·`supports`(SSR)·`low-supports`(SR·R, 육성 시작 화면에서만, D353, **계약 변경(추가)**) | 구현 |
 
 ### `@uma/ui` (T00)
 

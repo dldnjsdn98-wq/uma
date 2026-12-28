@@ -3,15 +3,17 @@
  * 런타임(T03)과 같은 OpenCV.js 빌드(@techstark/opencv-js 5.0.0-release.1 = 현행 vendor/opencv.js와 동일 파일)를 쓴다.
  *
  *   pnpm --filter @uma/build-data vision -- --src <압축본>/dist/assets
+ *   pnpm --filter @uma/build-data vision:low    (SR·R, 원본 없이 저장소의 WebP로)
  *
  * 출력: packages/assets/vision/orb-{cards,supports}.bin + .json(메타)
  * 처리: RGBA → GRAY(COLOR_RGBA2GRAY) → 긴 변 400px 이하로 INTER_LINEAR 축소 → ORB(650점, edge 15, fast 10)
- * 대상: 육성 카드 전체, 서포트는 SSR만(R·SR은 항상 보유로 취급해 인식 대상이 아님).
+ * 대상: 육성 카드 전체, 서포트는 SSR만(R·SR은 항상 보유로 취급해 보유 인식 대상이 아님).
+ * SR·R은 육성 시작 화면에서만 대조하므로 따로 둔다(low-supports, D353). 칸 크기로 줄인 그림과 재 보니 400점이면 넉넉하다.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { OrbTemplateIndex } from '@uma/schema/data';
+import type { OrbTemplateIndex, OrbTemplateKind } from '@uma/schema/data';
 import { OrbTemplateIndex as OrbTemplateIndexSchema } from '@uma/schema/data';
 import { ASSETS_ROOT, GENERATED } from './paths';
 import { readJson, sha256, stringify, writeFile } from './util';
@@ -30,44 +32,70 @@ async function loadCv(): Promise<any> {
   return cv;
 }
 
-export async function buildVision(srcDir: string): Promise<void> {
+interface Target {
+  kind: OrbTemplateKind;
+  ids: string[];
+  /** 원본 그림 파일 */
+  file: (id: string) => string;
+  nfeatures: number;
+}
+
+const supportIds = (want: (rarity: number) => boolean): string[] =>
+  readJson(path.join(GENERATED, 'supports.json'))
+    .items.filter((s: any) => want(s.rarity))
+    .map((s: any) => s.id);
+
+export function buildVision(srcDir: string): Promise<void> {
+  const file = (kind: string) => (id: string) => path.join(srcDir, kind, `${id}.png`);
+  const cards = readJson(path.join(GENERATED, 'cards.json')).items.map((c: any) => c.id);
+  const { nfeatures } = ORB_PARAMS;
+  return buildTemplates([
+    { kind: 'cards', ids: cards, file: file('cards'), nfeatures },
+    { kind: 'supports', ids: supportIds((r) => r === 3), file: file('supports'), nfeatures },
+  ]);
+}
+
+export const buildLowSupports = (): Promise<void> =>
+  buildTemplates([
+    {
+      kind: 'low-supports',
+      ids: supportIds((r) => r < 3),
+      file: (id) => path.join(ASSETS_ROOT, 'images/supports', `${id}.webp`),
+      nfeatures: 400,
+    },
+  ]);
+
+async function buildTemplates(targets: readonly Target[]): Promise<void> {
   const sharp = (await import('sharp')).default;
   const cv = await loadCv();
   const harris =
     typeof cv.ORB_HARRIS_SCORE === 'number'
       ? cv.ORB_HARRIS_SCORE
       : (cv.ORB_HARRIS_SCORE?.value ?? 0);
-  const orb = new cv.ORB(
-    ORB_PARAMS.nfeatures,
-    1.2,
-    8,
-    ORB_PARAMS.edgeThreshold,
-    0,
-    2,
-    harris,
-    31,
-    ORB_PARAMS.fastThreshold,
-  );
   const pkgJson = path.resolve(
     path.dirname(fileURLToPath(import.meta.resolve('@techstark/opencv-js'))),
     '../package.json',
   );
   const engine = `@techstark/opencv-js ${JSON.parse(fs.readFileSync(pkgJson, 'utf8')).version}`;
 
-  const targets: Record<'cards' | 'supports', string[]> = {
-    cards: readJson(path.join(GENERATED, 'cards.json')).items.map((c: any) => c.id),
-    supports: readJson(path.join(GENERATED, 'supports.json'))
-      .items.filter((s: any) => s.rarity === 3)
-      .map((s: any) => s.id),
-  };
-
-  for (const kind of ['cards', 'supports'] as const) {
+  for (const { kind, ids, file: fileOf, nfeatures } of targets) {
+    const orb = new cv.ORB(
+      nfeatures,
+      1.2,
+      8,
+      ORB_PARAMS.edgeThreshold,
+      0,
+      2,
+      harris,
+      31,
+      ORB_PARAMS.fastThreshold,
+    );
     const chunks: Buffer[] = [];
     const items: OrbTemplateIndex['items'] = [];
     let offset = 0;
     const missing: string[] = [];
-    for (const id of targets[kind]) {
-      const file = path.join(srcDir, kind, `${id}.png`);
+    for (const id of ids) {
+      const file = fileOf(id);
       if (!fs.existsSync(file)) {
         missing.push(id);
         continue;
@@ -110,7 +138,7 @@ export async function buildVision(srcDir: string): Promise<void> {
       bin: `orb-${kind}.bin`,
       binBytes: bin.length,
       binSha256: sha256(bin),
-      params: { ...ORB_PARAMS, descriptorBytes: 32, engine },
+      params: { ...ORB_PARAMS, nfeatures, descriptorBytes: 32, engine },
       items,
     };
     OrbTemplateIndexSchema.parse(index);
@@ -122,6 +150,6 @@ export async function buildVision(srcDir: string): Promise<void> {
       `vision ${kind}: ${items.length}개 템플릿, 평균 ${avg.toFixed(0)}점, ${(bin.length / 1e6).toFixed(2)}MB`,
     );
     if (missing.length) console.warn(`  원본 없음 ${missing.length}건: ${missing.join(', ')}`);
+    orb.delete();
   }
-  orb.delete();
 }
