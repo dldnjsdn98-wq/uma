@@ -280,6 +280,25 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(await seen()).toBe('3 추천');
   });
 
+  it('못 알아보는 화면이 이어지면 지우고, 육성 메인으로 돌아오면 다시 보인다. 버블은 그대로다', async () => {
+    const other = (n: number, on: 'hud' | null = null) => {
+      S.screenKind.value = 'other';
+      for (let i = 0; i < n; i++) watchFrame('other', on);
+    };
+    readHud({ energy: 30 });
+    expect(await seen()).toBe('추천: 휴식');
+    other(2); // 스친 것
+    expect(await seen()).toBe('추천: 휴식');
+    other(1);
+    expect(await seen()).toBeNull();
+    expect(bubblePick()).toBe('휴식');
+    S.screenKind.value = 'training-hud';
+    watchFrame('training-hud', null);
+    expect(await seen()).toBe('추천: 휴식');
+    other(10, 'hud'); // 버블이나 패널이 덮었다
+    expect(await seen()).toBe('추천: 휴식');
+  });
+
   it('화면이 오지 않거나, [추천 보기]나 이 설정을 끄면 바로 지우고, 켜면 돌아온다', async () => {
     readHud({ energy: 30 });
     expect(await seen()).toBe('추천: 휴식');
@@ -340,16 +359,18 @@ describe('이벤트의 선택지에 두르기(T26)', () => {
       attribution: '',
     } as never;
     S.screenKind.value = 'training-event';
+    watchFrame('training-event', null);
   });
   afterEach(async () => {
     (await import('./data.ts')).deckEvents.value = null;
   });
   /** 인식기의 사건 그대로 */
-  const open = (...choices: string[]) => {
+  const open = (...choices: string[]) => openAs('e1', ...choices);
+  const openAs = (id: string, ...choices: string[]) => {
     const { key, body } = entryFromRecognition({
       type: 'training-event',
       at: 0,
-      key: 'e1',
+      key: id,
       title: TITLE,
       titleRaw: [TITLE],
       choices,
@@ -402,10 +423,26 @@ describe('이벤트의 선택지에 두르기(T26)', () => {
     expect(await seen()).toBe(`추천: ${B}`);
     spots('event', 2, 'e1');
     expect(await seen()).toBe('1 추천');
-    spots(null, 0);
+    spots(null, 0, 'e1');
     S.screenKind.value = 'other';
-    watchFrame('other', null);
+    for (let i = 0; i < 3; i++) watchFrame('other', null);
     expect(await seen()).toBeNull();
+  });
+
+  it('화면을 벗어나지 않고 다음 이벤트로 바뀌면 새 이벤트를 읽을 때까지 지운다', async () => {
+    open(A, B);
+    spots('event', 2, 'e1');
+    expect(await seen()).toBe('1 추천');
+    spots(null, 0, 'e2');
+    expect(await seen()).toBeNull();
+    openAs('e2', A, B);
+    expect(await seen()).toBe(`추천: ${B}`);
+    // 읽는 자리만 바뀌어 같은 key로 다시 와도 그대로다
+    await settle();
+    spots(null, 0, 'e2');
+    expect(await seen()).toBe(`추천: ${B}`);
+    spots('event', 2, 'e2');
+    expect(await seen()).toBe('1 추천');
   });
 });
 

@@ -33,8 +33,9 @@ export const frameCount = (): number => frames;
 let frames = 0;
 
 /** 읽던 화면. 패널이 덮어 못 알아보게 된 동안에도 남는다(D102, D111). `trainingCover`에 넘긴다 */
-export const readingFrom = (): TrainingCover => from;
-let from: TrainingCover = null;
+export const readingFrom = (): TrainingCover => reading.peek();
+/** 그 값의 신호. 까닭 없이 못 알아본 화면이 이어지면(레이스, 이야기 장면) null이다 */
+export const reading = signal<TrainingCover>(null);
 /** 덮인 자리를 모른 채 못 알아본 프레임 수. 패널이 막 열릴 때 한두 장은 자리가 늦게 온다 */
 let unexplained = 0;
 
@@ -82,7 +83,7 @@ export function stopFrameWatch(): void {
   hudCovered.value = false;
   eventHeld.value = false;
   hudRead.value = 0;
-  from = null;
+  reading.value = null;
   unexplained = 0;
 }
 
@@ -106,9 +107,10 @@ export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
   covered = on && inTraining ? covered + 1 : 0;
   cover.value = covered >= COVER_FRAMES ? on : null;
   const now = kind === 'training-hud' ? 'hud' : kind === 'training-event' ? 'event' : null;
+  const from = reading.peek();
   if (now || (on && on === from && kind === 'other')) {
-    from = now ?? from;
+    reading.value = now ?? from;
     unexplained = 0;
-  } else if (kind !== 'other' || on || ++unexplained > 2) from = null;
-  eventHeld.value = from === 'event';
+  } else if (kind !== 'other' || on || ++unexplained > 2) reading.value = null;
+  eventHeld.value = reading.peek() === 'event';
 }

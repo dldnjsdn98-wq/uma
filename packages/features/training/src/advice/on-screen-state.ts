@@ -5,7 +5,7 @@
 import { computed } from '@preact/signals';
 import { choiceLabels, choiceOnScreen, STAT_KEYS } from '@uma/domain/training';
 import { deckEvents } from '../data.ts';
-import { stalled } from '../frame-watch.ts';
+import { reading, stalled } from '../frame-watch.ts';
 import { m } from '../messages.ts';
 import { frontChoice } from '../overlay-model.ts';
 import { choiceNow, eventOnScreen } from '../overlay-state.ts';
@@ -23,7 +23,8 @@ export const setOnScreenOn = (on: boolean): Promise<void> =>
 const shownChoice = (): ShownAdvice | null => {
   const s = state.value;
   // 새 이벤트의 글자를 읽기 전에는 기록에 앞 이벤트가 남아 있다
-  if (!s.current || s.current.at < eventSince.value) return null;
+  const here = spots.value?.key === s.current?.key;
+  if (!s.current || (s.current.at < eventSince.value && !here)) return null;
   const front = frontChoice(s, deckEvents.value?.index ?? null, choiceNow.value);
   if (!front) return null;
   const { event, at, planned } = front;
@@ -61,6 +62,8 @@ export const onScreenNow = computed<OnScreen>(() => {
     !!live.value &&
     !paused.value &&
     !stalled.value &&
+    // 스스로 떠 있는 표시라 버블보다 좁다: 레이스나 이야기 장면에서 방금 한 행동을 계속 권하지 않는다
+    !!reading.value &&
     !state.value.ended;
   const shown = !on ? null : eventOnScreen.value ? shownChoice() : shownPick();
   return placeAdvice(shown, spots.value);
