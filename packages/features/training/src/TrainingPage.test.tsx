@@ -573,7 +573,7 @@ describe('육성 도우미 화면', () => {
     // 나머지 선택지도 그대로 보인다
     expect(screen.getByText('선택지 2')).toBeTruthy();
     cleanup();
-    const snap = () =>
+    const snap = (choice = choiceNow.value) =>
       overlaySnapshot({
         state: S.state.value,
         live: 'on',
@@ -583,8 +583,14 @@ describe('육성 도우미 화면', () => {
         profile: null,
         names: null,
         attribution: null,
-        choice: choiceNow.value,
+        choice,
       });
+    // 추천이 뒤의 선택지여도 맨 앞에 온다(낮은 패널, T24)
+    const second = { ...choiceNow.value!, choiceIndex: choiceNow.value!.choiceIndex + 1 };
+    expect(snap(second).event!.choices.map((c) => [c.label, c.advice])).toEqual([
+      ['선택지 2', reason],
+      [expect.stringContaining('천천히'), undefined],
+    ]);
     render(<OverlayView snap={snap()} clickThrough={false} />);
     expect(screen.getByText(reason).closest('.training-choice')!.textContent).toContain('천천히');
     cleanup();
