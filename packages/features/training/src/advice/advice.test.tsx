@@ -1107,6 +1107,17 @@ describe("'인식 진단'의 추천 줄", () => {
     // 한글이 없다: 이유의 글과 이름은 넣지 않는다
     for (const l of lines) expect(l).toMatch(/^UmaCapture [\x20-\x7e]+$/);
   });
+  it('턴이 막 바뀌어 앞 턴의 훈련이 남아 있는 사이에는 남기지 않는다', async () => {
+    press('speed', 5);
+    press('wit', 5);
+    await diagnose(true);
+    lines.length = 0;
+    readHud({ dateText: '클래식급 4월 후반', turnsLeft: 7 }, 2);
+    expect(M.menuReads.value.map((r) => r.turn)).toEqual([31, 31]);
+    expect(lines).toEqual([]);
+    M.clearTrainingMenu();
+    expect(lines).toEqual(['UmaCapture advice turn=32 pick=n alt=n']);
+  });
   it('이벤트는 그 화면이 떠 있을 때만 남긴다', async () => {
     const data = await import('../data.ts');
     const { buildEventIndex } = await import('@uma/domain/training');

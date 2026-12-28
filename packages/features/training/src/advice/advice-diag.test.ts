@@ -82,6 +82,12 @@ describe('추천 하나', () => {
     [{ kind: 'special', why: 'expiring', friends: 2, hint: false }, 'special:expiring'],
     [{ kind: 'outing', why: 'gimmick', gimmick: '기믹의 이름' }, 'outing:gimmick,gimmick=1'],
   ])('%#: 행동과 규칙', (c, want) => expect(pick(c)).toBe(want));
+  it('인자작은 힌트가 우정보다 먼저다. 기믹 말고 이유가 없으면 기믹이다', () => {
+    const both = training({ friendship: true, hint: { supportId: null, names: ['가'] } });
+    expect(pick(both)).toBe('wit:friendship,fail=0');
+    expect(planDiag({ pick: both, alt: null, factorRun: true }, 61, RACES)).toContain('wit:hint,');
+    expect(pick({ ...training({}), gimmick: '이름' })).toBe('wit:gimmick,fail=0,gimmick=1');
+  });
   it('레이스는 id로 적고, 팬 수·연속 출전·특훈권을 붙인다', () => {
     expect(pick({ ...race, names: [...race.names] }, TURN)).toBe(`race.${NHK.id}:weak`);
     const more = { needs: [20_000], inRow: 2, last: true, ticket: true as const };
@@ -114,5 +120,4 @@ it('선택지는 이벤트의 id와 1부터 세는 번호로 적는다', () => {
   expect(
     choiceDiag('s30001-af8941e6', { ...advice, harm: { chainEnds: null, statuses: [] } }),
   ).toBe('UmaCapture advice event=s30001-af8941e6 choice=2 why=energy');
-  expect(choiceDiag('e1', null)).toBe('UmaCapture advice event=e1 choice=n why=n');
 });

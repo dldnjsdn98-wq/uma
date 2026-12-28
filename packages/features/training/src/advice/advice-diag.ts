@@ -6,30 +6,51 @@
  */
 import type { Race } from '@uma/schema/data';
 import { findRace, type ChoiceAdvice } from '@uma/domain/training';
-import type { TurnChoice, TurnPlan } from '@uma/domain/training-advice';
+import {
+  FACTOR_POINTS,
+  TRAINING_POINTS,
+  type TrainingFacts,
+  type TrainingPoint,
+  type TurnChoice,
+  type TurnPlan,
+} from '@uma/domain/training-advice';
 
 type Training = Extract<TurnChoice, { kind: 'training' }>;
 
+/** 이 점이 훈련을 고른 이유가 되는지 */
+const REASONS: Record<Exclude<TrainingPoint, 'fail'>, (f: TrainingFacts) => boolean> = {
+  plan: (f) => f.plan != null,
+  friendship: (f) => f.friendship,
+  bond: (f) => f.bond > 0,
+  hint: (f) => !!f.hint,
+  fill: (f) => !!f.fill,
+  skillPt: (f) => f.needPt != null,
+};
+
 /** 훈련을 고른 규칙: 견주는 순서에서 처음 걸린 것. 대안이면 추천보다 나은 점과 못한 점 */
-function trainingWhy({ facts: f, versus }: Training): string {
+function trainingWhy({ facts, versus, gimmick }: Training, factor: boolean): string {
   if (versus) return `${versus.better}<${versus.worse}`;
-  if (f.plan != null) return 'plan';
-  if (f.friendship) return 'friendship';
-  if (f.bond) return 'bond';
-  if (f.hint) return 'hint';
-  return f.fill ? 'fill' : 'skillPt';
+  const first = (factor ? FACTOR_POINTS : TRAINING_POINTS).find(
+    (p) => p !== 'fail' && REASONS[p](facts),
+  );
+  return first ?? (gimmick ? 'gimmick' : 'n');
 }
 
 /** 자료에 있는 레이스의 id. 직접 적은 이름일 수 있어 숫자가 아니면 적지 않는다 */
 const raceId = (id: string | undefined) => (id && /^\d+$/.test(id) ? id : 'n');
 
-function choice(c: TurnChoice | null, turn: number, races: readonly Race[]): string {
+function choice(
+  c: TurnChoice | null,
+  turn: number,
+  races: readonly Race[],
+  factor: boolean,
+): string {
   if (!c) return 'n';
   const own = (): (string | null)[] => {
     switch (c.kind) {
       case 'training':
         return [
-          `${c.facts.stat}:${trainingWhy(c)}`,
+          `${c.facts.stat}:${trainingWhy(c, factor)}`,
           `fail=${c.facts.failRate ?? 'n'}`,
           c.best ? 'best=1' : null,
         ];
@@ -58,15 +79,15 @@ function choice(c: TurnChoice | null, turn: number, races: readonly Race[]): str
 }
 
 export function planDiag(
-  { pick, alt }: Pick<TurnPlan, 'pick' | 'alt'>,
+  { pick, alt, factorRun }: Pick<TurnPlan, 'pick' | 'alt' | 'factorRun'>,
   turn: number | null,
   races: readonly Race[],
 ): string {
-  const text = (c: TurnChoice | null) => choice(c, turn ?? 0, races);
+  const text = (c: TurnChoice | null) => choice(c, turn ?? 0, races, !!factorRun);
   const more = pick?.more ? ` more=${pick.more}` : '';
   return `UmaCapture advice turn=${turn ?? 'n'} pick=${text(pick)} alt=${text(alt)}${more}`;
 }
 
 /** 선택지의 번호는 1부터(화면 위에서부터) */
-export const choiceDiag = (eventId: string, advice: ChoiceAdvice | null): string =>
-  `UmaCapture advice event=${eventId} choice=${advice ? advice.choiceIndex + 1 : 'n'} why=${advice?.reason.kind ?? 'n'}`;
+export const choiceDiag = (eventId: string, advice: ChoiceAdvice): string =>
+  `UmaCapture advice event=${eventId} choice=${advice.choiceIndex + 1} why=${advice.reason.kind}`;

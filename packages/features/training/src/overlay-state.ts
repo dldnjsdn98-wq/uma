@@ -27,6 +27,7 @@ import {
   planNow,
   scenarioNow,
 } from './advice/advice-state.ts';
+import { menuReads } from './advice/menu-reads.ts';
 import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from './data.ts';
@@ -189,16 +190,24 @@ const snapshot = computed<OverlaySnapshot>(() =>
   }),
 );
 
-/** 이번 턴의 추천의 진단 줄. 보일 추천이 없는 화면이면 null */
+/**
+ * 이번 턴의 추천의 진단 줄. 보일 추천이 없는 화면이면 null. 턴이 막 바뀌어 앞 턴에 눌러 본 훈련이 아직 남아 있는 사이의 추천은
+ * 적지 않는다(`settleTrainingMenu`가 곧 지운다)
+ */
 const planLine = computed(() => {
   const plan = planNow.value;
-  return plan && planDiag(plan, adviceInput.value?.turn?.turn ?? null, races.value);
+  const turn = adviceInput.value?.turn?.turn ?? null;
+  if (!plan || (turn != null && menuReads.value.some((r) => r.turn !== turn))) return null;
+  return planDiag(plan, turn, races.value);
 });
-/** 지금 이벤트의 추천 선택지의 진단 줄. 그 이벤트가 떠 있고 어느 이벤트인지 알 때만 */
+/**
+ * 지금 이벤트의 추천 선택지의 진단 줄. 그 이벤트가 떠 있고 추천이 있을 때만: 추천이 없는 것은 이미 골랐거나 아직 덜 읽어서일 수도
+ * 있어 '없음'이라고 적지 않는다
+ */
 const choiceLine = computed(() => {
-  const shown = live.value && adviceOn.value && eventOnScreen.value;
-  const id = shown ? state.value.current?.eventId : null;
-  return id ? choiceDiag(id, choicePlan.value) : null;
+  const advice = live.value && eventOnScreen.value ? choicePlan.value : null;
+  const id = state.value.current?.eventId;
+  return advice && id ? choiceDiag(id, advice) : null;
 });
 /** 줄이 바뀔 때마다 한 번 남긴다. 가려졌다 같은 추천이 돌아오면 다시 남기지 않는다. 진단을 끄면 계산도 하지 않는다 */
 function logChanges(line: { readonly value: string | null }): () => void {

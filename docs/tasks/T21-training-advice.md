@@ -470,7 +470,7 @@ UmaCapture advice event=s30001-af8941e6 choice=2 why=hint
 
 - 추천 하나는 `행동:규칙[,값…]`이고, 없거나 모르면 `n`이다. 화면에 추천이 보이지 않는 때(이벤트, 멈춤)에는 남기지 않는다.
 - 행동: 훈련은 `speed`·`stamina`·`power`·`guts`·`wit`, 그 밖은 `rest`·`outing`·`special`·`race.<레이스 id>`(가장 앞의 것)·`press.<훈련+훈련>`.
-- 규칙: `TurnChoice`의 `why`. 훈련은 `plan`·`friendship`·`bond`·`hint`·`fill`·`skillPt` 가운데 먼저 걸린 것이고, 추천과 견준 대안이면 `나은 점<못한 점`이다. 다시 눌러 보기는 `press.…:reread`다.
+- 규칙: `TurnChoice`의 `why`. 훈련은 `plan`·`friendship`·`bond`·`hint`·`fill`·`skillPt` 가운데 견주는 순서에서 먼저 걸린 것(인자작은 `hint`가 `friendship`보다 먼저)이고, 기믹 말고 이유가 없으면 `gimmick`, 추천과 견준 대안이면 `나은 점<못한 점`이다. 다시 눌러 보기는 `press.…:reread`다.
 - 값: `fail`(실패율), `best=1`(모든 면에서 앞섬), `need`(필요한 팬 수), `short`(출주표의 레이스에 팬이 확실히 모자람), `row`(이어 나간 수), `last=1`, `gimmick=1`, `ticket=1`(특훈권이 버려질 수 있음).
 - `more`: 추천 옆의 '…도 눌러 보기'.
-- 이벤트: 자료의 이벤트 id와 1부터 세는 선택지 번호. 추천할 것이 없으면 `choice=n why=n`이다.
+- 이벤트: 자료의 이벤트 id와 1부터 세는 선택지 번호. 추천이 있을 때만 남긴다.
