@@ -2,20 +2,15 @@
  * 추천을 게임 화면 위 어디에 보일지(T26, 안드로이드): 테두리 하나, 버블 옆 한 줄, 또는 없음. 추천 자체는 여기서 정하지 않는다.
  * 글자는 버블 카드의 제목과 같은 말이다. 순수 계산
  */
-import type { NormRect } from '@uma/schema/capture';
+import type { BubbleLine, OverlayOutline } from '@uma/platform';
+import type { NormRect, TrainingRecognitionEvent } from '@uma/schema/capture';
 import { m } from '../messages.ts';
 
-type Box = { x: number; y: number; w: number; h: number };
-
-/** 인식 사건 `training-spots`: 훈련 단추나 선택지의 자리. 모르는 칸은 null */
-export interface AdviceSpots {
-  key: string;
-  screen: 'menu' | 'event' | null;
-  /** 훈련 단추(TRAINING_STATS 순) 또는 선택지(화면 위에서부터) */
-  spots: readonly ({ rect: NormRect; tag: NormRect } | null)[];
-  /** 지금 화면에서 읽는 자리. 한 줄이 피한다 */
-  avoid: readonly NormRect[];
-}
+/** 인식 사건 `training-spots`에서 쓰는 것 */
+export type AdviceSpots = Pick<
+  Extract<TrainingRecognitionEvent, { type: 'training-spots' }>,
+  'key' | 'screen' | 'spots' | 'avoid'
+>;
 
 /** 버블이 지금 보이는 추천 하나 */
 export interface ShownAdvice {
@@ -29,20 +24,10 @@ export interface ShownAdvice {
   target: { screen: 'menu'; at: number } | { screen: 'event'; at: number; key: string } | null;
 }
 
-export interface AdviceOutline {
-  rect: Box;
-  tag: Box;
-  tone: 'advice';
-  label: string;
-}
-export interface AdviceLine {
-  text: string;
-  avoid: readonly NormRect[];
-}
 export interface OnScreen {
-  outline: AdviceOutline | null;
+  outline: OverlayOutline | null;
   /** 테두리가 없거나 그리지 못했을 때의 한 줄 */
-  line: AdviceLine | null;
+  line: BubbleLine | null;
   /** 진단: 테두리의 자리(1부터)와 추천의 종류 */
   spot: string | null;
   id: string | null;
@@ -54,7 +39,7 @@ export const NOTHING: OnScreen = { outline: null, line: null, spot: null, id: nu
 const NAME_MAX = 14;
 export const cutName = (s: string) =>
   s.length > NAME_MAX ? `${s.slice(0, NAME_MAX - 1).trimEnd()}…` : s;
-const box = ([x, y, w, h]: NormRect): Box => ({ x, y, w, h });
+const box = ([x, y, w, h]: NormRect) => ({ x, y, w, h });
 
 export function placeAdvice(shown: ShownAdvice | null, spots: AdviceSpots | null): OnScreen {
   if (!shown) return NOTHING;

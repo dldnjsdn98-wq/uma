@@ -102,7 +102,6 @@ import {
 } from './advice/menu-reads.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
 import { clearSpots, onEventScreen, onSpots } from './advice/spots.ts';
-import type { AdviceSpots } from './advice/on-screen.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -946,11 +945,9 @@ export async function startLive(source: FrameSource): Promise<void> {
         owner.rows(e);
         return;
       }
-      // T03의 K2가 들어오면 사건 형식에 있다
-      const other = e as { type: string };
-      if (other.type === 'training-spots') {
+      if (e.type === 'training-spots') {
         // 멈추기 직전에 읽던 프레임의 것이 늦게 오면 버린다
-        if (!paused.value) onSpots(e as unknown as AdviceSpots, conn);
+        if (!paused.value) onSpots(e, conn);
         return;
       }
       if (e.type === 'training-skill') onSkillRead(e);

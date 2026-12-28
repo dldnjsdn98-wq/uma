@@ -10,11 +10,11 @@ import {
   entryFromRecognition,
   latestTurn,
 } from '@uma/domain/training';
-import type { Platform } from '@uma/platform';
+import type { BubbleLine, OverlayOutline, Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
 import type { TrainingEventsFile } from '@uma/schema/data';
 import { createMemoryBackend, createStorage } from '@uma/storage';
-import type { AdviceLine, AdviceOutline, AdviceSpots } from './advice/on-screen.ts';
+import type { AdviceSpots } from './advice/on-screen.ts';
 import type * as MenuNs from './advice/menu-reads.ts';
 import type * as OnScreenNs from './advice/on-screen-state.ts';
 import type * as SpotsNs from './advice/spots.ts';
@@ -63,8 +63,8 @@ vi.mock('@uma/feature-shell/selectors', async (orig) => {
 
 /** 안드로이드가 그려 둔 것 */
 const native = {
-  outlines: [] as readonly AdviceOutline[],
-  line: null as AdviceLine | null,
+  outlines: [] as readonly OverlayOutline[],
+  line: null as BubbleLine | null,
   canDraw: true,
   /** 지우기도 실패함 */
   stuck: false,
@@ -85,14 +85,14 @@ const overlay = {
     return () => {};
   },
   publish: (_: string, d: OverlaySnapshot) => void (bubble = d),
-  setOutlines: async (list: readonly AdviceOutline[]) => {
+  setOutlines: async (list: readonly OverlayOutline[]) => {
     if (native.stuck) return false;
     const ok = !list.length || native.canDraw;
     native.outlines = ok ? list : [];
     look();
     return ok;
   },
-  setBubbleLine: async (line: AdviceLine | null) => {
+  setBubbleLine: async (line: BubbleLine | null) => {
     native.line = line;
     look();
     return true;

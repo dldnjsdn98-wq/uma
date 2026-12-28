@@ -4,21 +4,14 @@
  */
 import { batch, computed, effect, signal } from '@preact/signals';
 import { appSettings } from '@uma/feature-shell/selectors';
-import type { OverlayOutline, PlatformOverlay } from '@uma/platform';
+import type { BubbleLine, OverlayOutline } from '@uma/platform';
 import { getPlatform } from '@uma/runtime';
 import { onScreenDiag } from './advice/advice-diag.ts';
-import { NOTHING, type AdviceLine, type AdviceOutline } from './advice/on-screen.ts';
+import { NOTHING } from './advice/on-screen.ts';
 import { onScreenNow } from './advice/on-screen-state.ts';
 import { logChanges, overlayState } from './overlay-state.ts';
 import { outlines } from './skill-outlines.ts';
 import { watchRows } from './skill-rows.ts';
-
-type Outline = OverlayOutline | AdviceOutline;
-/** T19의 K1이 들어오면 `PlatformOverlay`에 있다 */
-type Overlay = Omit<PlatformOverlay, 'setOutlines'> & {
-  setOutlines(list: readonly Outline[]): Promise<boolean>;
-  setBubbleLine?(line: AdviceLine | null): Promise<boolean>;
-};
 
 /** 실패한 뒤 다시 보내는 간격(ms). 권한이 없으면 계속 실패하므로 몇 번만 한다 */
 const RETRY_MS = [500, 1000, 2000, 4000];
@@ -58,26 +51,22 @@ function sender<T>(
 
 /** 표시가 바뀔 때마다 보낸다(앱 시작 때 한 번 연결). 안드로이드가 아니면 아무 일도 하지 않는다 */
 export function wireScreenMarks(): (() => void) | undefined {
-  const { kind, overlay: given } = getPlatform();
-  if (kind !== 'android' || !given) return undefined;
-  const overlay = given as Overlay;
+  const { kind, overlay } = getPlatform();
+  if (kind !== 'android' || !overlay) return undefined;
 
   /** 마지막으로 보낸 테두리의 결과. wait = 아직 답이 없음 */
   const drawn = signal<'wait' | 'ok' | 'failed'>('ok');
-  const toOutlines = sender<readonly Outline[]>(
+  const toOutlines = sender<readonly OverlayOutline[]>(
     (list) => overlay.setOutlines(list),
     [],
     // 지우기에 실패했으면 옛 테두리가 남아 있을 수 있어, 다시 보내는 동안에는 한 줄을 보이지 않는다
     (ok, sent, again) => (drawn.value = ok ? 'ok' : again && !sent.length ? 'wait' : 'failed'),
   );
-  const toLine = sender<AdviceLine | null>(
-    (line) => overlay.setBubbleLine?.(line) ?? Promise.resolve(true),
-    null,
-  );
+  const toLine = sender<BubbleLine | null>((line) => overlay.setBubbleLine(line), null);
 
   /** 스킬 화면에는 추천의 자리가 없어 둘이 겹치지 않는다. 겹치면 스킬 테두리만 그린다 */
   const advice = computed(() => (outlines.value.length ? NOTHING : onScreenNow.value));
-  const list = computed<readonly Outline[]>(() =>
+  const list = computed<readonly OverlayOutline[]>(() =>
     advice.value.outline ? [advice.value.outline] : outlines.value,
   );
   /** 지금 보일 한 줄. 버블이 없으면 보내지 않고, 다시 뜨면 보낸다 */
@@ -90,7 +79,7 @@ export function wireScreenMarks(): (() => void) | undefined {
    * 한 줄을 먼저 지우고 테두리를 보내고, 테두리의 답을 받은 뒤에 한 줄을 보인다: 둘이 함께 뜨거나, 그리는 사이 옛 한 줄이 남지
    * 않는다
    */
-  const post = (now: readonly Outline[]) =>
+  const post = (now: readonly OverlayOutline[]) =>
     batch(() => {
       drawn.value = 'wait';
       toLine.send(null);
