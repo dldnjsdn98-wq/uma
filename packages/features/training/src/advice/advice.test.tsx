@@ -180,6 +180,21 @@ describe('보이고 숨는 때', () => {
     eventHeld.value = false;
     expect(kinds()).toEqual(['stat-gap']);
   });
+  it('고친 적성을 추천이 쓰고, 고친 것이 없으면 카드의 적성 그대로다(T25)', async () => {
+    const data = await import('../data.ts');
+    const cards = (await import('../../../../data/generated/cards.json')).default.items;
+    const card = cards.find((c) => c.id === STILL)!;
+    data.catalog.value = { card: () => card, support: () => undefined } as never;
+    try {
+      expect(A.adviceInput.value!.aptitudes).toEqual(card.aptitudes);
+      S.setAptitudes(STILL, { dirt: 7 });
+      expect(A.adviceInput.value!.aptitudes).toEqual({ ...card.aptitudes, dirt: 7 });
+      S.setAptitudes(STILL, {});
+      expect(A.adviceInput.value!.aptitudes).toEqual(card.aptitudes);
+    } finally {
+      data.catalog.value = null;
+    }
+  });
   it('패널이 턴·스탯을 덮어도 덮이기 직전에 읽은 값으로 그대로 보인다', () => {
     cover.value = 'hud';
     expect(kinds()).toEqual(['stat-gap']);

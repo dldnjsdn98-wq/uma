@@ -21,6 +21,7 @@ import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../
 import { eventHeld, hudCovered, hudRead, stalled } from '../frame-watch.ts';
 import { excludedKin, factorRun, missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
+import { aptitudesNow } from '../run-aptitudes.ts';
 import {
   activeId,
   activeLog,
@@ -135,7 +136,7 @@ export const adviceInput = computed<AdviceInput | null>(() => {
       turn: turn && turn.turn > 0 ? turn.turn : null,
       screen: null,
     }).filter((g) => g.choices.length > 0),
-    aptitudes: (s.deck.trainee && catalog.value?.card(s.deck.trainee)?.aptitudes) || null,
+    aptitudes: aptitudesNow.value?.values ?? null,
   };
 });
 

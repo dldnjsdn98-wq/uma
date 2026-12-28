@@ -290,6 +290,22 @@ export const m = {
     load: '선택지 불러오기',
     skip: '닫기',
   },
+  aptitude: {
+    title: (edited: number) => (edited ? `적성 · ${edited}개 고침` : '적성'),
+    help: '연결한 부모와 조부모의 적성 인자로 계산해요. 육성 중에 계승으로 오른 것은 직접 고쳐 주세요',
+    names: {
+      turf: '잔디',
+      dirt: '더트',
+      short: '단거리',
+      mile: '마일',
+      middle: '중거리',
+      long: '장거리',
+    },
+    edited: (grade: string) => `${grade} (고침)`,
+    /** 고치지 않은 칸 */
+    auto: (grade: string, from: 'card' | 'factor' | 'least') =>
+      from === 'card' ? grade : from === 'factor' ? `${grade} (인자)` : `${grade} 이상`,
+  },
   /** 육성 목적과 출주표 */
   plan: {
     purpose: '육성 목적',

@@ -54,6 +54,7 @@ import {
   replay,
   type MenuGains,
   type PlannedChoice,
+  type AptitudeEdits,
   type RaceEntry,
   type TrainingPurpose,
   type TrainingDeck,
@@ -582,6 +583,11 @@ export const editDeck = (deck: Partial<TrainingDeck>) => append({ kind: 'deck', 
 /** 부모 칸에 인자 평가 개체를 연결·해제(TRN-09: 연결이 있을 때만 흰 인자를 보인다) */
 export const linkParent = (slot: 0 | 1, individualId: string | null) =>
   append({ kind: 'link-parent', slot, individualId });
+/** 가계도의 연결을 이 부모 칸에 쓸 수 있는지: 지운 개체이거나 개체의 카드가 그 칸의 카드와 다르면 아니다 */
+export function canLinkPlanned(id: string, card: string | null | undefined): boolean {
+  const ind = factorIndividuals.byId(id);
+  return !!ind && !(ind.cardId && card && ind.cardId !== card);
+}
 /**
  * 가계도에서 불러온 연결(있는 칸만). 가계도 초안에는 지운 개체 id가 남을 수 있고, 칸 카드를 바꾼 직후면 개체 카드와 다를 수 있다:
  * 인자 평가에 없는 개체, 개체 카드와 부모 칸 카드가 다르면 연결하지 않는다
@@ -589,10 +595,7 @@ export const linkParent = (slot: 0 | 1, individualId: string | null) =>
 export const linkParents = (links: readonly (string | null)[]) =>
   links.forEach((id, i) => {
     if (!id || (i !== 0 && i !== 1)) return;
-    const ind = factorIndividuals.byId(id);
-    const card = state.value.deck.parents[i];
-    if (!ind || (ind.cardId && card && ind.cardId !== card)) return;
-    linkParent(i, id);
+    if (canLinkPlanned(id, state.value.deck.parents[i])) linkParent(i, id);
   });
 /** 덱에서 불러온 이벤트 선택지(TRN-11). null이면 그대로 둔다 */
 export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
@@ -601,6 +604,9 @@ export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
 /** 출주표를 통째로 바꾼다(빈 목록 = 비움) */
 export const setRaceEntries = (entries: readonly RaceEntry[]) =>
   append({ kind: 'race-entries', entries: cleanEntries(entries) });
+/** 고친 적성을 통째로 바꾼다 */
+export const setAptitudes = (trainee: string | null, aptitudes: AptitudeEdits) =>
+  append({ kind: 'aptitudes', trainee, aptitudes });
 /** 육성 목적(null = 정하지 않음: 덱으로 짐작한다) */
 export const setPurpose = (purpose: TrainingPurpose | null, fromDeck = false) =>
   append({ kind: 'set-purpose', purpose, ...(fromDeck && { fromDeck }) });
