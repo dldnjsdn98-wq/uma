@@ -9,6 +9,7 @@ import type {
 } from '@uma/schema/data';
 import {
   latestRead,
+  racesInRow,
   latestTurn,
   buildEventIndex,
   buildSkillDictionary,
@@ -2696,5 +2697,66 @@ describe('이 턴에 읽지 못해 이어 온 값(D350)', () => {
       stats: [false, true, true, true, true],
       skillPt: false,
     });
+  });
+});
+
+describe('이은 레이스 수(T25)', () => {
+  const DATES = ['4월 전반', '4월 후반', '5월 전반', '5월 후반'];
+  type Row = { stats: number[]; pt: number; energy: number; over?: object };
+  const run = (rows: Row[], ...extra: TrainingEntry[]) =>
+    replay(
+      [
+        ...rows.map((r, i) =>
+          E(`h${i}`, {
+            kind: 'hud',
+            dateText: `클래식급 ${DATES[i]}`,
+            turnsLeft: null,
+            stats: r.stats,
+            skillPt: r.pt,
+            moodText: null,
+            energy: r.energy,
+            ...r.over,
+          } as TrainingEntryBody),
+        ),
+        ...extra,
+      ],
+      {},
+    );
+  const S = [600, 500, 550, 300, 400];
+  const up = (by: number) => S.map((v) => v + by);
+  const start = { stats: S, pt: 100, energy: 80 };
+  const race1 = { stats: up(4), pt: 165, energy: 66 };
+  const race2 = { stats: up(8), pt: 230, energy: 52 };
+  const train = { stats: [630, 500, 565, 300, 400], pt: 112, energy: 60 };
+
+  it('확실한 레이스만 센다. 둘을 이었으면 그 앞을 몰라도 적어도 둘이다', () => {
+    expect(racesInRow(run([start, race1, race2]))).toBe(2);
+    // 하나뿐이면 그 앞을 알아야 한다
+    expect(racesInRow(run([start, race1]))).toBeNull();
+    expect(racesInRow(run([start, train]))).toBe(0);
+    const after = { stats: train.stats.map((v) => v + 4), pt: 177, energy: 46 };
+    expect(racesInRow(run([start, train, after]))).toBe(1);
+  });
+  it('실전 턴은 레이스다', () => {
+    const day = { ...start, over: { turnsLeft: 0, raceDay: true } };
+    const odd = { stats: up(40), pt: 105, energy: 66 };
+    expect(racesInRow(run([day, odd, { stats: up(44), pt: 170, energy: 52 }]))).toBe(2);
+  });
+  it('스킬을 샀거나, 가려졌거나, 턴을 건너뛰었으면 모른다', () => {
+    expect(racesInRow(run([start, { ...race1, pt: 20 }]))).toBeNull();
+    const hidden = { over: { agree: { stats: [0, 0, 0, 0, 0], skillPt: 0 } } };
+    expect(racesInRow(run([start, { ...start, ...hidden }, race2]))).toBeNull();
+    const gap = run([start, { ...race2, over: { dateText: '클래식급 5월 전반' } }]);
+    expect(racesInRow(gap)).toBeNull();
+    expect(racesInRow(run([]))).toBeNull();
+  });
+  it('눌러 본 훈련으로 나올 수 있는 변화면 레이스로 보지 않는다', () => {
+    const first = latestTurn(run([start]))!.turn;
+    const menu = E('m', {
+      kind: 'menu',
+      turn: first,
+      reads: [{ selected: 'wit', gains: [2, null, null, null, 4], skillPt: 60 }],
+    } as TrainingEntryBody);
+    expect(racesInRow(run([start, race1, race2], menu))).toBeNull();
   });
 });
