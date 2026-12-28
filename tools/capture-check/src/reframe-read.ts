@@ -277,7 +277,7 @@ export const CASES: Case[] = [
     name: '이벤트',
     runs: shots(
       TABLET.event,
-      'event_support_sr event_support_r event_scenario event_legend_dinner event_hint_hanshin hint_01 hint_02',
+      'event_legend_dinner event_support_sr event_support_r event_scenario event_hint_hanshin hint_01 hint_02',
     ),
   },
   {

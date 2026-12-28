@@ -383,8 +383,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -421,8 +421,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -459,8 +459,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -498,8 +498,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -536,8 +536,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -574,8 +574,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {

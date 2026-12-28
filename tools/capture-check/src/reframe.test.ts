@@ -5,8 +5,10 @@
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
+import { loadScreenProfiles } from '@uma/capture';
+import { isOverrideLayout, resolveProfile } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
-import { CASES, FOLD, measure, readUnderPanel } from './reframe-read.ts';
+import { CASES, FOLD, measure, readUnderPanel, TARGETS } from './reframe-read.ts';
 import { p, reframe, TABLET, type Piece, type Screen, type Target } from './reframe.ts';
 
 /** 견줄 때의 폭(px) */
@@ -155,6 +157,22 @@ describe('옮긴 그림이 실제 폴드 화면과 같은 자리에 놓인다', 
       expect(Math.max(Math.abs(s.dx), Math.abs(s.dy)), name).toBeLessThanOrEqual(1);
     }
   });
+});
+
+it('선택지가 다섯이어도 맨 위까지 찾는 범위에 든다: 선택지는 화면비가 달라도 가운데에 붙는다(D364)', () => {
+  // 태블릿에서 마지막 선택지의 가운데는 0.65, 간격은 0.0875
+  const first = 0.65 - 0.0875 * 4;
+  for (const { aspect } of Object.values(TARGETS)) {
+    const k = Math.min(1, aspect / (9 / 16));
+    const { screens } = resolveProfile(loadScreenProfiles(), 1000 * aspect, 1000)!;
+    const events = screens.filter((x) => x.kind === 'training-event' && !isOverrideLayout(x));
+    expect(events.length).toBeGreaterThan(0);
+    for (const s of events) {
+      const [c0, c1] = [s.regions!.choice0!, s.regions!.choice1!];
+      const top = c0[1] - 2.5 * (c1[1] - c0[1]);
+      expect(top, `${aspect}`).toBeLessThan(0.5 + (first - 0.5) * k - c0[3] / 2);
+    }
+  }
 });
 
 describe.skipIf(!hasKoreanFont)('옮긴 화면을 원본과 같게 읽는다', () => {

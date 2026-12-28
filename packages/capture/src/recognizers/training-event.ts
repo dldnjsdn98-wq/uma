@@ -26,6 +26,7 @@ import {
   covered,
   coveredBy,
   eraseCovered,
+  gameColumn,
   MAX_TEXT_READS,
   NEW_TEXT,
   readRegion,
@@ -63,14 +64,16 @@ async function findChoices(
   if (!g) return { bands: [], window: null, under: false };
   const top = g.clampY(g.c0.y - 2.5 * g.step);
   const bottom = g.clampY(g.c1.y + g.c1.height + 3 * g.step);
+  // 넓은 화면에서 양옆의 배경까지 넣으면 단추가 띠의 일부로만 보여, 글자가 긴 단추가 위아래로 나뉜다(D364)
+  const column = gameColumn(g.a);
   const window: Rect = {
-    x: g.a.x + g.a.width * 0.03,
+    x: column.x + column.width * 0.03,
     y: top,
-    width: g.a.width * 0.94,
+    width: column.width * 0.94,
     height: Math.max(1, bottom - top),
   };
-  const maxWidth = 400;
-  const img = await ctx.analyzer.crop(frame.info.id, window, maxWidth);
+  // 줄여서 찾으면 단추의 위아래가 1~2px 어긋나 글자가 달리 읽힌다('중간' → '증간', 접은 폴드)
+  const img = await ctx.analyzer.crop(frame.info.id, window, 4096);
   const k = img.width / window.width;
   const slotH = g.c0.height * k;
   const bands = findLightBands(img, { minHeight: Math.max(3, Math.round(slotH * 0.6)) }).filter(
