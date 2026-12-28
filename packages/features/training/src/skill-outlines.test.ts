@@ -5,7 +5,14 @@ import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import type * as StateNs from './state.ts';
 import type * as OutlinesNs from './skill-outlines.ts';
-import { keepWatching, onScreen, onSkillRows, skillRows, watchRows } from './skill-rows.ts';
+import {
+  keepWatching,
+  onScreen,
+  onSkillRead,
+  onSkillRows,
+  skillRows,
+  watchRows,
+} from './skill-rows.ts';
 
 vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
@@ -15,7 +22,11 @@ vi.mock('./data.ts', async () => {
     skills: signal(buildSkillDictionary([{ id: '200762', name: '외장 탱크', cost: 180 }])),
     skillNames: signal([]),
     deckEvents: signal(null),
-    tiers: signal(null),
+    tiers: signal({
+      byId: (id: string) => (id === '200762' ? { id, name: '외장 탱크', cost: 180 } : undefined),
+      family: (id: string) => [id],
+      lower: () => [],
+    }),
     scenarios: signal([]),
     titleLookup: signal(null),
     loadBase: async () => {},
@@ -119,6 +130,31 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     S.stopLive();
     expect(last()).toEqual([]);
     expect(skillRows.value).toBeNull();
+    off();
+  });
+
+  it('이름이 흐린 줄은 뒤이어 온 힌트 Lv과 비용이 맞으면 그린다(D377)', () => {
+    const off = O.wireSkillOutlines()!;
+    const read = (cost: number) =>
+      onSkillRead({
+        type: 'training-skill',
+        at: 0,
+        key: 'k1:0',
+        name: '외장 텡크',
+        hintLv: 1,
+        cost,
+        raw: [],
+      });
+    rows([{ ...row(), name: '외장 텡크' }]);
+    expect(sent.at(-1) ?? []).toEqual([]);
+    read(100);
+    expect(sent.at(-1) ?? []).toEqual([]);
+    read(162);
+    expect(sent.at(-1)).toEqual([box]);
+    // 화면을 다시 들어오면 앞 화면의 비용을 쓰지 않는다
+    onScreen('training-skills');
+    rows([{ ...row(), name: '외장 텡크' }]);
+    expect(sent.at(-1)).toEqual([]);
     off();
   });
 

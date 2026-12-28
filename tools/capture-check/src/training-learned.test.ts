@@ -116,11 +116,51 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     expect((await run([picked, confirm, confirm, picked, picked])).some((e) => e.acquired)).toBe(
       false,
     );
-    // 취소한 뒤 확인 창을 놓치고 완료 창만 보면 이름을 모른다
-    expect((await run([picked, confirm, picked, done, done])).some((e) => e.acquired)).toBe(false);
+    // 취소하고 한참 뒤에 확인 창을 놓치고 완료 창만 보면 이름을 모른다
+    const later = [picked, confirm, ...Array.from({ length: 6 }, () => picked), done, done];
+    expect((await run(later)).some((e) => e.acquired)).toBe(false);
     // 스킬 화면을 거치지 않은 창은 보지 않는다
     expect(await run([confirm, confirm, done, done])).toEqual([]);
   }, 60_000);
+
+  it('확인 창과 완료 창 사이에 스킬 화면이 잠깐 보여도 배운 것으로 낸다(D366)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    for (const n of [1, 2, 3]) {
+      const between = Array.from({ length: n }, () => picked);
+      const events = await run([picked, picked, confirm, confirm, ...between, done, done]);
+      expect(
+        events.filter((e) => e.acquired).map((e) => hangul(e.name)),
+        `${n}`,
+      ).toEqual(NAMES);
+    }
+  }, 120_000);
+
+  it('취소하고 다른 스킬을 골라 사면 새 확인 창의 것만 낸다(D366)', async () => {
+    const [picked, confirm, other, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('learn143_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const learned = async (images: RgbaImage[], at?: (frame: number) => NormRect[]) =>
+      (await run(images, at)).filter((e) => e.acquired).map((e) => hangul(e.name));
+    // 곧바로 새 확인 창이 떠도 앞의 이름과 섞지 않는다
+    expect(await learned([picked, picked, confirm, picked, other, other, done])).toEqual([
+      '한줄기질풍',
+      '투쟁심',
+    ]);
+    // 새 확인 창의 이름이 끝까지 덮였으면, 앞에서 읽은 이름을 대신 내지 않는다
+    const names: NormRect = [0.2, 95 / 1148, 0.58, 700 / 1148];
+    expect(
+      await learned([picked, picked, confirm, picked, other, other, done], (k) =>
+        k === 4 || k === 5 ? [names] : [],
+      ),
+    ).toEqual([]);
+  }, 120_000);
 
   it('완료 창을 놓쳐도 표시만 남은 줄을 보면 배운 것으로 낸다', async () => {
     const [picked, after] = [await load('skill_buy_selected'), await load('skill_buy_after')];

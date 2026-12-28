@@ -8,10 +8,10 @@ import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { appSettings } from '@uma/feature-shell/selectors';
 import type { OverlayOutline } from '@uma/platform';
 import { getPlatform } from '@uma/runtime';
-import { skills } from './data.ts';
+import { skills, tiers } from './data.ts';
 import { m } from './messages.ts';
 import { gradeOf } from './model.ts';
-import { skillRows, watchRows } from './skill-rows.ts';
+import { skillReads, skillRows, watchRows } from './skill-rows.ts';
 import { ended, live, paused, screenKind, state } from './state.ts';
 
 /** 지금 그릴 테두리. 스킬 화면이 아니거나, 멈췄거나, 인식이 끝났거나, 설정에서 껐거나, 목록이 움직이거나, 목표가 없으면 빈 목록 */
@@ -28,6 +28,8 @@ export const outlines = computed<OverlayOutline[]>(() => {
     skills: skills.value,
     gradeOf: (id) => gradeOf(profile, id),
     acquired: (id) => !!acquired[id]?.acquired,
+    tiers: tiers.value,
+    readOf: (key) => skillReads.value.get(key),
   }).map(({ rect: [x, y, w, h], tone }) => ({
     rect: { x, y, w, h },
     tone,
