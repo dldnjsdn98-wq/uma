@@ -2,6 +2,7 @@
  * 골든 대조: 새 인자 평가(@uma/domain/factors)가 현행 factor-engine과 같은 판정을 내는지.
  * 1) 스킬 조건 판정을 현행 동작으로 재현하면(근간 거리 키·디버프 분류 없음·분기 사이 선후 모름, conditions.test.ts와 같은 방식)
  *    70개 개체의 상태·분류별 집계·행별 판정·사유가 모두 같다.
+ *    한국 서버의 조정(D358)으로 바뀐 발동 조건도 골든을 만든 때로 되돌린다.
  * 2) 실제 판정(T05 수정 반영)과의 차이는 조건 판정의 의도된 수정 4가지에서 오는 것뿐이다.
  */
 import { describe, expect, it } from 'vitest';
@@ -18,7 +19,7 @@ import {
 } from '@uma/domain/factors';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
 import type { FactorEntry, FactorStars } from '@uma/schema/factors';
-import { competitionById, index, skillsFile } from './goals.ts';
+import { competitionById, index, skillsFile, withOldConditions } from './goals.ts';
 import { legacyJudge, usesBasisDistance, withoutFollowRule } from './legacy-judge.ts';
 import { factorFiles, readJson } from './load.ts';
 
@@ -60,7 +61,10 @@ const legacyFactors = new Map(
   ).entries.map((f) => [f.name, f.localized]),
 );
 const catalog = buildFactorCatalog({
-  skills: skillsFile.items.map((s) => ({ ...s, localized: legacySkills.get(s.id)! })),
+  skills: skillsFile.items.map((s) => ({
+    ...withOldConditions(s),
+    localized: legacySkills.get(s.id)!,
+  })),
   details: factorData.details.map((f) => ({ ...f, localized: legacyFactors.get(f.name)! })),
   catalog: factorData.catalog,
 });

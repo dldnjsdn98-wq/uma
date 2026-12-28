@@ -1,6 +1,6 @@
 /**
  * 레이스(TRN-13 4단계): 이번 턴에 육성마의 적성에 맞는 레이스가 열리는지와 그 이유.
- * 출전 조건은 근거를 찾지 못했고, 연속 출전은 기록으로 알 수 없어 조건으로 쓰지 않는다(`limits.ts`)
+ * 출전 조건은 팬 수만 본다(`fans.ts`). 연속 출전은 기록으로 알 수 없어 조건으로 쓰지 않는다(`limits.ts`)
  */
 import type { Race } from '@uma/schema/data';
 import { distanceType } from '../race/index.ts';
@@ -16,6 +16,7 @@ import {
   streakSafe,
   within,
 } from './limits.ts';
+import { fansFor, knownFans } from './fans.ts';
 import { freeTurn } from './rules.ts';
 import { styleOf } from './scenario.ts';
 import type { AdviceInput, FanMilestone, RaceChoice, EntryChoice } from './types.ts';
@@ -32,13 +33,15 @@ export function raceEntry(i: AdviceInput): EntryChoice | null {
   const at = (turn: number) => i.state.entries.find((e) => e.turn === turn);
   const entry = t && at(t.turn);
   if (!entry || !canRace(i, t.turn)) return null;
+  const race = i.races?.find((r) => r.id === entry.raceId);
   return {
     kind: 'race',
     why: 'entry',
     raceId: entry.raceId,
-    name: i.races?.find((r) => r.id === entry.raceId)?.nameKo ?? null,
+    name: race?.nameKo ?? null,
     cost: styleOf(i.scenarioId)?.raceCost ?? null,
     lowEnergy: t.energy != null && t.energy <= FAIL_ENERGY ? t.energy : null,
+    ...(race && fansFor(race, knownFans(i)) === 'short' ? { fansShort: race.fansNeeded! } : {}),
     streak: streakSafe(t.turn) ? null : at(t.turn - 1) ? 'table' : 'unknown',
   };
 }
@@ -53,11 +56,16 @@ function fitting(i: AdviceInput, turn: number): Race[] {
     .sort((a, b) => GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade));
 }
 
-/** 이번 턴에 나갈 수 있는, 적성에 맞는 레이스(등급 순) */
+/** 이번 턴에 나갈 수 있는, 적성에 맞는 레이스(등급 순). 팬 수가 모자란 것이 확실하면 뺀다 */
 export const openRaces = (i: AdviceInput): Race[] => {
   const t = freeTurn(i);
-  return t ? fitting(i, t.turn) : [];
+  return t ? enterable(i, t.turn) : [];
 };
+/** 그 턴의 맞는 레이스에서, 지금 팬 수로는 모자란 것이 확실한 것을 뺀 것 */
+function enterable(i: AdviceInput, turn: number): Race[] {
+  const known = knownFans(i);
+  return fitting(i, turn).filter((r) => fansFor(r, known) !== 'short');
+}
 
 /** 이번 턴의 맞는 레이스. 없으면 null */
 export function raceNow(
@@ -67,11 +75,11 @@ export function raceNow(
   lowest: Race['grade'] = 'Pre-OP',
 ): RaceChoice | null {
   const t = freeTurn(i);
-  const races = t
-    ? fitting(i, t.turn).filter((r) => GRADES.indexOf(r.grade) <= GRADES.indexOf(lowest))
-    : [];
+  const races = openRaces(i).filter((r) => GRADES.indexOf(r.grade) <= GRADES.indexOf(lowest));
   const [first] = races;
   if (!first) return null;
+  const known = knownFans(i);
+  const needs = races.map((r) => (fansFor(r, known) === 'unknown' ? r.fansNeeded! : null));
   return {
     kind: 'race',
     why,
@@ -83,6 +91,7 @@ export function raceNow(
     terrain: first.terrain,
     distance: distanceType(first.distance),
     names: races.map((r) => r.nameKo),
+    ...(needs.some((n) => n != null) ? { needs } : {}),
   };
 }
 
@@ -98,7 +107,8 @@ export function raceForGoal(i: AdviceInput): RaceChoice | null {
   );
   return {
     ...race,
-    last: t.turnsLeft != null && !later.some((turn) => fitting(i, turn).length > 0),
+    // 이번에 나가지 않으면 팬 수가 그대로라, 지금 모자란 뒤의 레이스는 기회로 세지 않는다
+    last: t.turnsLeft != null && !later.some((turn) => enterable(i, turn).length > 0),
     fansLeft: t.goal!.fansLeft,
   };
 }

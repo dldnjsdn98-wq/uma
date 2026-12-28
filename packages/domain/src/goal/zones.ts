@@ -39,6 +39,7 @@ export const ZONE_KEYS: ReadonlySet<string> = new Set([
   'is_straight',
   'is_last_straight',
   'is_last_straight_onetime',
+  'last_straight_random',
   'slope',
   'up_slope_random',
   'up_slope_random_later_half',
@@ -176,6 +177,7 @@ function termSpans(t: Term, c: CourseAnalysis, branch: readonly Term[]): Span[] 
       return value === 1 ? straightsOrGaps() : [...c.corners];
     case 'is_last_straight':
     case 'is_last_straight_onetime':
+    case 'last_straight_random':
       if (c.estimated) return null;
       return c.lastStraight ? [c.lastStraight] : [];
     case 'straight_front_type':
