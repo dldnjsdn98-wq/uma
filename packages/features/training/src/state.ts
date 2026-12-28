@@ -101,6 +101,8 @@ import {
   noteTrainingMenu,
 } from './advice/menu-reads.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
+import { clearSpots, onSpots } from './advice/spots.ts';
+import type { AdviceSpots } from './advice/on-screen.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -943,6 +945,13 @@ export async function startLive(source: FrameSource): Promise<void> {
         owner.rows(e);
         return;
       }
+      // T03의 K2가 들어오면 사건 형식에 있다
+      const other = e as { type: string };
+      if (other.type === 'training-spots') {
+        // 멈추기 직전에 읽던 프레임의 것이 늦게 오면 버린다
+        if (!paused.value) onSpots(e as unknown as AdviceSpots, conn);
+        return;
+      }
       if (e.type === 'training-skill') onSkillRead(e);
       if (e.type === 'training-menu') {
         // 어느 육성인지 아직 모르면 들고 있고, 끝낸 육성의 것은 받지 않는다
@@ -1021,6 +1030,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     lastFrame.value = null;
     screenKind.value = null;
     onScreen(null);
+    clearSpots();
   });
   startFrameWatch();
   if (over) return onSourceEnd(source, over);
@@ -1059,6 +1069,7 @@ export function pauseLive(on: boolean): void {
     paused.value = on;
     // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고, 다시 시작한 첫 프레임부터 새로 받는다
     onScreen(null);
+    clearSpots();
   });
 }
 
@@ -1073,6 +1084,7 @@ export function stopLive(): void {
     paused.value = false;
     screenKind.value = null;
     onScreen(null);
+    clearSpots();
   });
   s.keeper.close();
   s.pipeline.stop();

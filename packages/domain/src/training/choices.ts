@@ -31,3 +31,29 @@ export function choiceLabels(
     label && similarity(textKey(label), textKey(read[i]!)) >= 0.7 ? label : read[i]!,
   );
 }
+
+/**
+ * 자료의 선택지(배열 순서)가 화면 위에서 몇 번째인지(T26). 엉뚱한 선택지에 표시하지 않게, 읽은 글자로 확인되지 않으면 null이다.
+ * 공통 이벤트는 문구가 육성마마다 달라, 이벤트가 확실하고 모두 읽었을 때만 순서를 믿는다
+ */
+export function choiceOnScreen(
+  event: IndexedEvent,
+  current: Pick<CurrentEvent, 'choices' | 'sure'>,
+  at: number,
+): number | null {
+  const { choices } = event.event;
+  const read = current.choices;
+  const label = choices[at]?.label;
+  if (label) {
+    const near = read.map((x) => similarity(textKey(label), textKey(x)));
+    const best = Math.max(0, ...near);
+    if (best >= 0.7) {
+      // 거의 같은 선택지가 둘이면 어느 것인지 모른다
+      const hits = near.flatMap((s, i) => (s === best ? [i] : []));
+      return hits.length === 1 ? hits[0]! : null;
+    }
+    if (event.owner.kind !== 'common') return null;
+  }
+  const whole = read.length === choices.length && read.every(isChoiceText);
+  return current.sure && whole && at < read.length ? at : null;
+}

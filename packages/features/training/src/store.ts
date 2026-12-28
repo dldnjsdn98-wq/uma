@@ -1,7 +1,7 @@
 /**
  * 육성 도우미 저장(TRN-06). 프레임·화면은 저장하지 않는다. 세션마다 기록(이벤트 소싱 log)과 목록 표시용 요약만 둔다.
  * - training.sessions(keyed): { id, createdAt, updatedAt, log, summary }
- * - training.settings(single): 지금 보는 세션, 오버레이 클릭 통과, 추천 보기와 끈 종류
+ * - training.settings(single): 지금 보는 세션, 오버레이 클릭 통과, 추천 보기와 끈 종류, 게임 화면 위에 표시
  * - training.myEvents(keyed): 내 이벤트 기록(TRN-10)
  * - training.ai(single): AI에게 물어보기의 제공자와 모델(TRN-17)
  * - training.aiDevice(single): 이 기기에서 한 동의와 쓴 토큰 수. 백업에 넣지 않는다
@@ -58,6 +58,8 @@ const settingsSchema = z.object({
   advice: z.boolean().optional(),
   /** 끈 추천 종류(AdviceGroup). 없으면 모두 켬. 모르는 값은 무시한다 */
   adviceOff: z.array(z.string().max(40)).max(20).optional(),
+  /** 추천을 게임 화면 위에 표시(T26, 안드로이드). 없으면 켬 */
+  adviceOnScreen: z.boolean().optional(),
   /** 우마플랜 구독 중(TRN-16). 사용자가 직접 켠다. 없으면 끔 */
   umaPlan: z.boolean().optional(),
   /** 턴이 있는 기록을 연 채 본 육성 시작 화면의 덱. 새 기록을 열 때 적고 지운다(D132) */

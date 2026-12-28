@@ -11,10 +11,11 @@ import {
   setAdviceGroup,
   setAdviceOn,
 } from './advice-state.ts';
+import { onScreenOn, setOnScreenOn } from './on-screen-state.ts';
 
 /** [추천 보기]와 종류 고르기(TRN-13). 앱·오버레이·버블이 같은 설정을 따른다 */
 export function AdviceSettings() {
-  const { ai } = usePlatform();
+  const { ai, kind } = usePlatform();
   return (
     <span class="training-bar__switch">
       <Switch
@@ -38,6 +39,14 @@ export function AdviceSettings() {
                 label={m.advice.groups[g]}
               />
             ))}
+            {kind === 'android' && (
+              <Switch
+                checked={onScreenOn.value}
+                disabled={!adviceChoosable.value}
+                onChange={(v) => void setOnScreenOn(v)}
+                label={m.onScreen.setting}
+              />
+            )}
             {inheritReady && (
               <Switch
                 checked={umaPlan.value}
