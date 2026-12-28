@@ -249,6 +249,40 @@ function trainedFromMenu(
   return only && fits.length === 1 && cells(only).every((v) => v != null) ? only.selected : null;
 }
 
+/** 레이스가 주는 스킬 Pt의 아래 끝(실황 58편) */
+const RACE_PT_MIN = 40;
+/** 레이스로 오르는 스탯의 합의 위 끝. 섬 특훈과 큰 이벤트가 겹친 턴을 뺀다 */
+const RACE_STATS_MAX = 80;
+/** 레이스 뒤에 체력이 이보다 오르지 않는다. 휴식·외출을 뺀다 */
+const RACE_ENERGY_MAX = 10;
+/** 눌러 본 훈련을 모를 때: 훈련은 체력이 이보다 많이 줄어드는 일이 많다 */
+const RACE_ENERGY_MIN = -16;
+
+/**
+ * 레이스를 뛴 것이 확실한지(T25): 스탯은 조금만 오르고 스킬 Pt가 많이 올랐다. 눌러 본 훈련 가운데 이 변화가 나올 수 있는 것이
+ * 있으면 아니다. 실황 58편에서 이 조건에 든 턴은 거의 모두 레이스였다(`tools/live-runs`의 race-turn 시험).
+ * 스킬을 사서 Pt가 줄었으면 모른다
+ */
+function racedFrom(
+  menu: readonly MenuGains[],
+  stats: readonly number[],
+  pt: number | null,
+  energy: number,
+): boolean {
+  if (pt == null || pt < RACE_PT_MIN || energy > RACE_ENERGY_MAX) return false;
+  const sum = stats.reduce((a, b) => a + b, 0);
+  if (sum > RACE_STATS_MAX) return false;
+  // 눌러 본 훈련을 못 봤으면 더 뚜렷할 때만
+  if (!menu.length) return pt > sum * 2 && energy >= RACE_ENERGY_MIN;
+  const now = [...stats, pt];
+  const possible = menu.some((r) =>
+    [...STAT_KEYS.map((_, i) => r.gains[i] ?? null), r.skillPt].every(
+      (v, i) => v == null || v <= now[i]!,
+    ),
+  );
+  return pt > sum * 1.2 && !possible;
+}
+
 /**
  * 바로 앞 턴과의 차이로 행동 추정. 뚜렷할 때만 정하고 나머지는 모름으로 둔다(D114).
  * - 앞 턴에 눌러 본 훈련(menu) 가운데 상승량이 변화와 똑같은 것이 하나뿐이면 그 훈련이다
@@ -263,8 +297,8 @@ export function inferAction(
 ): TurnAction {
   const unknown: TurnAction = { kind: 'unknown' };
   if (cur.turn !== prev.turn + 1) return unknown;
-  // 데뷔전 턴에는 레이스만 할 수 있다
-  if (prev.turn === DEBUT_TURN) return { kind: 'race' };
+  // 데뷔전 턴과 '실전' 턴에는 레이스만 할 수 있다
+  if (prev.turn === DEBUT_TURN || prev.raceDay) return { kind: 'race' };
   const d: number[] = [];
   for (const i of STAT_KEYS.keys()) {
     const a = prev.stats[i];
@@ -272,11 +306,14 @@ export function inferAction(
     if (a == null || b == null) return unknown;
     d.push(b - a);
   }
+  // 가려져 앞 턴의 값을 이어 온 칸으로는 변화를 모른다(D350)
+  if (prev.carried || cur.carried) return unknown;
   const gotPt = prev.skillPt != null && cur.skillPt != null ? cur.skillPt - prev.skillPt : null;
   const trained = trainedFromMenu(menu, d, gotPt);
   if (trained) return { kind: 'train', stat: trained };
   if (prev.energy == null || cur.energy == null) return unknown;
   const energy = cur.energy - prev.energy;
+  if (racedFrom(menu, d, gotPt, energy)) return { kind: 'race' };
   const max = Math.max(...d);
   if (
     (max <= 0 && energy >= 15) ||
@@ -291,6 +328,40 @@ export function inferAction(
   const stat = STAT_KEYS[d.indexOf(max)]!;
   const fits = stat === 'wit' ? energy >= -3 && energy <= 15 : energy <= -5;
   return fits ? { kind: 'train', stat } : unknown;
+}
+
+/** 스킬 Pt가 이보다 적게 올랐으면 레이스가 아니다(실황 58편에서 레이스 턴의 1%만 이보다 적었다) */
+const NO_RACE_PT = 30;
+
+/** 그 턴에 레이스를 뛰었는지. 모르면 null */
+function raced(state: TrainingState, turn: number): boolean | null {
+  const at = (t: number) => state.turns.find((x) => x.turn === t);
+  const prev = at(turn);
+  const cur = at(turn + 1);
+  if (!prev || !cur) return prev?.raceDay ? true : null;
+  const action = inferAction(prev, cur, state.menus[turn]);
+  if (action.kind === 'race') return true;
+  if (action.kind === 'train') return false;
+  if (prev.carried?.skillPt || cur.carried?.skillPt) return null;
+  const pt = prev.skillPt != null && cur.skillPt != null ? cur.skillPt - prev.skillPt : null;
+  return pt != null && pt >= 0 && pt < NO_RACE_PT ? false : null;
+}
+
+/**
+ * 지금 턴 바로 앞까지 쉬지 않고 이은 레이스 수(T25). 화면으로 확실한 것만 센다.
+ * 2 이상이면 '적어도 그만큼'이다(더 앞을 몰라도 낸다). 0과 1은 그 앞 턴이 레이스가 아닌 것을 알 때만 내고, 모르면 null
+ */
+export function racesInRow(state: TrainingState): number | null {
+  const now = state.turns.at(-1)?.turn;
+  if (!now) return null;
+  let n = 0;
+  let last: boolean | null = null;
+  for (let t = now - 1; t > 0; t--) {
+    last = raced(state, t);
+    if (!last) break;
+    n++;
+  }
+  return n >= 2 || last === false || now === 1 ? n : null;
 }
 
 export function timeline(state: TrainingState): TimelineRow[] {
