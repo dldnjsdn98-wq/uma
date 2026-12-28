@@ -182,7 +182,7 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
     const panels = ['bubble', 'panel'].map((k) => real.occlusions[k]!);
     // 기기가 처리하는 크기(폭 720)
     for (const [file, sure] of [
-      ['tablet_factor148_panel_mid.jpg', ['스태미나']],
+      ['tablet_factor148_panel_mid.jpg', ['스태미나', '중거리']],
       ['tablet_factor148_panel_end.jpg', ['모든 거리 제패', '건투', '실전 단련형', '재충전']],
     ] as const) {
       const shot = await load(`tablet/${file}`, 720);
@@ -204,7 +204,7 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
           x.stars,
         ]),
       );
-      // 폭 720에서는 분홍 '중거리'를 '주거리'로 읽어 애매하다고 표시한다. 저장에는 들어가지 않는다
+      // 애매하다고 표시한 이름은 저장에 들어가지 않으므로 확실한 것만 본다
       const read = latest(r.events).filter((f) => f.name && !f.conflict);
       expect(read.map((f) => f.name).sort(), file).toEqual([...sure].sort());
       for (const f of read) expect(f.stars, f.name!).toBe(stars.get(f.name!));
