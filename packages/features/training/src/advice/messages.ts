@@ -109,7 +109,9 @@ export const advice = {
     help: (names: string, cost: number | null) =>
       `기본 적성이 A 이상인 레이스: ${names}. 출전 조건은 팬 수만 봐요. ${raceCost(cost)}`,
     streak:
-      '레이스를 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요. 몇 번째인지는 세지 못해요',
+      '레이스를 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요. 몇 번째인지는 몰라요',
+    inRow: (times: number) =>
+      `바로 앞까지 적어도 ${times}번 이어 나갔어요. 더 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요`,
   },
   special: {
     title: '섬 특훈',

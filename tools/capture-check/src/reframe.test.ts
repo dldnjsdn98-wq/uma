@@ -164,8 +164,7 @@ describe.skipIf(!hasKoreanFont)('옮긴 화면을 원본과 같게 읽는다', (
   afterAll(() => ocr.dispose());
   const all = ['20:9 노치·막대', '펼친 폴드 0.90'];
 
-  // 인자 계승은 16:9보다 긴 화면에서 읽지 못한다(T24 표). 2단계에서 고치고 여기에 넣는다
-  it.each(CASES.filter((c) => c.name !== '인자 계승'))(
+  it.each(CASES)(
     '$name',
     async (c) => {
       // 카드 대조는 오래 걸려 한 화면비만 본다

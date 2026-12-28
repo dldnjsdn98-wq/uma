@@ -298,6 +298,12 @@ describe('시나리오의 ⓘ', () => {
     expect(help({})).toContain('체력 소모는 아직 몰라요');
     expect(help({})).not.toContain('이어 나가면');
   });
+  it('이어 나간 수를 알면 그 수를 적고, 목표까지 계승이 남았으면 이번뿐이라고 하지 않는다(T25)', () => {
+    expect(text(race({ streakRisk: true, inRow: 2 })).help).toContain('적어도 2번 이어 나갔어요');
+    expect(text(race({ streakRisk: true })).help).toContain('몇 번째인지는 몰라요');
+    expect(text(race({ last: true })).reason).toContain('이번 턴뿐');
+    expect(text(race({ last: true, mayGrow: true })).reason).not.toContain('이번 턴뿐');
+  });
 });
 
 describe('스킬 Pt가 모자랄 때', () => {

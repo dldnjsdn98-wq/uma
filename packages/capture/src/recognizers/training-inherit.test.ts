@@ -102,7 +102,10 @@ describe('처음에 흐리게 읽힌 줄(D321)', () => {
         if (e.type === 'training-hint') out.push(`${e.key} ${e.text}`);
       expect(queue).toEqual([]);
     }
-    return { out, left: r.leave() };
+    return {
+      out,
+      left: r.leave({ area: { x: 0, y: 0, width: 562.5, height: 1000 }, width: 0, height: 0 }),
+    };
   };
   const [a, b, c] = [up('발판', 2), up('추입의 요령○', 1), up('투쟁심', 1)];
   const blurred = '「추입의 요령○」의 힌트 ㄴ0이 1 올탔다';

@@ -147,6 +147,8 @@ internal class PanelMoveTouch(
                 params.y = box.y
                 moved()
                 if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    // 처음 옮기는 것이면 화면비로 정한 크기도 함께 기억한다(기억이 없으면 다음에 옛 기본 크기로 바뀐다)
+                    if (!prefs.panelPlaced) prefs.savePanelSize(box, sw, sh)
                     prefs.savePanelPosition(box, sw, sh)
                     done()
                 }
@@ -188,7 +190,8 @@ internal class PanelResizeTouch(
                     OverlayGeometry.Box(params.x, params.y, startW, startH),
                     (e.rawX - downX).toInt(),
                     (e.rawY - downY).toInt(),
-                    screen.dp(PanelWindow.MIN_DP),
+                    screen.dp(PanelWindow.MIN_W_DP),
+                    screen.dp(PanelWindow.MIN_H_DP),
                     sw - i.right,
                     sh - i.bottom,
                 )
@@ -198,8 +201,7 @@ internal class PanelResizeTouch(
                 params.height = box.h
                 resized()
                 if (e.actionMasked == MotionEvent.ACTION_UP) {
-                    prefs.panelW = box.w.toFloat() / sw
-                    prefs.panelH = box.h.toFloat() / sh
+                    prefs.savePanelSize(box, sw, sh)
                     prefs.savePanelPosition(box, sw, sh)
                     done()
                 }
@@ -207,6 +209,11 @@ internal class PanelResizeTouch(
         }
         return true
     }
+}
+
+private fun OverlayPrefs.savePanelSize(box: OverlayGeometry.Box, sw: Int, sh: Int) {
+    panelW = box.w.toFloat() / sw
+    panelH = box.h.toFloat() / sh
 }
 
 private fun OverlayPrefs.savePanelPosition(box: OverlayGeometry.Box, sw: Int, sh: Int) {

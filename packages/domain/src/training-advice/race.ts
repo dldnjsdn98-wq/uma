@@ -1,6 +1,7 @@
 /**
  * 레이스(TRN-13 4단계): 이번 턴에 육성마의 적성에 맞는 레이스가 열리는지와 그 이유.
- * 출전 조건은 팬 수만 본다(`fans.ts`). 연속 출전은 기록으로 알 수 없어 조건으로 쓰지 않는다(`limits.ts`)
+ * 출전 조건은 팬 수만 본다(`fans.ts`). 몇 번 이어 나갔는지는 기록에서 확실한 것만
+ * 안다(`racesInRow`). 모르면 조건으로 쓰지 않는다(`limits.ts`)
  */
 import type { Race } from '@uma/schema/data';
 import { distanceType } from '../race/index.ts';
@@ -10,8 +11,10 @@ import {
   FAIL_ENERGY,
   FAN_MILESTONES,
   FANS_FROM_TURN,
+  INHERIT_TURNS,
   LAST_YEAR_TURN,
   LOW_TURF,
+  MAX_STREAK,
   RACE_APTITUDE,
   streakSafe,
   within,
@@ -42,9 +45,19 @@ export function raceEntry(i: AdviceInput): EntryChoice | null {
     cost: styleOf(i.scenarioId)?.raceCost ?? null,
     lowEnergy: t.energy != null && t.energy <= FAIL_ENERGY ? t.energy : null,
     ...(race && fansFor(race, knownFans(i)) === 'short' ? { fansShort: race.fansNeeded! } : {}),
-    streak: streakSafe(t.turn) ? null : at(t.turn - 1) ? 'table' : 'unknown',
+    // 바로 앞이 레이스가 아니었음을 알면 이어 나가는 것이 아니다
+    streak: streakSafe(t.turn) || i.racesInRow === 0 ? null : at(t.turn - 1) ? 'table' : 'unknown',
+    ...inRow(i),
   };
 }
+
+/** 바로 앞까지 이어 나간 수. 불이익이 없는 턴이거나 모르거나 0이면 없음 */
+const inRow = (i: AdviceInput) =>
+  i.racesInRow && i.turn && !streakSafe(i.turn.turn) ? { inRow: i.racesInRow } : {};
+
+/** 이미 충분히 이어 나가, 목표도 출주표도 아닌 레이스는 대안으로만 둘 턴. 모르면 아니다 */
+export const ranEnough = (i: AdviceInput): boolean =>
+  (inRow(i).inRow ?? 0) >= (styleOf(i.scenarioId)?.maxStreak ?? MAX_STREAK);
 
 /** 그 턴에 열리는, 마장과 거리의 적성이 모두 맞는 레이스(등급 순) */
 function fitting(i: AdviceInput, turn: number): Race[] {
@@ -87,7 +100,8 @@ export function raceNow(
     fansLeft: null,
     milestone: null,
     cost: styleOf(i.scenarioId)?.raceCost ?? null,
-    streakRisk: !streakSafe(t!.turn),
+    streakRisk: !streakSafe(t!.turn) && i.racesInRow !== 0,
+    ...inRow(i),
     terrain: first.terrain,
     distance: distanceType(first.distance),
     names: races.map((r) => r.nameKo),
@@ -105,10 +119,12 @@ export function raceForGoal(i: AdviceInput): RaceChoice | null {
     { length: Math.max(0, (t.turnsLeft ?? 0) - 1) },
     (_, k) => t.turn + 1 + k,
   );
+  // 이번에 나가지 않으면 팬 수가 그대로라, 지금 모자란 뒤의 레이스는 기회로 세지 않는다
+  const last = t.turnsLeft != null && !later.some((turn) => enterable(i, turn).length > 0);
   return {
     ...race,
-    // 이번에 나가지 않으면 팬 수가 그대로라, 지금 모자란 뒤의 레이스는 기회로 세지 않는다
-    last: t.turnsLeft != null && !later.some((turn) => enterable(i, turn).length > 0),
+    last,
+    ...(last && later.some((turn) => INHERIT_TURNS.includes(turn)) ? { mayGrow: true } : {}),
     fansLeft: t.goal!.fansLeft,
   };
 }

@@ -108,10 +108,10 @@ object OverlayGeometry {
         return inset(b.copy(y = b.y.coerceIn(top, bottom)), screenW, screenH, i)
     }
 
-    /** 패널 크기(화면 비율, 0.3~1)를 픽셀로. 최소 크기를 지킨다 */
-    fun panelSize(fw: Float, fh: Float, screenW: Int, screenH: Int, minPx: Int): Pair<Int, Int> {
-        val w = (fw.coerceIn(0.3f, 1f) * screenW).roundToInt().coerceIn(min(minPx, screenW), screenW)
-        val h = (fh.coerceIn(0.2f, 1f) * screenH).roundToInt().coerceIn(min(minPx, screenH), screenH)
+    /** 패널 크기(화면 비율)를 픽셀로. 최소 크기를 지킨다 */
+    fun panelSize(fw: Float, fh: Float, screenW: Int, screenH: Int, minW: Int, minH: Int): Pair<Int, Int> {
+        val w = (fw * screenW).roundToInt().coerceIn(min(minW, screenW), screenW)
+        val h = (fh * screenH).roundToInt().coerceIn(min(minH, screenH), screenH)
         return w to h
     }
 
@@ -119,11 +119,11 @@ object OverlayGeometry {
      * 오른쪽 아래 손잡이로 크기 바꾸기: 왼쪽 위 모서리는 그대로 두고 끈 만큼 늘리거나 줄인다.
      * 최소 크기를 지키고, 화면(또는 안전 영역) 오른쪽·아래를 넘지 않게 자른다(옮기지 않음).
      */
-    fun resized(start: Box, dx: Int, dy: Int, minPx: Int, screenW: Int, screenH: Int): Box {
+    fun resized(start: Box, dx: Int, dy: Int, minW: Int, minH: Int, screenW: Int, screenH: Int): Box {
         val maxW = (screenW - start.x).coerceAtLeast(1)
         val maxH = (screenH - start.y).coerceAtLeast(1)
-        val w = (start.w + dx).coerceAtLeast(min(minPx, maxW)).coerceAtMost(maxW)
-        val h = (start.h + dy).coerceAtLeast(min(minPx, maxH)).coerceAtMost(maxH)
+        val w = (start.w + dx).coerceAtLeast(min(minW, maxW)).coerceAtMost(maxW)
+        val h = (start.h + dy).coerceAtLeast(min(minH, maxH)).coerceAtMost(maxH)
         return start.copy(w = w, h = h)
     }
 

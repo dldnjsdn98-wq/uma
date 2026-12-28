@@ -162,7 +162,7 @@ function plainRaceReason(c: Race): string {
   if (c.why === 'points') return t.points;
   if (c.why === 'recover') return t.recover(c.recover ?? 0);
   if (c.why === 'weak' || c.why === 'light') return `${t[c.why]}. ${fit}`;
-  return `${t.fans(c.fansLeft)}. ${c.last ? t.last : fit}`;
+  return `${t.fans(c.fansLeft)}. ${c.last && !c.mayGrow ? t.last : fit}`;
 }
 
 /** @param factor 인자작의 순서로 골랐음(힌트가 필수·핵심만이 아니다) */
@@ -233,7 +233,11 @@ function ownText(
           help: [
             ...(c.fansShort ? [t.race.entryNeeds(c.fansShort)] : []),
             ...(c.lowEnergy != null ? [t.race.lowEnergy(c.lowEnergy)] : []),
-            ...(c.streak ? [c.streak === 'table' ? t.race.entryStreak : t.race.streak] : []),
+            ...(c.inRow
+              ? [t.race.inRow(c.inRow)]
+              : c.streak
+                ? [c.streak === 'table' ? t.race.entryStreak : t.race.streak]
+                : []),
             t.race.entryHelp(c.cost),
           ].join('. '),
         };
@@ -247,9 +251,9 @@ function ownText(
         help: [
           t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names, c.cost),
           // 필요한 팬 수가 이유의 자리를 차지하면 여기에 적는다
-          ...(c.last && c.needs?.[0] ? [t.race.last] : []),
+          ...(c.last && !c.mayGrow && c.needs?.[0] ? [t.race.last] : []),
           ...(c.needs ? [t.race.needsHelp] : []),
-          ...(c.streakRisk ? [t.race.streak] : []),
+          ...(c.inRow ? [t.race.inRow(c.inRow)] : c.streakRisk ? [t.race.streak] : []),
           ...(c.milestone ? [t.race.milestoneHelp] : []),
         ].join('. '),
       };

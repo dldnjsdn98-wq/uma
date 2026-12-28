@@ -114,6 +114,8 @@ export interface OverlaySnapshot {
   trouble?: OverlayTrouble;
   /** 저장한 덱과 잇기(TRN-11). 없으면 생략 */
   deckOffer?: DeckOffer;
+  /** 같은 육성마의 지난 출주표와 목적(T25). 없으면 생략 */
+  pastOffer?: PastOffer;
   /** 끝난 육성의 인자 등록. 없으면 생략 */
   result?: ResultOffer;
 }
@@ -123,6 +125,13 @@ export type OverlayTrouble = 'away' | 'stalled' | 'ended';
 
 export type DeckOffer =
   { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
+
+/** ask = 넣을지 물음, used = 넣었고 되돌릴 수 있음. purpose가 null이면 목적은 바꾸지 않는다 */
+export interface PastOffer {
+  kind: 'ask' | 'used';
+  entries: number;
+  purpose: 'main' | 'factor' | null;
+}
 
 export interface ResultOffer {
   /** 육성마 이름(모르면 null) */
@@ -176,6 +185,7 @@ interface SnapshotInput {
   ask?: AskView | null;
   trouble?: OverlayTrouble | null;
   deckOffer?: DeckOffer | null;
+  pastOffer?: PastOffer | null;
   result?: ResultOffer | null;
 }
 
@@ -199,6 +209,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.cover ? { cover: i.cover } : {}),
     ...(i.trouble ? { trouble: i.trouble } : {}),
     ...(i.deckOffer ? { deckOffer: i.deckOffer } : {}),
+    ...(i.pastOffer ? { pastOffer: i.pastOffer } : {}),
     ...(i.result ? { result: i.result } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),
     ...(i.compare ? { compare: i.compare } : {}),
