@@ -80,7 +80,7 @@ describe('ImportCard', () => {
     const { push } = setup();
     const waiting = { ...status, screen: '인식할 화면 대기 중' };
     const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
-    const note = () => screen.queryByText('패널이 인자를 가려요. 패널을 옮기거나 접어 주세요');
+    const note = () => screen.queryByText('패널이 화면을 가려요. 패널을 옮기거나 접어 주세요');
     push({ ...waiting, covered: 'factor' });
     wait(500);
     push(waiting);
