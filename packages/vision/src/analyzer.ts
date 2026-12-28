@@ -28,7 +28,7 @@ import { createStreamMemory } from './stream-memory.ts';
 
 export type { AreaSource } from './area-picker.ts';
 
-export type TemplateKindName = 'cards' | 'supports';
+export type TemplateKindName = 'cards' | 'supports' | 'low-supports';
 
 export interface IngestOptions {
   profiles: readonly ScreenProfile[];

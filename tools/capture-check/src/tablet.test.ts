@@ -159,8 +159,7 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
   const want = (file: string) =>
     truth.skills[file]!.rows.filter((r) => r.name).map((r) => ({
       sure: true,
-      // 영문 이름은 한글 글자 인식(tesseract kor)으로 읽지 못한다. 표시만 본다
-      name: r.owned ? null : dot(r.name),
+      name: dot(r.name),
       hintLv: r.owned ? null : r.hintLv,
       cost: r.owned ? null : r.pt,
       acquired: r.owned ?? false,
@@ -222,10 +221,10 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
       }
     >;
   };
-  /** 영문 이름은 읽지 못하므로 자리와 값만 본다 */
   const wantBrief = (file: string) =>
     brief.skills[file]!.rows.map(({ name, hintLv, cost, acquired }) => ({
-      ...(/[가-힣]/.test(name) ? { name, sure: true } : {}),
+      name,
+      sure: true,
       hintLv,
       cost,
       acquired: acquired ?? false,
@@ -284,15 +283,15 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
     expect([...keys(0, 3)].filter((k) => keys(3, 6).has(k))).toEqual([]);
   }, 300_000);
 
-  it('육성 시작: 육성마·SSR 서포트·부모·시나리오 이름', async () => {
+  it('육성 시작: 육성마·서포트(SSR·SR)·부모·시나리오 이름', async () => {
     const img = await load('tablet_start.jpg');
     const e = last(await run([img], ocr), 'training-start');
     expect(e.trainee[0]?.id).toBe('107702');
-    // 둘째·셋째 칸은 SR: 대조할 그림(ORB)이 SSR만 있어 비운다. 엉뚱한 카드를 넣지 않는지 본다
+    // 둘째·셋째 칸은 SR(D353)
     expect(e.supports.map((s) => s[0]?.id ?? null)).toEqual([
       '30179',
-      null,
-      null,
+      '20037',
+      '20089',
       '30032',
       '30215',
       '30257',

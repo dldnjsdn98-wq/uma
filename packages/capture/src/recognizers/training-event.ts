@@ -7,6 +7,7 @@ import {
   regionSignature,
   resultInk,
   signatureMaxDiff,
+  type OcrLine,
   type Rect,
   type RgbaImage,
 } from '@uma/vision';
@@ -30,6 +31,7 @@ import {
   readRegion,
   region,
   voteKey,
+  withLatin,
 } from './training-region.ts';
 
 /** 선택지 칸 두 개로 단추 간격(step)과 탐색 창을 정한다(게임 영역 안으로 자름) */
@@ -359,17 +361,45 @@ async function readDialogHints(
     const res = await ctx.ocr.recognize(result, { psm: 6, signal: ctx.signal });
     // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다(D68, D79)
     reads.resultSig = sig;
-    return hintsIn(frame, ctx, reads, key, res.lines, 'result');
+    return hintsIn(frame, ctx, reads, key, await hintLines(ctx, result, res.lines), 'result');
   }
   // 긴 이벤트는 대화가 여러 번 넘어간 뒤에 결과가 나온다: 횟수로 끊지 않고 뜸하게 읽는다(D178)
   if (reads.hintReads >= MAX_TEXT_READS && frame.at - reads.hintAt < DIALOG_AGAIN_MS) return [];
   const sig = regionSignature(img);
   if (reads.dialogSig && signatureMaxDiff(sig, reads.dialogSig) <= CHANGED) return [];
-  const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
+  const bin = binarizeForOcr(img);
+  const res = await ctx.ocr.recognize(bin, { psm: 6, signal: ctx.signal });
   reads.hintReads++;
   reads.hintAt = frame.at;
   reads.dialogSig = sig;
-  return hintsIn(frame, ctx, reads, key, res.lines, 'dialog');
+  return hintsIn(frame, ctx, reads, key, await hintLines(ctx, bin, res.lines), 'dialog');
+}
+
+/** 힌트 문구의 스킬 이름이 영문인 듯하면 그 줄만 영어까지 켜서 다시 읽는다(D354) */
+async function hintLines(
+  ctx: RecognizerContext,
+  img: RgbaImage,
+  lines: readonly OcrLine[],
+): Promise<{ text: string }[]> {
+  const again = async (lang: 'kor+eng', { bbox }: OcrLine) => {
+    const pad = Math.round((bbox.y1 - bbox.y0) / 4);
+    const x = Math.max(0, bbox.x0 - pad);
+    const y = Math.max(0, bbox.y0 - pad);
+    const rect: Rect = {
+      x,
+      y,
+      width: Math.min(img.width, bbox.x1 + pad) - x,
+      height: Math.min(img.height, bbox.y1 + pad) - y,
+    };
+    return (await ctx.ocr!.recognize(img, { psm: 7, lang, rect, signal: ctx.signal })).text;
+  };
+  const out: { text: string }[] = [];
+  for (const line of lines) {
+    const { text } = line;
+    const hint = HINT_RESULT.test(text);
+    out.push({ text: hint ? await withLatin(ctx, text, (lang) => again(lang, line)) : text });
+  }
+  return out;
 }
 
 /** 읽은 줄 가운데 새 힌트 문구 */
@@ -484,6 +514,8 @@ export function trainingEventRecognizer(): ScreenRecognizer {
   let unsure = false;
   /** 바로 앞 프레임이 이벤트로 잘못 보인 훈련 메뉴였다: 다음 이벤트는 화면이 새로 바뀐 것으로 본다 */
   let menu = false;
+  /** 이벤트에 들어온 첫 프레임의 결과 창에서 읽은 힌트. 나타나는 중일 수 있어 다음 프레임이 이벤트면 버리고 새로 읽는다 */
+  let first: { hints: RecognitionEvent[]; seen: Set<string> } | null = null;
   const reset = () => {
     segment++;
     reads = newReads();
@@ -510,16 +542,24 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         !!input.info.occlusions?.length &&
         (await attempt(ctx, 'event menu', () => menuState(input, ctx))) === 'in';
       const frame = left && !menu ? { ...input, kindChanged: true } : input;
+      // 한 프레임만 보고 끝난 이벤트였다: 그 프레임의 힌트가 전부다(D352)
+      const only = menu || frame.info.kind !== 'training-event' ? first : null;
+      first = null;
+      for (const k of only?.seen ?? []) reads.hintSeen.add(k);
       if (frame.info.kind === 'other')
-        return (
-          (await attempt(ctx, 'inherit', () => inherit.read(frame, ctx, reads.hintSeen))) ?? []
-        );
+        return [
+          ...(only?.hints ?? []),
+          ...((await attempt(ctx, 'inherit', () => inherit.read(frame, ctx, reads.hintSeen))) ??
+            []),
+        ];
       const inherited = inherit.leave();
       if (menu || frame.info.kind !== 'training-event') {
         // 육성 메인을 거쳤으면 앞 이벤트의 결과 창은 끝났다
         reads.hintSeen = new Set();
-        return [];
+        return only?.hints ?? [];
       }
+      // 육성 메인을 거치지 않았으면 앞 이벤트의 결과 창이 아직 떠 있을 수 있다
+      const before = reads.hintSeen;
       if (frame.kindChanged) reset();
       for (const text of inherited) reads.hintSeen.add(voteKey(text));
       const tr = region(frame, 'title');
@@ -589,6 +629,14 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       // 다음 이벤트의 선택지를 이 이벤트에 적지 않게 미룬다. 제목이 계속 안 읽히면 이 이벤트로 본다(D186)
       reads.waits = unsettled ? reads.waits + 1 : 0;
       const waiting = unsettled && reads.waits <= SETTLE_FRAMES;
+      if (frame.kindChanged)
+        first = await attempt(ctx, `first dialog key=${key}`, async () => {
+          const seen = await viewDialog(frame, ctx);
+          if (!seen?.result) return null;
+          const own = { ...newReads(), hintSeen: new Set([...before, ...reads.hintSeen]) };
+          const hints = await readDialogHints(frame, ctx, own, key, seen);
+          return hints.length ? { hints, seen: own.hintSeen } : null;
+        });
       const dialog = frame.kindChanged
         ? null
         : await attempt(ctx, `dialog key=${key}`, () => viewDialog(frame, ctx));

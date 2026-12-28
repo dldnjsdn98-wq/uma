@@ -13,7 +13,7 @@ import {
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
 import { cleanOcrText } from './factor.ts';
 import { similarity } from './support-name.ts';
-import { CHANGED, covered, voteKey } from './training-region.ts';
+import { CHANGED, covered, voteKey, withLatin } from './training-region.ts';
 
 /** 결과 창 안에서 줄이 흐르는 자리: 게임 열 왼쪽에서, 화면 위에서(열 폭 대비, 태블릿 실측) */
 const LINES = { x: 0.06, y: 1.352, width: 0.88, height: 0.166 };
@@ -139,8 +139,14 @@ export function inheritReader(): InheritReader {
       const now: string[] = [];
       const k = ink.width / rect.width;
       for (const row of wholeLines(ink, LINE_MIN * unit * k)) {
-        const r = await ctx.ocr.recognize(rowOf(ink, row), { psm: 7, signal: ctx.signal });
-        const text = cleanOcrText(r.text);
+        const { ocr, signal } = ctx;
+        const line = rowOf(ink, row);
+        const read = async (lang?: 'kor+eng') =>
+          cleanOcrText(
+            (await ocr.recognize(line, { psm: 7, signal, ...(lang ? { lang } : {}) })).text,
+          );
+        const first = await read();
+        const text = HINT_RESULT.test(first) ? await withLatin(ctx, first, read) : first;
         if (text) now.push(text);
       }
       // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다

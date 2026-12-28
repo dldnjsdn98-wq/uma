@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -33,6 +34,7 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import kr.gongbang.uma.R
 import kr.gongbang.uma.overlay.OverlayController
+import kr.gongbang.uma.quick.GameFront
 import kr.gongbang.uma.quick.QuickStart
 
 /**
@@ -64,11 +66,18 @@ class DevicePlugin : Plugin() {
         call.resolve(JSObject().put("connect", QuickStart.take()))
     }
 
-    /** 앱을 뒤로 보낸다: 바로 앞에 쓰던 앱(게임)이나 홈이 보인다. 다른 앱을 누르거나 조작하지 않는다 */
+    /** 게임을 연다. 게임을 찾지 못하면 앱을 뒤로 보내 바로 앞에 쓰던 앱이나 홈이 보인다(GameFront) */
     @PluginMethod
     fun leaveApp(call: PluginCall) {
         val a = activity
-        a.runOnUiThread { call.resolve(JSObject().put("left", a.moveTaskToBack(true))) }
+        a.runOnUiThread {
+            val left = GameFront.go(
+                front = a.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                open = { GameFront.open({ GameFront.launchIntent(a) }, a::startActivity) },
+                back = { a.moveTaskToBack(true) },
+            )
+            call.resolve(JSObject().put("left", left))
+        }
     }
 
     private fun batteryUnrestricted(): Boolean =
