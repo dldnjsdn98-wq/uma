@@ -29,9 +29,9 @@ export interface ChoiceText {
 }
 
 /** 기믹이 권해서일 뿐 다른 이유가 없을 때. 긴 이름은 줄인다 */
-function gimmickReason(name = ''): string {
+function gimmickReason(name = '', max = REASON_MAX): string {
   const { reason } = m.advice.gimmick;
-  const room = REASON_MAX - reason('').length;
+  const room = max - reason('').length;
   return reason(name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name);
 }
 
@@ -125,14 +125,35 @@ function trainingReason(
   }
 }
 
-const entryReason = ({ name }: EntryChoice): string => {
+const entryReason = ({ name, fansShort }: EntryChoice): string => {
   const t = m.advice.race;
-  if (!name) return t.entry;
-  const room = REASON_MAX - t.entryNamed('').length;
-  return t.entryNamed(name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name);
+  if (!name) return fansShort ? t.entryShort : t.entry;
+  const named = fansShort ? t.entryShortNamed : t.entryNamed;
+  const room = REASON_MAX - named('').length;
+  return named(name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name);
 };
 
-function raceReason(c: RaceChoice & { gimmick?: string }): string {
+type Race = RaceChoice & { gimmick?: string };
+
+/** 가장 높은 등급의 레이스에 필요한 팬 수를 이유 뒤에 붙인다. 지금 팬 수를 모를 때만이고, 자리가 없으면 덜 중요한 말을 뺀다 */
+function raceReason(c: Race): string {
+  const t = m.advice.race;
+  const need = c.needs?.[0];
+  if (need == null) return plainRaceReason(c);
+  const tail = c.milestone ? t.needsEntry(need) : t.needs(need);
+  const own =
+    c.why === 'gimmick'
+      ? gimmickReason(c.gimmick, REASON_MAX - tail.length - 2)
+      : c.why === 'first' || c.why === 'points'
+        ? t.short[c.why]
+        : plainRaceReason(c);
+  const full = `${own}. ${tail}`;
+  if (full.length <= REASON_MAX) return full;
+  // 적성이 맞다는 말이나 이번뿐이라는 말은 뒤 문장이다. 첫 문장은 남긴다
+  return `${own.split('. ')[0]}. ${tail}`;
+}
+
+function plainRaceReason(c: Race): string {
   const t = m.advice.race;
   if (c.why === 'gimmick') return gimmickReason(c.gimmick);
   if (c.why === 'first') return t.first;
@@ -210,17 +231,24 @@ function ownText(
           title: t.race.title,
           reason: entryReason(c),
           help: [
+            ...(c.fansShort ? [t.race.entryNeeds(c.fansShort)] : []),
             ...(c.lowEnergy != null ? [t.race.lowEnergy(c.lowEnergy)] : []),
             ...(c.streak ? [c.streak === 'table' ? t.race.entryStreak : t.race.streak] : []),
             t.race.entryHelp(c.cost),
           ].join('. '),
         };
-      const names = c.names.slice(0, 3).join(', ');
+      const names = c.names
+        .slice(0, 3)
+        .map((name, k) => (c.needs?.[k] ? `${name}(${t.race.needs(c.needs[k])})` : name))
+        .join(', ');
       return {
         title: t.race.title,
         reason: raceReason(c),
         help: [
           t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names, c.cost),
+          // 필요한 팬 수가 이유의 자리를 차지하면 여기에 적는다
+          ...(c.last && c.needs?.[0] ? [t.race.last] : []),
+          ...(c.needs ? [t.race.needsHelp] : []),
           ...(c.streakRisk ? [t.race.streak] : []),
           ...(c.milestone ? [t.race.milestoneHelp] : []),
         ].join('. '),

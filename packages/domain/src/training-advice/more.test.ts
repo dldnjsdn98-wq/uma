@@ -171,7 +171,12 @@ it('체력이 낮으면 지능 말고는 눌러 본 것만큼 실패한다고 �
   const turn = { turn: 20, turnsLeft: 5, stats: [300, 300, 300, 300, 300], skillPt: 0, energy: 30 };
   const wit = menu('wit', { partners: faces(2) });
   const tired = (menus: TrainingMenuRead[]) => plan(menus, { turn: { ...turn, mood: 'good' } });
-  for (const menus of [[wit], [wit, menu('speed', { failRate: 38 })]]) {
+  // 8%는 안전하지만, 체력이 낮으면 쌓기만으로는 0%인 훈련을 앞서지 못한다
+  for (const menus of [
+    [wit],
+    [wit, menu('speed', { failRate: 38 })],
+    [wit, menu('speed', { failRate: 8 })],
+  ]) {
     const { pick } = tired(menus);
     expect(pick).toMatchObject({ kind: 'training', facts: { stat: 'wit' } });
     expect(pick).not.toHaveProperty('more');
