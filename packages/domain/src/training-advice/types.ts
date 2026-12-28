@@ -86,6 +86,8 @@ export interface AdviceInput {
   fanGoals?: readonly { turn: number; fans: number }[] | undefined;
   /** 이번 턴의 기믹 가운데 보이는 것(사용자가 고친 값). actions = 그 턴에 할 행동(앞이 추천, 뒤가 대안) */
   gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
+  /** 바로 앞 턴까지 쉬지 않고 이은 레이스 수(`racesInRow`). 2 이상이면 적어도 그만큼이다. 모르면 null */
+  racesInRow?: number | null;
   /** 인자작이면 목표 스탯을 쓰지 않고 못 받은 힌트를 모두 센다 */
   factorRun?: boolean;
   /** 인자작 덱에서 뺀 스킬(같은 계열까지). 살 스킬로 세지 않는다 */

@@ -48,7 +48,10 @@ function mergeHud(before: Hud, next: Hud): Hud {
   const sameTurn =
     (next.dateText ?? before.dateText) === before.dateText &&
     (next.turnsLeft ?? before.turnsLeft) === before.turnsLeft;
-  const now = sameTurn ? { ...next, ...mergeGoal(next.goal, before.goal) } : next;
+  const merged: Hud = sameTurn ? { ...next, ...mergeGoal(next.goal, before.goal) } : next;
+  // 남은 턴이 있던 화면이 '실전'이 됐으면 시기만 아직 못 읽은 다음 턴이다: 이 턴을 레이스만 하는 턴으로 적지 않는다
+  const { raceDay: _, ...rest } = merged;
+  const now: Hud = before.turnsLeft && merged.raceDay ? rest : merged;
   if (!before.agree || !now.agree) return now;
   const was = before.agree;
   const keep = now.agree.stats.map((a, i) => a === 0 && (was.stats[i] ?? 0) > 0);

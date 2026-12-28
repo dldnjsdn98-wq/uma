@@ -321,14 +321,14 @@ export function turnTracker() {
         : debutDay
           ? 0
           : null;
-    /** 이번에 읽은 값도, 이 턴에 앞서 읽은 값도 아니다 */
+    /** 이번에 읽은 값도, 이 턴에 앞서 읽은 값도 아니다(잘못 읽은 것으로 보아 버린 때도 앞의 값이다) */
     const held = (
       out: number | null,
       now: number | null | undefined,
       agree: number | undefined,
       before: number | null | undefined,
       was: boolean | undefined,
-    ) => out != null && (now == null || agree === 0) && (before == null || !!was);
+    ) => out != null && (now == null || agree === 0 || now !== out) && (before == null || !!was);
     const carried = {
       stats: stats.map(
         (v, i) =>
@@ -345,6 +345,9 @@ export function turnTracker() {
         !ef?.skillPt &&
         held(pt, e.skillPt, e.agree?.skillPt, prev?.skillPt, prev?.carried?.skillPt),
     };
+    // 시기를 못 읽었거나 이 턴에 남은 턴을 읽은 적이 있으면, '실전'은 다음 턴의 것일 수 있다
+    const raceDay =
+      !e.turnsLeft && !prev?.turnsLeft && ((!!e.raceDay && !!e.dateText) || !!prev?.raceDay);
     turns.set(turn, {
       turn,
       dateText: e.dateText ?? prev?.dateText ?? null,
@@ -355,6 +358,7 @@ export function turnTracker() {
       energy: e.energy ?? prev?.energy ?? null,
       ...mergeGoal(e.goal, prev?.goal),
       at: e.at,
+      ...(raceDay ? { raceDay: true as const } : {}),
       ...(carried.skillPt || carried.stats.includes(true) ? { carried } : {}),
       edited: prev?.edited ?? false,
       ...(ef ? { editedFields: ef } : {}),

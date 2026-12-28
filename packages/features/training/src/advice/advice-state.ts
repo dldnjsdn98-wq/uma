@@ -14,7 +14,7 @@ import {
   type AdviceInput,
 } from '@uma/domain/training-advice';
 import { activeGimmicks } from '@uma/domain/guides';
-import { latestTurn, resolveScenario } from '@uma/domain/training';
+import { latestTurn, racesInRow, resolveScenario } from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
@@ -123,6 +123,7 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     events: deckEvents.value?.index ?? null,
     menus: menuReads.value,
     missing: missingRaw.value,
+    racesInRow: racesInRow(s),
     factorRun: factorRun.value,
     excluded: excludedKin.value,
     support: (id) => catalog.value?.support(id),
