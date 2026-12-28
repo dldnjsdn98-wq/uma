@@ -67,7 +67,7 @@ describe('연결하면 게임으로 가기(T19b)', () => {
   };
   const settle = () => new Promise((r) => setTimeout(r, 0));
 
-  it('인식기가 프레임을 받기 시작하면 버블을 띄우고 앱을 뒤로 보낸다(한 번만)', async () => {
+  it('인식기가 프레임을 받기 시작하면 버블을 띄우고 게임으로 간다(한 번만)', async () => {
     const { platform, calls, frames } = setup();
     const src = (await platform.capture!.start())!;
     await settle();
