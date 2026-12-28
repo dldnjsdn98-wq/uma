@@ -106,7 +106,7 @@ class OverlayPlugin : Plugin() {
         call.resolve()
     }
 
-    /** 게임 화면 위 테두리(TRN-12): outlines [{ rect: { x, y, w, h }, tone, label }], 빈 목록이면 지운다 → { drawn } */
+    /** 게임 화면 위 테두리(TRN-12): outlines [{ rect: { x, y, w, h }, tone, label, tag? }], 빈 목록이면 지운다 → { drawn } */
     @PluginMethod
     fun setOutlines(call: PluginCall) = ui(call) {
         val list = call.getArray("outlines")?.toList<org.json.JSONObject>().orEmpty().map { o ->
@@ -116,11 +116,22 @@ class OverlayPlugin : Plugin() {
                 r.getDouble("y"),
                 r.getDouble("w"),
                 r.getDouble("h"),
-                required = o.optString("tone") == "required",
-                label = o.optString("label").take(LABEL_MAX),
+                OutlineTone.of(o.optString("tone")),
+                o.optString("label").take(LABEL_MAX),
+                o.optJSONObject("tag")?.let { t -> doubleArrayOf(t.getDouble("x"), t.getDouble("y"), t.getDouble("w"), t.getDouble("h")) },
             )
         }
         call.resolve(JSObject().put("drawn", OutlineOverlay.set(context, list)))
+    }
+
+    /** 버블 옆 한 줄(T26): line { text, avoid: [[x, y, w, h]] }, 없으면 지운다 → { shown } */
+    @PluginMethod
+    fun setBubbleLine(call: PluginCall) = ui(call) {
+        val line = call.getObject("line")
+        val avoid = line?.optJSONArray("avoid")
+        val boxes = (0 until (avoid?.length() ?: 0)).map { i -> avoid!!.getJSONArray(i).let { a -> DoubleArray(4, a::getDouble) } }
+        val text = line?.optString("text")?.ifBlank { null }
+        call.resolve(JSObject().put("shown", OverlayController.setLine(text, boxes)))
     }
 
     private companion object {
