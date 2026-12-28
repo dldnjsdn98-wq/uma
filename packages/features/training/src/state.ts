@@ -683,9 +683,10 @@ export const screenKind = signal<ScreenKind | null>(null);
 export const frames = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 const lastFrame = signal<FrameDiag | null>(null);
-const debugLog = (line: string) => console.info(line);
+/** 진단 로그 한 줄. `UmaCapture `로 시작하고 숫자와 id만 적는다(안드로이드는 그런 줄만 남긴다) */
+export const debugLog = (line: string) => console.info(line);
 /** 설정 '인식 진단'이면 판정 진단(후보별 탐침)을 켜고 진단 줄을 보인다(가져오기와 같은 형식) */
-const diagOn = computed(() => appSettings.value.showPreview);
+export const diagOn = computed(() => appSettings.value.showPreview);
 export const liveDiag = computed<string | null>(() => {
   const last = lastFrame.value;
   if (!diagOn.value || !last) return null;

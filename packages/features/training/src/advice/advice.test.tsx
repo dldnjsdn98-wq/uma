@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import type * as CaptureNs from '@uma/capture';
+import type * as ShellNs from '@uma/feature-shell/selectors';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
@@ -58,6 +59,11 @@ vi.mock('@uma/capture', async (orig) => ({
 vi.mock('@uma/feature-guides/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { scenarioGimmicks: signal(null), activeGuideTargets: signal(null) };
+});
+vi.mock('@uma/feature-shell/selectors', async (orig) => {
+  const { signal } = await import('@preact/signals');
+  const real = await orig<typeof ShellNs>();
+  return { ...real, appSettings: signal({ ...real.appSettings.value, showPreview: false }) };
 });
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -1057,5 +1063,74 @@ describe('보일 추천 고르기', () => {
     expect(A.adviceOff.value.size).toBe(0);
     await A.setAdviceGroup('stats', false);
     expect(S.settings.value.value.adviceOff).toEqual(['future', 'stats']);
+  });
+});
+
+describe("'인식 진단'의 추천 줄", () => {
+  const lines: string[] = [];
+  let spy: ReturnType<typeof vi.spyOn>;
+  const diagnose = async (on: boolean) => {
+    const { appSettings } = await import('@uma/feature-shell/selectors');
+    const mocked = appSettings as Signal<typeof appSettings.value>;
+    mocked.value = { ...mocked.value, showPreview: on };
+  };
+  beforeEach(() => {
+    lines.length = 0;
+    spy = vi.spyOn(console, 'info').mockImplementation((x: string) => void lines.push(x));
+  });
+  afterEach(async () => {
+    await diagnose(false);
+    spy.mockRestore();
+  });
+  const press = (selected: 'speed' | 'wit', skillPt: number) =>
+    M.noteTrainingMenu(
+      { selected, gains: STAT_GAINS[selected], skillPt, failRate: 0 },
+      latestTurn(S.state.value)!.turn,
+    );
+  const STAT_GAINS = { speed: [30, 0, 0, 0, 0], wit: [0, 0, 0, 0, 9] };
+
+  it('꺼져 있으면 남기지 않고, 켜면 추천이 바뀔 때마다 한 번 남긴다', async () => {
+    press('speed', 5);
+    press('wit', 5);
+    expect(lines).toEqual([]);
+    await diagnose(true);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^UmaCapture advice turn=31 pick=speed:fill,fail=0/);
+    // 같은 추천이면 다시 남기지 않는다: 값만 바뀌거나, 이벤트 화면에 가렸다 돌아와도
+    readHud({ skillPt: 101 });
+    eventHeld.value = true;
+    expect(A.planNow.value).toBeNull();
+    eventHeld.value = false;
+    expect(lines).toHaveLength(1);
+    readHud({ energy: 30 });
+    expect(lines).toHaveLength(2);
+    // 한글이 없다: 이유의 글과 이름은 넣지 않는다
+    for (const l of lines) expect(l).toMatch(/^UmaCapture [\x20-\x7e]+$/);
+  });
+  it('이벤트는 그 화면이 떠 있을 때만 남긴다', async () => {
+    const data = await import('../data.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const choice = (index: number, value: number) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [{ type: 'stat', stat: 'speed', value }], raw: [] }],
+    });
+    const event = { id: 's1-e1', nameKo: '다른 이벤트', step: null, condition: null, jpRef: null };
+    const items = [{ ...event, choices: [choice(0, 5), choice(1, 20)] }];
+    const file = { items } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    const events = () => lines.filter((l) => l.includes('event='));
+    try {
+      await diagnose(true);
+      S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+      expect(events()).toEqual([]);
+      S.screenKind.value = 'training-event';
+      expect(events()).toEqual(['UmaCapture advice event=s1-e1 choice=2 why=stat']);
+    } finally {
+      S.screenKind.value = null;
+      data.deckEvents.value = null;
+    }
   });
 });

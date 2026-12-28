@@ -1,0 +1,72 @@
+/**
+ * 추천의 진단 한 줄(설정 '인식 진단'을 켰을 때만). 숫자와 id만 적는다: 이유의 글, 레이스·스킬·기믹의 이름은 넣지 않는다.
+ * - `UmaCapture advice turn=61 pick=wit:friendship,fail=4 alt=rest:energy more=power`
+ * - `UmaCapture advice event=s30001-af8941e6 choice=2 why=hint`
+ * 추천 하나는 `행동:규칙[,값…]`이고 없으면 `n`이다. 순수 계산
+ */
+import type { Race } from '@uma/schema/data';
+import { findRace, type ChoiceAdvice } from '@uma/domain/training';
+import type { TurnChoice, TurnPlan } from '@uma/domain/training-advice';
+
+type Training = Extract<TurnChoice, { kind: 'training' }>;
+
+/** 훈련을 고른 규칙: 견주는 순서에서 처음 걸린 것. 대안이면 추천보다 나은 점과 못한 점 */
+function trainingWhy({ facts: f, versus }: Training): string {
+  if (versus) return `${versus.better}<${versus.worse}`;
+  if (f.plan != null) return 'plan';
+  if (f.friendship) return 'friendship';
+  if (f.bond) return 'bond';
+  if (f.hint) return 'hint';
+  return f.fill ? 'fill' : 'skillPt';
+}
+
+/** 자료에 있는 레이스의 id. 직접 적은 이름일 수 있어 숫자가 아니면 적지 않는다 */
+const raceId = (id: string | undefined) => (id && /^\d+$/.test(id) ? id : 'n');
+
+function choice(c: TurnChoice | null, turn: number, races: readonly Race[]): string {
+  if (!c) return 'n';
+  const own = (): (string | null)[] => {
+    switch (c.kind) {
+      case 'training':
+        return [
+          `${c.facts.stat}:${trainingWhy(c)}`,
+          `fail=${c.facts.failRate ?? 'n'}`,
+          c.best ? 'best=1' : null,
+        ];
+      case 'press':
+        return [`press.${c.stats.join('+')}:${c.why}`];
+      case 'race':
+        return c.why === 'entry'
+          ? [
+              `race.${raceId(c.raceId)}:entry`,
+              c.fansShort ? `short=${c.fansShort}` : null,
+              c.inRow ? `row=${c.inRow}` : null,
+            ]
+          : [
+              `race.${raceId(findRace(races, c.names[0] ?? '', turn)?.id)}:${c.why}`,
+              c.needs?.[0] ? `need=${c.needs[0]}` : null,
+              c.last ? 'last=1' : null,
+              c.inRow ? `row=${c.inRow}` : null,
+            ];
+      default:
+        return [`${c.kind}:${c.why}`];
+    }
+  };
+  return [...own(), c.gimmick ? 'gimmick=1' : null, c.ticket ? 'ticket=1' : null]
+    .filter((x) => x)
+    .join(',');
+}
+
+export function planDiag(
+  { pick, alt }: Pick<TurnPlan, 'pick' | 'alt'>,
+  turn: number | null,
+  races: readonly Race[],
+): string {
+  const text = (c: TurnChoice | null) => choice(c, turn ?? 0, races);
+  const more = pick?.more ? ` more=${pick.more}` : '';
+  return `UmaCapture advice turn=${turn ?? 'n'} pick=${text(pick)} alt=${text(alt)}${more}`;
+}
+
+/** 선택지의 번호는 1부터(화면 위에서부터) */
+export const choiceDiag = (eventId: string, advice: ChoiceAdvice | null): string =>
+  `UmaCapture advice event=${eventId} choice=${advice ? advice.choiceIndex + 1 : 'n'} why=${advice?.reason.kind ?? 'n'}`;
