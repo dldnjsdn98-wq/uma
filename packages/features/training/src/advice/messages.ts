@@ -108,6 +108,9 @@ export const advice = {
   },
   press: {
     title: (stats: string) => `${stats} 눌러 보기`,
+    /** 추천 옆에 붙는다 */
+    more: (stat: string) => `${stat}도 눌러 보기`,
+    moreHelp: (stat: string) => `${stat} 훈련의 서포트와 상승량을 보면 추천이 바뀔 수 있어요`,
     again: (stats: string) => `${stats} 다시 눌러 보기`,
     reread: '실패율을 못 읽었어요. 다시 눌러 확인해 보세요',
     rereadHelp:

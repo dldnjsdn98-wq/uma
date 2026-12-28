@@ -4,6 +4,7 @@
  */
 import { energyAfter } from './fixed.ts';
 import { gimmickChoices } from './gimmick.ts';
+import { pressMore } from './more.ts';
 import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, RECOVER_REST_TURN } from './limits.ts';
 import {
   campReady,
@@ -573,7 +574,14 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     const tucker = c?.kind === 'outing' && c.why === 'save' ? 'photo' : book;
     return tucker && c?.kind === 'outing' ? { ...c, tucker } : c;
   };
-  return { pick: tell(pick), alt: tell(alt) };
+  // 눌러 보라는 말은 한 턴에 하나까지다
+  const order = orderBy(pointsOf(i));
+  const more =
+    pick?.kind === 'press' || alt?.kind === 'press'
+      ? null
+      : pressMore(i, off, pick, (a, b) => order(a, b) < 0, lined.deadline);
+  const told = tell(pick);
+  return { pick: told && more ? { ...told, more } : told, alt: tell(alt) };
 }
 
 /** 출주표에 있는 턴이면 그 레이스가 언제나 추천이고, 없었다면 추천했을 행동이 대안이다 */

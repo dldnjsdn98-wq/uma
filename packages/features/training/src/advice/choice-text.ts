@@ -150,8 +150,16 @@ export function choiceText(
   support: (id: string) => string | undefined,
   factor = false,
 ): ChoiceText {
-  const text = ownText(c, support, factor);
+  const own = ownText(c, support, factor);
+  const press = m.advice.press;
+  const text = c.more
+    ? {
+        ...own,
+        scope: [...(own.scope ? [own.scope] : []), press.more(statName(c.more))].join(' · '),
+      }
+    : own;
   const more = [
+    ...(c.more ? [press.moreHelp(statName(c.more))] : []),
     ...(c.tucker ? [m.advice.outing.tucker[c.tucker]] : []),
     ...(c.ticket ? [m.advice.race.ticket] : []),
     ...(c.gimmick ? [m.advice.gimmick.help(c.gimmick)] : []),
