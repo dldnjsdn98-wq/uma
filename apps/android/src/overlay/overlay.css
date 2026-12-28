@@ -20,6 +20,8 @@ body {
 }
 .android-import {
   display: grid;
+  /* 긴 이름이 카드를 패널보다 넓히지 않게 */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--uma-space-1);
   padding: var(--uma-space-2) var(--uma-space-3);
   /* 좁은 패널에서 낱말 가운데("인/자 7")가 나뉘지 않게 */
@@ -32,11 +34,18 @@ body {
   flex-wrap: wrap;
   gap: var(--uma-space-2);
 }
+/* 긴 화면 이름("스킬 구입 · 여기서는 읽지 않아요")은 배지 안에서 줄을 바꾼다 */
+.android-import__row > .uma-badge {
+  height: auto;
+  min-height: 20px;
+  white-space: normal;
+}
 .android-import__spacer {
   flex: 1;
 }
 .android-import__own {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--uma-space-1);
 }
 .android-import__head {
@@ -54,7 +63,12 @@ body {
 .android-import__buttons > * {
   flex: 1;
 }
+.android-import__head > .android-import__row {
+  flex: 1;
+  min-width: 0;
+}
 .android-import__name {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

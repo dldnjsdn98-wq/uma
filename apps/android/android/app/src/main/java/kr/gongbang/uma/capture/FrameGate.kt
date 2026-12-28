@@ -140,6 +140,10 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
         const val WIDE_SHORT = 1080
         const val WIDE = 0.7
 
+        /** 펼친 폴드처럼 정사각형에 가까운 화면인지(가로·세로 상관없음). 폰, 접은 폴드, 16:10 태블릿은 아니다 */
+        fun isWide(width: Int, height: Int): Boolean =
+            min(width, height).coerceAtLeast(1).toDouble() / max(width, height).coerceAtLeast(1) > WIDE
+
         /**
          * 캡처 크기: 짧은 변이 maxShort(폰 세로 = 화면 폭 720)가 되게 줄인다(늘리지 않음).
          * 넓은 화면은 게임이 높이 기준 배율에 UI를 좌우 가장자리에 붙이므로 글자가 작다 → 짧은 변 WIDE_SHORT까지 둔다.
@@ -149,7 +153,7 @@ class FrameGate(fps: Double, private val threshold: Double, private val keepAliv
             fun even(v: Long) = max(2L, (v / 2) * 2).toInt()
             val short = min(width, height).coerceAtLeast(1).toDouble()
             val long = max(width, height).coerceAtLeast(1).toDouble()
-            val target = if (short / long > WIDE) max(maxShort, WIDE_SHORT) else maxShort
+            val target = if (isWide(width, height)) max(maxShort, WIDE_SHORT) else maxShort
             val scale = min(1.0, min(target / short, MAX_LONG / long))
             if (scale >= 1.0) return even(width.toLong()) to even(height.toLong())
             return even((width * scale).toLong()) to even((height * scale).toLong())
