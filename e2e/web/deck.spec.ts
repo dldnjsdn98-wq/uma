@@ -250,6 +250,39 @@ test.describe('인자작 덱', () => {
     await expect(drawer).toBeHidden();
   });
 
+  test('본육성에서 얻는 스킬을 빼고 추천하고, 다시 넣거나 끌 수 있다 @phone', async ({ page }) => {
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    // 본육성 덱이 비었으면 정하러 간다
+    await page.getByRole('button', { name: '본육성 덱 정하기' }).click();
+    await page.getByPlaceholder('서포트 이름').first().fill('스페셜 위크');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: /획득 가능 스킬 [1-9]/ })).toBeVisible();
+    await page.getByRole('tab', { name: '인자작 덱' }).click();
+
+    const title = page.getByRole('button', { name: /^본육성에서 얻음 \d+개$/ });
+    const count = async () => Number(/\d+/.exec(await title.innerText())![0]);
+    await title.click();
+    const before = await count();
+    const back = page.getByRole('button', { name: / 다시 넣기$/ });
+    await expect(back).toHaveCount(before);
+    await back.first().click();
+    await expect(back).toHaveCount(before - 1);
+    await expect
+      .poll(async () => (await storedRecord<{ required: string[] }>(page, 'deck.state'))?.required)
+      .toHaveLength(1);
+
+    const skip = page.getByRole('switch', { name: '본육성에서 얻는 스킬 빼기' });
+    await skip.click();
+    await expect(title).toHaveCount(0);
+    await expect
+      .poll(async () => (await storedRecord<{ skipMain: boolean }>(page, 'deck.state'))?.skipMain)
+      .toBe(false);
+    await page.reload();
+    await expect(skip).not.toBeChecked();
+  });
+
   test('보유 데이터를 불러오지 못하면 멈추지 않고 원인과 다시 시도를 보여 준다(UIUX #01)', async ({
     page,
   }) => {

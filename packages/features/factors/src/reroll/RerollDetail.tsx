@@ -9,7 +9,6 @@ import {
   Dialog,
   EmptyState,
   Input,
-  Notice,
   Skeleton,
   Table,
   toast,
@@ -24,6 +23,7 @@ import { addRound, nextRound } from './edit.ts';
 import { FactorMatrix } from './FactorMatrix.tsx';
 import { rm } from './messages.ts';
 import { REROLL_PATH } from './paths.ts';
+import { PickPanel } from './PickPanel.tsx';
 import { RoundDrawer } from './RoundDrawer.tsx';
 
 const prefs = persisted(prefsStore);
@@ -86,23 +86,23 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
         </div>
         {reroll.rounds.length > 0 && addButton}
       </div>
-      {required.length ? (
-        <div class="factors-row">
-          <span class="uma-muted">{rm.required(required.length)}</span>
-          <Button size="sm" variant="ghost" icon="sliders" onClick={() => setCriteriaOpen(true)}>
-            {rm.criteria}
-          </Button>
-        </div>
-      ) : (
-        <Notice tone="neutral">
-          <div class="factors-row">
-            <span>{rm.noRequired}</span>
-            <Button size="sm" onClick={() => setCriteriaOpen(true)}>
-              {rm.criteria}
-            </Button>
-          </div>
-        </Notice>
+      {cat && (
+        <PickPanel
+          reroll={reroll}
+          required={required}
+          catalog={cat}
+          onOpenRound={setOpenRound}
+          addRound={{ label: rm.addRound(next), run: () => void add() }}
+        />
       )}
+      <div class="factors-row">
+        <span class="uma-muted">
+          {required.length ? rm.required(required.length) : rm.noRequired}
+        </span>
+        <Button size="sm" variant="ghost" icon="sliders" onClick={() => setCriteriaOpen(true)}>
+          {rm.criteria}
+        </Button>
+      </div>
       {results ? (
         <Table
           columns={roundColumns(reroll, required.length)}

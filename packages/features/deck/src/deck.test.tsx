@@ -75,6 +75,15 @@ describe('저장 형식', () => {
     const v5 = deckStateSchema.parse(migrateValue(deckStore, v4, 4));
     expect(v5).toEqual({ ...v4, chosen: {} });
   });
+  it('v5 → v6: 본육성에서 얻는 스킬 빼기는 켠 채로 더하고, 고른 덱과 고정은 그대로다', () => {
+    const { skipMain: _, ...v5 } = {
+      ...DEFAULT_DECK_STATE,
+      locked: setSlot(DEFAULT_DECK_STATE.locked, 0, '30001'),
+      chosen: { g: { slots: ['30001', null, null, null, null, '30003'], eventChoices: [] } },
+    };
+    const v6 = deckStateSchema.parse(migrateValue(deckStore, v5, 5));
+    expect(v6).toEqual({ ...v5, skipMain: true });
+  });
 });
 
 describe('계산(model)', () => {

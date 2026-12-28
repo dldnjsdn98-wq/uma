@@ -11,6 +11,7 @@ import type { GuideDeckPreset } from '@uma/schema/data';
 import {
   acquisition,
   deckPicks,
+  deckTargets,
   designFactorDeck,
   extraCandidates,
   factorBenefit,
@@ -65,7 +66,7 @@ export interface Design extends FactorDeckResult {
   /** 필수(도감 + 덮어쓰기 + 계획). 인자작에서 뺀 스킬은 없다 */
   mustSkills: ReadonlySet<string>;
   bookmarkSkills: ReadonlySet<string>;
-  /** 이 목표의 인자작에서 빠진 스킬(목표에서 제외한 스킬, 인자작에서 뺀 스킬과 그 계열) */
+  /** 이 목표의 인자작에서 빠진 스킬(목표에서 제외한 스킬, 인자작에서 뺀 스킬과 그 계열, 본육성에서 얻는 스킬) */
   excludedSkills: ReadonlySet<string>;
 }
 
@@ -79,6 +80,42 @@ function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
   );
   const runner = ctx.profile.goal.runnerCardId ? catalog.card(ctx.profile.goal.runnerCardId) : null;
   return acquisition(supports, runner);
+}
+
+/** 본육성에서 얻는 스킬을 인자작 대상에서 빼는 중인지. 고정 가중치(현행)는 ×0.15로 낮추기만 한다 */
+export const skipsMain = (s: Pick<DeckState, 'skipMain' | 'weighting' | 'mainDeck'>): boolean =>
+  s.skipMain && s.weighting === 'goal' && s.mainDeck.some(Boolean);
+
+/** 본육성에서 얻을 수 있다고 보는 경로. 고유·진화는 흰 인자와 상관없고, 본체 이벤트는 고르는 데 달려 있어 뺀다 */
+const MAIN_KINDS: ReadonlySet<AcquireRoute['kind']> = new Set([
+  'hint',
+  'event',
+  'innate',
+  'awakening',
+]);
+
+/**
+ * 본육성 덱과 최종 주자 본체로 얻을 수 있는 스킬과 그 계열 → 주는 길. 계열은 겹침 판정·[빼기]와 같다(kinOf).
+ * 본육성 덱이 비었으면 비어 있다
+ */
+export function mainKin(
+  ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>,
+): Map<string, AcquireRoute[]> {
+  const out = new Map<string, AcquireRoute[]>();
+  if (!ctx.state.mainDeck.some(Boolean)) return out;
+  for (const [id, all] of mainRoutes(ctx)) {
+    const routes = all.filter((r) => MAIN_KINDS.has(r.kind));
+    if (!routes.length) continue;
+    for (const kin of kinOf(id, ctx.data.index)) {
+      const had = out.get(kin) ?? [];
+      // 한 카드가 ○와 ◎를 같은 방법으로 주면 한 번만 적는다
+      const more = routes.filter(
+        (r) => !had.some((h) => h.kind === r.kind && h.source === r.source),
+      );
+      out.set(kin, [...had, ...more]);
+    }
+  }
+  return out;
 }
 
 /** 정해 둔 선택지가 주는 스킬: 카드 → 스킬 */
@@ -123,6 +160,10 @@ function designInput(ctx: DesignContext) {
     ...(state.factorExcluded[profile.goal.id] ?? []).flatMap((x) => kinOf(x, data.index)),
   ]);
   const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
+  // 본육성에서 얻는 스킬은 도감·공략의 필수여도 뺀다. 덱에서 직접 필수로 넣었거나 가계도에서 고른 것만 남긴다
+  if (skipsMain(state))
+    for (const x of mainKin(ctx).keys())
+      if (!direct.has(x) && !targetSkills.includes(x)) excluded.add(x);
   const main = mainRoutes(ctx);
   // profile을 넘기면 공략의 분류(초반 가속·회복)를 실제 스킬로 펼친다
   const found = guideTargetsFor(data.guides, profile.goal, { profile });
@@ -162,6 +203,31 @@ function designInput(ctx: DesignContext) {
     chosenSkills: skillsByCard(state.eventChoices),
   };
   return { input, guide, trainee, targetSkills, required, bookmarked, excluded };
+}
+
+export interface MainOverlap {
+  skillId: string;
+  /** 본육성에서 얻는 길(같은 계열 포함) */
+  routes: readonly AcquireRoute[];
+}
+
+/** 본육성에서 얻을 수 있어 뺀 스킬: 빼지 않았으면 덱 대상이나 필수였을 것만 */
+export function mainOverlap(ctx: DesignContext): MainOverlap[] {
+  if (!skipsMain(ctx.state)) return [];
+  const { input } = designInput({ ...ctx, state: { ...ctx.state, skipMain: false } });
+  const dropped = designInput(ctx).excluded;
+  const kin = mainKin(ctx);
+  const wanted = [
+    ...deckTargets(input, ctx.profile).flatMap((t) => (t.core ? [t.id] : [])),
+    ...input.required!,
+    ...ctx.profile.skills.flatMap((v) => (v.grade === 'required' ? [v.skillId] : [])),
+  ];
+  return [...new Set(wanted)].flatMap((skillId) => {
+    const routes = kin.get(skillId);
+    return routes && dropped.has(skillId) && !input.excluded!.has(skillId)
+      ? [{ skillId, routes }]
+      : [];
+  });
 }
 
 /** 덱에 든 카드 중 고를 이벤트 선택지가 있는 카드 */

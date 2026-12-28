@@ -59,8 +59,12 @@
             android:name="android.webkit.WebView.EnableSafeBrowsing"
             android:value="false" />
 
+        <!--
+          화면을 다시 만들면 앱의 웹 화면이 처음부터 떠서 읽기가 끊긴다. 육성 중에 바뀔 수 있는 설정은 다시 만들지 않고 받는다:
+          글자 크기는 MainActivity가 웹 화면에 전하고, 색 공간은 폴드를 접고 펼 때 화면마다 다를 수 있다.
+        -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|layoutDirection|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale|fontWeightAdjustment|colorMode"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"

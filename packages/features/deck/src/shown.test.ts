@@ -128,6 +128,17 @@ describe('덱에서 불러올 인자작 덱(D113)', () => {
     expect(factorDeck()).toEqual(deckState.value.value.locked);
   });
 
+  it('본육성 덱이 있을 때만 [본육성에서 얻는 스킬 빼기]가 추천을 낡게 한다', async () => {
+    const shown = view();
+    await save({ skipMain: false });
+    expect(factorDeck()).toEqual(shown);
+    await save({ mainDeck: setSlot(DEFAULT_DECK_STATE.mainDeck, 0, '30002') });
+    const next = view();
+    expect(factorDeck()).toEqual(next);
+    await save({ skipMain: true });
+    expect(factorDeck()).toEqual(locked);
+  });
+
   it('목표를 계산하는 중에는 고정한 칸만 주고, 같은 목표로 끝나면 다시 준다', () => {
     const shown = view();
     status.value = 'loading';
