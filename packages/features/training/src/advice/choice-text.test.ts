@@ -263,6 +263,11 @@ describe('이유', () => {
   it('다섯을 다 눌러 보지 않았으면 몇 개 중인지 적는다', () => {
     expect(text(training({}, { seen: 3 })).scope).toBe('눌러 본 3개 중');
     expect(text(training({}))).not.toHaveProperty('scope');
+    // 덜 눌러 본 훈련은 그 옆에 붙고, 이유는 그대로다(T25)
+    const more = text({ ...training({}, { seen: 2 }), more: 'wit' });
+    expect(more.scope).toBe('눌러 본 2개 중 · 지능도 눌러 보기');
+    expect(more.reason).toBe(text(training({}, { seen: 2 })).reason);
+    expect(more.help).toContain('지능 훈련의 서포트와 상승량을 보면');
   });
 });
 
