@@ -130,19 +130,36 @@ export function isLaterTurn(state: TrainingState, hud: Hud): boolean {
   return !!last && turn != null && turn >= last.turn;
 }
 
-/** 같은 턴으로 보려면 이만큼의 스탯을 읽어 모두 같아야 한다 */
+/** 시작 화면 뒤에 새 육성으로 보려면 이만큼의 스탯을 읽어야 한다 */
 const SAME_STATS = 3;
 
+/** 끝낸 육성의 화면으로 보려면 이만큼의 스탯이 같아야 하고, 이만큼 다르면 다른 육성이다 */
+const LEFTOVER_SAME = 2;
+const LEFTOVER_DIFFERENT = 2;
+/** 이만큼 안의 차이는 끝자리를 잘못 읽은 것일 수 있어 같은 값으로 본다 */
+const nearStat = (a: number, b: number) => Math.abs(a - b) <= Math.max(2, b * 0.03);
+
 /**
- * 들어온 HUD가 이 육성의 마지막 턴이 그대로 이어진 것이 **분명한지**(D104): 턴이 같고, 읽은 스탯이 셋 이상이며 모두 같다.
- * 스킬을 사면 Pt만 바뀐다. 조금이라도 다르면 아니라고 한다: 새 육성의 턴을 놓치는 쪽이 더 나쁘다
+ * [새 육성 시작] 뒤에 읽은 HUD가 아직 떠 있는 끝낸 육성의 화면인지(D104, D359). 그 화면은 턴과 스탯이 그대로이고 스킬을 사면
+ * Pt만 바뀐다. 한 칸은 잘못 읽었을 수 있다.
+ * - 턴이 다르면 'new': 되돌아갔으면 새 육성이고, 나아갔으면 실수로 끝낸 육성을 이어서 하는 것이다
+ * - 턴이 같거나 시기를 못 읽었으면 스탯으로 가른다. 덮인 칸(agree 0)은 앞에 낸 값이라 세지 않는다
+ * - 'unsure' = 읽은 칸이 모자라다: 적지 말고 다음에 읽은 것으로 정한다
  */
-export function isSameTurn(state: TrainingState, hud: Hud): boolean {
-  const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
-  if (!last || hudTurn(hud) !== last.turn) return false;
-  const pairs = last.stats.flatMap((v, i) => {
-    const now = cleanStat(hud.stats[i]);
-    return v != null && now != null ? [v === now] : [];
+export function leftoverHud(finished: TrainingState, hud: Hud): 'old' | 'new' | 'unsure' {
+  const last = finished.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  // 견줄 값이 없으면 새 육성을 놓치지 않는 쪽
+  if (!last || last.stats.filter((v) => v != null).length < LEFTOVER_SAME) return 'new';
+  const turn = hudTurn(hud);
+  if (turn != null && turn !== last.turn) return 'new';
+  let same = 0;
+  let different = 0;
+  last.stats.forEach((was, i) => {
+    const now = hud.agree?.stats[i] === 0 ? null : cleanStat(hud.stats[i]);
+    if (was == null || now == null) return;
+    if (nearStat(now, was)) same++;
+    else different++;
   });
-  return pairs.length >= SAME_STATS && pairs.every(Boolean);
+  if (different >= LEFTOVER_DIFFERENT) return 'new';
+  return same >= LEFTOVER_SAME ? 'old' : 'unsure';
 }
