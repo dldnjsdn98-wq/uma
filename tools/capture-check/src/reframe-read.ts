@@ -39,8 +39,8 @@ const noMatch: FeatureMatcher = {
 
 export interface ReadOptions {
   safe?: readonly NormRect[];
-  /** 앱 패널이 덮은 자리(프레임 대비) */
-  occlusions?: readonly NormRect[];
+  /** 화면마다 앱 패널이 덮은 자리(프레임 대비) */
+  occlusions?: readonly (readonly NormRect[])[];
   /** 없으면 글자는 읽지 않는다 */
   ocr?: OcrEngine | null;
   /** 카드 그림을 대조한다 */
@@ -57,9 +57,15 @@ export async function read(images: readonly Image[], o: ReadOptions = {}) {
   registerDefaultRecognizers(registry);
   const events: RecognitionEvent[] = [];
   let kind = '';
+  let shown = 0;
   await createCapturePipeline({
     source: arraySource(
-      images.flatMap((image) => Array.from({ length: o.frames ?? 4 }, () => async () => image)),
+      images.flatMap((image, i) =>
+        Array.from({ length: o.frames ?? 4 }, () => async () => {
+          shown = i;
+          return image;
+        }),
+      ),
       { intervalMs: 400 },
     ),
     analyzer: localAnalyzer(
@@ -72,7 +78,7 @@ export async function read(images: readonly Image[], o: ReadOptions = {}) {
     registry,
     ocr: o.ocr ?? null,
     areaCandidates: () => o.safe ?? [],
-    occlusions: () => o.occlusions ?? [],
+    occlusions: () => o.occlusions?.[shown] ?? [],
     recognizer: o.factorNames ? { factorNames: o.factorNames } : {},
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => events.push(e),
@@ -210,12 +216,20 @@ function withPanel({ image, safe }: Reframed, up: number): { image: Image; panel
   return { image: { ...image, data }, panel: [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h] };
 }
 
-/** 라이트 패널을 펴 둔 채 읽은 값과, 패널이 없을 때와의 차이 */
-export async function readUnderPanel(s: Shot, target: Target, up: number, ocr: OcrEngine | null) {
+/** 라이트 패널을 펴 둔 채 읽은 값과, 패널이 없을 때와의 차이. away = 그 뒤에 패널을 치운다 */
+export async function readUnderPanel(
+  s: Shot,
+  target: Target,
+  up: number,
+  ocr: OcrEngine | null,
+  away = false,
+) {
   const made = await reframe(s.file, s.screen, target);
   const { image, panel } = withPanel(made, up);
   const want = await read([made.image], { ocr, safe: made.safe });
-  const got = await read([image], { ocr, safe: made.safe, occlusions: [panel] });
+  const panels = away ? [[panel], []] : [[panel]];
+  const images = away ? [image, made.image] : [image];
+  const got = await read(images, { ocr, safe: made.safe, occlusions: panels });
   return { kind: got.kind, ...compare(want.values, got.values) };
 }
 

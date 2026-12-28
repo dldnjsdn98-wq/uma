@@ -192,4 +192,13 @@ describe.skipIf(!hasKoreanFont)('옮긴 화면을 원본과 같게 읽는다', (
     },
     30_000,
   );
+
+  it('패널이 통째로 가렸던 선택지를 패널을 치우면 되찾는다(D365)', async () => {
+    const shot = { file: 'tablet/tablet_event_legend_dinner.jpg', screen: TABLET.event };
+    // 첫 단추(가운데에서 위로 0.11~0.005)를 덮는 자리
+    const up = 0.005;
+    expect((await readUnderPanel(shot, FOLD, up, ocr)).wrong).toContain('choices: 3 → 2');
+    const { missing, wrong } = await readUnderPanel(shot, FOLD, up, ocr, true);
+    expect({ missing, wrong }).toEqual({ missing: [], wrong: [] });
+  }, 30_000);
 });

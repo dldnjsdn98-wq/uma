@@ -58,9 +58,9 @@ function choiceGeometry(frame: AnalyzedFrame) {
 async function findChoices(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-): Promise<{ bands: Rect[]; window: Rect | null }> {
+): Promise<{ bands: Rect[]; window: Rect | null; under: boolean }> {
   const g = choiceGeometry(frame);
-  if (!g) return { bands: [], window: null };
+  if (!g) return { bands: [], window: null, under: false };
   const top = g.clampY(g.c0.y - 2.5 * g.step);
   const bottom = g.clampY(g.c1.y + g.c1.height + 3 * g.step);
   const window: Rect = {
@@ -83,7 +83,13 @@ async function findChoices(
     width: g.c0.width,
     height: b.height / k,
   }));
-  return { window, bands: rects.filter((r) => !covered(frame, r, PANEL_BAND)).slice(0, 5) };
+  // 창이 단추 하나를 가릴 만큼 걸쳤는지
+  const under = !!frame.info.occlusions?.some(
+    (o) =>
+      Math.min(g.c0.x + g.c0.width, o.x + o.width) - Math.max(g.c0.x, o.x) > g.c0.width / 2 &&
+      Math.min(bottom, o.y + o.height) - Math.max(top, o.y) > g.c0.height,
+  );
+  return { window, under, bands: rects.filter((r) => !covered(frame, r, PANEL_BAND)).slice(0, 5) };
 }
 
 /** 대화창(선택 결과·힌트 문구) 자리: 둘째 칸 아래 0.8간격부터 4간격 */
@@ -259,6 +265,8 @@ interface EventReads {
   waits: number;
   /** 마지막으로 읽을 때 찾은 단추 수 */
   bands: number;
+  /** 선택지를 읽을 때 패널이 단추 하나를 숨길 수 있었으면 그때의 창 자리. 창이 움직이면 다시 읽어 본다(D365) */
+  under: string | null;
   dialogSig: Uint8Array | null;
   /** 마지막으로 읽은 결과 창의 글자 그림 */
   resultSig: Uint8Array | null;
@@ -281,6 +289,7 @@ const newReads = (): EventReads => ({
   choiceReads: 0,
   waits: 0,
   bands: 0,
+  under: null,
   dialogSig: null,
   resultSig: null,
   resultAt: -Infinity,
@@ -300,7 +309,7 @@ async function readChoices(
   key: string,
   /** 다 읽은 뒤: 단추가 둘 이상 새로 나온 때만 다시 읽는다 */
   lateOnly: boolean,
-): Promise<{ read: string[]; bands: number } | null> {
+): Promise<{ read: string[]; bands: number; under: boolean } | null> {
   const found = await findChoices(frame, ctx);
   if (lateOnly && found.bands.length < 2) return null;
   const slots = found.bands.length ? found.bands : fixedChoices(frame);
@@ -314,7 +323,7 @@ async function readChoices(
   ctx.debug?.(
     `UmaCapture choices key=${key} bands=${found.bands.length} read=${read.length} window=${found.window ? 1 : 0}`,
   );
-  return { read, bands: found.bands.length };
+  return { read, bands: found.bands.length, under: found.under };
 }
 
 /** 프로필의 고정 선택지 칸(처음부터 이어진 것만) */
@@ -647,11 +656,15 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       // 결과 창과 함께 뜨는 '힌트 Lv UP'의 스킬 이름판은 단추처럼 생겼다(D209). 창이 막 닫힌 때에도 이름판은 남아 있다
       if (dialog?.result) reads.resultAt = frame.at;
       const showing = frame.at - reads.resultAt < RESULT_LINGER_MS;
-      if (!frame.kindChanged && !waiting && !showing && (!late || reads.bands < 2)) {
+      const place = JSON.stringify(occlusions);
+      const moved = reads.under !== null && reads.under !== place;
+      if (!frame.kindChanged && !waiting && !showing && (!late || reads.bands < 2 || moved)) {
         const got = await attempt(ctx, `choices key=${key}`, () =>
           readChoices(frame, ctx, key, late),
         );
-        if (got) {
+        if (got) reads.under = got.under ? place : null;
+        // 창을 치운 뒤에는 단추가 더 보일 때만 바꾼다
+        if (got && (!late || reads.bands < 2 || got.bands > reads.bands)) {
           // 늦게 나온 단추는 등장 효과가 끝난 다음 프레임에 한 번 더 읽는다
           reads.choiceReads = late ? 1 : reads.choiceReads + 1;
           // 단추 없이 읽은 글자는 배경 그림일 수 있다: 단추를 찾으면 그쪽을 쓴다
