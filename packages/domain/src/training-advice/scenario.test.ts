@@ -525,7 +525,8 @@ describe('무인도의 섬 특훈', () => {
       near({ evalTurns: null }),
     ])
       expect(at(read)).not.toContain('save');
-    expect(at(near({ evalTurns: 1 }))).toBe('speed / -');
+    // 버려진다는 사실은 남는다(D370)
+    expect(at(near({ evalTurns: 1 }))).toBe('speed / special:expiring');
     // 바다의 집을 짓기 전, 다음 턴이 레이스 날, 휴식·외출이나 우정을 끔
     expect(at(near(), 1, { turn: 24 })).not.toContain('save');
     expect(at(near(), 1, { turn: 25 })).toBe(save);

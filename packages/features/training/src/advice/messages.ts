@@ -67,6 +67,8 @@ export const advice = {
   },
   race: {
     title: '레이스',
+    /** 가장 앞의 레이스 */
+    named: (name: string) => `레이스: ${name}`,
     terrain: { turf: '잔디', dirt: '더트' },
     distance: { short: '단거리', mile: '마일', middle: '중거리', long: '장거리' },
     fans: (left: number | null) =>
@@ -143,6 +145,11 @@ export const advice = {
     fail: (rate: number | null) => (rate == null ? '실패율 모름' : `실패 ${rate}%`),
     /** 실패율로 문장을 맺는다 */
     failEnd: (rate: number | null) => (rate == null ? '실패율을 못 읽었어요' : `실패 ${rate}%예요`),
+    hinted: '힌트 표시',
+    /** 지금 가진 특훈권이 이 훈련으로 버려짐 */
+    ticket: '하면 특훈권이 버려져요',
+    ticketHelp:
+      '훈련하면 다음 섬 특훈권이 나오는데 한 장만 가질 수 있어 지금 것이 사라져요. 먼저 쓰려면 섬 특훈을 하세요',
     anyStat: '스탯',
     /** 이유가 채우는 양뿐인데 실패할 수 있음 */
     fillBut: (sum: number) => `모자란 스탯을 ${sum}만큼 채우지만`,

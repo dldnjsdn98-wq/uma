@@ -117,6 +117,17 @@ export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-
 export const islandReady = (i: AdviceInput): boolean =>
   (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []).at(-1)?.state === 'ready';
 
+/**
+ * 이 훈련을 하면 다음 특훈권(게이지의 절반이나 끝)에 닿아 지금 가진 특훈권이 버려짐. 게임이 '보유하고 있는 섬 특훈권이 만료됩니다'라고
+ * 묻는 때와 같다(D370)
+ */
+export function islandWastes(i: AdviceInput, stat: StatName): boolean {
+  const { turn = 0 } = i.turn ?? {};
+  if (turn <= 0 || turn > ONE_TICKET_LAST_TURN || !islandReady(i)) return false;
+  const read = (i.menus ?? []).findLast((r) => r.selected === stat && r.island)?.island;
+  return !!read && !read.done && !!read.goal && read.left === 0;
+}
+
 /** 다음 특훈권(게이지의 절반이나 끝)까지 걸리는 훈련. 채웠거나 모르면 null */
 const turnsToTicket = (plan: IslandPlan | null) =>
   plan && !plan.done ? (turnsTo('ticket', plan) ?? turnsTo('plan', plan)) : null;
