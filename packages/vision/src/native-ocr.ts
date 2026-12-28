@@ -43,6 +43,7 @@ async function toBytes(image: OcrSource): Promise<Uint8Array> {
 export function createNativeOcr(port: NativeOcrPort): OcrEngine {
   let queue: Promise<unknown> = Promise.resolve();
   return {
+    anyLang: true,
     async recognize(image, opts = {}) {
       const { signal, rect } = opts;
       if (signal?.aborted) throw new AbortError();

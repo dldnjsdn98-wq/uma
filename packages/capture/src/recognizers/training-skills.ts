@@ -237,7 +237,7 @@ async function readSkillRow(
   dy: number,
 ): Promise<void> {
   const at = (r: Rect): Rect => ({ ...r, y: r.y + dy });
-  const name = await readRegion(frame, ctx, at(slots.name));
+  const name = await readRegion(frame, ctx, at(slots.name), { latin: true });
   const mark = slots.cost ? await readMark(frame, ctx, at(slots.cost)) : 'none';
   // 고르기만 한 줄은 힌트 Lv이 보이고 Pt 자리에는 표시가 있다
   const lv = mark !== 'learned' && slots.lv && (await readRegion(frame, ctx, at(slots.lv)));
@@ -303,7 +303,7 @@ async function sameSkill(
   slots: { name: Rect; cost: Rect | null },
 ): Promise<boolean> {
   const known = voteKey(majorityVote(t.names, voteKey).value ?? '');
-  const now = voteKey((await readRegion(frame, ctx, slots.name)).text ?? '');
+  const now = voteKey((await readRegion(frame, ctx, slots.name, { latin: true })).text ?? '');
   if (now && now === known) return true;
   const cost = majorityVote(t.costs).value;
   if (similarity(now, known) < SAME_NAME || cost === null || !slots.cost) return false;

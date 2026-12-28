@@ -40,7 +40,7 @@ export function trainingHintRecognizer(): ScreenRecognizer {
         if (!sig0 || signatureDiff(regionSignature(img), sig0) <= NEW_TEXT) return [];
         reset();
       }
-      const r = await readRegion(frame, ctx, rect);
+      const r = await readRegion(frame, ctx, rect, { latin: true });
       if (sig0 && signatureDiff(r.sig, sig0) > NEW_TEXT) reset();
       sig0 ??= r.sig;
       tries++;

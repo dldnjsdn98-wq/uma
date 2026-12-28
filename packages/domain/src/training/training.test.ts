@@ -23,7 +23,7 @@ import {
   isNewRun,
   newRunEvidence,
   withoutUnread,
-  isSameTurn,
+  leftoverHud,
   gradeSymbolCandidates,
   matchHintSkill,
   cleanMyEvent,
@@ -1072,31 +1072,55 @@ describe('buildTitleLookup', () => {
   });
 });
 
-describe('isSameTurn(끝낸 육성의 마지막 턴이 이어짐, D104)', () => {
-  const state = replay(
-    [hud('h1', '주니어급 데뷔 이전', [152, 154, 135, 109, 139], { turnsLeft: 2, skillPt: 240 })],
-    ctx,
-  );
-  const same = (stats: (number | null)[], turnsLeft: number | null, skillPt = 140) =>
-    isSameTurn(state, {
+describe('leftoverHud(끝낸 육성의 화면이 아직 떠 있음, D104·D359)', () => {
+  const OLD = [152, 154, 135, 109, 139];
+  const finished = (turnsLeft: number, stats = OLD) =>
+    replay([hud('h1', '주니어급 데뷔 이전', stats, { turnsLeft, skillPt: 240 })], ctx);
+  const see = (
+    stats: (number | null)[],
+    turnsLeft: number | null,
+    {
+      of = finished(2),
+      ...over
+    }: { of?: ReturnType<typeof replay>; dateText?: string | null; agree?: object } = {},
+  ) =>
+    leftoverHud(of, {
       kind: 'hud',
       dateText: '주니어급 데뷔 이전',
       stats,
-      skillPt,
+      skillPt: 140,
       moodText: null,
       energy: null,
       turnsLeft,
-    });
-  it('턴과 스탯이 같고 Pt만 바뀌었으면 같은 턴', () => {
-    expect(same([152, 154, 135, 109, 139], 2)).toBe(true);
-    expect(same([152, null, 135, null, 139], 2)).toBe(true);
+      ...over,
+    } as Parameters<typeof leftoverHud>[1]);
+
+  it('턴과 스탯이 그대로면 끝낸 육성: 한 칸을 잘못 읽었거나, 둘만 읽었거나, 시기를 못 읽어도', () => {
+    expect(see(OLD, 2)).toBe('old');
+    expect(see([152, 154, 135, 109, 140], 2)).toBe('old');
+    expect(see([15, 154, 135, 109, 139], 2)).toBe('old');
+    expect(see([152, 154, null, null, null], 2)).toBe('old');
+    expect(see(OLD, null)).toBe('old');
+    expect(see(OLD, null, { dateText: null })).toBe('old');
   });
-  it('턴이 하나라도 다르거나, 스탯이 하나라도 다르거나, 읽은 것이 적으면 아니다', () => {
-    expect(same([152, 154, 135, 109, 139], 1)).toBe(false);
-    expect(same([152, 154, 135, 109, 140], 2)).toBe(false);
-    expect(same([152, 154, null, null, null], 2)).toBe(false);
-    expect(same([152, 154, 135, 109, 139], null)).toBe(false);
-    expect(isSameTurn(replay([], ctx), { ...state.turns[0]!, kind: 'hud' } as never)).toBe(false);
+  it('턴이 다르면 새 육성(되돌아감)이거나 이어서 하는 것(나아감)', () => {
+    // 같은 육성마를 몇 턴 만에 다시 시작하면 처음 스탯이 같을 수 있다
+    expect(see(OLD, 11)).toBe('new');
+    expect(see(OLD, 1)).toBe('new');
+  });
+  it('비슷한 턴부터 읽은 새 육성: 두 칸 넘게 다르면 새 육성이다', () => {
+    expect(see([116, 141, 142, 83, 113], 2)).toBe('new');
+    expect(see([152, 154, 160, 80, 139], 2)).toBe('new');
+    expect(see([116, 141, null, null, null], null, { dateText: null })).toBe('new');
+  });
+  it('읽은 칸이 모자라면 아직 모른다. 덮인 칸의 값은 앞에 낸 것이라 세지 않는다', () => {
+    expect(see([152, null, null, null, null], 2)).toBe('unsure');
+    expect(see([116, 154, null, null, null], 2)).toBe('unsure');
+    expect(see(OLD, 2, { agree: { stats: [0, 0, 0, 0, 0], skillPt: 2 } })).toBe('unsure');
+  });
+  it('끝낸 육성에 견줄 스탯이 없으면 새 육성을 놓치지 않는다', () => {
+    expect(see(OLD, 2, { of: replay([], ctx) })).toBe('new');
+    expect(see(OLD, 2, { of: finished(2, [152, null, null, null, null] as never) })).toBe('new');
   });
 });
 

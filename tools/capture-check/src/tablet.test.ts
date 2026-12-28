@@ -159,8 +159,7 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
   const want = (file: string) =>
     truth.skills[file]!.rows.filter((r) => r.name).map((r) => ({
       sure: true,
-      // 영문 이름은 한글 글자 인식(tesseract kor)으로 읽지 못한다. 표시만 본다
-      name: r.owned ? null : dot(r.name),
+      name: dot(r.name),
       hintLv: r.owned ? null : r.hintLv,
       cost: r.owned ? null : r.pt,
       acquired: r.owned ?? false,
@@ -222,10 +221,10 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
       }
     >;
   };
-  /** 영문 이름은 읽지 못하므로 자리와 값만 본다 */
   const wantBrief = (file: string) =>
     brief.skills[file]!.rows.map(({ name, hintLv, cost, acquired }) => ({
-      ...(/[가-힣]/.test(name) ? { name, sure: true } : {}),
+      name,
+      sure: true,
       hintLv,
       cost,
       acquired: acquired ?? false,
