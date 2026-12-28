@@ -45,6 +45,25 @@ const hintHelp = (names: readonly string[], factor: boolean) => {
   return h.anyHint(m.advice.more(names.slice(0, HELP_NAMES).join(', '), names.length - HELP_NAMES));
 };
 
+/** 하면 특훈권이 버려지는 훈련: 첫 이유, 실패율, 그 사실 */
+function ticketReason({ facts: f }: Training, factor: boolean): string {
+  const t = m.advice.training;
+  const first =
+    f.plan != null
+      ? t.plan(f.plan)
+      : factor && f.hint
+        ? t.hinted
+        : f.friendship
+          ? t.friendship(f.friends)
+          : f.bond
+            ? t.bond(f.bond, f.bondMore)
+            : f.hint
+              ? t.hinted
+              : null;
+  const risk = f.failRate === 0 ? null : t.fail(f.failRate);
+  return [first, risk, t.ticket].filter((x) => x).join(', ');
+}
+
 function trainingReason(
   c: Training,
   support: (id: string) => string | undefined,
@@ -53,6 +72,7 @@ function trainingReason(
   const t = m.advice.training;
   const { facts: f, versus } = c;
   const plain = f.plan == null && !f.friendship && !f.bond && !f.hint && !f.fill;
+  if (c.ticket) return ticketReason(c, factor);
   if (c.gimmick && plain && !versus)
     return f.failRate === 0
       ? gimmickReason(c.gimmick)
@@ -133,6 +153,14 @@ const entryReason = ({ name, fansShort }: EntryChoice): string => {
   return named(name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name);
 };
 
+/** 제목에 넣는 레이스 이름의 길이 */
+const RACE_NAME_MAX = 14;
+const raceTitle = ([first = '', ...more]: readonly string[]) =>
+  m.advice.more(
+    first.length > RACE_NAME_MAX ? `${first.slice(0, RACE_NAME_MAX - 1).trimEnd()}…` : first,
+    more.length,
+  );
+
 type Race = RaceChoice & { gimmick?: string };
 
 /** 가장 높은 등급의 레이스에 필요한 팬 수를 이유 뒤에 붙인다. 지금 팬 수를 모를 때만이고, 자리가 없으면 덜 중요한 말을 뺀다 */
@@ -182,7 +210,9 @@ export function choiceText(
   const more = [
     ...(c.more ? [press.moreHelp(statName(c.more))] : []),
     ...(c.tucker ? [m.advice.outing.tucker[c.tucker]] : []),
-    ...(c.ticket ? [m.advice.race.ticket] : []),
+    ...(c.ticket
+      ? [c.kind === 'training' ? m.advice.training.ticketHelp : m.advice.race.ticket]
+      : []),
     ...(c.gimmick ? [m.advice.gimmick.help(c.gimmick)] : []),
   ];
   return more.length ? { ...text, help: [text.help, ...more].filter((x) => x).join('. ') } : text;
@@ -246,7 +276,7 @@ function ownText(
         .map((name, k) => (c.needs?.[k] ? `${name}(${t.race.needs(c.needs[k])})` : name))
         .join(', ');
       return {
-        title: t.race.title,
+        title: names ? t.race.named(raceTitle(c.names)) : t.race.title,
         reason: raceReason(c),
         help: [
           t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names, c.cost),
