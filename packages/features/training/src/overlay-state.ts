@@ -154,7 +154,7 @@ export const carriedNow = computed<CarriedCells | null>(() =>
 );
 
 /** 이벤트 화면이 떠 있음. 패널이 제목을 덮어 화면을 못 알아보는 동안에도 보던 선택지는 그대로 둔다(D85) */
-const eventOnScreen = computed(
+export const eventOnScreen = computed(
   () =>
     !state.value.ended &&
     (screenKind.value === 'training-event' || (screenKind.value === 'other' && eventHeld.value)),
@@ -212,7 +212,7 @@ const choiceLine = computed(() => {
   return advice && id ? choiceDiag(id, advice) : null;
 });
 /** 줄이 바뀔 때마다 한 번 남긴다. 가려졌다 같은 추천이 돌아오면 다시 남기지 않는다. 진단을 끄면 계산도 하지 않는다 */
-function logChanges(line: { readonly value: string | null }): () => void {
+export function logChanges(line: { readonly value: string | null }): () => void {
   let last: string | null = null;
   return effect(() => {
     if (!diagOn.value) {

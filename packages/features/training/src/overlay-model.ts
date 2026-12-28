@@ -15,7 +15,9 @@ import {
   variesByCard,
   type CarriedCells,
   type EventIndex,
+  type IndexedEvent,
   type MyEventIndex,
+  type PlannedNow,
   type SkillDictionary,
   type TrainingState,
 } from '@uma/domain/training';
@@ -237,6 +239,21 @@ function overlayTurn(s: TrainingState, carried?: CarriedCells | null): OverlaySn
   };
 }
 
+/** 지금 이벤트에서 맨 앞에 보일 선택지: 덱에서 정한 것(TRN-11), 없으면 추천(TRN-15). at = 자료의 선택지 순서 */
+export function frontChoice(
+  s: TrainingState,
+  events: EventIndex | null,
+  choice: ChoiceAdviceView | null | undefined,
+): { event: IndexedEvent; at: number; planned: PlannedNow | null } | null {
+  const event = s.current?.eventId ? events?.byId(s.current.eventId) : undefined;
+  // 고를 것이 없으면 버블도 이벤트를 보이지 않는다
+  if (!events || !event?.event.choices.some((c) => c.kind === 'choice')) return null;
+  const planned = plannedNow(s, events);
+  const index = planned?.choiceIndex ?? choice?.choiceIndex;
+  const at = event.event.choices.findIndex((c) => c.index === index);
+  return at < 0 ? null : { event, at, planned };
+}
+
 /** 이벤트 화면의 지금 이벤트: 공개 데이터 → 내 기록(TRN-10) → 어디에도 없으면 제목만(unknownEvent) */
 function shownEvent(
   s: TrainingState,
@@ -248,11 +265,12 @@ function shownEvent(
   // 고를 것이 없으면(결과가 정해진 이벤트) 알리지 않는다: 버블의 '!'는 이 값으로 뜬다(D114)
   if (known && !known.event.choices.some((c) => c.kind === 'choice')) return { event: null };
   if (known) {
-    const planned = i.events && plannedNow(s, i.events);
+    const front = frontChoice(s, i.events, i.choice);
+    const planned = front?.planned;
     const labels = choiceLabels(known, cur);
     // 낮은 패널에서 스크롤 없이 보이게, 정한 것이 없으면 추천을 맨 앞에 둔다(T24)
-    const first = planned?.choiceIndex ?? i.choice?.choiceIndex;
-    const list = plannedFirst(known.event.choices, (c) => c.index === first);
+    const first = front && known.event.choices[front.at];
+    const list = plannedFirst(known.event.choices, (c) => c === first);
     return {
       event: {
         title: known.event.nameKo,
