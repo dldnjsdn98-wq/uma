@@ -269,6 +269,12 @@ export const m = {
   },
   /** 버블 패널의 제안(T19b) */
   offer: { close: (title: string) => `${title} 닫기` },
+  /** 같은 육성마의 지난 출주표와 목적(T25) */
+  past: {
+    title: '지난 출주표',
+    use: '지난 출주표 쓰기',
+    used: (what: string) => `${what}를 넣었어요`,
+  },
   /** 저장한 덱과 잇기(TRN-11) */
   match: {
     title: '저장한 덱',

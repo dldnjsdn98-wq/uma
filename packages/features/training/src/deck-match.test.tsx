@@ -13,6 +13,7 @@ import type * as MatchNs from './deck-match-state.ts';
 import { DeckMatch } from './DeckMatch.tsx';
 import { lastScenario } from './last-scenario.ts';
 import { m } from './messages.ts';
+import type * as PastNs from './past-plan.ts';
 import type * as StateNs from './state.ts';
 
 vi.mock('./data.ts', async () => {
@@ -239,6 +240,105 @@ describe('버블의 제안(T19b)', () => {
     for (const type of ['', 'toString', 'deck', 'result-send:없음']) await press(type);
     expect(S.activeLog.value).toBe(before);
     expect(K.deckOffer.value).not.toBeNull();
+  });
+});
+
+describe('버블의 [지난 출주표 쓰기](T25)', () => {
+  const press = async (type: string) => (await import('./panel-actions.ts')).runPanelAction(type);
+  let P: typeof PastNs;
+  const past = [
+    { turn: 31, raceId: 'a' },
+    { turn: 44, raceId: 'b' },
+  ];
+  /** 같은 육성마의 지난 육성을 남기고 새 육성을 저절로 시작한다 */
+  beforeEach(async () => {
+    P = await import('./past-plan.ts');
+    selection.value = null;
+    seen(FACTOR);
+    S.setRaceEntries(past);
+    S.setPurpose('main');
+    await S.persistNow();
+    await S.startSession();
+    await S.loadRecords();
+    await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
+  });
+  /** 시작 화면을 지나 첫 턴을 읽음 */
+  const begin = (supports: (string | null)[], trainee = 'uma', key = 's1') => {
+    seen(supports, trainee, key);
+    S.setTurn(1, [100, 100, 100, 100, 100]);
+  };
+  const plan = () => [S.state.value.purpose, S.state.value.entries.length];
+
+  it('같은 육성마를 읽으면 묻고, 누르기 전에는 넣지 않는다. 누르면 넣고 되돌릴 수 있다', async () => {
+    seen(MAIN, 'uma');
+    // 시작 화면에서는 저장한 덱과 잇는 것이 먼저다
+    expect(P.pastOffer.value).toBeNull();
+    begin(MAIN);
+    expect(P.pastOffer.value).toEqual({ kind: 'ask', entries: 2, purpose: 'main' });
+    expect(plan()).toEqual([null, 0]);
+    await press('past-use');
+    expect(plan()).toEqual(['main', 2]);
+    expect(P.pastOffer.value).toEqual({ kind: 'used', entries: 2, purpose: 'main' });
+    await press('past-undo');
+    expect(plan()).toEqual([null, 0]);
+    // 한 육성에 한 번만
+    expect(P.pastOffer.value).toBeNull();
+  });
+  it('닫으면 넣지 않고 그 육성에서는 다시 묻지 않는다. 다음 육성에서는 묻는다', async () => {
+    begin(MAIN);
+    await press('past-close');
+    expect(plan()).toEqual([null, 0]);
+    expect(P.pastOffer.value).toBeNull();
+    await S.startSession();
+    await S.loadRecords();
+    begin(MAIN, 'uma', 's2');
+    expect(P.pastOffer.value?.kind).toBe('ask');
+  });
+  it('이미 정한 목적은 두고 출주표만 넣는다. 되돌려도 목적은 그대로다', async () => {
+    begin(MAIN);
+    S.setPurpose('factor');
+    expect(P.pastOffer.value).toEqual({ kind: 'ask', entries: 2, purpose: null });
+    await press('past-use');
+    expect(plan()).toEqual(['factor', 2]);
+    await press('past-undo');
+    expect(plan()).toEqual(['factor', 0]);
+  });
+  it('넣은 뒤에 사용자가 고치면 되돌리기는 사라진다', async () => {
+    begin(MAIN);
+    await press('past-use');
+    S.setRaceEntries(past.slice(1));
+    expect(P.pastOffer.value).toBeNull();
+    await press('past-undo');
+    expect(plan()).toEqual(['main', 1]);
+  });
+  it('끝낸 육성에서는 되돌리기도 사라진다: 그 육성의 출주표를 지우지 않는다', async () => {
+    begin(MAIN);
+    await press('past-use');
+    S.endSession();
+    expect(P.pastOffer.value).toBeNull();
+    await press('past-undo');
+    await press('past-close');
+    expect(plan()).toEqual(['main', 2]);
+  });
+  it('다른 육성마, 직접 시작한 육성, 출주표의 턴이 모두 지난 육성에서는 묻지 않는다', async () => {
+    begin(MAIN, 'other');
+    expect(P.pastOffer.value).toBeNull();
+    await S.startSession({ trainee: 'uma' });
+    S.setTurn(1, [100, 100, 100, 100, 100]);
+    expect(P.pastOffer.value).toBeNull();
+    await S.startSession();
+    begin(MAIN, 'uma', 's3');
+    expect(P.pastOffer.value).not.toBeNull();
+    S.setTurn(45, [1, 2, 3, 4, 5]);
+    expect(P.pastOffer.value).toBeNull();
+  });
+  it('거의 같은 덱의 제안이 있으면 그것이 먼저다', async () => {
+    selection.value = saved;
+    begin(swap('x'));
+    expect(K.deckOffer.value?.kind).toBe('near');
+    expect(P.pastOffer.value).toBeNull();
+    await press('deck-load');
+    expect(P.pastOffer.value).toEqual({ kind: 'ask', entries: 2, purpose: null });
   });
 });
 
