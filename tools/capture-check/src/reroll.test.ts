@@ -11,6 +11,7 @@ import { buildFactorCatalog, normalizeFactorName } from '@uma/domain/factors';
 import type { FactorColor, NormRect } from '@uma/schema/capture';
 import { createFrameAnalyzer, regionSignature, signatureMaxDiff } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT, runFrames } from './harness.ts';
+import { FOLD_REROLL, reframe } from './reframe.ts';
 
 const DIR = path.join(ROOT, 'fixtures/capture/fold');
 const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
@@ -67,6 +68,32 @@ describe('재획득 인자선택 화면', () => {
     }).ingest(img, { profiles, manualArea: null, areaCandidates });
     expect(info.kind).toBe('other');
   });
+
+  it('단추 자리를 재지 않은 태블릿에서는 단추가 어긋나도 이 화면으로 받고, 맞았는지를 진단에 남긴다(D380)', async () => {
+    const { image } = await reframe('fold/fold_reroll_r1_1.jpg', FOLD_REROLL, {
+      aspect: 1904 / 3040,
+    });
+    const buttons = async (img: typeof image) => {
+      const lines: string[] = [];
+      const r = await runFrames([async () => img, async () => img], {
+        profiles,
+        sampler: { skipSimilar: false },
+        debug: (l) => lines.push(l),
+      });
+      expect(new Set(r.kinds)).toEqual(new Set(['factor-reroll']));
+      return lines.filter((l) => l.includes('reroll button='));
+    };
+    // 화면에 들어올 때 한 번만
+    expect(await buttons(image)).toEqual([expect.stringContaining('button=1 dy=0.0000')]);
+    const { width: W, height: H } = image;
+    const blank = { ...image, data: new Uint8ClampedArray(image.data) };
+    for (let y = Math.round(0.73 * H); y < Math.round(0.79 * H); y++)
+      for (let x = Math.round(0.5 * W); x < Math.round(0.95 * W); x++)
+        blank.data.set([255, 255, 255, 255], (y * W + x) * 4);
+    expect(await buttons(blank)).toEqual([
+      expect.stringMatching(/button=0 dy=n at=255,255,255\/0 hidden=0$/),
+    ]);
+  }, 60_000);
 });
 
 describe.skipIf(!hasKoreanFont)('재획득 인자선택 화면: 읽기', () => {

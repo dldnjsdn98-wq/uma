@@ -15,6 +15,9 @@ import {
   majorityVote,
   readPageDots,
   readScrollThumb,
+  normRect,
+  probeMatches,
+  regionStats,
   regionSignature,
   signatureMaxDiff,
   type FactorCardHit,
@@ -31,7 +34,7 @@ import {
   type FactorTrack,
   type NameDictionary,
 } from './factor.ts';
-import { covered, readRegion, region } from './training-region.ts';
+import { attempt, covered, readRegion, region } from './training-region.ts';
 
 type RerollEvent = Extract<RecognitionEvent, { type: 'factor-reroll' }>;
 type PageAt = RerollEvent['page'];
@@ -128,6 +131,42 @@ function bouncing(
     (thumb.top < 0.005 && above > TOP_GAP + BOUNCE) ||
     (thumb.top + thumb.size > 0.995 && below > BOTTOM_GAP + BOUNCE)
   );
+}
+
+/** 자리를 재지 않은 탐침을 위아래로 찾아보는 범위와 간격(게임 영역 높이 비율) */
+const BUTTON_REACH = 0.03;
+const BUTTON_STEP = 0.0025;
+
+/**
+ * 진단: 자리를 재지 않은 화면비에서 [인자 목록] 단추 탐침이 맞는지(D380). 맞은 자리의 어긋남(dy, 높이 비율)과
+ * 원래 자리의 색을 남겨, 다음에 자리를 정하는 근거로 쓴다. 판정에는 쓰지 않는다
+ */
+async function logButton(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<void> {
+  const { info } = frame;
+  for (const probe of info.layout?.unverified ?? []) {
+    const [x, y, w, h] = probe.at;
+    const top = Math.max(0, y - BUTTON_REACH);
+    const box = normRect([x, top, w, Math.min(1, y + h + BUTTON_REACH) - top], info.area);
+    const img = await ctx.analyzer.crop(info.id, box, 4096);
+    const all = { x: 0, y: 0, width: img.width, height: img.height };
+    const at = (dy: number) => ({
+      ...probe,
+      at: [
+        0,
+        (y + dy - top) / (box.height / info.area.height),
+        1,
+        h / (box.height / info.area.height),
+      ] as [number, number, number, number],
+    });
+    const steps = Math.round(BUTTON_REACH / BUTTON_STEP);
+    const found = Array.from({ length: steps * 2 + 1 }, (_, i) => (i - steps) * BUTTON_STEP)
+      .sort((a, b) => Math.abs(a) - Math.abs(b))
+      .find((dy) => probeMatches(img, all, at(dy)));
+    const s = regionStats(img, normRect(at(0).at, all));
+    ctx.debug?.(
+      `UmaCapture reroll button=${found === undefined ? 0 : 1} dy=${found?.toFixed(4) ?? 'n'} at=${s.mean.map(Math.round).join(',')}/${Math.round(s.std)} hidden=${covered(frame, normRect(probe.at, info.area)) ? 1 : 0}`,
+    );
+  }
 }
 
 /** 줄 번호를 붙인 카드. 번호가 맞아떨어지지 않으면 null */
@@ -396,7 +435,10 @@ export function factorRerollRecognizer(): ScreenRecognizer {
         bar: region(frame, 'scrollbar'),
       };
       if (!list || !spot.title || !spot.pages || !spot.bar) return [];
-      if (frame.kindChanged) leave();
+      if (frame.kindChanged) {
+        leave();
+        if (ctx.debug) await attempt(ctx, 'reroll button', () => logButton(frame, ctx));
+      }
       if (lastAt >= 0 && frame.at - lastAt > NEW_SET_MS) newSet();
       lastAt = frame.at;
       const cleared = ctx.options.rerollClears?.() ?? 0;
