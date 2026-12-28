@@ -249,6 +249,8 @@ export function adviceInput(c: Context, k: number): AdviceInput {
     }),
     support: (id) => data.catalog.support(id),
     races: data.races,
+    // 자료의 시나리오(무인도)는 육성마의 목표를 쓴다
+    fanGoals: card && data.catalog.character(card.characterId)?.fanGoals,
     aptitudes: card?.aptitudes ?? null,
     gimmicks: gimmicksAt(c, turn),
   };
