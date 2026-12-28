@@ -77,7 +77,7 @@ export interface OverlaySnapshot {
       important: boolean;
       /** 덱에서 정한 선택지(TRN-11). 있으면 맨 앞에 온다 */
       planned?: PlannedView;
-      /** 추천 선택지(TRN-15)의 이유. 추천이 아니면 생략 */
+      /** 추천 선택지(TRN-15)의 이유. 추천이 아니면 생략. 정한 선택지가 없으면 맨 앞에 온다 */
       advice?: string;
     }[];
   } | null;
@@ -247,7 +247,9 @@ function shownEvent(
   if (known) {
     const planned = i.events && plannedNow(s, i.events);
     const labels = choiceLabels(known, cur);
-    const list = plannedFirst(known.event.choices, (c) => c.index === planned?.choiceIndex);
+    // 낮은 패널에서 스크롤 없이 보이게, 정한 것이 없으면 추천을 맨 앞에 둔다(T24)
+    const first = planned?.choiceIndex ?? i.choice?.choiceIndex;
+    const list = plannedFirst(known.event.choices, (c) => c.index === first);
     return {
       event: {
         title: known.event.nameKo,

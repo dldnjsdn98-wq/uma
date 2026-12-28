@@ -230,6 +230,25 @@
   padding: 0 var(--uma-space-3) var(--uma-space-3);
   overflow-y: auto;
 }
+.training-overlay__event {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+/* 폰의 처음 패널처럼 낮으면(T24) 머리의 여백을 빼고 제목을 한 줄로 줄여 추천 선택지가 보이게 한다 */
+@media (max-height: 15rem) {
+  .training-overlay__head {
+    padding-block: 0;
+  }
+  .training-overlay__event > strong {
+    flex: 1 1 0;
+    min-width: 6em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 .training-overlay__body .uma-chip {
   max-width: 100%;
   white-space: normal;
