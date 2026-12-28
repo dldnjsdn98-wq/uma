@@ -205,6 +205,8 @@ export interface RaceChoice {
   why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'light' | 'recover' | 'gimmick';
   /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
   last: boolean;
+  /** last이지만 그 사이에 계승이 있어, 적성이 오르면 나갈 레이스가 더 있을 수 있음 */
+  mayGrow?: true;
   /** goal: 모자란 팬 수 */
   fansLeft: number | null;
   /** fans: 다음 기준 */
@@ -213,8 +215,10 @@ export interface RaceChoice {
   recover?: number;
   /** 이기면 쓰는 체력. 확인하지 못한 시나리오면 null */
   cost: number | null;
-  /** 이어 나가면 불이익이 있을 수 있는 턴. 지금 몇 번째인지는 모른다 */
+  /** 이어 나가면 불이익이 있을 수 있는 턴 */
   streakRisk: boolean;
+  /** 바로 앞까지 적어도 이만큼 이어 나갔음(1 이상이고 불이익이 있을 수 있는 턴일 때만) */
+  inRow?: number;
   terrain: Race['terrain'];
   distance: DistanceType;
   /** 이번 턴의 맞는 레이스(등급 순). 팬 수가 모자란 것이 확실한 레이스는 뺀다 */
@@ -237,6 +241,8 @@ export interface EntryChoice {
   fansShort?: number;
   /** 이어 나가면 불이익이 있을 수 있음. table = 앞 턴도 출주표에 있음, unknown = 앞 턴이 레이스였는지 모름 */
   streak: 'table' | 'unknown' | null;
+  /** `RaceChoice.inRow`와 같음 */
+  inRow?: number;
 }
 
 /** 정해진 때에 꼭 오는 이벤트. 그 턴의 행동 뒤에 온다 */
@@ -275,6 +281,8 @@ export interface ScenarioStyle {
   outingFrom?: number;
   /** 건설 Pt가 있어 평가회가 빠듯하면 휴식을 대안으로 내지 않는다 */
   restBuildsNothing?: true;
+  /** 이만큼 이어 나갔으면 목표도 출주표도 아닌 레이스는 대안으로만. 없으면 `MAX_STREAK` */
+  maxStreak?: number;
   /** 고유 스킬이 총 팬 수로 오름 */
   fans?: true;
   /** 이기면 쓰는 체력 */

@@ -4,6 +4,7 @@ import {
   findRace,
   matchEventTitle,
   missingHints,
+  racesInRow,
   replay,
   STAT_KEYS,
   textKey,
@@ -219,11 +220,39 @@ const targetsOf = ({ purpose, targets, trainee }: Run) => ({
   factorRun: purpose === 'factor',
 });
 
+/**
+ * 앱이 화면에서 읽어 기록에 남기는 턴의 값(체력, 남은 턴, 목표 칸, 눌러 본 훈련)을 채운다. 손으로 적는 기록(`set-turn`)에는 그 칸이
+ * 없어, 레이스를 뛴 턴과 팬 수를 앱만큼 알지 못한다. k번째 턴까지만 넣는다
+ */
+function withSeen(state: TrainingState, { run }: Context, k: number): TrainingState {
+  const rows = new Map(
+    run.turns.slice(0, k + 1).flatMap((t) => (t.turn == null ? [] : [[t.turn, t]])),
+  );
+  const menus: TrainingState['menus'] = { ...state.menus };
+  for (const [turn, t] of rows)
+    menus[turn] = t.trainings
+      .filter((x) => x.pressed)
+      .map((x) => ({ selected: x.stat, gains: [...x.gains], skillPt: x.skillPt }) as never);
+  const turns = state.turns.map((snap) => {
+    const t = rows.get(snap.turn);
+    if (!t) return snap;
+    const { energy, turnsLeft, goal } = t;
+    return {
+      ...snap,
+      energy,
+      turnsLeft,
+      ...(turnsLeft === 0 ? { raceDay: true as const } : {}),
+      ...(goal ? { goal } : {}),
+    };
+  });
+  return { ...state, turns, menus };
+}
+
 /** k번째 턴의 행동을 고를 때 */
 export function adviceInput(c: Context, k: number): AdviceInput {
   const { run, data } = c;
   const t = run.turns[k]!;
-  const state = stateAt(c, 2 * k);
+  const state = withSeen(stateAt(c, 2 * k), c, k);
   const { turn, turnsLeft, stats, skillPt, mood, energy, goal } = t;
   const card = run.trainee ? data.catalog.card(run.trainee) : undefined;
   return {
@@ -252,6 +281,7 @@ export function adviceInput(c: Context, k: number): AdviceInput {
     // 자료의 시나리오(무인도)는 육성마의 목표를 쓴다
     fanGoals: card && data.catalog.character(card.characterId)?.fanGoals,
     aptitudes: card?.aptitudes ?? null,
+    racesInRow: racesInRow(state),
     gimmicks: gimmicksAt(c, turn),
   };
 }
