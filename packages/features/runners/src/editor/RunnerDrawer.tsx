@@ -1,15 +1,18 @@
 import { useState } from 'preact/hooks';
 import type { GoalProfile } from '@uma/schema/goal';
-import { Button, Drawer, Field, Input } from '@uma/ui';
-import { saveRunner } from '../actions.ts';
+import { createId } from '@uma/core';
+import { Button, Drawer, Field, Input, toast } from '@uma/ui';
+import { save, saveRunner } from '../actions.ts';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
-import { confirmAll, setCard } from '../model.ts';
-import type { Runner } from '../store.ts';
+import { addRunner, confirmAll, newRunner, setCard } from '../model.ts';
+import { applyReads } from '../recognize/merge.ts';
+import { runnersState } from '../state.ts';
+import { MAX_RUNNERS, type Runner } from '../store.ts';
 import type { SkillNames } from '../view.ts';
 import { CardField } from './CardField.tsx';
 import { AptitudesField, StatsField } from './NumbersField.tsx';
-import { PhotoField } from './PhotoField.tsx';
+import { PhotoField, type Found } from './PhotoField.tsx';
 import { SkillsField } from './SkillsField.tsx';
 
 /** 비운 이름은 저장하지 않고, 칸을 떠나면 저장된 이름으로 돌아간다 */
@@ -47,6 +50,8 @@ export function RunnerDrawer({
   profile: GoalProfile;
   names: SkillNames;
 }) {
+  /** 사진에서 만든 새 주자와 그 사진 */
+  const [made, setMade] = useState<{ id: string; found: Found } | null>(null);
   if (!runner) return null;
   const edit = (fn: (r: Runner) => Runner) => void saveRunner(runner.id, fn);
   const withCard = (r: Runner, cardId: string) =>
@@ -56,6 +61,20 @@ export function RunnerDrawer({
       (id) => data.catalog.card(id)?.skills.unique ?? [],
       (id) => data.index.byId(id)?.parents ?? [],
     );
+  /** 다른 주자의 사진을 새 주자로 넣는다. 우마무스메는 정하지 않고 제안만 한다(RUN-01) */
+  const addFrom = async (found: Found) => {
+    const count = runnersState.value.peek().runners.length;
+    if (count >= MAX_RUNNERS) {
+      toast.error(m.runners.full(MAX_RUNNERS));
+      return;
+    }
+    const next = applyReads(
+      newRunner(createId(), m.runners.defaultName(count + 1), null),
+      found.values,
+    );
+    setMade({ id: next.id, found: { ...found, held: false, diffs: [] } });
+    if (await save((s) => addRunner(s, next))) toast.success(m.photo.added(next.review.length));
+  };
   return (
     <Drawer
       open
@@ -91,6 +110,8 @@ export function RunnerDrawer({
           runner={runner}
           edit={edit}
           withCard={withCard}
+          onNew={(found) => void addFrom(found)}
+          initial={made?.id === runner.id ? made.found : undefined}
           data={data}
           names={names}
         />

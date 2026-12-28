@@ -264,6 +264,9 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   /** 값이 이어서 바뀐 프레임 수 */
   let busy = 0;
   let dateKey = '';
+  /** 의욕과 체력을 덮이지 않은 채 본 턴 */
+  let moodAt = '';
+  let hpAt = '';
   let lastHp: Hp = { energy: null, bar: null, text: null };
   const inMenu = createMenuWatch();
   const readGoal = createGoalReader();
@@ -338,6 +341,11 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         if (dateKey) segment++;
         dateKey = dk;
       }
+      // 덮인 채 턴이 넘어갔으면 앞에서 읽은 의욕과 체력은 지난 턴의 것이다(D350)
+      const moodRect = region(frame, 'mood');
+      const moodHidden = !!moodRect && covered(frame, moodRect);
+      if (!moodHidden) moodAt = dateKey;
+      if (!energyCovered(frame)) hpAt = dateKey;
       const e: RecognitionEvent = {
         type: 'training-hud',
         at: frame.at,
@@ -346,8 +354,8 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         turnsLeft,
         stats: stats.map((v) => v.value),
         skillPt: skillPt.value,
-        moodText: texts['mood'] ?? null,
-        energy: hp.energy,
+        moodText: moodHidden && moodAt !== dateKey ? null : (texts['mood'] ?? null),
+        energy: hpAt === dateKey ? hp.energy : null,
         agree: { stats: stats.map((v) => v.agree), skillPt: skillPt.agree },
       };
       // 목표 글자는 다른 값이 그대로인 프레임에서 읽는다: 바뀐 턴·스탯이 글자 인식을 기다리지 않게. 계속 바뀌면 더 미루지 않는다

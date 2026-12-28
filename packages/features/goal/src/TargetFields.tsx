@@ -55,7 +55,7 @@ export function RaceFields({ target, patch, base }: FieldsProps<'race'>) {
     return sortedRaces(base.races).map((r) => ({
       value: r.id,
       label: r.nameKo,
-      keywords: [r.nameJa],
+      keywords: [r.nameJa, ...(r.aliases ?? [])],
       description: m.editor.raceInfo({
         grade: r.grade,
         track: trackNames.get(r.trackId) ?? '',

@@ -8,6 +8,8 @@ import type {
   TrainingScenario,
 } from '@uma/schema/data';
 import {
+  latestRead,
+  latestTurn,
   buildEventIndex,
   buildSkillDictionary,
   entryFromRecognition,
@@ -21,7 +23,7 @@ import {
   isNewRun,
   newRunEvidence,
   withoutUnread,
-  isSameTurn,
+  leftoverHud,
   gradeSymbolCandidates,
   matchHintSkill,
   cleanMyEvent,
@@ -1070,31 +1072,55 @@ describe('buildTitleLookup', () => {
   });
 });
 
-describe('isSameTurn(끝낸 육성의 마지막 턴이 이어짐, D104)', () => {
-  const state = replay(
-    [hud('h1', '주니어급 데뷔 이전', [152, 154, 135, 109, 139], { turnsLeft: 2, skillPt: 240 })],
-    ctx,
-  );
-  const same = (stats: (number | null)[], turnsLeft: number | null, skillPt = 140) =>
-    isSameTurn(state, {
+describe('leftoverHud(끝낸 육성의 화면이 아직 떠 있음, D104·D359)', () => {
+  const OLD = [152, 154, 135, 109, 139];
+  const finished = (turnsLeft: number, stats = OLD) =>
+    replay([hud('h1', '주니어급 데뷔 이전', stats, { turnsLeft, skillPt: 240 })], ctx);
+  const see = (
+    stats: (number | null)[],
+    turnsLeft: number | null,
+    {
+      of = finished(2),
+      ...over
+    }: { of?: ReturnType<typeof replay>; dateText?: string | null; agree?: object } = {},
+  ) =>
+    leftoverHud(of, {
       kind: 'hud',
       dateText: '주니어급 데뷔 이전',
       stats,
-      skillPt,
+      skillPt: 140,
       moodText: null,
       energy: null,
       turnsLeft,
-    });
-  it('턴과 스탯이 같고 Pt만 바뀌었으면 같은 턴', () => {
-    expect(same([152, 154, 135, 109, 139], 2)).toBe(true);
-    expect(same([152, null, 135, null, 139], 2)).toBe(true);
+      ...over,
+    } as Parameters<typeof leftoverHud>[1]);
+
+  it('턴과 스탯이 그대로면 끝낸 육성: 한 칸을 잘못 읽었거나, 둘만 읽었거나, 시기를 못 읽어도', () => {
+    expect(see(OLD, 2)).toBe('old');
+    expect(see([152, 154, 135, 109, 140], 2)).toBe('old');
+    expect(see([15, 154, 135, 109, 139], 2)).toBe('old');
+    expect(see([152, 154, null, null, null], 2)).toBe('old');
+    expect(see(OLD, null)).toBe('old');
+    expect(see(OLD, null, { dateText: null })).toBe('old');
   });
-  it('턴이 하나라도 다르거나, 스탯이 하나라도 다르거나, 읽은 것이 적으면 아니다', () => {
-    expect(same([152, 154, 135, 109, 139], 1)).toBe(false);
-    expect(same([152, 154, 135, 109, 140], 2)).toBe(false);
-    expect(same([152, 154, null, null, null], 2)).toBe(false);
-    expect(same([152, 154, 135, 109, 139], null)).toBe(false);
-    expect(isSameTurn(replay([], ctx), { ...state.turns[0]!, kind: 'hud' } as never)).toBe(false);
+  it('턴이 다르면 새 육성(되돌아감)이거나 이어서 하는 것(나아감)', () => {
+    // 같은 육성마를 몇 턴 만에 다시 시작하면 처음 스탯이 같을 수 있다
+    expect(see(OLD, 11)).toBe('new');
+    expect(see(OLD, 1)).toBe('new');
+  });
+  it('비슷한 턴부터 읽은 새 육성: 두 칸 넘게 다르면 새 육성이다', () => {
+    expect(see([116, 141, 142, 83, 113], 2)).toBe('new');
+    expect(see([152, 154, 160, 80, 139], 2)).toBe('new');
+    expect(see([116, 141, null, null, null], null, { dateText: null })).toBe('new');
+  });
+  it('읽은 칸이 모자라면 아직 모른다. 덮인 칸의 값은 앞에 낸 것이라 세지 않는다', () => {
+    expect(see([152, null, null, null, null], 2)).toBe('unsure');
+    expect(see([116, 154, null, null, null], 2)).toBe('unsure');
+    expect(see(OLD, 2, { agree: { stats: [0, 0, 0, 0, 0], skillPt: 2 } })).toBe('unsure');
+  });
+  it('끝낸 육성에 견줄 스탯이 없으면 새 육성을 놓치지 않는다', () => {
+    expect(see(OLD, 2, { of: replay([], ctx) })).toBe('new');
+    expect(see(OLD, 2, { of: finished(2, [152, null, null, null, null] as never) })).toBe('new');
   });
 });
 
@@ -2640,5 +2666,59 @@ describe('이벤트가 떴을 때의 체력과 의욕(TRN-15)', () => {
     });
     const next = replay([...log, event('event:e3', {}, '비 오는 날의 약속')], ctx).current!;
     expect([next.energy, next.mood]).toEqual([undefined, undefined]);
+  });
+});
+
+describe('이 턴에 읽지 못해 이어 온 값(D350)', () => {
+  const hud = (key: string, dateText: string, stats: number[], agree: number[], pt = 2) =>
+    E(key, {
+      kind: 'hud',
+      dateText,
+      turnsLeft: null,
+      stats,
+      skillPt: 100,
+      moodText: null,
+      energy: null,
+      agree: { stats: agree, skillPt: pt },
+    });
+  const A = '클래식급 4월 전반';
+  const B = '클래식급 4월 후반';
+  const all = (n: number) => [n, n, n, n, n];
+  const S = [600, 500, 550, 300, 400];
+  const of = (...log: TrainingEntry[]) => replay(log, {});
+
+  it('덮인 칸만 표시하고, 지금 값으로 셈할 때는 비운다', () => {
+    const s = of(
+      hud('h1', A, S, all(2)),
+      hud('h2', B, [620, 500, 550, 300, 400], [2, 0, 0, 0, 0], 0),
+    );
+    expect(latestTurn(s)).toMatchObject({
+      stats: [620, 500, 550, 300, 400],
+      carried: { stats: [false, true, true, true, true], skillPt: true },
+    });
+    expect(latestRead(s)).toMatchObject({ stats: [620, null, null, null, null], skillPt: null });
+  });
+
+  it('이 턴에 한 번 읽었으면 그 뒤에 덮여도 이 턴의 값이다. 다음 턴까지 덮이면 다시 이어 온 값이다', () => {
+    const read = [hud('h1', A, S, all(2)), hud('h2', A, S, all(0), 0)];
+    expect(latestTurn(of(...read))!.carried).toBeUndefined();
+    expect(latestTurn(of(...read, hud('h3', B, S, all(0), 0)))!.carried).toBeDefined();
+    const again = hud('h4', B, [610, 500, 550, 300, 400], all(2));
+    expect(latestTurn(of(...read, hud('h3', B, S, all(0), 0), again))!.carried).toBeUndefined();
+  });
+
+  it('사용자가 고친 칸은 이 턴의 값이다', () => {
+    const log = [hud('h1', A, S, all(2)), hud('h2', B, S, all(0), 0)];
+    const turn = latestTurn(of(...log))!.turn;
+    const fix = E('f', {
+      kind: 'set-turn',
+      turn,
+      stats: [630, null, null, null, null],
+      skillPt: 90,
+    });
+    expect(latestTurn(of(...log, fix))!.carried).toEqual({
+      stats: [false, true, true, true, true],
+      skillPt: false,
+    });
   });
 });

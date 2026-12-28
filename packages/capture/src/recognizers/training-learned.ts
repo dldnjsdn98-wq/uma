@@ -181,7 +181,7 @@ export function trainingLearnedRecognizer(
         hidden++;
         continue;
       }
-      const { text } = await readRegion(frame, ctx, name);
+      const { text } = await readRegion(frame, ctx, name, { latin: true });
       if (text && text.length >= 2) {
         names.set(voteKey(text), text);
         now.read.add(y);

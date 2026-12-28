@@ -39,12 +39,13 @@ import {
   withoutUnread,
   isAuto,
   isLaterTurn,
-  isSameTurn,
+  leftoverHud,
   hintsForBudget,
   learnedForBudget,
   unresolvedRows,
   hudTurn,
   cleanEntries,
+  latestRead,
   latestTurn,
   resolveScenario,
   nextSeq,
@@ -645,7 +646,7 @@ export async function sendToBudget(open: boolean): Promise<number> {
   const hints = hintsForBudget(state.value, tiers.value);
   const owned = learnedForBudget(state.value, tiers.value);
   if (!(hints.length || owned.length) || !canSendBudget()) return 0;
-  const pt = latestTurn(state.value)?.skillPt;
+  const pt = latestRead(state.value)?.skillPt;
   await intents.send('skillBudget.importCandidates', {
     hints,
     // 앞서 보낸 뒤에 배운 스킬이 구입장에 남지 않게 한다(D180)
@@ -702,7 +703,7 @@ let menusAfterEnd: { menu: MenuRead; turn: number | null }[] = [];
 const READ_AFTER_END_MAX = 200;
 /**
  * [새 육성 시작]으로 막 끝낸 육성. 새 기록에 턴이 생기기 전까지, 아직 떠 있는 끝낸 육성의 화면(스킬을 사서 Pt만 바뀜)을
- * 새 기록에 적지 않으려고 견준다(D104). 다른 세션을 열거나 시작하면 비운다
+ * 새 기록에 적지 않으려고 견준다(D104, D359). 다른 세션을 열거나 시작하면 비운다
  */
 let leftover: TrainingState | null = null;
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
@@ -900,7 +901,12 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       if (isHud(x)) {
-        if (leftover && !state.value.turns.length && isSameTurn(leftover, x.body)) return;
+        if (leftover && !state.value.turns.length) {
+          const seen = leftoverHud(leftover, x.body);
+          // 아직 모르면 적지 않고 기다린다. 시작 화면을 보았으면 새 육성이 시작된 것이라 놓치지 않는다
+          const started = activeLog.value.some((e) => e.kind === 'deck-seen');
+          if (seen === 'old' || (seen === 'unsure' && !started)) return;
+        }
         if (waiting) {
           const seen = newRunEvidence(state.value, x.body, startSeen());
           if (seen !== 'unsure')
