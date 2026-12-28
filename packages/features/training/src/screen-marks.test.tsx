@@ -4,7 +4,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import type * as CaptureNs from '@uma/capture';
 import type * as ShellNs from '@uma/feature-shell/selectors';
-import { buildEventIndex, buildSkillDictionary, latestTurn } from '@uma/domain/training';
+import {
+  buildEventIndex,
+  buildSkillDictionary,
+  entryFromRecognition,
+  latestTurn,
+} from '@uma/domain/training';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
 import type { TrainingEventsFile } from '@uma/schema/data';
@@ -61,6 +66,8 @@ const native = {
   outlines: [] as readonly AdviceOutline[],
   line: null as AdviceLine | null,
   canDraw: true,
+  /** 지우기도 실패함 */
+  stuck: false,
   /** 테두리와 한 줄이 함께 떠 있던 적이 있는지 */
   both: false,
   lost: () => {},
@@ -79,6 +86,7 @@ const overlay = {
   },
   publish: (_: string, d: OverlaySnapshot) => void (bubble = d),
   setOutlines: async (list: readonly AdviceOutline[]) => {
+    if (native.stuck) return false;
     const ok = !list.length || native.canDraw;
     native.outlines = ok ? list : [];
     look();
@@ -224,6 +232,19 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     native.both = false;
   });
 
+  it('테두리를 지우지 못하면 지워질 때까지 한 줄을 보이지 않는다', async () => {
+    pressGuts();
+    spots('menu', 5);
+    await settle();
+    native.stuck = true;
+    spots(null, 0);
+    await settle();
+    expect(native.line).toBeNull();
+    native.stuck = false;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(await seen()).toBe('추천: 근성');
+  });
+
   it('네이티브가 스스로 지웠다가 다시 그릴 수 있게 되면 다시 보낸다(D67)', async () => {
     pressGuts();
     spots('menu', 5);
@@ -323,16 +344,25 @@ describe('이벤트의 선택지에 두르기(T26)', () => {
   afterEach(async () => {
     (await import('./data.ts')).deckEvents.value = null;
   });
-  const open = (...choices: string[]) =>
-    S.append(
-      { kind: 'event', title: TITLE, choices, energy: 40 },
-      `${S.live.value!.conn}:event:e1`,
-    );
+  /** 인식기의 사건 그대로 */
+  const open = (...choices: string[]) => {
+    const { key, body } = entryFromRecognition({
+      type: 'training-event',
+      at: 0,
+      key: 'e1',
+      title: TITLE,
+      titleRaw: [TITLE],
+      choices,
+      votes: { title: 2, total: 2 },
+      energy: 40,
+    })!;
+    S.append(body, `${S.live.value!.conn}:${key}`);
+  };
   const front = () => bubble?.event?.choices[0];
 
   it('버블의 맨 앞 선택지를 화면에서 찾아 두른다. 화면의 순서가 달라도 글자를 따라간다', async () => {
     open(A, B);
-    spots('event', 2, 'event:e1');
+    spots('event', 2, 'e1');
     expect(front()).toMatchObject({ label: B, advice: expect.any(String) as string });
     expect(await seen()).toBe('1 추천');
     open(B, A);
@@ -349,16 +379,28 @@ describe('이벤트의 선택지에 두르기(T26)', () => {
       'p1',
     );
     open(A, B);
-    spots('event', 2, 'event:e1');
+    spots('event', 2, 'e1');
     expect(front()).toMatchObject({ label: A, planned: expect.any(Object) as object });
     expect(await seen()).toBe(`0 ${m.planned.mark}`);
   });
 
+  it('새 이벤트 화면이 떴는데 아직 읽지 못했으면 앞 이벤트의 선택지를 보이지 않는다', async () => {
+    open(A, B);
+    expect(await seen()).toBe(`추천: ${B}`);
+    P.onEventScreen();
+    // 시각을 넘긴다: 같은 때에 읽은 것은 지금 화면의 것으로 본다
+    await vi.advanceTimersByTimeAsync(5);
+    P.onEventScreen();
+    expect(await seen()).toBeNull();
+    open(A, B);
+    expect(await seen()).toBe(`추천: ${B}`);
+  });
+
   it('다른 이벤트의 자리면 두르지 않고 한 줄이고, 화면을 나오면 지운다', async () => {
     open(A, B);
-    spots('event', 2, 'event:e0');
+    spots('event', 2, 'e0');
     expect(await seen()).toBe(`추천: ${B}`);
-    spots('event', 2, 'event:e1');
+    spots('event', 2, 'e1');
     expect(await seen()).toBe('1 추천');
     spots(null, 0);
     S.screenKind.value = 'other';

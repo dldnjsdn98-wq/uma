@@ -12,7 +12,7 @@ import { choiceNow, eventOnScreen } from '../overlay-state.ts';
 import { activeId, live, paused, settings, state } from '../state.ts';
 import { adviceNow, adviceOn, planNow } from './advice-state.ts';
 import { cutName, placeAdvice, type OnScreen, type ShownAdvice } from './on-screen.ts';
-import { spots } from './spots.ts';
+import { eventSince, spots } from './spots.ts';
 
 /** 설정 '게임 화면 위에 표시'. 옛 저장값에는 칸이 없다: 켬 */
 export const onScreenOn = computed(() => settings.value.value.adviceOnScreen !== false);
@@ -22,8 +22,10 @@ export const setOnScreenOn = (on: boolean): Promise<void> =>
 /** 이벤트에서 버블이 맨 앞에 표시하는 선택지: 덱에서 정한 것, 없으면 추천 */
 const shownChoice = (): ShownAdvice | null => {
   const s = state.value;
+  // 새 이벤트의 글자를 읽기 전에는 기록에 앞 이벤트가 남아 있다
+  if (!s.current || s.current.at < eventSince.value) return null;
   const front = frontChoice(s, deckEvents.value?.index ?? null, choiceNow.value);
-  if (!front || !s.current) return null;
+  if (!front) return null;
   const { event, at, planned } = front;
   const label = planned ? m.planned.mark : m.choice.mark;
   const read = choiceOnScreen(event, s.current, at);

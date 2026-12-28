@@ -101,7 +101,7 @@ import {
   noteTrainingMenu,
 } from './advice/menu-reads.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
-import { clearSpots, onSpots } from './advice/spots.ts';
+import { clearSpots, onEventScreen, onSpots } from './advice/spots.ts';
 import type { AdviceSpots } from './advice/on-screen.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
@@ -937,6 +937,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         batch(() => {
           screenKind.value = e.kind;
           onScreen(e.kind);
+          if (e.kind === 'training-event') onEventScreen();
         });
         return;
       }

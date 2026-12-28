@@ -27,8 +27,9 @@ export function choiceLabels(
   const read = current.choices;
   if (event.owner.kind !== 'common' || !current.sure) return own;
   if (read.length !== choices.length || !read.every(isChoiceText)) return own;
+  // 화면의 순서가 자료와 달라도 그 글자가 화면에 있으면 자료의 것이 맞다
   return own.map((label, i) =>
-    label && similarity(textKey(label), textKey(read[i]!)) >= 0.7 ? label : read[i]!,
+    label && read.some((x) => similarity(textKey(label), textKey(x)) >= 0.7) ? label : read[i]!,
   );
 }
 
@@ -50,7 +51,13 @@ export function choiceOnScreen(
     if (best >= 0.7) {
       // 거의 같은 선택지가 둘이면 어느 것인지 모른다
       const hits = near.flatMap((s, i) => (s === best ? [i] : []));
-      return hits.length === 1 ? hits[0]! : null;
+      if (hits.length !== 1) return null;
+      // 문구가 비슷한 다른 선택지를 읽은 것일 수 있다: 읽은 글자에 가장 가까운 문구도 이것이어야 한다
+      const text = textKey(read[hits[0]!]!);
+      const rival = choices.some(
+        (c, i) => i !== at && !!c.label && similarity(textKey(c.label), text) >= best,
+      );
+      return rival ? null : hits[0]!;
     }
     if (event.owner.kind !== 'common') return null;
   }

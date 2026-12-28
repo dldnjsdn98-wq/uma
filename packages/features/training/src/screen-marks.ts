@@ -27,7 +27,11 @@ const RETRY_MS = [500, 1000, 2000, 4000];
  * 바뀐 값만 보낸다. 실패하면 간격을 늘려 다시 보낸다: 화면이 멈춰 있으면 다음 갱신이 오지 않고, 지우기에 실패하면
  * 옛 표시가 남는다. 그 사이 새 값이 오면 그것으로 바꾼다
  */
-function sender<T>(post: (v: T) => Promise<boolean>, first: T, answered?: (ok: boolean) => void) {
+function sender<T>(
+  post: (v: T) => Promise<boolean>,
+  first: T,
+  answered?: (ok: boolean, v: T, again: boolean) => void,
+) {
   let last = JSON.stringify(first);
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** 보낸 횟수. 앞서 보낸 것의 늦은 답을 지금 것의 답으로 받지 않게 한다 */
@@ -43,8 +47,9 @@ function sender<T>(post: (v: T) => Promise<boolean>, first: T, answered?: (ok: b
         .catch(() => false)
         .then((ok) => {
           if (sends !== mine) return;
-          answered?.(ok);
-          if (!ok && n < RETRY_MS.length) timer = setTimeout(() => attempt(n + 1), RETRY_MS[n]);
+          const more = !ok && n < RETRY_MS.length;
+          answered?.(ok, v, more);
+          if (more) timer = setTimeout(() => attempt(n + 1), RETRY_MS[n]);
         });
     attempt(0);
   };
@@ -62,7 +67,8 @@ export function wireScreenMarks(): (() => void) | undefined {
   const toOutlines = sender<readonly Outline[]>(
     (list) => overlay.setOutlines(list),
     [],
-    (ok) => (drawn.value = ok ? 'ok' : 'failed'),
+    // 지우기에 실패했으면 옛 테두리가 남아 있을 수 있어, 다시 보내는 동안에는 한 줄을 보이지 않는다
+    (ok, sent, again) => (drawn.value = ok ? 'ok' : again && !sent.length ? 'wait' : 'failed'),
   );
   const toLine = sender<AdviceLine | null>(
     (line) => overlay.setBubbleLine?.(line) ?? Promise.resolve(true),
