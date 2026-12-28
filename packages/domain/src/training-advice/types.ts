@@ -278,6 +278,8 @@ export type Turns = readonly [from: number, to: number];
 /** 이번 턴에 할 수 있는 행동 하나와 그 이유. gimmick = 이 행동을 권하는 이번 턴 기믹의 이름(GDE-04) */
 export type TurnChoice = Action & {
   gimmick?: string;
+  /** 추천에만: 하나 더 눌러 보면 추천이 뒤집힐 수 있는 훈련. 추천이나 대안이 이미 눌러 보기이면 없다 */
+  more?: StatName;
   /** 레이스에만: 건설 Pt가 올라 지금 특훈권이 버려질 수 있음 */
   ticket?: true;
   /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */
