@@ -123,6 +123,12 @@ export function dropUnconfirmed(r: Runner): Runner {
   };
 }
 
+/** 이름과 카드만 남기고 넣은 값을 모두 비운다 */
+export const emptied = (r: Runner): Runner => ({
+  ...newRunner(r.id, r.name, null),
+  cardId: r.cardId,
+});
+
 /** 분석 입력. 확인하지 않은 값은 모르는 값으로 둔다 */
 export function toInput(r: Runner): RunnerInput {
   const { cardId, stats, aptitudes, skillIds } = dropUnconfirmed(r);

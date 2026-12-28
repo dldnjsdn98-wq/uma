@@ -1,6 +1,7 @@
 /** 읽은 기록 → 앱의 추천이 받는 값. 앱과 같은 재료를 쓰고, 모르는 것은 앱이 못 읽은 것과 같이 넘긴다 */
 import { activeGimmicks } from '@uma/domain/guides';
 import {
+  findRace,
   matchEventTitle,
   missingHints,
   replay,
@@ -112,7 +113,7 @@ function stateAt(c: Context, at: number, event?: Placed<EventRow>): TrainingStat
 const entriesOf = ({ run, data }: Context) =>
   run.turns.flatMap(({ turn, action, target }) => {
     if (turn == null || action !== '레이스') return [];
-    const race = data.races.find((r) => textKey(r.nameKo) === textKey(target));
+    const race = findRace(data.races, target, turn);
     return [{ turn, raceId: race?.id ?? (target || '모름') }];
   });
 
