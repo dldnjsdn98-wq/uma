@@ -62,6 +62,7 @@ export {
   trainingSkillsRecognizer,
   trainingLearnedRecognizer,
   trainingStartRecognizer,
+  trainingSpotsRecognizer,
   trainingCover,
   type TrainingCover,
 } from './recognizers/training.ts';
@@ -92,6 +93,7 @@ import {
   trainingSkillsRecognizer,
   trainingLearnedRecognizer,
   trainingStartRecognizer,
+  trainingSpotsRecognizer,
 } from './recognizers/training.ts';
 
 /**
@@ -109,6 +111,8 @@ export function registerTrainingRecognizers(registry: RecognizerRegistry): () =>
     registry.register('training:skills', () => trainingSkillsRecognizer(picked)),
     registry.register('training:learned', () => trainingLearnedRecognizer(picked)),
     registry.register('training:start', trainingStartRecognizer),
+    // 앞의 인식기들이 그 프레임에서 본 것을 모아 낸다: 뒤에 둔다(T26)
+    registry.register('training:spots', trainingSpotsRecognizer),
     registry.register('factor', factorRecognizer),
   ];
   return () => offs.forEach((off) => off());
