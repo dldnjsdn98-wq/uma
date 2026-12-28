@@ -38,15 +38,23 @@ describe.skipIf(!hasKoreanFont)('APK 148 색 바탕의 인자 이름(D369b)', ()
         path.join(ROOT, 'fixtures/capture/tablet', file),
         PHASES,
       )) {
+        const lines: string[] = [];
         const { events } = await runFrames([async () => image], {
           ocr,
           factorNames,
           profiles: loadScreenProfiles(),
+          debug: (line) => lines.push(line),
         });
         const got = finalFactors(events)
           .filter((f) => f.color !== 'white')
           .map((f) => `${f.color} ${f.name} ${f.stars}`);
         expect(got.sort()).toEqual(want);
+        // 실기기 점검에서 결과를 보는 줄. 이름은 적지 않는다
+        const seen = lines.filter((l) =>
+          /^UmaCapture factor key=\S+ color=(blue|green|red) /.test(l),
+        );
+        expect(seen).toHaveLength(want.length);
+        for (const l of seen) expect(l).toMatch(/ stars=\d name=1\/1 text=1 tries=1 conflict=\d$/);
       }
     },
     120_000,
