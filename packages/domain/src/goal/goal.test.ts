@@ -621,6 +621,26 @@ describe('평가기', () => {
     expect(cat(30000, [31, 4000], [9, 550])).toBe('acceleration');
   });
 
+  it('회복하면서 다른 주자를 느리게 하면 회복, 다른 주자가 먼저면 디버프(D361)', () => {
+    const cat = (...effects: { type: number; value: number; target: number | null }[]) =>
+      skillCategory(
+        analyzeEffects(
+          {
+            groups: [
+              { baseTime: 30000, cooldown: null, precondition: '', condition: 'phase==0', effects },
+            ],
+          },
+          1600,
+        ),
+        'debuff',
+      );
+    const heal = { type: 9, value: 550, target: null };
+    const slow = { type: 21, value: -2000, target: 9 };
+    expect(cat(heal, slow)).toBe('recovery'); // 혜안
+    expect(cat(slow)).toBe('debuff');
+    expect(cat({ type: 9, value: -100, target: 9 }, { ...heal, value: 350 })).toBe('debuff');
+  });
+
   it('모든 기초 능력(32)과 느려지는 효과(21)도 센다', () => {
     const one = (type: number, value: number, baseTime = -1) =>
       analyzeEffects(

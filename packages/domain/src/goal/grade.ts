@@ -22,6 +22,7 @@ function baseGrade(
   required: boolean,
   excluded: boolean,
   hasGuide: boolean,
+  coreRank: number | null,
 ): SkillGrade {
   if (excluded) return 'none';
   if (required && (s.suitable || s.guideRank != null)) return 'required';
@@ -33,7 +34,7 @@ function baseGrade(
   }
   if (!s.suitable) return 'none';
   if (!s.obtainable) return 'none';
-  if (s.score >= GRADE_THRESHOLDS.core && s.rank != null && s.rank <= CORE_TOP) return 'core';
+  if (s.score >= GRADE_THRESHOLDS.core && coreRank != null && coreRank <= CORE_TOP) return 'core';
   if (s.score >= GRADE_THRESHOLDS.nice) return 'nice';
   return 'none';
 }
@@ -50,9 +51,17 @@ export function gradeSkill(
     hasGuide: boolean;
     recommended: boolean;
     runnerNeeds: boolean;
+    /** '핵심' 개수를 세는 순위(고를 수 없는 스킬을 뺀 순위, 그런 스킬은 null). 없으면 순위 그대로 */
+    coreRank?: number | null;
   },
 ): SkillGrade {
-  const g = baseGrade(s, o.required, o.excluded, o.hasGuide);
+  const g = baseGrade(
+    s,
+    o.required,
+    o.excluded,
+    o.hasGuide,
+    o.coreRank === undefined ? s.rank : o.coreRank,
+  );
   const raise = s.rank != null && (o.runnerNeeds || (!o.hasGuide && o.recommended));
   return raise && (g === 'nice' || g === 'none') ? 'core' : g;
 }
