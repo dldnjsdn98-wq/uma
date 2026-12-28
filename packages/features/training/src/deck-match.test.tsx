@@ -197,6 +197,51 @@ describe('저절로 잇기', () => {
   });
 });
 
+describe('버블의 제안(T19b)', () => {
+  const press = async (type: string) => (await import('./panel-actions.ts')).runPanelAction(type);
+  const purposes = () => S.activeLog.value.filter((e) => e.kind === 'set-purpose');
+  it('거의 같은 덱: 불러오면 앱과 같은 상태가 되고 제안이 사라진다', async () => {
+    seen(swap('x'));
+    expect(K.deckOffer.value).toEqual({ kind: 'near', changed: 1, unread: 0 });
+    await press('deck-load');
+    expect(S.state.value.purpose).toBe('factor');
+    expect(S.state.value.planned).toEqual([choice('f1')]);
+    expect(K.deckOffer.value).toBeNull();
+    // 늦게 온 같은 누름은 아무 일도 하지 않는다
+    await press('deck-load');
+    expect(purposes()).toHaveLength(1);
+  });
+  it('거의 같은 덱을 닫으면 앱에서도 권하지 않고, 덱은 그대로다', async () => {
+    seen(swap('x'));
+    await press('deck-close');
+    expect(K.deckOffer.value).toBeNull();
+    expect(K.nearSaved.value).toBeNull();
+    expect(purposes()).toHaveLength(0);
+  });
+  it('저절로 이은 덱: 알림을 닫아도 이은 것과 앱의 [되돌리기]는 남는다', async () => {
+    seen(FACTOR);
+    expect(K.deckOffer.value).toEqual({ kind: 'linked', deck: 'factor' });
+    await press('deck-close');
+    expect(K.deckOffer.value).toBeNull();
+    expect(K.linkedDeck.value).toBe('factor');
+    expect(S.state.value.purpose).toBe('factor');
+  });
+  it('저절로 이은 덱: [되돌리기]', async () => {
+    seen(FACTOR);
+    await press('deck-undo');
+    expect(S.state.value.purpose).toBeNull();
+    expect(S.state.value.planned).toEqual([]);
+    expect(K.deckOffer.value).toBeNull();
+  });
+  it('모르는 이름은 버린다', async () => {
+    seen(swap('x'));
+    const before = S.activeLog.value;
+    for (const type of ['', 'toString', 'deck', 'result-send:없음']) await press(type);
+    expect(S.activeLog.value).toBe(before);
+    expect(K.deckOffer.value).not.toBeNull();
+  });
+});
+
 it('지난번 시나리오: 가장 늦게 시작한 기록의 것. 정한 것이 읽은 것보다 먼저다', () => {
   const list = ['ura', 'larc'].map((id) => ({ id, nameKo: id, aliases: [] })) as never;
   const rec = (createdAt: string, ...log: [string, string | null][]) =>

@@ -204,6 +204,12 @@ export type IntentMap = {
    */
   'training.askAi': { payload: Record<string, never>; result: void };
   /**
+   * 버블 패널에서 누른 단추(T19b). 받는 쪽: training — T15. 보내는 쪽: 안드로이드 패널(T19).
+   * - `type`: 오버레이의 `onAction`이 준 문자열 그대로. 뒤에 대상이 붙을 수 있으니(`result-send:<대상>`) 보내는 쪽이 이름을 가리지 않는다.
+   *   모르는 이름이거나 그사이 제안이 사라졌으면 아무 일도 하지 않는다. 결과는 오버레이 내용으로 간다.
+   */
+  'training.overlayAction': { payload: { type: string }; result: void };
+  /**
    * 육성 도우미로 가서 게임 화면 연결을 시작한다(T19b). 받는 쪽: training — T15. 보내는 쪽: 안드로이드의 빠른 설정 타일·바로 가기(T19).
    * [게임 화면 연결] 단추와 같은 함수다: 화면 공유 허락은 시스템이 묻고, 이미 연결했거나 연결하는 중이면 아무 일도 하지 않는다.
    */
