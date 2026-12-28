@@ -118,7 +118,8 @@ function broken(): string[] {
   return [...new Set(out)];
 }
 
-test('패널: 폭 200~600과 글자 100~150%에서 넘치거나 겹치지 않는다', async () => {
+/** 오버레이 창을 열어 값을 보내고, 폭·높이·글자 크기를 바꾸는 손잡이를 준다 */
+async function openPanel() {
   const app = await launchApp();
   const win = await app.firstWindow();
   await win.waitForLoadState();
@@ -127,15 +128,35 @@ test('패널: 폭 200~600과 글자 100~150%에서 넘치거나 겹치지 않는
     win.evaluate(() => window.umaDesktop!.overlay!.open('training', false)),
   ]);
   await expect(panel.locator('.training-overlay')).toBeVisible();
-  // 창이 듣기 시작하기 전에 보낸 것은 사라지므로 보일 때까지 다시 보낸다
-  await expect(async () => {
-    await win.evaluate((data) => {
-      const ch = new BroadcastChannel('uma-overlay:training');
-      ch.postMessage({ t: 'data', data });
-      ch.close();
-    }, SNAPSHOT);
-    await expect(panel.locator('.training-compare')).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 15_000 });
+  /** 창이 듣기 시작하기 전에 보낸 것은 사라지므로 보일 때까지 다시 보낸다 */
+  const send = (snapshot: object, shown: string) =>
+    expect(async () => {
+      await win.evaluate((data) => {
+        const ch = new BroadcastChannel('uma-overlay:training');
+        ch.postMessage({ t: 'data', data });
+        ch.close();
+      }, snapshot);
+      await expect(panel.locator(shown).first()).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+  const cdp = await panel.context().newCDPSession(panel);
+  const resize = async (width: number, height: number, zoom = 100) => {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await panel.evaluate(async (z) => {
+      document.documentElement.style.setProperty('-webkit-text-size-adjust', `${z}%`, 'important');
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, zoom);
+  };
+  return { app, panel, send, resize };
+}
+
+test('패널: 폭 200~600과 글자 100~150%에서 넘치거나 겹치지 않는다', async () => {
+  const { app, panel, send, resize } = await openPanel();
+  await send(SNAPSHOT, '.training-compare');
   for (const name of ['남은 이벤트', '덱'])
     await panel
       .getByRole('region', { name, exact: true })
@@ -146,27 +167,51 @@ test('패널: 폭 200~600과 글자 100~150%에서 넘치거나 겹치지 않는
     .getByRole('button', { name: '시험용 카드' })
     .evaluate((b) => (b as HTMLElement).click());
 
-  const cdp = await panel.context().newCDPSession(panel);
   const found: Record<string, string[]> = {};
   for (const width of [200, 240, 280, 320, 480, 600])
     for (const zoom of [100, 130, 150]) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width,
-        height: 700,
-        deviceScaleFactor: 1,
-        mobile: true,
-      });
-      await panel.evaluate(async (z) => {
-        document.documentElement.style.setProperty(
-          '-webkit-text-size-adjust',
-          `${z}%`,
-          'important',
-        );
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      }, zoom);
+      await resize(width, 700, zoom);
       const got = await panel.evaluate(broken);
       if (got.length) found[`${width} ${zoom}%`] = got;
     }
   expect(found).toEqual({});
+  await app.close();
+});
+
+test('낮은 패널: 이벤트가 뜨면 추천 선택지가 스크롤 없이 보인다', async () => {
+  const { app, panel, send, resize } = await openPanel();
+  await resize(310, 136);
+  await send(SNAPSHOT, '.training-compare');
+  const body = panel.locator('.training-overlay__body');
+  await body.evaluate((e) => (e.scrollTop = 300));
+  const label = '오늘은 푹 쉬면서 다음 레이스를 준비한다';
+  await send(
+    {
+      ...SNAPSHOT,
+      trouble: undefined,
+      cover: 'event',
+      event: {
+        title: '새해 첫 참배 — 트레이너와의 약속',
+        choices: [
+          {
+            label,
+            effects: ['체력 +30'],
+            important: false,
+            advice: '체력이 낮아 쉬는 쪽이 나아요',
+          },
+          { label: '아침까지 레이스 영상을 본다', effects: ['지능 +15'], important: false },
+        ],
+      },
+    },
+    '.training-choice',
+  );
+  // 패널 창의 높이 150·200에서 위 14는 손잡이다(PanelWindow.kt)
+  for (const width of [200, 310, 354])
+    for (const height of [136, 186]) {
+      await resize(width, height);
+      const box = (await panel.getByText(label).boundingBox())!;
+      expect(box.y, `${width}x${height}`).toBeGreaterThan(0);
+      expect(box.y + box.height, `${width}x${height}`).toBeLessThanOrEqual(height);
+    }
   await app.close();
 });
