@@ -16,6 +16,8 @@ export const TrainingScenario = z
     /** 출시 순서(1부터, 일본 출시 순) */
     order: z.number().int().positive(),
     dates: ServerDates,
+    /** 육성마의 목표 대신 시나리오의 목표를 쓴다. 이때 육성마의 팬 수 목표(`Character.fanGoals`)는 없다 */
+    ownGoals: z.literal(true).optional(),
     /** 이 항목의 이름·날짜 근거(meta.sources의 name) */
     evidence: z.array(z.string()).min(1),
   })

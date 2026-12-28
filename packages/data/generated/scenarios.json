@@ -36,6 +36,12 @@
         "url": "https://gametora.com/ko/umamusume",
         "checkedAt": "2026-12-23",
         "note": "한국어 정식 이름(name_ko_full)과 짧은 이름(name_ko). 무인도는 한국 서버 육성 시작 화면(저장소 fixtures/capture/tablet/tablet_start.jpg)에 '무인도에 어서 오세요' / '-DESIGN YOUR ISLAND-' 두 줄로 나오고 이 이름과 글자까지 같다. 아직 시작하지 않은 시나리오에는 정식 이름이 없다"
+      },
+      {
+        "name": "GameTora 육성 일정(시나리오 목표)",
+        "url": "https://gametora.com/ko/umamusume",
+        "checkedAt": "2026-12-28",
+        "note": "ownGoals: 클라이맥스·개선문·비욘드 드림즈는 육성마의 목표 대신 시나리오의 목표를 쓴다(일정 자료의 routes). 다른 시나리오는 육성마의 목표 그대로"
       }
     ],
     "notes": [
@@ -94,10 +100,12 @@
         "krEstimated": null,
         "jpDate": "2022-02-24"
       },
+      "ownGoals": true,
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
         "GameTora 시나리오 목록(한국 시작일)",
-        "GameTora 시나리오 목록(정식 이름)"
+        "GameTora 시나리오 목록(정식 이름)",
+        "GameTora 육성 일정(시나리오 목표)"
       ]
     },
     {
@@ -150,10 +158,12 @@
         "krEstimated": null,
         "jpDate": "2023-08-24"
       },
+      "ownGoals": true,
       "evidence": [
         "인벤 우마무스메 스킬 DB 「시나리오 전용」 분류",
         "GameTora 시나리오 목록(한국 시작일)",
-        "GameTora 시나리오 목록(정식 이름)"
+        "GameTora 시나리오 목록(정식 이름)",
+        "GameTora 육성 일정(시나리오 목표)"
       ]
     },
     {
@@ -277,8 +287,10 @@
         "krEstimated": "2027-06-15",
         "jpDate": "2026-02-24"
       },
+      "ownGoals": true,
       "evidence": [
-        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험"
+        "사용자 시트 「말딸 미래시 계산기」 트레이너 기능 시험",
+        "GameTora 육성 일정(시나리오 목표)"
       ]
     },
     {

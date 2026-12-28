@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "a77339162ad1db2f07af460b1d5e5b3023016583fa08cab70285cd21d1e43fcc",
+  "contentHash": "df6a6a271ddf0437f9e6b9e99409e05ea8b61ee242f212e346e7656fa0b850ce",
   "files": [
     {
       "path": "affinity.json",
@@ -16,8 +16,8 @@
     },
     {
       "path": "characters.json",
-      "bytes": 19873,
-      "sha256": "dd4cae9103217e122e3c405d8b1b18064a5e86cc579d43ea400c86426835c8e2",
+      "bytes": 22252,
+      "sha256": "746e4e71a7dbabeceda637362cc4fe13e7a9b270907a2094e16017a5860b4982",
       "items": 135
     },
     {
@@ -5470,8 +5470,8 @@
     },
     {
       "path": "races.json",
-      "bytes": 80840,
-      "sha256": "00b19859f7547ea4fff30e1bfd3e7b3e081ec64deab2038b0cca6d1bf9ac4bc2",
+      "bytes": 91348,
+      "sha256": "d78792c252e7aad2b0d34ad105328fac4e5d81cea4c5149f888c9347c8d9dc0e",
       "items": 331
     },
     {
@@ -5482,8 +5482,8 @@
     },
     {
       "path": "scenarios.json",
-      "bytes": 9594,
-      "sha256": "931f7f203833048cc1e1232813d893b62b5d1af03c1fe9d1375707938cbcfeb9",
+      "bytes": 10216,
+      "sha256": "ef023b9c48ee2f7755dd96c3eb18ee067e3a6938d5ea70f56a68f356ea1b5a69",
       "items": 14
     },
     {
