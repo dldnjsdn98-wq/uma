@@ -12,13 +12,16 @@ class OverlayPrefs(ctx: Context) {
     var bubbleY: Float
         get() = sp.getFloat("bubbleY", 0.3f)
         set(v) = sp.edit().putFloat("bubbleY", v).apply()
+    /** 패널을 옮기거나 크기를 바꾼 적이 있는지. 없으면 자리와 크기를 화면비로 정한다(PanelPlace) */
+    val panelPlaced: Boolean
+        get() = sp.contains("panelX")
     var panelX: Float
         get() = sp.getFloat("panelX", 0.5f)
         set(v) = sp.edit().putFloat("panelX", v).apply()
     var panelY: Float
-        // 기본은 화면 위쪽: 훈련 버튼(아래)·이벤트 선택지(가운데 아래)를 덜 가린다(실기기 APK 108)
         get() = sp.getFloat("panelY", 0f)
         set(v) = sp.edit().putFloat("panelY", v).apply()
+    /** 옮기기만 한 옛 사용자는 크기가 저장돼 있지 않다: 그때의 기본 크기를 그대로 쓴다 */
     var panelW: Float
         get() = sp.getFloat("panelW", 0.86f)
         set(v) = sp.edit().putFloat("panelW", v).apply()
