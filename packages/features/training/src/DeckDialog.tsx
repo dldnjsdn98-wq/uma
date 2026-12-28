@@ -52,7 +52,7 @@ function changedOnto(now: TrainingDeck, opened: TrainingDeck, deck: TrainingDeck
   };
 }
 
-/** 칸에 넣을 카드 선택지(R 서포트 제외) */
+/** 칸에 넣을 카드 선택지. R 서포트는 맨 뒤에 둔다: 처음 보이는 목록은 그대로이고, 검색하면 나온다 */
 function usePickerOptions(view: CatalogView | null) {
   return useMemo(() => {
     if (!view) return { cards: [], supports: [] };
@@ -62,14 +62,15 @@ function usePickerOptions(view: CatalogView | null) {
         label: c.display.label,
         keywords: [c.display.name, ...cardAliases(c.id)],
       })),
-      supports: view.supports
-        .filter((s) => s.rarity >= 2)
-        .map((s) => ({
-          value: s.id,
-          label: s.display.label,
-          keywords: [s.display.name],
-          description: m.deck.types[s.type] ?? '',
-        })),
+      supports: [
+        ...view.supports.filter((s) => s.rarity >= 2),
+        ...view.supports.filter((s) => s.rarity < 2),
+      ].map((s) => ({
+        value: s.id,
+        label: s.display.label,
+        keywords: [s.display.name],
+        description: [s.rarity < 2 && 'R', m.deck.types[s.type]].filter(Boolean).join(' · '),
+      })),
     };
   }, [view]);
 }

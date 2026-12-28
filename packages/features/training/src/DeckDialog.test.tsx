@@ -179,6 +179,41 @@ describe('칸에 넣을 카드 고르기(D88)', () => {
     expect([onSave.mock.calls[1]![0].scenario, onSave.mock.calls[1]![4]]).toEqual(['ura', null]);
     records.value = [];
   });
+  it('R 서포트는 맨 뒤에 있고, 검색하면 고를 수 있다(D360)', async () => {
+    const { catalog } = await import('./data.ts');
+    const support = (id: string, rarity: number, name: string) => ({
+      id,
+      type: 'guts',
+      rarity,
+      display: { label: name, name },
+    });
+    const list = [
+      support('10001', 1, '스페셜 위크 [R]'),
+      support('30001', 3, '스페셜 위크 [SSR]'),
+      support('20001', 2, '사일런스 스즈카 [SR]'),
+    ];
+    catalog.value = {
+      cards: [],
+      supports: list,
+      card: () => undefined,
+      support: (id: string) => list.find((x) => x.id === id),
+    } as never;
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '서포트 1번: 고르기' }));
+    const rows = () => screen.getAllByRole('option').filter((o) => o.closest('.uma-picker'));
+    expect(rows().map((o) => o.textContent)).toEqual([
+      '스페셜 위크 [SSR]근성',
+      '사일런스 스즈카 [SR]근성',
+      '스페셜 위크 [R]R · 근성',
+    ]);
+    fireEvent.input(screen.getByRole('combobox', { name: /서포트 1번/ }), {
+      target: { value: '스페셜' },
+    });
+    expect(rows()).toHaveLength(2);
+    fireEvent.click(rows()[1]!);
+    expect(screen.getByRole('button', { name: '서포트 1번: 스페셜 위크 [R]' })).toBeTruthy();
+    catalog.value = null;
+  });
   it('서포트 종류는 한국어, [칸으로 돌아가기]는 칸을 바꾸지 않는다', async () => {
     const { catalog } = await import('./data.ts');
     const support = (id: string, type: string) => ({
