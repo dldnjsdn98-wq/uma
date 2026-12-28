@@ -4,7 +4,7 @@ import { createElectronPlatform } from './electron.ts';
 
 export * from './types.ts';
 export * from './ai.ts';
-export type { OverlayOutline } from './outlines.ts';
+export type { BubbleLine, OverlayOutline } from './outlines.ts';
 export type { DesktopBridge } from './bridge.ts';
 export { createWebPlatform, pickFiles, downloadBlob } from './web.ts';
 export { createElectronPlatform } from './electron.ts';
