@@ -85,6 +85,31 @@ function linkEvolutions(index: SkillIndexItem[], evolutions: readonly SkillEvolu
   }
 }
 
+export interface SkillGroupsSource {
+  source: string;
+  checkedAt: string;
+  items: { id: string; groups: SkillDetail['groups'] }[];
+}
+
+/** 원본보다 새로운 한국 서버의 조건·시간·효과로 바꾼다. 없는 스킬이거나 이미 같으면 실패(표를 정리해야 한다) */
+export function applySkillGroups(
+  { index, details }: Pick<SkillsOutput, 'index' | 'details'>,
+  { items }: Pick<SkillGroupsSource, 'items'>,
+): void {
+  for (const { id, groups } of items) {
+    const item = index.find((s) => s.id === id);
+    const detail = details.find((s) => s.id === id);
+    if (!item || !detail) throw new Error(`skill-groups: 없는 스킬 ${id}`);
+    if (JSON.stringify(detail.groups) === JSON.stringify(groups))
+      throw new Error(`skill-groups ${id}: 원본과 같음. 표에서 지우세요`);
+    detail.groups = groups;
+    item.conditionGroups = groups.map(({ precondition, condition }) => ({
+      precondition,
+      condition,
+    }));
+  }
+}
+
 export function buildSkills(
   skills: any,
   details: any,

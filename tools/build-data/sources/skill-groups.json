@@ -1,0 +1,55 @@
+{
+  "note": "원본(legacy, 2026-10)보다 새로운 한국 서버의 발동 조건·지속 시간·효과. 적힌 스킬만 통째로 바꾼다. GameTora는 한국이 다르면 loc.ko에 따로 적는다",
+  "source": "https://gametora.com/ko/umamusume/skills",
+  "checkedAt": "2026-12-28",
+  "items": [
+    {
+      "id": "100581",
+      "reason": "종반 코너와 3위 이하 조건이 없어졌다. 인벤 스킬 DB(https://uma.inven.co.kr/db/skill/100581)도 '레이스 종반 및 이후 / 순위 상승'이다",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900581",
+      "reason": "100581의 계승. 인벤 스킬 DB(https://uma.inven.co.kr/db/skill/900581)도 같다",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
