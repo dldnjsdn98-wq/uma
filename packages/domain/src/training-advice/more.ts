@@ -97,7 +97,12 @@ export function pressMore(
     shown: { friends: null, bond: null, mark: null, gain: null },
     unknown: [],
   });
+  const energy = i.turn.energy;
+  const tired = !off.has('condition') && energy != null && energy <= FAIL_ENERGY;
+  /** 체력이 낮으면 실패하지 않거나, 실패율이 낮고 건설 계획을 채울 훈련만 앞선다(`turn-choice.ts`의 `worthRisk`) */
+  const worth = (f: TrainingFacts) => !tired || f.failRate === 0 || f.plan != null;
   const could = (f: TrainingFacts) =>
+    worth(f) &&
     (f.plan != null || f.bond > 0 || !!f.fill) &&
     (chosen ? ahead(f, chosen) : f.failRate != null && f.failRate <= SAFE_FAIL);
   const order = [...short.map((g) => g.stat), ...STAT_KEYS];

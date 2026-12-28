@@ -79,6 +79,11 @@ export interface AdviceInput {
   /** 육성 일정이 있는 레이스와 육성마 카드의 적성(7 = A). 못 읽었으면 없음 */
   races?: readonly Race[];
   aptitudes?: Aptitudes | null;
+  /**
+   * 육성마의 팬 수 목표(`Character.fanGoals`): 그 턴까지 모을 총 팬 수. 시나리오가 목표를 따로 정하거나(`ownGoals`) 시나리오를
+   * 모르면 넘기지 않는다
+   */
+  fanGoals?: readonly { turn: number; fans: number }[] | undefined;
   /** 이번 턴의 기믹 가운데 보이는 것(사용자가 고친 값). actions = 그 턴에 할 행동(앞이 추천, 뒤가 대안) */
   gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
   /** 바로 앞 턴까지 쉬지 않고 이은 레이스 수(`racesInRow`). 2 이상이면 적어도 그만큼이다. 모르면 null */
@@ -212,8 +217,10 @@ export interface RaceChoice {
   streakRisk: boolean;
   terrain: Race['terrain'];
   distance: DistanceType;
-  /** 이번 턴의 맞는 레이스(등급 순) */
+  /** 이번 턴의 맞는 레이스(등급 순). 팬 수가 모자란 것이 확실한 레이스는 뺀다 */
   names: string[];
+  /** 필요한 팬 수를 채웠는지 모르는 레이스: `names`와 같은 자리에 필요한 팬 수, 채웠거나 필요한 수를 모르면 null. 모두 null이면 없음 */
+  needs?: (number | null)[];
 }
 
 /** 출주표에 넣은 이번 턴의 레이스. 사용자가 정한 것이라 적성이나 등급으로 거르지 않는다 */
@@ -226,6 +233,8 @@ export interface EntryChoice {
   cost: number | null;
   /** 체력이 낮으면 그 체력 */
   lowEnergy: number | null;
+  /** 팬 수가 모자란 것이 확실하면 필요한 팬 수 */
+  fansShort?: number;
   /** 이어 나가면 불이익이 있을 수 있음. table = 앞 턴도 출주표에 있음, unknown = 앞 턴이 레이스였는지 모름 */
   streak: 'table' | 'unknown' | null;
 }
