@@ -54,23 +54,32 @@ function toIndexItem(
   };
 }
 
+/** GameTora의 조건 묶음 → details.json의 모양 */
+export const detailGroups = (
+  groups: readonly any[],
+  precondition: (g: any, i: number) => string,
+): SkillDetail['groups'] =>
+  groups.map((g, i) => ({
+    baseTime: typeof g.base_time === 'number' ? g.base_time : null,
+    cooldown: typeof g.cd === 'number' ? g.cd : null,
+    precondition: precondition(g, i),
+    condition: g.condition ?? '',
+    effects: (g.effects ?? []).map((e: any) => ({
+      type: e.type,
+      value: e.value,
+      target: typeof e.target === 'number' ? e.target : null,
+    })),
+  }));
+
 /** d: skill-details 항목(없을 수 있음) */
 function toDetail(id: string, s: any, d: any, groups: ConditionGroup[]): SkillDetail {
   return {
     id,
     nameJa: d?.japaneseName ?? null,
     description: d?.description ?? s.description ?? '',
-    groups: (d?.groups ?? []).map((g: any, i: number) => ({
-      baseTime: typeof g.base_time === 'number' ? g.base_time : null,
-      cooldown: typeof g.cd === 'number' ? g.cd : null,
-      precondition: groups[i]?.condition === g.condition ? (groups[i]?.precondition ?? '') : '',
-      condition: g.condition ?? '',
-      effects: (g.effects ?? []).map((e: any) => ({
-        type: e.type,
-        value: e.value,
-        target: typeof e.target === 'number' ? e.target : null,
-      })),
-    })),
+    groups: detailGroups(d?.groups ?? [], (g, i) =>
+      groups[i]?.condition === g.condition ? (groups[i]?.precondition ?? '') : '',
+    ),
   };
 }
 
@@ -97,16 +106,21 @@ export function applySkillGroups(
   { items }: Pick<SkillGroupsSource, 'items'>,
 ): void {
   for (const { id, groups } of items) {
-    const item = index.find((s) => s.id === id);
     const detail = details.find((s) => s.id === id);
-    if (!item || !detail) throw new Error(`skill-groups: 없는 스킬 ${id}`);
+    if (!detail) throw new Error(`skill-groups: 없는 스킬 ${id}`);
     if (JSON.stringify(detail.groups) === JSON.stringify(groups))
       throw new Error(`skill-groups ${id}: 원본과 같음. 표에서 지우세요`);
     detail.groups = groups;
-    item.conditionGroups = groups.map(({ precondition, condition }) => ({
-      precondition,
-      condition,
-    }));
+  }
+  // 원본의 목록과 상세는 조건이 다를 때가 있다. 목록은 언제나 상세를 따른다
+  const byDetail = new Map(details.map((d) => [d.id, d.groups]));
+  for (const item of index) {
+    const groups = byDetail.get(item.id);
+    if (groups?.length)
+      item.conditionGroups = groups.map(({ precondition, condition }) => ({
+        precondition,
+        condition,
+      }));
   }
 }
 
