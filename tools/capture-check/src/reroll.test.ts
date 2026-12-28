@@ -53,6 +53,20 @@ describe('재획득 인자선택 화면', () => {
       expect(info.kind, name).toBe(name in truth.frames ? 'factor-reroll' : 'other');
     }
   }, 60_000);
+
+  it('[인자 목록] 단추가 없으면 같은 틀(초록 사선 띠와 아래 단추)이어도 이 화면이 아니다(D380)', async () => {
+    const img = await load(Object.keys(truth.frames)[0]!);
+    // 단추 자리(1080×2520에서 600~1040, 1710~1790)를 바탕색으로 지운다
+    const k = 720 / 1080;
+    for (let y = Math.round(1710 * k); y < Math.round(1792 * k); y++)
+      for (let x = Math.round(600 * k); x < Math.round(1040 * k); x++)
+        img.data.set([255, 255, 255, 255], (y * 720 + x) * 4);
+    const info = await createFrameAnalyzer({
+      matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+      templates: async () => [],
+    }).ingest(img, { profiles, manualArea: null, areaCandidates });
+    expect(info.kind).toBe('other');
+  });
 });
 
 describe.skipIf(!hasKoreanFont)('재획득 인자선택 화면: 읽기', () => {
