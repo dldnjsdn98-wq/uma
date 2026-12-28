@@ -552,7 +552,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
           ...((await attempt(ctx, 'inherit', () => inherit.read(frame, ctx, reads.hintSeen))) ??
             []),
         ];
-      const inherited = inherit.leave();
+      const inherited = inherit.leave(frame.info);
       if (menu || frame.info.kind !== 'training-event') {
         // 육성 메인을 거쳤으면 앞 이벤트의 결과 창은 끝났다
         reads.hintSeen = new Set();
