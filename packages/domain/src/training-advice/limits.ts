@@ -49,6 +49,8 @@ export const BOND_MIN = 2;
  * 덱의 서포트 수. 한 턴에 저마다 훈련 하나에만 나온다: [실황] 47편에서 한 턴의 우정과 쌓을 서포트를 모두 더해 6명을 넘은 적이 없다
  */
 export const DECK_SIZE = 6;
+/** [실황] 무인도에서 훈련 하나로 오른 건설 Pt의 가장 큰 값(47편의 훈련 6,195번). 이보다 많이 남았으면 한 번에 채울 수 없다 */
+export const BUILD_MAX = 121;
 /** [트레이닝] 우정 훈련은 "인연 게이지가 주황색 이상이 된 서포트 카드가 주 스탯과 동일한 트레이닝에 있을 경우" */
 export const FRIENDSHIP_BANDS: readonly (string | null)[] = ['orange', 'max'];
 

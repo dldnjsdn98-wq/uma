@@ -147,3 +147,49 @@ it('약해서 고른 레이스도 더 나은 훈련으로 뒤집힐 수 있다',
   const p = plan([menu('speed')], { races, aptitudes, scenarioId: 'mujinto' });
   expect(p.pick).toMatchObject({ kind: 'race', why: 'light', more: 'stamina' });
 });
+
+it('훈련 하나로 채울 수 없을 만큼 남은 건설 계획은 까닭이 아니다', () => {
+  const friend = menu('speed', {
+    partners: faces(1, { bond: 90, band: 'orange', friendship: true }),
+    friendshipButtons: lit('speed'),
+    island: { gain: 30, left: 200, goal: 'plan', evalTurns: 5, done: false },
+  });
+  expect(more([friend], { scenarioId: 'mujinto' })).toBeNull();
+});
+
+it('얼굴을 못 읽었으면 남은 서포트를 까닭으로 삼지 않고, 유형만 못 읽은 얼굴도 서포트로 센다', () => {
+  const blind = [menu('speed'), menu('stamina')].map(({ partners: _, ...r }) => r);
+  expect(plan(blind).pick).toMatchObject({ kind: 'training' });
+  expect(more(blind)).toBeNull();
+  const badges = menu('power', { partners: faces(2, { type: null }) });
+  expect(
+    more([menu('speed', { partners: faces(3) }), badges], {}, 20, new Set(['stats'])),
+  ).toBeNull();
+});
+
+it('체력이 낮으면 지능 말고는 눌러 본 것만큼 실패한다고 보고, 뒤집을 수 없으면 말하지 않는다', () => {
+  const turn = { turn: 20, turnsLeft: 5, stats: [300, 300, 300, 300, 300], skillPt: 0, energy: 30 };
+  const wit = menu('wit', { partners: faces(2) });
+  const tired = (menus: TrainingMenuRead[]) => plan(menus, { turn: { ...turn, mood: 'good' } });
+  for (const menus of [[wit], [wit, menu('speed', { failRate: 38 })]]) {
+    const { pick } = tired(menus);
+    expect(pick).toMatchObject({ kind: 'training', facts: { stat: 'wit' } });
+    expect(pick).not.toHaveProperty('more');
+  }
+});
+
+it('팬 수를 이유로 말하는 레이스도 훈련이 약해서 고른 것이면 같다', () => {
+  const races = [
+    {
+      id: '1',
+      nameKo: 'G1',
+      grade: 'G1',
+      terrain: 'turf',
+      distance: 1600,
+      schedule: [{ year: 2, month: 11, half: 1 }],
+    },
+  ] as unknown as NonNullable<AdviceInput['races']>;
+  const aptitudes = { turf: 7, dirt: 1, short: 5, mile: 7, middle: 6, long: 1 };
+  const p = plan([menu('speed')], { races, aptitudes, scenarioId: 'mujinto' }, 45);
+  expect(p.pick).toMatchObject({ kind: 'race', why: 'fans', more: 'stamina' });
+});
