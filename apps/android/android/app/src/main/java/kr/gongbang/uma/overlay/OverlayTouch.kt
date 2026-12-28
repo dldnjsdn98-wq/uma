@@ -107,8 +107,10 @@ internal class BubbleTouch(
         params.y = box.y
         on.moved()
         val (fx, fy) = OverlayGeometry.toFraction(box, sw, sh)
-        prefs.bubbleX = fx
-        prefs.bubbleY = fy
+        prefs.at(sw, sh).run {
+            bubbleX = fx
+            bubbleY = fy
+        }
     }
 }
 
@@ -148,7 +150,7 @@ internal class PanelMoveTouch(
                 moved()
                 if (e.actionMasked == MotionEvent.ACTION_UP) {
                     // 처음 옮기는 것이면 화면비로 정한 크기도 함께 기억한다(기억이 없으면 다음에 옛 기본 크기로 바뀐다)
-                    if (!prefs.panelPlaced) prefs.savePanelSize(box, sw, sh)
+                    if (!prefs.at(sw, sh).panelPlaced) prefs.savePanelSize(box, sw, sh)
                     prefs.savePanelPosition(box, sw, sh)
                     done()
                 }
@@ -211,12 +213,12 @@ internal class PanelResizeTouch(
     }
 }
 
-private fun OverlayPrefs.savePanelSize(box: OverlayGeometry.Box, sw: Int, sh: Int) {
+private fun OverlayPrefs.savePanelSize(box: OverlayGeometry.Box, sw: Int, sh: Int) = at(sw, sh).run {
     panelW = box.w.toFloat() / sw
     panelH = box.h.toFloat() / sh
 }
 
-private fun OverlayPrefs.savePanelPosition(box: OverlayGeometry.Box, sw: Int, sh: Int) {
+private fun OverlayPrefs.savePanelPosition(box: OverlayGeometry.Box, sw: Int, sh: Int) = at(sw, sh).run {
     val (fx, fy) = OverlayGeometry.toFraction(box, sw, sh)
     panelX = fx
     panelY = fy
