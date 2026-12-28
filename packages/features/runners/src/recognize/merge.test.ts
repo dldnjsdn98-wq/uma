@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newRunner, toInput } from '../model.ts';
 import type { Runner } from '../store.ts';
-import { applyReads, mergeCards, mergeReads } from './merge.ts';
+import { confirmedDiffs, applyReads, mergeCards, mergeReads } from './merge.ts';
 import type { PhotoRead } from './photo.ts';
 
 const photo = (patch: Partial<PhotoRead> = {}): PhotoRead => ({
@@ -114,5 +114,30 @@ describe('주자에 넣기', () => {
     expect(next.aptitudes).toEqual({ turf: 8 });
     expect(next.skillIds).toEqual(['1', '2']);
     expect(next.review.sort()).toEqual(['skill:2', 'stat:stamina']);
+  });
+});
+
+describe('확인한 스탯과 견주기(D351)', () => {
+  const mine = { speed: 1400, stamina: 700, power: 1200, guts: 900, wit: 1000 };
+  const keys = (stats: Partial<PhotoRead['stats']>, review: string[] = []) =>
+    confirmedDiffs(
+      { ...empty, stats: mine, review },
+      { stats: { speed: null, stamina: null, power: null, guts: null, wit: null, ...stats } },
+    ).map((d) => d.key);
+
+  it('둘 이상 다르고 하나는 한 자리 오인식이 아니거나, 셋 이상 다르면 다른 주자다', () => {
+    expect(keys({ speed: 1412, stamina: 701 })).toEqual(['speed', 'stamina']);
+    expect(keys({ speed: 1401, stamina: 701, power: 1201 })).toHaveLength(3);
+  });
+
+  it('하나만 다르거나, 둘 다 한 자리만 다르거나, 못 읽은 칸은 다른 주자로 보지 않는다', () => {
+    expect(keys({ speed: 96 })).toEqual([]);
+    expect(keys({ speed: 1409, stamina: 780 })).toEqual([]);
+    expect(keys({ ...mine })).toEqual([]);
+    expect(keys({})).toEqual([]);
+  });
+
+  it('확인하지 않은 칸은 견주지 않는다', () => {
+    expect(keys({ speed: 1100, stamina: 1105 }, ['stat:stamina'])).toEqual([]);
   });
 });
