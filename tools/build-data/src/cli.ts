@@ -77,6 +77,7 @@ async function main(): Promise<void> {
         refresh: rest.includes('--refresh'),
         refreshAll: rest.includes('--refresh-all'),
         offline: rest.includes('--offline'),
+        check: rest.includes('--check'),
       });
       return;
     }
