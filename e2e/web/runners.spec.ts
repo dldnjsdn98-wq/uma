@@ -10,6 +10,7 @@ interface Stored {
     cardId: string | null;
     skillIds: string[];
     stats: Record<string, number | null>;
+    review: string[];
   }[];
 }
 const saved = async (page: Page) =>
@@ -267,4 +268,60 @@ test('두 명의 사진이 섞이면 넣지 않고, 카드를 안 고른 주자�
   await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill('젠틸돈나');
   await page.getByRole('option', { name: /젠틸돈나/ }).click();
   await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('1796');
+});
+
+test('모두 확인한 주자에 다른 주자의 사진을 읽으면 새 주자로 넣거나 덮어쓴다 @phone', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await openWithGoal(page);
+  await page.getByRole('button', { name: '주자 추가' }).first().click();
+  const pick = (file: string) =>
+    chooseFiles(
+      page,
+      () => editor(page).getByRole('button', { name: '사진에서 읽기' }).click(),
+      `fixtures/capture/${file}`,
+    );
+  const speed = editor(page).getByLabel('스피드', { exact: true });
+  const other = page.getByTestId('runner-other');
+  await pick('tablet/tablet_runner_skill_top.jpg');
+  await expect(speed).toHaveValue('1796', { timeout: 60_000 });
+  await page.getByRole('button', { name: '모두 확인' }).click();
+  await expect.poll(async () => (await saved(page))[0]?.review).toEqual([]);
+  const first = (await saved(page))[0]!;
+
+  // 같은 주자의 다음 사진은 묻지 않고 이어 붙인다
+  await pick('tablet/tablet_runner_skill_bottom.jpg');
+  await expect
+    .poll(async () => (await saved(page))[0]!.skillIds.length, { timeout: 60_000 })
+    .toBeGreaterThan(first.skillIds.length);
+  await expect(other).toBeHidden();
+  await page.getByRole('button', { name: '모두 확인' }).click();
+  await expect.poll(async () => (await saved(page))[0]?.review).toEqual([]);
+  const both = (await saved(page))[0]!;
+  expect(both.stats).toEqual(first.stats);
+
+  // 다른 주자: 새 주자로 넣으면 앞의 주자는 그대로다
+  await pick('fold/fold_factor_01.jpg');
+  await expect(other).toContainText('스피드 1796 → 1408', { timeout: 60_000 });
+  await expectAccessible(page);
+  await other.getByRole('button', { name: '새 주자로 추가' }).click();
+  await expect(speed).toHaveValue('1408');
+  await expect(other).toBeHidden();
+  const [old, made] = await saved(page);
+  expect(old).toEqual(both);
+  expect(made).toMatchObject({ cardId: null, stats: { speed: 1408, stamina: 861 }, skillIds: [] });
+  // 우마무스메는 이어서 제안한다
+  await page.getByRole('button', { name: '[Universe-Naut] 네오 유니버스 넣기' }).click();
+  await expect.poll(async () => (await saved(page))[1]?.cardId).toBe('110501');
+
+  // 덮어쓰면 앞의 값이 남지 않고, 되돌릴 수 있다
+  await page.getByRole('button', { name: '모두 확인' }).click();
+  await expect.poll(async () => (await saved(page))[1]?.review).toEqual([]);
+  const before = (await saved(page))[1]!;
+  await pick('tablet/tablet_factor_top.jpg');
+  await other.getByRole('button', { name: '이 주자에 덮어쓰기' }).click({ timeout: 60_000 });
+  await expect(speed).toHaveValue('1796');
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect.poll(async () => (await saved(page))[1]).toEqual(before);
 });

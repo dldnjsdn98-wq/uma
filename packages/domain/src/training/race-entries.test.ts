@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Race } from '@uma/schema/data';
 import {
+  findRace,
   isFactorRun,
   lastEntries,
   raceTable,
@@ -146,5 +147,32 @@ describe('지난 육성에서 불러오기', () => {
     expect(lastEntries(runs, '100101')).toEqual([{ turn: 31, raceId: 'last' }]);
     expect(lastEntries(runs, '100301')).toBeNull();
     expect(lastEntries(runs, null)).toBeNull();
+  });
+});
+
+describe('이름과 턴으로 레이스 찾기', () => {
+  const race = (id: string, nameKo: string, slot: [number, number, number], aliases?: string[]) =>
+    ({
+      id,
+      nameKo,
+      ...(aliases ? { aliases } : {}),
+      schedule: [{ year: slot[0], month: slot[1], half: slot[2] }],
+    }) as unknown as Race;
+  const list = [
+    race('402001', '제비꽃 스테이크스', [2, 2, 2]),
+    race('408801', '부용꽃 스테이크스', [1, 9, 2], ['제비꽃 스테이크스']),
+    race('202501', '올 커머스', [2, 9, 2], ['올커머']),
+  ];
+  it('같은 표기도 턴으로 가른다', () => {
+    expect(findRace(list, '제비꽃 스테이크스', 18)?.id).toBe('408801'); // 주니어급 9월 후반
+    expect(findRace(list, '제비꽃 스테이크스', 28)?.id).toBe('402001'); // 클래식급 2월 후반
+    expect(findRace(list, '부용꽃스테이크스', 18)?.id).toBe('408801');
+    expect(findRace(list, '올커머', 42)?.id).toBe('202501');
+  });
+  it('그 턴에 없으면 본래 이름이 같은 것만, 모르는 이름은 null', () => {
+    expect(findRace(list, '제비꽃 스테이크스', 60)?.id).toBe('402001');
+    expect(findRace(list, '올커머', 60)).toBeNull();
+    expect(findRace(list, '모름', 18)).toBeNull();
+    expect(findRace(list, '', 18)).toBeNull();
   });
 });

@@ -11,6 +11,34 @@ const GRADES: Record<number, RaceGrade> = {
 const TERRAIN: Record<number, Race['terrain']> = { 1: 'turf', 2: 'dirt' };
 const DIRECTION: Record<number, Race['direction']> = { 1: 'right', 2: 'left', 4: 'straight' };
 
+export interface RaceAliasesSource {
+  items: { id: string; aliases: string[] }[];
+}
+
+const slotKey = (s: Race['schedule'][number]) => `${s.year}-${s.month}-${s.half}`;
+
+/** 다른 표기를 붙인다. 없는 레이스, 같은 때 열리는 다른 레이스와 이름이 겹치는 표기는 실패 */
+export function addRaceAliases(races: readonly Race[], src: RaceAliasesSource): Race[] {
+  const aliases = new Map(src.items.map((x) => [x.id, x.aliases]));
+  for (const [id, names] of aliases) {
+    const race = races.find((r) => r.id === id);
+    if (!race) throw new Error(`race-aliases: 없는 레이스 ${id}`);
+    const slots = new Set(race.schedule.map(slotKey));
+    const clash = races.find(
+      (r) =>
+        names.includes(r.nameKo) && (r === race || r.schedule.some((s) => slots.has(slotKey(s)))),
+    );
+    if (clash) throw new Error(`race-aliases ${id}: ${clash.nameKo}(${clash.id})와 구별할 수 없음`);
+  }
+  return races.map(({ id, nameKo, nameJa, ...rest }) => ({
+    id,
+    nameKo,
+    nameJa,
+    ...(aliases.has(id) ? { aliases: aliases.get(id)! } : {}),
+    ...rest,
+  }));
+}
+
 export interface RacesOutput {
   items: Race[];
   notes: string[];
