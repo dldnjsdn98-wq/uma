@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TrainingSkillRow } from '@uma/schema/capture';
 import type { SkillGrade } from '@uma/schema/goal';
+import type { BudgetSkills } from '../budget/index.ts';
 import { buildSkillDictionary, skillOutlines } from './index.ts';
 
 const skills = buildSkillDictionary([
@@ -46,6 +47,40 @@ describe('목표 스킬 테두리 고르기(TRN-12)', () => {
 
   it('이미 배운 스킬에는 그리지 않는다', () => {
     expect(run([row('외장 탱크'), row('좋은 출발')], ['1'])).toEqual([['2', 'target']]);
+  });
+
+  it('이름이 한 글자 틀려도 힌트 Lv과 비용이 그 스킬에만 맞으면 그린다(D377)', () => {
+    const list = [
+      { id: 'gap', name: '틈새 공략', cost: 160 },
+      { id: 'full', name: '풀 스로틀', cost: 160 },
+      { id: 'front', name: '선입 주저', cost: 130 },
+      { id: 'lead', name: '선행 주저', cost: 130 },
+    ];
+    const dict = buildSkillDictionary(list);
+    const tiers: BudgetSkills = {
+      byId: (id) => list.find((s) => s.id === id),
+      family: (id) => [id],
+      lower: () => [],
+    };
+    const seen = (name: string, hintLv: number | null, cost: number | null, known = true) =>
+      skillOutlines([row(name)], {
+        skills: dict,
+        gradeOf: () => 'required',
+        acquired: () => false,
+        tiers: known ? tiers : null,
+        readOf: () => ({ hintLv, cost }),
+      }).map((o) => o.skillId);
+    expect(dict.match('틈세 공략')?.score).toBe(0.75);
+    expect(seen('틈세 공략', 1, 144)).toEqual(['gap']);
+    expect(seen('풀 스로를', 1, 144)).toEqual(['full']);
+    // 비용이 맞지 않거나, 못 읽었거나, 비용표가 없으면 이름만으로는 그리지 않는다
+    expect(seen('틈세 공략', 1, 150)).toEqual([]);
+    expect(seen('틈세 공략', null, 144)).toEqual([]);
+    expect(seen('틈세 공략', 1, null)).toEqual([]);
+    expect(seen('틈세 공략', 1, 144, false)).toEqual([]);
+    // 똑같이 가까운 다른 스킬도 그 비용이면 어느 쪽인지 모른다
+    expect(seen('선일 주저', 1, 117)).toEqual([]);
+    expect(seen('선행 주저', 1, 117)).toEqual(['lead']);
   });
 
   it('사전이 없으면 그리지 않는다', () => {
