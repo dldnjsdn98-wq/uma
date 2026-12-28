@@ -54,14 +54,9 @@ body {
   justify-content: space-between;
   gap: var(--uma-space-2);
 }
-/* 좁으면 아래로 내려가고, 줄마다 폭을 채운다 */
-.android-import__buttons {
+.android-import__side {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--uma-space-2);
-}
-.android-import__buttons > * {
-  flex: 1;
+  align-items: center;
 }
 .android-import__head > .android-import__row {
   flex: 1;
