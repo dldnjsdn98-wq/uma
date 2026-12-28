@@ -76,10 +76,10 @@ export type Values = Record<string, string | number | null>;
 
 const letters = (s: string | null | undefined) => s?.replace(/[^가-힣A-Za-z0-9]/g, '') || null;
 
-/** 의욕은 앞의 화살표가 글자로 섞이고 한 자를 틀리기도 한다. 앱처럼 가장 닮은 말로 고친다 */
+/** 의욕은 앞의 화살표가 글자로 섞이고 '상'을 '싱'으로 읽기도 한다. 최상과 최악은 한 자 차이라 닮은 것으로 고르지 않는다 */
 const moodOf = (s: string | null) => {
-  const word = letters(s)?.slice(-2) ?? '';
-  return ['최상', '양호', '보통', '저조', '최악'].find((m) => editDistance(m, word) <= 1) ?? null;
+  const word = letters(s)?.slice(-2).replace('싱', '상') ?? '';
+  return ['최상', '양호', '보통', '저조', '최악'].find((m) => m === word) ?? null;
 };
 
 function valuesOf(events: readonly RecognitionEvent[]): Values {
@@ -115,7 +115,8 @@ function valuesOf(events: readonly RecognitionEvent[]): Values {
         break;
       case 'training-event':
         v.title = letters(e.title);
-        [0, 1].forEach((i) => (v[`choice${i}`] = letters(e.choices[i])));
+        v.choices = e.choices.length;
+        e.choices.forEach((c, i) => (v[`choice${i}`] = letters(c)));
         break;
       case 'training-hint':
         v[`hint ${letters(e.text)}`] = 1;
@@ -144,8 +145,12 @@ export interface Compared {
 /** 글자는 같은 화면을 다시 읽어도 한두 자가 달라진다(앱도 사전에서 가장 닮은 것을 찾는다) */
 const similar = (a: string, b: string) =>
   1 - editDistance(a, b) / Math.max(a.length, b.length) >= 0.7;
-const nearKey = (k: string, got: Values) =>
-  Object.keys(got).find((g) => g.split(' ')[0] === k.split(' ')[0] && similar(g, k)) ?? '';
+/** 이름이 글자 인식 결과인 것(힌트 문구, 스킬)만 닮은 것을 찾는다. 카드 id와 사전의 인자 이름은 똑같아야 한다 */
+const nearKey = (k: string, got: Values): string => {
+  const [, kind, text] = /^(hint|skill) (.+)$/.exec(k) ?? [];
+  const same = (g: string) => g.startsWith(`${kind} `) && similar(g.slice(kind!.length + 1), text!);
+  return (text && Object.keys(got).find(same)) || k;
+};
 /** 체력은 막대 길이로 재어 크기가 바뀌면 1이 달라질 수 있다 */
 const alike = (k: string, g: Values[string], w: Values[string]) =>
   (k === 'hp' && Math.abs(Number(g) - Number(w)) <= 1 && g !== null) ||
@@ -155,7 +160,7 @@ export function compare(want: Values, got: Values): Compared {
   const out: Compared = { same: 0, missing: [], wrong: [] };
   for (const [k, w] of Object.entries(want)) {
     if (w === null) continue;
-    const g = got[k] ?? (k.includes(' ') ? (got[nearKey(k, got)] ?? null) : null);
+    const g = got[k] ?? got[nearKey(k, got)] ?? null;
     if (g === w || alike(k, g, w)) out.same++;
     else if (g === null) out.missing.push(k);
     else out.wrong.push(`${k}: ${w} → ${g}`);
