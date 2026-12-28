@@ -127,8 +127,9 @@ internal class PanelWindow(
         params.height = box.h
     }
 
-    private fun box(p: OverlayPrefs): OverlayGeometry.Box {
+    private fun box(prefs: OverlayPrefs): OverlayGeometry.Box {
         val (sw, sh) = screen.size()
+        val p = prefs.at(sw, sh)
         if (!p.panelPlaced) return PanelPlace.first(sw, sh, screen.insets(), screen::dp)
         val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, screen.dp(MIN_W_DP), screen.dp(MIN_H_DP))
         return screen.safe(OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh))
