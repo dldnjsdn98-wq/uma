@@ -39,12 +39,13 @@ import {
   withoutUnread,
   isAuto,
   isLaterTurn,
-  isSameTurn,
+  leftoverHud,
   hintsForBudget,
   learnedForBudget,
   unresolvedRows,
   hudTurn,
   cleanEntries,
+  latestRead,
   latestTurn,
   resolveScenario,
   nextSeq,
@@ -53,6 +54,7 @@ import {
   replay,
   type MenuGains,
   type PlannedChoice,
+  type AptitudeEdits,
   type RaceEntry,
   type TrainingPurpose,
   type TrainingDeck,
@@ -581,6 +583,11 @@ export const editDeck = (deck: Partial<TrainingDeck>) => append({ kind: 'deck', 
 /** 부모 칸에 인자 평가 개체를 연결·해제(TRN-09: 연결이 있을 때만 흰 인자를 보인다) */
 export const linkParent = (slot: 0 | 1, individualId: string | null) =>
   append({ kind: 'link-parent', slot, individualId });
+/** 가계도의 연결을 이 부모 칸에 쓸 수 있는지: 지운 개체이거나 개체의 카드가 그 칸의 카드와 다르면 아니다 */
+export function canLinkPlanned(id: string, card: string | null | undefined): boolean {
+  const ind = factorIndividuals.byId(id);
+  return !!ind && !(ind.cardId && card && ind.cardId !== card);
+}
 /**
  * 가계도에서 불러온 연결(있는 칸만). 가계도 초안에는 지운 개체 id가 남을 수 있고, 칸 카드를 바꾼 직후면 개체 카드와 다를 수 있다:
  * 인자 평가에 없는 개체, 개체 카드와 부모 칸 카드가 다르면 연결하지 않는다
@@ -588,10 +595,7 @@ export const linkParent = (slot: 0 | 1, individualId: string | null) =>
 export const linkParents = (links: readonly (string | null)[]) =>
   links.forEach((id, i) => {
     if (!id || (i !== 0 && i !== 1)) return;
-    const ind = factorIndividuals.byId(id);
-    const card = state.value.deck.parents[i];
-    if (!ind || (ind.cardId && card && ind.cardId !== card)) return;
-    linkParent(i, id);
+    if (canLinkPlanned(id, state.value.deck.parents[i])) linkParent(i, id);
   });
 /** 덱에서 불러온 이벤트 선택지(TRN-11). null이면 그대로 둔다 */
 export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
@@ -600,6 +604,9 @@ export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
 /** 출주표를 통째로 바꾼다(빈 목록 = 비움) */
 export const setRaceEntries = (entries: readonly RaceEntry[]) =>
   append({ kind: 'race-entries', entries: cleanEntries(entries) });
+/** 고친 적성을 통째로 바꾼다 */
+export const setAptitudes = (trainee: string | null, aptitudes: AptitudeEdits) =>
+  append({ kind: 'aptitudes', trainee, aptitudes });
 /** 육성 목적(null = 정하지 않음: 덱으로 짐작한다) */
 export const setPurpose = (purpose: TrainingPurpose | null, fromDeck = false) =>
   append({ kind: 'set-purpose', purpose, ...(fromDeck && { fromDeck }) });
@@ -645,7 +652,7 @@ export async function sendToBudget(open: boolean): Promise<number> {
   const hints = hintsForBudget(state.value, tiers.value);
   const owned = learnedForBudget(state.value, tiers.value);
   if (!(hints.length || owned.length) || !canSendBudget()) return 0;
-  const pt = latestTurn(state.value)?.skillPt;
+  const pt = latestRead(state.value)?.skillPt;
   await intents.send('skillBudget.importCandidates', {
     hints,
     // 앞서 보낸 뒤에 배운 스킬이 구입장에 남지 않게 한다(D180)
@@ -676,9 +683,10 @@ export const screenKind = signal<ScreenKind | null>(null);
 export const frames = signal(0);
 /** 마지막 프레임 판정 요약(개발용 진단, 숫자·이름만) */
 const lastFrame = signal<FrameDiag | null>(null);
-const debugLog = (line: string) => console.info(line);
+/** 진단 로그 한 줄. `UmaCapture `로 시작하고 숫자와 id만 적는다(안드로이드는 그런 줄만 남긴다) */
+export const debugLog = (line: string) => console.info(line);
 /** 설정 '인식 진단'이면 판정 진단(후보별 탐침)을 켜고 진단 줄을 보인다(가져오기와 같은 형식) */
-const diagOn = computed(() => appSettings.value.showPreview);
+export const diagOn = computed(() => appSettings.value.showPreview);
 export const liveDiag = computed<string | null>(() => {
   const last = lastFrame.value;
   if (!diagOn.value || !last) return null;
@@ -702,7 +710,7 @@ let menusAfterEnd: { menu: MenuRead; turn: number | null }[] = [];
 const READ_AFTER_END_MAX = 200;
 /**
  * [새 육성 시작]으로 막 끝낸 육성. 새 기록에 턴이 생기기 전까지, 아직 떠 있는 끝낸 육성의 화면(스킬을 사서 Pt만 바뀜)을
- * 새 기록에 적지 않으려고 견준다(D104). 다른 세션을 열거나 시작하면 비운다
+ * 새 기록에 적지 않으려고 견준다(D104, D359). 다른 세션을 열거나 시작하면 비운다
  */
 let leftover: TrainingState | null = null;
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
@@ -900,7 +908,12 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       if (isHud(x)) {
-        if (leftover && !state.value.turns.length && isSameTurn(leftover, x.body)) return;
+        if (leftover && !state.value.turns.length) {
+          const seen = leftoverHud(leftover, x.body);
+          // 아직 모르면 적지 않고 기다린다. 시작 화면을 보았으면 새 육성이 시작된 것이라 놓치지 않는다
+          const started = activeLog.value.some((e) => e.kind === 'deck-seen');
+          if (seen === 'old' || (seen === 'unsure' && !started)) return;
+        }
         if (waiting) {
           const seen = newRunEvidence(state.value, x.body, startSeen());
           if (seen !== 'unsure')

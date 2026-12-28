@@ -95,7 +95,7 @@ internal class BubbleWindow(
 
     private fun box(p: OverlayPrefs): OverlayGeometry.Box {
         val (sw, sh) = screen.size()
-        return screen.safe(OverlayGeometry.fromFraction(p.bubbleX, p.bubbleY, total, total, sw, sh))
+        return screen.safe(p.at(sw, sh).run { OverlayGeometry.fromFraction(bubbleX, bubbleY, total, total, sw, sh) })
     }
 
     private companion object {

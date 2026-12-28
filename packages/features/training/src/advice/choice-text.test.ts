@@ -263,6 +263,11 @@ describe('이유', () => {
   it('다섯을 다 눌러 보지 않았으면 몇 개 중인지 적는다', () => {
     expect(text(training({}, { seen: 3 })).scope).toBe('눌러 본 3개 중');
     expect(text(training({}))).not.toHaveProperty('scope');
+    // 덜 눌러 본 훈련은 그 옆에 붙고, 이유는 그대로다(T25)
+    const more = text({ ...training({}, { seen: 2 }), more: 'wit' });
+    expect(more.scope).toBe('눌러 본 2개 중 · 지능도 눌러 보기');
+    expect(more.reason).toBe(text(training({}, { seen: 2 })).reason);
+    expect(more.help).toContain('지능 훈련의 서포트와 상승량을 보면');
   });
 });
 
@@ -292,6 +297,12 @@ describe('시나리오의 ⓘ', () => {
     expect(help({ cost: 20, streakRisk: true })).toMatch(/체력을 기본 20 써요.*이어 나가면/);
     expect(help({})).toContain('체력 소모는 아직 몰라요');
     expect(help({})).not.toContain('이어 나가면');
+  });
+  it('이어 나간 수를 알면 그 수를 적고, 목표까지 계승이 남았으면 이번뿐이라고 하지 않는다(T25)', () => {
+    expect(text(race({ streakRisk: true, inRow: 2 })).help).toContain('적어도 2번 이어 나갔어요');
+    expect(text(race({ streakRisk: true })).help).toContain('몇 번째인지는 몰라요');
+    expect(text(race({ last: true })).reason).toContain('이번 턴뿐');
+    expect(text(race({ last: true, mayGrow: true })).reason).not.toContain('이번 턴뿐');
   });
 });
 
@@ -401,5 +412,66 @@ describe('출주표의 레이스', () => {
       expect(reason.length).toBeLessThanOrEqual(REASON_MAX);
       expect(reason).toContain(nameKo);
     }
+  });
+});
+
+describe('레이스에 필요한 팬 수(T25)', () => {
+  const say = (x: Partial<RaceChoice>, gimmick?: string) =>
+    text({
+      ...race({ names: ['가', '나'], needs: [20_000, null], ...x }),
+      ...(gimmick ? { gimmick } : {}),
+    });
+  it.each<[Partial<RaceChoice>, string]>([
+    [{ why: 'weak' }, '눌러 본 훈련에 우정·핵심 힌트가 없어요. 팬 20,000명 필요'],
+    [{ why: 'light' }, '눌러 본 훈련에 우정과 스킬 Pt가 적어요. 팬 20,000명 필요'],
+    [{ why: 'points' }, '스킬을 살 Pt가 모자라요. 팬 20,000명 필요'],
+    [{ why: 'first' }, '우정 훈련이 적으면 레이스가 먼저예요. 팬 20,000명 필요'],
+    [
+      { why: 'recover', recover: 20 },
+      '턴이 끝나면 평가회가 체력을 20 회복해 줘요. 팬 20,000명 필요',
+    ],
+    [{ why: 'goal', last: true }, '목표의 팬 수가 모자라요. 팬 20,000명 필요'],
+    [
+      { why: 'fans', milestone: { turn: 72, fans: 120_000 } },
+      '시니어 12월 후반까지 팬 12만이 필요해요. 출전은 20,000명부터',
+    ],
+  ])('이유 뒤에 붙고 40자를 넘지 않는다: %#', (x, want) => {
+    const { reason } = say(x);
+    expect(reason).toBe(want);
+    expect(reason.length).toBeLessThanOrEqual(REASON_MAX);
+  });
+  it('이번 턴뿐이라는 말은 자리가 없으면 ⓘ로 간다', () => {
+    expect(say({ last: true }).help).toContain('맞는 레이스는 이번 턴뿐이에요');
+  });
+  it('긴 기믹 이름은 줄이고, 필요한 팬 수는 남긴다', () => {
+    const { reason } = say(
+      { why: 'gimmick' },
+      '아주아주 길어서 한 줄에 다 들어가지 않는 기믹의 이름입니다',
+    );
+    expect(reason.length).toBeLessThanOrEqual(REASON_MAX);
+    expect(reason).toMatch(/팬 20,000명 필요$/);
+  });
+  it('ⓘ에는 모르는 레이스마다 적고, 모두 넉넉하면 전과 같다', () => {
+    expect(say({ why: 'weak' }).help).toContain('가(팬 20,000명 필요), 나.');
+    const plain = text(race({ why: 'weak', names: ['가', '나'] }));
+    expect(plain.reason).not.toContain('명 필요');
+    expect(plain.help).not.toContain('명 필요');
+    // 가장 앞의 레이스가 넉넉하면 이유에는 붙이지 않는다
+    expect(say({ why: 'weak', needs: [null, 350] }).reason).toBe(plain.reason);
+  });
+  it('출주표의 레이스는 확실히 모자랄 때만 알린다', () => {
+    const entry: EntryChoice = {
+      kind: 'race',
+      why: 'entry',
+      raceId: '1',
+      name: '사츠키상',
+      cost: null,
+      lowEnergy: null,
+      streak: null,
+      fansShort: 4500,
+    };
+    expect(text(entry).reason).toBe('사츠키상. 팬이 모자랄 수 있어요');
+    expect(text(entry).help).toContain('나가려면 팬 4,500명이 필요해요');
+    expect(text({ ...entry, name: null }).reason).toBe('출주표의 레이스에 팬이 모자랄 수 있어요');
   });
 });

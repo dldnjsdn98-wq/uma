@@ -14,13 +14,14 @@ import {
   type AdviceInput,
 } from '@uma/domain/training-advice';
 import { activeGimmicks } from '@uma/domain/guides';
-import { latestTurn, resolveScenario } from '@uma/domain/training';
+import { latestTurn, racesInRow, resolveScenario } from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
-import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
+import { eventHeld, hudCovered, hudRead, stalled } from '../frame-watch.ts';
 import { excludedKin, factorRun, missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
+import { aptitudesNow } from '../run-aptitudes.ts';
 import {
   activeId,
   activeLog,
@@ -85,11 +86,21 @@ effect(() => {
 const turnNow = computed(() => {
   if (!hudRead.value) return null;
   const t = latestTurn(state.value);
-  return cover.value === 'hud' && t?.turn !== readTurn.value ? null : t;
+  return hudCovered.value && t?.turn !== readTurn.value ? null : t;
 });
 
 /** 이벤트 화면에서는 선택지가 먼저다 */
 const onEvent = computed(() => screenKind.value === 'training-event' || eventHeld.value);
+
+/** 육성마의 팬 수 목표. 시나리오를 모르거나 시나리오가 목표를 따로 정하면 쓰지 않는다 */
+const fanGoals = computed(() => {
+  const { scenario, trainee } = state.value.deck;
+  const found = resolveScenario(scenario, scenarios.value);
+  const card = trainee ? catalog.value?.card(trainee) : undefined;
+  return found && !found.ownGoals && card
+    ? catalog.value?.character(card.characterId)?.fanGoals
+    : undefined;
+});
 
 /** 추천에 쓰는 값. 보일 때가 아니면 null */
 export const adviceInput = computed<AdviceInput | null>(() => {
@@ -113,17 +124,19 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     events: deckEvents.value?.index ?? null,
     menus: menuReads.value,
     missing: missingRaw.value,
+    racesInRow: racesInRow(s),
     factorRun: factorRun.value,
     excluded: excludedKin.value,
     support: (id) => catalog.value?.support(id),
     races: races.value,
+    fanGoals: fanGoals.value,
     // 추천 선택을 모두 숨긴 기믹은 카드도 나오지 않는다(`gimmickCards`)
     gimmicks: activeGimmicks(scenarioGimmicks.value ?? [], {
       scenarioId,
       turn: turn && turn.turn > 0 ? turn.turn : null,
       screen: null,
     }).filter((g) => g.choices.length > 0),
-    aptitudes: (s.deck.trainee && catalog.value?.card(s.deck.trainee)?.aptitudes) || null,
+    aptitudes: aptitudesNow.value?.values ?? null,
   };
 });
 

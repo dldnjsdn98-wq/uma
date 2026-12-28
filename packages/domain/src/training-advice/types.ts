@@ -79,8 +79,15 @@ export interface AdviceInput {
   /** 육성 일정이 있는 레이스와 육성마 카드의 적성(7 = A). 못 읽었으면 없음 */
   races?: readonly Race[];
   aptitudes?: Aptitudes | null;
+  /**
+   * 육성마의 팬 수 목표(`Character.fanGoals`): 그 턴까지 모을 총 팬 수. 시나리오가 목표를 따로 정하거나(`ownGoals`) 시나리오를
+   * 모르면 넘기지 않는다
+   */
+  fanGoals?: readonly { turn: number; fans: number }[] | undefined;
   /** 이번 턴의 기믹 가운데 보이는 것(사용자가 고친 값). actions = 그 턴에 할 행동(앞이 추천, 뒤가 대안) */
   gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
+  /** 바로 앞 턴까지 쉬지 않고 이은 레이스 수(`racesInRow`). 2 이상이면 적어도 그만큼이다. 모르면 null */
+  racesInRow?: number | null;
   /** 인자작이면 목표 스탯을 쓰지 않고 못 받은 힌트를 모두 센다 */
   factorRun?: boolean;
   /** 인자작 덱에서 뺀 스킬(같은 계열까지). 살 스킬로 세지 않는다 */
@@ -198,6 +205,8 @@ export interface RaceChoice {
   why: 'goal' | 'first' | 'fans' | 'weak' | 'points' | 'light' | 'recover' | 'gimmick';
   /** goal: 목표까지 맞는 레이스가 열리는 턴이 이번뿐 */
   last: boolean;
+  /** last이지만 그 사이에 계승이 있어, 적성이 오르면 나갈 레이스가 더 있을 수 있음 */
+  mayGrow?: true;
   /** goal: 모자란 팬 수 */
   fansLeft: number | null;
   /** fans: 다음 기준 */
@@ -206,12 +215,16 @@ export interface RaceChoice {
   recover?: number;
   /** 이기면 쓰는 체력. 확인하지 못한 시나리오면 null */
   cost: number | null;
-  /** 이어 나가면 불이익이 있을 수 있는 턴. 지금 몇 번째인지는 모른다 */
+  /** 이어 나가면 불이익이 있을 수 있는 턴 */
   streakRisk: boolean;
+  /** 바로 앞까지 적어도 이만큼 이어 나갔음(1 이상이고 불이익이 있을 수 있는 턴일 때만) */
+  inRow?: number;
   terrain: Race['terrain'];
   distance: DistanceType;
-  /** 이번 턴의 맞는 레이스(등급 순) */
+  /** 이번 턴의 맞는 레이스(등급 순). 팬 수가 모자란 것이 확실한 레이스는 뺀다 */
   names: string[];
+  /** 필요한 팬 수를 채웠는지 모르는 레이스: `names`와 같은 자리에 필요한 팬 수, 채웠거나 필요한 수를 모르면 null. 모두 null이면 없음 */
+  needs?: (number | null)[];
 }
 
 /** 출주표에 넣은 이번 턴의 레이스. 사용자가 정한 것이라 적성이나 등급으로 거르지 않는다 */
@@ -224,8 +237,12 @@ export interface EntryChoice {
   cost: number | null;
   /** 체력이 낮으면 그 체력 */
   lowEnergy: number | null;
+  /** 팬 수가 모자란 것이 확실하면 필요한 팬 수 */
+  fansShort?: number;
   /** 이어 나가면 불이익이 있을 수 있음. table = 앞 턴도 출주표에 있음, unknown = 앞 턴이 레이스였는지 모름 */
   streak: 'table' | 'unknown' | null;
+  /** `RaceChoice.inRow`와 같음 */
+  inRow?: number;
 }
 
 /** 정해진 때에 꼭 오는 이벤트. 그 턴의 행동 뒤에 온다 */
@@ -264,6 +281,8 @@ export interface ScenarioStyle {
   outingFrom?: number;
   /** 건설 Pt가 있어 평가회가 빠듯하면 휴식을 대안으로 내지 않는다 */
   restBuildsNothing?: true;
+  /** 이만큼 이어 나갔으면 목표도 출주표도 아닌 레이스는 대안으로만. 없으면 `MAX_STREAK` */
+  maxStreak?: number;
   /** 고유 스킬이 총 팬 수로 오름 */
   fans?: true;
   /** 이기면 쓰는 체력 */
@@ -276,6 +295,8 @@ export type Turns = readonly [from: number, to: number];
 /** 이번 턴에 할 수 있는 행동 하나와 그 이유. gimmick = 이 행동을 권하는 이번 턴 기믹의 이름(GDE-04) */
 export type TurnChoice = Action & {
   gimmick?: string;
+  /** 추천에만: 하나 더 눌러 보면 추천이 뒤집힐 수 있는 훈련. 추천이나 대안이 이미 눌러 보기이면 없다 */
+  more?: StatName;
   /** 레이스에만: 건설 Pt가 올라 지금 특훈권이 버려질 수 있음 */
   ticket?: true;
   /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */

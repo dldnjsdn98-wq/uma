@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import type * as CaptureNs from '@uma/capture';
+import type * as ShellNs from '@uma/feature-shell/selectors';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
@@ -58,6 +59,11 @@ vi.mock('@uma/capture', async (orig) => ({
 vi.mock('@uma/feature-guides/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { scenarioGimmicks: signal(null), activeGuideTargets: signal(null) };
+});
+vi.mock('@uma/feature-shell/selectors', async (orig) => {
+  const { signal } = await import('@preact/signals');
+  const real = await orig<typeof ShellNs>();
+  return { ...real, appSettings: signal({ ...real.appSettings.value, showPreview: false }) };
 });
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -179,6 +185,21 @@ describe('보이고 숨는 때', () => {
     S.screenKind.value = 'training-hud';
     eventHeld.value = false;
     expect(kinds()).toEqual(['stat-gap']);
+  });
+  it('고친 적성을 추천이 쓰고, 고친 것이 없으면 카드의 적성 그대로다(T25)', async () => {
+    const data = await import('../data.ts');
+    const cards = (await import('../../../../data/generated/cards.json')).default.items;
+    const card = cards.find((c) => c.id === STILL)!;
+    data.catalog.value = { card: () => card, support: () => undefined } as never;
+    try {
+      expect(A.adviceInput.value!.aptitudes).toEqual(card.aptitudes);
+      S.setAptitudes(STILL, { dirt: 7 });
+      expect(A.adviceInput.value!.aptitudes).toEqual({ ...card.aptitudes, dirt: 7 });
+      S.setAptitudes(STILL, {});
+      expect(A.adviceInput.value!.aptitudes).toEqual(card.aptitudes);
+    } finally {
+      data.catalog.value = null;
+    }
   });
   it('패널이 턴·스탯을 덮어도 덮이기 직전에 읽은 값으로 그대로 보인다', () => {
     cover.value = 'hud';
@@ -414,6 +435,67 @@ describe('보이고 숨는 때', () => {
     expect(kinds()).toEqual([]);
     watchFrame('training-hud', null);
     expect(kinds()).toEqual(['stat-gap']);
+  });
+  describe('패널이 스탯 칸을 덮은 채 턴이 넘어가면(D350)', () => {
+    /** 덮여서 앞의 값을 그대로 낸 HUD */
+    const covered = (dateText: string, n: number) =>
+      readHud(
+        { dateText, moodText: null, energy: null, agree: { stats: [0, 0, 0, 0, 0], skillPt: 0 } },
+        n,
+      );
+    const frames = (n: number, ...f: Parameters<typeof watchFrame>) => {
+      for (let i = 0; i < n; i++) watchFrame(...f);
+    };
+    beforeEach(() => {
+      readHud({ agree: { stats: [2, 2, 2, 2, 2], skillPt: 2 } });
+      watchFrame('training-hud', null);
+    });
+
+    it('덮은 프레임이 얼마 안 됐어도, 레이스처럼 모르는 화면으로 나가도 앞 턴의 값으로 추천하지 않는다', () => {
+      expect(kinds()).toEqual(['stat-gap']);
+      frames(4, 'other', null);
+      covered('클래식급 4월 후반', 2);
+      frames(1, 'training-hud', 'hud');
+      expect(kinds()).toEqual([]);
+      frames(4, 'training-hud', 'hud');
+      expect(kinds()).toEqual([]);
+      frames(4, 'other', null);
+      expect(kinds()).toEqual([]);
+      frames(1, 'training-hud', null);
+      expect(kinds()).toEqual(['stat-gap']);
+    });
+
+    it('오버레이와 진행 탭에서 지난 턴 값으로 구별하고, 읽으면 그대로 보인다', async () => {
+      const { TurnStats } = await import('../TurnStats.tsx');
+      const last = () => published.at(-1)!;
+      expect(last().turn!.carried).toBeUndefined();
+      covered('클래식급 4월 후반', 2);
+      frames(4, 'training-hud', 'hud');
+      expect(last().turn).toMatchObject({
+        stats: [600, 500, 550, 300, 400],
+        carried: { stats: [true, true, true, true, true], skillPt: true },
+      });
+      const { rerender } = render(<OverlayView snap={last()} clickThrough={false} />);
+      expect(screen.getByText('(600)')).toBeTruthy();
+      // 안내는 하나만
+      expect(screen.getByText(m.carried.help)).toBeTruthy();
+      expect(screen.queryByText(m.live.cover.hud)).toBeNull();
+      const app = render(<TurnStats />);
+      expect(app.getAllByText(m.carried.label)).toHaveLength(6);
+      app.unmount();
+      readHud({ dateText: '클래식급 4월 후반', agree: { stats: [2, 2, 2, 2, 2], skillPt: 2 } }, 2);
+      frames(1, 'training-hud', null);
+      expect(last().turn!.carried).toBeUndefined();
+      rerender(<OverlayView snap={last()} clickThrough={false} />);
+      expect(screen.queryByText(m.carried.help)).toBeNull();
+    });
+
+    it('같은 턴에서 잠깐 가려진 것은 그대로다', () => {
+      covered('클래식급 4월 전반', 1);
+      frames(5, 'training-hud', 'hud');
+      expect(published.at(-1)!.turn!.carried).toBeUndefined();
+      expect(kinds()).toEqual(['stat-gap']);
+    });
   });
   it('읽은 적 없이 덮였으면 없다', async () => {
     S.stopLive();
@@ -981,5 +1063,85 @@ describe('보일 추천 고르기', () => {
     expect(A.adviceOff.value.size).toBe(0);
     await A.setAdviceGroup('stats', false);
     expect(S.settings.value.value.adviceOff).toEqual(['future', 'stats']);
+  });
+});
+
+describe("'인식 진단'의 추천 줄", () => {
+  const lines: string[] = [];
+  let spy: ReturnType<typeof vi.spyOn>;
+  const diagnose = async (on: boolean) => {
+    const { appSettings } = await import('@uma/feature-shell/selectors');
+    const mocked = appSettings as Signal<typeof appSettings.value>;
+    mocked.value = { ...mocked.value, showPreview: on };
+  };
+  beforeEach(() => {
+    lines.length = 0;
+    spy = vi.spyOn(console, 'info').mockImplementation((x: string) => void lines.push(x));
+  });
+  afterEach(async () => {
+    await diagnose(false);
+    spy.mockRestore();
+  });
+  const press = (selected: 'speed' | 'wit', skillPt: number) =>
+    M.noteTrainingMenu(
+      { selected, gains: STAT_GAINS[selected], skillPt, failRate: 0 },
+      latestTurn(S.state.value)!.turn,
+    );
+  const STAT_GAINS = { speed: [30, 0, 0, 0, 0], wit: [0, 0, 0, 0, 9] };
+
+  it('꺼져 있으면 남기지 않고, 켜면 추천이 바뀔 때마다 한 번 남긴다', async () => {
+    press('speed', 5);
+    press('wit', 5);
+    expect(lines).toEqual([]);
+    await diagnose(true);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^UmaCapture advice turn=31 pick=speed:fill,fail=0/);
+    // 같은 추천이면 다시 남기지 않는다: 값만 바뀌거나, 이벤트 화면에 가렸다 돌아와도
+    readHud({ skillPt: 101 });
+    eventHeld.value = true;
+    expect(A.planNow.value).toBeNull();
+    eventHeld.value = false;
+    expect(lines).toHaveLength(1);
+    readHud({ energy: 30 });
+    expect(lines).toHaveLength(2);
+    // 한글이 없다: 이유의 글과 이름은 넣지 않는다
+    for (const l of lines) expect(l).toMatch(/^UmaCapture [\x20-\x7e]+$/);
+  });
+  it('턴이 막 바뀌어 앞 턴의 훈련이 남아 있는 사이에는 남기지 않는다', async () => {
+    press('speed', 5);
+    press('wit', 5);
+    await diagnose(true);
+    lines.length = 0;
+    readHud({ dateText: '클래식급 4월 후반', turnsLeft: 7 }, 2);
+    expect(M.menuReads.value.map((r) => r.turn)).toEqual([31, 31]);
+    expect(lines).toEqual([]);
+    M.clearTrainingMenu();
+    expect(lines).toEqual(['UmaCapture advice turn=32 pick=n alt=n']);
+  });
+  it('이벤트는 그 화면이 떠 있을 때만 남긴다', async () => {
+    const data = await import('../data.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const choice = (index: number, value: number) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [{ type: 'stat', stat: 'speed', value }], raw: [] }],
+    });
+    const event = { id: 's1-e1', nameKo: '다른 이벤트', step: null, condition: null, jpRef: null };
+    const items = [{ ...event, choices: [choice(0, 5), choice(1, 20)] }];
+    const file = { items } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    const events = () => lines.filter((l) => l.includes('event='));
+    try {
+      await diagnose(true);
+      S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, 'e9');
+      expect(events()).toEqual([]);
+      S.screenKind.value = 'training-event';
+      expect(events()).toEqual(['UmaCapture advice event=s1-e1 choice=2 why=stat']);
+    } finally {
+      S.screenKind.value = null;
+      data.deckEvents.value = null;
+    }
   });
 });

@@ -45,6 +45,7 @@ import {
   setPlannedChoices,
   setPurpose,
   guessScenario,
+  setAptitudes,
   setRaceEntries,
   startSession,
   state,
@@ -170,6 +171,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
           plan: {
             purpose: state.value.purpose,
             entries: state.value.entries,
+            aptitudes: state.value.aptitudes,
             decided: purposeDecided(),
           },
         })}
@@ -181,6 +183,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             setPlannedChoices(choices);
             if (plan.purpose !== undefined) setPurpose(plan.purpose, !plan.decided);
             if (plan.entries) setRaceEntries(plan.entries);
+            if (plan.aptitudes) setAptitudes(deck.trainee, plan.aptitudes);
           };
           if (deckOpen === 'edit') {
             editDeck(deck);

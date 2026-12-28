@@ -30,6 +30,7 @@ import {
   type OcrEngine,
   type OpenCv,
   type OrbTemplateView,
+  type TemplateKindName,
   type TesseractCreateWorker,
 } from '@uma/vision';
 import type { NormRect, ScreenProfile } from '@uma/schema/capture';
@@ -61,7 +62,7 @@ export function loadCv(): Promise<{ cv: OpenCv }> {
 }
 
 const templateCache = new Map<string, OrbTemplateView[]>();
-export function readTemplates(kind: 'cards' | 'supports'): OrbTemplateView[] {
+export function readTemplates(kind: TemplateKindName): OrbTemplateView[] {
   const hit = templateCache.get(kind);
   if (hit) return hit;
   const meta = JSON.parse(fs.readFileSync(path.join(VISION, `orb-${kind}.json`), 'utf8')) as {

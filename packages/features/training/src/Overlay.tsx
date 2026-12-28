@@ -9,7 +9,7 @@ import {
   HelpIcon,
   IconButton,
 } from '@uma/ui';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { AdviceCard } from './advice/AdviceCard.tsx';
 import { AskAi } from './ask/AskAi.tsx';
 import { InheritCard } from './inherit/InheritCard.tsx';
@@ -17,7 +17,7 @@ import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import { MissingHints } from './MissingHints.tsx';
 import { fmtNum as num } from './model.ts';
-import { ChoiceMark, MissedList, PlannedMark } from './PlannedMarks.tsx';
+import { MissedList, PlannedSkills } from './PlannedMarks.tsx';
 import { Offers } from './Offers.tsx';
 import type { OverlayDeckSlot, OverlaySnapshot } from './overlay-model.ts';
 
@@ -92,7 +92,7 @@ function useFolds() {
 }
 
 /**
- * 오버레이 창 내용(TRN-05): 지금 턴·스탯, 이벤트 선택지 결과(이벤트 화면일 때), 기믹, 새 힌트, 못 받은 힌트, 카드별 남은 이벤트, 덱.
+ * 오버레이 창 내용(TRN-05): 이벤트 선택지 결과(이벤트 화면일 때. 낮은 패널에서도 보이게 맨 위, T24), 추천, 지금 턴·스탯, 기믹, 새 힌트, 못 받은 힌트, 카드별 남은 이벤트, 덱.
  * 앱 창이 보낸 값만 그린다(저장소·캡처 없음). 구역은 레일선과 짧은 제목으로 나눈다
  */
 export function OverlayView({
@@ -108,6 +108,13 @@ export function OverlayView({
   onOpenApp,
 }: OverlayViewProps) {
   const fold = useFolds();
+  const body = useRef<HTMLDivElement>(null);
+  const eventTitle = snap?.event?.title ?? snap?.unknownEvent?.title;
+  const onEvent = eventTitle != null;
+  // 아래를 보던 중에 이벤트가 뜨면 맨 위의 선택지로 돌아온다
+  useLayoutEffect(() => {
+    if (onEvent && body.current) body.current.scrollTop = 0;
+  }, [eventTitle]);
   return (
     <div class="training-overlay">
       <OverlayHead
@@ -124,13 +131,8 @@ export function OverlayView({
           {offHint && <span class="uma-muted">{offHint}</span>}
         </div>
       )}
-      {snap?.cover && (
-        <div class="training-overlay__band" role="status">
-          <Badge tone="warn" icon="warning">
-            {m.live.cover[snap.cover]}
-          </Badge>
-        </div>
-      )}
+      {/* 이벤트 때는 선택지 아래에 둔다(T24) */}
+      {!onEvent && <CoverBand snap={snap} />}
       {snap?.trouble && (
         <div class="training-overlay__band" role="status">
           <Badge
@@ -169,7 +171,12 @@ export function OverlayView({
             : {})}
         />
       ) : (
-        <div class="training-overlay__body">
+        <div class="training-overlay__body" ref={body}>
+          {snap.unknownEvent && (
+            <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
+          )}
+          {snap.event && <EventSection event={snap.event} />}
+          {onEvent && <CoverBand snap={snap} />}
           {snap.inherit && (
             <Section title={m.inherit.title}>
               <InheritCard view={snap.inherit} />
@@ -190,10 +197,6 @@ export function OverlayView({
           ) : (
             !snap.trouble && <p class="uma-muted">{m.noTurn}</p>
           )}
-          {snap.unknownEvent && (
-            <UnknownEventSection title={snap.unknownEvent.title} onSaveEvent={onSaveEvent} />
-          )}
-          {snap.event && <EventSection event={snap.event} />}
           {onAction && <Offers snap={snap} onAction={onAction} />}
           {!!snap.missed?.length && (
             <Fold title={missedTitle(snap.missed)} count={snap.missed.length} {...fold('missed')}>
@@ -235,6 +238,18 @@ export function OverlayView({
 
 type Snap = OverlaySnapshot;
 
+/** 패널이 게임의 읽을 자리를 덮음(D85) */
+function CoverBand({ snap }: { snap: Snap | null }) {
+  if (!snap?.cover || (snap.cover === 'hud' && snap.turn?.carried)) return null;
+  return (
+    <div class="training-overlay__band" role="status">
+      <Badge tone="warn" icon="warning">
+        {m.live.cover[snap.cover]}
+      </Badge>
+    </div>
+  );
+}
+
 /** 하나라도 놓친 것이 확실하면 '놓친 스킬', 모두 확실하지 않으면 그렇다고 적는다 */
 const missedTitle = (missed: NonNullable<Snap['missed']>) =>
   missed.some((x) => x.sure) ? m.planned.missed : m.planned.maybeMissed;
@@ -274,23 +289,33 @@ function OverlayHead({
   );
 }
 
+/** 앞 턴에서 이어 온 값은 괄호로 구별한다(D350) */
+const cell = (v: number | null, carried?: boolean) => (carried ? `(${num(v)})` : num(v));
+
 function TurnSection({ turn }: { turn: NonNullable<Snap['turn']> }) {
   return (
     <section class="training-overlay__turn" aria-label={m.turn}>
       <div class="training-overlay__turnhead">
         <strong>{turn.label ?? '—'}</strong>
         {turn.mood && <span class="uma-muted">{turn.mood}</span>}
-        {turn.skillPt != null && <span class="uma-strong uma-num">{num(turn.skillPt)} Pt</span>}
+        {turn.skillPt != null && (
+          <span class="uma-strong uma-num">{cell(turn.skillPt, turn.carried?.skillPt)} Pt</span>
+        )}
       </div>
       {/* 5스탯 한 줄 격자: 이름 위·값 아래(좁은 폭에서도 한 줄) */}
       <dl class="training-overlay__stats">
         {turn.stats.map((v, i) => (
           <div key={i}>
             <dt class="uma-muted">{m.statsShort[i]}</dt>
-            <dd class="uma-num">{num(v)}</dd>
+            <dd class="uma-num">{cell(v, turn.carried?.stats[i])}</dd>
           </div>
         ))}
       </dl>
+      {turn.carried && (
+        <span class="uma-muted" role="status">
+          {m.carried.help}
+        </span>
+      )}
     </section>
   );
 }
@@ -304,7 +329,7 @@ function UnknownEventSection({
   onSaveEvent: (() => void) | undefined;
 }) {
   return (
-    <Section title={m.tabs.helper}>
+    <section aria-label={m.tabs.helper}>
       <div class="training-overlay__band">
         <span class="uma-muted">
           {m.helper.unmatched}: {title}
@@ -315,14 +340,14 @@ function UnknownEventSection({
           </Button>
         )}
       </div>
-    </Section>
+    </section>
   );
 }
 
 function EventSection({ event }: { event: NonNullable<Snap['event']> }) {
   return (
-    <Section title={m.tabs.helper}>
-      <div class="training-bar">
+    <section aria-label={m.tabs.helper}>
+      <div class="training-overlay__event">
         <strong>{event.title}</strong>
         {event.mine && <Badge tone="accent">{m.myEvents.mine}</Badge>}
         {event.varies && (
@@ -334,21 +359,33 @@ function EventSection({ event }: { event: NonNullable<Snap['event']> }) {
       <ul class="training-rows">
         {event.choices.map((c, i) => (
           <li key={i} class="training-choice">
-            {c.planned && <PlannedMark planned={c.planned} />}
-            {c.advice && <ChoiceMark reason={c.advice} />}
-            <span class="training-choice__label">
-              {c.important && (
-                <Badge tone="accent" icon="star">
-                  {m.events.important}
+            {/* 배지와 선택지를 한 줄에: 낮은 패널에서 이 줄까지는 스크롤 없이 보인다(T24) */}
+            <span>
+              {c.planned ? (
+                <Badge tone="ok" icon="deck">
+                  {m.planned.mark}
                 </Badge>
-              )}
+              ) : (
+                c.advice && <Badge tone="accent">{m.choice.mark}</Badge>
+              )}{' '}
               <span class="uma-strong">{c.label}</span>
             </span>
+            {c.advice && <span>{c.advice}</span>}
+            {(c.planned || c.important) && (
+              <span class="training-planned">
+                {c.important && (
+                  <Badge tone="accent" icon="star">
+                    {m.events.important}
+                  </Badge>
+                )}
+                {c.planned && <PlannedSkills planned={c.planned} />}
+              </span>
+            )}
             <span class="uma-muted">{c.effects.join(', ') || '—'}</span>
           </li>
         ))}
       </ul>
-    </Section>
+    </section>
   );
 }
 

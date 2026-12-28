@@ -66,6 +66,8 @@ export type GoalSkill = JudgeableSkill &
     /** 구입 기본 비용(없으면 null). 없거나 생략하면 비용 조건은 보지 않는다 */
     cost?: number | null;
     factorEligible?: boolean;
+    /** false = 한국 이름이 없는(미출시) 스킬. 알아볼 수 없어 핵심으로 고르지 않는다 */
+    localized?: boolean;
   };
 
 /** 얻을 수 없는 이유: 본체 고유·진화 / 시나리오 전용(비용 없음·인자 불가) / 없음 */
@@ -224,6 +226,8 @@ type Draft = Omit<SkillValuation, 'grade' | 'rank' | 'reasons'> & {
   runner: boolean;
   /** 목표 주자의 고유·진화가 이 스킬을 요구함 */
   need: RunnerNeed | null;
+  /** 한국 이름이 없어 핵심으로 고르지 않는다(육성할 우마무스메의 고유·진화는 고른다) */
+  unnamed: boolean;
 };
 
 interface DraftContext {
@@ -294,6 +298,7 @@ function draftSkill(skill: GoalSkill, c: DraftContext): Draft {
     limit,
     runner,
     need: c.runnerNeeds.get(skill.id) ?? null,
+    unnamed: skill.localized === false && !runner,
     category: skillCategory(effects, skill.harm),
     lateAccel: isLateAccel(effects, zones, course),
     recoveryPct: Math.max(0, Math.round(effects.healPct * 10) / 10),
@@ -335,7 +340,12 @@ function rankDrafts(
       Number(a.skillId) - Number(b.skillId),
   );
   let total = 0;
-  const ranked = ordered.map((d) => ({ ...d, rank: rankable(d) ? ++total : null }));
+  let named = 0;
+  const ranked = ordered.map((d) => ({
+    ...d,
+    rank: rankable(d) ? ++total : null,
+    coreRank: rankable(d) && !d.unnamed ? ++named : null,
+  }));
   return { ranked, total };
 }
 
@@ -398,7 +408,8 @@ export function buildGoalProfile(
     required,
     excluded,
   );
-  const skills: SkillValuation[] = ranked.map(({ recommended, limit, runner, need, ...d }) => {
+  const skills: SkillValuation[] = ranked.map((draft) => {
+    const { recommended, limit, runner, need, unnamed: _, coreRank, ...d } = draft;
     const isRequired = required.has(d.skillId);
     const isExcluded = excluded.has(d.skillId);
     return {
@@ -409,6 +420,7 @@ export function buildGoalProfile(
         hasGuide,
         recommended,
         runnerNeeds: need != null,
+        coreRank,
       }),
       reasons: reasonsFor(d, {
         isRequired,

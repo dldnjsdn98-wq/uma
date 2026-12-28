@@ -29,7 +29,7 @@ export interface DeckSelection {
 
 /** 저장값 → 공개 모양(순수). shown은 고른 덱이나 아직 맞는 '화면에 보인 덱'(없으면 고정 칸). eventChoices가 없는 v2 모양도 받는다 */
 export const deckSelectionOf = (
-  s: Omit<DeckState, 'eventChoices' | 'factorExcluded' | 'chosen'> &
+  s: Omit<DeckState, 'eventChoices' | 'factorExcluded' | 'chosen' | 'skipMain'> &
     Partial<Pick<DeckState, 'eventChoices'>>,
   shown: Pick<ShownDeck, 'slots' | 'eventChoices'> | null = null,
 ): DeckSelection => ({

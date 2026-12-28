@@ -13,6 +13,7 @@ import {
   choiceHints,
   summarizeChoice,
   variesByCard,
+  type CarriedCells,
   type EventIndex,
   type MyEventIndex,
   type SkillDictionary,
@@ -58,6 +59,8 @@ export interface OverlaySnapshot {
     mood: string | null;
     energy: number | null;
     turnsLeft: number | null;
+    /** 패널이 가려 앞 턴의 값을 보이는 칸(D350). 없으면 생략 */
+    carried?: CarriedCells;
   } | null;
   /** 지금 이벤트 화면이 떠 있으면 선택지 결과 */
   event: {
@@ -74,7 +77,7 @@ export interface OverlaySnapshot {
       important: boolean;
       /** 덱에서 정한 선택지(TRN-11). 있으면 맨 앞에 온다 */
       planned?: PlannedView;
-      /** 추천 선택지(TRN-15)의 이유. 추천이 아니면 생략 */
+      /** 추천 선택지(TRN-15)의 이유. 추천이 아니면 생략. 정한 선택지가 없으면 맨 앞에 온다 */
       advice?: string;
     }[];
   } | null;
@@ -111,6 +114,8 @@ export interface OverlaySnapshot {
   trouble?: OverlayTrouble;
   /** 저장한 덱과 잇기(TRN-11). 없으면 생략 */
   deckOffer?: DeckOffer;
+  /** 같은 육성마의 지난 출주표와 목적(T25). 없으면 생략 */
+  pastOffer?: PastOffer;
   /** 끝난 육성의 인자 등록. 없으면 생략 */
   result?: ResultOffer;
 }
@@ -120,6 +125,13 @@ export type OverlayTrouble = 'away' | 'stalled' | 'ended';
 
 export type DeckOffer =
   { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
+
+/** ask = 넣을지 물음, used = 넣었고 되돌릴 수 있음. purpose가 null이면 목적은 바꾸지 않는다 */
+export interface PastOffer {
+  kind: 'ask' | 'used';
+  entries: number;
+  purpose: 'main' | 'factor' | null;
+}
 
 export interface ResultOffer {
   /** 육성마 이름(모르면 null) */
@@ -163,6 +175,7 @@ interface SnapshotInput {
   /** 지금 이벤트를 방금 내 기록으로 저장했는지 */
   eventSaved?: boolean;
   cover?: TrainingCover;
+  carried?: CarriedCells | null;
   advice?: readonly AdviceView[];
   compare?: TrainingComparison | null;
   scenario?: ScenarioPlan | null;
@@ -172,6 +185,7 @@ interface SnapshotInput {
   ask?: AskView | null;
   trouble?: OverlayTrouble | null;
   deckOffer?: DeckOffer | null;
+  pastOffer?: PastOffer | null;
   result?: ResultOffer | null;
 }
 
@@ -182,7 +196,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   return {
     v: 1,
     live: i.live,
-    turn: s ? overlayTurn(s) : null,
+    turn: s ? overlayTurn(s, i.carried) : null,
     event: shown.event,
     hints: s ? overlayHints(s, i) : [],
     ...(i.missing?.length ? { missing: [...i.missing] } : {}),
@@ -195,6 +209,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.cover ? { cover: i.cover } : {}),
     ...(i.trouble ? { trouble: i.trouble } : {}),
     ...(i.deckOffer ? { deckOffer: i.deckOffer } : {}),
+    ...(i.pastOffer ? { pastOffer: i.pastOffer } : {}),
     ...(i.result ? { result: i.result } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),
     ...(i.compare ? { compare: i.compare } : {}),
@@ -205,7 +220,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   };
 }
 
-function overlayTurn(s: TrainingState): OverlaySnapshot['turn'] {
+function overlayTurn(s: TrainingState, carried?: CarriedCells | null): OverlaySnapshot['turn'] {
   const t = latestTurn(s);
   if (!t) return null;
   return {
@@ -215,6 +230,7 @@ function overlayTurn(s: TrainingState): OverlaySnapshot['turn'] {
     mood: t.mood ? (m.mood[t.mood] ?? null) : null,
     energy: t.energy,
     turnsLeft: t.turnsLeft,
+    ...(carried ? { carried } : {}),
   };
 }
 
@@ -231,7 +247,9 @@ function shownEvent(
   if (known) {
     const planned = i.events && plannedNow(s, i.events);
     const labels = choiceLabels(known, cur);
-    const list = plannedFirst(known.event.choices, (c) => c.index === planned?.choiceIndex);
+    // 낮은 패널에서 스크롤 없이 보이게, 정한 것이 없으면 추천을 맨 앞에 둔다(T24)
+    const first = planned?.choiceIndex ?? i.choice?.choiceIndex;
+    const list = plannedFirst(known.event.choices, (c) => c.index === first);
     return {
       event: {
         title: known.event.nameKo,

@@ -2,7 +2,12 @@
 import * as S from '@uma/schema/data';
 import type { FileMeta } from '@uma/schema/data';
 import { applyOverrides } from '../steps/overrides';
-import { buildSkills, type SkillsOutput } from '../steps/skills';
+import {
+  applySkillGroups,
+  buildSkills,
+  type SkillGroupsSource,
+  type SkillsOutput,
+} from '../steps/skills';
 import { GT, kstDay, legacy, source, type BuildContext } from './context';
 
 export function emitSkills(
@@ -15,11 +20,18 @@ export function emitSkills(
   const evolutions = source('skill-evolutions.json');
   const sk = buildSkills(skills, skillDetails, inheritedSrc, evolutions.items, unreleased);
   warnings.push(...sk.warnings);
+  const newer = source('skill-groups.json') as SkillGroupsSource;
+  applySkillGroups(sk, newer);
   applyOverrides(overrides, { skill: sk.index }, warnings);
   const skMeta: FileMeta = {
     sources: [
       { name: `${GT} 스킬(한국 서버)`, url: skills.source, checkedAt: kstDay(skills.collectedAt) },
       { name: `${GT} 스킬 상세`, url: skillDetails.sourceData, checkedAt: skillDetails.checkedAt },
+      {
+        name: `${GT} 스킬 조건·효과(한국 서버, 새로 확인한 ${newer.items.length}개)`,
+        url: newer.source,
+        checkedAt: newer.checkedAt,
+      },
     ],
     notes: [...(skillDetails.notes ?? [])],
   };

@@ -45,7 +45,7 @@ export function AndroidSettings({
       </Row>
       <Row
         label="연결하면 게임으로 가기"
-        help="화면 공유를 허용하면 앱을 뒤로 보내고 버블을 띄워요. 끄면 앱에 그대로 있어요"
+        help="화면 공유를 허용하면 게임을 열고 버블을 띄워요. 끄면 앱에 그대로 있어요"
       >
         <Switch
           label={<span class="uma-visually-hidden">연결하면 게임으로 가기</span>}

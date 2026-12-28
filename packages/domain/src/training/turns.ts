@@ -321,6 +321,33 @@ export function turnTracker() {
         : debutDay
           ? 0
           : null;
+    /** 이번에 읽은 값도, 이 턴에 앞서 읽은 값도 아니다(잘못 읽은 것으로 보아 버린 때도 앞의 값이다) */
+    const held = (
+      out: number | null,
+      now: number | null | undefined,
+      agree: number | undefined,
+      before: number | null | undefined,
+      was: boolean | undefined,
+    ) => out != null && (now == null || agree === 0 || now !== out) && (before == null || !!was);
+    const carried = {
+      stats: stats.map(
+        (v, i) =>
+          !ef?.stats[i] &&
+          held(
+            v,
+            cleanStat(e.stats[i]),
+            e.agree?.stats[i],
+            prev?.stats[i],
+            prev?.carried?.stats[i],
+          ),
+      ),
+      skillPt:
+        !ef?.skillPt &&
+        held(pt, e.skillPt, e.agree?.skillPt, prev?.skillPt, prev?.carried?.skillPt),
+    };
+    // 시기를 못 읽었거나 이 턴에 남은 턴을 읽은 적이 있으면, '실전'은 다음 턴의 것일 수 있다
+    const raceDay =
+      !e.turnsLeft && !prev?.turnsLeft && ((!!e.raceDay && !!e.dateText) || !!prev?.raceDay);
     turns.set(turn, {
       turn,
       dateText: e.dateText ?? prev?.dateText ?? null,
@@ -331,6 +358,8 @@ export function turnTracker() {
       energy: e.energy ?? prev?.energy ?? null,
       ...mergeGoal(e.goal, prev?.goal),
       at: e.at,
+      ...(raceDay ? { raceDay: true as const } : {}),
+      ...(carried.skillPt || carried.stats.includes(true) ? { carried } : {}),
       edited: prev?.edited ?? false,
       ...(ef ? { editedFields: ef } : {}),
     });
@@ -356,8 +385,14 @@ export function turnTracker() {
       skillPt: false,
       mood: false,
     };
+    const { carried: held, ...kept } = base;
+    const carried = held && {
+      stats: held.stats.map((x, i) => x && userStats[i] == null),
+      skillPt: held.skillPt && e.skillPt === undefined,
+    };
     turns.set(e.turn, {
-      ...base,
+      ...kept,
+      ...(carried && (carried.skillPt || carried.stats.includes(true)) ? { carried } : {}),
       stats: STAT_KEYS.map((_, i) => userStats[i] ?? base.stats[i] ?? null),
       skillPt: e.skillPt !== undefined ? e.skillPt : base.skillPt,
       mood: e.mood !== undefined ? e.mood : base.mood,

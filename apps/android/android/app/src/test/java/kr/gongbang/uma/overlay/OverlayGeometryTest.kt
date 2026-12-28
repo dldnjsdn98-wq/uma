@@ -31,8 +31,8 @@ class OverlayGeometryTest {
 
     @Test
     fun `패널 크기는 비율 범위와 최소 크기를 지킨다`() {
-        assertEquals(929 to 983, OverlayGeometry.panelSize(0.86f, 0.42f, 1080, 2340, 400))
-        assertEquals(400 to 468, OverlayGeometry.panelSize(0.1f, 0.1f, 1080, 2340, 400))
+        assertEquals(929 to 983, OverlayGeometry.panelSize(0.86f, 0.42f, 1080, 2340, 400, 300))
+        assertEquals(400 to 300, OverlayGeometry.panelSize(0.1f, 0.1f, 1080, 2340, 400, 300))
     }
 
     @Test
@@ -49,10 +49,10 @@ class OverlayGeometryTest {
     @Test
     fun `크기 손잡이 - 왼쪽 위는 그대로, 끈 만큼 늘리고 줄이며 최소 크기와 화면 끝을 지킨다`() {
         val start = Box(100, 300, 600, 800)
-        assertEquals(Box(100, 300, 750, 900), OverlayGeometry.resized(start, 150, 100, 400, 1080, 2520))
-        assertEquals(Box(100, 300, 400, 400), OverlayGeometry.resized(start, -500, -700, 400, 1080, 2520))
+        assertEquals(Box(100, 300, 750, 900), OverlayGeometry.resized(start, 150, 100, 400, 300, 1080, 2520))
+        assertEquals(Box(100, 300, 400, 350), OverlayGeometry.resized(start, -500, -700, 400, 350, 1080, 2520))
         // 화면 오른쪽·아래를 넘으면 자른다(옮기지 않음)
-        assertEquals(Box(100, 300, 980, 2220), OverlayGeometry.resized(start, 900, 3000, 400, 1080, 2520))
+        assertEquals(Box(100, 300, 980, 2220), OverlayGeometry.resized(start, 900, 3000, 400, 300, 1080, 2520))
         assertTrue(OverlayGeometry.HANDLE_TOUCH_DP >= 48)
     }
 

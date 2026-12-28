@@ -1,4 +1,5 @@
 /** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
+import type { AptitudeKey } from '../grades/index.ts';
 import type { TrainingScenario } from '@uma/schema/data';
 import type { BudgetSkills } from '../budget/index.ts';
 import type { HudAgree, HudGoal } from '@uma/schema/capture';
@@ -49,6 +50,9 @@ export interface RaceEntry {
   turn: number;
   raceId: string;
 }
+
+/** 사용자가 고친 적성(1~8 = G~S) */
+export type AptitudeEdits = Readonly<Partial<Record<AptitudeKey, number>>>;
 
 /** 육성 목적: 본육성 / 인자작 */
 export type TrainingPurpose = 'main' | 'factor';
@@ -123,6 +127,8 @@ export type TrainingEntryBody =
   | { kind: 'plan-choices'; choices: readonly PlannedChoice[] }
   /** 사용자가 정한 출주표(고칠 때마다 통째로 바뀐다) */
   | { kind: 'race-entries'; entries: readonly RaceEntry[] }
+  /** 고친 적성을 통째로 바꾼다(빈 것 = 모두 되돌림). 다른 육성마로 바꾸면 쓰지 않는다 */
+  | { kind: 'aptitudes'; trainee: string | null; aptitudes: AptitudeEdits }
   /** 육성 목적(null = 정하지 않음으로 되돌림). fromDeck = 덱을 불러오며 함께 정함: 다른 덱을 불러오면 바뀐다 */
   | { kind: 'set-purpose'; purpose: TrainingPurpose | null; fromDeck?: boolean }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
@@ -146,6 +152,12 @@ export type TrainingEntry = TrainingEntryBody & {
   at: number;
 };
 
+/** 스탯 5칸과 스킬 Pt마다 앞 턴의 값인지 */
+export interface CarriedCells {
+  stats: boolean[];
+  skillPt: boolean;
+}
+
 export interface TurnSnapshot {
   turn: number;
   /** 시기 원문 */
@@ -158,6 +170,13 @@ export interface TurnSnapshot {
   /** 이 턴에 읽은 목표 칸. 앞 턴의 것을 이어 쓰지 않는다(팬 수가 달라진다). 옛 기록이나 못 읽은 턴에는 없음 */
   goal?: HudGoal;
   at: number;
+  /**
+   * 이 턴에 읽지 못해(가려짐, 확인 전) 앞 턴의 값을 이어 온 칸(D350). 하나라도 있을 때만. 이 턴에 한 번 읽었으면 그 뒤에
+   * 가려져도 이 턴의 값이다
+   */
+  carried?: CarriedCells;
+  /** 남은 턴 자리에 '실전'이 적힌 턴: 레이스만 할 수 있다(D332) */
+  raceDay?: true;
   /** 사용자가 고친 칸이 있으면 true */
   edited: boolean;
   /**
@@ -250,6 +269,8 @@ export interface TrainingState {
   planned: readonly PlannedChoice[];
   /** 출주표: 턴마다 하나, 턴 순. 정하지 않았으면 빈 목록 */
   entries: readonly RaceEntry[];
+  /** 사용자가 고친 적성(T25). 없으면 빈 것 */
+  aptitudes: AptitudeEdits;
   /** 육성 목적. 사용자가 정하지 않았으면 null */
   purpose: TrainingPurpose | null;
 }

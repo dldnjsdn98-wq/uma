@@ -32,12 +32,14 @@ import {
   type SeenEvent,
   type TrainingContext,
   type TrainingDeck,
+  type AptitudeEdits,
   type TrainingEntry,
   type TrainingState,
   type Unresolved,
 } from './session-types.ts';
 import { hasChoices, isChoiceText } from './choices.ts';
 import { isMyEventId } from './my-events.ts';
+import { cleanAptitudes } from './run-aptitudes.ts';
 import { matchScenario } from './scenario.ts';
 import { areSkillPlates, placeSkillLine, statusDiscounts, SURE_NAME } from './skill-line.ts';
 import { parseHintText, parseMood, similarity, textKey } from './text.ts';
@@ -599,6 +601,7 @@ export function replay(
   const menus: TrainingState['menus'] = {};
   let planned: TrainingState['planned'] = [];
   let raceEntries: TrainingState['entries'] = [];
+  let aptitudes: { trainee: string | null; edits: AptitudeEdits } | null = null;
   let purpose: TrainingState['purpose'] = null;
   let ended = false;
 
@@ -636,6 +639,9 @@ export function replay(
         break;
       case 'plan-choices':
         planned = e.choices;
+        break;
+      case 'aptitudes':
+        aptitudes = { trainee: e.trainee, edits: cleanAptitudes(e.aptitudes) };
         break;
       case 'race-entries':
         raceEntries = cleanEntries(e.entries);
@@ -684,6 +690,7 @@ export function replay(
     reads: readsByEvent(r),
     planned,
     entries: raceEntries,
+    aptitudes: aptitudes && aptitudes.trainee === r.deck.trainee ? aptitudes.edits : {},
     purpose,
   };
 }

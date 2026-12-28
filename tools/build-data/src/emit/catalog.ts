@@ -2,9 +2,11 @@
 import * as S from '@uma/schema/data';
 import type { FileMeta, KrJpOffsetModel } from '@uma/schema/data';
 import { makeKrEstimator } from '@uma/data/server-date';
+import type { FanGoalsSource } from '../collect/fan-goals';
 import { buildCatalog, type CatalogOutput } from '../steps/catalog';
+import { addFanGoals } from '../steps/fan-goals';
 import { applyOverrides } from '../steps/overrides';
-import { GT, UT, kstDay, legacy, optionalSource, type BuildContext } from './context';
+import { GT, UT, kstDay, legacy, optionalSource, source, type BuildContext } from './context';
 
 /** supports.json은 한국 이벤트 스킬을 합친 뒤에 쓴다(emitSupports) */
 export function emitCatalog(
@@ -49,10 +51,17 @@ export function emitCatalog(
         : []),
     ],
   };
+  const goals = source('fan-goals.json') as FanGoalsSource;
   emit('characters.json', S.CharactersFile, {
     schemaVersion: 1,
-    meta: catMeta,
-    items: cat.characters,
+    meta: {
+      ...catMeta,
+      sources: [
+        ...catMeta.sources,
+        { name: `${GT} 육성 목표(팬 수)`, url: goals.source, checkedAt: goals.collectedAt },
+      ],
+    },
+    items: addFanGoals(cat.characters, goals),
   });
   emit('cards.json', S.CardsFile, { schemaVersion: 1, meta: catMeta, items: cat.cards });
   return { cat, catMeta };

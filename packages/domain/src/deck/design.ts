@@ -394,6 +394,10 @@ function deckSkills(input: DesignInput, profile: GoalProfile) {
   return { eligible, must, targets, skills };
 }
 
+/** 덱 대상 스킬(목표 기준). 덱을 찾지 않고 대상만 볼 때 쓴다 */
+export const deckTargets = (input: DesignInput, profile: GoalProfile): readonly GoalDeckSkill[] =>
+  deckSkills(input, profile).targets;
+
 /**
  * 이 카드로 함께 얻을 수 있는 원하는 스킬 묶음들(다른 묶음에 포함되는 것은 뺀다).
  * `groups`는 이벤트로만 주는 스킬의 묶음(supportSkillOptions)이고, 힌트로 주는 스킬은 언제나 함께 얻는다.

@@ -3,7 +3,7 @@
  * (힌트 Lv·획득·목표 등급)를 만든다. 순수 함수: 카드 데이터·인자 개체·목표 등급은 부르는 쪽이 넘긴다.
  */
 import type { SkillDictionary } from './catalog.ts';
-import type { TrainingState } from './session.ts';
+import type { TrainingState } from './session-types.ts';
 
 /** 스킬이 그 칸에 들어온 길 */
 export type DeckSkillSource =

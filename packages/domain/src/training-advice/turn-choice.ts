@@ -4,6 +4,7 @@
  */
 import { energyAfter } from './fixed.ts';
 import { gimmickChoices } from './gimmick.ts';
+import { pressMore } from './more.ts';
 import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, RECOVER_REST_TURN } from './limits.ts';
 import {
   campReady,
@@ -14,7 +15,7 @@ import {
   raceOnly,
   refillEnergy,
 } from './rules.ts';
-import { raceEntry, raceForFans, raceForGoal, raceNow } from './race.ts';
+import { raceEntry, raceForFans, raceForGoal, raceNow, ranEnough } from './race.ts';
 import {
   scenarioDeadline,
   scenarioOuting,
@@ -330,6 +331,10 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
       ? (race ?? raceNow(i, 'first', style.firstRace))
       : null;
 
+  const enough = ranEnough(i);
+  /** 이미 이어 나가서 추천하지 않는 레이스. 목표의 레이스는 아니다 */
+  const tooMany = (c: RaceChoice) => enough && c.why !== 'goal';
+
   const fails = facts.flatMap((f) => f.failRate ?? []);
   const turn = i.turn?.turn ?? 0;
   const goOut =
@@ -354,7 +359,8 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
       ? raceNow(i, 'recover')
       : null;
   // 목표의 팬 수가 모자라면 그것이 더 급한 이유다
-  if (bridge) tired.unshift(race ?? { ...bridge, recover });
+  const mend = bridge && (race ?? { ...bridge, recover });
+  if (mend && !tooMany(mend)) tired.unshift(mend);
   // 이유가 없어 추천하지 않을 훈련은 셈하지 않는다
   const safe = good.length > 0;
   // 실패율이 높은 훈련은 섬 특훈과 견주지 않는다. 읽은 우정이 더 많을 때만 섬 특훈을 뒤로 둔다: 덜 읽은 것 때문에 좋은
@@ -391,7 +397,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
             : ({ kind: 'outing', why: 'low', mood: mood.mood } as const),
         ]
       : []),
-    ...(early ? [early] : []),
+    ...(early && !tooMany(early) ? [early] : []),
     ...last,
     ...use,
     ...rest,
@@ -402,7 +408,21 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     ...trainings.filter(weakest),
     ...(special && ranked?.rank === 'last' ? [special] : []),
   ];
-  return { line, trainings, facts, pressed, style, deadline, special, rank: ranked?.rank, energy };
+  // 먼저 두지 않은 레이스는 대안이 된다
+  const late = [early, mend].find((c) => c && tooMany(c)) ?? null;
+  return {
+    line,
+    trainings,
+    facts,
+    pressed,
+    style,
+    deadline,
+    special,
+    rank: ranked?.rank,
+    energy,
+    enough,
+    late,
+  };
 }
 
 type LineUp = ReturnType<typeof lineUp>;
@@ -415,12 +435,12 @@ const losing = (c: TurnChoice | null) =>
 function firstTwo(
   i: AdviceInput,
   off: ReadonlySet<AdviceGroup>,
-  { line, trainings, facts, pressed, style, deadline, special, rank, energy }: LineUp,
+  { line, trainings, facts, pressed, style, deadline, special, rank, energy, enough }: LineUp,
 ): TurnAdvice {
   // 할 만한 것이 없고 훈련이 약하면 레이스다. 약한지는 쌓을 서포트까지 모두 읽었을 때만 안다
   // 레이스는 체력을 쓰므로 체력을 모르면 추천하지 않는다
   const race =
-    i.turn?.energy != null && weakTurn(i, off, style, pressed)
+    !enough && i.turn?.energy != null && weakTurn(i, off, style, pressed)
       ? lightTurn(i, off, style, pressed)
       : null;
   const pick = line[0] ?? race;
@@ -535,6 +555,29 @@ function reread(
   return stats.length ? { kind: 'press', why: 'reread', stats, names: [] } : null;
 }
 
+/** 꼭 남길 대안: 안 눌러 본 우정 훈련, 곧 잃을 특훈권, 계획을 채울 마지막 기회 */
+function mustShow(
+  i: AdviceInput,
+  { trainings, rank }: Pick<LineUp, 'trainings' | 'rank'>,
+  { pick, alt }: TurnAdvice,
+): boolean {
+  const lit = openPress(i, trainings, pick);
+  return (
+    !!alt && ((!!lit && same(lit, alt)) || (losing(alt) && rank === 'first') || completes(alt))
+  );
+}
+
+/** 뒤로 미룬 레이스가 밀어내지 않을 대안. 특훈권을 곧 잃는 것은 순위와 관계없이 남긴다 */
+const keepsFrom = (i: AdviceInput, lined: LineUp, base: TurnAdvice) =>
+  losing(base.alt) || mustShow(i, lined, base);
+
+/** 이어 나가서 추천하지 않은 레이스를 대안으로 둔다. 추천할 다른 것이 없으면 대안만 내지 않는다 */
+function withLate(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
+  const { pick } = base;
+  if (!lined.late || !pick || pick.kind === 'race' || keepsFrom(i, lined, base)) return base;
+  return { pick, alt: lined.late };
+}
+
 /** 읽으면 바뀔 수 있는 훈련이 있으면 추천은 다시 눌러 보기, 대안은 읽은 것에서 고른 추천이다 */
 function withReread(
   i: AdviceInput,
@@ -546,10 +589,7 @@ function withReread(
   if (!again) return base;
   const asked = (c: TurnChoice | null) =>
     c?.kind === 'training' && again.stats.includes(c.facts.stat);
-  const lit = openPress(i, trainings, pick);
-  // 꼭 남길 대안(안 눌러 본 우정 훈련, 곧 잃을 특훈권, 계획을 채울 마지막 기회)은 그대로 둔다
-  const kept =
-    !!alt && ((!!lit && same(lit, alt)) || (losing(alt) && rank === 'first') || completes(alt));
+  const kept = mustShow(i, { trainings, rank }, base);
   const next = kept || asked(pick) ? alt : pick;
   return {
     pick: { ...again, ...(asked(pick) && pick?.gimmick ? { gimmick: pick.gimmick } : {}) },
@@ -573,7 +613,14 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     const tucker = c?.kind === 'outing' && c.why === 'save' ? 'photo' : book;
     return tucker && c?.kind === 'outing' ? { ...c, tucker } : c;
   };
-  return { pick: tell(pick), alt: tell(alt) };
+  // 눌러 보라는 말은 한 턴에 하나까지다
+  const order = orderBy(pointsOf(i));
+  const more =
+    pick?.kind === 'press' || alt?.kind === 'press'
+      ? null
+      : pressMore(i, off, pick, (a, b) => order(a, b) < 0, lined.deadline);
+  const told = tell(pick);
+  return { pick: told && more ? { ...told, more } : told, alt: tell(alt) };
 }
 
 /** 출주표에 있는 턴이면 그 레이스가 언제나 추천이고, 없었다면 추천했을 행동이 대안이다 */
@@ -586,13 +633,16 @@ function withEntry(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp)
 }
 
 function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp): TurnAdvice {
-  const base = firstTwo(i, off, lined);
+  const base = withLate(i, lined, firstTwo(i, off, lined));
   if (off.has('scenario')) return base;
   const { pick, alt } = base;
   const best = [...lined.facts].sort(orderBy(pointsOf(i)))[0];
-  const [ask, second] = gimmickChoices(i, off, { ...lined, best }, (f) =>
+  const asked = gimmickChoices(i, off, { ...lined, best }, (f) =>
     asTraining(f, lined.facts, !!i.factorRun),
   );
+  // 이미 이어 나갔으면 기믹이 권하는 레이스도 대안으로만 둔다: 기믹의 다른 행동이 먼저다
+  const isLate = (c: TurnChoice) => lined.enough && c.kind === 'race' && c.why !== 'goal';
+  const [ask, second] = [...asked.filter((c) => !isLate(c)), ...asked.filter(isLate)];
   if (!ask) return base;
   // 안 눌러 본 우정 훈련은 기믹이 있어도 추천이나 대안에 남는다
   const lit = openPress(i, lined.trainings, pick);
@@ -601,7 +651,9 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
     return { pick, alt: { ...alt, gimmick: ask.gimmick } };
   // 특훈권을 곧 잃는다는 것도 남는다
   const lost = (c: TurnChoice | null) => losing(c) && lined.rank === 'first';
-  const kept = lost(alt) || (!!lit && !!alt && same(lit, alt));
+  const late = isLate(ask);
+  const kept =
+    lost(alt) || (!!lit && !!alt && same(lit, alt)) || (late && keepsFrom(i, lined, base));
   if (pick && same(ask, pick)) {
     // 이미 추천이면 이유는 그대로 두고 기믹도 권한다고 알린다
     const next = second && !same(second, pick) && !kept ? second : alt;
@@ -611,7 +663,7 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
   const must =
     !!pick &&
     ((pick.kind === 'race' && pick.why !== 'entry' && pick.last) || completes(pick) || lost(pick));
-  if (must || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
+  if (must || late || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
   const open = openPress(i, lined.trainings, ask);
   const next = [lost(alt) ? alt : null, without(open, ask), second, pick, alt].find(
     (c) => c && !same(c, ask),

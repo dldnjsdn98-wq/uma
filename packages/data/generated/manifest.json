@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "a77339162ad1db2f07af460b1d5e5b3023016583fa08cab70285cd21d1e43fcc",
+  "contentHash": "f53844e6a6cf6ebc9cd50086980a3f164b676b7b2c484f1d2051e6f177648a5a",
   "files": [
     {
       "path": "affinity.json",
@@ -16,8 +16,8 @@
     },
     {
       "path": "characters.json",
-      "bytes": 19873,
-      "sha256": "dd4cae9103217e122e3c405d8b1b18064a5e86cc579d43ea400c86426835c8e2",
+      "bytes": 22252,
+      "sha256": "746e4e71a7dbabeceda637362cc4fe13e7a9b270907a2094e16017a5860b4982",
       "items": 135
     },
     {
@@ -5470,8 +5470,8 @@
     },
     {
       "path": "races.json",
-      "bytes": 80840,
-      "sha256": "00b19859f7547ea4fff30e1bfd3e7b3e081ec64deab2038b0cca6d1bf9ac4bc2",
+      "bytes": 91348,
+      "sha256": "d78792c252e7aad2b0d34ad105328fac4e5d81cea4c5149f888c9347c8d9dc0e",
       "items": 331
     },
     {
@@ -5482,8 +5482,8 @@
     },
     {
       "path": "scenarios.json",
-      "bytes": 9594,
-      "sha256": "931f7f203833048cc1e1232813d893b62b5d1af03c1fe9d1375707938cbcfeb9",
+      "bytes": 10216,
+      "sha256": "ef023b9c48ee2f7755dd96c3eb18ee067e3a6938d5ea70f56a68f356ea1b5a69",
       "items": 14
     },
     {
@@ -5494,14 +5494,14 @@
     },
     {
       "path": "skills/details.json",
-      "bytes": 912489,
-      "sha256": "dc720a48c946993b00b33d1f09b4682687aff6e38d8bc0bb0f2ad68959aa10e6",
+      "bytes": 917740,
+      "sha256": "e8099a359d07e0c5fb09842af2904b29576eb91faa793b9d840d2e464b02b254",
       "items": 2220
     },
     {
       "path": "skills/index.json",
-      "bytes": 897422,
-      "sha256": "63d42e3f03aa2322b4ce9f234e408642bf97f4f7adb61e9524b23d68e2356afb",
+      "bytes": 896757,
+      "sha256": "39de8e5664860f641863ec15544fe4030a4b979bc8cb9ec62af687675259695f",
       "items": 2220
     },
     {

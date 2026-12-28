@@ -1,3 +1,48 @@
+import { REROLL_CLOSE_POINTS, type RerollPickReason } from '@uma/domain/factors';
+
+/** 까닭 하나의 두 모양: 뒤에 다른 까닭이 이어질 때와 끝날 때 */
+function reasonText(r: RerollPickReason): [string, string] {
+  switch (r.kind) {
+    case 'met':
+      return r.met === r.total
+        ? ['조건 인자를 혼자 다 채웠고', '조건 인자를 모두 채운 회차는 이것뿐이에요']
+        : [
+            `조건 인자를 ${r.met}/${r.total} 채워 가장 많고`,
+            `조건 인자를 ${r.met}/${r.total} 채워 가장 많아요`,
+          ];
+    case 'lacking':
+      return [
+        `조건 인자의 부족한 별이 ${r.stars}개로 가장 적고`,
+        `조건 인자의 부족한 별이 ${r.stars}개로 가장 적어요`,
+      ];
+    case 'skills':
+      if (r.by === 'types')
+        return [`목표 스킬 인자가 ${r.count}종 더 많고`, `목표 스킬 인자가 ${r.count}종 더 많아요`];
+      if (r.by === 'stars')
+        return [
+          `목표 스킬 인자의 별이 ${r.count}개 더 많고`,
+          `목표 스킬 인자의 별이 ${r.count}개 더 많아요`,
+        ];
+      return ['목표 스킬 인자가 더 좋고', '목표 스킬 인자가 더 좋아요'];
+    case 'stats':
+      return [
+        `청인자(${r.factor} ${r.stars}★)가 더 좋고`,
+        `청인자(${r.factor} ${r.stars}★)가 더 좋아요`,
+      ];
+    case 'aptitude':
+      return [
+        `적인자(${r.factor} ${r.stars}★)가 목표에 더 맞고`,
+        `적인자(${r.factor} ${r.stars}★)가 목표에 더 맞아요`,
+      ];
+    case 'unique':
+      return ['고유·시나리오 인자가 더 좋고', '고유·시나리오 인자가 더 좋아요'];
+  }
+}
+
+const roundList = (rounds: readonly number[]) =>
+  rounds.slice(0, 3).map(rm.round).join(', ') +
+  (rounds.length > 3 ? ` 외 ${rounds.length - 3}개` : '');
+
 /** 재획득 비교 화면 문구(FAC-11, docs/05 6장) */
 export const rm = {
   title: '재획득 비교',
@@ -43,7 +88,7 @@ export const rm = {
   register: '개체로 등록',
   registered: '개체로 등록됨',
   openIndividual: '개체 열기',
-  noRequired: '판정 기준에 조건 인자를 정하면 회차마다 채웠는지 비교해요',
+  noRequired: '조건 인자를 정하지 않았어요',
   required: (n: number) => `조건 인자 ${n}종 기준`,
   criteria: '기준',
   lack: (name: string, actual: number | null, stars: number) =>
@@ -52,6 +97,30 @@ export const rm = {
   unreviewed: (n: number) => `확인 전 ${n}`,
   byFactor: '인자별로 보기',
   unsureLegend: '☆☆☆ ?는 별 수를 모르거나 엇갈린 인자',
+  /** 회차 추천 */
+  pick: {
+    label: '회차 추천',
+    title: (round: number): string => `추천: ${rm.round(round)}`,
+    none: '추천',
+    /** versus: 견준 회차. 모든 회차보다 앞선 까닭이면 null */
+    reasons: (reasons: readonly RerollPickReason[], versus: number | null): string =>
+      (versus === null ? '' : `${rm.round(versus)}보다 `) +
+      reasons.map((r, i) => reasonText(r)[i === reasons.length - 1 ? 1 : 0]).join(' '),
+    alternative: (round: number, why: string): string => `대안: ${rm.round(round)}. ${why}`,
+    close: (rounds: readonly number[]): string => `비슷한 회차: ${roundList(rounds)}`,
+    closeScore: `목표 점수 차이가 ${REROLL_CLOSE_POINTS}점 이하예요`,
+    closeRequired: '조건 인자를 똑같이 채웠어요. 목표를 정하면 더 견줘요',
+    leading: (rounds: readonly number[]): string => `앞선 회차: ${roundList(rounds)}`,
+    check: (checks: readonly { round: number; name: string }[]): string =>
+      `${rm.round(checks[0]!.round)}의 ${checks[0]!.name} 별${
+        checks.length > 1 ? ` 외 ${checks.length - 1}개` : ''
+      }을 확인하면 정할 수 있어요`,
+    open: (round: number): string => `${rm.round(round)} 열기`,
+    oneRound: '다른 회차도 넣으면 추천이 나와요',
+    incomplete: '끝까지 넣은 회차가 둘 이상이면 추천이 나와요',
+    noBasis: '목표를 정하면 추천이 나와요',
+    skipped: (rounds: readonly number[]): string => `덜 읽은 회차는 뺐어요(${roundList(rounds)})`,
+  },
   photo: '사진 인식',
   columns: '열 수',
   removeRound: '회차 삭제',

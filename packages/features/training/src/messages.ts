@@ -259,6 +259,8 @@ export const m = {
     apply: '반영',
     moved: '새 육성으로 넘어가 고친 것을 반영하지 않았어요',
   },
+  /** 패널이 가려 이번 턴에 읽지 못해 앞 턴에서 이어 온 값(D350) */
+  carried: { label: '지난 턴', help: '괄호는 지난 턴 값이에요. 패널을 옮기면 다시 읽어요' },
   /** 패널에서 화면을 읽지 못하는 까닭 */
   trouble: {
     away: '게임의 육성 화면을 열어 주세요',
@@ -267,6 +269,12 @@ export const m = {
   },
   /** 버블 패널의 제안(T19b) */
   offer: { close: (title: string) => `${title} 닫기` },
+  /** 같은 육성마의 지난 출주표와 목적(T25) */
+  past: {
+    title: '지난 출주표',
+    use: '지난 출주표 쓰기',
+    used: (what: string) => `${what}를 넣었어요`,
+  },
   /** 저장한 덱과 잇기(TRN-11) */
   match: {
     title: '저장한 덱',
@@ -281,6 +289,22 @@ export const m = {
         : `저장한 인자작 덱과 같아 보여요${unread ? `. ${unread}장은 못 읽었어요` : ''}`,
     load: '선택지 불러오기',
     skip: '닫기',
+  },
+  aptitude: {
+    title: (edited: number) => (edited ? `적성 · ${edited}개 고침` : '적성'),
+    help: '연결한 부모와 조부모의 적성 인자로 계산해요. 육성 중에 계승으로 오른 것은 직접 고쳐 주세요',
+    names: {
+      turf: '잔디',
+      dirt: '더트',
+      short: '단거리',
+      mile: '마일',
+      middle: '중거리',
+      long: '장거리',
+    },
+    edited: (grade: string) => `${grade} (고침)`,
+    /** 고치지 않은 칸 */
+    auto: (grade: string, from: 'card' | 'factor' | 'least') =>
+      from === 'card' ? grade : from === 'factor' ? `${grade} (인자)` : `${grade} 이상`,
   },
   /** 육성 목적과 출주표 */
   plan: {

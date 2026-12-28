@@ -10,6 +10,18 @@ export const Character = z
     nameEn: z.string().nullable(),
     colorMain: z.string().nullable(),
     colorSub: z.string().nullable(),
+    /**
+     * 육성 목표 가운데 팬 수 목표(턴 순): 그 턴까지 모아야 하는 총 팬 수. 없으면 팬 수 목표가 없거나 모르는 육성마다.
+     * 시나리오가 목표를 따로 정하면(`TrainingScenario.ownGoals`) 쓰지 않는다
+     */
+    fanGoals: z
+      .array(
+        z
+          .object({ turn: z.number().int().min(1).max(78), fans: z.number().int().positive() })
+          .strict(),
+      )
+      .min(1)
+      .optional(),
   })
   .strict();
 export type Character = z.infer<typeof Character>;

@@ -110,6 +110,12 @@ export async function withLatin(
   return text.includes('힌트') && !both.includes('힌트') ? text : both;
 }
 
+/** 게임 화면의 가운데 9:16 열. 넓은 화면에서는 가운데에 붙는 단추와 창이 이 안에 있다 */
+export function gameColumn(area: Rect): { x: number; width: number } {
+  const width = Math.min(area.width, (area.height * 9) / 16);
+  return { x: area.x + (area.width - width) / 2, width };
+}
+
 /** 영역을 잘라 이진화해 한 줄 OCR. 서명도 같이 돌려준다 */
 export async function readRegion(
   frame: AnalyzedFrame,

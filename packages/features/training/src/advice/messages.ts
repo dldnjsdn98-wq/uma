@@ -78,10 +78,24 @@ export const advice = {
     ticket: '레이스도 건설 Pt가 올라 지금 특훈권이 버려질 수 있어요',
     entry: '출주표에 넣은 레이스예요',
     entryNamed: (name: string) => `${name}. 출주표에 넣은 레이스예요`,
+    /** 출주표의 레이스에 팬 수가 모자란 것이 확실함 */
+    entryShort: '출주표의 레이스에 팬이 모자랄 수 있어요',
+    entryShortNamed: (name: string) => `${name}. 팬이 모자랄 수 있어요`,
+    entryNeeds: (fans: number) => `나가려면 팬 ${n(fans)}명이 필요해요`,
+    /** 지금 팬 수를 모를 때 이유 뒤에 붙는다 */
+    needs: (fans: number) => `팬 ${n(fans)}명 필요`,
+    /** 이유에 다른 팬 수가 있을 때 */
+    needsEntry: (fans: number) => `출전은 ${n(fans)}명부터`,
+    needsHelp: '지금 팬 수를 몰라 필요한 수를 적었어요',
     lowEnergy: (e: number) => `체력이 ${e}%로 낮아요`,
     entryStreak: '앞 턴에도 출주표가 있어요. 이어 나가면 의욕이나 스탯이 떨어질 수 있어요',
-    entryHelp: (cost: number | null) => `출전 조건은 보지 않았어요. ${raceCost(cost)}`,
+    entryHelp: (cost: number | null) => `출전 조건은 팬 수만 봐요. ${raceCost(cost)}`,
     points: '스킬을 살 Pt가 모자라요. 레이스로도 Pt를 모을 수 있어요',
+    /** 필요한 팬 수를 붙일 때의 짧은 말 */
+    short: {
+      first: '우정 훈련이 적으면 레이스가 먼저예요',
+      points: '스킬을 살 Pt가 모자라요',
+    },
     weak: '눌러 본 훈련에 우정·핵심 힌트가 없어요',
     recover: (e: number) => `턴이 끝나면 평가회가 체력을 ${e} 회복해 줘요`,
     light: '눌러 본 훈련에 우정과 스킬 Pt가 적어요',
@@ -93,9 +107,11 @@ export const advice = {
     milestone: (until: string, fans: number) => `${until}까지 팬 ${man(fans)}이 필요해요`,
     milestoneHelp: '고유 스킬 레벨이 오르는 팬 수예요. 이미 채웠는지는 화면에서 읽지 못해요',
     help: (names: string, cost: number | null) =>
-      `기본 적성이 A 이상인 레이스: ${names}. 출전 조건은 보지 않았어요. ${raceCost(cost)}`,
+      `기본 적성이 A 이상인 레이스: ${names}. 출전 조건은 팬 수만 봐요. ${raceCost(cost)}`,
     streak:
-      '레이스를 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요. 몇 번째인지는 세지 못해요',
+      '레이스를 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요. 몇 번째인지는 몰라요',
+    inRow: (times: number) =>
+      `바로 앞까지 적어도 ${times}번 이어 나갔어요. 더 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요`,
   },
   special: {
     title: '섬 특훈',
@@ -108,6 +124,9 @@ export const advice = {
   },
   press: {
     title: (stats: string) => `${stats} 눌러 보기`,
+    /** 추천 옆에 붙는다 */
+    more: (stat: string) => `${stat}도 눌러 보기`,
+    moreHelp: (stat: string) => `${stat} 훈련의 서포트와 상승량을 보면 추천이 바뀔 수 있어요`,
     again: (stats: string) => `${stats} 다시 눌러 보기`,
     reread: '실패율을 못 읽었어요. 다시 눌러 확인해 보세요',
     rereadHelp:

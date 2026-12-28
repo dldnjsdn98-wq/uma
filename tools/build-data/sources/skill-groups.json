@@ -1,0 +1,5542 @@
+{
+  "source": "https://gametora.com/ko/umamusume/skills",
+  "checkedAt": "2026-12-28",
+  "items": [
+    {
+      "id": "10091",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&order==1&bashin_diff_behind<=1@distance_rate>=50&order==2&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10111",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_last_straight==1&change_order_onetime<0&order>=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10141",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_last_straight==1&hp_per>=30&order<=2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10181",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&corner!=0&order>=3&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10241",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&blocked_side_continuetime>=2&order<=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10321",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&corner!=0&order>=3&order_rate<=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 350,
+              "target": null
+            },
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10351",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&blocked_side_continuetime>=2",
+          "condition": "is_last_straight==1&order<=5",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10451",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase_random==1&order>=2&order_rate<=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10561",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&order>=3&blocked_front==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10611",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "temptation_count==0&remain_distance<=201&remain_distance>=199&order>=4&order_rate<=70",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100051",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "phase>=2&order_rate<=40&behind_near_lane_time_set1>=1",
+          "condition": "remain_distance<=300",
+          "effects": [
+            {
+              "type": 27,
+              "value": 4500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100091",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&order==1&bashin_diff_behind<=1@distance_rate>=50&order==2&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100101",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner_laterhalf==1&corner!=0&order>=3&order_rate<=40",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100111",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_last_straight==1&change_order_onetime<0&order>=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100121",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&is_behind_in==1&change_order_onetime<0&order_rate>=40",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100151",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&bashin_diff_behind<=1&order<=4@is_finalcorner==1&bashin_diff_infront<=1&order<=4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100161",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "phase==1&blocked_side_continuetime>=2",
+          "condition": "is_finalcorner==1&order>=2&order_rate<=75&is_behind_in==1&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 4500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&order>=2&order_rate<=75&is_behind_in==1&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100171",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_last_straight==1&change_order_up_end_after>=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 4500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100181",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&corner!=0&order>=3&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100231",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_finalcorner==1&order<=4&temptation_count==0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 4500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_finalcorner==1&order<=4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100241",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&blocked_side_continuetime>=2&order<=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100261",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_badstart==0&order<=3&is_last_straight==1&order_rate_in20_continue==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 4500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_badstart==0&order<=3&is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100301",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "phase>=2&order<=4&change_order_onetime<0",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100321",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&corner!=0&order>=3&order_rate<=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            },
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100351",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&blocked_side_continuetime>=2",
+          "condition": "is_last_straight==1&order<=5",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100371",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "temptation_count==0&order>=3&is_last_straight==1&order_rate_in80_continue==1&order_rate_out40_continue==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 4500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "temptation_count==0&order>=3&is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100381",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&distance_rate<=65&order>=2&order_rate<=50&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100401",
+      "groups": [
+        {
+          "baseTime": 60000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&order_rate>=40&order_rate<=80&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100451",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase_random==1&order>=2&order_rate<=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 750,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100461",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&corner==0&order<=2&bashin_diff_behind<=1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100501",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&order_rate>=40&order_rate<=75&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100561",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&order>=3&blocked_front==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100581",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "100611",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "temptation_count==0&remain_distance<=201&remain_distance>=199&order>=4&order_rate<=70",
+          "effects": [
+            {
+              "type": 27,
+              "value": 4500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "110011",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&order>=2&order_rate<=80&activate_count_middle>=2",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            },
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "110031",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&is_overtake==1&order<=5&order_rate<=50&overtake_target_no_order_up_time>=2",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 4500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "110111",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&change_order_onetime>0&order_rate>=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 750,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "110131",
+      "groups": [
+        {
+          "baseTime": 60000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_finalcorner==1&order<=4&overtake_target_time>=1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "110181",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&order>=3&order_rate<=50&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "110241",
+      "groups": [
+        {
+          "baseTime": 50000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&order_rate<=40&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&order_rate>=50&order_rate<=80&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200271",
+      "groups": [
+        {
+          "baseTime": -1,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_count_same<=1",
+          "effects": [
+            {
+              "type": 1,
+              "value": 800000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200272",
+      "groups": [
+        {
+          "baseTime": -1,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_count_same<=1",
+          "effects": [
+            {
+              "type": 1,
+              "value": 600000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200281",
+      "groups": [
+        {
+          "baseTime": -1,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_count_same_rate>=40",
+          "effects": [
+            {
+              "type": 3,
+              "value": 600000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200282",
+      "groups": [
+        {
+          "baseTime": -1,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_count_same_rate>=40",
+          "effects": [
+            {
+              "type": 3,
+              "value": 400000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200283",
+      "groups": [
+        {
+          "baseTime": -1,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_count_same_rate>=40",
+          "effects": [
+            {
+              "type": 3,
+              "value": -400000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200331",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200332",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200333",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "all_corner_random==1",
+          "effects": [
+            {
+              "type": 21,
+              "value": -2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200341",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "all_corner_random==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200342",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "all_corner_random==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200343",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "all_corner_random==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": -2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200361",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "straight_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200362",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "straight_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200371",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "straight_random==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            },
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200372",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "straight_random==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200381",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&corner==0",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200382",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&corner==0",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200391",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "up_slope_random==1",
+          "effects": [
+            {
+              "type": 9,
+              "value": -200,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200401",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "accumulatetime>=2&is_surrounded==1",
+          "effects": [
+            {
+              "type": 9,
+              "value": -200,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200411",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "last_straight_random==1&distance_diff_rate>=75",
+          "effects": [
+            {
+              "type": 21,
+              "value": -2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200441",
+      "groups": [
+        {
+          "baseTime": 20000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase<=1&accumulatetime>=5&blocked_front_continuetime>=1",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            },
+            {
+              "type": 28,
+              "value": 350,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200442",
+      "groups": [
+        {
+          "baseTime": 20000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase<=1&accumulatetime>=5&blocked_front_continuetime>=1",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            },
+            {
+              "type": 28,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200451",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase_random==0",
+          "effects": [
+            {
+              "type": 28,
+              "value": 450,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200452",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase_random==0",
+          "effects": [
+            {
+              "type": 28,
+              "value": 350,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200481",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&is_surrounded==1",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200482",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&is_surrounded==1",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200491",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "infront_near_lane_time>=1&is_lastspurt==1&hp_per>=1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            },
+            {
+              "type": 28,
+              "value": 250,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200492",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": 300000,
+          "precondition": "",
+          "condition": "infront_near_lane_time>=1&is_lastspurt==1&hp_per>=1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            },
+            {
+              "type": 28,
+              "value": 50,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200511",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_lastspurt==1&phase_firsthalf_random==3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200512",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_lastspurt==1&phase_firsthalf_random==3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200561",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&phase_laterhalf_random==0&order_rate<=50",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200562",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&phase_laterhalf_random==0&order_rate<=50",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200581",
+      "groups": [
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&is_finalcorner_random==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200582",
+      "groups": [
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&is_finalcorner_random==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200591",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&phase_random==1&order_rate>=40",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200592",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&phase_random==1&order_rate>=40",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200601",
+      "groups": [
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&phase_firsthalf_random==2&order_rate>=40",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200602",
+      "groups": [
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&phase_firsthalf_random==2&order_rate>=40",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200631",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase==2&distance_diff_rate>=50",
+          "condition": "running_style==4&phase_firsthalf_random==3&is_lastspurt==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200632",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase==2&distance_diff_rate>=50",
+          "condition": "running_style==4&phase_firsthalf_random==3&is_lastspurt==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200651",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==2",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200652",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==2",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200662",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==1&order_rate>50",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200671",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==2&order_rate>50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200672",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==2&order_rate>50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200681",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_laterhalf_random==0&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200682",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_laterhalf_random==0&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200691",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_laterhalf_random==0&order_rate>50",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            },
+            {
+              "type": 21,
+              "value": -2000,
+              "target": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200692",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_laterhalf_random==0&order_rate>50",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            },
+            {
+              "type": 21,
+              "value": -500,
+              "target": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200711",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&phase_random==1&order<=3",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200712",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&phase_random==1&order<=3",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200721",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&phase_random==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200722",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&phase_random==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200731",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&is_finalcorner==1&overtake_target_time>=2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200732",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&is_finalcorner==1&overtake_target_time>=2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200741",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&phase_random==1",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200742",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&phase_random==1",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200761",
+      "groups": [
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&hp_per<=30",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            },
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200762",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&hp_per<=30",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200771",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&order_rate<=50&temptation_opponent_count_behind>=1",
+          "effects": [
+            {
+              "type": 9,
+              "value": -100,
+              "target": 20
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200781",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&order_rate>50&temptation_opponent_count_infront>=1",
+          "effects": [
+            {
+              "type": 9,
+              "value": -100,
+              "target": 19
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200791",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_temptation_opponent_count_nige>=1&is_temptation==0",
+          "effects": [
+            {
+              "type": 13,
+              "value": 50000,
+              "target": 21
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200801",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_temptation_opponent_count_senko>=1&is_temptation==0",
+          "effects": [
+            {
+              "type": 13,
+              "value": 50000,
+              "target": 21
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200811",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_temptation_opponent_count_sashi>=1&is_temptation==0",
+          "effects": [
+            {
+              "type": 13,
+              "value": 50000,
+              "target": 21
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200821",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style_temptation_opponent_count_oikomi>=1&is_temptation==0",
+          "effects": [
+            {
+              "type": 13,
+              "value": 50000,
+              "target": 21
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200971",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200972",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200981",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase==1&bashin_diff_behind>=3&order==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200982",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase==1&bashin_diff_behind>=3&order==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200991",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_laterhalf_random==1&order>=2&order_rate<=50",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "200992",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_laterhalf_random==1&order>=2&order_rate<=50",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201001",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==1",
+          "effects": [
+            {
+              "type": 28,
+              "value": 350,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201002",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==1",
+          "effects": [
+            {
+              "type": 28,
+              "value": 250,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201011",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==0&order_rate<=50&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 21,
+              "value": -2500,
+              "target": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201012",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==0&order_rate<=50&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 21,
+              "value": -2000,
+              "target": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201021",
+      "groups": [
+        {
+          "baseTime": 12000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==0&order_rate>50&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 9,
+              "value": -300,
+              "target": 9
+            },
+            {
+              "type": 31,
+              "value": -2000,
+              "target": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201022",
+      "groups": [
+        {
+          "baseTime": 12000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==1&phase_random==0&order_rate>50&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 9,
+              "value": -100,
+              "target": 9
+            },
+            {
+              "type": 31,
+              "value": -500,
+              "target": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201041",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201042",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201051",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_random==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201052",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_random==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201061",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&distance_rate>=50&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201062",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&distance_rate>=50&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201071",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&is_overtake==1&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201072",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&is_overtake==1&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201081",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_random==1&order<=3",
+          "effects": [
+            {
+              "type": 21,
+              "value": -2000,
+              "target": 10
+            },
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201082",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_random==1&order<=3",
+          "effects": [
+            {
+              "type": 21,
+              "value": -1500,
+              "target": 10
+            },
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201091",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_random==0&order_rate>50&accumulatetime>=3",
+          "effects": [
+            {
+              "type": 31,
+              "value": -3000,
+              "target": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201092",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==2&phase_random==0&order_rate>50&accumulatetime>=3",
+          "effects": [
+            {
+              "type": 31,
+              "value": -1000,
+              "target": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201111",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201112",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201131",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&phase_random==1",
+          "effects": [
+            {
+              "type": 28,
+              "value": 350,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201132",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&phase_random==1",
+          "effects": [
+            {
+              "type": 28,
+              "value": 250,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201181",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201182",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201191",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&phase_random==1&bashin_diff_behind>=1&order==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201192",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&phase_random==1&bashin_diff_behind>=1&order==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201211",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&phase==2&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201212",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&phase==2&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201221",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==4&phase_random==1&order>=5",
+          "effects": [
+            {
+              "type": 9,
+              "value": -100,
+              "target": 9
+            },
+            {
+              "type": 9,
+              "value": 350,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201251",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==1&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201252",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==1&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201261",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==1&phase==0&blocked_front_continuetime>=1@running_style==1&phase==0&blocked_side_continuetime>=1",
+          "effects": [
+            {
+              "type": 28,
+              "value": 350,
+              "target": null
+            },
+            {
+              "type": 35,
+              "value": 5000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201262",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==1&phase==0&blocked_front_continuetime>=1@running_style==1&phase==0&blocked_side_continuetime>=1",
+          "effects": [
+            {
+              "type": 28,
+              "value": 250,
+              "target": null
+            },
+            {
+              "type": 35,
+              "value": 5000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201272",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==1&phase<=1&change_order_onetime>0&accumulatetime>=5@running_style==1&phase<=1&blocked_side_continuetime>=2&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201291",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==1&phase_random==2",
+          "effects": [
+            {
+              "type": 31,
+              "value": 4000,
+              "target": null
+            },
+            {
+              "type": 9,
+              "value": -200,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201292",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==1&phase_random==2",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            },
+            {
+              "type": 9,
+              "value": -200,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201302",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==1&phase_random==0&order>=2&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 31,
+              "value": -1000,
+              "target": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201321",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201322",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201331",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&is_move_lane==1@running_style==2&is_move_lane==2",
+          "effects": [
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201332",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&is_move_lane==1@running_style==2&is_move_lane==2",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201341",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&down_slope_random==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201342",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&down_slope_random==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201361",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&phase_random==1&order_rate>40",
+          "effects": [
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201362",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==2&phase_random==1&order_rate>40",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201391",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201392",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201401",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&is_overtake==1&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 31,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201402",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&is_overtake==1&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201411",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&up_slope_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201412",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&up_slope_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201421",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&phase_random==1&order_rate>=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201422",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==3&phase_random==1&order_rate>=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201461",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==4&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201462",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==4&all_corner_random==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201491",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==4&infront_near_lane_time>=1&accumulatetime>=10",
+          "effects": [
+            {
+              "type": 9,
+              "value": 550,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201492",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "running_style==4&infront_near_lane_time>=1&accumulatetime>=10",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201581",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "up_slope_random==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201591",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "near_count>=3&accumulatetime>=5",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201671",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "ground_type==2&phase==1&blocked_side_continuetime>=2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "201672",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "ground_type==2&phase==1&blocked_side_continuetime>=2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "210051",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase_random==0",
+          "effects": [
+            {
+              "type": 28,
+              "value": 350,
+              "target": null
+            },
+            {
+              "type": 8,
+              "value": 150000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "210052",
+      "groups": [
+        {
+          "baseTime": 40000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase_random==0",
+          "effects": [
+            {
+              "type": 28,
+              "value": 150,
+              "target": null
+            },
+            {
+              "type": 8,
+              "value": 50000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900031",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&order<=3&bashin_diff_infront<=1&is_overtake==1",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900051",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&order_rate<=40&behind_near_lane_time_set1>=1",
+          "condition": "remain_distance<=300",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900091",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&order==1&bashin_diff_behind<=1@distance_rate>=50&order==2&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900101",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner_laterhalf==1&corner!=0&order>=3&order_rate<=40",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900111",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_last_straight==1&change_order_onetime<0&order>=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900121",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&is_behind_in==1&change_order_onetime<0&order_rate>=40",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900151",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&bashin_diff_behind<=1&order<=4@is_finalcorner==1&bashin_diff_infront<=1&order<=4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900161",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase==1&blocked_side_continuetime>=2",
+          "condition": "is_finalcorner==1&order>=2&order_rate<=75&is_behind_in==1&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&order>=2&order_rate<=75&is_behind_in==1&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900171",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_last_straight==1&change_order_up_end_after>=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900181",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&corner!=0&order>=3&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900231",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_finalcorner==1&order<=4&temptation_count==0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_finalcorner==1&order<=4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900241",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&blocked_side_continuetime>=2&order<=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900261",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_badstart==0&order<=3&is_last_straight==1&order_rate_in20_continue==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_badstart==0&order<=3&is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900301",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&order<=4&change_order_onetime<0",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900311",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "remain_distance<=305&remain_distance>=300&slope==1",
+          "condition": "remain_distance<=299&remain_distance>=295&order<=2&slope==0@remain_distance<=299&remain_distance>=295&order<=2&slope==2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "remain_distance<=299&remain_distance>=295&order<=2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900321",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&corner!=0&order>=3&order_rate<=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            },
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900341",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate_out40_continue==1",
+          "condition": "compete_fight_count>0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900351",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&blocked_side_continuetime>=2",
+          "condition": "is_last_straight==1&order<=5",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900361",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&order_rate>=40&order_rate<=75&lane_type==0",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 28,
+              "value": 150,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900371",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "temptation_count==0&order>=3&is_last_straight==1&order_rate_in80_continue==1&order_rate_out40_continue==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "temptation_count==0&order>=3&is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900381",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&distance_rate<=65&order>=2&order_rate<=50&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900401",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=50&order_rate>=40&order_rate<=80&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900441",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "order_rate_out50_continue==1&temptation_count==0&is_finalcorner==1",
+          "condition": "remain_distance<=300",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900451",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase_random==1&order>=2&order_rate<=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 350,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900461",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&corner==0&order<=2&bashin_diff_behind<=1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900491",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&is_overtake==1",
+          "condition": "remain_distance<=400&order_rate>=30&order_rate<=50&popularity>=4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&is_overtake==1",
+          "condition": "remain_distance<=400&order_rate>=30&order_rate<=50&popularity<4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900501",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&order_rate>=40&order_rate<=75&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900511",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "phase==1&blocked_side_continuetime>=2&corner!=0",
+          "condition": "phase>=2&is_finalcorner_laterhalf==1&order>=3&order_rate<=40@phase>=2&is_finalcorner==1&corner==0&order>=3&order_rate<=40",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900541",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "order_rate>=45&distance_rate>=50&change_order_onetime<0",
+          "condition": "remain_distance<=150&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900561",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&order>=3&blocked_front==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900581",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900611",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "temptation_count==0&remain_distance<=201&remain_distance>=199&order>=4&order_rate<=70",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900721",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&change_order_onetime<0",
+          "condition": "remain_distance<=300&order_rate<=40",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900771",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=60&phase==1&order>=2&order_rate<=40",
+          "condition": "remain_distance<=401&remain_distance>=399",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900781",
+      "groups": [
+        {
+          "baseTime": 48000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate_out20_continue==1",
+          "condition": "is_finalcorner_laterhalf==1&distance_diff_rate<=50&order==2",
+          "effects": [
+            {
+              "type": 31,
+              "value": 700,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 48000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate_out20_continue==1",
+          "condition": "is_finalcorner_laterhalf==1&distance_diff_rate<=50",
+          "effects": [
+            {
+              "type": 31,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900791",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "phase==1&order_rate<=50&blocked_side_continuetime>=2",
+          "condition": "distance_rate>=50&track_id==10101@distance_rate>=50&track_id==10103@distance_rate>=50&track_id==10104",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "phase==1&order_rate<=50&blocked_side_continuetime>=2",
+          "condition": "distance_rate>=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900801",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate_in20_continue==1",
+          "condition": "is_other_character_activate_advantage_skill==31",
+          "effects": [
+            {
+              "type": 22,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900841",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&order_rate>=50",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 22,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900881",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "change_order_up_middle>=1&is_finalcorner==1&corner!=0&order_rate<=70&order_rate>=40",
+          "condition": "distance_type==3&remain_distance<=400",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&corner!=0&order_rate<=70&order_rate>=40",
+          "condition": "remain_distance<=400",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900911",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&is_last_straight_onetime==1&order_rate>=30&order_rate<=70&temptation_count==0",
+          "condition": "remain_distance<=300",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&is_last_straight_onetime==1&order_rate>=30&order_rate<=70",
+          "condition": "remain_distance<=300",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900991",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "phase==1&blocked_side_continuetime>=2&corner!=0",
+          "condition": "is_lastspurt==1&order_rate<=40&order_rate>=30&ground_type==2",
+          "effects": [
+            {
+              "type": 31,
+              "value": 700,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "901171",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "running_style==4&phase>=2",
+          "condition": "is_last_straight_onetime==1&change_order_up_end_after>=3@is_last_straight_onetime==1&change_order_up_end_after>=2&change_order_up_middle>=1@is_last_straight_onetime==1&change_order_up_end_after>=1&change_order_up_middle>=2@is_last_straight_onetime==1&change_order_up_middle>=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "phase>=2",
+          "condition": "is_last_straight_onetime==1&change_order_up_end_after>=1@is_last_straight_onetime==1&change_order_up_middle>=1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "901211",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&corner!=0&change_order_onetime<0",
+          "condition": "is_lastspurt==1&phase==3&order_rate>=40&order_rate<=80&distance_type==1@is_lastspurt==1&phase==3&order_rate>=40&order_rate<=80&distance_type==2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&corner!=0&change_order_onetime<0",
+          "condition": "is_lastspurt==1&phase==3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "901361",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_type==2@distance_type==3",
+          "condition": "phase==2&lastspurt==2&order_rate>=40",
+          "effects": [
+            {
+              "type": 22,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "901371",
+      "groups": [
+        {
+          "baseTime": 48000,
+          "cooldown": null,
+          "precondition": "distance_type==3@distance_type==4",
+          "condition": "order_rate<=70&phase_firsthalf==1",
+          "effects": [
+            {
+              "type": 22,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "901431",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=16&distance_rate<=18&order_rate>=50",
+          "condition": "running_style==3&phase_laterhalf==1",
+          "effects": [
+            {
+              "type": 22,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_activate_other_skill_detail==1&distance_type==3&is_last_straight_onetime==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 22,
+              "value": 350,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "901451",
+      "groups": [
+        {
+          "baseTime": 48000,
+          "cooldown": null,
+          "precondition": "running_style==2@running_style==4",
+          "condition": "is_goodstart==1",
+          "effects": [
+            {
+              "type": 22,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "901491",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "running_style==2@running_style==3",
+          "condition": "phase==1&corner!=0&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 350,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&is_activate_other_skill_detail==1&corner==0",
+          "effects": [
+            {
+              "type": 22,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910011",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&order>=2&order_rate<=80&activate_count_middle>=2",
+          "effects": [
+            {
+              "type": 9,
+              "value": 150,
+              "target": null
+            },
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910021",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase==1&bashin_diff_behind>=3&order==1",
+          "condition": "distance_rate>=66&distance_rate<=68&corner==3&order==1",
+          "effects": [
+            {
+              "type": 22,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=66&distance_rate<=68&order==1",
+          "effects": [
+            {
+              "type": 22,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910031",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&is_overtake==1&order<=5&order_rate<=50&overtake_target_no_order_up_time>=2",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910081",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=1&slope==2&order_rate>=50&order_rate<=80&track_id==10006",
+          "condition": "slope==0@slope==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "phase>=1&slope==2&order_rate>=50&order_rate<=80",
+          "condition": "slope==0@slope==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910111",
+      "groups": [
+        {
+          "baseTime": 0,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&change_order_onetime>0&order_rate>=40",
+          "effects": [
+            {
+              "type": 9,
+              "value": 350,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910121",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "change_order_up_middle>=3",
+          "condition": "distance_rate>=60&phase==1&slope==2&order_rate>=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910131",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_finalcorner==1&order<=4&overtake_target_time>=1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910171",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "phase>=2&order_rate<=50&overtake_target_time>=2",
+          "condition": "is_finalcorner==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910181",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase==1&order>=3&order_rate<=50&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910241",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&order_rate<=40&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_finalcorner==1&order_rate>=50&order_rate<=80&change_order_onetime<0",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910251",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate_out40_continue==1",
+          "condition": "distance_type==4&phase>=2&is_finalcorner==1",
+          "effects": [
+            {
+              "type": 22,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate_out40_continue==1",
+          "condition": "phase>=2&is_finalcorner==1",
+          "effects": [
+            {
+              "type": 22,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910341",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&corner!=0&order_rate>=60&is_overtake==1",
+          "condition": "is_last_straight_onetime==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910361",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase==1&change_order_onetime>0&order_rate>=50&order_rate<=80",
+          "condition": "phase>=2&is_finalcorner_laterhalf==1&is_overtake==1@phase>=2&is_finalcorner==1&corner==0&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_finalcorner_laterhalf==1&is_overtake==1@phase>=2&is_finalcorner==1&corner==0&is_overtake==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910391",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=1&slope==1&order_rate>=40&order_rate<=80",
+          "condition": "slope==0@slope==2",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910551",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&is_finalcorner==1&corner!=0&near_count>=1&order_rate>=30&order_rate<=70",
+          "condition": "is_last_straight==1&motivation==5",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 22,
+              "value": 350,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase>=2&is_finalcorner==1&corner!=0&near_count>=1&order_rate>=30&order_rate<=70",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910601",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&change_order_onetime<0",
+          "condition": "is_last_straight==1&order_rate>=40&order_rate<=70&popularity>=4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "is_finalcorner==1&change_order_onetime<0",
+          "condition": "is_last_straight==1&order_rate>=40&order_rate<=70&popularity<4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910611",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate_out70_continue==1&temptation_count==0",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910691",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase==1&blocked_side_continuetime>=2",
+          "condition": "remain_distance<=651&remain_distance>=649&order_rate<=40&order_rate>=30",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910721",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=40&distance_rate<=50&blocked_side_continuetime>=2",
+          "condition": "distance_rate_after_random==50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910771",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase_firsthalf==1&is_activate_heal_skill==1",
+          "condition": "distance_rate>=45&order_rate>=20&order_rate<=50&remain_distance>=1000",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase_firsthalf==1&is_activate_heal_skill==1",
+          "condition": "distance_rate>=45&order_rate>=20&order_rate<=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910831",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&distance_rate<=51&order_rate>=40&order_rate<=80",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "910931",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase==1&order_rate<=70&order_rate>=20&blocked_side_continuetime>=2",
+          "condition": "phase==3&is_lastspurt==1&distance_type==1&order<=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 22,
+              "value": 350,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "phase==1&order_rate<=70&order_rate>=20&blocked_side_continuetime>=2",
+          "condition": "phase==3&is_lastspurt==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "911021",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate_in50_continue==1",
+          "condition": "phase>=2&is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "911161",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&distance_rate<=51&order_rate<=80&order_rate>=40&distance_type==3",
+          "condition": "remain_distance<=401&remain_distance>=399&order_rate<=50&order_rate>=20",
+          "effects": [
+            {
+              "type": 27,
+              "value": 3000,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&distance_rate<=51&order_rate<=80&order_rate>=40&distance_type==3",
+          "condition": "remain_distance<=401&remain_distance>=399",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "911191",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "order_rate>=50&remain_distance>=999&remain_distance<=1001",
+          "effects": [
+            {
+              "type": 22,
+              "value": 500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "distance_type==4&phase>=2&corner!=0&change_order_onetime<0&is_activate_other_skill_detail==1",
+          "condition": "is_last_straight==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "911271",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&overtake_target_time>=2",
+          "condition": "distance_type==3&phase>=2&is_finalcorner_laterhalf==1&order_rate<=50@distance_type==4&phase>=2&is_finalcorner_laterhalf==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 22,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_type==3&phase>=2&is_finalcorner_laterhalf==1&order_rate<=50@distance_type==4&phase>=2&is_finalcorner_laterhalf==1&order_rate<=50",
+          "effects": [
+            {
+              "type": 22,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920011",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "track_id==10005",
+          "condition": "phase>=2&is_finalcorner==1&corner!=0&is_activate_any_skill==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_finalcorner==1&corner!=0&is_activate_any_skill==1",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920031",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate<=50&overtake_target_time>=2",
+          "condition": "phase>=2&is_finalcorner_laterhalf==1&course_distance>=2400&course_distance<=2500@phase>=2&is_finalcorner==1&corner==0&course_distance>=2400&course_distance<=2500",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 22,
+              "value": 350,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate<=50&overtake_target_time>=2",
+          "condition": "phase>=2&is_finalcorner_laterhalf==1@phase>=2&is_finalcorner==1&corner==0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920111",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate<=70&order_rate>=30&overtake_target_time>=1@distance_rate>=50&order_rate<=70&order_rate>=30&is_overtake==1",
+          "condition": "remain_distance<=401&remain_distance>=399&is_basis_distance==0",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_rate>=50&order_rate<=70&order_rate>=30&overtake_target_time>=1@distance_rate>=50&order_rate<=70&order_rate>=30&is_overtake==1",
+          "condition": "remain_distance<=401&remain_distance>=399",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920171",
+      "groups": [
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "running_style==2@running_style==3",
+          "condition": "phase==2&order_rate<=70&remain_distance>=600",
+          "effects": [
+            {
+              "type": 22,
+              "value": 350,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920351",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "phase==1&change_order_onetime<0&order_rate>=40&order_rate<=80",
+          "condition": "corner==3&course_distance==2400&popularity<=3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "phase==1&change_order_onetime<0&order_rate>=40&order_rate<=80",
+          "condition": "corner==3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920401",
+      "groups": [
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "distance_rate>=40&distance_rate<=45&order_rate>=30&order_rate<=80",
+          "effects": [
+            {
+              "type": 27,
+              "value": 500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 18000,
+          "cooldown": null,
+          "precondition": "phase>=2&blocked_side_continuetime>=2&corner!=0&is_activate_other_skill_detail==1",
+          "condition": "remain_distance<=351&remain_distance>=349",
+          "effects": [
+            {
+              "type": 27,
+              "value": 2500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920411",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "running_style==1@running_style==2",
+          "condition": "distance_type==1&distance_rate>=50&distance_rate<=51&order_rate<=40",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 22,
+              "value": 500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "running_style==1@running_style==2",
+          "condition": "distance_rate>=50&distance_rate<=51&order_rate<=40",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920481",
+      "groups": [
+        {
+          "baseTime": 42000,
+          "cooldown": null,
+          "precondition": "phase>=1&slope==2&order_rate>=30&order_rate<=70",
+          "condition": "slope==0&distance_type==3@slope==1&distance_type==3@slope==0&distance_type==4@slope==1&distance_type==4",
+          "effects": [
+            {
+              "type": 27,
+              "value": 350,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920611",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "remain_distance<=600&order_rate>=40&order_rate<=80&is_behind_in==1&change_order_onetime<0",
+          "condition": "is_lastspurt==1&phase==3",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "920741",
+      "groups": [
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "distance_type==3&phase==1&change_order_onetime>0@distance_type==4&phase==1&change_order_onetime>0",
+          "condition": "phase>=2&is_last_straight==1&order_rate>=40&order_rate<=80",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 22,
+              "value": 350,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 30000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "phase>=2&is_last_straight==1&order_rate>=40&order_rate<=80",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "91101351",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "running_style==3@running_style==4",
+          "condition": "distance_rate>=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 12000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_activate_other_skill_detail==1&course_distance>=2000&is_lastspurt==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "91101411",
+      "groups": [
+        {
+          "baseTime": 36000,
+          "cooldown": null,
+          "precondition": "running_style==1@running_style==2",
+          "condition": "distance_rate>=50",
+          "effects": [
+            {
+              "type": 27,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 12000,
+          "cooldown": null,
+          "precondition": "",
+          "condition": "is_activate_other_skill_detail==1&course_distance>=2000&is_lastspurt==1",
+          "effects": [
+            {
+              "type": 31,
+              "value": 2000,
+              "target": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "92111091",
+      "groups": [
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "track_id==10009&course_distance==1600@track_id==10008&course_distance==2000@track_id==10006&course_distance==2400",
+          "condition": "ground_type==1&phase>=2&corner!=0&slope==2",
+          "effects": [
+            {
+              "type": 22,
+              "value": 1500,
+              "target": null
+            },
+            {
+              "type": 31,
+              "value": 1000,
+              "target": null
+            }
+          ]
+        },
+        {
+          "baseTime": 24000,
+          "cooldown": null,
+          "precondition": "track_id==10009&course_distance==1600@track_id==10008&course_distance==2000@track_id==10006&course_distance==2400",
+          "condition": "ground_type==1&phase>=2&corner!=0",
+          "effects": [
+            {
+              "type": 22,
+              "value": 1500,
+              "target": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
