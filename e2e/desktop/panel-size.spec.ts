@@ -123,6 +123,13 @@ async function openPanel() {
   const app = await launchApp();
   const win = await app.firstWindow();
   await win.waitForLoadState();
+  // 앱도 자기 내용을 패널에 보낸다. 앱이 느리면 시험이 보낸 것 뒤에 와서 덮으므로, 앱 창에서는 시험이 보내는 것만 나가게 한다
+  await win.evaluate(() => {
+    const post = BroadcastChannel.prototype.postMessage;
+    BroadcastChannel.prototype.postMessage = function (m: { test?: true }) {
+      if (m.test) post.call(this, m);
+    };
+  });
   const [panel] = await Promise.all([
     app.waitForEvent('window'),
     win.evaluate(() => window.umaDesktop!.overlay!.open('training', false)),
@@ -133,7 +140,7 @@ async function openPanel() {
     expect(async () => {
       await win.evaluate((data) => {
         const ch = new BroadcastChannel('uma-overlay:training');
-        ch.postMessage({ t: 'data', data });
+        ch.postMessage({ t: 'data', data, test: true });
         ch.close();
       }, snapshot);
       await expect(panel.locator(shown).first()).toBeVisible({ timeout: 500 });
