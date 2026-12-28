@@ -17,17 +17,17 @@ export interface KnownFans {
 export function goalFans(text: string | null | undefined): number | null {
   const m = /^팬을?([\d,.]+)명/.exec((text ?? '').normalize('NFKC').replace(/\s+/g, ''));
   const n = m ? Number(m[1]!.replace(/[,.]/g, '')) : NaN;
-  return n > 0 ? n : null;
+  // 육성마의 팬 수 목표는 모두 1,000의 배수다: 아니면 숫자를 잘못 읽었다
+  return n > 0 && n % 1000 === 0 ? n : null;
 }
 
 /** 그 턴의 목표 칸에서 아는 것 */
 function fromGoal(i: AdviceInput, goal: HudGoal, turn: number, left: number | null) {
-  // 글자를 못 읽었으면 그 턴에 끝나는 육성마의 팬 수 목표를 쓴다
-  const own =
-    goal.text == null && left != null
-      ? i.fanGoals?.find((g) => g.turn === turn + left)?.fans
-      : undefined;
-  const target = goalFans(goal.text) ?? own ?? null;
+  const own = left == null ? undefined : i.fanGoals?.find((g) => g.turn === turn + left)?.fans;
+  const read = goalFans(goal.text);
+  // 육성마의 팬 수 목표와 다르게 읽혔으면 어느 것이 맞는지 모른다. 글자를 못 읽었으면 육성마의 목표를 쓴다
+  if (read != null && own != null && read !== own) return null;
+  const target = read ?? (goal.text == null ? own : null) ?? null;
   if (target != null) {
     if (goal.status === 'done') return { fans: target, exact: false };
     // 모자란 수가 목표보다 크면 어느 하나를 잘못 읽은 것이다

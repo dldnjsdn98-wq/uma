@@ -59,9 +59,13 @@ function fitting(i: AdviceInput, turn: number): Race[] {
 /** 이번 턴에 나갈 수 있는, 적성에 맞는 레이스(등급 순). 팬 수가 모자란 것이 확실하면 뺀다 */
 export const openRaces = (i: AdviceInput): Race[] => {
   const t = freeTurn(i);
-  const known = t && knownFans(i);
-  return t ? fitting(i, t.turn).filter((r) => fansFor(r, known) !== 'short') : [];
+  return t ? enterable(i, t.turn) : [];
 };
+/** 그 턴의 맞는 레이스에서, 지금 팬 수로는 모자란 것이 확실한 것을 뺀 것 */
+function enterable(i: AdviceInput, turn: number): Race[] {
+  const known = knownFans(i);
+  return fitting(i, turn).filter((r) => fansFor(r, known) !== 'short');
+}
 
 /** 이번 턴의 맞는 레이스. 없으면 null */
 export function raceNow(
@@ -103,7 +107,8 @@ export function raceForGoal(i: AdviceInput): RaceChoice | null {
   );
   return {
     ...race,
-    last: t.turnsLeft != null && !later.some((turn) => fitting(i, turn).length > 0),
+    // 이번에 나가지 않으면 팬 수가 그대로라, 지금 모자란 뒤의 레이스는 기회로 세지 않는다
+    last: t.turnsLeft != null && !later.some((turn) => enterable(i, turn).length > 0),
     fansLeft: t.goal!.fansLeft,
   };
 }

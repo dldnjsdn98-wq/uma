@@ -103,6 +103,10 @@ describe('지금 팬 수', () => {
     expect(fans([null, null, { ...entry, text: '모르는 레이스에서 1착' }])).toBeNull();
   });
   it('서로 맞지 않는 값은 믿지 않는다', () => {
+    // 육성마의 목표와 다르게 읽었다(5000 → 50000, 500)
+    const fanGoals = [{ turn: 28, fans: 5000 }];
+    expect(fans([null, null, collect(50_000, { fansLeft: 3752 })], { fanGoals })).toBeNull();
+    expect(fans([null, null, collect(500, { fansLeft: 300 })])).toBeNull();
     expect(fans([null, null, collect(3000, { fansLeft: 3752 })])).toBeNull();
     const done = collect(5000, { status: 'done' });
     expect(fans([done, null, collect(5000, { fansLeft: 100 })])).toBeNull();
@@ -159,6 +163,18 @@ describe('레이스 추천', () => {
     const p = pick([null, null, collect(5000, { fansLeft: 3752 })], { races });
     expect(p).toMatchObject({ kind: 'race', names: ['자료에 없음'] });
     expect(p).not.toHaveProperty('needs');
+  });
+  it('이번에 나가지 않으면 못 나갈 뒤의 레이스는 남은 기회로 세지 않는다', () => {
+    const later = {
+      ...race('뒤의 레이스', 'G1', 4000),
+      schedule: [{ year: 1, month: 11, half: 1 }],
+    };
+    const races = [RACES[1], later] as unknown as Races;
+    const short = [null, null, collect(5000, { fansLeft: 3752 })];
+    expect(pick(short, { races })).toMatchObject({ why: 'goal', last: true });
+    const unsure = [null, null, collect(5000, { fansLeft: null })];
+    const p = trainingAdvice(input(unsure, { races }));
+    expect([p.pick, p.alt].find((c) => c?.kind === 'race')).toMatchObject({ last: false });
   });
   it('출주표의 레이스는 모자라도 추천이고, 확실히 모자랄 때만 알린다', () => {
     const entered = (goal: HudGoal | null) => {
