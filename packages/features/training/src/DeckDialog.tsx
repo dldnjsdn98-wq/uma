@@ -24,7 +24,7 @@ import { slotLabel } from './model.ts';
 import { lastScenario } from './last-scenario.ts';
 import { AptitudeField, EntriesField, PurposePick } from './RunPlan.tsx';
 import { aptitudesFor } from './run-aptitudes.ts';
-import { records, state } from './state.ts';
+import { canLinkPlanned, records, state } from './state.ts';
 import {
   applySource,
   planParentLinks,
@@ -230,10 +230,16 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
     setSlot(null);
   };
 
-  // 이 창에서 아직 바꾸지 않은 부모는 지금 육성의 연결을 쓴다
+  // 저장할 때와 같은 연결로 셈한다: 가계도에서 불러온 것 가운데 쓸 수 있는 것, 없으면 지금 육성의 연결
   const auto = aptitudesFor(
     deck.trainee,
-    links.map((id, i) => id ?? (initial ? state.value.parentLinks[i]! : null)),
+    links.map((id, i) =>
+      id && canLinkPlanned(id, deck.parents[i])
+        ? id
+        : initial
+          ? (state.value.parentLinks[i] ?? null)
+          : null,
+    ),
     {},
   );
   const scenario = scenarioSelect(deck.scenario);

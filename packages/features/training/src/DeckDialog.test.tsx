@@ -33,14 +33,18 @@ vi.mock('./state.ts', async () => {
     activeId: signal(null),
     records: signal([]),
     state: signal({ parentLinks: ['ind-dad', null] }),
+    // 여기서는 칸의 카드가 그대로일 때만 쓸 수 있다고 한다
+    canLinkPlanned: (id: string, card: string | null) => id === 'ind-9' && card === '100401',
   };
 });
 // 부모 하나(장거리 3★, 조부모는 모름)
 vi.mock('@uma/feature-factors/selectors', () => ({
   factorIndividuals: {
     byId: (id: string) =>
-      id === 'ind-dad'
-        ? { factors: [{ name: '장거리', stars: 3, category: 'aptitude' }] }
+      id === 'ind-dad' || id === 'ind-9'
+        ? {
+            factors: [{ name: id === 'ind-9' ? '더트' : '장거리', stars: 3, category: 'aptitude' }],
+          }
         : undefined,
   },
   factorRaisings: { byId: () => undefined },
@@ -420,6 +424,21 @@ describe('육성 목적과 출주표', () => {
     expect(onSave.mock.calls[0]![3]).toEqual({ aptitudes: { long: 7 } });
     fireEvent.change(long, { target: { value: '' } });
     expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    done();
+  });
+
+  it('적성: 가계도에서 불러온 연결은 저장할 때 쓰는 것만 셈한다(T25)', async () => {
+    const done = await setup();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={() => {}} />);
+    fireEvent.change(screen.getByLabelText('불러오기'), { target: { value: 'plan:0' } });
+    click(m.aptitude.title(0));
+    const dirt = () =>
+      screen.getByLabelText<HTMLSelectElement>(m.aptitude.names.dirt).options[0]!.textContent;
+    expect(dirt()).toBe(m.aptitude.auto('F', 'least'));
+    // 쓸 수 없는 연결은 저장하지 않으므로 셈하지도 않는다
+    click(/^부모 2번/);
+    click(m.deck.clear);
+    expect(dirt()).toBe('G');
     done();
   });
 
