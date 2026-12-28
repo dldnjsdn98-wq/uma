@@ -22,6 +22,12 @@ export const eventHeld = signal(false);
  */
 export const hudRead = signal(0);
 
+/**
+ * 마지막으로 본 육성 화면에서 패널이 턴·스탯을 덮고 있었다. `cover`와 달리 첫 프레임부터이고, 모르는 화면으로 나가도 남는다:
+ * 덮인 채 넘어간 턴의 값은 가리지 않은 육성 화면을 볼 때까지 모른다(D350)
+ */
+export const hudCovered = signal(false);
+
 /** 처리한 프레임 수. 가렸든 못 알아봤든 는다. 한 프레임의 사건은 그 프레임을 세기 전에 온다 */
 export const frameCount = (): number => frames;
 let frames = 0;
@@ -73,6 +79,7 @@ export function stopFrameWatch(): void {
   awaitingTraining.value = false;
   stalled.value = false;
   cover.value = null;
+  hudCovered.value = false;
   eventHeld.value = false;
   hudRead.value = 0;
   from = null;
@@ -84,8 +91,12 @@ export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
   frames++;
   stalled.value = false;
   if (kind === 'training-hud') {
+    hudCovered.value = !!on;
     if (!on) hudRead.value++;
-  } else if (kind.startsWith('training-')) hudRead.value = 0;
+  } else {
+    if (on === 'hud') hudCovered.value = true;
+    if (kind.startsWith('training-')) hudRead.value = 0;
+  }
   inTraining ||= kind.startsWith('training-');
   // 인자 상세는 결과를 읽는 화면이라 육성과 상관있다
   metTraining ||= inTraining;

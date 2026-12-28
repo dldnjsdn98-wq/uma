@@ -13,6 +13,7 @@ import {
   choiceHints,
   summarizeChoice,
   variesByCard,
+  type CarriedCells,
   type EventIndex,
   type MyEventIndex,
   type SkillDictionary,
@@ -58,6 +59,8 @@ export interface OverlaySnapshot {
     mood: string | null;
     energy: number | null;
     turnsLeft: number | null;
+    /** 패널이 가려 앞 턴의 값을 보이는 칸(D350). 없으면 생략 */
+    carried?: CarriedCells;
   } | null;
   /** 지금 이벤트 화면이 떠 있으면 선택지 결과 */
   event: {
@@ -163,6 +166,7 @@ interface SnapshotInput {
   /** 지금 이벤트를 방금 내 기록으로 저장했는지 */
   eventSaved?: boolean;
   cover?: TrainingCover;
+  carried?: CarriedCells | null;
   advice?: readonly AdviceView[];
   compare?: TrainingComparison | null;
   scenario?: ScenarioPlan | null;
@@ -182,7 +186,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   return {
     v: 1,
     live: i.live,
-    turn: s ? overlayTurn(s) : null,
+    turn: s ? overlayTurn(s, i.carried) : null,
     event: shown.event,
     hints: s ? overlayHints(s, i) : [],
     ...(i.missing?.length ? { missing: [...i.missing] } : {}),
@@ -205,7 +209,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   };
 }
 
-function overlayTurn(s: TrainingState): OverlaySnapshot['turn'] {
+function overlayTurn(s: TrainingState, carried?: CarriedCells | null): OverlaySnapshot['turn'] {
   const t = latestTurn(s);
   if (!t) return null;
   return {
@@ -215,6 +219,7 @@ function overlayTurn(s: TrainingState): OverlaySnapshot['turn'] {
     mood: t.mood ? (m.mood[t.mood] ?? null) : null,
     energy: t.energy,
     turnsLeft: t.turnsLeft,
+    ...(carried ? { carried } : {}),
   };
 }
 

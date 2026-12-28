@@ -124,7 +124,7 @@ export function OverlayView({
           {offHint && <span class="uma-muted">{offHint}</span>}
         </div>
       )}
-      {snap?.cover && (
+      {snap?.cover && !(snap.cover === 'hud' && snap.turn?.carried) && (
         <div class="training-overlay__band" role="status">
           <Badge tone="warn" icon="warning">
             {m.live.cover[snap.cover]}
@@ -274,23 +274,33 @@ function OverlayHead({
   );
 }
 
+/** 앞 턴에서 이어 온 값은 괄호로 구별한다(D350) */
+const cell = (v: number | null, carried?: boolean) => (carried ? `(${num(v)})` : num(v));
+
 function TurnSection({ turn }: { turn: NonNullable<Snap['turn']> }) {
   return (
     <section class="training-overlay__turn" aria-label={m.turn}>
       <div class="training-overlay__turnhead">
         <strong>{turn.label ?? '—'}</strong>
         {turn.mood && <span class="uma-muted">{turn.mood}</span>}
-        {turn.skillPt != null && <span class="uma-strong uma-num">{num(turn.skillPt)} Pt</span>}
+        {turn.skillPt != null && (
+          <span class="uma-strong uma-num">{cell(turn.skillPt, turn.carried?.skillPt)} Pt</span>
+        )}
       </div>
       {/* 5스탯 한 줄 격자: 이름 위·값 아래(좁은 폭에서도 한 줄) */}
       <dl class="training-overlay__stats">
         {turn.stats.map((v, i) => (
           <div key={i}>
             <dt class="uma-muted">{m.statsShort[i]}</dt>
-            <dd class="uma-num">{num(v)}</dd>
+            <dd class="uma-num">{cell(v, turn.carried?.stats[i])}</dd>
           </div>
         ))}
       </dl>
+      {turn.carried && (
+        <span class="uma-muted" role="status">
+          {m.carried.help}
+        </span>
+      )}
     </section>
   );
 }
