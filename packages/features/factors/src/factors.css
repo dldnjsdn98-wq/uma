@@ -14,6 +14,14 @@
 .factors-row--spread {
   justify-content: space-between;
 }
+/* 회차 추천: 단추 옆에서 줄바꿈하고, 좁으면 단추가 아래로 내려간다 */
+.factors-pick {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  min-width: 0;
+}
 .factors-grow {
   flex: 1 1 14rem;
   min-width: 10rem;
