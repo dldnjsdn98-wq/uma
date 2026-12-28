@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "measure": "tsx src/measure.ts",
-    "measure:training": "tsx src/measure-training.ts"
+    "measure:training": "tsx src/measure-training.ts",
+    "reframe": "tsx src/reframe-table.ts"
   },
   "devDependencies": {
     "@techstark/opencv-js": "5.0.0-release.1",
