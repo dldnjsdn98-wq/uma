@@ -29,7 +29,7 @@ export interface FactorCardHit {
   color: FactorColor | null;
   /** 채도 높은 배경(청·적·녹) 위 흰 글씨 */
   whiteText: boolean;
-  /** 흰 글씨로 볼 최소 밝기(채널별, 기본 225). 글자가 가늘어 가장자리가 바탕과 섞이는 목록에서 낮춘다 */
+  /** 흰 글씨로 볼 최소 밝기(채널별). 없으면 바탕색을 기준으로 농도를 잰다 */
   whiteMin?: number;
   /** 이름 영역 배경 평균색 */
   background: [number, number, number];
@@ -167,17 +167,30 @@ export function findFactorCards(img: RgbaImage, list: Rect, columns = 2): Factor
 }
 
 /**
+ * 흰 글씨의 농도: 가장 어두운 채널이 바탕과 흰색 사이의 어디쯤인지로 재고, 이 범위를 옅은 회색~검정으로 편다. 바탕의 가장
+ * 어두운 채널은 색마다 다르고(청 100, 적 155, 녹 80), 띠의 오른쪽으로 갈수록 밝아진다
+ */
+const WHITE_INK = [0.25, 0.75] as const;
+
+/**
  * OCR용 이름 그림: 글자 픽셀을 검정, 나머지를 흰색으로 바꾸고 scale배(기본 2) 확대 + 여백 10px.
- * - 흰 글씨(채도 높은 배경): r,g,b > whiteMin(기본 225) → 잉크
+ * - 흰 글씨(채도 높은 배경): 바탕색을 기준으로 잰 농도(가장자리는 회색). 정해 둔 흰색으로 자르면 획이 1~2px인 720 폭에서
+ *   글자가 통째로 사라진다(D369b). whiteMin을 주면 r,g,b > whiteMin → 잉크
  * - 그 밖(흰·회색 카드의 갈색 글씨): r<205, g<155, b<145, r>1.15g → 잉크
  */
 export function binarizeFactorName(
   img: RgbaImage,
   name: Rect,
-  whiteText: boolean,
+  card: Pick<FactorCardHit, 'whiteText' | 'whiteMin' | 'background'>,
   scale = 2,
-  whiteMin = 225,
 ): RgbaImage {
+  const { whiteText, whiteMin } = card;
+  const paper = Math.min(...card.background);
+  const white = (lo: number) => {
+    if (whiteMin !== undefined) return lo > whiteMin ? 1 : 0;
+    const [from, to] = WHITE_INK;
+    return Math.min(1, Math.max(0, ((lo - paper) / Math.max(1, 255 - paper) - from) / (to - from)));
+  };
   const crop = cropRgba(img, name);
   const w = Math.round(crop.width * scale);
   const h = Math.round(crop.height * scale);
@@ -193,14 +206,10 @@ export function binarizeFactorName(
       const g = big[i + 1]!;
       const b = big[i + 2]!;
       const ink = whiteText
-        ? r > whiteMin && g > whiteMin && b > whiteMin
-        : r < 205 && g < 155 && b < 145 && r > g * 1.15;
-      if (ink) {
-        const o = ((y + pad) * W + x + pad) * 4;
-        out[o] = 0;
-        out[o + 1] = 0;
-        out[o + 2] = 0;
-      }
+        ? white(Math.min(r, g, b))
+        : Number(r < 205 && g < 155 && b < 145 && r > g * 1.15);
+      const o = ((y + pad) * W + x + pad) * 4;
+      out[o] = out[o + 1] = out[o + 2] = 255 * (1 - ink);
     }
   return { width: W, height: H, data: out };
 }

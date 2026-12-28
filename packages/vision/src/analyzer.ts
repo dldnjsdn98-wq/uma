@@ -101,7 +101,7 @@ export interface FrameAnalyzer {
   /** OCR용 이진화 이름 그림 */
   factorNames(
     id: number,
-    cards: readonly Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin'>[],
+    cards: readonly Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin' | 'background'>[],
   ): Promise<RgbaImage[]>;
   /** 썸네일 등: 영역을 잘라 폭 maxWidth 이하로 */
   crop(id: number, rect: Rect, maxWidth?: number): Promise<RgbaImage>;
@@ -267,9 +267,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     },
     async factorNames(id, cards) {
       const { pixels: img, upscale: k } = frames.get(id);
-      return cards.map((c) =>
-        binarizeFactorName(img, clampRect(c.name, img), c.whiteText, 2 * k, c.whiteMin),
-      );
+      return cards.map((c) => binarizeFactorName(img, clampRect(c.name, img), c, 2 * k));
     },
     async crop(id, rect, maxWidth = 96) {
       const { pixels: img } = frames.get(id);

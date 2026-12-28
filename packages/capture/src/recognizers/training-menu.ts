@@ -136,6 +136,8 @@ async function anyConfirm(
 const FAIL_RATE = { width: 0.095, height: 0.04 };
 /** 상승량이 뜨는 줄(스탯 칸 윗변 기준)과 숫자 높이 */
 const GAIN_ROW = { above: 0.09, height: 0.08, digit: 0.032 };
+/** 그 위 알약의 작은 추가 상승량(무인도의 시설, D371). 큰 숫자와 함께 더해진다 */
+const EXTRA_ROW = { above: 0.142, height: 0.068, digit: 0.0265 };
 
 const buttonX = (c: ReturnType<typeof column>, l: MenuLayout, i: number) =>
   c.left + (l.first + i * l.pitch) * c.unit;
@@ -185,11 +187,11 @@ async function confirmAt(
   return share[best]! >= 0.3 && rest <= share[best]! / 2 ? best : null;
 }
 
-/** 스탯 다섯 칸과 스킬 Pt의 상승량. 칸이 덮였거나 못 읽었으면 null, 표시가 없으면 0 */
+/** 스탯 다섯 칸과 스킬 Pt의 큰 숫자와 작은 추가분. 칸이 덮였거나 못 읽었으면 null, 표시가 없으면 0 */
 async function gainCells(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-): Promise<(number | null)[] | null> {
+): Promise<{ main: (number | null)[]; extra: (number | null)[] } | null> {
   const s0 = region(frame, 'stat0');
   const s1 = region(frame, 'stat1');
   const pt = region(frame, 'pt');
@@ -200,20 +202,23 @@ async function gainCells(
   centres.push(pt.x + pt.width / 2);
   const left = Math.max(area.x, s0.x - 0.45 * pitch);
   const right = Math.min(area.x + area.width, pt.x + pt.width + 0.05 * pitch);
-  const row: Rect = {
-    x: Math.round(left),
-    y: Math.round(s0.y - GAIN_ROW.above * unit),
-    width: Math.round(right - left),
-    height: Math.round(GAIN_ROW.height * unit),
+  const read = async (at: typeof GAIN_ROW) => {
+    const row: Rect = {
+      x: Math.round(left),
+      y: Math.round(s0.y - at.above * unit),
+      width: Math.round(right - left),
+      height: Math.round(at.height * unit),
+    };
+    const img = await ctx.analyzer.crop(frame.info.id, row, 4096);
+    const found = readGains(img, at.digit * unit);
+    return centres.map((x) => {
+      const cell = { x: x - pitch * 0.45, y: row.y, width: pitch * 0.9, height: row.height };
+      if (covered(frame, cell)) return null;
+      const here = found.filter((g) => Math.abs(row.x + g.x - x) < pitch * 0.4);
+      return here.length ? (here.length === 1 ? here[0]!.value : null) : 0;
+    });
   };
-  const img = await ctx.analyzer.crop(frame.info.id, row, 4096);
-  const found = readGains(img, GAIN_ROW.digit * unit);
-  return centres.map((x) => {
-    const cell = { x: x - pitch * 0.45, y: row.y, width: pitch * 0.9, height: row.height };
-    if (covered(frame, cell)) return null;
-    const here = found.filter((g) => Math.abs(row.x + g.x - x) < pitch * 0.4);
-    return here.length ? (here.length === 1 ? here[0]!.value : null) : 0;
-  });
+  return { main: await read(GAIN_ROW), extra: await read(EXTRA_ROW) };
 }
 
 /** 왼쪽 끝에 글자가 걸쳤는지: 두 자리 수의 앞자리가 잘리면 25를 5로 읽는다(둘레의 흰 여백 8px은 뺀다) */
@@ -468,6 +473,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let selected: number | null = null;
   let reads = 0;
   let readAt = 0;
+  /** 지금까지 읽은 작은 추가분(칸마다). 이번에 못 읽었으면 이것을 쓴다 */
+  let extra: (number | null)[] = [];
   /** 같은 값이 이어서 나온 횟수 */
   let same = 0;
   /** 바로 앞에 읽은 것과 마지막으로 낸 것 */
@@ -488,6 +495,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   const start = (i: number | null) => {
     selected = i;
     reads = 0;
+    extra = [];
     same = 0;
     last = '';
     sent = '';
@@ -565,9 +573,12 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       if (!cells) return [];
       reads++;
       readAt = frame.at;
+      // 추가분을 아직 못 읽은 칸은 큰 숫자만 내고, 읽히면 고쳐 낸다
+      extra = cells.extra.map((v, i) => v ?? extra[i] ?? null);
+      const total = cells.main.map((v, i) => (v === null ? null : v + (extra[i] ?? 0)));
       const read: MenuRead = {
-        gains: cells.slice(0, 5),
-        skillPt: cells[5]!,
+        gains: total.slice(0, 5),
+        skillPt: total[5]!,
         failRate: await failRate(frame, ctx, at),
       };
       await readExtras(frame, ctx, at);
@@ -586,7 +597,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         read.gains = read.gains.map(() => null);
       }
       sent = text;
-      done = complete(read);
+      done = complete(read) && !extra.includes(null);
       const e: MenuEvent = {
         type: 'training-menu',
         at: frame.at,
@@ -596,7 +607,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       };
       const n = (v: number | null) => v ?? 'n';
       ctx.debug?.(
-        `UmaCapture menu key=${e.key} gains=${e.gains.map(n).join(',')} pt=${n(e.skillPt)} fail=${n(e.failRate)} reads=${reads}`,
+        `UmaCapture menu key=${e.key} gains=${e.gains.map(n).join(',')} pt=${n(e.skillPt)} fail=${n(e.failRate)} extra=${extra.map(n).join(',')} reads=${reads}`,
       );
       return emit(ctx, e);
     },
