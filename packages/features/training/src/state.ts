@@ -101,7 +101,7 @@ import {
   noteTrainingMenu,
 } from './advice/menu-reads.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
-import { onScreen, onSkillRows, keepWatching } from './skill-rows.ts';
+import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
   sessionsStore,
@@ -943,6 +943,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         owner.rows(e);
         return;
       }
+      if (e.type === 'training-skill') onSkillRead(e);
       if (e.type === 'training-menu') {
         // 어느 육성인지 아직 모르면 들고 있고, 끝낸 육성의 것은 받지 않는다
         if (undecided()) menus.push({ menu: e, turn: hudAt });

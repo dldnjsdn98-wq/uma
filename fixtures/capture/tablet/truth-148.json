@@ -1,0 +1,344 @@
+{
+  "note": "APK 148 실기기(OPD2413, 2026-12-28). 사용자 허락으로 공개. 원본 크기(1904×3040)이고 앱은 720×1148로 줄여 처리한다. 값은 화면을 눈으로 읽은 것이다. gains·skillPt는 아래쪽 큰 숫자, extraGains·extraSkillPt는 그 위 주황 알약의 작은 숫자(없으면 0)이고 실제로는 둘을 더한 만큼 오른다. factors의 parent는 첫째 부모. 패널에 덮인 줄은 적지 않았다. occlusions는 우리 버블·패널이 덮은 자리(화면 대비 비율, truth-143과 같은 자리)",
+  "occlusions": {
+    "bubble": [
+      0.0053,
+      0.7362,
+      0.0704,
+      0.0451
+    ],
+    "panel": [
+      0.1972,
+      0.1629,
+      0.5806,
+      0.5819
+    ]
+  },
+  "factors": {
+    "tablet_factor148_top.jpg": {
+      "own": [
+        {
+          "name": "스피드",
+          "stars": 2
+        },
+        {
+          "name": "중거리",
+          "stars": 2
+        },
+        {
+          "name": "피어라 피어라! 나!",
+          "stars": 2
+        },
+        {
+          "name": "사츠키상",
+          "stars": 1
+        },
+        {
+          "name": "텐노상 (봄)",
+          "stars": 2
+        },
+        {
+          "name": "아사히배 FS",
+          "stars": 2
+        },
+        {
+          "name": "가와사키 기념",
+          "stars": 2
+        },
+        {
+          "name": "가을 우마무스메○",
+          "stars": 2
+        },
+        {
+          "name": "직선 회복",
+          "stars": 2
+        },
+        {
+          "name": "뒷심",
+          "stars": 1
+        },
+        {
+          "name": "물고 늘어지기",
+          "stars": 1
+        },
+        {
+          "name": "선입 견제",
+          "stars": 2
+        },
+        {
+          "name": "중거리 코너○",
+          "stars": 2
+        },
+        {
+          "name": "꼬리 올리기",
+          "stars": 3
+        },
+        {
+          "name": "장난은 끝이야!",
+          "stars": 1
+        },
+        {
+          "name": "투쟁심",
+          "stars": 2
+        }
+      ],
+      "parent": [],
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_factor148_parent.jpg": {
+      "own": [
+        {
+          "name": "물고 늘어지기",
+          "stars": 1
+        },
+        {
+          "name": "선입 견제",
+          "stars": 2
+        },
+        {
+          "name": "중거리 코너○",
+          "stars": 2
+        },
+        {
+          "name": "꼬리 올리기",
+          "stars": 3
+        },
+        {
+          "name": "장난은 끝이야!",
+          "stars": 1
+        },
+        {
+          "name": "투쟁심",
+          "stars": 2
+        },
+        {
+          "name": "내리막 달인",
+          "stars": 2
+        },
+        {
+          "name": "단아한 발걸음",
+          "stars": 3
+        },
+        {
+          "name": "활로를 뚫는다!",
+          "stars": 1
+        },
+        {
+          "name": "레이스의 진수·역",
+          "stars": 1
+        },
+        {
+          "name": "무인도 시나리오",
+          "stars": 3
+        },
+        {
+          "name": "더트 유전자",
+          "stars": 1
+        },
+        {
+          "name": "시계(우) 방향 각성",
+          "stars": 2
+        },
+        {
+          "name": "반시계(좌) 방향 각성",
+          "stars": 2
+        }
+      ],
+      "parent": [
+        {
+          "name": "스태미나",
+          "stars": 2
+        },
+        {
+          "name": "중거리",
+          "stars": 2
+        }
+      ],
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_factor148_panel_mid.jpg": {
+      "own": [
+        {
+          "name": "시계(우) 방향 각성",
+          "stars": 2
+        },
+        {
+          "name": "반시계(좌) 방향 각성",
+          "stars": 2
+        }
+      ],
+      "parent": [
+        {
+          "name": "스태미나",
+          "stars": 2
+        },
+        {
+          "name": "중거리",
+          "stars": 2
+        }
+      ],
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    },
+    "tablet_factor148_panel_end.jpg": {
+      "own": [],
+      "parent": [],
+      "unknownOwner": [
+        {
+          "name": "모든 거리 제패",
+          "stars": 3
+        },
+        {
+          "name": "건투",
+          "stars": 1
+        },
+        {
+          "name": "실전 단련형",
+          "stars": 2
+        },
+        {
+          "name": "재충전",
+          "stars": 3
+        }
+      ],
+      "occlusions": [
+        "bubble",
+        "panel"
+      ]
+    }
+  },
+  "menus": {
+    "tablet_menu148_13_speed.jpg": {
+      "selected": "speed",
+      "camp": false,
+      "gains": [
+        24,
+        0,
+        4,
+        0,
+        0
+      ],
+      "extraGains": [
+        2,
+        0,
+        0,
+        0,
+        0
+      ],
+      "skillPt": 14,
+      "extraSkillPt": 1,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "date": "주니어급 7월 전반",
+      "turnsLeft": 13,
+      "evalTurns": 11,
+      "stats": [
+        223,
+        272,
+        219,
+        158,
+        256
+      ],
+      "currentPt": 206,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_menu148_17_guts.jpg": {
+      "selected": "guts",
+      "camp": false,
+      "gains": [
+        3,
+        0,
+        7,
+        19,
+        0
+      ],
+      "extraGains": [
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      "skillPt": 16,
+      "extraSkillPt": 1,
+      "failRate": 6,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        true,
+        false
+      ],
+      "date": "주니어급 9월 전반",
+      "turnsLeft": 9,
+      "evalTurns": 7,
+      "stats": [
+        278,
+        282,
+        250,
+        168,
+        277
+      ],
+      "currentPt": 353,
+      "occlusions": [
+        "bubble"
+      ]
+    }
+  },
+  "islandSpecial": {
+    "tablet_island148_17_special.jpg": {
+      "gains": [
+        17,
+        20,
+        15,
+        8,
+        16
+      ],
+      "extraGains": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "skillPt": 34,
+      "extraSkillPt": 1,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        true,
+        false
+      ],
+      "specialHint": true,
+      "date": "주니어급 9월 전반",
+      "turnsLeft": 9,
+      "evalTurns": 7,
+      "stats": [
+        278,
+        282,
+        250,
+        168,
+        277
+      ],
+      "currentPt": 353,
+      "occlusions": [
+        "bubble"
+      ]
+    }
+  }
+}
