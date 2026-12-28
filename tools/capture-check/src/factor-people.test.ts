@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadScreenProfiles, type RecognitionEvent } from '@uma/capture';
 import { buildFactorCatalog, normalizeFactorName } from '@uma/domain/factors';
 import type { CaptureScenario } from '../../../fixtures/capture/screens.mjs';
+import type { NormRect } from '@uma/schema/capture';
 import { hasKoreanFont, nodeOcr, ROOT, runFrames } from './harness.ts';
 
 const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
@@ -36,9 +37,9 @@ const W = 952;
 const CLIP = { top: 690, bottom: 1318 };
 const JOIN = 541;
 
-async function load(file: string): Promise<Screen> {
+async function load(file: string, width = W): Promise<Screen> {
   const { data, info } = await sharp(path.join(ROOT, 'fixtures/capture', file))
-    .resize({ width: W })
+    .resize({ width })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -130,6 +131,100 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
     const got = people((await run([...twice(0), ...twice(330), rest, rest, rest])).events);
     expect(got.map((p) => p.role)).toEqual(['self', 'ancestor']);
     expectRows(got[0]!.rows, SELF, 15);
+  }, 120_000);
+
+  /**
+   * 우리 패널을 편 채 보는 화면(D369): 처음 뜨는 자리(PanelPlace.kt, 게임 폭의 0.86배)에 불투명한 패널을 그린다.
+   * bottom을 주면 그만큼 아래로 늘린 패널이다(사용자가 끌어서 키움)
+   */
+  const panelAt = (u: number, H: number, bottom = H / 2 - 0.115 * u): NormRect => {
+    const y = 0.41 * u;
+    return [0.5 - (0.86 * u) / W / 2, y / H, (0.86 * u) / W, (bottom - y) / H];
+  };
+  const paint = (s: Screen, [x, y, w, h]: NormRect): Screen => {
+    const data = new Uint8ClampedArray(s.data);
+    for (let j = Math.round(y * s.height); j < Math.round((y + h) * s.height); j++)
+      for (let i = Math.round(x * W); i < Math.round((x + w) * W); i++)
+        // 글자처럼 얼룩을 넣는다: 멈춰 있는 패널 글자가 스크롤 추정을 붙잡는지도 본다
+        data.set(
+          (i >> 2) % 5 === 0 && (j >> 3) % 3 === 0 ? [220, 230, 225, 255] : [36, 46, 32, 255],
+          (j * W + i) * 4,
+        );
+    return { ...s, data };
+  };
+  const underPanel = (frames: Screen[], panel: NormRect) =>
+    runFrames(
+      frames.map((f) => async () => paint(f, panel)),
+      {
+        ocr,
+        factorNames,
+        profiles: loadScreenProfiles(),
+        sampler: { skipSimilar: false },
+        occlusions: [panel],
+      },
+    );
+
+  it('처음 자리의 패널을 편 채 내려도 새 줄을 읽는다(D369)', async () => {
+    const H = top.height;
+    const panel = panelAt((H * 9) / 16, H);
+    const r = await underPanel([scrolled(0), scrolled(0), ...slow(0, 540), rest, rest], panel);
+    expect(new Set(r.kinds)).toEqual(new Set(['factor-detail']));
+    const got = people(r.events);
+    expect(got.map((p) => p.role)).toEqual(['self', 'ancestor']);
+    expectRows(got[0]!.rows, SELF, 18);
+  }, 120_000);
+
+  it('패널을 편 실제 화면: 인자 상세로 알고, 보이는 줄만 읽는다(D369, APK 148)', async () => {
+    const real = json('fixtures/capture/tablet/truth-148.json') as {
+      occlusions: Record<string, NormRect>;
+      factors: Record<string, Partial<Record<'own' | 'parent' | 'unknownOwner', Row[]>>>;
+    };
+    const panels = ['bubble', 'panel'].map((k) => real.occlusions[k]!);
+    // 기기가 처리하는 크기(폭 720)
+    for (const [file, sure] of [
+      ['tablet_factor148_panel_mid.jpg', ['스태미나']],
+      ['tablet_factor148_panel_end.jpg', ['모든 거리 제패', '건투', '실전 단련형', '재충전']],
+    ] as const) {
+      const shot = await load(`tablet/${file}`, 720);
+      const r = await runFrames(
+        [0, 1, 2].map(() => async () => shot),
+        {
+          ocr,
+          factorNames,
+          profiles: loadScreenProfiles(),
+          sampler: { skipSimilar: false },
+          occlusions: panels,
+        },
+      );
+      expect(new Set(r.kinds), file).toEqual(new Set(['factor-detail']));
+      const t = real.factors[file]!;
+      const stars = new Map(
+        [...(t.own ?? []), ...(t.parent ?? []), ...(t.unknownOwner ?? [])].map((x) => [
+          x.name,
+          x.stars,
+        ]),
+      );
+      // 폭 720에서는 분홍 '중거리'를 '주거리'로 읽어 애매하다고 표시한다. 저장에는 들어가지 않는다
+      const read = latest(r.events).filter((f) => f.name && !f.conflict);
+      expect(read.map((f) => f.name).sort(), file).toEqual([...sure].sort());
+      for (const f of read) expect(f.stars, f.name!).toBe(stars.get(f.name!));
+    }
+  }, 120_000);
+
+  it('목록까지 덮은 패널이면 보이는 줄로 스크롤을 따라가고, 덮인 줄은 지어내지 않는다(D369)', async () => {
+    const H = top.height;
+    const panel = panelAt((H * 9) / 16, H, 960);
+    const r = await underPanel([scrolled(0), scrolled(0), ...slow(0, 540), rest, rest], panel);
+    expect(new Set(r.kinds)).toEqual(new Set(['factor-detail']));
+    const names = latest(r.events).map((f) => f.name);
+    const known = new Set([...SELF, ...REST.parent!].map((x) => normalizeFactorName(x.name)));
+    const own = SELF.slice(8).map((x) => normalizeFactorName(x.name));
+    const read = new Set(names.map((n) => normalizeFactorName(n ?? '')));
+    // 아래에서 올라온 줄은 읽고, 화면에 없는 이름은 없다
+    expect(own.filter((n) => read.has(n)).length).toBeGreaterThanOrEqual(8);
+    expect([...read].filter((n) => n && !known.has(n))).toEqual([]);
+    // 스크롤을 놓치면 같은 줄을 여러 번 새 줄로 센다
+    expect(names.length).toBeLessThanOrEqual(SELF.length + REST.parent!.length);
   }, 120_000);
 
   it('중간부터 보면 본인의 줄은 모름으로 두고, 계승 근원은 가른다', async () => {

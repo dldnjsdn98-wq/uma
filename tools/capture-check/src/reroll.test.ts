@@ -11,6 +11,7 @@ import { buildFactorCatalog, normalizeFactorName } from '@uma/domain/factors';
 import type { FactorColor, NormRect } from '@uma/schema/capture';
 import { createFrameAnalyzer, regionSignature, signatureMaxDiff } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT, runFrames } from './harness.ts';
+import { FOLD_REROLL, reframe } from './reframe.ts';
 
 const DIR = path.join(ROOT, 'fixtures/capture/fold');
 const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
@@ -52,6 +53,46 @@ describe('재획득 인자선택 화면', () => {
       }).ingest(await load(name), { profiles, manualArea: null, areaCandidates });
       expect(info.kind, name).toBe(name in truth.frames ? 'factor-reroll' : 'other');
     }
+  }, 60_000);
+
+  it('[인자 목록] 단추가 없으면 같은 틀(초록 사선 띠와 아래 단추)이어도 이 화면이 아니다(D380)', async () => {
+    const img = await load(Object.keys(truth.frames)[0]!);
+    // 단추 자리(1080×2520에서 600~1040, 1710~1790)를 바탕색으로 지운다
+    const k = 720 / 1080;
+    for (let y = Math.round(1710 * k); y < Math.round(1792 * k); y++)
+      for (let x = Math.round(600 * k); x < Math.round(1040 * k); x++)
+        img.data.set([255, 255, 255, 255], (y * 720 + x) * 4);
+    const info = await createFrameAnalyzer({
+      matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+      templates: async () => [],
+    }).ingest(img, { profiles, manualArea: null, areaCandidates });
+    expect(info.kind).toBe('other');
+  });
+
+  it('단추 자리를 재지 않은 태블릿에서는 단추가 어긋나도 이 화면으로 받고, 맞았는지를 진단에 남긴다(D380)', async () => {
+    const { image } = await reframe('fold/fold_reroll_r1_1.jpg', FOLD_REROLL, {
+      aspect: 1904 / 3040,
+    });
+    const buttons = async (img: typeof image) => {
+      const lines: string[] = [];
+      const r = await runFrames([async () => img, async () => img], {
+        profiles,
+        sampler: { skipSimilar: false },
+        debug: (l) => lines.push(l),
+      });
+      expect(new Set(r.kinds)).toEqual(new Set(['factor-reroll']));
+      return lines.filter((l) => l.includes('reroll button='));
+    };
+    // 화면에 들어올 때 한 번만
+    expect(await buttons(image)).toEqual([expect.stringContaining('button=1 dy=0.0000')]);
+    const { width: W, height: H } = image;
+    const blank = { ...image, data: new Uint8ClampedArray(image.data) };
+    for (let y = Math.round(0.73 * H); y < Math.round(0.79 * H); y++)
+      for (let x = Math.round(0.5 * W); x < Math.round(0.95 * W); x++)
+        blank.data.set([255, 255, 255, 255], (y * W + x) * 4);
+    expect(await buttons(blank)).toEqual([
+      expect.stringMatching(/button=0 dy=n at=255,255,255\/0 hidden=0$/),
+    ]);
   }, 60_000);
 });
 

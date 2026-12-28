@@ -4,12 +4,40 @@
  */
 import { resampleRegion, type GrayImage, type Rect, type RgbaImage } from './image.ts';
 
-/** 목록 영역을 폭 width의 회색조로 줄인다(스크롤 추정용 표본) */
+export interface ScrollSample extends GrayImage {
+  scale: number;
+  scaleY: number;
+  /** 앱 오버레이가 덮은 픽셀(1). 덮은 곳이 없으면 없다 */
+  hidden?: Uint8Array;
+}
+
+/** 표본에서 오버레이가 덮은 픽셀. 가장자리는 줄이면서 번지므로 한 칸 넓게 잡는다 */
+function hiddenPixels(
+  r: Rect,
+  w: number,
+  h: number,
+  occluded: readonly Rect[],
+): Uint8Array | undefined {
+  let out: Uint8Array | undefined;
+  for (const o of occluded) {
+    const x0 = Math.max(0, Math.floor(((o.x - r.x) * w) / r.width) - 1);
+    const x1 = Math.min(w, Math.ceil(((o.x + o.width - r.x) * w) / r.width) + 1);
+    const y0 = Math.max(0, Math.floor(((o.y - r.y) * h) / r.height) - 1);
+    const y1 = Math.min(h, Math.ceil(((o.y + o.height - r.y) * h) / r.height) + 1);
+    if (x0 >= x1 || y0 >= y1) continue;
+    out ??= new Uint8Array(w * h);
+    for (let y = y0; y < y1; y++) out.fill(1, y * w + x0, y * w + x1);
+  }
+  return out;
+}
+
+/** 목록 영역을 폭 width의 회색조로 줄인다(스크롤 추정용 표본). occluded = 앱 오버레이(img 좌표) */
 export function scrollSample(
   img: RgbaImage,
   r: Rect,
   width = 240,
-): GrayImage & { scale: number; scaleY: number } {
+  occluded: readonly Rect[] = [],
+): ScrollSample {
   const scale = Math.min(1, width / r.width);
   const w = Math.max(8, Math.round(r.width * scale));
   const h = Math.max(8, Math.round(r.height * scale));
@@ -19,7 +47,8 @@ export function scrollSample(
     const o = i * 4;
     data[i] = Math.round(rgba[o]! * 0.299 + rgba[o + 1]! * 0.587 + rgba[o + 2]! * 0.114);
   }
-  return { width: w, height: h, data, scale, scaleY: h / r.height };
+  const hidden = hiddenPixels(r, w, h, occluded);
+  return { width: w, height: h, data, scale, scaleY: h / r.height, ...(hidden && { hidden }) };
 }
 
 export interface ScrollEstimate {
@@ -33,9 +62,14 @@ export interface ScrollEstimate {
 
 /**
  * 두 표본의 세로 이동량을 찾는다. 수평 기울기가 큰(글자·테두리) 픽셀만 비교해 평평한 배경의 거짓 일치를 줄인다.
+ * 앱 오버레이가 덮은 픽셀은 양쪽 모두에서 뺀다: 제자리에 멈춘 패널이 '움직이지 않음'으로 이긴다(D369).
  * maxShift는 표본 높이 비율(기본 0.7). 겹침은 높이의 30% 이상이어야 한다.
  */
-export function estimateScroll(prev: GrayImage, cur: GrayImage, maxShift = 0.7): ScrollEstimate {
+export function estimateScroll(
+  prev: GrayImage & { hidden?: Uint8Array },
+  cur: GrayImage & { hidden?: Uint8Array },
+  maxShift = 0.7,
+): ScrollEstimate {
   if (prev.width !== cur.width || prev.height !== cur.height)
     return { dy: 0, error: 255, ok: false };
   const { width: w, height: h } = prev;
@@ -46,6 +80,7 @@ export function estimateScroll(prev: GrayImage, cur: GrayImage, maxShift = 0.7):
   for (let y = 0; y < h; y += 1) {
     for (let x = 1; x < w - 1; x += 2) {
       const i = y * w + x;
+      if (cur.hidden?.[i]) continue;
       if (Math.abs(cd[i + 1]! - cd[i - 1]!) >= 18) pts.push(i);
     }
   }
@@ -58,7 +93,7 @@ export function estimateScroll(prev: GrayImage, cur: GrayImage, maxShift = 0.7):
     for (const i of pts) {
       const y = (i / w) | 0;
       const py = y + dy;
-      if (py < 0 || py >= h) continue;
+      if (py < 0 || py >= h || prev.hidden?.[i + dy * w]) continue;
       err += Math.abs(pd[i + dy * w]! - cd[i]!);
       n++;
     }
