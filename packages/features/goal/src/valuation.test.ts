@@ -437,3 +437,13 @@ describe('목표에 쓸 공략 고르기(Goal.guideKey)', () => {
     expect(valuationOf(p, '203322')!.grade).toBe('none');
   });
 });
+
+it('회복 스킬에 다른 효과가 더해져도 회복으로 남는다(D361)', async () => {
+  const { skills } = buildGoalProfile(goal('cm40', '3'), await goalData(goal('cm40', '3')))!;
+  const category = new Map(skills.map((s) => [s.skillId, s.category]));
+  // 강철 같은 의지, 방패막이, 상황 파악, 위기 앞의 저력, U=ma2, 억수로 귀엽데이♪마린 다이브
+  for (const id of ['200441', '200442', '200662', '200761', '100321', '110011'])
+    expect(category.get(id), id).toBe('recovery');
+  // 속도가 주된 스킬: 영리청징, 기염만장, 멋들어진 달인의 솜씨
+  for (const id of ['203141', '202091', '103401221']) expect(category.get(id), id).toBe('speed');
+});
