@@ -630,13 +630,13 @@ export type TrainingRecognitionEvent =
        */
       type: 'training-spots';
       at: number;
-      /** `event`면 같은 이벤트의 `training-event`와 같다. `menu`면 훈련 메뉴에 들어온 뒤로 같다 */
+      /** `event`면 같은 이벤트의 `training-event`와 같다. `menu`면 훈련 메뉴에 들어온 뒤로 같다. null이면 앞 화면의 것 */
       key: string;
       /** 자리를 아는 화면. 화면을 나왔거나 자리를 모르면 null: 테두리를 지운다 */
       screen: 'menu' | 'event' | null;
       /** 훈련 단추(TRAINING_STATS 순) 또는 선택지(`training-event`의 choices와 같은 순서). 가렸거나 모르면 null */
       spots: (TrainingSpot | null)[];
-      /** 지금 화면에서 읽는 자리. 버블 옆 한 줄이 피한다 */
+      /** 지금 화면에서 읽는 자리. 버블 옆 한 줄이 피한다. 육성 메인처럼 `screen`이 null이어도 읽는 것이 있으면 있다 */
       avoid: NormRect[];
     }
   | {

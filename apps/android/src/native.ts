@@ -12,6 +12,7 @@ import type {
   AndroidBridge,
   AndroidEncodedFrame,
   AndroidOverlayState,
+  BubbleLine,
   OverlayOutline,
 } from '@uma/platform';
 import { captureEnd, type EndReason } from './capture-end.ts';
@@ -42,6 +43,7 @@ interface OverlayPlugin {
   setOpacity(req: { opacity: number }): Promise<void>;
   setColorMode(req: { mode: 'system' | 'light' | 'dark' }): Promise<void>;
   setOutlines(req: { outlines: readonly OverlayOutline[] }): Promise<{ drawn: boolean }>;
+  setBubbleLine(req: { line: BubbleLine | null }): Promise<{ shown: boolean }>;
   post(req: { message: string }): Promise<void>;
   addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
   addListener(ev: 'state', cb: (e: AndroidOverlayState) => void): Promise<PluginListenerHandle>;
@@ -143,6 +145,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       setClickThrough: (on) => Overlay.setClickThrough({ on }),
       onState: (cb) => listen<AndroidOverlayState>((h) => Overlay.addListener('state', h), cb),
       setOutlines: async (outlines) => (await Overlay.setOutlines({ outlines })).drawn,
+      setBubbleLine: async (line) => (await Overlay.setBubbleLine({ line })).shown,
       onOutlinesLost: (cb) => listen<void>((h) => Overlay.addListener('outlinesLost', h), cb),
       post: (message) => Overlay.post({ message: JSON.stringify(message) }),
       onMessage: (cb) =>

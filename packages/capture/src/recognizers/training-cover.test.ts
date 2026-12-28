@@ -103,6 +103,14 @@ describe('육성 HUD', () => {
   });
 });
 
+/** 추천을 두를 자리(T26)는 빼고, 이벤트에서 읽은 것만 본다 */
+function eventRecognizer() {
+  const r = trainingEventRecognizer();
+  const recognize: typeof r.recognize = async (...a) =>
+    (await r.recognize(...a)).filter((e) => e.type !== 'training-spots');
+  return { ...r, recognize };
+}
+
 describe('이벤트 화면', () => {
   const EVENT = {
     title: [0.15, 0.19, 0.8, 0.03],
@@ -110,7 +118,7 @@ describe('이벤트 화면', () => {
     choice1: [0.1, 0.5, 0.8, 0.03],
   };
   it('제목이 덮이면 읽지 않는다. 오른쪽 끝에 걸친 버블 하나는 괜찮다', async () => {
-    const r = trainingEventRecognizer();
+    const r = eventRecognizer();
     const { ctx, read } = context(() => '모퉁이에선 조심');
     const panel = { x: 100, y: 300, width: 600, height: 400 };
     expect(await r.recognize(frame(0, infoOf('training-event', EVENT, [panel])), ctx)).toEqual([]);
@@ -138,7 +146,7 @@ describe('이벤트 화면', () => {
       return recognize(img, o);
     };
     const info = infoOf('training-event', EVENT, [bubble]);
-    const e = await trainingEventRecognizer().recognize(frame(0, info), ctx);
+    const e = await eventRecognizer().recognize(frame(0, info), ctx);
     return { cut: cuts[0], e };
   };
 
@@ -167,7 +175,7 @@ describe('이벤트 화면', () => {
     expect(cut).toBeUndefined();
     expect(e).toEqual([]);
 
-    const r = trainingEventRecognizer();
+    const r = eventRecognizer();
     const { ctx, read } = context(() => '모퉁이에선 조심');
     for (let i = 0; i < 8; i++)
       expect(await r.recognize(frame(i, infoOf('training-event', EVENT, [whole])), ctx)).toEqual(
@@ -190,7 +198,7 @@ describe('패널을 옮기는 중(D131)', () => {
   /** 제목은 y 380~440 */
   const at = (y: number, height = 300) => ({ x: 100, y, width: 600, height });
   const titles = async (steps: [title: string, ...windows: Box[]][]) => {
-    const r = trainingEventRecognizer();
+    const r = eventRecognizer();
     let title = '';
     const { ctx } = context((y) => (y > 350 && y < 450 ? title : ''));
     // 글자가 다르면 그림도 다르다

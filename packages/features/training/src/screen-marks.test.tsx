@@ -158,10 +158,16 @@ const box = (n: number): AdviceSpots['spots'][number] => ({
   rect: [n / 10, 0.8, 0.1, 0.1],
   tag: [n / 10, 0.78, 0.1, 0.02],
 });
-const spots = (screen: AdviceSpots['screen'], n: number, key = 'k') =>
+const spots = (
+  screen: AdviceSpots['screen'],
+  n: number,
+  key = 'k',
+  kind: Parameters<typeof P.onSpots>[2] = S.screenKind.value,
+) =>
   P.onSpots(
     { key, screen, spots: Array.from({ length: n }, (_, i) => box(i)), avoid: [] },
     S.live.value!.conn,
+    kind,
   );
 /** 네이티브의 답까지 기다린다 */
 const settle = () => vi.advanceTimersByTimeAsync(10);
@@ -278,6 +284,35 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(await seen()).toBe('추천: 근성');
     spots('menu', 5);
     expect(await seen()).toBe('3 추천');
+  });
+
+  it('훈련을 눌러 메뉴가 사라지면 한 줄로 바꾸지 않는다. 메인으로 돌아오면 한 줄이다', async () => {
+    pressGuts();
+    spots('menu', 5);
+    expect(await seen()).toBe('3 추천');
+    S.screenKind.value = 'other';
+    spots(null, 0);
+    watchFrame('other', null);
+    expect(await seen()).toBeNull();
+    S.screenKind.value = 'training-hud';
+    spots(null, 0);
+    watchFrame('training-hud', null);
+    expect(await seen()).toBe('추천: 근성');
+  });
+
+  it('눌러 볼 훈련이 둘 이상이면 눌러 보기를 앞에 둔다: 큰 글자에서 뒤가 잘린다', async () => {
+    M.noteTrainingMenu(
+      {
+        selected: 'wit',
+        gains: [0, 0, 0, 0, 5],
+        skillPt: 3,
+        failRate: 0,
+        friendshipButtons: [true, false, false, true, false],
+      },
+      latestTurn(S.state.value)!.turn,
+    );
+    expect(bubblePick()).toBe('스피드, 근성 눌러 보기');
+    expect(await seen()).toBe('추천: 눌러 보기 스피드, 근성');
   });
 
   it('못 알아보는 화면이 이어지면 지우고, 육성 메인으로 돌아오면 다시 보인다. 버블은 그대로다', async () => {
@@ -427,6 +462,21 @@ describe('이벤트의 선택지에 두르기(T26)', () => {
     S.screenKind.value = 'other';
     for (let i = 0; i < 3; i++) watchFrame('other', null);
     expect(await seen()).toBeNull();
+  });
+
+  it('선택지를 눌러 단추가 사라지면 이벤트가 이어져도 다시 권하지 않는다', async () => {
+    open(A, B);
+    spots('event', 2, 'e1');
+    expect(await seen()).toBe('1 추천');
+    spots(null, 0, 'e1');
+    expect(await seen()).toBeNull();
+    open(A, B); // 체력을 읽어 같은 이벤트가 다시 온다
+    spots(null, 0, 'e1');
+    expect(await seen()).toBeNull();
+    spots(null, 0, 'e2');
+    await settle();
+    openAs('e2', A, B);
+    expect(await seen()).toBe(`추천: ${B}`);
   });
 
   it('화면을 벗어나지 않고 다음 이벤트로 바뀌면 새 이벤트를 읽을 때까지 지운다', async () => {

@@ -12,7 +12,7 @@ import { choiceNow, eventOnScreen } from '../overlay-state.ts';
 import { activeId, live, paused, settings, state } from '../state.ts';
 import { adviceNow, adviceOn, planNow } from './advice-state.ts';
 import { cutName, placeAdvice, type OnScreen, type ShownAdvice } from './on-screen.ts';
-import { eventSince, spots } from './spots.ts';
+import { eventSince, picked, spots } from './spots.ts';
 
 /** 설정 '게임 화면 위에 표시'. 옛 저장값에는 칸이 없다: 켬 */
 export const onScreenOn = computed(() => settings.value.value.adviceOnScreen !== false);
@@ -46,8 +46,12 @@ const shownPick = (): ShownAdvice | null => {
   if (!card || !pick) return null;
   return {
     label: m.advice.pick,
-    // 한 줄은 '추천: '으로 시작하므로 제목의 ': '는 뺀다(`레이스: 이름`)
-    name: card.title.replace(': ', ' '),
+    name:
+      pick.kind === 'press' && pick.stats.length > 1
+        ? // 큰 글자에서는 뒤가 잘린다: 그 훈련을 하라는 말로 읽히지 않게 앞에 둔다
+          m.onScreen.press(pick.stats.map((s) => m.stats[STAT_KEYS.indexOf(s)]!))
+        : // 한 줄은 '추천: '으로 시작하므로 제목의 ': '는 뺀다(`레이스: 이름`)
+          card.title.replace(': ', ' '),
     id: pick.kind === 'training' ? pick.facts.stat : pick.kind,
     target:
       pick.kind === 'training' ? { screen: 'menu', at: STAT_KEYS.indexOf(pick.facts.stat) } : null,
@@ -64,6 +68,7 @@ export const onScreenNow = computed<OnScreen>(() => {
     !stalled.value &&
     // 스스로 떠 있는 표시라 버블보다 좁다: 레이스나 이야기 장면에서 방금 한 행동을 계속 권하지 않는다
     !!reading.value &&
+    !picked.value &&
     !state.value.ended;
   const shown = !on ? null : eventOnScreen.value ? shownChoice() : shownPick();
   return placeAdvice(shown, spots.value);

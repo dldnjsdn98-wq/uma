@@ -20,6 +20,7 @@ import kr.gongbang.uma.capture.ScreenCaptureService
 import kr.gongbang.uma.device.DevicePlugin
 import kr.gongbang.uma.ocr.NativeOcrPlugin
 import kr.gongbang.uma.overlay.OutlineOverlay
+import kr.gongbang.uma.overlay.OverlayController
 import kr.gongbang.uma.overlay.OverlayKeepAliveService
 import kr.gongbang.uma.overlay.OverlayPlugin
 
@@ -108,6 +109,7 @@ class MainActivity : BridgeActivity() {
         if (current === this) {
             current = null
             OutlineOverlay.clear()
+            OverlayController.clearLine()
         }
         super.onDestroy()
     }

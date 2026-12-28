@@ -176,6 +176,8 @@ export const m = {
     setting: '게임 화면 위에 표시',
     /** 버블 옆 한 줄 */
     line: (mark: string, name: string) => `${mark}: ${name}`,
+    /** 둘 이상 */
+    press: (stats: readonly string[]) => `눌러 보기 ${stats.join(', ')}`,
   },
   planned: {
     mark: '덱에서 정함',

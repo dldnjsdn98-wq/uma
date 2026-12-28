@@ -947,7 +947,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       if (e.type === 'training-spots') {
         // 멈추기 직전에 읽던 프레임의 것이 늦게 오면 버린다
-        if (!paused.value) onSpots(e, conn);
+        if (!paused.value) onSpots(e, conn, screenKind.value);
         return;
       }
       if (e.type === 'training-skill') onSkillRead(e);

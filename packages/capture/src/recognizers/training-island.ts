@@ -44,6 +44,31 @@ const LEFT: Box = [0.106, 0.9825, 0.0665, 0.0275];
 /** '평가회까지' 아래의 숫자. 게임 열 왼쪽에서 */
 const EVAL: Box = [0.042, 0.2135, 0.08, 0.034];
 
+/** 무인도의 메뉴에서 읽는 자리. 건설 계획 표의 머리글, 아래쪽의 건설 Pt 줄, 평가회까지, 합숙이 아니면 [섬 특훈] 단추와 배지 */
+export function islandAreas({ info: { area } }: AnalyzedFrame, camp: boolean): Rect[] {
+  const unit = Math.min(area.width, (area.height * 9) / 16);
+  const column = area.x + (area.width - unit) / 2;
+  const at = ([x, y, width, height]: Box, left = area.x): Rect => ({
+    x: left + x * unit,
+    y: area.y + y * unit,
+    width: width * unit,
+    height: height * unit,
+  });
+  const { x, up, half } = SPECIAL;
+  const special: Rect = {
+    x: column + (x - half) * unit,
+    y: area.y + area.height - (up - FRIENDS.digit.y) * unit,
+    width: 2 * half * unit,
+    height: (half - FRIENDS.digit.y) * unit,
+  };
+  return [
+    at(HEADER),
+    at([LEFT_BAR[0], GAIN[1], GAIN[0] + GAIN[2] - LEFT_BAR[0], LEFT[1] + LEFT[3] - GAIN[1]]),
+    at(EVAL, column),
+    ...(camp ? [] : [special]),
+  ];
+}
+
 /** 무인도의 칸. 건설 계획 표가 없거나 가려졌으면 null */
 export async function readIsland(
   frame: AnalyzedFrame,
@@ -114,7 +139,7 @@ export async function readIsland(
 }
 
 /** [섬 특훈] 단추의 가운데(열 왼쪽에서, 화면 아래 끝에서)와 단추의 반 폭. 훈련 단추 다섯의 다음 자리다 */
-const SPECIAL = { x: 0.9055, up: 0.285, half: 0.075 };
+export const SPECIAL = { x: 0.9055, up: 0.285, half: 0.075 };
 /** 단추 안에서 그림의 색이 고른 자리 */
 const SPECIAL_AT = [
   [-0.045, 0.015],
