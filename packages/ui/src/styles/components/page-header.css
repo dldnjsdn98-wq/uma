@@ -5,9 +5,10 @@
   gap: var(--uma-space-3);
   margin-bottom: var(--uma-space-6);
 }
+/* 제목은 줄지 않는다: 자리가 없으면 글자를 쪼개는 대신 단추가 아랫줄로 내려간다(D176, T24) */
 .uma-page-header__title {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 100%;
   font-size: var(--uma-text-2xl);
   font-weight: var(--uma-weight-heavy);
   letter-spacing: var(--uma-tracking-tight);
