@@ -4,7 +4,7 @@
  */
 import { computed, effect, signal, untracked } from '@preact/signals';
 import { targetAptitudeKeys } from '@uma/domain/goal';
-import { latestTurn, resolveScenario } from '@uma/domain/training';
+import { latestRead, resolveScenario } from '@uma/domain/training';
 import { compareOffers, shortfalls, type InheritOffers } from '@uma/domain/training-advice';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets } from '@uma/feature-guides/selectors';
@@ -63,7 +63,7 @@ export const inheritNow = computed<InheritView | null>(() => {
       },
       gaps: shortfalls({
         scenarioId: resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null,
-        turn: latestTurn(s),
+        turn: latestRead(s),
         targetStats: activeGuideTargets.value?.stats ?? null,
         runnerCardId: profile?.goal.runnerCardId ?? null,
         trainee: s.deck.trainee,

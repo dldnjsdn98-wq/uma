@@ -21,6 +21,8 @@ export const Race = z
     id: NumericId,
     nameKo: z.string().min(1),
     nameJa: z.string().min(1),
+    /** 다른 한국어 표기. 이름으로 찾을 때만 쓴다(화면에는 nameKo). 다른 레이스의 이름과 같을 수 있어 턴과 함께 본다 */
+    aliases: z.array(z.string().min(1)).min(1).optional(),
     grade: RaceGrade,
     trackId: NumericId,
     courseKey: NumericId,

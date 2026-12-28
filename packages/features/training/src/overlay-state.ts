@@ -3,7 +3,13 @@
  * 바뀔 때마다 오버레이 창·안드로이드 패널로 내용을 보낸다
  */
 import { computed, effect, signal } from '@preact/signals';
-import { choiceAdvice, latestTurn, resolveScenario } from '@uma/domain/training';
+import {
+  choiceAdvice,
+  latestRead,
+  latestTurn,
+  resolveScenario,
+  type CarriedCells,
+} from '@uma/domain/training';
 import { comingPt, pointGap, shortfalls, usesTargets } from '@uma/domain/training-advice';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
@@ -15,7 +21,7 @@ import { adviceNow, adviceOn, compareNow, scenarioNow } from './advice/advice-st
 import { askAi, askNow } from './ask/ask-state.ts';
 import { choiceAdviceView, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, scenarios, skills, tiers } from './data.ts';
-import { awaitingTraining, cover, eventHeld, stalled } from './frame-watch.ts';
+import { awaitingTraining, cover, eventHeld, hudCovered, stalled } from './frame-watch.ts';
 import { deckOffer } from './deck-match-state.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
 import { inheritNow } from './inherit/inherit-state.ts';
@@ -78,7 +84,7 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
   const scenarioId = resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null;
   const target = {
     scenarioId,
-    turn: latestTurn(s),
+    turn: latestRead(s),
     targetStats: activeGuideTargets.value?.stats ?? null,
     runnerCardId: profile?.goal?.runnerCardId ?? null,
     trainee: s.deck.trainee,
@@ -99,7 +105,7 @@ export const choiceNow = computed<ChoiceAdviceView | null>(() => {
       gradeOf: grade,
       factorRun: factorRun.value,
       excluded: excludedKin.value,
-      skillPt: latestTurn(s)?.skillPt,
+      skillPt: latestRead(s)?.skillPt,
       coming: comingPt(scenarioId, latestTurn(s)?.turn),
     }),
     factorRun: factorRun.value,
@@ -124,6 +130,11 @@ export const troubleNow = computed<OverlayTrouble | null>(() => {
   return stalled.value ? 'stalled' : awaitingTraining.value ? 'away' : null;
 });
 
+/** 패널이 가려 앞 턴의 값을 보이는 칸(D350). 가린 것이 아니면 곧 읽으니 알리지 않는다 */
+export const carriedNow = computed<CarriedCells | null>(() =>
+  hudCovered.value ? (latestTurn(state.value)?.carried ?? null) : null,
+);
+
 const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
@@ -133,6 +144,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
       !state.value.ended &&
       (screenKind.value === 'training-event' || (screenKind.value === 'other' && eventHeld.value)),
     cover: cover.value,
+    carried: carriedNow.value,
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
     tiers: tiers.value,

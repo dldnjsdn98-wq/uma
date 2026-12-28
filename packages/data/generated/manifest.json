@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "bc19c9f73786cc879062c1db3748496dbae27bd801ea7c41c130296d5b9d34df",
+  "contentHash": "a77339162ad1db2f07af460b1d5e5b3023016583fa08cab70285cd21d1e43fcc",
   "files": [
     {
       "path": "affinity.json",
@@ -5470,8 +5470,8 @@
     },
     {
       "path": "races.json",
-      "bytes": 80776,
-      "sha256": "f929fcfe91acb17122fef3d00ff1b587655fb5b29e8a20880716db457af374be",
+      "bytes": 80840,
+      "sha256": "00b19859f7547ea4fff30e1bfd3e7b3e081ec64deab2038b0cca6d1bf9ac4bc2",
       "items": 331
     },
     {

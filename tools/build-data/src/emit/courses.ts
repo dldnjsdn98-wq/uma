@@ -4,7 +4,7 @@ import type { FileMeta } from '@uma/schema/data';
 import { coursePath } from '@uma/data';
 import type { RacesSource } from '../collect/races';
 import { buildCourses } from '../steps/courses';
-import { buildRaces } from '../steps/races';
+import { addRaceAliases, buildRaces } from '../steps/races';
 import { GT, source, type BuildContext } from './context';
 
 type CoursesOutput = ReturnType<typeof buildCourses>;
@@ -75,6 +75,6 @@ export function emitRaces({ emit }: BuildContext, courses: CoursesOutput): void 
       ],
       notes: races.notes,
     },
-    items: races.items,
+    items: addRaceAliases(races.items, source('race-aliases.json')),
   });
 }

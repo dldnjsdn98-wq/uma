@@ -18,7 +18,7 @@ import { latestTurn, resolveScenario } from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
-import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
+import { eventHeld, hudCovered, hudRead, stalled } from '../frame-watch.ts';
 import { excludedKin, factorRun, missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
 import {
@@ -85,7 +85,7 @@ effect(() => {
 const turnNow = computed(() => {
   if (!hudRead.value) return null;
   const t = latestTurn(state.value);
-  return cover.value === 'hud' && t?.turn !== readTurn.value ? null : t;
+  return hudCovered.value && t?.turn !== readTurn.value ? null : t;
 });
 
 /** 이벤트 화면에서는 선택지가 먼저다 */

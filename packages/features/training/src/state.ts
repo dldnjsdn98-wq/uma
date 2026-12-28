@@ -45,6 +45,7 @@ import {
   unresolvedRows,
   hudTurn,
   cleanEntries,
+  latestRead,
   latestTurn,
   resolveScenario,
   nextSeq,
@@ -645,7 +646,7 @@ export async function sendToBudget(open: boolean): Promise<number> {
   const hints = hintsForBudget(state.value, tiers.value);
   const owned = learnedForBudget(state.value, tiers.value);
   if (!(hints.length || owned.length) || !canSendBudget()) return 0;
-  const pt = latestTurn(state.value)?.skillPt;
+  const pt = latestRead(state.value)?.skillPt;
   await intents.send('skillBudget.importCandidates', {
     hints,
     // 앞서 보낸 뒤에 배운 스킬이 구입장에 남지 않게 한다(D180)

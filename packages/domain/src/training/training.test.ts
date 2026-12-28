@@ -8,6 +8,8 @@ import type {
   TrainingScenario,
 } from '@uma/schema/data';
 import {
+  latestRead,
+  latestTurn,
   buildEventIndex,
   buildSkillDictionary,
   entryFromRecognition,
@@ -2664,5 +2666,59 @@ describe('이벤트가 떴을 때의 체력과 의욕(TRN-15)', () => {
     });
     const next = replay([...log, event('event:e3', {}, '비 오는 날의 약속')], ctx).current!;
     expect([next.energy, next.mood]).toEqual([undefined, undefined]);
+  });
+});
+
+describe('이 턴에 읽지 못해 이어 온 값(D350)', () => {
+  const hud = (key: string, dateText: string, stats: number[], agree: number[], pt = 2) =>
+    E(key, {
+      kind: 'hud',
+      dateText,
+      turnsLeft: null,
+      stats,
+      skillPt: 100,
+      moodText: null,
+      energy: null,
+      agree: { stats: agree, skillPt: pt },
+    });
+  const A = '클래식급 4월 전반';
+  const B = '클래식급 4월 후반';
+  const all = (n: number) => [n, n, n, n, n];
+  const S = [600, 500, 550, 300, 400];
+  const of = (...log: TrainingEntry[]) => replay(log, {});
+
+  it('덮인 칸만 표시하고, 지금 값으로 셈할 때는 비운다', () => {
+    const s = of(
+      hud('h1', A, S, all(2)),
+      hud('h2', B, [620, 500, 550, 300, 400], [2, 0, 0, 0, 0], 0),
+    );
+    expect(latestTurn(s)).toMatchObject({
+      stats: [620, 500, 550, 300, 400],
+      carried: { stats: [false, true, true, true, true], skillPt: true },
+    });
+    expect(latestRead(s)).toMatchObject({ stats: [620, null, null, null, null], skillPt: null });
+  });
+
+  it('이 턴에 한 번 읽었으면 그 뒤에 덮여도 이 턴의 값이다. 다음 턴까지 덮이면 다시 이어 온 값이다', () => {
+    const read = [hud('h1', A, S, all(2)), hud('h2', A, S, all(0), 0)];
+    expect(latestTurn(of(...read))!.carried).toBeUndefined();
+    expect(latestTurn(of(...read, hud('h3', B, S, all(0), 0)))!.carried).toBeDefined();
+    const again = hud('h4', B, [610, 500, 550, 300, 400], all(2));
+    expect(latestTurn(of(...read, hud('h3', B, S, all(0), 0), again))!.carried).toBeUndefined();
+  });
+
+  it('사용자가 고친 칸은 이 턴의 값이다', () => {
+    const log = [hud('h1', A, S, all(2)), hud('h2', B, S, all(0), 0)];
+    const turn = latestTurn(of(...log))!.turn;
+    const fix = E('f', {
+      kind: 'set-turn',
+      turn,
+      stats: [630, null, null, null, null],
+      skillPt: 90,
+    });
+    expect(latestTurn(of(...log, fix))!.carried).toEqual({
+      stats: [false, true, true, true, true],
+      skillPt: false,
+    });
   });
 });
