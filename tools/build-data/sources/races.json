@@ -1,6 +1,6 @@
 {
   "source": "https://gametora.com/ko/umamusume/races",
-  "collectedAt": "2026-12-15",
+  "collectedAt": "2026-12-28",
   "races": [
     {
       "id": 100101,
@@ -319,10 +319,7 @@
       "course_id": 10504,
       "terrain": 1,
       "distance": 2000,
-      "direction": 1,
-      "unreleased_servers": [
-        "en"
-      ]
+      "direction": 1
     },
     {
       "id": 103001,
@@ -3723,2425 +3720,3292 @@
       "race": 100101,
       "year": 3,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 12000,
+      "fans_gain": 30
     },
     {
       "race": 100201,
       "year": 3,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 15000,
+      "fans_gain": 46
     },
     {
       "race": 100301,
       "year": 3,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 20000,
+      "fans_gain": 47
     },
     {
       "race": 100401,
       "year": 2,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 4500,
+      "fans_gain": 31
     },
     {
       "race": 100501,
       "year": 2,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 4500,
+      "fans_gain": 32
     },
     {
       "race": 100601,
       "year": 3,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 20000,
+      "fans_gain": 34
     },
     {
       "race": 100701,
       "year": 2,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 5000,
+      "fans_gain": 31
     },
     {
       "race": 100801,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 10000,
+      "fans_gain": 31
     },
     {
       "race": 100901,
       "year": 2,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 6000,
+      "fans_gain": 32
     },
     {
       "race": 101001,
       "year": 2,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 6000,
+      "fans_gain": 35
     },
     {
       "race": 101101,
       "year": 2,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 15000,
+      "fans_gain": 46
     },
     {
       "race": 101101,
       "year": 3,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 15000,
+      "fans_gain": 46
     },
     {
       "race": 101201,
       "year": 2,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 20000,
+      "fans_gain": 34
     },
     {
       "race": 101201,
       "year": 3,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 20000,
+      "fans_gain": 34
     },
     {
       "race": 101301,
       "year": 2,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 15000,
+      "fans_gain": 46
     },
     {
       "race": 101301,
       "year": 3,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 15000,
+      "fans_gain": 46
     },
     {
       "race": 101401,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 7500,
+      "fans_gain": 30
     },
     {
       "race": 101501,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 7500,
+      "fans_gain": 33
     },
     {
       "race": 101601,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 20000,
+      "fans_gain": 34
     },
     {
       "race": 101601,
       "year": 3,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 20000,
+      "fans_gain": 34
     },
     {
       "race": 101701,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 10000,
+      "fans_gain": 31
     },
     {
       "race": 101701,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 10000,
+      "fans_gain": 31
     },
     {
       "race": 101801,
       "year": 2,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 15000,
+      "fans_gain": 32
     },
     {
       "race": 101801,
       "year": 3,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 15000,
+      "fans_gain": 32
     },
     {
       "race": 101901,
       "year": 2,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 25000,
+      "fans_gain": 36
     },
     {
       "race": 101901,
       "year": 3,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 25000,
+      "fans_gain": 36
     },
     {
       "race": 102001,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 30
     },
     {
       "race": 102001,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 30
     },
     {
       "race": 102101,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 27
     },
     {
       "race": 102201,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 29
     },
     {
       "race": 102301,
       "year": 2,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 25000,
+      "fans_gain": 36
     },
     {
       "race": 102301,
       "year": 3,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 25000,
+      "fans_gain": 36
     },
     {
       "race": 102401,
       "year": 1,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 29
     },
     {
       "race": 110101,
       "year": 3,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 12000,
+      "fans_gain": 41
     },
     {
       "race": 110201,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 4000,
+      "fans_gain": 42
     },
     {
       "race": 110301,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 20
     },
     {
       "race": 110301,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 20
     },
     {
       "race": 110401,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 41
     },
     {
       "race": 110401,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 41
     },
     {
       "race": 110501,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 43
     },
     {
       "race": 110501,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 43
     },
     {
       "race": 110601,
       "year": 2,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 12000,
+      "fans_gain": 43
     },
     {
       "race": 110601,
       "year": 3,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 12000,
+      "fans_gain": 43
     },
     {
       "race": 110701,
       "year": 3,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 41
     },
     {
       "race": 110801,
       "year": 1,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 54
     },
     {
       "race": 110901,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 43
     },
     {
       "race": 111001,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 41
     },
     {
       "race": 111001,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 12000,
+      "fans_gain": 41
     },
     {
       "race": 200101,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 24
     },
     {
       "race": 200201,
       "year": 3,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1800,
+      "fans_gain": 23
     },
     {
       "race": 200301,
       "year": 3,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1900,
+      "fans_gain": 26
     },
     {
       "race": 200401,
       "year": 3,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1900,
+      "fans_gain": 26
     },
     {
       "race": 200501,
       "year": 3,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1900,
+      "fans_gain": 28
     },
     {
       "race": 200601,
       "year": 2,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1750,
+      "fans_gain": 22
     },
     {
       "race": 200701,
       "year": 3,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 200801,
       "year": 2,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1750,
+      "fans_gain": 21
     },
     {
       "race": 200901,
       "year": 3,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 201001,
       "year": 2,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1750,
+      "fans_gain": 22
     },
     {
       "race": 201101,
       "year": 3,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 201201,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 23
     },
     {
       "race": 201301,
       "year": 2,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1750,
+      "fans_gain": 22
     },
     {
       "race": 201401,
       "year": 3,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1900,
+      "fans_gain": 25
     },
     {
       "race": 201501,
       "year": 2,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1750,
+      "fans_gain": 21
     },
     {
       "race": 201601,
       "year": 2,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1800,
+      "fans_gain": 22
     },
     {
       "race": 201701,
       "year": 2,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1750,
+      "fans_gain": 22
     },
     {
       "race": 201801,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1900,
+      "fans_gain": 25
     },
     {
       "race": 201901,
       "year": 3,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1800,
+      "fans_gain": 24
     },
     {
       "race": 202001,
       "year": 2,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 2000,
+      "fans_gain": 37
     },
     {
       "race": 202001,
       "year": 3,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 2000,
+      "fans_gain": 37
     },
     {
       "race": 202101,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1900,
+      "fans_gain": 25
     },
     {
       "race": 202101,
       "year": 3,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1900,
+      "fans_gain": 25
     },
     {
       "race": 202201,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1750,
+      "fans_gain": 21
     },
     {
       "race": 202301,
       "year": 2,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1750,
+      "fans_gain": 22
     },
     {
       "race": 202401,
       "year": 2,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1750,
+      "fans_gain": 22
     },
     {
       "race": 202501,
       "year": 2,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 202501,
       "year": 3,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 202601,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 202601,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 202701,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 202701,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 202801,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 23
     },
     {
       "race": 202801,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 23
     },
     {
       "race": 202901,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1900,
+      "fans_gain": 25
     },
     {
       "race": 202901,
       "year": 3,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1900,
+      "fans_gain": 25
     },
     {
       "race": 203001,
       "year": 1,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 375,
+      "fans_gain": 17
     },
     {
       "race": 203101,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1900,
+      "fans_gain": 24
     },
     {
       "race": 203101,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1900,
+      "fans_gain": 24
     },
     {
       "race": 203201,
       "year": 1,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 375,
+      "fans_gain": 17
     },
     {
       "race": 203301,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 26
     },
     {
       "race": 203301,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 26
     },
     {
       "race": 203401,
       "year": 2,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 203401,
       "year": 3,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 2000,
+      "fans_gain": 28
     },
     {
       "race": 203601,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 13
     },
     {
       "race": 203601,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 13
     },
     {
       "race": 203701,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 15
     },
     {
       "race": 203701,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 15
     },
     {
       "race": 203801,
       "year": 3,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 15
     },
     {
       "race": 203901,
       "year": 2,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1800,
+      "fans_gain": 15
     },
     {
       "race": 204001,
       "year": 3,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1800,
+      "fans_gain": 51
     },
     {
       "race": 204101,
       "year": 2,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1800,
+      "fans_gain": 51
     },
     {
       "race": 204101,
       "year": 3,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1800,
+      "fans_gain": 51
     },
     {
       "race": 300101,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 300201,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 300301,
       "year": 2,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 17
     },
     {
       "race": 300401,
       "year": 2,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 750,
+      "fans_gain": 15
     },
     {
       "race": 300501,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 750,
+      "fans_gain": 16
     },
     {
       "race": 300601,
       "year": 2,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 17
     },
     {
       "race": 300701,
       "year": 3,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 300801,
       "year": 3,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 17
     },
     {
       "race": 300901,
       "year": 2,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 17
     },
     {
       "race": 301001,
       "year": 3,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 301101,
       "year": 2,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 750,
+      "fans_gain": 15
     },
     {
       "race": 301201,
       "year": 2,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 17
     },
     {
       "race": 301301,
       "year": 3,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 750,
+      "fans_gain": 16
     },
     {
       "race": 301401,
       "year": 3,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 301501,
       "year": 3,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 301601,
       "year": 2,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 17
     },
     {
       "race": 301701,
       "year": 3,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 301801,
       "year": 2,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1750,
+      "fans_gain": 21
     },
     {
       "race": 301901,
       "year": 3,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 302001,
       "year": 3,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 302101,
       "year": 2,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 17
     },
     {
       "race": 302201,
       "year": 2,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 750,
+      "fans_gain": 15
     },
     {
       "race": 302301,
       "year": 2,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 17
     },
     {
       "race": 302401,
       "year": 3,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 302501,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 302601,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 302701,
       "year": 3,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 17
     },
     {
       "race": 302801,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 302901,
       "year": 3,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 303001,
       "year": 2,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 303001,
       "year": 3,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 303101,
       "year": 2,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 303101,
       "year": 3,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 303201,
       "year": 2,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 303201,
       "year": 3,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 303301,
       "year": 2,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 750,
+      "fans_gain": 15
     },
     {
       "race": 303401,
       "year": 2,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 303401,
       "year": 3,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 303501,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 303501,
       "year": 3,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 303601,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 17
     },
     {
       "race": 303701,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 303701,
       "year": 3,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 303801,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 303801,
       "year": 3,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 303901,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 303901,
       "year": 3,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 304001,
       "year": 2,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 304001,
       "year": 3,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 304101,
       "year": 1,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 13
     },
     {
       "race": 304201,
       "year": 2,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 304201,
       "year": 3,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 304301,
       "year": 2,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 304301,
       "year": 3,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 304401,
       "year": 2,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 304401,
       "year": 3,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 304501,
       "year": 2,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 19
     },
     {
       "race": 304601,
       "year": 2,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 304601,
       "year": 3,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 304701,
       "year": 2,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 304701,
       "year": 3,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 304801,
       "year": 2,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 304801,
       "year": 3,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 304901,
       "year": 1,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 13
     },
     {
       "race": 305001,
       "year": 2,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 305001,
       "year": 3,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 305101,
       "year": 1,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 13
     },
     {
       "race": 305201,
       "year": 1,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 13
     },
     {
       "race": 305301,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 305301,
       "year": 3,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 305401,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 15
     },
     {
       "race": 305501,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 305501,
       "year": 3,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 305601,
       "year": 2,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 305601,
       "year": 3,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 305701,
       "year": 1,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 14
     },
     {
       "race": 305801,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1900,
+      "fans_gain": 25
     },
     {
       "race": 305801,
       "year": 3,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1900,
+      "fans_gain": 25
     },
     {
       "race": 305901,
       "year": 1,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 12
     },
     {
       "race": 306001,
       "year": 1,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 12
     },
     {
       "race": 306101,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 750,
+      "fans_gain": 17
     },
     {
       "race": 306101,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 750,
+      "fans_gain": 17
     },
     {
       "race": 306201,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 17
     },
     {
       "race": 306201,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1250,
+      "fans_gain": 17
     },
     {
       "race": 306301,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 306301,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 306401,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 14
     },
     {
       "race": 306501,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 14
     },
     {
       "race": 306601,
       "year": 2,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 306601,
       "year": 3,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 18
     },
     {
       "race": 306701,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 306701,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 306801,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 306801,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1500,
+      "fans_gain": 20
     },
     {
       "race": 306901,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 306901,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 307001,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 307001,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 16
     },
     {
       "race": 307101,
       "year": 3,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 9
     },
     {
       "race": 307201,
       "year": 3,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 52
     },
     {
       "race": 307301,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 49
     },
     {
       "race": 307301,
       "year": 3,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 49
     },
     {
       "race": 307401,
       "year": 2,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 49
     },
     {
       "race": 307401,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 49
     },
     {
       "race": 307501,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 53
     },
     {
       "race": 307501,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 1000,
+      "fans_gain": 53
     },
     {
       "race": 307601,
       "year": 2,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 10
     },
     {
       "race": 307601,
       "year": 3,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 10
     },
     {
       "race": 307701,
       "year": 2,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 10
     },
     {
       "race": 307701,
       "year": 3,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1000,
+      "fans_gain": 10
     },
     {
       "race": 400101,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 400201,
       "year": 2,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 400301,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 400401,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 400501,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 400601,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 400701,
       "year": 2,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 400801,
       "year": 3,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 400901,
       "year": 2,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 401001,
       "year": 3,
       "month": 1,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 401101,
       "year": 3,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 401201,
       "year": 2,
       "month": 1,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 401301,
       "year": 3,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 401401,
       "year": 2,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 401501,
       "year": 3,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 401601,
       "year": 3,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 401701,
       "year": 3,
       "month": 2,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 401801,
       "year": 2,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 8
     },
     {
       "race": 401901,
       "year": 3,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 402001,
       "year": 2,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 402101,
       "year": 3,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 402201,
       "year": 3,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 402301,
       "year": 3,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 402401,
       "year": 2,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 402501,
       "year": 2,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 6
     },
     {
       "race": 402601,
       "year": 3,
       "month": 3,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 402701,
       "year": 2,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 402801,
       "year": 3,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 403001,
       "year": 3,
       "month": 3,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 403101,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 403201,
       "year": 2,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 403301,
       "year": 2,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 6
     },
     {
       "race": 403501,
       "year": 2,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 403601,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 403701,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 403801,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 403901,
       "year": 2,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 404001,
       "year": 3,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 404101,
       "year": 3,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 404201,
       "year": 2,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 6
     },
     {
       "race": 404301,
       "year": 2,
       "month": 4,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 404401,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 404501,
       "year": 2,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 404601,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 404701,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 404801,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 404901,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 405001,
       "year": 2,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 1250,
+      "fans_gain": 17
     },
     {
       "race": 405101,
       "year": 3,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 405201,
       "year": 2,
       "month": 5,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 6
     },
     {
       "race": 405301,
       "year": 3,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 405401,
       "year": 2,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 8
     },
     {
       "race": 405501,
       "year": 3,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 405601,
       "year": 2,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 48
     },
     {
       "race": 405701,
       "year": 3,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 405801,
       "year": 3,
       "month": 5,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 405901,
       "year": 2,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 405901,
       "year": 3,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 406001,
       "year": 2,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 406001,
       "year": 3,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 406101,
       "year": 2,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 406101,
       "year": 3,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 406201,
       "year": 2,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 406201,
       "year": 3,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 406301,
       "year": 2,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 406301,
       "year": 3,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 406401,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 406401,
       "year": 3,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 406501,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 406501,
       "year": 3,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 406601,
       "year": 2,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 406601,
       "year": 3,
       "month": 7,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 406801,
       "year": 1,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 406901,
       "year": 2,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 406901,
       "year": 3,
       "month": 7,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 407001,
       "year": 1,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 407101,
       "year": 2,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 407101,
       "year": 3,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 407201,
       "year": 2,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 407201,
       "year": 3,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 407301,
       "year": 2,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 407301,
       "year": 3,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 407401,
       "year": 1,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 407501,
       "year": 1,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 407601,
       "year": 2,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 407601,
       "year": 3,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 407701,
       "year": 1,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 407901,
       "year": 2,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 407901,
       "year": 3,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 408001,
       "year": 2,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 408001,
       "year": 3,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 408101,
       "year": 2,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 408101,
       "year": 3,
       "month": 8,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 408201,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 408201,
       "year": 3,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 408301,
       "year": 1,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 408401,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 408401,
       "year": 3,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 408501,
       "year": 1,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 408601,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 408601,
       "year": 3,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 408701,
       "year": 1,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 408801,
       "year": 1,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 408901,
       "year": 1,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 409001,
       "year": 2,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 409001,
       "year": 3,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 409101,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 409101,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 409201,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 409201,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 409301,
       "year": 1,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 409401,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 409401,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 409501,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 409501,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 409601,
       "year": 1,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 45
     },
     {
       "race": 409701,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 409701,
       "year": 3,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 409801,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 409801,
       "year": 3,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 409901,
       "year": 1,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 45
     },
     {
       "race": 410001,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 410001,
       "year": 3,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 410101,
       "year": 2,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 410101,
       "year": 3,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 410201,
       "year": 2,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 410201,
       "year": 3,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 410301,
       "year": 1,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 410401,
       "year": 2,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 410401,
       "year": 3,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 410501,
       "year": 2,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 410501,
       "year": 3,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 410601,
       "year": 2,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 410601,
       "year": 3,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 410701,
       "year": 2,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 410701,
       "year": 3,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 410801,
       "year": 2,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 410801,
       "year": 3,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 410901,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 410901,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 411001,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 411001,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 411101,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 411101,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 49
     },
     {
       "race": 411201,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 411201,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 411301,
       "year": 2,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 411301,
       "year": 3,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 50
     },
     {
       "race": 411401,
       "year": 1,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 5
     },
     {
       "race": 411501,
       "year": 2,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 411501,
       "year": 3,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 411601,
       "year": 2,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 411601,
       "year": 3,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 411801,
       "year": 3,
       "month": 2,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 10
     },
     {
       "race": 411901,
       "year": 3,
       "month": 4,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 412001,
       "year": 2,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 412001,
       "year": 3,
       "month": 6,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 412101,
       "year": 2,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 412101,
       "year": 3,
       "month": 6,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 412201,
       "year": 2,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 412201,
       "year": 3,
       "month": 8,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 11
     },
     {
       "race": 412301,
       "year": 2,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 412301,
       "year": 3,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 412401,
       "year": 2,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 412401,
       "year": 3,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 9
     },
     {
       "race": 450101,
       "year": 1,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 450201,
       "year": 1,
       "month": 9,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 450301,
       "year": 1,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 450401,
       "year": 1,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 450501,
       "year": 1,
       "month": 10,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 450601,
       "year": 1,
       "month": 10,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 450701,
       "year": 1,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 450801,
       "year": 1,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 450901,
       "year": 1,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451001,
       "year": 1,
       "month": 11,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451101,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451201,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451301,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451401,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451501,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451601,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451701,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451801,
       "year": 1,
       "month": 11,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 451901,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 452001,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 452101,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 452201,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 452301,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 452401,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 452501,
       "year": 1,
       "month": 12,
-      "half": 1
+      "half": 1,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 452601,
       "year": 1,
       "month": 12,
-      "half": 2
+      "half": 2,
+      "fans_needed": 350,
+      "fans_gain": 44
     },
     {
       "race": 931201,
       "year": 2,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 56
     },
     {
       "race": 931202,
       "year": 3,
       "month": 9,
-      "half": 1
+      "half": 1,
+      "fans_needed": 2000,
+      "fans_gain": 56
     }
-  ]
+  ],
+  "fansFirst": {
+    "1": 500,
+    "2": 600,
+    "3": 700,
+    "4": 1400,
+    "5": 1600,
+    "6": 1800,
+    "7": 1820,
+    "8": 1900,
+    "9": 2200,
+    "10": 2300,
+    "11": 2400,
+    "12": 2900,
+    "13": 3100,
+    "14": 3300,
+    "15": 3500,
+    "16": 3600,
+    "17": 3800,
+    "18": 3900,
+    "19": 4000,
+    "20": 4100,
+    "21": 5200,
+    "22": 5400,
+    "23": 5500,
+    "24": 5700,
+    "25": 5900,
+    "26": 6200,
+    "27": 6500,
+    "28": 6700,
+    "29": 7000,
+    "30": 10000,
+    "31": 10500,
+    "32": 11000,
+    "33": 12000,
+    "34": 15000,
+    "35": 20000,
+    "36": 30000,
+    "37": 7000,
+    "38": 5200,
+    "39": 3800,
+    "40": 3800,
+    "41": 6000,
+    "42": 4500,
+    "43": 8000,
+    "44": 1000,
+    "45": 1700,
+    "46": 13000,
+    "47": 13500,
+    "48": 2000,
+    "49": 2500,
+    "50": 2600,
+    "51": 3200,
+    "52": 2700,
+    "53": 2100,
+    "54": 4200,
+    "55": 44000,
+    "56": 5000,
+    "57": 3000
+  }
 }

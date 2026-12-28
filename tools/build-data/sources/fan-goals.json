@@ -1,0 +1,543 @@
+{
+  "source": "https://gametora.com/ko/umamusume/characters",
+  "collectedAt": "2026-12-28",
+  "items": [
+    {
+      "character": 1002,
+      "goals": [
+        {
+          "turn": 27,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1006,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1013,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1015,
+      "goals": [
+        {
+          "turn": 28,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1020,
+      "goals": [
+        {
+          "turn": 25,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1021,
+      "goals": [
+        {
+          "turn": 29,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1022,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1024,
+      "goals": [
+        {
+          "turn": 37,
+          "fans": 10000
+        }
+      ]
+    },
+    {
+      "character": 1025,
+      "goals": [
+        {
+          "turn": 26,
+          "fans": 4000
+        }
+      ]
+    },
+    {
+      "character": 1028,
+      "goals": [
+        {
+          "turn": 23,
+          "fans": 3000
+        },
+        {
+          "turn": 37,
+          "fans": 10000
+        }
+      ]
+    },
+    {
+      "character": 1034,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1038,
+      "goals": [
+        {
+          "turn": 23,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1039,
+      "goals": [
+        {
+          "turn": 31,
+          "fans": 7000
+        }
+      ]
+    },
+    {
+      "character": 1043,
+      "goals": [
+        {
+          "turn": 25,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1047,
+      "goals": [
+        {
+          "turn": 27,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1052,
+      "goals": [
+        {
+          "turn": 37,
+          "fans": 5000
+        },
+        {
+          "turn": 45,
+          "fans": 9000
+        },
+        {
+          "turn": 48,
+          "fans": 12000
+        }
+      ]
+    },
+    {
+      "character": 1053,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        },
+        {
+          "turn": 29,
+          "fans": 6000
+        }
+      ]
+    },
+    {
+      "character": 1054,
+      "goals": [
+        {
+          "turn": 25,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1055,
+      "goals": [
+        {
+          "turn": 27,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1058,
+      "goals": [
+        {
+          "turn": 31,
+          "fans": 6000
+        },
+        {
+          "turn": 44,
+          "fans": 15000
+        }
+      ]
+    },
+    {
+      "character": 1064,
+      "goals": [
+        {
+          "turn": 35,
+          "fans": 9000
+        }
+      ]
+    },
+    {
+      "character": 1066,
+      "goals": [
+        {
+          "turn": 29,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1068,
+      "goals": [
+        {
+          "turn": 30,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1071,
+      "goals": [
+        {
+          "turn": 30,
+          "fans": 6000
+        }
+      ]
+    },
+    {
+      "character": 1073,
+      "goals": [
+        {
+          "turn": 33,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1076,
+      "goals": [
+        {
+          "turn": 25,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1077,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1080,
+      "goals": [
+        {
+          "turn": 32,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1081,
+      "goals": [
+        {
+          "turn": 26,
+          "fans": 5000
+        },
+        {
+          "turn": 38,
+          "fans": 10000
+        }
+      ]
+    },
+    {
+      "character": 1082,
+      "goals": [
+        {
+          "turn": 33,
+          "fans": 7000
+        }
+      ]
+    },
+    {
+      "character": 1083,
+      "goals": [
+        {
+          "turn": 26,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1089,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1090,
+      "goals": [
+        {
+          "turn": 23,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1091,
+      "goals": [
+        {
+          "turn": 30,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1093,
+      "goals": [
+        {
+          "turn": 32,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1096,
+      "goals": [
+        {
+          "turn": 27,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1097,
+      "goals": [
+        {
+          "turn": 25,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1098,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1099,
+      "goals": [
+        {
+          "turn": 31,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1100,
+      "goals": [
+        {
+          "turn": 30,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1102,
+      "goals": [
+        {
+          "turn": 28,
+          "fans": 4000
+        }
+      ]
+    },
+    {
+      "character": 1103,
+      "goals": [
+        {
+          "turn": 30,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1104,
+      "goals": [
+        {
+          "turn": 30,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1105,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1106,
+      "goals": [
+        {
+          "turn": 34,
+          "fans": 8000
+        }
+      ]
+    },
+    {
+      "character": 1107,
+      "goals": [
+        {
+          "turn": 30,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1111,
+      "goals": [
+        {
+          "turn": 27,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1115,
+      "goals": [
+        {
+          "turn": 28,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1117,
+      "goals": [
+        {
+          "turn": 27,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1118,
+      "goals": [
+        {
+          "turn": 23,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1121,
+      "goals": [
+        {
+          "turn": 23,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1132,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1134,
+      "goals": [
+        {
+          "turn": 23,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1135,
+      "goals": [
+        {
+          "turn": 29,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1136,
+      "goals": [
+        {
+          "turn": 27,
+          "fans": 5000
+        }
+      ]
+    },
+    {
+      "character": 1137,
+      "goals": [
+        {
+          "turn": 24,
+          "fans": 3000
+        }
+      ]
+    },
+    {
+      "character": 1149,
+      "goals": [
+        {
+          "turn": 23,
+          "fans": 3000
+        }
+      ]
+    }
+  ]
+}
