@@ -118,7 +118,7 @@ internal class PanelWindow(
         params.flags = if (on) params.flags and flag.inv() else params.flags or flag
     }
 
-    /** 기억한 비율로 지금 화면에 다시 놓는다(창 갱신은 부르는 쪽이) */
+    /** 기억한 비율로(없으면 화면비에 맞는 처음 자리에) 다시 놓는다(창 갱신은 부르는 쪽이) */
     fun place(prefs: OverlayPrefs) {
         val box = box(prefs)
         params.x = box.x
@@ -129,7 +129,8 @@ internal class PanelWindow(
 
     private fun box(p: OverlayPrefs): OverlayGeometry.Box {
         val (sw, sh) = screen.size()
-        val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, screen.dp(MIN_DP))
+        if (!p.panelPlaced) return PanelPlace.first(sw, sh, screen.insets(), screen::dp)
+        val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, screen.dp(MIN_W_DP), screen.dp(MIN_H_DP))
         return screen.safe(OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh))
     }
 
@@ -144,7 +145,8 @@ internal class PanelWindow(
         /** 패널 위 여백(손잡이 줄). 바탕색만 있어 프레임에 패널이 찍혔는지 보는 자리 */
         const val TOP_MARGIN_DP = 14
 
-        /** 패널 최소 폭·높이 */
-        const val MIN_DP = 200
+        /** 패널 최소 폭·높이. 폰의 제목 띠와 선택지 사이에 들어가는 높이다(PanelPlace) */
+        const val MIN_W_DP = 200
+        const val MIN_H_DP = 150
     }
 }
