@@ -29,8 +29,22 @@ vi.mock('@uma/feature-planner/selectors', async () => {
 });
 vi.mock('./state.ts', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeId: signal(null), records: signal([]) };
+  return {
+    activeId: signal(null),
+    records: signal([]),
+    state: signal({ parentLinks: ['ind-dad', null] }),
+  };
 });
+// 부모 하나(장거리 3★, 조부모는 모름)
+vi.mock('@uma/feature-factors/selectors', () => ({
+  factorIndividuals: {
+    byId: (id: string) =>
+      id === 'ind-dad'
+        ? { factors: [{ name: '장거리', stars: 3, category: 'aptitude' }] }
+        : undefined,
+  },
+  factorRaisings: { byId: () => undefined },
+}));
 vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
   const d = (krDate: string | null, krEstimated: string | null = null) => ({
@@ -388,6 +402,27 @@ describe('육성 목적과 출주표', () => {
     done();
   });
 
+  it('적성: 연결한 부모로 계산한 값을 보이고, 고친 값으로 출주표 목록을 거른다(T25)', async () => {
+    const done = await setup();
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={deck} onClose={() => {}} onSave={onSave} />);
+    click(m.aptitude.title(0));
+    const long = screen.getByLabelText<HTMLSelectElement>(m.aptitude.names.long);
+    const mile = screen.getByLabelText<HTMLSelectElement>(m.aptitude.names.mile);
+    expect(long.options[0]!.textContent).toBe(m.aptitude.auto('D', 'least'));
+    expect(mile.options[0]!.textContent).toBe('A');
+    click('출주표');
+    expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    fireEvent.change(long, { target: { value: '7' } });
+    expect(screen.getByRole('button', { name: m.aptitude.title(1) })).toBeTruthy();
+    expect(screen.getByLabelText('클래식 10월 후반 레이스')).toBeTruthy();
+    click(m.deck.apply);
+    expect(onSave.mock.calls[0]![3]).toEqual({ aptitudes: { long: 7 } });
+    fireEvent.change(long, { target: { value: '' } });
+    expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    done();
+  });
+
   it('같은 육성마의 지난 출주표를 불러온다. 지금 육성의 것은 아니다', async () => {
     const done = await setup();
     const onSave = vi.fn();
@@ -401,7 +436,7 @@ describe('육성 목적과 출주표', () => {
 
   it('덱을 불러오면 그 덱의 목적이 골라지고, 바꾸거나 풀 수 있다', () => {
     const onSave = vi.fn();
-    const plan = { purpose: null, entries: [], decided: false };
+    const plan = { purpose: null, entries: [], aptitudes: {}, decided: false };
     render(<DeckDialog open initial={deck} plan={plan} onClose={() => {}} onSave={onSave} />);
     const load = (value: string) =>
       fireEvent.change(screen.getByLabelText('불러오기'), { target: { value } });

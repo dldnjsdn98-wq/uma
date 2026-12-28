@@ -54,6 +54,7 @@ import {
   replay,
   type MenuGains,
   type PlannedChoice,
+  type AptitudeEdits,
   type RaceEntry,
   type TrainingPurpose,
   type TrainingDeck,
@@ -601,6 +602,9 @@ export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
 /** 출주표를 통째로 바꾼다(빈 목록 = 비움) */
 export const setRaceEntries = (entries: readonly RaceEntry[]) =>
   append({ kind: 'race-entries', entries: cleanEntries(entries) });
+/** 고친 적성을 통째로 바꾼다 */
+export const setAptitudes = (trainee: string | null, aptitudes: AptitudeEdits) =>
+  append({ kind: 'aptitudes', trainee, aptitudes });
 /** 육성 목적(null = 정하지 않음: 덱으로 짐작한다) */
 export const setPurpose = (purpose: TrainingPurpose | null, fromDeck = false) =>
   append({ kind: 'set-purpose', purpose, ...(fromDeck && { fromDeck }) });

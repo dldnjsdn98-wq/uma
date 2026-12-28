@@ -153,6 +153,21 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+/* 적성: 이름과 고르는 칸을 좁으면 한 줄, 넓으면 두세 줄로 */
+.training-aptitudes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--uma-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.training-aptitude {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--uma-space-2);
+}
 .training-sources {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

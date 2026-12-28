@@ -6,6 +6,7 @@ import {
   EMPTY_DECK,
   resolveScenario,
   scenarioOptions,
+  type AptitudeEdits,
   type DeckSlotRef,
   type PlannedChoice,
   type RaceEntry,
@@ -21,8 +22,9 @@ import { catalog, scenarios } from './data.ts';
 import { m } from './messages.ts';
 import { slotLabel } from './model.ts';
 import { lastScenario } from './last-scenario.ts';
-import { EntriesField, PurposePick } from './RunPlan.tsx';
-import { records } from './state.ts';
+import { AptitudeField, EntriesField, PurposePick } from './RunPlan.tsx';
+import { aptitudesFor } from './run-aptitudes.ts';
+import { records, state } from './state.ts';
 import {
   applySource,
   planParentLinks,
@@ -166,10 +168,12 @@ export function DeckDialog({ open, ...rest }: DeckDialogProps) {
 export interface RunPlan {
   purpose: TrainingPurpose | null;
   entries: readonly RaceEntry[];
+  /** 고친 적성. 육성마를 바꾸면 비운다 */
+  aptitudes: AptitudeEdits;
   /** 목적을 사용자가 직접 골랐다: 덱을 불러와도 바꾸지 않는다 */
   decided: boolean;
 }
-const EMPTY_PLAN: RunPlan = { purpose: null, entries: [], decided: false };
+const EMPTY_PLAN: RunPlan = { purpose: null, entries: [], aptitudes: {}, decided: false };
 
 interface DeckDialogProps {
   open: boolean;
@@ -204,6 +208,9 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
   const [purpose, setPurpose] = useState(planned.purpose);
   const [decided, setDecided] = useState(planned.decided);
   const [entries, setEntries] = useState(planned.entries);
+  const [aptitudes, setAptitudes] = useState(planned.aptitudes);
+  /** 고친 적성은 그 육성마의 것이다 */
+  const dropAptitudes = () => setAptitudes((a) => (Object.keys(a).length ? {} : a));
   const view = catalog.value;
   const options = usePickerOptions(view);
 
@@ -211,7 +218,9 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
   const load = (value: string) => {
     const o = sources.find((x) => x.value === value);
     if (!o) return;
-    setDeck((d) => applySource(d, o.source, deckSelection.value, plannerTrainings.value));
+    const next = applySource(deck, o.source, deckSelection.value, plannerTrainings.value);
+    if (next.trainee !== deck.trainee) dropAptitudes();
+    setDeck(next);
     // 덱은 부모를 바꾸지 않는다: 가계도에서 불러온 연결을 그대로 둔다(D247)
     if (o.source.kind === 'plan') setLinks(planParentLinks(o.source, plannerTrainings.value));
     setChoices((cur) => sourceChoices(o.source, deckSelection.value) ?? cur);
@@ -221,6 +230,12 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
     setSlot(null);
   };
 
+  // 이 창에서 아직 바꾸지 않은 부모는 지금 육성의 연결을 쓴다
+  const auto = aptitudesFor(
+    deck.trainee,
+    links.map((id, i) => id ?? (initial ? state.value.parentLinks[i]! : null)),
+    {},
+  );
   const scenario = scenarioSelect(deck.scenario);
   const guessed = !initial && !!opened.scenario && deck.scenario === opened.scenario;
 
@@ -233,6 +248,7 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
       else n.parents[slot.index] = id;
       return n;
     });
+    if (slot.kind === 'trainee' && id !== deck.trainee) dropAptitudes();
     // 빈 칸을 채웠으면 같은 줄의 다음 빈 칸으로 이어 간다. 고쳤거나 비웠으면 닫는다
     setSlot(id && !idAt(deck, slot) ? nextEmpty(deck, slot) : null);
   };
@@ -269,6 +285,7 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
                   decided,
                 }),
                 ...(entries !== planned.entries && { entries }),
+                ...(aptitudes !== planned.aptitudes && { aptitudes }),
               },
               guessed ? deck.scenario : null,
             )
@@ -332,7 +349,13 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
             setDecided(p !== null);
           }}
         />
-        <EntriesField trainee={deck.trainee} entries={entries} onChange={setEntries} />
+        {auto && <AptitudeField auto={auto} edits={aptitudes} onChange={setAptitudes} />}
+        <EntriesField
+          trainee={deck.trainee}
+          aptitudes={auto && { ...auto.values, ...aptitudes }}
+          entries={entries}
+          onChange={setEntries}
+        />
         {slot && (
           <div class="training-deck__picker">
             <strong>{m.deck.pickFor(slotLabel(slot))}</strong>
