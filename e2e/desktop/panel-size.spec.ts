@@ -123,15 +123,19 @@ async function openPanel() {
   const app = await launchApp();
   const win = await app.firstWindow();
   await win.waitForLoadState();
+  // 앱 창이 자기 값을 늦게 보내 시험 값을 덮지 않게, 패널을 열기 전에 앱 창의 전달을 끊는다
+  await win.evaluate(() => {
+    BroadcastChannel.prototype.postMessage = () => {};
+  });
   const [panel] = await Promise.all([
     app.waitForEvent('window'),
     win.evaluate(() => window.umaDesktop!.overlay!.open('training', false)),
   ]);
   await expect(panel.locator('.training-overlay')).toBeVisible();
-  /** 창이 듣기 시작하기 전에 보낸 것은 사라지므로 보일 때까지 다시 보낸다 */
+  /** 패널 안의 다른 채널로 보낸다. 듣기 시작하기 전에 보낸 것은 사라지므로 보일 때까지 다시 보낸다 */
   const send = (snapshot: object, shown: string) =>
     expect(async () => {
-      await win.evaluate((data) => {
+      await panel.evaluate((data) => {
         const ch = new BroadcastChannel('uma-overlay:training');
         ch.postMessage({ t: 'data', data });
         ch.close();
