@@ -40,6 +40,12 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     match: /인벤|inven\.co\.kr/,
   },
   {
+    name: '한국 서버 육성 기록',
+    use: '시나리오 이벤트의 결과',
+    checkedAt: '2026-12-29',
+    match: /^한국 서버 육성 기록$/,
+  },
+  {
     name: '우마무스메 일본 공식 공지',
     use: '미래시 일정, 시나리오 소개',
     url: 'https://umamusume.jp/news/',
