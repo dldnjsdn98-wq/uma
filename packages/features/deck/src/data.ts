@@ -5,7 +5,9 @@ import { DATA_BASE } from '@uma/runtime';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import type {
   GuideFile,
+  SkillDetail,
   SupportPerformanceSlim,
+  SupportSkillBonus,
   TrainingEvent,
   TrainingEventsFile,
 } from '@uma/schema/data';
@@ -24,6 +26,8 @@ export interface DeckData {
   guides: readonly GuideFile[];
   /** 이벤트 선택지가 갈리는 카드 → 함께 얻는 스킬 묶음들. 없는 카드는 이벤트 스킬을 모두 함께 얻는다 */
   skillOptions: ReadonlyMap<string, readonly (readonly string[])[]>;
+  /** 가진 스킬의 수만큼 강해지는 카드(그런 카드만). 못 읽으면 빈 목록 */
+  skillBonus: ReadonlyMap<string, SupportSkillBonus>;
 }
 
 /** 읽어 둔 카탈로그·스킬 인덱스. 읽기 전이거나 못 읽었으면 null */
@@ -51,19 +55,38 @@ export function loadDeckData(): Promise<DeckData> {
     data()
       .guides()
       .catch(() => [] as GuideFile[]),
+    // 알림 한 줄에만 쓴다
+    data()
+      .load('supportSkillBonus')
+      .then((f) => f.items)
+      .catch(() => [] as SupportSkillBonus[]),
   ])
-    .then(([{ catalog, index }, perf, options, guides]) => ({
+    .then(([{ catalog, index }, perf, options, guides, bonus]) => ({
       catalog,
       index,
       performance: perf.items,
       skillOptions: new Map(options.items.map((o) => [o.id, o.options])),
       guides,
+      skillBonus: new Map(bonus.map((b) => [b.supportId, b])),
     }))
     .catch((e: unknown) => {
       cached = null;
       throw e;
     });
   return cached;
+}
+
+let details: Promise<ReadonlyMap<string, SkillDetail>> | null = null;
+/** 스킬 상세(효과). 크므로 쓰는 화면이 부를 때만 읽는다 */
+export function loadSkillDetails() {
+  details ??= data()
+    .load('skillDetails')
+    .then((f) => new Map(f.items.map((d) => [d.id, d])))
+    .catch((e: unknown) => {
+      details = null;
+      throw e;
+    });
+  return details;
 }
 
 export interface SupportEvents {
