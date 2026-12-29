@@ -22,6 +22,7 @@ import { eventHeld, hudCovered, hudRead, stalled } from '../frame-watch.ts';
 import { excludedKin, factorRun, missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
 import { aptitudesNow } from '../run-aptitudes.ts';
+import { skillBonusOf } from '../skill-bonus-data.ts';
 import {
   activeId,
   activeLog,
@@ -128,6 +129,7 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     racesInRow: racesInRow(s),
     factorRun: factorRun.value,
     excluded: excludedKin.value,
+    skillBonus: skillBonusOf(s.deck.supports),
     support: (id) => catalog.value?.support(id),
     races: races.value,
     fanGoals: fanGoals.value,
