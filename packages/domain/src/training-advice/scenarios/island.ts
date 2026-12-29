@@ -4,6 +4,7 @@
  */
 import { DEBUT_TURN, type StatName } from '../../training/index.ts';
 import {
+  BIGGER_GAIN,
   BOOK_PT,
   END_TURN,
   DOOMED_FRIENDS,
@@ -53,6 +54,7 @@ export const island: ScenarioStyle = {
   fixed: FIXED,
   lastCampFail: LAST_CAMP_FAIL,
   weakRace: 'Pre-OP',
+  biggerGain: BIGGER_GAIN,
   raceUnderPt: LOW_TRAINING_PT,
   outingFrom: OUTING_FROM_TURN,
   restBuildsNothing: true,

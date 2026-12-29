@@ -220,6 +220,7 @@ export const m = {
         fail: (rate: number | null) => (rate == null ? '실패율 모름' : `실패 ${rate}%`),
         plan: '건설 계획 채움',
         friendship: (n: number | null) => (n != null && n > 1 ? `우정 ${n}명` : '우정 훈련'),
+        over: (by: number) => `스탯 +${by}`,
         bond: (n: number) => `우정 쌓기 ${n}명`,
         hint: '힌트 표시',
         points: '스킬 Pt',

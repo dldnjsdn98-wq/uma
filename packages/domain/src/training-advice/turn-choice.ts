@@ -27,6 +27,7 @@ import {
   scenarioWastes,
   styleOf,
 } from './scenario.ts';
+import { DEBUT_TURN } from '../training/index.ts';
 import { trainingFacts, type PressedTrainings } from './trainings.ts';
 import {
   FACTOR_POINTS,
@@ -202,8 +203,39 @@ function factorLine(pressed: readonly TurnChoice[], press: readonly Press[]): Tu
   ];
 }
 
+/** 우정이 1명뿐인 p보다 스탯이 뚜렷이 더 오르고 다른 점도 못하지 않으면 더 오르는 양(시나리오 규칙). 하나라도 못 읽었으면 null */
+function outgains(f: TrainingFacts, p: TrainingFacts, min: number): number | null {
+  const by = (f.shown.gain ?? NaN) - (p.shown.gain ?? NaN);
+  if (!(by >= min) || p.friends !== 1 || p.unknown.includes('friendship')) return null;
+  if (f.skillPt == null || p.skillPt == null || f.skillPt < p.skillPt) return null;
+  if (!isSafe(f) || p.failRate == null || p.plan != null || p.bond > f.bond) return null;
+  if (p.hint && !f.hint) return null;
+  return p.fill != null && (f.fill ?? -1) < p.fill ? null : by;
+}
+
+/** 가장 앞의 훈련이 우정 1명뿐일 때 그보다 먼저 둘 훈련. 데뷔 전에는 우정을 쌓는 순서가 따로 있다 */
+function bigger(i: AdviceInput, facts: readonly TrainingFacts[], top: TrainingFacts | undefined) {
+  const min = styleOf(i.scenarioId)?.biggerGain;
+  if (!min || !top || i.factorRun || (i.turn?.turn ?? 0) <= DEBUT_TURN) return null;
+  const [most] = facts
+    .flatMap((f) => {
+      const by = f === top ? null : outgains(f, top, min);
+      return by == null ? [] : [{ f, by }];
+    })
+    .sort((a, b) => b.by - a.by || orderBy(TRAINING_POINTS)(a.f, b.f));
+  return most ? { f: most.f, over: { stat: top.stat, by: most.by } } : null;
+}
+
+/** 순서를 견줄 때 추천한 훈련의 자리: 우정 1명인 훈련보다 앞에 뒀으면 그 훈련의 자리다 */
+const placeOf = ({ facts: f, over }: Training, facts: readonly TrainingFacts[]) =>
+  facts.find((x) => x.stat === over?.stat) ?? f;
+
 /** 훈련 줄에 설 것들(앞이 먼저): 눌러 본 훈련과, 단추로만 아는 안 눌러 본 훈련 */
-function trainingLine(i: AdviceInput, { facts, friendly, hinted }: PressedTrainings): TurnChoice[] {
+function trainingLine(
+  i: AdviceInput,
+  { facts, friendly, hinted }: PressedTrainings,
+  scenario: boolean,
+): TurnChoice[] {
   const factor = !!i.factorRun;
   const order = orderBy(pointsOf(i));
   const reasoned = facts.filter((f) => hasReason(f, facts));
@@ -217,7 +249,11 @@ function trainingLine(i: AdviceInput, { facts, friendly, hinted }: PressedTraini
   if (hinted) press.push({ kind: 'press', why: 'hint', ...hinted });
   const [best] = pressed;
   const [open] = press;
-  const line: TurnChoice[] = pressed.map((f) => asTraining(f, facts, factor));
+  const big = scenario ? bigger(i, facts, best) : null;
+  const line: TurnChoice[] = [
+    ...(big ? [{ ...asTraining(big.f, facts, factor), over: big.over }] : []),
+    ...pressed.filter((f) => f !== big?.f).map((f) => asTraining(f, facts, factor)),
+  ];
   if (factor) return factorLine(line, press);
   if (!open) return line;
   // 안 눌러 본 우정 훈련은 우정이 아닌 훈련보다, 안 눌러 본 힌트는 채우는 양뿐인 훈련보다 먼저 볼 만하다
@@ -310,7 +346,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   const mood = care ? lowMood(i) : null;
   const race = off.has('race') ? null : raceForGoal(i);
   const factor = !!i.factorRun;
-  const inOrder = trainingLine(i, pressed);
+  const inOrder = trainingLine(i, pressed, !off.has('scenario'));
   // 체력이 낮으면 휴식보다 먼저 할 만한 훈련만 휴식 앞에 선다. 안 눌러 본 것은 그런 훈련이 있을 때만 함께 선다
   // 본육성에서 스킬 Pt만 이유면 쉬는 것이 먼저다
   const good = inOrder.filter(
@@ -586,7 +622,7 @@ function reread(
         pick?.kind !== 'training' ||
         order(
           { ...f, failRate: 0, fill: f.unknown.includes('fill') ? Infinity : f.fill },
-          pick.facts,
+          placeOf(pick, facts),
         ) < 0,
     )
     .map((f) => f.stat);
@@ -694,7 +730,13 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
       ? null
       : lit?.kind === 'press'
         ? lit.stats[0]
-        : pressMore(i, off, pick, (a, b) => order(a, b) < 0, lined.deadline);
+        : pressMore(
+            i,
+            off,
+            pick,
+            (a, b) => order(a, pick?.kind === 'training' ? placeOf(pick, lined.facts) : b) < 0,
+            lined.deadline,
+          );
   const told = tell(pick);
   return { pick: told && more ? { ...told, more } : told, alt: tell(alt) };
 }
@@ -714,7 +756,9 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
   const base = withLate(i, lined, firstTwo(i, off, lined));
   if (off.has('scenario')) return base;
   const { pick, alt } = base;
-  const best = [...lined.facts].sort(orderBy(pointsOf(i)))[0];
+  const ahead = lined.trainings.find((c) => c.kind === 'training' && c.over);
+  const best =
+    ahead?.kind === 'training' ? ahead.facts : [...lined.facts].sort(orderBy(pointsOf(i)))[0];
   const asked = gimmickChoices(i, off, { ...lined, best }, (f) =>
     asTraining(f, lined.facts, !!i.factorRun),
   ).filter((c) => !tooRiskyAlt(c) || (!!pick && same(c, pick)));

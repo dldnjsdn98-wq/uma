@@ -278,6 +278,8 @@ export interface ScenarioStyle {
   firstRace?: Race['grade'];
   /** 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없을 때 대안으로 낼 레이스의 가장 낮은 등급 */
   weakRace?: Race['grade'];
+  /** 데뷔 뒤, 우정 1명뿐인 훈련보다 스탯 합이 이만큼 더 오르고 다른 점도 못하지 않은 훈련이 먼저다. 본육성만 */
+  biggerGain?: number;
   /** 여름 합숙의 마지막 턴에 우정 훈련이면 감수하는 실패율. 본육성만 */
   lastCampFail?: number;
   /** 우정이 많아야 1명이고 스킬 Pt가 모두 이보다 적으면 레이스를 대안으로, 할 만한 훈련도 없으면 추천으로 낸다. 본육성만 */
@@ -363,6 +365,8 @@ type Action =
       onlySafe: boolean;
       /** 눌러 본 다른 훈련보다 모든 점에서 낫거나 같음 */
       best: boolean;
+      /** 우정이 1명인 이 훈련(stat)보다 스탯 합이 by만큼 더 올라 먼저 둠 */
+      over?: { stat: StatName; by: number };
       /** 대안일 때: 추천보다 나은 점(by = 그 차이)과 못한 점 */
       versus?: { better: TrainingPoint; by: number | null; worse: TrainingPoint };
     };

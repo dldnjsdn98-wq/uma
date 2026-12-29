@@ -185,6 +185,9 @@ export const advice = {
     failEnd: (rate: number | null) => (rate == null ? '실패율을 못 읽었어요' : `실패 ${rate}%예요`),
     /** 데뷔 전: 특훈권이 아직 버려지지 않는 훈련의 이유 뒤에 붙는다 */
     later: '섬 특훈은 다음 턴에 써도 돼요',
+    /** 우정이 1명뿐인 훈련(stat)보다 먼저 둠 */
+    over: (stat: string, by: number) => `우정 1명인 ${stat}보다 스탯이 ${by} 더 올라요`,
+    overShort: (by: number) => `스탯 ${by} 더 오름`,
     hinted: '힌트 표시',
     /** 지금 가진 특훈권이 이 훈련으로 버려짐 */
     ticket: '하면 특훈권이 버려져요',
@@ -244,6 +247,7 @@ export const advice = {
       fail: (max: number) => `실패율 ${max}%까지는 눌러 볼 만하다는 공략을 따라요`,
       points: (gap: number, coming: number) =>
         `힌트를 받은 스킬을 모두 사려면 스킬 Pt가 적어도 ${n(gap)} 모자라요. ${coming ? `정해진 이벤트로 들어올 ${n(coming)}까지 셌어요. 레이스에 쓸 스킬은 기다리지 말고 사세요. ` : ''}힌트를 못 받은 스킬은 넣지 않았어요`,
+      over: '우정이 1명뿐이면 스탯과 스킬 Pt가 훨씬 많이 오르는 훈련이 나을 때가 많아요',
       friendship: '무지개 테두리가 뜬 훈련이에요. 우정 훈련은 스탯이 더 많이 올라요',
       bond: '클래식 6월까지는 게이지가 주황색이 아닌 서포트가 2명 이상 있는 훈련으로 우정을 쌓아요',
       hint: (names: string) =>

@@ -48,7 +48,7 @@ const hintHelp = (names: readonly string[], factor: boolean) => {
 };
 
 /** 하면 특훈권이 버려지는 훈련: 첫 이유, 실패율, 그 사실 */
-function ticketReason({ facts: f, ticket }: Training, factor: boolean): string {
+function ticketReason({ facts: f, ticket, over }: Training, factor: boolean): string {
   const t = m.advice.training;
   const first =
     f.plan != null
@@ -61,7 +61,9 @@ function ticketReason({ facts: f, ticket }: Training, factor: boolean): string {
             ? t.bond(f.bond, f.bondMore)
             : f.hint
               ? t.hinted
-              : null;
+              : over
+                ? t.overShort(over.by)
+                : null;
   const risk = f.failRate === 0 ? null : t.fail(f.failRate);
   return [first, risk, ticket === 'race' ? t.ticketRace : t.ticket].filter((x) => x).join(', ');
 }
@@ -75,6 +77,10 @@ function trainingReason(
   const { facts: f, versus } = c;
   const plain = f.plan == null && !f.friendship && !f.bond && !f.hint && !f.fill;
   if (c.ticket) return ticketReason(c, factor);
+  if (c.over) {
+    const risk = f.failRate === 0 ? [] : [t.fail(f.failRate)];
+    return [...risk, t.over(statName(c.over.stat), c.over.by)].join(', ');
+  }
   if (c.later) {
     const risk = f.failRate === 0 ? [] : [t.fail(f.failRate)];
     const say = (more: boolean) => `${[t.bond(f.bond, more), ...risk].join(', ')}. ${t.later}`;
@@ -384,6 +390,7 @@ function ownText(
               : []),
           ...(f.plan != null ? [t.island.help] : []),
           ...(f.needPt ? [h.points(f.needPt, f.comingPt ?? 0)] : []),
+          ...(c.over ? [h.over] : []),
           ...(f.friendship ? [h.friendship] : []),
           ...(f.bond ? [h.bond] : []),
           ...(f.hint ? [hintHelp(f.hint.names, factor)] : []),
