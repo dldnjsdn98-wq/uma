@@ -45,6 +45,7 @@ export function PickPanel({
           </strong>
           <span>{view.text}</span>
           {view.more && <span class="uma-muted">{view.more}</span>}
+          {view.passed && <span class="uma-muted">{view.passed}</span>}
           {pick.kind !== 'none' && view.note && <span class="uma-muted">{view.note}</span>}
         </div>
         {action && (

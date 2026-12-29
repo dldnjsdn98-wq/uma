@@ -24,6 +24,7 @@ import {
   voteKey,
 } from './training-region.ts';
 import { createGoalReader } from './training-goal.ts';
+import { createIslandMainReader, islandMainAreas } from './training-island.ts';
 import { createMenuWatch } from './training-menu.ts';
 import {
   createNumberReader,
@@ -33,6 +34,7 @@ import {
   type NumberRule,
   type NumberValue,
 } from './training-number.ts';
+import { noteMain } from './training-spots.ts';
 
 /**
  * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
@@ -271,6 +273,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   const inMenu = createMenuWatch();
   const readGoal = createGoalReader();
   const readRaceDay = createRaceDayReader();
+  const readIslandMain = createIslandMainReader();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -366,14 +369,21 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const goal = await attempt(ctx, 'goal', () =>
         readGoal(frame, ctx, quiet || busy > GOAL_WAIT),
       );
-      const full: RecognitionEvent = goal ? { ...e, goal } : e;
+      const islandMain =
+        !menu && (await attempt(ctx, 'island main', () => readIslandMain(frame, ctx, dateKey)));
+      if (islandMain) noteMain(frame, islandMainAreas(frame));
+      const full: RecognitionEvent = {
+        ...e,
+        ...(goal && { goal }),
+        ...(islandMain && { islandMain }),
+      };
       const sig = contentKey(full);
       if (sig === last) return [];
       last = sig;
       lastRest = rest;
       // 진단(숫자만): 글자 원문은 남기지 않고 길이만
       ctx.debug?.(
-        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}`,
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}${islandMain ? ` isle=${islandMain.goal ?? '-'}/${islandMain.left ?? 'n'}/${+islandMain.done}/${islandMain.raceGain ?? 'n'}` : ''}`,
       );
       return [full];
     },
