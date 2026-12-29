@@ -31,12 +31,16 @@ async function pasteSkills(page: Page, text: string) {
   await expect(pasted).toBeVisible();
 }
 
-async function openWithGoal(page: Page) {
+async function openWithGoal(page: Page, runner?: string) {
   await page.goto('./#/goal');
   await page.getByRole('button', { name: '새 목표' }).first().click();
   const dialog = page.getByRole('dialog', { name: '새 목표' });
   await dialog.getByLabel('대회').selectOption('cm40');
   await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
+  if (runner) {
+    await dialog.getByTestId('runner-picker').getByRole('combobox').fill(runner);
+    await page.getByRole('listbox').getByRole('option').first().click();
+  }
   await dialog.getByRole('button', { name: '저장' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: '주자 점검' }).click();
@@ -324,4 +328,36 @@ test('모두 확인한 주자에 다른 주자의 사진을 읽으면 새 주자
   await expect(speed).toHaveValue('1796');
   await page.getByRole('button', { name: '되돌리기' }).click();
   await expect.poll(async () => (await saved(page))[1]).toEqual(before);
+});
+
+test('목표의 주자와 다른 주자는 각질 공통 공략으로 핵심을 고르고, 비교표에 기준을 적는다 @phone', async ({
+  page,
+}) => {
+  await openWithGoal(page, '스틸 인 러브');
+  const basis = page.getByTestId('runner-basis');
+  const next = page.getByTestId('runner-next');
+  // 목표의 주자를 그대로 넣으면 목표의 공략을 쓴다
+  await page.getByRole('button', { name: '주자 추가' }).first().click();
+  await pasteSkills(page, '천부적인 재능');
+  await page.getByRole('button', { name: '닫기' }).last().click();
+  await expect(next).toContainText('충동');
+  await expect(basis).toBeHidden();
+
+  await page.getByRole('button', { name: '주자 추가' }).first().click();
+  await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill('스페셜 드리머');
+  await page.getByRole('option', { name: /스페셜 드리머/ }).click();
+  await fillNumbers(page, { 이름: '스페셜 위크' });
+  await pasteSkills(page, '천부적인 재능');
+  await page.getByRole('button', { name: '닫기' }).last().click();
+  await expect(basis).toContainText('핵심 기준: 선입 공통 공략');
+  await page.getByRole('button', { name: /^나머지 보기/ }).click();
+  await expect(next).toContainText('스칼렛 릴리의 고양');
+  await expect(next).not.toContainText('충동');
+  await expectAccessible(page);
+
+  await page.getByRole('radio', { name: '비교' }).click();
+  const row = page.getByRole('row', { name: /핵심 기준/ });
+  await expect(row).toContainText('목표의 공략');
+  await expect(row).toContainText('선입 공통 공략');
+  await expectAccessible(page);
 });

@@ -6,6 +6,7 @@ import type {
   StaminaGap,
   UnusableReason,
   MissingSkill,
+  RunnerGuide,
   SkillGroup,
 } from '@uma/domain/runner-analysis';
 import type { StaminaVerdict } from '@uma/domain/goal';
@@ -121,6 +122,19 @@ export const m = {
     grades: { required: '필수', core: '핵심' },
     trigger: '발동 조건',
     inherit: '계승 필요',
+    basis: (from: string) => `핵심 기준: ${from}`,
+    basisLabel: '핵심 기준',
+    basisFrom: {
+      goal: '목표의 공략',
+      own: '이 주자의 공략',
+      common: (pace: string) => `${pace} 공통 공략`,
+      none: '계산 가치',
+    },
+    basisHelp: {
+      own: '공략에 이 주자의 목록이 따로 있어 그 목록으로 골랐어요',
+      common: '목표의 주자만 쓰는 공략 목록은 빼고 골랐어요',
+      none: '공략이 목표의 주자만 다뤄서 쓰지 않았어요',
+    } satisfies Record<RunnerGuide['kind'], string>,
   },
   deck: {
     find: (count: number) => `덱에서 카드 찾기 ${count}개`,
@@ -228,6 +242,7 @@ export const m = {
     item: '항목',
     required: '필수 보유',
     core: '핵심 보유',
+    basis: '핵심 기준',
     stamina: '온존',
     recovery: '회복',
     acceleration: '종반 가속',
