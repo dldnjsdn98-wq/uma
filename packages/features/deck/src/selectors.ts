@@ -8,6 +8,8 @@ import { activeGoalProfile, goalList, goalProfileStatus } from '@uma/feature-goa
 import { includeUnreleased } from '@uma/feature-shell/selectors';
 import { requiredSkills, skillBookmarks } from '@uma/feature-skills/selectors';
 import { persisted } from '@uma/runtime';
+import { deckBase, loadDeckBase } from './data.ts';
+import { skippedByMain, skipsMain } from './main-skills.ts';
 import { designKey, shownDeck } from './shown.ts';
 import { deckStore, type DeckEventChoice, type DeckState, type ShownDeck } from './store.ts';
 
@@ -85,4 +87,23 @@ export const factorExcluded = computed<FactorExcluded | null>(() => {
   const goalId = goalList.value.find((g) => g.active)?.id;
   if (!state.loaded.value || !goalId) return null;
   return { goalId, skillIds: new Set(state.value.value.factorExcluded[goalId]) };
+});
+
+/**
+ * 지금 목표에서 본육성(본육성 덱 + 최종 주자)으로 얻을 수 있어 인자작 덱의 대상에서 뺀 스킬(같은 계열 포함, DECK-06).
+ * 덱에서 직접 넣은 필수와 가계도 계획의 목표 스킬은 들어 있지 않다. 덱 화면을 열지 않아도 자료를 스스로 읽는다.
+ * 빼지 않는 설정(스위치 끔, 빈 본육성 덱, 고정 가중치)이거나, 목표가 없거나, 자료를 아직 못 읽었으면 null
+ */
+export const skillsFromMain = computed<ReadonlySet<string> | null>(() => {
+  const now = state.value.value;
+  if (!state.loaded.value || !skipsMain(now)) return null;
+  const profile = activeGoalProfile.value;
+  const data = deckBase.value;
+  if (!profile) return null;
+  if (!data) {
+    // 끝나면 deckBase가 바뀌어 다시 계산한다. 실패하면 다음에 계산할 때 다시 읽는다
+    loadDeckBase().catch(() => undefined);
+    return null;
+  }
+  return skippedByMain({ data, profile, state: now });
 });

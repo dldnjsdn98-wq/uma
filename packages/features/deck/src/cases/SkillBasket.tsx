@@ -4,7 +4,8 @@ import { Badge, Button, Chip, Picker, toast, type PickerOption } from '@uma/ui';
 import { save } from '../actions.ts';
 import { skillName } from '../labels.ts';
 import { m } from '../messages.ts';
-import { mainKin, type Design, type DesignContext } from '../model.ts';
+import { mainKin } from '../main-skills.ts';
+import type { Design, DesignContext } from '../model.ts';
 import { toggleId } from '../store.ts';
 import { cm } from './messages.ts';
 
