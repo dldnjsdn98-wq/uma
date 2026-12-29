@@ -51,7 +51,7 @@ export interface EventNote {
 interface Notes {
   menu?: MenuNote;
   event?: EventNote;
-  /** 육성 메인. avoid = 프로필에 없는 읽는 자리(무인도의 건설 Pt), soft = 단추 이름 */
+  /** 육성 메인. avoid = 프로필에 없는 읽는 자리(무인도의 건설 Pt), soft = 단추와 이름 */
   main?: { avoid: readonly Rect[]; soft: readonly Rect[] };
 }
 const notes = new WeakMap<FrameInfo, Notes>();

@@ -148,7 +148,7 @@ describe('육성 메인의 건설 Pt(D385)', () => {
     );
   }, 60_000);
 
-  it('단추 이름의 자리를 되도록 피할 자리로 낸다. 배치를 모르거나 메인이 아니면 없다(D393)', async () => {
+  it('단추와 그 이름의 자리를 되도록 피할 자리로 낸다. 배치를 모르거나 메인이 아니면 없다(D393)', async () => {
     const softOf = async (name: string, over: NormRect[][] = []) => {
       const [image] = await load(name);
       // 접은 폴드는 위의 101px이 상태 표시줄이다
@@ -160,18 +160,19 @@ describe('육성 메인의 건설 Pt(D385)', () => {
       return events.findLast((e) => e.type === 'training-spots')?.soft;
     };
     const normal = await softOf('tablet/tablet_hud_left09');
-    expect(normal).toHaveLength(7);
-    // 휴식, 레이스의 가운데
+    expect(normal).toHaveLength(14);
+    // 휴식, 레이스의 이름과, 휴식의 그림
     const inside = (rects: NormRect[], x: number, y: number) =>
       rects.some(([l, t, w, h]) => x > l && x < l + w && y > t && y < t + h);
-    expect([inside(normal!, 0.2, 0.795), inside(normal!, 0.81, 0.905)]).toEqual([true, true]);
+    const times = (x: number, y: number) => normal!.filter((r) => inside([r], x, y)).length;
+    expect([times(0.2, 0.795), times(0.81, 0.905), times(0.2, 0.755)]).toEqual([2, 2, 1]);
     for (const name of ['main152_race_gain', 'main143_fans', 'hud_left10', 'hud_left12_bubble'])
       expect(await softOf(`tablet/tablet_${name}`), name).toEqual(normal);
     for (const name of ['fold_training_21', 'unfold_training_16'])
-      expect(await softOf(`fold/${name}`), name).toHaveLength(7);
+      expect(await softOf(`fold/${name}`), name).toHaveLength(14);
     // 레이스만 할 수 있는 날은 단추가 셋이다
-    expect(await softOf('tablet/tablet_hud_race')).toHaveLength(3);
-    expect(await softOf('tablet/tablet_main143_raceday')).toHaveLength(3);
+    expect(await softOf('tablet/tablet_hud_race')).toHaveLength(6);
+    expect(await softOf('tablet/tablet_main143_raceday')).toHaveLength(6);
     for (const name of ['menu148_17_guts', 'menu143_38_power', 'island148_17_special'])
       expect(await softOf(`tablet/tablet_${name}`), name).toBeUndefined();
     // 한 줄이 색을 보는 자리를 덮어도 자리를 잊지 않는다: 잊으면 한 줄이 두 자리를 오간다
