@@ -45,8 +45,34 @@ describe('이름이 조금 틀린 줄은 비용으로 확인한다(D208)', () =>
     expect(place('그림지 밟기', 3, null)).toEqual(['shadow', 3, false]);
     expect(placeSkillLine({ name: '그림지 밟기', hintLv: 3, cost: 126 }, skills)?.sure).toBe(false);
   });
-  it('비슷하게 가까운 다른 이름도 비용이 맞으면 확인이 필요하다', () => {
-    expect(place('선일 주저', 3, 91)![2]).toBe(false);
+  it('다른 이름과 똑같이 가깝고 비용으로도 가릴 수 없으면 어느 쪽으로도 적지 않는다(D399)', () => {
+    expect(place('선일 주저', 3, 91)).toBeNull();
+    expect(place('선일 주저', 3, null)).toBeNull();
+    // 실기기: '선입 직선◎'의 첫 글자를 잘못 읽고 비용도 16으로 읽어 '선행 직선○'이 되었다
+    const lines = [
+      ...LIST,
+      { id: 'mid1', name: '선입 직선○', cost: 130 },
+      { id: 'mid2', name: '선입 직선◎', cost: 140 },
+    ];
+    const both = { ...tiers, byId: (id: string) => lines.find((s) => s.id === id) };
+    const dictionary = buildSkillDictionary(lines);
+    for (const name of ['선일 직선○', '선일 직선◎'])
+      for (const cost of [16, null])
+        expect(placeSkillLine({ name, hintLv: 4, cost }, dictionary, both), name).toBeNull();
+    expect(
+      placeSkillLine(
+        { name: '선일 직선○', hintLv: null, cost: null, acquired: true },
+        dictionary,
+        both,
+      ),
+    ).toBeNull();
+  });
+  it('끝에 ○가 붙은 이름은 한 글자만 틀려도 비용 없이는 확실하지 않다(D399)', () => {
+    // ○를 세 글자로 세어 비슷함이 0.86이 되지만, 실제로는 다섯 글자 가운데 하나가 틀렸다
+    expect(place('선행 작선○', 4, 16)).toEqual(['lead1', 4, false]);
+    expect(place('선행 작선○', 3, 91)).toEqual(['lead1', 3, true]);
+  });
+  it('비슷하게 가까운 다른 이름의 비용을 모르면 확인이 필요하다', () => {
     // 비용을 모르는 스킬도 그 비용일 수 있다
     const more = [...LIST, { id: 'new', name: '그림책 밟기', cost: null }];
     const known = { ...tiers, byId: (id: string) => more.find((s) => s.id === id) };

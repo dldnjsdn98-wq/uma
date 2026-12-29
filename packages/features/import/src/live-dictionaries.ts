@@ -31,9 +31,11 @@ export const factorNamesOf = (
   catalog: { items: readonly { name: string }[]; raceNames: readonly string[] },
   details: readonly { name: string; kind: string | null; localized: boolean }[] = [],
 ): string[] => {
+  const all = new Set(skills.map((s) => s.name));
   const names = [
     ...BASE_FACTORS,
-    ...skills.map((s) => s.name),
+    // 스킬 인자의 이름은 늘 ○다(효과 데이터에 ◎·×가 없다): 기호를 흐리게 읽어도 하나로 정해진다(D400)
+    ...[...all].filter((n) => !/[◎×]$/.test(n) || !all.has(n.replace(/[◎×]$/, '○'))),
     ...catalog.items.map((f) => f.name),
     ...catalog.raceNames,
     ...details.filter((f) => f.kind === 'scenario' && f.localized).map((f) => f.name),

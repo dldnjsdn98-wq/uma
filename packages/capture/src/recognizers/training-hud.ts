@@ -174,7 +174,8 @@ export async function readHp(
   const win = barWindow(er);
   const img = await ctx.analyzer.crop(frame.info.id, win, 600);
   const span = measureBar(img);
-  if (!span) return { energy: null, bar: null, text: null };
+  // 훈련 메뉴에서는 체력이 바뀌지 않는다: 막대가 움직이는 중이라 못 재어도 메인에서 읽은 값이다
+  if (!span) return { energy: menu ? last : null, bar: null, text: null };
   const now = energyInPreview(img, span);
   if (now !== null) {
     // 메인에서 읽은 값과 가까우면 그 값(막대는 1~2 어긋난다)
@@ -271,6 +272,8 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   let moodAt = '';
   let hpAt = '';
   let lastHp: Hp = { energy: null, bar: null, text: null };
+  /** 같은 턴에 바뀐 체력을 처음 본 것. 다음 프레임도 같아야 받는다 */
+  let newHp: number | null = null;
   const inMenu = createMenuWatch();
   const readGoal = createGoalReader();
   const readRaceDay = createRaceDayReader();
@@ -336,16 +339,23 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);
       const menu = await inMenu(frame, ctx);
-      const hp = energyCovered(frame)
+      const hpNow = energyCovered(frame)
         ? lastHp
         : await readHp(frame, ctx, cache, lastHp.energy, menu);
-      lastHp = hp;
       const date = voteKey(texts['date'] ?? '');
       const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
       if (dk && dk !== dateKey) {
         if (dateKey) segment++;
         dateKey = dk;
       }
+      // 훈련 메뉴가 뜨는 첫 프레임에는 [돌아간다]가 아직 없어 메인으로 보이는데, 막대는 이미 훈련 뒤의 예상 체력이다(D396).
+      // 메인에서 체력을 읽은 턴이면, 바뀐 값은 이어진 두 프레임이 같을 때만 받는다. 그사이 메뉴로 드러나면 버린다
+      const { energy: was } = lastHp;
+      const changed =
+        !menu && hpAt === dateKey && was !== null && hpNow.energy !== null && hpNow.energy !== was;
+      const hp = changed && hpNow.energy !== newHp ? { ...hpNow, energy: was } : hpNow;
+      newHp = changed ? hpNow.energy : null;
+      lastHp = hp.energy === null && hpAt === dateKey ? { ...hp, energy: was } : hp;
       // 덮인 채 턴이 넘어갔으면 앞에서 읽은 의욕과 체력은 지난 턴의 것이다(D350)
       const moodRect = region(frame, 'mood');
       const moodHidden = !!moodRect && covered(frame, moodRect);

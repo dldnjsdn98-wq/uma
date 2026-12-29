@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createNameDictionary } from '@uma/capture';
+import { createNameDictionary, factorKey } from '@uma/capture';
 import catalog from '../../../data/generated/factor-catalog.json' with { type: 'json' };
 import details from '../../../data/generated/factor-details.json' with { type: 'json' };
 import index from '../../../data/generated/skills/index.json' with { type: 'json' };
@@ -58,6 +58,35 @@ describe('인자 이름 사전에 레이스 이름을 더함(FAC-11)', () => {
             changed.push(`${name}: ${raw} → ${after?.name}`);
         }
     expect(changed).toEqual([]);
+  });
+});
+
+describe('이름 끝의 ○(D400)', () => {
+  const circles = details.items.filter((f) => f.localized && f.name.endsWith('○'));
+
+  it('놓치거나 다른 글자로 읽어도 그 인자다. 앞이 같은 더 긴 이름이나 ◎로 가지 않는다', () => {
+    expect(circles.length).toBeGreaterThan(50);
+    // 자료끼리 빈칸만 다른 이름이 있다(눈 오는 날○)
+    const wrong = circles.flatMap(({ name }) =>
+      ['', '이', 'ㅇ', '〇', 'O', '0', '()', '<:'].flatMap((mark) => {
+        const got = all.correct(name.slice(0, -1) + mark);
+        const right = got && !got.ambiguous && factorKey(got.name) === factorKey(name);
+        return right
+          ? []
+          : [`${name.slice(0, -1)}${mark} → ${got?.name}${got?.ambiguous ? '?' : ''}`];
+      }),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it('각성은 그대로 각성이다', () => {
+    for (const { name } of details.items.filter((f) => f.localized && f.name.endsWith('각성')))
+      for (const raw of [name, name.replace(/ /g, ''), name.replace('각성', '각싱')])
+        expect(all.correct(raw), raw).toMatchObject({ name, ambiguous: false });
+  });
+
+  it('효과 데이터의 인자에는 ◎와 ×가 없다: 사전에서 뺀 까닭', () => {
+    expect(details.items.filter((f) => /[◎×]$/.test(f.name))).toEqual([]);
   });
 });
 

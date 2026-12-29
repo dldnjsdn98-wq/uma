@@ -27,6 +27,9 @@ import {
  */
 type SkillMark = 'none' | 'picked' | 'learned' | 'covered';
 
+/** 고른 표시를 본 줄: key → 이름과, 지금도 화면에 보이는지. 스크롤로 벗어난 줄은 그사이 풀렸을 수 있다 */
+export type PickedRows = Map<string, { name: string; shown: boolean }>;
+
 interface SkillRowTrack {
   names: string[];
   lvs: (number | null)[];
@@ -319,7 +322,7 @@ async function sameSkill(
  */
 export function trainingSkillsRecognizer(
   /** 지금 화면에서 고른 표시가 보이는 줄(key → 이름)을 적어 둔다. 확인 창에서 이름을 못 읽었을 때 쓴다(D333) */
-  picked: Map<string, string> = new Map(),
+  picked: PickedRows = new Map(),
 ): ScreenRecognizer {
   let segment = 0;
   let offset = 0;
@@ -461,7 +464,11 @@ export function trainingSkillsRecognizer(
         });
         if (!nv.value) continue;
         const learned = t.mark === 'learned';
-        if (t.mark === 'picked' && !hidden && isSure(nv)) picked.set(key, nv.value);
+        // 같은 줄이 바뀌며 key가 달라졌으면 앞의 것은 이제 없다
+        for (const k of picked.keys())
+          if (k !== key && k.split('~')[0] === key.split('~')[0]) picked.delete(k);
+        if (t.mark === 'picked' && !hidden && isSure(nv))
+          picked.set(key, { name: nv.value, shown: true });
         else picked.delete(key);
         const e: RecognitionEvent = {
           type: 'training-skill',
@@ -482,8 +489,8 @@ export function trainingSkillsRecognizer(
         );
         out.push(e);
       }
-      // 화면 밖의 줄은 [리셋]으로 풀렸어도 모른다: 지금 보이는 것만 남긴다
-      for (const key of picked.keys()) if (!visible.some((r) => r.key === key)) picked.delete(key);
+      // 화면 밖의 줄은 [리셋]으로 풀렸어도 모른다: 보이는 것과 가려 둔다
+      for (const [key, row] of picked) row.shown = visible.some((r) => r.key === key);
       if (!moving) show({ type: 'training-skill-rows', at: frame.at, moving, rows: visible });
       return out;
     },
