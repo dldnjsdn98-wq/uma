@@ -295,6 +295,84 @@ describe('회차 추천(FAC-11)', () => {
     expect(screen.queryByRole('dialog', { name: '재획득 1' })).toBeNull();
   });
 
+  it('더 많은 종 수와 없는 스킬의 이름을 따로 말한다. 유효 스킬이 가장 많은 회차는 대안이고 왜 추천이 아닌지 밝힌다', async () => {
+    await noRequired();
+    setGoal(valued, 'ready');
+    await send({
+      0: [
+        ['질주', 3],
+        ['코너', 3],
+        ['직선', 3],
+        ['중거리', 3],
+        ['잔디', 3],
+      ],
+      1: [
+        ['질주', 3],
+        ['심퍼시', 3],
+        ['중거리', 3],
+        ['잔디', 3],
+      ],
+      2: [
+        ['질주', 3],
+        ['코너', 3],
+        ['직선', 3],
+        ['외톨이', 3],
+        ['심퍼시', 3],
+      ],
+    });
+    expect(text()).toBe(
+      '추천: 기존 인자재획득 1보다 유효 스킬이 1종 더 많아요. 재획득 1에 없는 것: 코너, 직선' +
+        '대안: 재획득 2. 유효 5종으로 가장 많지만 적인자는 추천(중거리 3★)이 더 맞아요',
+    );
+  });
+
+  it('추천이 견준 회차가 유효 스킬이 가장 많은 회차면 같은 까닭을 되풀이하지 않는다', async () => {
+    await noRequired();
+    setGoal(valued, 'ready');
+    await send({
+      0: [
+        ['질주', 3],
+        ['중거리', 3],
+        ['잔디', 3],
+      ],
+      1: [
+        ['질주', 1],
+        ['코너', 1],
+        ['직선', 1],
+        ['외톨이', 1],
+      ],
+    });
+    expect(text()).toBe(
+      '추천: 기존 인자재획득 1보다 적인자(중거리 3★)가 목표에 더 맞아요' +
+        '대안: 재획득 1. 유효 스킬이 3종 더 많아요. 추천에 없는 것: 코너, 직선 외 1종',
+    );
+  });
+
+  it('점수가 더 높은 회차가 대안이면, 유효 스킬이 가장 많은 회차의 까닭은 따로 한 줄로 보인다', async () => {
+    setGoal(valued, 'ready');
+    const required = persisted(prefsStore).value.value.criteria.required;
+    expect(required).not.toHaveLength(0);
+    await send({
+      0: required.map((q): [string, 3] => [q.name, 3]),
+      1: [
+        ['중거리', 3],
+        ['잔디', 3],
+        ['질주', 3],
+        ['코너', 3],
+      ],
+      2: [
+        ['질주', 1],
+        ['코너', 1],
+        ['직선', 1],
+        ['외톨이', 1],
+        ['심퍼시', 1],
+      ],
+    });
+    expect(text()).toMatch(
+      /대안: 재획득 1\. .+재획득 2: 유효 5종으로 가장 많지만 조건 인자는 0\/\d만 채웠어요$/,
+    );
+  });
+
   it('북마크한 스킬은 앞에 오고, 목표가 없어도 유효로 센다', async () => {
     await noRequired();
     marks.bookmarks = new Set(['1']);
@@ -330,7 +408,7 @@ describe('회차 추천(FAC-11)', () => {
       const shown = panel().cloneNode(true) as HTMLElement;
       for (const b of shown.querySelectorAll('button')) b.remove();
       expect(shown.textContent).toBe(
-        [s!.title, s!.text, s!.more, s!.note].filter(Boolean).join(''),
+        [s!.title, s!.text, s!.more, s!.passed, s!.note].filter(Boolean).join(''),
       );
     };
     const sets: Record<string, Record<number, Rows>> = {
@@ -387,6 +465,7 @@ describe('회차 추천(FAC-11)', () => {
         title: '추천: 재획득 1',
         text: '조건 인자를 모두 채운 회차는 이것뿐이에요',
         more: null,
+        passed: null,
         note: '덜 읽은 회차는 뺐어요(재획득 2)',
       });
       await send(rows, 2);
