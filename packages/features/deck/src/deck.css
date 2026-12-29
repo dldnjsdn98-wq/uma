@@ -22,6 +22,10 @@
 .deck-h {
   margin: 0;
 }
+.deck-bonus {
+  word-break: keep-all;
+  margin: 0;
+}
 .deck-legend {
   display: flex;
   flex-direction: column;
@@ -104,7 +108,7 @@
 }
 .deck-main {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
   gap: var(--uma-space-4);
 }
 .deck-main__slot {

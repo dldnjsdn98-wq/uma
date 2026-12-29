@@ -1,7 +1,9 @@
 /** 본육성에서 얻을 수 있어 인자작 덱의 대상에서 빼는 스킬. 덱 화면과 공개 selector가 같은 함수를 쓴다 */
 import { acquisition, type AcquireRoute } from '@uma/domain/deck';
 import { kinOf } from '@uma/domain/factors';
-import type { Goal } from '@uma/schema/goal';
+import { countBonusSkills } from '@uma/domain/support-perf';
+import type { SkillDetail, SupportSkillBonus } from '@uma/schema/data';
+import type { Goal, GoalProfile } from '@uma/schema/goal';
 import type { DeckData } from './data.ts';
 import type { DeckState } from './store.ts';
 
@@ -64,4 +66,23 @@ export function skippedByMain(ctx: MainContext): Set<string> | null {
   if (!skipsMain(state)) return null;
   const kept = new Set([...state.required, ...(state.plan?.targetSkills ?? [])]);
   return new Set([...mainKin(ctx).keys()].filter((id) => !kept.has(id)));
+}
+
+/**
+ * 본육성 덱과 최종 주자(기본·각성)로 나올 수 있는 목표의 필수·핵심 스킬 가운데, 카드의 고유 효과가 세는 종류의 수.
+ * 세는지 모르는 스킬은 넣지 않으므로 '적어도'다(`countBonusSkills`)
+ */
+export function mainBonusCount(
+  ctx: MainContext & { profile: Pick<GoalProfile, 'skills' | 'index'> },
+  skill: SupportSkillBonus['skill'],
+  details: ReadonlyMap<string, SkillDetail>,
+): number {
+  const { skills, index } = ctx.profile;
+  const wanted = [...mainRoutes(ctx)].flatMap(([id, routes]) => {
+    const grade = skills[index[id] ?? -1]?.grade;
+    return (grade === 'required' || grade === 'core') && routes.some((r) => MAIN_KINDS.has(r.kind))
+      ? [id]
+      : [];
+  });
+  return countBonusSkills(wanted, skill, ctx.data.index, (id) => details.get(id)).count;
 }

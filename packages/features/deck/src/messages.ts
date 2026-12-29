@@ -6,7 +6,7 @@ import type {
   RequiredState,
   TargetStatus,
 } from '@uma/domain/deck';
-import type { SupportType } from '@uma/schema/data';
+import type { SupportSkillBonus, SupportType } from '@uma/schema/data';
 import { RENTAL_SLOT } from './store.ts';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
@@ -20,6 +20,21 @@ const NO_ROUTE = {
 
 /** 덱 카드가 주지만 고를 수 없는 스킬 */
 const CHOICE_HELP = '덱 카드가 주지만, 더 챙기는 다른 선택지와 함께 고를 수 없어요';
+
+const BONUS_SKILL = {
+  speed: '속도',
+  accel: '가속',
+  recovery: '회복',
+} satisfies Record<SupportSkillBonus['skill'], string>;
+const BONUS_KIND = {
+  training: '트레이닝 효과',
+  speed: '스피드 보너스',
+  stamina: '스태미나 보너스',
+  power: '파워 보너스',
+  guts: '근성 보너스',
+  wit: '지능 보너스',
+  skillPt: '스킬 Pt 보너스',
+} satisfies Record<SupportSkillBonus['bonus']['kind'], string>;
 
 export const m = {
   /** 화면·메뉴 이름. 탭 이름(인자작 덱·본육성 덱)과 구분한다 */
@@ -197,6 +212,14 @@ export const m = {
     bookmarkMark: '북마크',
     exclude: '제외',
     candidates: '얻을 수 있는 카드',
+  },
+  skillBonus: {
+    line: ({ skill, maxSkills, bonus }: SupportSkillBonus) =>
+      `${BONUS_SKILL[skill]} 스킬을 ${maxSkills}개까지 배울수록 ${BONUS_KIND[bonus.kind]}가 올라요`,
+    count: (skill: SupportSkillBonus['skill'], n: number) =>
+      `나올 수 있는 핵심 ${BONUS_SKILL[skill]} 스킬 ${n}개`,
+    countHelp:
+      '본육성 덱과 최종 주자로 얻을 수 있는 필수·핵심 스킬이에요. 같은 계열은 하나로 세요. 고유 스킬처럼 카드가 세는지 모르는 것은 빼서 더 많을 수 있어요',
   },
   main: {
     runner: '최종 주자',

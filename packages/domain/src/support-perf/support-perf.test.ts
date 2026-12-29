@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bonusSkillKinds,
+  countBonusSkills,
   effectAt,
   effectAtLevel,
   levelOf,
@@ -123,5 +124,53 @@ describe('고유 효과가 세는 스킬의 종류', () => {
     expect(kinds([9, 550], [27, 3500], [9, 100])).toEqual(['speed', 'recovery']);
     expect(kinds([31, 4000], [9, -200])).toEqual(['accel']);
     expect(kinds([27, 2500, 9])).toEqual([]);
+  });
+});
+
+describe('고유 효과가 세는 스킬의 수', () => {
+  const effect = (...types: number[]) => ({
+    groups: [
+      {
+        baseTime: 30000,
+        cooldown: null,
+        precondition: '',
+        condition: '',
+        effects: types.map((type) => ({ type, value: 1500, target: null })),
+      },
+    ],
+  });
+  /** 금색 g1 위, 하위 w1. 나머지는 혼자 */
+  const skills = {
+    g1: { kind: 'rare', upper: [], detail: effect(27) },
+    w1: { kind: 'normal', upper: ['g1'], detail: effect(27) },
+    w2: { kind: 'normal', upper: [], detail: effect(22) },
+    a1: { kind: 'normal', upper: [], detail: effect(31) },
+    both: { kind: 'rare', upper: [], detail: effect(27, 9) },
+    lowerOfBoth: { kind: 'normal', upper: ['both'], detail: effect(27) },
+    u1: { kind: 'unique', upper: [], detail: effect(27) },
+    i1: { kind: 'inherited', upper: [], detail: effect(27) },
+    e1: { kind: 'evolution', upper: [], detail: effect(27) },
+    bare: { kind: 'normal', upper: [], detail: undefined },
+  } as Record<string, { kind: string; upper: string[]; detail?: ReturnType<typeof effect> }>;
+  const index = {
+    byId: (id: string) => skills[id],
+    upper: (id: string) => skills[id]?.upper ?? [id],
+  } as unknown as Parameters<typeof countBonusSkills>[2];
+  const count = (ids: string[], kind: 'speed' | 'accel' | 'recovery' = 'speed') =>
+    countBonusSkills(ids, kind, index, (id) => skills[id]?.detail);
+
+  it('한 종류만인 일반·레어를 세고, 같은 계열은 하나로 센다', () => {
+    expect(count(['g1', 'w1', 'w2', 'w2', 'a1'])).toEqual({ count: 2, unsure: 0 });
+    expect(count(['w1', 'a1'], 'accel')).toEqual({ count: 1, unsure: 0 });
+    expect(count([])).toEqual({ count: 0, unsure: 0 });
+  });
+  it('두 종류에 걸치거나 고유·계승·진화면 세지 않고 모르는 것으로 알린다', () => {
+    expect(count(['w2', 'both', 'u1', 'i1', 'e1'])).toEqual({ count: 1, unsure: 4 });
+    expect(count(['both'], 'recovery')).toEqual({ count: 0, unsure: 1 });
+    // 같은 계열을 이미 셌으면 모르는 것으로 두지 않는다
+    expect(count(['both', 'lowerOfBoth'])).toEqual({ count: 1, unsure: 0 });
+  });
+  it('자료에 없는 스킬과 상세가 없는 스킬은 세지 않는다', () => {
+    expect(count(['없음', 'bare', 'w1'])).toEqual({ count: 1, unsure: 0 });
   });
 });
