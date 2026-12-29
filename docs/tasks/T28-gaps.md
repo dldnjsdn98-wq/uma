@@ -1,6 +1,6 @@
 # T28 부족한 점 채우기 (2026-12-29)
 
-> 상태: 🟦 진행 중. 사용자 결정 2026-12-29: 처음에는 두 묶음으로 나눴고, 같은 날 모두 APK 154 하나에 합치기로 했다.
+> 상태: 🟨 구현함, APK 154에서 기기 확인. G1·G7 [#711](https://github.com/dldnjsdn98-wq/uma/pull/711), G2 [#714](https://github.com/dldnjsdn98-wq/uma/pull/714)·[#722](https://github.com/dldnjsdn98-wq/uma/pull/722), G3·G4 [#720](https://github.com/dldnjsdn98-wq/uma/pull/720), G5·G6·G8 [#716](https://github.com/dldnjsdn98-wq/uma/pull/716)·[#719](https://github.com/dldnjsdn98-wq/uma/pull/719). 사용자 결정 2026-12-29: 처음에는 두 묶음으로 나눴고, 같은 날 모두 APK 154 하나에 합치기로 했다.
 
 무인도 본육성 기록, 공략, 기기 화면을 앱과 견줘 찾은 것 가운데 만들기로 한 것이다. 수는 기록에서 센 것이고, 추천 규칙은 T21c의 기준(같은 까닭이 두 명 또는 세 턴 이상)으로만 바꾼다.
 
