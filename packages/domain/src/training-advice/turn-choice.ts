@@ -19,6 +19,7 @@ import { raceEntry, raceForFans, raceForGoal, raceNow, ranEnough } from './race.
 import {
   scenarioDeadline,
   scenarioOuting,
+  scenarioRaceWastes,
   scenarioSave,
   scenarioSpecial,
   scenarioWastes,
@@ -650,10 +651,9 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
   const lined = lineUp(i, off);
   const { pick, alt } = withTicket(i, off, lined, withReread(i, lined, withEntry(i, off, lined)));
   const book = off.has('scenario') ? null : scenarioOuting(i);
-  // 특훈권이 곧 나오는지만 본다(우정 수와 관계없이)
-  const ticket = !off.has('scenario') && scenarioSpecial(i, null)?.choice.why === 'expiring';
+  const ticket = off.has('scenario') ? null : scenarioRaceWastes(i);
   const tell = (c: TurnChoice | null) => {
-    if (ticket && c?.kind === 'race') return { ...c, ticket: true as const };
+    if (ticket && c?.kind === 'race') return { ...c, ticket };
     // 건설 Pt를 아끼려는 외출이면 늘 사진집이다
     const tucker = c?.kind === 'outing' && c.why === 'save' ? 'photo' : book;
     return tucker && c?.kind === 'outing' ? { ...c, tucker } : c;

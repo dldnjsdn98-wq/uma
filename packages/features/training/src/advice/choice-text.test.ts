@@ -512,6 +512,13 @@ describe('레이스로 특훈권이 버려질 수 있음(D385)', () => {
     expect(text(c).reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려질 수 있어요');
     expect(text(c).help).toContain('이번 턴뿐');
   });
+  it('메인에서 읽은 건설 Pt로 아는 만큼만 말한다', () => {
+    const say = (ticket: 'sure' | 'if') => text({ ...race({ fansLeft: 3752 }), ticket });
+    expect(say('sure').reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려져요');
+    expect(say('sure').help).toContain('지금 것이 사라져요');
+    expect(say('if').reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 있으면 버려져요');
+    expect(say('if').help).toContain('이미 있으면');
+  });
   it('첫 문장이 길면 같은 뜻의 짧은 말로 바꾼다', () => {
     const say = (x: Partial<RaceChoice>) =>
       text({ ...race(x), ...ticket, gimmick: LONG.repeat(2) }).reason;

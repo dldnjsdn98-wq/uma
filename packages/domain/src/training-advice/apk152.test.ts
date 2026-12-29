@@ -129,3 +129,49 @@ describe('D387 메뉴를 연 첫 1초만 섬 특훈을 추천(13턴)', () => {
     expect(at(null, true, { turn: { ...turn, turn: 36 } }).pick).toMatchObject({ why: 'camp' });
   });
 });
+
+describe('D385 레이스로 특훈권이 버려짐(14턴)', () => {
+  const races = [
+    {
+      id: '1',
+      nameKo: '코스모스상',
+      grade: 'OP',
+      terrain: 'turf',
+      distance: 1600,
+      schedule: [{ year: 1, month: 7, half: 2 }],
+    },
+  ] as unknown as NonNullable<AdviceInput['races']>;
+  const aptitudes = { turf: 7, dirt: 1, short: 5, mile: 7, middle: 6, long: 1 };
+  const goal = { text: '팬을 5000명 모은다', status: 'short' as const, fansLeft: 3752 };
+  const main = { left: 12, goal: 'ticket' as const, done: false, raceGain: 21 };
+  const at = (islandMain: AdviceTurn['islandMain'], menus: TrainingMenuRead[] = [], turn = 14) =>
+    plan({ turn, turnsLeft: 10, goal, islandMain }, menus, { races, aptitudes }).pick;
+  const wit = (state: 'ready' | 'none', left: number) =>
+    menu('wit', 12, [], {
+      island: { gain: 40, left, goal: 'ticket', evalTurns: 10, done: false },
+      islandSpecial: { state, friends: 0, hint: true },
+    });
+  it('메인에서는 특훈권이 있는지 몰라, 있으면 버려진다고 한다', () => {
+    expect(at(main)).toMatchObject({ kind: 'race', ticket: 'if' });
+  });
+  it('메뉴에서 특훈권을 봤으면 버려진다고 한다. 없으면 말하지 않는다', () => {
+    const race = (state: 'ready' | 'none') => {
+      const p = plan({ turnsLeft: 10, turn: 14, goal, islandMain: main }, [wit(state, 60)], {
+        races,
+        aptitudes,
+      });
+      return [p.pick, p.alt].find((c) => c?.kind === 'race');
+    };
+    expect(race('ready')).toMatchObject({ ticket: 'sure' });
+    expect(race('none')).toBeDefined();
+    expect(race('none')).not.toHaveProperty('ticket');
+  });
+  it('레이스의 건설 Pt가 모자라거나 계획을 채웠으면 말하지 않고, 못 읽었으면 단정하지 않는다', () => {
+    for (const x of [{ left: 22 }, { done: true, left: null, goal: null }, { raceGain: null }])
+      expect(at({ ...main, ...x })).not.toHaveProperty('ticket');
+    expect(at(undefined)).not.toHaveProperty('ticket');
+    // 메뉴에서 곧 나온다는 것만 안다
+    const p = plan({ turn: 14, turnsLeft: 10, goal }, [wit('ready', 0)], { races, aptitudes });
+    expect([p.pick, p.alt].find((c) => c?.kind === 'race')).toMatchObject({ ticket: true });
+  });
+});

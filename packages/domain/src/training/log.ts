@@ -1,5 +1,5 @@
 /** 세션 기록 배열: 자동 기록 갱신(같은 key)과 순번 */
-import { mergeGoal } from './hud-goal.ts';
+import { mergeGoal, mergeIsland } from './hud-goal.ts';
 import type { MenuGains, TrainingEntry, TrainingEntryBody } from './session-types.ts';
 import { parseMood } from './text.ts';
 
@@ -80,6 +80,7 @@ function mergeHud(before: Hud, next: Hud): Hud {
     ...next,
     ...mergeCondition(before, next),
     ...(sameTurn ? mergeGoal(next.goal, before.goal) : {}),
+    ...(sameTurn ? mergeIsland(next.islandMain, before.islandMain) : {}),
   };
   // 남은 턴이 있던 화면이 '실전'이 됐으면 시기만 아직 못 읽은 다음 턴이다: 이 턴을 레이스만 하는 턴으로 적지 않는다
   const { raceDay: _, ...rest } = merged;

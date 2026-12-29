@@ -22,7 +22,7 @@ export function choiceBrief(c: TurnChoice, factor = false): string[] {
       }
     case 'race':
       return [
-        ...(c.ticket ? [t.ticketMaybe] : []),
+        ...(c.ticket ? [c.ticket === 'sure' ? t.ticket : t.ticketMaybe] : []),
         c.why === 'entry' && c.fansShort ? t.race.entryShort : t.race[c.why],
       ];
     case 'special':

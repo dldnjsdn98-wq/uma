@@ -40,6 +40,7 @@ export function entryFromRecognition(
           moodText: e.moodText,
           energy: e.energy,
           ...(e.goal ? { goal: e.goal } : {}),
+          ...(e.islandMain ? { islandMain: e.islandMain } : {}),
           ...(e.agree ? { agree: e.agree } : {}),
         },
       };

@@ -2,7 +2,7 @@
 import type { AptitudeKey } from '../grades/index.ts';
 import type { TrainingScenario } from '@uma/schema/data';
 import type { BudgetSkills } from '../budget/index.ts';
-import type { HudAgree, HudGoal } from '@uma/schema/capture';
+import type { HudAgree, HudGoal, IslandMain } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
 import type { Mood, StatName, StatValues } from './text.ts';
@@ -79,6 +79,8 @@ export type TrainingEntryBody =
       energy: number | null;
       /** 목표 칸. 가려졌거나 못 읽었으면 없음 */
       goal?: HudGoal;
+      /** 무인도의 건설 Pt(D385). 메인에서만 읽는다. 못 읽었으면 없음 */
+      islandMain?: IslandMain;
       /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
       agree?: HudAgree;
     }
@@ -169,6 +171,8 @@ export interface TurnSnapshot {
   energy: number | null;
   /** 이 턴에 읽은 목표 칸. 앞 턴의 것을 이어 쓰지 않는다(팬 수가 달라진다). 옛 기록이나 못 읽은 턴에는 없음 */
   goal?: HudGoal;
+  /** 이 턴의 메인에서 읽은 무인도의 건설 Pt. 앞 턴의 것을 이어 쓰지 않는다 */
+  islandMain?: IslandMain;
   at: number;
   /**
    * 이 턴에 읽지 못해(가려짐, 확인 전) 앞 턴의 값을 이어 온 칸(D350). 하나라도 있을 때만. 이 턴에 한 번 읽었으면 그 뒤에

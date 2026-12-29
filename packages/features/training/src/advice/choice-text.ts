@@ -165,9 +165,11 @@ const raceTitle = ([first = '', ...more]: readonly string[]) =>
 
 type Race = RaceChoice & { gimmick?: string };
 
+type RaceTicket = 'sure' | 'if' | 'may';
+const raceTicket = (t: true | 'sure' | 'if'): RaceTicket => (t === true ? 'may' : t);
 /** 지금 특훈권이 버려질 수 있으면 이유의 첫 문장 뒤에 말한다(D385). 길면 첫 문장을 짧은 말로 바꾼다 */
-function withTicket(reason: string, short: string): string {
-  const tail = `. ${m.advice.race.ticketShort}`;
+function withTicket(ticket: RaceTicket, reason: string, short: string): string {
+  const tail = `. ${m.advice.race.ticketShort[ticket]}`;
   const [first] = reason.split('. ');
   return (first!.length + tail.length <= REASON_MAX ? first : short) + tail;
 }
@@ -220,7 +222,11 @@ export function choiceText(
     ...(c.more ? [press.moreHelp(statName(c.more))] : []),
     ...(c.tucker ? [m.advice.outing.tucker[c.tucker]] : []),
     ...(c.ticket
-      ? [c.kind === 'training' ? m.advice.training.ticketHelp : m.advice.race.ticket]
+      ? [
+          c.kind === 'training'
+            ? m.advice.training.ticketHelp
+            : m.advice.race.ticketHelp[raceTicket(c.ticket)],
+        ]
       : []),
     ...(c.gimmick ? [m.advice.gimmick.help(c.gimmick)] : []),
   ];
@@ -269,7 +275,11 @@ function ownText(
         return {
           title: c.name ? t.race.named(raceTitle([c.name])) : t.race.title,
           reason: c.ticket
-            ? withTicket(c.fansShort ? t.race.entryShort : t.race.entry, t.race.entry)
+            ? withTicket(
+                raceTicket(c.ticket),
+                c.fansShort ? t.race.entryShort : t.race.entry,
+                t.race.entry,
+              )
             : entryReason(c),
           help: [
             ...(c.fansShort ? [t.race.entryNeeds(c.fansShort)] : []),
@@ -290,6 +300,7 @@ function ownText(
         title: names ? t.race.named(raceTitle(c.names)) : t.race.title,
         reason: c.ticket
           ? withTicket(
+              raceTicket(c.ticket),
               plainRaceReason(c),
               c.why === 'recover'
                 ? t.race.short.recover
