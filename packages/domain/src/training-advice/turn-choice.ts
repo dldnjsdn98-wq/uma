@@ -613,7 +613,7 @@ function withReread(
   const next = kept || asked(pick) ? alt : (pick ?? risky ?? null);
   return {
     pick: { ...again, ...(asked(pick) && pick?.gimmick ? { gimmick: pick.gimmick } : {}) },
-    alt: asked(next) || (next && tooRiskyAlt(next)) ? null : next,
+    alt: [next, alt].find((c) => c && !asked(c) && !tooRiskyAlt(c)) ?? null,
   };
 }
 
@@ -675,7 +675,8 @@ function withEntry(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp)
   if (!entry) return base;
   // 레이스를 추천했을 턴이면 다른 행동을 대안으로 낸다
   const { pick, alt } = base;
-  return { pick: entry, alt: !pick || pick.kind === 'race' || tooRiskyAlt(pick) ? alt : pick };
+  const next = [pick, alt].find((c) => c && c.kind !== 'race' && !tooRiskyAlt(c));
+  return { pick: entry, alt: next ?? null };
 }
 
 function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp): TurnAdvice {

@@ -512,10 +512,17 @@ describe('레이스로 특훈권이 버려질 수 있음(D385)', () => {
     expect(text(c).reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려질 수 있어요');
     expect(text(c).help).toContain('이번 턴뿐');
   });
+  it('첫 문장이 길면 같은 뜻의 짧은 말로 바꾼다', () => {
+    const say = (x: Partial<RaceChoice>) =>
+      text({ ...race(x), ...ticket, gimmick: LONG.repeat(2) }).reason;
+    expect(say({ why: 'recover', recover: 25 })).toBe(
+      '평가회가 체력을 채워 줘요. 특훈권이 버려질 수 있어요',
+    );
+    expect(say({ why: 'gimmick' })).toBe('공략이 권하는 때예요. 특훈권이 버려질 수 있어요');
+  });
   it('어느 이유든 특훈권을 말하고 40자를 넘지 않는다', () => {
     const cases: Partial<RaceChoice>[] = [
-      ...(['goal', 'first', 'weak', 'points', 'light', 'gimmick'] as const).map((why) => ({ why })),
-      { why: 'recover', recover: 25 },
+      ...(['goal', 'first', 'weak', 'points', 'light'] as const).map((why) => ({ why })),
       { why: 'fans', milestone: { turn: 51, fans: 60_000 } },
       { why: 'fans', milestone: { turn: 72, fans: 240_000 } },
       { fansLeft: 1_234_567, needs: [20_000] },

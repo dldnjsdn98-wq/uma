@@ -62,6 +62,29 @@ describe('D386 추천이 휴식인데 대안이 실패율 28% 훈련(7턴, 체�
       facts: { stat: 'power' },
     });
   });
+  it('출주표의 레이스나 다시 눌러 보기가 추천이어도 같고, 비는 자리는 다른 대안이 채운다', () => {
+    const races = [20, 21].map((t) => ({
+      id: `${t}`,
+      nameKo: `레이스${t}`,
+      grade: 'G3',
+      terrain: 'turf',
+      distance: 1600,
+      schedule: [{ year: 1, month: Math.ceil(t / 2), half: t % 2 ? 1 : 2 }],
+    })) as unknown as NonNullable<AdviceInput['races']>;
+    const aptitudes = { turf: 7, dirt: 1, short: 5, mile: 7, middle: 6, long: 1 };
+    const goal = { text: '팬을 5000명 모은다', status: 'short' as const, fansLeft: 3000 };
+    const turn = { turn: 20, turnsLeft: 4, energy: 55, goal };
+    const x = { races, aptitudes, scenarioId: 'ura' };
+    expect(plan(turn, [speed(12)], x).alt).toMatchObject({ kind: 'race', why: 'goal' });
+    // 레이스를 두 번 말하지 않는다
+    const state = { ...replay([]), entries: [{ turn: 20, raceId: '20' }] };
+    const entry = plan(turn, [speed(12)], { ...x, state });
+    expect([entry.pick, entry.alt]).toMatchObject([{ why: 'entry' }, null]);
+    const wit = { ...menu('wit', 0, [face('speed'), face('guts')]), failRate: null };
+    const again = plan(turn, [speed(12), wit], x);
+    expect(again.pick).toMatchObject({ kind: 'press', why: 'reread' });
+    expect(again.alt).toMatchObject({ kind: 'race', why: 'goal' });
+  });
   it('합숙 마지막 턴의 우정 훈련은 올린 상한까지 대안이다', () => {
     const friend = (type: StatName) => ({
       ...face(type),

@@ -52,9 +52,9 @@ export function choiceBrief(c: TurnChoice, factor = false): string[] {
                         ? t.gimmick
                         : null;
       return [
-        ...(c.ticket ? [t.ticket] : []),
         // 카드도 0%가 아니면 꼭 알린다
         ...(f.failRate === 0 ? [] : [own.fail(f.failRate)]),
+        ...(c.ticket ? [t.ticket] : []),
         ...(why ? [why] : []),
       ];
     }

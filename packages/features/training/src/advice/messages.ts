@@ -95,10 +95,12 @@ export const advice = {
     entryStreak: '앞 턴에도 출주표가 있어요. 이어 나가면 의욕이나 스탯이 떨어질 수 있어요',
     entryHelp: (cost: number | null) => `출전 조건은 팬 수만 봐요. ${raceCost(cost)}`,
     points: '스킬을 살 Pt가 모자라요. 레이스로도 Pt를 모을 수 있어요',
-    /** 필요한 팬 수를 붙일 때의 짧은 말 */
+    /** 필요한 팬 수나 특훈권을 붙일 때의 짧은 말 */
     short: {
       first: '우정 훈련이 적으면 레이스가 먼저예요',
       points: '스킬을 살 Pt가 모자라요',
+      recover: '평가회가 체력을 채워 줘요',
+      gimmick: '공략이 권하는 때예요',
     },
     weak: '눌러 본 훈련에 우정·핵심 힌트가 없어요',
     recover: (e: number) => `턴이 끝나면 평가회가 체력을 ${e} 회복해 줘요`,

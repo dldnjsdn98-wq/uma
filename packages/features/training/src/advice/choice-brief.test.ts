@@ -57,7 +57,7 @@ describe('한 줄의 까닭', () => {
     ['지능', training({ bond: 2 }), '추천: 지능, 우정 쌓기 2명'],
     // 실패율은 자리가 모자라도 남게 앞에 둔다
     ['지능', training({ bond: 2, failRate: 6 }), '추천: 지능, 실패 6%, 우정 쌓기 2명'],
-    ['지능', training({ bond: 2, failRate: 6 }, true), '추천: 지능, 특훈권 버려짐, 실패 6%'],
+    ['지능', training({ bond: 2, failRate: 6 }, true), '추천: 지능, 실패 6%, 특훈권 버려짐'],
     [
       '근성 눌러 보기',
       { kind: 'press', why: 'hint', stats: ['guts'], names: ['a'] },

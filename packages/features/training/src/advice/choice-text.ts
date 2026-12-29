@@ -288,7 +288,16 @@ function ownText(
         .join(', ');
       return {
         title: names ? t.race.named(raceTitle(c.names)) : t.race.title,
-        reason: c.ticket ? withTicket(plainRaceReason(c), t.race.fans(null)) : raceReason(c),
+        reason: c.ticket
+          ? withTicket(
+              plainRaceReason(c),
+              c.why === 'recover'
+                ? t.race.short.recover
+                : c.why === 'gimmick'
+                  ? t.race.short.gimmick
+                  : t.race.fans(null),
+            )
+          : raceReason(c),
         help: [
           t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names, c.cost),
           // 필요한 팬 수나 특훈권이 이유의 자리를 차지하면 여기에 적는다
