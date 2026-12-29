@@ -100,9 +100,18 @@ internal class BubbleLineWindow(
             v.fit(text, why, room)
             return LinePlace.of(screen.safe(bubble), v.measuredWidth, v.measuredHeight, read, sw, sh, i, margin, now, shun)
         }
-        // 까닭까지 적은 큰 상자부터 재고, 둘 자리가 없으면 짧은 한 줄로
-        val big = why?.let { placed(it, place?.side.takeIf { wasDetailed }) }
-        val roomy = if (big != null && known) LinePlace.roomy(big.box, read, shun, wasDetailed) else null
+        // 까닭까지 적은 큰 상자부터 재고, 버블 옆에도 가장자리에도 둘 자리가 없으면 짧은 한 줄로
+        val held = place?.box?.takeIf { wasDetailed && slidFrom != null }
+        val big = why?.let { placed(it, place?.side.takeIf { wasDetailed && held == null }) }?.let { near ->
+            val box = near.box
+            val slid = { LinePlace.slid(screen.safe(bubble), box.w, box.h, read, shun, sw, sh, i, margin, held) }
+            // 버블이 그대로면 밀어 둔 자리를 지킨다: 버블 옆이 비었다 막혔다 해도 오가지 않는다
+            val stay = if (held != null && slidFrom == bubble) slid()?.takeIf { it.box.y == held.y } else null
+            val far = stay ?: if (known && !LinePlace.roomy(box, read, shun, wasDetailed && held == null)) slid() else null
+            slidFrom = bubble.takeIf { far != null }
+            far ?: near
+        }
+        val roomy = if (big != null && known) slidFrom != null || LinePlace.roomy(big.box, read, shun, wasDetailed) else null
         val p = if (detail.recheck(roomy, time) && big != null) big else placed(null, place?.side)
         // 접힌 뒤에는 읽는 자리를 아는 때만 비었는지 안다
         val open = line.recheck(free = !p.covers && known, time)
@@ -158,6 +167,9 @@ internal class BubbleLineWindow(
     /** 마지막으로 받은 버블 자리 */
     private var at: OverlayGeometry.Box? = null
 
+    /** 까닭 상자를 버블에서 떨어진 자리로 밀었으면 그때의 버블 자리 */
+    private var slidFrom: OverlayGeometry.Box? = null
+
     /** 접힌 글자나 뺀 까닭을 다시 보일 자리가 생겼다. 조금 뒤에도 그대로면 되돌린다 */
     private val again = Runnable {
         refresh(at)
@@ -166,7 +178,7 @@ internal class BubbleLineWindow(
 
     /** 다음 점검에서 접힘과 되돌아옴을 본다(개발용만). 글자는 적지 않는다 */
     private fun diag(what: String) {
-        if (app.isDevBuild) Log.i("UmaCapture", "line $what detail=${if (detail.shown) 1 else 0} avoid=${avoid.size}")
+        if (app.isDevBuild) Log.i("UmaCapture", "line $what${if (slidFrom != null && detail.shown) " slid=1" else ""} detail=${if (detail.shown) 1 else 0} avoid=${avoid.size}")
     }
 
     /** 접을 때를 세는 중인지. 버블을 끌어도 다시 세지 않는다 */
