@@ -8,6 +8,7 @@ import {
   confirmOne,
   DECK_CORE,
   deckTargets,
+  followName,
   newRunner,
   removeRunner,
   removeSkill,
@@ -131,4 +132,28 @@ it('덱에는 필수와 발동 조건을 모두, 핵심은 앞에서부터 넘�
     index,
   );
   expect(ids).toEqual(['t', 'r', ...cores.slice(0, DECK_CORE).map((s) => s.skillId)]);
+});
+
+describe('이름이 우마무스메를 따라가기(D389)', () => {
+  const nameOf = (id: string) => ({ '1': '스틸 인 러브', '2': '스페셜 위크' })[id];
+  const runner = (name: string, cardId: string | null): Runner => ({
+    ...newRunner('a', name, null),
+    cardId,
+  });
+  const follow = (name: string, from: string | null, to: string) =>
+    followName(runner(name, from), to, nameOf).name;
+
+  it('저절로 채운 이름은 고른 우마무스메를 따라 바뀐다', () => {
+    expect(follow('스틸 인 러브', '1', '2')).toBe('스페셜 위크');
+    expect(follow('주자 3', null, '2')).toBe('스페셜 위크');
+  });
+
+  it('직접 쓴 이름은 그대로 둔다', () => {
+    expect(follow('에이스', '1', '2')).toBe('에이스');
+    expect(follow('스틸 인 러브 2', '1', '2')).toBe('스틸 인 러브 2');
+    expect(follow('주자 삼번', null, '2')).toBe('주자 삼번');
+    // 지금 카드의 이름이 아니면 직접 쓴 것이다
+    expect(follow('스틸 인 러브', '2', '1')).toBe('스틸 인 러브');
+    expect(follow('스페셜 위크', '1', '2')).toBe('스페셜 위크');
+  });
 });

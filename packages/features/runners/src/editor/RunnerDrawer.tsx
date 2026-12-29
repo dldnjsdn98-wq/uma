@@ -5,7 +5,7 @@ import { Button, Drawer, Field, Input, toast } from '@uma/ui';
 import { save, saveRunner } from '../actions.ts';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
-import { addRunner, confirmAll, newRunner, setCard } from '../model.ts';
+import { addRunner, confirmAll, followName, newRunner, setCard } from '../model.ts';
 import { applyReads } from '../recognize/merge.ts';
 import { runnersState } from '../state.ts';
 import { MAX_RUNNERS, type Runner } from '../store.ts';
@@ -56,7 +56,7 @@ export function RunnerDrawer({
   const edit = (fn: (r: Runner) => Runner) => void saveRunner(runner.id, fn);
   const withCard = (r: Runner, cardId: string) =>
     setCard(
-      r,
+      followName(r, cardId, (id) => data.catalog.card(id)?.display.name),
       cardId,
       (id) => data.catalog.card(id)?.skills.unique ?? [],
       (id) => data.index.byId(id)?.parents ?? [],

@@ -3,6 +3,7 @@ import type { AptitudeKey } from '@uma/domain/grades';
 import type { MissingSkill, RunnerInput } from '@uma/domain/runner-analysis';
 import type { SkillIndex } from '@uma/domain/skills';
 import type { StatKeyName } from '@uma/schema/goal';
+import { m } from './messages.ts';
 import { MAX_RUNNERS, MAX_SKILLS, type Runner, type RunnersState } from './store.ts';
 
 export const statKey = (k: StatKeyName) => `stat:${k}`;
@@ -102,6 +103,21 @@ export function setCard(
   const cleared = [...old, ...sameName].reduce(removeSkill, r);
   const own = uniques.at(-1);
   return { ...(own ? addSkills(cleared, [own]) : cleared), cardId };
+}
+
+/**
+ * 카드를 바꾼 주자의 이름. 저절로 채운 이름(지금 카드의 이름이나 '주자 1')이면 새 카드의 이름으로 바꾸고,
+ * 직접 쓴 이름은 그대로 둔다(D389)
+ */
+export function followName(
+  r: Runner,
+  cardId: string,
+  nameOf: (cardId: string) => string | undefined,
+): Runner {
+  const automatic =
+    (r.cardId != null && r.name === nameOf(r.cardId)) || m.runners.isDefaultName(r.name);
+  const name = nameOf(cardId);
+  return automatic && name ? { ...r, name } : r;
 }
 
 export const confirmAll = (r: Runner): Runner => ({ ...r, review: [] });

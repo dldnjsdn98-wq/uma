@@ -345,8 +345,11 @@ test('목표의 주자와 다른 주자는 각질 공통 공략으로 핵심을 
 
   await page.getByRole('button', { name: '주자 추가' }).first().click();
   await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill('스페셜 드리머');
+  // 저절로 채운 이름은 우마무스메를 따라 바뀐다
+  const name = editor(page).getByLabel('이름', { exact: true });
+  await expect(name).toHaveValue('스틸 인 러브');
   await page.getByRole('option', { name: /스페셜 드리머/ }).click();
-  await fillNumbers(page, { 이름: '스페셜 위크' });
+  await expect(name).toHaveValue('스페셜 위크');
   await pasteSkills(page, '천부적인 재능');
   await page.getByRole('button', { name: '닫기' }).last().click();
   await expect(basis).toContainText('핵심 기준: 선입 공통 공략');
@@ -360,4 +363,50 @@ test('목표의 주자와 다른 주자는 각질 공통 공략으로 핵심을 
   await expect(row).toContainText('목표의 공략');
   await expect(row).toContainText('선입 공통 공략');
   await expectAccessible(page);
+});
+
+test('공략을 목표로 설정해도 목표 주자만 배우는 스킬은 다른 주자의 필수가 아니다 @phone', async ({
+  page,
+}) => {
+  await page.goto('./#/guides');
+  await page
+    .getByRole('button', { name: /스틸 인 러브/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: '목표로 설정', exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await storedRecord<{ goals: { adjustments: { required: string[] } }[] }>(
+            page,
+            'goal.state',
+          )
+        )?.goals.at(-1)?.adjustments.required,
+    )
+    .toContain('203781');
+  await page.goto('./#/runners');
+  const next = page.getByTestId('runner-next');
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: '주자 추가' }).first().click();
+    if (name) {
+      await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill(name);
+      await page.getByRole('option', { name: new RegExp(name.replace(/\W/g, '.')) }).click();
+    }
+    await pasteSkills(page, '집중력');
+    await page.getByRole('button', { name: '닫기' }).last().click();
+  };
+  await add('');
+  await expect(next).toContainText('충동');
+  await add('스타라이트 비트');
+  await expect(checks(page).filter({ hasText: '필수 스킬' })).toContainText('0/3');
+  await expect(next).toContainText('천부적인 재능');
+  await expect(next).not.toContainText('충동');
+  // 덱으로 넘기는 스킬도 같다
+  await page.getByRole('button', { name: /^덱에서 카드 찾기 \d+개$/ }).click();
+  await expect(page).toHaveURL(/#\/deck$/);
+  const wanted = async () =>
+    (await storedRecord<{ required: string[] }>(page, 'deck.state'))?.required;
+  await expect.poll(wanted).toContain('203831');
+  expect(await wanted()).not.toContain('203781');
 });
