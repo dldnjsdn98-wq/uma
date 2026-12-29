@@ -205,6 +205,8 @@ export const m = {
         expiring: '곧 버려져요',
         builds: '우정도 올라요',
         camp: '합숙에 사라져요',
+        final: '마지막 기회예요',
+        leftover: '남은 특훈권',
         friendship: (n: number) => `우정 ${n}명`,
         spare: '아껴도 돼요',
       },

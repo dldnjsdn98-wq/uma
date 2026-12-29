@@ -455,7 +455,7 @@ const tooRiskyAlt = (c: TurnChoice): boolean =>
 
 /** 지금 쓰지 않으면 특훈권을 잃음 */
 const losing = (c: TurnChoice | null) =>
-  c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring');
+  c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring' || c.why === 'final');
 
 /** 곧 버려질 섬 특훈보다 앞에 둔, 우정을 쌓는 훈련(데뷔 전) */
 const isBuild = ({ builds }: Pick<LineUp, 'builds'>, c: TurnChoice | null) =>

@@ -339,7 +339,7 @@ function ownText(
           ? t.special.builds
           : c.race
             ? t.special.race[c.race]
-            : c.why === 'expiring' || c.why === 'camp'
+            : c.why === 'expiring' || c.why === 'camp' || c.why === 'final'
               ? t.special[c.why]
               : t.special[c.why](c.friends!),
         help: [t.special.help, ...(c.hint ? [t.special.hint] : [])].join('. '),

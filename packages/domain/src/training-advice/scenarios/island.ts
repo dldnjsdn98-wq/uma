@@ -10,6 +10,9 @@ import {
   EXPIRING_FRIENDS_JUNIOR,
   GOAL_RACE_PT,
   JUNIOR_LAST_TURN,
+  LAST_YEAR_TURN,
+  LEFTOVER_FRIENDS,
+  LEFTOVER_FROM_TURN,
   LAST_CAMP_FAIL,
   LOW_TRAINING_PT,
   ONE_TICKET_LAST_TURN,
@@ -318,6 +321,8 @@ export function islandSpecial(i: AdviceInput, pressed: number | null): RankedSpe
     (!!race || (next != null && next <= Math.min(2, plan?.evalTurns ?? 2)));
   // 때가 있는 것이 우정 수보다 급한 이유다
   if (lastTurnBefore(i, LAST_TURN_BEFORE_CAMP)) return as('camp', 'first');
+  // 근거가 본육성의 실황이라 인자작은 그대로 둔다
+  if (!i.factorRun && lastTurnBefore(i, LAST_YEAR_TURN)) return as('final', 'first');
   // 근거의 턴에는 우정이 더 많은 훈련이 없었다. 있으면 다른 때와 같은 선을 쓴다
   const doomed = race === 'any' && (friends ?? 0) >= (pressed ?? 0);
   const rank = soon && (pressed == null ? 'first' : expiringRank(i, friends, doomed));
@@ -325,6 +330,10 @@ export function islandSpecial(i: AdviceInput, pressed: number | null): RankedSpe
     const special = as('expiring', rank);
     return race ? { ...special, choice: { ...special.choice, race } } : special;
   }
-  if (pressed == null || friends == null || friends < SPECIAL_FRIENDS) return null;
+  if (pressed == null || friends == null) return null;
+  const leftover =
+    !i.factorRun && turn >= LEFTOVER_FROM_TURN && friends === LEFTOVER_FRIENDS && friends > pressed;
+  if (leftover) return as('leftover', 'last');
+  if (friends < SPECIAL_FRIENDS) return null;
   return friends >= pressed ? as('friendship', 'first') : as('spare', 'spare');
 }
