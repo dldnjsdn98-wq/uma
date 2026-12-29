@@ -10,7 +10,7 @@ import type { Signal } from '@preact/signals';
 import sharp from 'sharp';
 import type * as CaptureNs from '@uma/capture';
 import type { FrameSource, NormRect, RecognitionEvent } from '@uma/capture';
-import type { OverlayOutline, Platform } from '@uma/platform';
+import type { BubbleLine, OverlayOutline, Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
 import type { TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
@@ -131,6 +131,8 @@ let S: typeof StateNs;
 let snap: OverlaySnapshot | null = null;
 /** 게임 화면 위에 그려 둔 테두리(T26) */
 let drawn: readonly OverlayOutline[] = [];
+/** 버블 옆 한 줄 */
+let said: BubbleLine | null = null;
 
 beforeAll(async () => {
   const storage = createStorage(createMemoryBackend());
@@ -146,7 +148,10 @@ beforeAll(async () => {
         drawn = list;
         return true;
       },
-      setBubbleLine: async () => true,
+      setBubbleLine: async (line: BubbleLine | null) => {
+        said = line;
+        return true;
+      },
       onOutlinesLost: () => () => {},
     },
   } as unknown as Platform;
@@ -493,6 +498,19 @@ describe('추천을 게임 화면 위에: 실기기 캡처에서 setOutlines까�
     expect(drawn).toEqual([]);
     const spots = pipe.events.filter((e) => (e as RecognitionEvent).type === 'training-spots');
     expect(spots.at(-1)).toMatchObject({ screen: null });
+  }, 30_000);
+
+  it('메인에서 읽은 단추 자리가 한 줄까지 이어진다(D393)', async () => {
+    S.setRaceEntries([{ turn: 17, raceId: '1' }]);
+    screenDate.text = '주니어급 9월 전반';
+    await play(Array.from({ length: 6 }, () => ({ name: 'tablet_main152_race_gain.jpg' })));
+    const spots = pipe.events.findLast(
+      (e): e is Extract<RecognitionEvent, { type: 'training-spots' }> =>
+        (e as RecognitionEvent).type === 'training-spots',
+    );
+    expect(spots?.soft).toHaveLength(14);
+    await vi.waitFor(() => expect(said?.text).toMatch(/^추천: 레이스/));
+    expect(said?.soft).toEqual(spots!.soft);
   }, 30_000);
 
   it('덱에서 정한 선택지에 두르고, 다른 화면으로 가면 지운다', async () => {
