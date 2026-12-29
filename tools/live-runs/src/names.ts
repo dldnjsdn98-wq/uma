@@ -97,16 +97,18 @@ function finder(
 
 export async function loadGameData(): Promise<GameData> {
   const client = createDataClient({ fetchJson: readFromDirectory() });
-  const [catalog, index, details, scenarios, races, gimmicks, common, titles] = await Promise.all([
-    client.catalog(),
-    client.load('skillIndex'),
-    client.load('skillDetails'),
-    client.load('scenarios'),
-    client.load('races'),
-    client.load('scenarioGimmicks'),
-    client.trainingEvents('common'),
-    client.load('eventTitles'),
-  ]);
+  const [catalog, index, details, scenarios, races, gimmicks, common, scenarioFile, titles] =
+    await Promise.all([
+      client.catalog(),
+      client.load('skillIndex'),
+      client.load('skillDetails'),
+      client.load('scenarios'),
+      client.load('races'),
+      client.load('scenarioGimmicks'),
+      client.trainingEvents('common'),
+      client.trainingEvents('scenario'),
+      client.load('eventTitles'),
+    ]);
   const tiers = buildSkillIndex(index, details);
   const skills = buildSkillDictionary(index.items);
   // 일본 화면의 이름. 같은 이름이 둘이면(고유와 계승) 비용이 있는 쪽이 힌트로 받는 것이다
@@ -119,6 +121,8 @@ export async function loadGameData(): Promise<GameData> {
   const card = finder(catalog.cards, true);
   const support = finder(catalog.supports);
   const ownersOf = buildTitleLookup(titles.items);
+  // 제목이 겹치지 않아 시나리오로 고르지 않는다
+  const scenario = scenarioFile.items;
   const items: readonly TrainingScenario[] = scenarios.items;
   return {
     catalog,
@@ -137,7 +141,7 @@ export async function loadGameData(): Promise<GameData> {
           ),
         );
       const files = await filesOf(supports);
-      const index = buildEventIndex({ supports: files, chara, common });
+      const index = buildEventIndex({ supports: files, chara, common, scenario });
       const have = new Set(index.all.map((e) => e.key));
       const owners = [...new Set(wanted)]
         .filter((t) => !have.has(textKey(t)))
@@ -161,6 +165,7 @@ export async function loadGameData(): Promise<GameData> {
         supports: [...files, ...(await filesOf(ids))],
         chara,
         common,
+        scenario,
         shared: distinctEvents(shared.filter((e) => !!e)),
       });
     },

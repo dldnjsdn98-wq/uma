@@ -1,6 +1,8 @@
 /**
  * 가져오기 화면 문구(docs/05 6·10장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
+import type { ScreenKind } from '@uma/schema/capture';
+
 export const m = {
   title: '가져오기',
   entry: {
@@ -121,8 +123,13 @@ export const m = {
       'factor-detail': '인자 상세',
       'factor-reroll': '재획득 인자 선택',
       'skill-purchase': '스킬 구입 · 여기서는 읽지 않아요',
+      'training-hud': '육성',
+      'training-event': '육성 이벤트',
+      'training-hint': '육성 힌트',
+      'training-skills': '육성 스킬',
+      'training-start': '육성 시작 확인',
       other: '인식할 화면 대기 중',
-    } as Record<string, string>,
+    } satisfies Record<ScreenKind, string>,
     waiting: '연결 중',
     area: '인식 영역',
     areaAuto: '자동',

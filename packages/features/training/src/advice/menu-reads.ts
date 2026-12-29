@@ -3,7 +3,7 @@
  * `state.ts`가 인식 사건(`training-menu`)을 넣고 `advice-state.ts`가 읽는다. 이 파일은 그 둘을 import하지 않는다(고리 방지)
  */
 import { computed, effect, signal } from '@preact/signals';
-import type { TrainingMenuRead } from '@uma/domain/training-advice';
+import type { SpecialGains, TrainingMenuRead } from '@uma/domain/training-advice';
 import { DEBUT_TURN, UNKNOWN_TURN } from '@uma/domain/training';
 import { cover, frameCount, hudRead } from '../frame-watch.ts';
 
@@ -102,7 +102,32 @@ function carry(own: Values, prev: Values): Values {
 /** 이번 턴에 눌러 본 순서대로(같은 훈련은 나중 값) */
 export const menuReads = signal<readonly Noted[]>([]);
 
+/** 이번 턴에 눌러 본 섬 특훈의 상승량. 훈련과 같은 때에 비운다 */
+export const specialGains = signal<
+  (SpecialGains & Pick<Noted, 'turn' | 'frame'> & { own: SpecialGains }) | null
+>(null);
+
+/** 섬 특훈을 읽음. 같은 턴에 다시 눌렀는데 가려졌으면 못 읽은 칸만 앞의 값으로 채운다 */
+export function noteSpecial(r: SpecialGains, turn: number | null): void {
+  const prev = specialGains.peek();
+  const was = prev?.turn === turn ? prev : null;
+  const own: SpecialGains = {
+    gains: [...r.gains],
+    skillPt: r.skillPt,
+    ...(r.buildPt !== undefined ? { buildPt: r.buildPt } : {}),
+  };
+  specialGains.value = {
+    gains: r.gains.map((g, k) => g ?? was?.gains[k] ?? null),
+    skillPt: r.skillPt ?? was?.skillPt ?? null,
+    buildPt: r.buildPt ?? was?.buildPt ?? null,
+    own,
+    turn,
+    frame: cover.peek() === 'hud' ? null : frameCount(),
+  };
+}
+
 export function clearTrainingMenu(): void {
+  if (specialGains.peek()) specialGains.value = null;
   if (menuReads.peek().length) menuReads.value = [];
 }
 
@@ -194,6 +219,12 @@ export function settleTrainingMenu(
     .peek()
     .filter((x) => x.turn === turn || x.frame === frameCount() - 1)
     .map((x) => (x.turn === turn || !x.own ? x : withoutCarried({ ...x, own: x.own })));
+  const special = specialGains.peek();
+  if (special && special.turn !== turn)
+    specialGains.value =
+      special.frame === frameCount() - 1
+        ? { ...special.own, own: special.own, turn, frame: special.frame }
+        : null;
   // 이 턴의 것으로 밝혀졌으니, 이 턴에 다시 누르면 이어 쓴다
   menuReads.value = kept.map((x) => ({ ...x, turn }));
   return kept.filter((x) => x.turn !== turn);

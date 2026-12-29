@@ -9,7 +9,10 @@ vi.mock('@uma/feature-import/selectors', async () => {
   const { signal } = await import('@preact/signals');
   const s = signal(found.value);
   const st = signal<unknown>({ running: false });
+  const kind = signal<string | null>(null);
   return {
+    liveScreen: kind,
+    __screen: (v: string | null) => (kind.value = v),
     liveFound: s,
     liveStatus: st,
     __set: (v: { running: boolean; count: number }) => (s.value = v),
@@ -27,17 +30,24 @@ vi.mock('@uma/runtime', () => ({
 
 const { ownOutcome, badgeText, panelIntent, syncColorMode, wireBubble } =
   await import('./bubble.ts');
+const { LEFT_MS } = await import('./training-now.ts');
 const { eventOnScreen } = await import('./event-on-screen.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
   __status: (v: unknown) => void;
+  __screen: (v: string | null) => void;
 };
 
 describe('badgeText', () => {
   it('보유 발견 수가 먼저, 없으면 이벤트 표시, 둘 다 없으면 지운다', () => {
-    expect(badgeText({ found: 12, event: true })).toBe('12');
-    expect(badgeText({ found: 0, event: true })).toBe('!');
-    expect(badgeText({ found: 0, event: false })).toBeNull();
+    expect(badgeText({ found: 12, event: true, training: false })).toBe('12');
+    expect(badgeText({ found: 0, event: true, training: false })).toBe('!');
+    expect(badgeText({ found: 0, event: false, training: false })).toBeNull();
+  });
+
+  it('육성 화면을 읽는 동안에는 숫자를 보이지 않는다(T28 G3)', () => {
+    expect(badgeText({ found: 12, event: true, training: true })).toBe('!');
+    expect(badgeText({ found: 12, event: false, training: true })).toBeNull();
   });
 });
 
@@ -58,6 +68,61 @@ describe('wireBubble', () => {
     expect(overlay.setBadge).toHaveBeenLastCalledWith('3');
     sel.__set({ running: false, count: 3 });
     expect(overlay.setBadge).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('육성 화면을 읽는 동안(T28 G3·G4)', () => {
+  it('배지는 `!`만, 가져오기 카드에는 같은 판단을 넘긴다. 육성을 나가 목록을 읽으면 숫자로 돌아온다', () => {
+    vi.useFakeTimers();
+    const overlay = {
+      show: async () => true,
+      setBadge: vi.fn(async () => {}),
+      setExpanded: async () => {},
+      onMessage: () => () => {},
+    };
+    const publish = vi.fn();
+    const platform = wireBubble(
+      { overlay } as unknown as AndroidBridge,
+      { overlay: { publish } } as unknown as Platform,
+    );
+    const training = (event: unknown = null, live = 'on') =>
+      platform.overlay!.publish('training', { v: 1, live, event });
+    const badge = () => (overlay.setBadge.mock.calls as unknown[][]).at(-1)![0];
+    const card = () => publish.mock.calls.findLast(([page]) => page === 'imports')![1].training;
+    sel.__status({ running: true });
+    sel.__set({ running: true, count: 31 });
+    sel.__screen('training-hud');
+    expect([badge(), card()]).toEqual(['31', undefined]); // 육성 도우미가 꺼져 있다
+    training();
+    expect([badge(), card()]).toEqual([null, true]);
+    training({ title: '이벤트' });
+    expect(badge()).toBe('!');
+    // 잠깐 못 알아보거나 육성 중에도 여는 화면이어도 오가지 않는다
+    const before = overlay.setBadge.mock.calls.length;
+    for (const kind of ['other', 'training-event', 'support-detail', 'other', 'training-hud']) {
+      sel.__screen(kind);
+      vi.advanceTimersByTime(20_000);
+    }
+    expect(overlay.setBadge.mock.calls.length).toBe(before);
+    training();
+    sel.__screen('owned-cards');
+    expect([badge(), card()]).toEqual(['31', undefined]);
+    // 오래 못 알아보면 육성을 나간 것이다. 일시 정지한 동안은 세지 않는다
+    sel.__screen('training-hud');
+    sel.__screen('other');
+    sel.__screen(null);
+    vi.advanceTimersByTime(LEFT_MS * 2);
+    expect(badge()).toBeNull();
+    sel.__screen('other');
+    vi.advanceTimersByTime(LEFT_MS);
+    expect(badge()).toBe('31');
+    sel.__screen('training-hud');
+    training(null, 'off');
+    expect(badge()).toBe('31');
+    sel.__screen(null);
+    sel.__set({ running: false, count: 0 });
+    sel.__status({ running: false });
+    vi.useRealTimers();
   });
 });
 

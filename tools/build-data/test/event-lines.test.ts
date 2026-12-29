@@ -100,7 +100,7 @@ describe('생성 데이터', () => {
       .find((e) => e.nameKo === name)!
       .choices.map((c) => {
         const r = c.outcomes[0]!.rewards.find((x) => x.type === type)!;
-        return 'value' in r ? [r.value, r.max ?? r.value] : null;
+        return 'value' in r && r.type !== 'scenario' ? [r.value, r.max ?? r.value] : null;
       });
 
   it('30241의 외출은 게임에서 본 값을 범위의 높은 쪽으로 둔다', () => {

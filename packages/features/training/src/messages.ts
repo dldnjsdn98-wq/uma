@@ -149,6 +149,7 @@ export const m = {
     notSeen: '미발생',
     chara: '육성마',
     common: '공통',
+    scenario: '시나리오',
     shared: '여러 카드',
     varies: '카드마다 다름',
     noData: '이벤트 자료가 없어요',
@@ -167,6 +168,9 @@ export const m = {
     /** 하나만 받는 결과들 */
     branch: (n: number) => `갈래 ${n}`,
     nothingMore: '더 없음',
+    unknownResult: '결과 모름',
+    /** 늘 받는 것이 아님. 확률은 모른다 */
+    sometimes: (text: string) => `때때로 ${text}`,
     chainEnd: '연속 이벤트 종료',
   },
   /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */
@@ -184,7 +188,7 @@ export const m = {
       mood: (mood: string) => `의욕 ${mood}`,
       camp: '합숙 준비',
       refill: '원정 준비',
-      save: '건설 Pt 아끼기',
+      save: '발전 Pt 아끼기',
       gimmick: '공략 추천',
       ticket: '특훈권 버려짐',
       later: '특훈은 다음에',

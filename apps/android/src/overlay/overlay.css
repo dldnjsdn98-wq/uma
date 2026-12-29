@@ -18,11 +18,44 @@ body {
 #overlay .training-overlay__body {
   padding-bottom: 48px;
 }
-.android-import {
+/* 육성 중(T28 G4): 카드를 육성 도우미 아래로. 크기 손잡이는 이제 카드의 오른쪽 아래에 있다 */
+.imports-low #imports {
+  order: 1;
+  max-height: 60%;
+  overflow-y: auto;
+  border-top: 1px solid var(--uma-line);
+}
+.imports-low #overlay .training-overlay__body {
+  padding-bottom: 0;
+}
+.imports-low .android-import {
+  padding-right: 48px;
+}
+.android-import__fold {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--uma-space-2);
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.android-import,
+.android-import__body {
   display: grid;
   /* 긴 이름이 카드를 패널보다 넓히지 않게 */
   grid-template-columns: minmax(0, 1fr);
   gap: var(--uma-space-1);
+}
+.android-import__body[hidden] {
+  display: none;
+}
+.android-import {
   padding: var(--uma-space-2) var(--uma-space-3);
   /* 좁은 패널에서 낱말 가운데("인/자 7")가 나뉘지 않게 */
   word-break: keep-all;

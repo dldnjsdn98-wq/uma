@@ -5,13 +5,14 @@
 import { computed } from '@preact/signals';
 import type { TurnChoice } from '@uma/domain/training-advice';
 import { choiceLabels, choiceOnScreen, STAT_KEYS } from '@uma/domain/training';
-import { deckEvents } from '../data.ts';
+import { deckEvents, names } from '../data.ts';
 import { reading, stalled } from '../frame-watch.ts';
 import { m } from '../messages.ts';
 import { frontChoice } from '../overlay-model.ts';
 import { choiceNow, eventOnScreen } from '../overlay-state.ts';
 import { activeId, live, paused, settings, state } from '../state.ts';
 import { choiceBrief } from './choice-brief.ts';
+import { choiceText } from './choice-text.ts';
 import { adviceInput, adviceNow, adviceOn, planNow } from './advice-state.ts';
 import { cutName, placeAdvice, type OnScreen, type ShownAdvice } from './on-screen.ts';
 import { eventSince, gone, picked, spots } from './spots.ts';
@@ -58,6 +59,7 @@ const shownPick = (): ShownAdvice | null => {
   const card = adviceNow.value.find((a) => a.role === 'pick');
   const pick = planNow.value?.pick;
   if (!card || !pick) return null;
+  const now = steady(pick);
   return {
     label: m.advice.pick,
     name:
@@ -66,7 +68,9 @@ const shownPick = (): ShownAdvice | null => {
           m.onScreen.press(pick.stats.map((s) => m.stats[STAT_KEYS.indexOf(s)]!))
         : // 한 줄은 '추천: '으로 시작하므로 제목의 ': '는 뺀다(`레이스: 이름`)
           card.title.replace(': ', ' '),
-    why: choiceBrief(steady(pick), planNow.value?.factorRun),
+    why: choiceBrief(now, planNow.value?.factorRun),
+    // 카드와 같은 글이다. 체력만 한 줄에 적은 값으로 맞춘다
+    reason: choiceText(now, names.supportName, planNow.value?.factorRun).reason,
     id: pick.kind === 'training' ? pick.facts.stat : pick.kind,
     target:
       pick.kind === 'training' ? { screen: 'menu', at: STAT_KEYS.indexOf(pick.facts.stat) } : null,

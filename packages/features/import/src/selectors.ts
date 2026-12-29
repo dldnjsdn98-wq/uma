@@ -4,6 +4,7 @@
  */
 import { computed } from '@preact/signals';
 import type { AndroidGameArea } from '@uma/capture/android';
+import type { ScreenKind } from '@uma/schema/capture';
 import { appSettings } from '@uma/feature-shell/selectors';
 import {
   clock,
@@ -37,6 +38,13 @@ export const liveFound = computed<LiveFound>(() => {
   const s = summary.value;
   return { running: session.value !== null, count: s.cards + s.supports + s.factors };
 });
+
+export type LiveScreen = ScreenKind;
+
+/** 가져오기가 지금 읽은 화면의 종류. 읽지 않는 중(끊김, 일시 정지)이면 null */
+export const liveScreen = computed<LiveScreen | null>(() =>
+  session.value && !paused.value ? screenKind.value : null,
+);
 
 const own = computed<LiveOwn | null>(() => {
   const x = ownFactors(live.value);
