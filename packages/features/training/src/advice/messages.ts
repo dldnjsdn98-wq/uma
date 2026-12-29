@@ -1,5 +1,21 @@
 /** 추천 행동 문구(TRN-13). `m.advice`로 쓴다. 이유의 길이는 `choice-text.ts`가 맞춘다 */
+import type { SupportSkillBonus } from '@uma/schema/data';
 import { be } from '../josa.ts';
+
+/** 배운 스킬의 수만큼 강해지는 카드 */
+const BONUS_SKILL = { speed: '속도', accel: '가속', recovery: '회복' } satisfies Record<
+  SupportSkillBonus['skill'],
+  string
+>;
+const BONUS_KIND = {
+  training: '훈련 효과',
+  speed: '스피드 보너스',
+  stamina: '스태미나 보너스',
+  power: '파워 보너스',
+  guts: '근성 보너스',
+  wit: '지능 보너스',
+  skillPt: '스킬 Pt 보너스',
+} satisfies Record<SupportSkillBonus['bonus']['kind'], string>;
 
 /** 스탯 이름 + 이·가(근성·지능만 받침이 있다) */
 const subject = (stat: string) => stat + (/[성능]$/.test(stat) ? '이' : '가');
@@ -58,6 +74,11 @@ export const advice = {
       refill: '일반 외출이 아니라 사타케 메이와의 외출이에요',
       save: '훈련하면 다음 특훈권이 나와 지금 것이 버려져요. 일반 외출은 건설 Pt가 오르지 않아요',
     },
+    /** 덱에 다음 턴의 특기율을 올리는 외출이 남음 */
+    energySpecialty: (e: number) => `체력 ${e}%예요. 터커 외출이면 다음 턴 특기율도 올라요`,
+    /** 남은 외출마다 오르는 양이 다르면 수를 적지 않는다 */
+    specialty: (up: number | null) =>
+      `터커와 외출하면 다음 턴에 서포트의 특기율이 ${up == null ? '' : `${up} `}올라 자기 훈련에 더 잘 모여요`,
     /** 무인도의 터커 외출에서 고를 것 */
     tucker: {
       book: "터커와의 외출이면 '책'이 건설 Pt를 80 올려요",
@@ -132,8 +153,15 @@ export const advice = {
     title: '섬 특훈',
     friendship: (n: number) => `우정 훈련 ${n}명이에요. 섬 특훈은 우정이 많을수록 좋아요`,
     expiring: '다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요',
+    /** 다음 턴의 목표 레이스로 버려짐. training = 이번에 훈련하면 */
+    race: {
+      any: '다음 턴이 레이스예요. 지금 안 쓰면 특훈권이 버려져요',
+      training: '지금 훈련하면 다음 턴 레이스로 특훈권이 버려져요',
+    },
     /** 데뷔 전에 이번 훈련으로 버려질 때 */
     builds: '서포트의 우정이 오르고 특훈권도 안 버려져요',
+    final: '파이널즈 전에 쓸 수 있는 마지막 턴이에요. 지금 쓰세요',
+    leftover: (n: number) => `우정 훈련 ${n}명이에요. 남은 특훈권은 12월까지 쓰세요`,
     camp: '클래식 합숙이 시작되면 특훈권이 사라져요. 지금 쓰세요',
     spare: (n: number) => `우정 훈련 ${n}명이에요. 특훈권은 아껴 둬도 돼요`,
     help: '섬 특훈은 실패하지 않고 체력도 쓰지 않아요. 특훈권은 시니어 6월 평가회까지 한 장만 가질 수 있어요',
@@ -162,9 +190,16 @@ export const advice = {
     failEnd: (rate: number | null) => (rate == null ? '실패율을 못 읽었어요' : `실패 ${rate}%예요`),
     /** 데뷔 전: 특훈권이 아직 버려지지 않는 훈련의 이유 뒤에 붙는다 */
     later: '섬 특훈은 다음 턴에 써도 돼요',
+    /** 우정이 1명뿐인 훈련(stat)보다 먼저 둠 */
+    over: (stat: string, by: number) => `우정 1명인 ${stat}보다 스탯이 ${by} 더 올라요`,
+    overShort: (by: number) => `스탯 ${by} 더 오름`,
     hinted: '힌트 표시',
     /** 지금 가진 특훈권이 이 훈련으로 버려짐 */
     ticket: '하면 특훈권이 버려져요',
+    /** 다음 턴의 목표 레이스까지 하면 버려짐 */
+    ticketRace: '다음 레이스로 특훈권이 버려져요',
+    ticketRaceHelp:
+      '목표 레이스는 발전 Pt가 60쯤 올라 다음 섬 특훈권이 나와요. 한 장만 가질 수 있고 레이스 날에는 못 써서 지금 것이 사라져요',
     ticketHelp:
       '훈련하면 다음 섬 특훈권이 나오는데 한 장만 가질 수 있어 지금 것이 사라져요. 먼저 쓰려면 섬 특훈을 하세요',
     anyStat: '스탯',
@@ -217,6 +252,7 @@ export const advice = {
       fail: (max: number) => `실패율 ${max}%까지는 눌러 볼 만하다는 공략을 따라요`,
       points: (gap: number, coming: number) =>
         `힌트를 받은 스킬을 모두 사려면 스킬 Pt가 적어도 ${n(gap)} 모자라요. ${coming ? `정해진 이벤트로 들어올 ${n(coming)}까지 셌어요. 레이스에 쓸 스킬은 기다리지 말고 사세요. ` : ''}힌트를 못 받은 스킬은 넣지 않았어요`,
+      over: '우정이 1명뿐이면 스탯과 스킬 Pt가 훨씬 많이 오르는 훈련이 나을 때가 많아요',
       friendship: '무지개 테두리가 뜬 훈련이에요. 우정 훈련은 스탯이 더 많이 올라요',
       bond: '클래식 6월까지는 게이지가 주황색이 아닌 서포트가 2명 이상 있는 훈련으로 우정을 쌓아요',
       hint: (names: string) =>
@@ -236,6 +272,24 @@ export const advice = {
     title: '스킬 구입 확인',
     reason: (names: string, pt: number) => `${n(pt)} Pt로 ${names}`,
     help: '힌트를 받은 핵심 스킬 가운데 지금 Pt로 살 수 있는 것이에요',
+    /** 배운 스킬의 수만큼 강해지는 카드가 덱에 있을 때 */
+    early: (names: string) => `먼저 배우기: ${names}`,
+    earlyReason: (
+      { skill, bonus }: SupportSkillBonus,
+      card: string,
+      /** 배운 그 종류의 스킬. 모르면 빈 글자 */
+      learned: string,
+    ) =>
+      `${BONUS_SKILL[skill]} 스킬이에요. ${card}의 ${BONUS_KIND[bonus.kind]} +${bonus.perSkill}${bonus.kind === 'training' ? '%' : ''}${learned && ` (${learned})`}`,
+    learned: (count: number, more: boolean, max: number) =>
+      more ? `${count}개 이상` : `${count}/${max}`,
+    earlyHelp:
+      '어차피 살 스킬이면 먼저 배울수록 남은 훈련에서 이득이에요. 힌트 Lv이 더 오르면 싸질 수 있어요',
+    all: (names: string, pt: number) => `지금 ${n(pt)} Pt로 살 수 있는 핵심 스킬: ${names}`,
+    card: ({ skill, maxSkills, bonus }: SupportSkillBonus, card: string) =>
+      `${card}: 배운 ${BONUS_SKILL[skill]} 스킬 ${maxSkills}개까지 하나마다 ${BONUS_KIND[bonus.kind]}가 올라요`,
+    counted: '배운 스킬의 수는 화면에서 읽은 것만 센 거예요',
+    unsure: '고유·진화 스킬처럼 카드가 세는지 모르는 스킬은 뺐어요',
     endingHelp: '파이널즈예요. 힌트를 받은 핵심 스킬을 살 Pt가 남아 있어요',
   },
   keyEvents: {

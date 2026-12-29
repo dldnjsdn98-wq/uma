@@ -17,8 +17,10 @@ export const REASON_MAX = 40;
 const NAME_MAX = 9;
 
 const statName = (s: StatName) => m.stats[STAT_KEYS.indexOf(s)]!;
-const cut = (name: string) => (name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1)}…` : name);
-const list = (names: readonly string[]) => m.advice.more(cut(names[0]!), names.length - 1);
+/** 이유에 넣을 이름 */
+export const cutName = (name: string) =>
+  name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1)}…` : name;
+const list = (names: readonly string[]) => m.advice.more(cutName(names[0]!), names.length - 1);
 const moodName = (mood: string) => m.mood[mood] ?? mood;
 
 export interface ChoiceText {
@@ -46,9 +48,9 @@ const hintHelp = (names: readonly string[], factor: boolean) => {
 };
 
 /** 하면 특훈권이 버려지는 훈련: 첫 이유, 실패율, 그 사실 */
-function ticketReason({ facts: f }: Training, factor: boolean): string {
+function ticketReason({ facts: f, ticket, over }: Training, factor: boolean): string {
   const t = m.advice.training;
-  const first =
+  const first = (more: boolean) =>
     f.plan != null
       ? t.plan(f.plan)
       : factor && f.hint
@@ -56,12 +58,17 @@ function ticketReason({ facts: f }: Training, factor: boolean): string {
         : f.friendship
           ? t.friendship(f.friends)
           : f.bond
-            ? t.bond(f.bond, f.bondMore)
+            ? t.bond(f.bond, more)
             : f.hint
               ? t.hinted
-              : null;
+              : over
+                ? t.overShort(over.by)
+                : null;
   const risk = f.failRate === 0 ? null : t.fail(f.failRate);
-  return [first, risk, t.ticket].filter((x) => x).join(', ');
+  const say = (more: boolean) =>
+    [first(more), risk, ticket === 'race' ? t.ticketRace : t.ticket].filter((x) => x).join(', ');
+  const full = say(f.bondMore);
+  return full.length <= REASON_MAX ? full : say(false);
 }
 
 function trainingReason(
@@ -73,6 +80,10 @@ function trainingReason(
   const { facts: f, versus } = c;
   const plain = f.plan == null && !f.friendship && !f.bond && !f.hint && !f.fill;
   if (c.ticket) return ticketReason(c, factor);
+  if (c.over) {
+    const risk = f.failRate === 0 ? [] : [t.fail(f.failRate)];
+    return [...risk, t.over(statName(c.over.stat), c.over.by)].join(', ');
+  }
   if (c.later) {
     const risk = f.failRate === 0 ? [] : [t.fail(f.failRate)];
     const say = (more: boolean) => `${[t.bond(f.bond, more), ...risk].join(', ')}. ${t.later}`;
@@ -112,7 +123,9 @@ function trainingReason(
   if (!factor && plain && f.needPt && f.skillPt)
     return c.fillsMost === 'skillPt' ? t.end.mostSkillPtShort : t.end.skillPt(f.skillPt);
   // 앞이 중요하다. 첫 이유와 실패율은 빼지 않는다
-  const hint = f.hint?.supportId ? [`${cut(support(f.hint.supportId) ?? m.unknownCard)} 힌트`] : [];
+  const hint = f.hint?.supportId
+    ? [`${cutName(support(f.hint.supportId) ?? m.unknownCard)} 힌트`]
+    : [];
   const facts = [
     ...(f.plan != null ? [t.plan(f.plan)] : []),
     ...(factor ? hint : []),
@@ -172,7 +185,8 @@ const raceTitle = ([first = '', ...more]: readonly string[]) =>
 type Race = RaceChoice & { gimmick?: string };
 
 type RaceTicket = 'sure' | 'if' | 'may';
-const raceTicket = (t: true | 'sure' | 'if'): RaceTicket => (t === true ? 'may' : t);
+const raceTicket = (t: NonNullable<TurnChoice['ticket']>): RaceTicket =>
+  t === true || t === 'race' ? 'may' : t;
 /** 지금 특훈권이 버려질 수 있으면 이유의 첫 문장 뒤에 말한다(D385). 길면 첫 문장을 짧은 말로 바꾼다 */
 function withTicket(ticket: RaceTicket, reason: string, short: string): string {
   const tail = `. ${m.advice.race.ticketShort[ticket]}`;
@@ -226,11 +240,14 @@ export function choiceText(
     : own;
   const more = [
     ...(c.more ? [press.moreHelp(statName(c.more))] : []),
+    ...(c.specialty ? [m.advice.outing.specialty(c.specialty === true ? null : c.specialty)] : []),
     ...(c.tucker ? [m.advice.outing.tucker[c.tucker]] : []),
     ...(c.ticket
       ? [
           c.kind === 'training'
-            ? m.advice.training.ticketHelp
+            ? c.ticket === 'race'
+              ? m.advice.training.ticketRaceHelp
+              : m.advice.training.ticketHelp
             : m.advice.race.ticketHelp[raceTicket(c.ticket)],
         ]
       : []),
@@ -272,7 +289,9 @@ function ownText(
             : c.why === 'refill'
               ? t.outing.refill(c.energy)
               : c.why === 'energy'
-                ? t.outing.energy(c.energy)
+                ? c.specialty
+                  ? t.outing.energySpecialty(c.energy)
+                  : t.outing.energy(c.energy)
                 : t.outing.low(moodName(c.mood)),
         help: t.outing.help[c.why],
       };
@@ -330,9 +349,11 @@ function ownText(
         title: t.special.title,
         reason: c.builds
           ? t.special.builds
-          : c.why === 'expiring' || c.why === 'camp'
-            ? t.special[c.why]
-            : t.special[c.why](c.friends!),
+          : c.race
+            ? t.special.race[c.race]
+            : c.why === 'expiring' || c.why === 'camp' || c.why === 'final'
+              ? t.special[c.why]
+              : t.special[c.why](c.friends!),
         help: [t.special.help, ...(c.hint ? [t.special.hint] : [])].join('. '),
       };
     case 'press':
@@ -375,6 +396,7 @@ function ownText(
               : []),
           ...(f.plan != null ? [t.island.help] : []),
           ...(f.needPt ? [h.points(f.needPt, f.comingPt ?? 0)] : []),
+          ...(c.over ? [h.over] : []),
           ...(f.friendship ? [h.friendship] : []),
           ...(f.bond ? [h.bond] : []),
           ...(f.hint ? [hintHelp(f.hint.names, factor)] : []),

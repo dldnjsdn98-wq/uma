@@ -55,13 +55,18 @@ export interface FactorTrack {
 }
 
 /**
- * 인자 이름 키: 정규화(NFKC·공백·기호 제거)하되 등급 기호 ○·◎·×는 글자로 남긴다(코너○와 코너◎는 다른 스킬).
+ * 인자 이름 키: 정규화(NFKC·공백·기호 제거)하되 등급 기호 ○·◎·×는 **한 글자로** 남긴다(코너○와 코너◎는 다른 스킬). 여러
+ * 글자로 바꿔 두면 기호 하나를 잘못 읽은 것이 세 글자 틀린 것이 되어, '시계(우) 방향이'가 ○보다 '각성'에 가까워진다(D400)
  */
 export function factorKey(s: string): string {
   return normalizeText(
-    s.replace(/◎/g, ' qqd ').replace(/[○◯]/g, ' qqo ').replace(/[×✕]/g, ' qqx '),
-  );
+    s
+      .replace(/◎/g, ' qqd ')
+      .replace(/[○◯〇]/g, ' qqo ')
+      .replace(/[×✕]/g, ' qqx '),
+  ).replace(/qq[dox]/g, (m) => GRADES[m]!);
 }
+const GRADES: Readonly<Record<string, string>> = { qqd: '◎', qqo: '○', qqx: '×' };
 
 /** OCR이 흔히 틀리는 끝 기호를 고친다: "()"·"("·"0"·"ㅇ" → ○, "@"·"0@" → ◎, "x" → × (한글 뒤에서만) */
 export function fixTrailingSymbol(s: string): string {
@@ -108,12 +113,12 @@ export function createNameDictionary(
       // 비슷한 이름: 원문·보정본 중 더 가까운 쪽(같으면 원문)
       const fuzzy = (key: string): NameCorrection | null => {
         if (key.length < 2) return null;
-        // 끝의 등급 기호만 놓친 이름이 먼저다: 기호가 세 글자로 세어져 '가와사키 경기장'이 '가와사키 기념'에 더 가까웠다
-        const graded = ['qqo', 'qqd', 'qqx'].flatMap((g) => exact.get(key + g) ?? []);
+        // 끝의 등급 기호만 놓친 이름이 먼저다
+        const graded = ['○', '◎', '×'].flatMap((g) => exact.get(key + g) ?? []);
         if (graded.length)
           return {
             name: graded[0]!,
-            similarity: 1 - 3 / (key.length + 3),
+            similarity: 1 - 1 / (key.length + 1),
             ambiguous: graded.length > 1,
           };
         let best: NameCorrection | null = null;

@@ -52,6 +52,16 @@ describe('한 줄의 까닭', () => {
       { kind: 'special', why: 'expiring', friends: 1, hint: false },
       '추천: 섬 특훈, 곧 버려져요',
     ],
+    [
+      '섬 특훈',
+      { kind: 'special', why: 'final', friends: 0, hint: false },
+      '추천: 섬 특훈, 마지막 기회예요',
+    ],
+    [
+      '파워',
+      { ...training({}), over: { stat: 'speed', by: 77 } } as TurnChoice,
+      '추천: 파워, 스탯 +77',
+    ],
     ['레이스 사츠키상', entry, '추천: 레이스 사츠키상, 출주표'],
     ['레이스 사츠키상', { ...entry, ticket: true }, '추천: 레이스 사츠키상, 특훈권 주의, 출주표'],
     ['지능', training({ bond: 2 }), '추천: 지능, 우정 쌓기 2명'],

@@ -22,6 +22,7 @@ import { eventHeld, hudCovered, hudRead, stalled } from '../frame-watch.ts';
 import { excludedKin, factorRun, missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
 import { aptitudesNow } from '../run-aptitudes.ts';
+import { skillBonusOf } from '../skill-bonus-data.ts';
 import {
   activeId,
   activeLog,
@@ -128,15 +129,16 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     racesInRow: racesInRow(s),
     factorRun: factorRun.value,
     excluded: excludedKin.value,
+    skillBonus: skillBonusOf(s.deck.supports),
     support: (id) => catalog.value?.support(id),
     races: races.value,
     fanGoals: fanGoals.value,
-    // 추천 선택을 모두 숨긴 기믹은 카드도 나오지 않는다(`gimmickCards`)
+    // 추천 선택을 모두 숨긴 기믹은 카드도 나오지 않는다(`gimmickCards`). 마감을 미리 알리는 것은 이번 턴의 공략이 아니다
     gimmicks: activeGimmicks(scenarioGimmicks.value ?? [], {
       scenarioId,
       turn: turn && turn.turn > 0 ? turn.turn : null,
       screen: null,
-    }).filter((g) => g.choices.length > 0),
+    }).filter((g) => g.choices.length > 0 && !g.deadline),
     aptitudes: aptitudesNow.value?.values ?? null,
   };
 });

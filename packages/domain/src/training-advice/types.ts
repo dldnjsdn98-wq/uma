@@ -1,5 +1,5 @@
 import type { IslandSpecial, TrainingIsland, TrainingPartner } from '@uma/schema/capture';
-import type { GimmickAction, Race } from '@uma/schema/data';
+import type { GimmickAction, Race, SupportSkillBonus } from '@uma/schema/data';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BudgetSkills } from '../budget/index.ts';
 import type { DistanceType } from '../race/index.ts';
@@ -13,6 +13,7 @@ import {
   type TrainingState,
   type TurnSnapshot,
 } from '../training/index.ts';
+import type { SkillBonusAdvice, SkillBonusInput } from './skill-bonus.ts';
 
 export { STAT_KEYS };
 
@@ -94,6 +95,8 @@ export interface AdviceInput {
   factorRun?: boolean;
   /** 인자작 덱에서 뺀 스킬(같은 계열까지). 살 스킬로 세지 않는다 */
   excluded?: ReadonlySet<string>;
+  /** 배운 스킬의 수만큼 강해지는 덱의 카드. 자료를 못 읽었으면 없음 */
+  skillBonus?: SkillBonusInput | null;
 }
 
 export interface StatGap {
@@ -275,6 +278,8 @@ export interface ScenarioStyle {
   firstRace?: Race['grade'];
   /** 눌러 본 훈련에 우정·쌓기·핵심 힌트가 없을 때 대안으로 낼 레이스의 가장 낮은 등급 */
   weakRace?: Race['grade'];
+  /** 데뷔 뒤, 우정 1명뿐인 훈련보다 스탯 합이 이만큼 더 오르고 다른 점도 못하지 않은 훈련이 먼저다. 본육성만 */
+  biggerGain?: number;
   /** 여름 합숙의 마지막 턴에 우정 훈련이면 감수하는 실패율. 본육성만 */
   lastCampFail?: number;
   /** 우정이 많아야 1명이고 스킬 Pt가 모두 이보다 적으면 레이스를 대안으로, 할 만한 훈련도 없으면 추천으로 낸다. 본육성만 */
@@ -300,16 +305,18 @@ export type TurnChoice = Action & {
   /** 추천에만: 하나 더 눌러 보면 추천이 뒤집힐 수 있는 훈련. 추천이나 대안이 이미 눌러 보기이면 없다 */
   more?: StatName;
   /**
-   * 하면 지금 가진 특훈권이 버려짐. 훈련이면 true. 레이스는 메인의 건설 Pt로 아는 만큼이다: sure = 버려짐, if = 특훈권이 있으면
+   * 하면 지금 가진 특훈권이 버려짐. 훈련이면 true, 다음 턴의 목표 레이스까지 하면 버려지면 race. 레이스는 메인의 건설 Pt로 아는 만큼이다: sure = 버려짐, if = 특훈권이 있으면
    * 버려짐(있는지 아직 모름), true = 버려질 수 있음(레이스의 건설 Pt를 모름)
    */
-  ticket?: true | 'sure' | 'if';
+  ticket?: true | 'sure' | 'if' | 'race';
   /** 훈련에만: 이 훈련으로는 특훈권이 버려지지 않아 섬 특훈은 다음 턴에 해도 됨 */
   later?: true;
   /** 섬 특훈에만: 우정이 오르는 것도 이유임 */
   builds?: true;
   /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */
   tucker?: 'book' | 'photo';
+  /** 외출에만: 덱의 서포트와 외출하면 다음 턴의 특기율이 오름. 남은 외출마다 오르는 양이 다르면 true(몇 번째인지 모름) */
+  specialty?: number | true;
 };
 
 /** why가 gimmick이면 기믹이 권해서이고 다른 이유는 없다 */
@@ -332,13 +339,15 @@ type Action =
   | EntryChoice
   /**
    * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식
-   * 합숙이 시작되면 특훈권이 사라짐, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
+   * 합숙이 시작되면 특훈권이 사라짐, final = 파이널즈 앞에서 쓸 수 있는 마지막 턴, leftover = 시니어 합숙 뒤에 남은 특훈권, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
    */
   | {
       kind: 'special';
-      why: 'friendship' | 'expiring' | 'camp' | 'spare';
+      why: 'friendship' | 'expiring' | 'camp' | 'final' | 'leftover' | 'spare';
       friends: number | null;
       hint: boolean;
+      /** expiring: 다음 턴의 목표 레이스로 버려짐. any = 이번 턴에 무엇을 하든, training = 훈련을 하면 */
+      race?: 'any' | 'training';
     }
   /** 눌러 보기. reread = 눌러 봤지만 실패율을 못 읽었고, 읽으면 추천이 바뀔 수 있음. 나머지는 아직 안 눌러 본 훈련: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
   | {
@@ -358,6 +367,8 @@ type Action =
       onlySafe: boolean;
       /** 눌러 본 다른 훈련보다 모든 점에서 낫거나 같음 */
       best: boolean;
+      /** 우정이 1명인 이 훈련(stat)보다 스탯 합이 by만큼 더 올라 먼저 둠 */
+      over?: { stat: StatName; by: number };
       /** 대안일 때: 추천보다 나은 점(by = 그 차이)과 못한 점 */
       versus?: { better: TrainingPoint; by: number | null; worse: TrainingPoint };
     };
@@ -376,8 +387,18 @@ export type Advice =
       pace: 'short' | 'exact' | 'ticket';
     }
   | { kind: 'stat-gap'; first: StatGap; second: StatGap | null }
-  /** names = 지금 Pt로 함께 살 수 있는 핵심 스킬. ending = 파이널즈 */
-  | { kind: 'buy-skills'; skillPt: number; names: string[]; ending: boolean }
+  | {
+      kind: 'buy-skills';
+      skillPt: number;
+      /** 지금 Pt로 함께 살 수 있는 핵심 스킬 */
+      names: string[];
+      /** 파이널즈 */
+      ending: boolean;
+      /** 덱에 있는, 배운 스킬의 수만큼 강해지는 카드 */
+      bonusCards?: SupportSkillBonus[];
+      /** names 가운데 먼저 배우면 card가 강해지는 것 */
+      early?: Pick<SkillBonusAdvice, 'card' | 'learned'> & { names: string[] };
+    }
   | { kind: 'key-events'; supportId: string; names: string[] };
 
 /** 규칙 하나. 근거가 되는 값이 없으면 null */
