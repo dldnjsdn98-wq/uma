@@ -192,7 +192,7 @@ describe('이유', () => {
     [
       { kind: 'outing', why: 'save', tucker: 'photo' },
       '외출',
-      '건설 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
+      '발전 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
     ],
     [
       { kind: 'outing', why: 'low', mood: 'bad' },
@@ -556,7 +556,7 @@ describe('레이스로 특훈권이 버려질 수 있음(D385)', () => {
     expect(text(c).reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려질 수 있어요');
     expect(text(c).help).toContain('이번 턴뿐');
   });
-  it('메인에서 읽은 건설 Pt로 아는 만큼만 말한다', () => {
+  it('메인에서 읽은 발전 Pt로 아는 만큼만 말한다', () => {
     const say = (ticket: 'sure' | 'if') => text({ ...race({ fansLeft: 3752 }), ticket });
     expect(say('sure').reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려져요');
     expect(say('sure').help).toContain('지금 것이 사라져요');

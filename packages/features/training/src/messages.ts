@@ -188,7 +188,7 @@ export const m = {
       mood: (mood: string) => `의욕 ${mood}`,
       camp: '합숙 준비',
       refill: '원정 준비',
-      save: '건설 Pt 아끼기',
+      save: '발전 Pt 아끼기',
       gimmick: '공략 추천',
       ticket: '특훈권 버려짐',
       later: '특훈은 다음에',

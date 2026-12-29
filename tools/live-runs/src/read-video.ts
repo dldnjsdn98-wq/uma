@@ -232,7 +232,10 @@ function beforeGoal(turns: readonly TurnRow[], built: readonly Built[]): void {
     const [race, after] = [built[k + 1], built[k + 2]];
     const ups = [race?.said, race?.pt == null || after?.pt == null ? null : after.pt - race.pt];
     const goal = ups.some((up) => up != null && up >= GOAL_RACE_PT[0] && up <= GOAL_RACE_PT[1]);
-    if (goal || next.turn === LAST_YEAR_TURN) t.turnsLeft = 1;
+    if (!goal && next.turn !== LAST_YEAR_TURN) return;
+    t.turnsLeft = 1;
+    // 앱은 목표 글자가 레이스를 가리킬 때만 목표 레이스로 본다. 어느 레이스인지는 쓰지 않는다
+    t.goal ??= { text: '목표에서 1착', status: null, fansLeft: null };
   });
 }
 
