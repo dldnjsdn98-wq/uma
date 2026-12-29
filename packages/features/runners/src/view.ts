@@ -4,9 +4,10 @@ import type {
   CheckStatus,
   RunnerAnalysis,
   RunnerCheck,
+  RunnerGuide,
   RunnerStamina,
 } from '@uma/domain/runner-analysis';
-import type { StatKeyName } from '@uma/schema/goal';
+import type { Goal, StatKeyName } from '@uma/schema/goal';
 import type { IconName } from '@uma/schema';
 import type { BadgeTone } from '@uma/ui';
 import { m } from './messages.ts';
@@ -107,8 +108,18 @@ export interface CompareRow {
   cells: readonly CompareCell[];
 }
 
+/** 핵심을 고른 곳(RUN-03) */
+export function basisText(kind: RunnerGuide['kind'] | null, pace: Goal['pace']): string {
+  const from = m.next.basisFrom;
+  return kind === 'common' ? from.common(m.paces[pace]) : from[kind ?? 'goal'];
+}
+
 /** 비교표(RUN-04). 점수나 순위는 만들지 않는다 */
-export function compareRows(list: readonly RunnerAnalysis[], names: SkillNames): CompareRow[] {
+export function compareRows(
+  list: readonly RunnerAnalysis[],
+  names: SkillNames,
+  pace: Goal['pace'],
+): CompareRow[] {
   const none: CompareCell = { text: m.compare.empty, status: null };
   const row = (key: string, label: string, cell: (a: RunnerAnalysis) => CompareCell) => ({
     key,
@@ -152,6 +163,15 @@ export function compareRows(list: readonly RunnerAnalysis[], names: SkillNames):
     ...stats,
     row('required', m.compare.required, (a) => count(a.coverage.required)),
     row('core', m.compare.core, (a) => count(a.coverage.core)),
+    // 주자마다 맞는 공략이 달라 핵심의 전체 수가 다를 수 있다
+    ...(list.some((a) => a.guideKind)
+      ? [
+          row('basis', m.compare.basis, (a) => ({
+            text: basisText(a.guideKind, pace),
+            status: null,
+          })),
+        ]
+      : []),
     row('trigger', m.compare.trigger, check('trigger', value)),
     row('aptitude', m.editor.aptitudes, check('aptitude', aptitude)),
     row('stamina', m.compare.stamina, check('stamina', stamina)),
