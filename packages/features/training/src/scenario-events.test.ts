@@ -85,9 +85,18 @@ describe('시나리오 이벤트', () => {
   });
 
   it("늘 받는 것이 아니면 '때때로'를 붙인다", () => {
-    const { event } = events.all.find((e) => e.event.nameKo === '몸조심!')!;
-    expect(event.choices.flatMap((c) => describeChoice(summarizeChoice(c)))).toContain(
-      '때때로 훈련 미숙',
-    );
+    const outcomes = [
+      {
+        when: null,
+        rewards: [
+          { type: 'mood' as const, value: -1, random: true as const },
+          { type: 'status' as const, nameKo: '살찜 주의', gain: true },
+          { type: 'status' as const, nameKo: '수완가', gain: true, random: true as const },
+        ],
+        raw: [],
+      },
+    ];
+    const sum = summarizeChoice({ index: 0, label: '가', kind: 'choice', outcomes });
+    expect(describeChoice(sum)).toEqual(['때때로 의욕 -1', '살찜 주의', '때때로 수완가']);
   });
 });

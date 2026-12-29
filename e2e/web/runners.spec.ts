@@ -399,7 +399,7 @@ test('공략을 목표로 설정해도 목표 주자만 배우는 스킬은 다�
   await add('');
   await expect(next).toContainText('충동');
   await add('스타라이트 비트');
-  await expect(checks(page).filter({ hasText: '필수 스킬' })).toContainText('0/3');
+  await expect(checks(page).filter({ hasText: '필수 스킬' })).toContainText('0/2');
   await expect(next).toContainText('천부적인 재능');
   await expect(next).not.toContainText('충동');
   // 덱으로 넘기는 스킬도 같다

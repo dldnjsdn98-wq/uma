@@ -19,6 +19,7 @@ import {
 import type { Race, TrainingScenario } from '@uma/schema/data';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { DATA_BASE } from '@uma/runtime';
+import { skillBonusData } from './skill-bonus-data.ts';
 
 let client: DataClient | null = null;
 const dataClient = () => (client ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) }));
@@ -60,12 +61,24 @@ export function loadBase(): Promise<void> {
     dataClient()
       .load('races')
       .catch(() => null),
+    dataClient()
+      .load('supportSkillBonus')
+      .catch(() => null),
   ])
-    .then(([view, index, scenarioFile, details, raceFile]) => {
+    .then(([view, index, scenarioFile, details, raceFile, bonusFile]) => {
       if (raceFile) races.value = raceFile.items.filter((r) => r.schedule.length);
       if (scenarioFile) scenarios.value = scenarioFile.items;
       catalog.value = view;
-      tiers.value = buildSkillIndex(index, details);
+      const skillIndex = buildSkillIndex(index, details);
+      tiers.value = skillIndex;
+      if (details && bonusFile) {
+        const byId = new Map(details.items.map((d) => [d.id, d]));
+        skillBonusData.value = {
+          byCard: new Map(bonusFile.items.map((b) => [b.supportId, b])),
+          index: skillIndex,
+          detailOf: (id) => byId.get(id),
+        };
+      }
       skills.value = buildSkillDictionary(
         index.items.map((s) => ({ id: s.id, name: s.name, cost: s.cost })),
       );
