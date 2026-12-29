@@ -5,6 +5,7 @@
 import { energyAfter } from './fixed.ts';
 import { gimmickChoices } from './gimmick.ts';
 import { pressMore } from './more.ts';
+import { outingSpecialty } from './outing.ts';
 import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, RECOVER_REST_TURN } from './limits.ts';
 import {
   campReady,
@@ -719,7 +720,9 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
       return { ...c, builds: true as const };
     // 건설 Pt를 아끼려는 외출이면 늘 사진집이다
     const tucker = c?.kind === 'outing' && c.why === 'save' ? 'photo' : book;
-    return tucker && c?.kind === 'outing' ? { ...c, tucker } : c;
+    if (c?.kind !== 'outing') return c;
+    const specialty = c.why === 'refill' ? null : outingSpecialty(i);
+    return { ...c, ...(tucker ? { tucker } : {}), ...(specialty ? { specialty } : {}) };
   };
   // 눌러 보라는 말은 한 턴에 하나까지다
   const order = orderBy(pointsOf(i));

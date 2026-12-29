@@ -50,7 +50,7 @@ const hintHelp = (names: readonly string[], factor: boolean) => {
 /** 하면 특훈권이 버려지는 훈련: 첫 이유, 실패율, 그 사실 */
 function ticketReason({ facts: f, ticket, over }: Training, factor: boolean): string {
   const t = m.advice.training;
-  const first =
+  const first = (more: boolean) =>
     f.plan != null
       ? t.plan(f.plan)
       : factor && f.hint
@@ -58,14 +58,17 @@ function ticketReason({ facts: f, ticket, over }: Training, factor: boolean): st
         : f.friendship
           ? t.friendship(f.friends)
           : f.bond
-            ? t.bond(f.bond, f.bondMore)
+            ? t.bond(f.bond, more)
             : f.hint
               ? t.hinted
               : over
                 ? t.overShort(over.by)
                 : null;
   const risk = f.failRate === 0 ? null : t.fail(f.failRate);
-  return [first, risk, ticket === 'race' ? t.ticketRace : t.ticket].filter((x) => x).join(', ');
+  const say = (more: boolean) =>
+    [first(more), risk, ticket === 'race' ? t.ticketRace : t.ticket].filter((x) => x).join(', ');
+  const full = say(f.bondMore);
+  return full.length <= REASON_MAX ? full : say(false);
 }
 
 function trainingReason(
@@ -237,6 +240,7 @@ export function choiceText(
     : own;
   const more = [
     ...(c.more ? [press.moreHelp(statName(c.more))] : []),
+    ...(c.specialty ? [m.advice.outing.specialty(c.specialty === true ? null : c.specialty)] : []),
     ...(c.tucker ? [m.advice.outing.tucker[c.tucker]] : []),
     ...(c.ticket
       ? [
@@ -285,7 +289,9 @@ function ownText(
             : c.why === 'refill'
               ? t.outing.refill(c.energy)
               : c.why === 'energy'
-                ? t.outing.energy(c.energy)
+                ? c.specialty
+                  ? t.outing.energySpecialty(c.energy)
+                  : t.outing.energy(c.energy)
                 : t.outing.low(moodName(c.mood)),
         help: t.outing.help[c.why],
       };

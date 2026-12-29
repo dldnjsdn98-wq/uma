@@ -315,6 +315,8 @@ export type TurnChoice = Action & {
   builds?: true;
   /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */
   tucker?: 'book' | 'photo';
+  /** 외출에만: 덱의 서포트와 외출하면 다음 턴의 특기율이 오름. 남은 외출마다 오르는 양이 다르면 true(몇 번째인지 모름) */
+  specialty?: number | true;
 };
 
 /** why가 gimmick이면 기믹이 권해서이고 다른 이유는 없다 */
