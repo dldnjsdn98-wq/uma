@@ -156,6 +156,25 @@ describe('섬 특훈을 고른 화면(training-special)', () => {
     expect(specials(events)[0]!.at).toBe(1600);
   }, 60_000);
 
+  it('버블이 화살표 줄에 걸친 채 다른 훈련으로 바꾸면 그 훈련의 값을 섬 특훈으로 내지 않는다', async () => {
+    const [guts] = await load('tablet/tablet_menu148_17_guts.jpg');
+    const [special] = await load('tablet/tablet_island148_17_special.jpg');
+    const want = truth['tablet_island148_17_special.jpg']!;
+    // '결정' 화살표가 뜨는 줄의 왼쪽 끝과 오른쪽 끝(섬 특훈의 화살표)
+    const left: NormRect = [0.02, 0.86, 0.12, 0.05];
+    const right: NormRect = [0.82, 0.86, 0.12, 0.05];
+    for (const over of [[left], [right], [left, right]]) {
+      const frames = [...still(special!, 3), ...still(guts!, 12)];
+      const events = await run(frames, (i) => (i < 2 ? [] : over));
+      const got = specials(events);
+      expect(got.length).toBeGreaterThan(0);
+      for (const e of got) expect(e.gains, `${over.length} ${e.at}`).toEqual(gainsOf(want));
+      // 섬 특훈의 화살표가 보이는데 없으면, 단추들이 섬 특훈 때의 자리라고 하지 않는다
+      const last = events.findLast((e) => e.type === 'training-spots')!;
+      if (over.length === 1 && over[0] === left) expect(last.screen).toBeNull();
+    }
+  }, 60_000);
+
   it('덮인 칸은 비우고, 창을 치우면 같은 key로 고쳐 낸다', async () => {
     const [special] = await load('tablet/tablet_island148_17_special.jpg');
     const want = truth['tablet_island148_17_special.jpg']!;

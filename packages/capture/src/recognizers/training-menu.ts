@@ -200,11 +200,15 @@ async function confirmShare(
 const CONFIRM_ON = 0.3;
 
 /** 지금 단추들의 배치. index가 null이면 [섬 특훈]을 골라 훈련 단추는 모두 내려와 있다 */
-type Shown = Pick<Selection, 'layout'> & { index: number | null };
+type Shown = Pick<Selection, 'layout'> & {
+  index: number | null;
+  /** 이 프레임에서 화살표를 보고 안 것인지. 아니면 덮여서 앞의 것을 이어 쓴다 */
+  seen: boolean;
+};
 
 /**
  * 고른 훈련을 못 찾았을 때 단추들이 어디 있는지(T26). 우리 창이 화살표 자리를 덮었으면 앞에 본 그대로 두고, 다 보이는데
- * 없으면 바뀌는 중이라 모른다
+ * 없으면 바뀌는 중이라 모른다. 섬 특훈의 화살표 자리가 보이는데 없으면 앞이 섬 특훈이었어도 이제 아니다
  */
 async function buttonsWithout(
   frame: AnalyzedFrame,
@@ -213,14 +217,16 @@ async function buttonsWithout(
 ): Promise<Shown | null> {
   const c = column(frame);
   const special = await confirmShare(frame, ctx, c.left + SPECIAL.x * c.unit);
-  if (special !== null && special >= CONFIRM_ON) return { layout: LAYOUTS[0]!, index: null };
+  if (special !== null && special >= CONFIRM_ON)
+    return { layout: LAYOUTS[0]!, index: null, seen: true };
+  if (special !== null && before?.index === null) return null;
   const row: Rect = {
     x: c.left,
     y: c.bottom - (CONFIRM.up + CONFIRM.height) * c.unit,
     width: c.unit,
     height: CONFIRM.height * c.unit,
   };
-  return covered(frame, row, 0) ? before : null;
+  return before && covered(frame, row, 0) ? { ...before, seen: false } : null;
 }
 
 /** 그 배치에서 고른 훈련(0~4). '결정' 화살표가 하나만 뚜렷하지 않으면 null */
@@ -627,15 +633,16 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       inside = menu;
       if (!menu) return [];
       const at = await selectedButton(frame, ctx);
-      shown = at ?? (await buttonsWithout(frame, ctx, shown));
+      shown = at ? { ...at, seen: true } : await buttonsWithout(frame, ctx, shown);
       let found: RecognitionEvent[] = [];
       if (shown) {
-        const { layout, index } = shown;
+        const { layout, index, seen } = shown;
         const c = column(frame);
         const picked = index === null;
-        if (picked) {
-          // 섬 특훈을 보고 같은 훈련으로 돌아와도 다시 고른 것이다
-          start(null);
+        // 섬 특훈을 보고 같은 훈련으로 돌아와도 다시 고른 것이다
+        if (picked) start(null);
+        // 화살표가 덮였으면 그사이 다른 훈련을 골랐을 수 있다: 읽지 않고 낸 값을 둔다
+        if (picked && seen)
           found = await special.read(
             frame,
             ctx,
@@ -643,7 +650,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
             gainArea(frame)?.y ?? c.bottom,
             () => gainCells(frame, ctx),
           );
-        } else special.reset();
+        else if (!picked) special.reset();
         island ||= !!known.island || !!known.islandSpecial;
         noteMenu(frame, {
           key: `m${visit}`,
