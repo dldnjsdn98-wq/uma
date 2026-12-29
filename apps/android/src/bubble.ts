@@ -1,6 +1,7 @@
 /**
  * 버블 알림(TRN-07·CAP, T19 2단계). 앱이 화면을 읽는 동안 게임 위 버블로 알린다.
  * - 보유·인자 실시간 인식(가져오기): 화면을 읽기 시작하면 버블을 띄우고, 검토 목록에 모인 종류 수를 배지 "N"으로.
+ *   육성 화면을 읽는 동안(`trainingNow`)에는 숫자를 보이지 않는다.
  * - 육성 도우미: 이벤트 화면이 뜨면 배지 "!"와 함께 설정한 방식으로 알린다(TRN-07):
  *   자동 펼침(기본, 선택지가 바로 보임 — 설정하면 몇 초 뒤 접힘) / 배지만 / 진동.
  * - 패널의 "가져오기" 카드: 인식 상태(화면 종류·발견 수·진단)를 `overlay.publish('imports', …)`로 보내고,
@@ -11,9 +12,10 @@ import { effect, signal } from '@preact/signals';
 import type { AndroidBridge, Platform, PlatformOverlay } from '@uma/platform';
 import { intents } from '@uma/runtime';
 import type { ColorMode } from '@uma/ui';
-import { liveFound, liveStatus } from '@uma/feature-import/selectors';
+import { liveFound, liveScreen, liveStatus } from '@uma/feature-import/selectors';
 import { eventOnScreen } from './event-on-screen.ts';
 import type { OwnOutcome } from './overlay/protocol.ts';
+import { trainingNow } from './training-now.ts';
 
 /** 버블에서 마지막으로 저장하거나 되돌린 결과. 가져오기 카드가 보인다 */
 export const ownOutcome = signal<OwnOutcome | null>(null);
@@ -96,11 +98,13 @@ const eventSaved = (data: unknown): boolean =>
 export interface BubbleState {
   found: number;
   event: boolean;
+  /** 육성 화면을 읽는 중 */
+  training: boolean;
 }
 
-/** 배지 글자: 보유 인식 중 발견 수가 먼저, 아니면 이벤트 표시 */
+/** 배지 글자: 발견 수가 먼저, 아니면 이벤트 표시. 육성 중에는 이벤트 표시만 */
 export const badgeText = (s: BubbleState): string | null =>
-  s.found > 0 ? String(s.found) : s.event ? '!' : null;
+  s.found > 0 && !s.training ? String(s.found) : s.event ? '!' : null;
 
 /** 이벤트 알림 방식(설정 > 폰). collapseSec 0 = 자동으로 접지 않음 */
 export interface BubblePrefs {
@@ -119,7 +123,8 @@ export function wireBubble(
   platform: Platform,
   prefs: () => BubblePrefs = () => DEFAULT_PREFS,
 ): Platform {
-  const state: BubbleState = { found: 0, event: false };
+  const state: BubbleState = { found: 0, event: false, training: false };
+  const training = trainingNow();
   /** 이벤트 화면이 떠 있는지(저장한 이벤트 포함). 새로 뜰 때만 알린다 */
   let onScreen = false;
   let shown: string | null | undefined;
@@ -143,8 +148,10 @@ export function wireBubble(
       void bridge.overlay.show().catch(() => false);
     }
     state.found = running ? count : 0;
+    state.training = training.now.value;
     render();
   });
+  effect(() => training.screen(liveScreen.value));
 
   let collapseTimer: ReturnType<typeof setTimeout> | undefined;
   const alertEvent = () => {
@@ -166,7 +173,13 @@ export function wireBubble(
   const base = platform.overlay;
   if (!base) return platform;
   // 가져오기 카드: 배지와 같은 상태에서 만든 요약을 패널로(숫자·이름만)
-  effect(() => base.publish('imports', { ...liveStatus.value, outcome: ownOutcome.value }));
+  effect(() =>
+    base.publish('imports', {
+      ...liveStatus.value,
+      outcome: ownOutcome.value,
+      ...(training.now.value && { training: true }),
+    }),
+  );
   bridge.overlay.onMessage((m) => void panelIntent(m)?.().catch(() => undefined));
   const overlay: PlatformOverlay = {
     ...base,
@@ -174,6 +187,7 @@ export function wireBubble(
       base.publish(page, data);
       const ev = eventOnScreen(data);
       if (ev === null) return;
+      training.helper((data as { live?: unknown }).live === 'on');
       const saved = eventSaved(data);
       if (ev && !onScreen && !saved) alertEvent();
       onScreen = ev;

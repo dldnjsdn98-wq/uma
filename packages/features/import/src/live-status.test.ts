@@ -4,7 +4,7 @@ import { STALE_MS, staleNote, toLiveStatus } from './live-status.ts';
 const base = {
   running: true,
   paused: false,
-  kind: 'owned-cards',
+  kind: 'owned-cards' as const,
   counts: { cards: 3, supports: 1, factors: 0 },
   frames: 17,
   diag: null,
