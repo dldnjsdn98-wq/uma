@@ -10,7 +10,7 @@ import type {
   TrainingState,
   TurnSnapshot,
 } from './session-types.ts';
-import { parseTrainingDate } from './text.ts';
+import { DEBUT_TURN, isBeforeDebut, parseTrainingDate } from './text.ts';
 import { cleanStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
 
 type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
@@ -61,8 +61,11 @@ export const isNewRun = (state: TrainingState, hud: Hud): boolean =>
   newRunEvidence(state, hud) === 'yes';
 
 /** HUD의 턴. 시기를 못 읽었으면 null */
-export const hudTurn = (hud: Pick<Hud, 'dateText' | 'turnsLeft'>): number | null =>
-  parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn ?? null;
+export const hudTurn = (hud: Pick<Hud, 'dateText' | 'turnsLeft' | 'raceDay'>): number | null =>
+  // 데뷔 이전의 '실전'은 데뷔전 날이다(D372)
+  hud.raceDay && isBeforeDebut(hud.dateText)
+    ? DEBUT_TURN
+    : (parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn ?? null);
 
 /** `isNewRun`의 근거. 'unsure' = 턴은 되돌아갔는데 값을 아직 확인하지 못함: 적지도 넘어가지도 말고 기다린다(D126) */
 export function newRunEvidence(

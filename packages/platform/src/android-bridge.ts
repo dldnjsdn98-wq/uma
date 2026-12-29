@@ -7,7 +7,7 @@
  */
 import type { AndroidEncodedFrame, AndroidEndReason } from '@uma/capture/android';
 import type { AiAnswer, AiUsage, PlatformAi } from './ai.ts';
-import type { OverlayOutline } from './outlines.ts';
+import type { BubbleLine, OverlayOutline } from './outlines.ts';
 
 export interface AndroidCaptureStartOptions {
   /**
@@ -100,6 +100,8 @@ export interface AndroidOverlayBridge {
   setOutlines?(outlines: readonly OverlayOutline[]): Promise<boolean>;
   /** 스스로 지웠거나 그리지 못한 테두리를 다시 그릴 수 있게 됐을 때. 이전 앱에는 없다 */
   onOutlinesLost?(cb: () => void): () => void;
+  /** 버블 옆 한 줄(T26). null이면 지운다. 버블이 없으면 false. 이전 앱에는 없다 */
+  setBubbleLine?(line: BubbleLine | null): Promise<boolean>;
   /** 앱 → 패널 메시지(JSON 직렬화 가능한 값) */
   post(message: unknown): Promise<void>;
   /** 패널 → 앱 메시지 */

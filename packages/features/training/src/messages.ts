@@ -115,6 +115,7 @@ export const m = {
   hints: {
     skill: '스킬',
     confirm: '맞음',
+    more: (n: number) => `외 ${n}개`,
     confirmLabel: (name: string) => `${name} 맞음`,
     checkHelp: '세모 표시는 흐리게 읽은 힌트예요. 앱의 힌트 표에서 [맞음]을 누르면 표시가 사라져요',
     lv: '힌트 Lv',
@@ -170,6 +171,14 @@ export const m = {
   },
   /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */
   outline: { required: '필수', target: '목표' },
+  /** 추천을 게임 화면 위에 보이기(T26). 테두리의 표시는 버블의 배지와 같은 말이다 */
+  onScreen: {
+    setting: '게임 화면 위에 표시',
+    /** 버블 옆 한 줄 */
+    line: (mark: string, name: string) => `${mark}: ${name}`,
+    /** 둘 이상 */
+    press: (stats: readonly string[]) => `눌러 보기 ${stats.join(', ')}`,
+  },
   planned: {
     mark: '덱에서 정함',
     chain: '다음 단계로 이어짐',
@@ -261,11 +270,14 @@ export const m = {
   },
   /** 패널이 가려 이번 턴에 읽지 못해 앞 턴에서 이어 온 값(D350) */
   carried: { label: '지난 턴', help: '괄호는 지난 턴 값이에요. 패널을 옮기면 다시 읽어요' },
+  /** 남은 턴을 못 읽어 짐작한 턴(D373) */
+  guessed: '괄호의 턴은 짐작이에요. 턴 칸이 보이면 다시 읽어요',
   /** 패널에서 화면을 읽지 못하는 까닭 */
   trouble: {
     away: '게임의 육성 화면을 열어 주세요',
     stalled: '게임 화면이 오지 않아요',
     ended: '화면 공유가 끝났어요',
+    other: '이 기록의 우마무스메가 아니라서 스킬을 적지 않아요',
   },
   /** 버블 패널의 제안(T19b) */
   offer: { close: (title: string) => `${title} 닫기` },

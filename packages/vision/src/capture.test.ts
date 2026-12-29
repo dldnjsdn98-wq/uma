@@ -437,7 +437,7 @@ describe('factor cards', () => {
       [1, 2, 'white', false],
     ]);
     expect(cards[0]!.name.y).toBeLessThan(90);
-    const bin = binarizeFactorName(img, cards[0]!.name, true);
+    const bin = binarizeFactorName(img, cards[0]!.name, cards[0]!);
     expect(bin.width).toBe(cards[0]!.name.width * 2 + 20);
     // 잉크(검정) 픽셀이 있다
     let ink = 0;

@@ -199,6 +199,26 @@
   white-space: nowrap;
 }
 
+/* 재획득 회차 표(FAC-11): 청·적·녹과 유효 스킬은 칸 안에서 줄바꿈한다 */
+.factors-rounds td {
+  white-space: normal;
+  word-break: keep-all;
+  vertical-align: top;
+}
+.factors-effective {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+}
+.factors-effective__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* 재획득 인자별 표(FAC-11): 폰에서는 짧은 표기로 바꾸고 칸 여백을 줄여 다섯 회차를 한 화면에 */
 .factors-phone {
   display: none;

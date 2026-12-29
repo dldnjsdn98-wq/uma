@@ -22,10 +22,50 @@ vi.mock('@uma/feature-goal/selectors', async () => {
     goalList: signal([]),
   };
 });
+const skill = (id: string, name: string, condition = '') => ({
+  id,
+  name,
+  localized: true,
+  rarity: 1,
+  category: null,
+  inherited: false,
+  passive: false,
+  factorEligible: true,
+  cost: 100,
+  versions: [],
+  parents: [],
+  conditionGroups: [{ precondition: '', condition }],
+  hintSupports: [],
+  eventSupports: [],
+});
 vi.mock('../data.ts', () => ({
   loadCatalog: async () =>
-    buildFactorCatalog({ skills: [], details: [], catalog: { items: [], raceNames: [] } }),
+    buildFactorCatalog({
+      skills: [
+        skill('1', '심퍼시', 'same_skill_horse_count>=5'),
+        skill('2', '질주'),
+        skill('3', '코너'),
+        skill('4', '직선'),
+        skill('5', '외톨이'),
+        skill('6', '쓸모없음'),
+      ] as never,
+      details: [],
+      catalog: { items: [], raceNames: [] },
+    }),
   loadGuides: async () => [],
+}));
+const marks = vi.hoisted(() => ({ required: new Set<string>(), bookmarks: new Set<string>() }));
+vi.mock('@uma/feature-skills/selectors', () => ({
+  requiredSkills: {
+    get value() {
+      return marks.required;
+    },
+  },
+  skillBookmarks: {
+    get value() {
+      return marks.bookmarks;
+    },
+  },
 }));
 vi.mock('../recognize/run.ts', () => ({
   recognizeInApp: async () => (
@@ -188,6 +228,87 @@ describe('회차 추천(FAC-11)', () => {
     expect(panel().compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  /** 가치가 있는 스킬 넷과 0에 가까운 하나 */
+  const valued = {
+    ...PROFILE,
+    skills: ['1', '2', '3', '4', '5', '6'].map((skillId, i) => ({
+      skillId,
+      suitable: true,
+      obtainable: true,
+      category: 'speed',
+      score: [0.27, 0.9, 0.8, 0.7, 0.6, 0.01][i],
+      grade: i === 5 ? 'none' : 'nice',
+      guideRank: null,
+      reasons: [],
+    })),
+    index: { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5 },
+  };
+  const row = (name: string) =>
+    within(screen.getByRole('table', { name: '재획득 비교' }))
+      .getAllByRole('row')
+      .find((r) => r.textContent!.startsWith(name))!;
+  const cells = (name: string) =>
+    [...row(name).querySelectorAll('td')].slice(1).map((c) => c.textContent);
+
+  it('회차마다 청·적·녹의 별, 유효 스킬의 수와 이름, 전체 수를 보인다. 순위 칸은 없다', async () => {
+    await noRequired();
+    setGoal(valued, 'ready');
+    await send({
+      0: [
+        ['근성', 1],
+        ['심퍼시', 2],
+        ['쓸모없음', 3],
+      ],
+      1: [
+        ['스피드', 3],
+        ['잔디', 2],
+        ['질주', 2],
+        ['코너', 1],
+        ['직선', 1],
+        ['외톨이', 1],
+      ],
+    });
+    expect(screen.queryByRole('columnheader', { name: '순위' })).toBeNull();
+    expect(row('재획득 1').textContent).toContain('추천');
+    expect(cells('재획득 1')).toEqual([
+      '스피드 3★잔디 2★',
+      '유효 4종질주 2★, 코너 1★, 직선 1★ 외 1종모두 보기',
+      '6종',
+    ]);
+    // 추천 회차에 없는 유효 스킬을 따로 보인다. 가치가 거의 없는 스킬은 세지 않는다
+    expect(cells('기존 인자')).toEqual(['근성 1★', '유효 1종심퍼시 2★모두 추천에 없음', '3종']);
+    expect(text()).toBe(
+      '추천: 재획득 1기존 인자보다 유효 스킬이 3종 더 많고 적인자(잔디 2★)가 목표에 더 맞아요',
+    );
+    // 펴면 모두 보인다. 단추를 눌러도 회차가 열리지 않는다
+    const more = within(row('재획득 1')).getAllByRole('button', { name: /모두 보기/ });
+    await act(async () => void fireEvent.click(more.at(-1)!));
+    expect(cells('재획득 1')[1]).toBe('유효 4종질주 2★코너 1★직선 1★외톨이 1★접기');
+    expect(screen.queryByRole('dialog', { name: '재획득 1' })).toBeNull();
+  });
+
+  it('북마크한 스킬은 앞에 오고, 목표가 없어도 유효로 센다', async () => {
+    await noRequired();
+    marks.bookmarks = new Set(['1']);
+    try {
+      setGoal(valued, 'ready');
+      await send({
+        0: [
+          ['질주', 3],
+          ['심퍼시', 1],
+        ],
+        1: [['스피드', 3]],
+      });
+      expect(cells('기존 인자')[1]).toContain('유효 2종심퍼시 1★, 질주 3★');
+      cleanup();
+      setGoal(null, 'none');
+      await openAgain();
+      expect(cells('기존 인자')[1]).toContain('유효 1종심퍼시 1★');
+    } finally {
+      marks.bookmarks = new Set();
+    }
+  });
+
   it('조건 인자를 더 채운 회차를 추천한다', async () => {
     await send({
       0: [['스피드', 3]],
@@ -249,16 +370,30 @@ describe('재획득 비교 화면', () => {
     // 회차 칸에는 폰에서만 보이는 둘째 줄(부족한 목표)이 붙어 있다
     // 끝까지 넣었다고 하기 전에는 모두 채웠어도 순위가 없다
     expect(bodyRows()).toEqual([
-      ['1위', '기존 인자스피드 1/3★', '1/2 채움', '스피드 1/3★', '2종 (확인 전 2)'],
-      ['—', '재획득 1덜 읽음', '모두 채움', '', '2종 (확인 전 2)'],
+      [
+        '1위',
+        '기존 인자스피드 1/3★스피드 1★중거리 2★전체2종',
+        '1/2 채움',
+        '스피드 1/3★',
+        '스피드 1★중거리 2★',
+        '2종',
+      ],
+      [
+        '—',
+        '재획득 1덜 읽음스피드 3★중거리 3★전체2종',
+        '모두 채움',
+        '',
+        '스피드 3★중거리 3★',
+        '2종',
+      ],
     ]);
     await act(
       async () => void fireEvent.click(screen.getByRole('checkbox', { name: '끝까지 넣음' })),
     );
     await settle();
     expect(bodyRows().map((r) => r.slice(0, 2))).toEqual([
-      ['1위', '재획득 1'],
-      ['2위', '기존 인자스피드 1/3★'],
+      ['1위', '재획득 1추천스피드 3★중거리 3★전체2종'],
+      ['2위', '기존 인자스피드 1/3★스피드 1★중거리 2★전체2종'],
     ]);
 
     await click('남긴 회차로 표시');
@@ -428,8 +563,8 @@ describe('재획득 비교 화면', () => {
     await waitFor(() => expect(rerolls.value?.[0]?.rounds[1]?.complete).toBe(true));
     await open(`reroll/${rerollId}`);
     expect(bodyRows().map((r) => r.slice(0, 3))).toEqual([
-      ['1위', '재획득 4중거리 1/2★', '1/2 채움'],
-      ['—', '기존 인자덜 읽음', '모두 채움'],
+      ['1위', '재획득 4중거리 1/2★스피드 3★중거리 1★전체2종', '1/2 채움'],
+      ['—', '기존 인자덜 읽음스피드 3★중거리 3★전체2종', '모두 채움'],
     ]);
   });
 

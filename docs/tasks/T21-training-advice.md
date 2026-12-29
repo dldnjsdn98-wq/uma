@@ -468,6 +468,14 @@ UmaCapture advice turn=61 pick=wit:friendship,fail=4 alt=rest:energy more=power
 UmaCapture advice event=s30001-af8941e6 choice=2 why=hint
 ```
 
+게임 화면 위에 실제로 보인 것도 바뀔 때마다 한 줄이다(T26). `outline=화면:번호`는 테두리(왼쪽이나 위에서부터 1), `line=`은 버블 옆 한 줄이고 테두리가 없는 까닭이다(`nospot` = 두를 자리가 없음, `failed` = 그리지 못함). `pick`은 훈련이면 스탯, 아니면 행동의 종류, 선택지면 `choice`나 `planned`(덱에서 정함)다.
+
+```
+UmaCapture onscreen outline=menu:4 pick=guts
+UmaCapture onscreen line=nospot pick=rest
+UmaCapture onscreen none
+```
+
 - 추천 하나는 `행동:규칙[,값…]`이고, 없거나 모르면 `n`이다. 화면에 추천이 보이지 않는 때(이벤트, 멈춤)에는 남기지 않는다.
 - 행동: 훈련은 `speed`·`stamina`·`power`·`guts`·`wit`, 그 밖은 `rest`·`outing`·`special`·`race.<레이스 id>`(가장 앞의 것)·`press.<훈련+훈련>`.
 - 규칙: `TurnChoice`의 `why`. 훈련은 `plan`·`friendship`·`bond`·`hint`·`fill`·`skillPt` 가운데 견주는 순서에서 먼저 걸린 것(인자작은 `hint`가 `friendship`보다 먼저)이고, 기믹 말고 이유가 없으면 `gimmick`, 추천과 견준 대안이면 `나은 점<못한 점`이다. 다시 눌러 보기는 `press.…:reread`다.

@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import java.util.concurrent.CopyOnWriteArraySet
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
@@ -25,6 +26,7 @@ import org.json.JSONObject
  * - 버블: 끌어서 옮기고(놓으면 가장자리에 붙음, 화면 아래 가운데 닫기 자리에 놓으면 닫힘), 누르면 패널을 펼치거나 접는다.
  *   늘 패널보다 위에 있고, 펼친 패널과 겹치면 옆으로 비켜 둔다(기억한 자리는 그대로, 접으면 되돌아간다).
  * - 패널: 위쪽 손잡이로 옮기고 오른쪽 아래 손잡이로 크기를 바꾼다. 투명도 조절.
+ * - 한 줄(T26): 접혀 있을 때 버블 옆에 뜨는 추천. 터치를 받지 않는다(BubbleLineWindow).
  * - 위치·크기·투명도는 OverlayPrefs에 화면 비율로 기억하고, 화면이 회전하면 화면 안으로 다시 맞춘다.
  * 패널은 게임 입력을 가로채지 않는다(포커스를 받지 않음, 패널 밖 터치는 게임으로 간다).
  *
@@ -39,9 +41,12 @@ object OverlayController {
         val screen = OverlayScreen(app, wm)
         val theme = OverlayTheme(app, prefs)
         val closeTarget = CloseTarget(app, wm, screen, theme)
+        val line = BubbleLineWindow(app, wm, screen, theme)
     }
 
     private val main = Handler(Looper.getMainLooper())
+    /** 캡처 스레드도 한 줄의 자리를 물으며 읽는다 */
+    @Volatile
     private var env: Env? = null
     private var bubble: BubbleWindow? = null
     private var bubbleTouch: BubbleTouch? = null
@@ -115,8 +120,14 @@ object OverlayController {
         snapshotOccluders()
     }
 
-    /** 클릭 통과 중인 패널이 떠 있는지(터치를 게임으로 보내는 창) */
-    val passesTouches: Boolean get() = clickThrough && expanded && panel != null
+    /** 터치를 게임으로 보내는 창(클릭 통과 중인 패널, 버블 옆 한 줄)이 떠 있는지. 둘은 함께 뜨지 않는다 */
+    val sharesTouches: Boolean get() = (clickThrough && expanded && panel != null) || env?.line?.shown == true
+
+    /** 지금 앱 테마의 색 */
+    fun color(ctx: Context, id: Int): Int {
+        val app = ctx.applicationContext
+        return ContextCompat.getColor((env?.theme ?: OverlayTheme(app, OverlayPrefs(app))).context(), id)
+    }
 
     /**
      * 클릭 통과 중에만 패널 창을 시스템 한도 아래로 흐리게 한다(끄면 원래대로). 테두리 창(TRN-12)과 겹치면 불투명도가
@@ -124,6 +135,7 @@ object OverlayController {
      */
     fun refreshPanelOpacity() {
         val e = env ?: return
+        e.line.refreshOpacity()
         val p = panel ?: return
         val alpha = when {
             !clickThrough -> 1f
@@ -198,6 +210,7 @@ object OverlayController {
         override fun moved() {
             if (!b.root.isAttachedToWindow) return
             updateLayout(b.root, b.params)
+            placeLine()
             e.closeTarget.track(b.params.run { OverlayGeometry.Box(x, y, width, height) }, b.root)
         }
 
@@ -235,6 +248,7 @@ object OverlayController {
                     dropPanel()
                     expanded = false
                     forgetBubble()
+                    clearLine()
                     changed()
                 }
             }
@@ -251,6 +265,7 @@ object OverlayController {
             forgetBubble()
         }
         dropPanel()
+        clearLine()
         snapshotOccluders()
         if (b != null) changed()
     }
@@ -263,6 +278,49 @@ object OverlayController {
         val open = if (expanded) panel?.params?.run { OverlayGeometry.Box(x, y, width, height) } else null
         b.place(e.prefs, open)
         updateLayout(b.root, b.params)
+        placeLine()
+    }
+
+    // --- 버블 옆 한 줄(T26) ---
+
+    /** 한 줄을 바꾼다. null이면 지운다. 버블이 없거나 화면을 읽는 중이 아니면 보이지 않고 false */
+    fun setLine(text: String?, avoid: List<DoubleArray>): Boolean {
+        val e = env
+        if (text == null || e == null || bubble == null || !CaptureSession.running) {
+            clearLine()
+            return text == null
+        }
+        if (!watchingEnd) {
+            watchingEnd = true
+            CaptureSession.addRunningListener { on -> if (!on) main.post(::clearLine) }
+        }
+        e.line.set(text, avoid)
+        placeLine()
+        return true
+    }
+
+    /** 화면 공유가 끝나면 한 줄을 지운다(한 번만 건다) */
+    private var watchingEnd = false
+
+    /** 지우고 되살리지 않는다: 버블을 닫음, 공유가 끝남, 앱 화면이 없어짐 */
+    fun clearLine() {
+        env?.line?.clear()
+        OutlineOverlay.refreshOpacity()
+    }
+
+    private fun placeLine() {
+        val e = env ?: return
+        val at = bubble?.takeUnless { expanded }?.params?.run { OverlayGeometry.Box(x, y, width, height) }
+        e.line.refresh(at)
+        OutlineOverlay.refreshOpacity()
+    }
+
+    /** 프레임에 찍혔을 수 있는 한 줄의 자리(화면 좌표). 캡처 스레드가 읽는다 */
+    fun lineOccluded(now: Long): List<OverlayOcclusion.Box> = env?.line?.occluded(now).orEmpty()
+
+    /** 프레임을 보낼 때마다 캡처 스레드가 부른다: 화면이 바뀐 뒤 첫 프레임이면 피할 자리를 다시 맞춘다 */
+    fun frameSent() {
+        if (env?.line?.waitingView == true) main.post(::placeLine)
     }
 
     private fun forgetBubble() {
@@ -442,6 +500,7 @@ object OverlayController {
      */
     private fun repaint() {
         bubble?.paint(clickThrough)
+        placeLine()
         if (panel?.paint() != true) return
         hold.changed(SystemClock.elapsedRealtime())
         snapshotOccluders()

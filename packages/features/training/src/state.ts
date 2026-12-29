@@ -100,6 +100,8 @@ import {
   menuReads,
   noteTrainingMenu,
 } from './advice/menu-reads.ts';
+import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
+import { clearSpots, onEventScreen, onSpots } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -835,6 +837,88 @@ export async function startLive(source: FrameSource): Promise<void> {
       return kept;
     });
   };
+  const owner = skillOwnerWatch<{ key: string; body: TrainingEntryBody }>({
+    now: () => ({ session: activeId.value, trainee: state.value.deck.trainee }),
+    write: (x) => take(x),
+    retract(xs) {
+      const keys = new Set(xs.map((x) => `${conn}:${x.key}`));
+      readAfterEnd = readAfterEnd.filter((x) => !keys.has(x.key));
+      activeLog.value = activeLog.value.filter((x) => !keys.has(x.key));
+      schedulePersist();
+    },
+  });
+  /** 읽은 것 하나를 기록에 적는다(어느 기록인지, 새 육성인지 여기서 정한다) */
+  const take = (x: { key: string; body: TrainingEntryBody }) => {
+    if (isHud(x)) {
+      owner.left();
+      hudAt = hudTurn(x.body);
+      if (hudAt !== null && hudAt !== latestTurn(state.value)?.turn) unwritten.turnRead();
+    }
+    // 새 세션을 여는 중이면 그 뒤에 이어 적는다
+    if (rollover) {
+      void rollover.then((kept) => kept && append(x.body, `${conn}:${x.key}`));
+      return;
+    }
+    const waiting = state.value.ended;
+    // 끝낸 육성에는 더 적지 않는다. 육성 시작 화면이 새로 나오면 새 육성이다(끝내기 전부터 떠 있던 것은 뺀다)
+    if (waiting && !isHud(x)) {
+      const old = activeLog.value.some((e) => e.key === `${conn}:${x.key}`);
+      if (x.body.kind === 'deck-seen' && !old) {
+        holdDeck(null);
+        rollOver([x]);
+      } else if (x.body.kind !== 'deck-seen') keepAfterEnd(`${conn}:${x.key}`, x.body);
+      return;
+    }
+    if (x.body.kind === 'deck-seen' && state.value.turns.length) {
+      const key = `${conn}:${x.key}`;
+      backAt = null;
+      holdDeck({
+        key,
+        at: Date.now(),
+        from: activeId.value!,
+        // 같은 화면을 다시 읽은 것이면 처음 본 자리 그대로
+        after:
+          nextDeck?.key === key && nextDeck.after !== undefined
+            ? nextDeck.after
+            : nextSeq(activeLog.value) - 1,
+        deck: x.body.deck,
+      });
+      if (diagOn.value) debugLog('UmaCapture session next-deck');
+      return;
+    }
+    if (isHud(x)) {
+      if (leftover && !state.value.turns.length) {
+        const seen = leftoverHud(leftover, x.body);
+        // 아직 모르면 적지 않고 기다린다. 시작 화면을 보았으면 새 육성이 시작된 것이라 놓치지 않는다
+        const started = activeLog.value.some((e) => e.kind === 'deck-seen');
+        if (seen === 'old' || (seen === 'unsure' && !started)) return;
+      }
+      if (waiting) {
+        const seen = newRunEvidence(state.value, x.body, startSeen());
+        if (seen !== 'unsure')
+          seenAfterEnd = seen === 'yes' ? { ...x, key: `${conn}:${x.key}` } : null;
+        keepAfterEnd(`${conn}:${x.key}`, x.body);
+      }
+      const to = watch.hud(x, Date.now());
+      if (to === 'hold') {
+        clearTrainingMenu();
+        if (diagOn.value) debugLog('UmaCapture session new-run?');
+      }
+      if (typeof to !== 'string') rollOver(to);
+      if (waiting || to !== 'append') return;
+      if (nextDeck && isLaterTurn(state.value, x.body)) holdDeck(null);
+    }
+    append(x.body, `${conn}:${x.key}`);
+    if (isHud(x) && menus.length) settleMenus();
+    if (diagOn.value) {
+      const line = matchDiag(x.body, {
+        events: deckEvents.value?.index ?? null,
+        skills: skills.value,
+        tiers: tiers.value,
+      });
+      if (line) debugLog(line);
+    }
+  };
   const keeper = createFrameKeeper();
   const pipeline = createCapturePipeline({
     source,
@@ -852,11 +936,18 @@ export async function startLive(source: FrameSource): Promise<void> {
         batch(() => {
           screenKind.value = e.kind;
           onScreen(e.kind);
+          if (e.kind === 'training-event') onEventScreen();
         });
         return;
       }
       if (e.type === 'training-skill-rows') {
         onSkillRows(e);
+        owner.rows(e);
+        return;
+      }
+      if (e.type === 'training-spots') {
+        // 멈추기 직전에 읽던 프레임의 것이 늦게 오면 버린다
+        if (!paused.value) onSpots(e, conn, screenKind.value);
         return;
       }
       if (e.type === 'training-skill') onSkillRead(e);
@@ -872,74 +963,13 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       const x = entryFromRecognition(e);
       if (!x) return;
-      if (isHud(x)) {
-        hudAt = hudTurn(x.body);
-        if (hudAt !== null && hudAt !== latestTurn(state.value)?.turn) unwritten.turnRead();
-      }
-      // 새 세션을 여는 중이면 그 뒤에 이어 적는다
-      if (rollover) {
-        void rollover.then((kept) => kept && append(x.body, `${conn}:${x.key}`));
+      if (e.type === 'training-skill') {
+        // 누구의 스킬 화면인지는 프레임의 줄을 다 읽은 뒤에 안다(D375)
+        if (screenKind.value === 'training-skills') owner.skill(e, x);
+        else if (!otherRunner.value) take(x);
         return;
       }
-      const waiting = state.value.ended;
-      // 끝낸 육성에는 더 적지 않는다. 육성 시작 화면이 새로 나오면 새 육성이다(끝내기 전부터 떠 있던 것은 뺀다)
-      if (waiting && !isHud(x)) {
-        const old = activeLog.value.some((e) => e.key === `${conn}:${x.key}`);
-        if (x.body.kind === 'deck-seen' && !old) {
-          holdDeck(null);
-          rollOver([x]);
-        } else if (x.body.kind !== 'deck-seen') keepAfterEnd(`${conn}:${x.key}`, x.body);
-        return;
-      }
-      if (x.body.kind === 'deck-seen' && state.value.turns.length) {
-        const key = `${conn}:${x.key}`;
-        backAt = null;
-        holdDeck({
-          key,
-          at: Date.now(),
-          from: activeId.value!,
-          // 같은 화면을 다시 읽은 것이면 처음 본 자리 그대로
-          after:
-            nextDeck?.key === key && nextDeck.after !== undefined
-              ? nextDeck.after
-              : nextSeq(activeLog.value) - 1,
-          deck: x.body.deck,
-        });
-        if (diagOn.value) debugLog('UmaCapture session next-deck');
-        return;
-      }
-      if (isHud(x)) {
-        if (leftover && !state.value.turns.length) {
-          const seen = leftoverHud(leftover, x.body);
-          // 아직 모르면 적지 않고 기다린다. 시작 화면을 보았으면 새 육성이 시작된 것이라 놓치지 않는다
-          const started = activeLog.value.some((e) => e.kind === 'deck-seen');
-          if (seen === 'old' || (seen === 'unsure' && !started)) return;
-        }
-        if (waiting) {
-          const seen = newRunEvidence(state.value, x.body, startSeen());
-          if (seen !== 'unsure')
-            seenAfterEnd = seen === 'yes' ? { ...x, key: `${conn}:${x.key}` } : null;
-          keepAfterEnd(`${conn}:${x.key}`, x.body);
-        }
-        const to = watch.hud(x, Date.now());
-        if (to === 'hold') {
-          clearTrainingMenu();
-          if (diagOn.value) debugLog('UmaCapture session new-run?');
-        }
-        if (typeof to !== 'string') rollOver(to);
-        if (waiting || to !== 'append') return;
-        if (nextDeck && isLaterTurn(state.value, x.body)) holdDeck(null);
-      }
-      append(x.body, `${conn}:${x.key}`);
-      if (isHud(x) && menus.length) settleMenus();
-      if (diagOn.value) {
-        const line = matchDiag(x.body, {
-          events: deckEvents.value?.index ?? null,
-          skills: skills.value,
-          tiers: tiers.value,
-        });
-        if (line) debugLog(line);
-      }
+      take(x);
     },
     diagnostics: () => diagOn.value,
     // 안드로이드 소스(T19): 영역 후보(상태 표시줄 아래 안전 영역 등)와 프레임에 찍힌 앱 오버레이(전체 화면 공유:
@@ -955,6 +985,12 @@ export async function startLive(source: FrameSource): Promise<void> {
     },
     onFrame(info, stats) {
       keeper.settle(info.kind);
+      if (live.value?.source === source) {
+        const was = otherRunner.value;
+        owner.frame();
+        if (diagOn.value && was !== otherRunner.value)
+          debugLog(`UmaCapture session skills other=${otherRunner.value ? 1 : 0}`);
+      }
       frames.value = stats.processed;
       keepWatching(source);
       followSession();
@@ -992,6 +1028,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     lastFrame.value = null;
     screenKind.value = null;
     onScreen(null);
+    clearSpots();
   });
   startFrameWatch();
   if (over) return onSourceEnd(source, over);
@@ -1030,6 +1067,7 @@ export function pauseLive(on: boolean): void {
     paused.value = on;
     // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고, 다시 시작한 첫 프레임부터 새로 받는다
     onScreen(null);
+    clearSpots();
   });
 }
 
@@ -1044,6 +1082,7 @@ export function stopLive(): void {
     paused.value = false;
     screenKind.value = null;
     onScreen(null);
+    clearSpots();
   });
   s.keeper.close();
   s.pipeline.stop();

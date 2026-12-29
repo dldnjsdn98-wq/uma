@@ -459,6 +459,10 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         if (sig === t.lastEmitted) return;
         t.lastEmitted = sig;
         out.push(e);
+        // 글자를 못 읽었는지(text=0) 사전에 없었는지(name=0/0) 기기 로그로 가른다
+        ctx.debug?.(
+          `UmaCapture factor key=${key} color=${e.color} stars=${e.stars ?? 'n'} name=${e.votes.name}/${e.votes.total} text=${t.raw.length} tries=${t.tries} conflict=${+e.conflict}`,
+        );
       };
       if (people) {
         await people.look(frame, ctx, list, cards, offset - list.y);

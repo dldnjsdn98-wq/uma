@@ -10,13 +10,15 @@ import type { Signal } from '@preact/signals';
 import sharp from 'sharp';
 import type * as CaptureNs from '@uma/capture';
 import type { FrameSource, NormRect, RecognitionEvent } from '@uma/capture';
-import type { Platform } from '@uma/platform';
+import type { OverlayOutline, Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
+import type { TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import type { RgbaImage } from '@uma/vision';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
+import events from '../../../../../fixtures/capture/tablet/truth.json';
 import { watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
 import { OverlayView } from '../Overlay.tsx';
@@ -57,11 +59,15 @@ vi.mock('@uma/workers/vision', async () => {
 });
 /** 가짜 글자 인식이 돌려주는 시기 */
 const BEFORE_DEBUT = '주니어급 데뷔 이전';
-const screenDate = vi.hoisted(() => ({ text: '주니어급 데뷔 이전' }));
+const screenDate = vi.hoisted(() => ({
+  text: '주니어급 데뷔 이전',
+  /** 조각마다 다르게 읽을 때 */
+  read: null as ((image: { width: number; height: number }) => string) | null,
+}));
 vi.mock('@uma/workers/ocr', () => ({
   ocrEngine: () => ({
-    recognize: async () => {
-      const { text } = screenDate;
+    recognize: async (image: { width: number; height: number }) => {
+      const text = screenDate.read?.(image) ?? screenDate.text;
       return { text, confidence: 95, lines: [], words: [] };
     },
     dispose: async () => {},
@@ -105,7 +111,7 @@ vi.mock('@uma/feature-guides/selectors', async () => {
 });
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null) };
+  return { activeGoalProfile: signal(null), goalList: signal([]) };
 });
 
 const STILL = '109701';
@@ -123,23 +129,32 @@ async function load(name: string): Promise<RgbaImage> {
 
 let S: typeof StateNs;
 let snap: OverlaySnapshot | null = null;
+/** 게임 화면 위에 그려 둔 테두리(T26) */
+let drawn: readonly OverlayOutline[] = [];
 
 beforeAll(async () => {
   const storage = createStorage(createMemoryBackend());
   const platform = {
-    kind: 'web',
+    kind: 'android',
     capabilities: new Set(),
     has: () => false,
     info: { appVersion: '0', os: 'test' },
     overlay: {
       onState: (cb: (s: unknown) => void) => (cb({ open: true, clickThrough: false }), () => {}),
       publish: (_: string, d: OverlaySnapshot) => (snap = d),
+      setOutlines: async (list: readonly OverlayOutline[]) => {
+        drawn = list;
+        return true;
+      },
+      setBubbleLine: async () => true,
+      onOutlinesLost: () => () => {},
     },
   } as unknown as Platform;
   initRuntime({ storage, platform });
   await storage.register((await import('../index.ts')).default.storage!);
   S = await import('../state.ts');
   (await import('../overlay-state.ts')).wireOverlay();
+  (await import('../screen-marks.ts')).wireScreenMarks();
   const { activeGoalProfile } = await import('@uma/feature-goal/selectors');
   (activeGoalProfile as Signal<GoalProfile | null>).value = {
     goal: { runnerCardId: STILL },
@@ -150,6 +165,7 @@ beforeAll(async () => {
 beforeEach(() => S.startSession({ trainee: STILL }));
 afterEach(async () => {
   screenDate.text = BEFORE_DEBUT;
+  screenDate.read = null;
   cleanup();
   S.stopLive();
   for (const r of [...S.records.value]) await S.removeSession(r.id);
@@ -456,5 +472,65 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     const before = menuReads.value;
     pipe.send({ ...sent, selected: 'wit' });
     expect(menuReads.value).toBe(before);
+  }, 30_000);
+});
+
+describe('추천을 게임 화면 위에: 실기기 캡처에서 setOutlines까지(T26)', () => {
+  /** 그려 둔 테두리의 가운데(0~1)와 표시 */
+  const at = () => drawn.map(({ rect: r, label }) => [r.x + r.w / 2, r.y + r.h / 2, label]);
+
+  it('추천한 훈련의 단추에 두르고, 육성 메인으로 나오면 지운다', async () => {
+    await read(...set('b'));
+    const pick = snap?.advice?.find((a) => a.role === 'pick');
+    expect(pick?.title).toBe('지능');
+    // 다섯째 단추. 캡처를 보고 적은 자리
+    expect(at()).toEqual([[expect.closeTo(0.718, 2), expect.closeTo(0.82, 1), m.advice.pick]]);
+    S.stopLive();
+    drawn = [];
+    await play(
+      [...set('b').flatMap((n) => [n, n]), 'tablet_hud_left04.jpg'].map((name) => ({ name })),
+    );
+    expect(drawn).toEqual([]);
+    const spots = pipe.events.filter((e) => (e as RecognitionEvent).type === 'training-spots');
+    expect(spots.at(-1)).toMatchObject({ screen: null });
+  }, 30_000);
+
+  it('덱에서 정한 선택지에 두르고, 다른 화면으로 가면 지운다', async () => {
+    const data = await import('../data.ts');
+    const { buildEventIndex, buildSkillDictionary } = await import('@uma/domain/training');
+    const file = (await import('../../../../data/generated/events/support/20089.json')).default;
+    const { title, choices } = events.events['tablet_event_support_sr.jpg'];
+    const { id } = file.items.find((e) => e.nameKo === title)!;
+    data.skills.value = buildSkillDictionary([]);
+    data.deckEvents.value = {
+      key: 'k',
+      index: buildEventIndex({
+        supports: [{ id: '20089', file: file as unknown as TrainingEventsFile }],
+      }),
+      attribution: '',
+    } as never;
+    try {
+      S.editDeck({ supports: ['20089'] });
+      S.append({
+        kind: 'plan-choices',
+        choices: [{ cardId: '20089', eventId: id, choiceIndex: 1, skillIds: [] }],
+      });
+      // 글자 인식만 흉내 낸다: 제목 띠는 넓고, 선택지는 위에서부터 차례로 읽는다
+      let n = 0;
+      screenDate.read = ({ width }) =>
+        width > 700 ? title : width === 500 ? choices[n++ % 2]! : '';
+      const event = Array.from({ length: 5 }, () => ({ name: 'tablet_event_support_sr.jpg' }));
+      await play(event);
+      expect(snap?.event?.choices[0]).toMatchObject({ label: choices[1] });
+      // 둘째 단추
+      expect(at()).toEqual([[expect.closeTo(0.5, 2), expect.closeTo(0.647, 2), m.planned.mark]]);
+      S.stopLive();
+      n = 0;
+      await play([...event, { name: 'tablet_skill_top.jpg' }]);
+      expect(drawn).toEqual([]);
+    } finally {
+      data.deckEvents.value = null;
+      data.skills.value = null;
+    }
   }, 30_000);
 });

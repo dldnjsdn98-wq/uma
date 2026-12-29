@@ -118,11 +118,11 @@ describe('생성 데이터', () => {
     expect(rewards('전설의 휴일 : 하이세이코', 'skillPt')).toEqual([[34, 36]]);
   });
 
-  it('추가 자율 트레이닝의 첫째 선택지는 두 갈래이고 우정도는 둘 다 받는다', () => {
+  it('추가 자율 트레이닝의 첫째 선택지는 두 갈래이고 직전에 한 트레이닝의 스탯과 우정도는 둘 다 받는다', () => {
     const common = readJson<TrainingEventsCommonFile>(path.join(GENERATED, 'events/common.json'));
     const both = [
       { type: 'energy', value: -5 },
-      { type: 'stat', stat: 'random', count: 1, value: 5 },
+      { type: 'stat', stat: 'lastTrained', value: 5 },
       { type: 'bond', target: '아키카와 이사장', value: 5 },
     ];
     const e = common.items.find((x) => x.nameKo === '추가 자율 트레이닝')!;

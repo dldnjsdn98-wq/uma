@@ -77,7 +77,11 @@ export function pressMore(
 
   const short = (off.has('stats') ? null : shortfalls(i)) ?? [];
   const bonding = !off.has('bond') && i.turn.turn > 0 && i.turn.turn <= BOND_LAST_TURN;
-  const left = bonding ? unseenSupports(menus) : 0;
+  // 남은 서포트가 안 눌러 본 훈련에 고르게 나뉘어 있다고 볼 때 한 훈련의 수. 한 훈련에 몰렸을 때까지 치면 거의 늘 뒤집힐 수 있어,
+  // 턴마다 떴다(실기기 APK 148: 18턴 가운데 9턴. 권한 대로 누른 11번에서 추천이 바뀐 것은 2번)
+  const left = bonding
+    ? Math.floor(unseenSupports(menus) / Math.max(1, STAT_KEYS.length - pressed.size))
+    : 0;
   const fillable = oneFills(menus);
   const best = (stat: StatName): TrainingFacts => ({
     stat,

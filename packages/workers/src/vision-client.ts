@@ -71,13 +71,18 @@ export function frameAnalyzerClient(assetBase: string, signal?: AbortSignal) {
       w.call('frameFactorCards', { id, rect, columns }, o),
     factorNames: (
       id: number,
-      cards: readonly Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin'>[],
+      cards: readonly Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin' | 'background'>[],
     ) =>
       w.call(
         'frameFactorNames',
         {
           id,
-          cards: cards.map((c) => ({ name: c.name, whiteText: c.whiteText, whiteMin: c.whiteMin })),
+          cards: cards.map((c) => ({
+            name: c.name,
+            whiteText: c.whiteText,
+            whiteMin: c.whiteMin,
+            background: c.background,
+          })),
         },
         o,
       ),

@@ -172,6 +172,17 @@ describe('텍스트·병합', () => {
     expect(splitStars('근성 2★')).toEqual({ name: '근성', stars: 2 });
     expect(splitStars('지능')).toEqual({ name: '지능', stars: null });
   });
+  it('이름에 바로 붙은 별 수는 사전을 줄 때만 읽는다(D381)', () => {
+    const read = (t: string) => parseFactorText(t, { catalog }).map((r) => [r.name, r.stars]);
+    expect(read('풀 스로틀2\n중거리 직선○2\nS2000\n스피드3성')).toEqual([
+      ['풀 스로틀', 2],
+      ['중거리 직선○', 2],
+      ['S2000', null],
+      ['스피드', 3],
+    ]);
+    // 사진에서 읽은 글자의 끝 숫자는 잡음일 수 있다
+    expect(splitStars('풀 스로틀2')).toEqual({ name: '풀 스로틀2', stars: null });
+  });
   it('parseFactorText: 빈 줄 무시, 확인 전', () => {
     const rows = parseFactorText('스피드 3\n\n  \n잔디 ★★', { source: '수동' });
     expect(rows.map((r) => [r.name, r.stars, r.reviewed])).toEqual([

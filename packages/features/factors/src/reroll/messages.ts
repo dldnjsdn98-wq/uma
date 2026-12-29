@@ -15,15 +15,16 @@ function reasonText(r: RerollPickReason): [string, string] {
         `조건 인자의 부족한 별이 ${r.stars}개로 가장 적고`,
         `조건 인자의 부족한 별이 ${r.stars}개로 가장 적어요`,
       ];
-    case 'skills':
-      if (r.by === 'types')
-        return [`목표 스킬 인자가 ${r.count}종 더 많고`, `목표 스킬 인자가 ${r.count}종 더 많아요`];
-      if (r.by === 'stars')
-        return [
-          `목표 스킬 인자의 별이 ${r.count}개 더 많고`,
-          `목표 스킬 인자의 별이 ${r.count}개 더 많아요`,
-        ];
-      return ['목표 스킬 인자가 더 좋고', '목표 스킬 인자가 더 좋아요'];
+    case 'skills': {
+      const what =
+        r.by === 'types'
+          ? [`유효 스킬이 ${r.count}종 더 많`]
+          : r.by === 'stars'
+            ? [`유효 스킬의 별이 ${r.count}개 더 많`]
+            : ['유효 스킬이 더 좋'];
+      const names = r.names.slice(0, 2).join(', ');
+      return [`${what}고`, `${what}아요${names && `(${names})`}`];
+    }
     case 'stats':
       return [
         `청인자(${r.factor} ${r.stars}★)가 더 좋고`,
@@ -73,8 +74,24 @@ export const rm = {
     round: '회차',
     goals: '목표',
     lacking: '부족한 목표',
-    count: '인자',
+    count: '전체',
+    colors: '청·적·녹',
+    effective: '유효 스킬',
   },
+  recommended: '추천',
+  /** 녹인자는 이름이 길어 색 이름만 적는다 */
+  unique: '녹',
+  factor: (name: string, stars: number | null) => `${name} ${rm.starsShort(stars)}`,
+  effective: (n: number) => (n ? `유효 ${n}종` : '유효 스킬 없음'),
+  guided: (n: number) => `공략 ${n}`,
+  more: (n: number) => `외 ${n}종`,
+  notInPick: '추천에 없음',
+  noneInPick: '모두 추천에 없음',
+  showAll: '모두 보기',
+  fold: '접기',
+  toggle: (round: number, open: boolean): string =>
+    `${rm.round(round)} 유효 스킬 ${open ? '접기' : '모두 보기'}`,
+  basis: { required: '필수', bookmark: '북마크', guide: '공략', conditional: '조건부' },
   rank: (n: number) => `${n}위`,
   met: (n: number, all: number) => `${n}/${all} 채움`,
   allMet: '모두 채움',

@@ -22,8 +22,16 @@ data class OutlineShape(val target: Box, val color: Int, val label: String, val 
         private const val TAG_TO = 0.72
         private const val TAG_HEIGHT = 0.25
 
-        /** tagW×tagH: 표시 칸의 알맞은 크기. 줄이 작으면 정해진 자리 안으로 줄인다 */
-        fun of(target: Box, color: Int, label: String, strokePx: Int, tagW: Int, tagH: Int): OutlineShape {
+        /**
+         * tagW×tagH: 표시 칸의 알맞은 크기. 자리가 작으면 그 안으로 줄인다.
+         * room: 표시를 두어도 되는 자리(T26). 그 가운데에 둔다. 없으면 스킬 줄에 맞춘 자리
+         */
+        fun of(target: Box, color: Int, label: String, strokePx: Int, tagW: Int, tagH: Int, room: Box? = null): OutlineShape {
+            if (room != null) {
+                val w = min(tagW, room.w)
+                val h = min(tagH, room.h)
+                return OutlineShape(target, color, label, strokePx, Box(room.x + (room.w - w) / 2, room.y + (room.h - h) / 2, w, h))
+            }
             val x = target.x + (target.w * TAG_FROM).roundToInt()
             val w = min(tagW, target.x + (target.w * TAG_TO).toInt() - x).coerceAtLeast(1)
             val h = min(tagH, (target.h * TAG_HEIGHT).toInt()).coerceAtLeast(1)

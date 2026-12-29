@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { navigate, persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorReroll } from '@uma/schema/factors';
-import { compareReroll, type RerollResult } from '@uma/domain/factors';
+import { compareReroll, type FactorCatalog, type RerollResult } from '@uma/domain/factors';
 import {
   Badge,
   Button,
@@ -24,7 +24,9 @@ import { FactorMatrix } from './FactorMatrix.tsx';
 import { rm } from './messages.ts';
 import { REROLL_PATH } from './paths.ts';
 import { PickPanel } from './PickPanel.tsx';
+import { ColorCell, EffectiveCell } from './RoundCells.tsx';
 import { RoundDrawer } from './RoundDrawer.tsx';
+import { useComparison, type Comparison } from './use-comparison.ts';
 
 const prefs = persisted(prefsStore);
 
@@ -39,6 +41,7 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
     () => (cat ? compareReroll(reroll.rounds, required, cat) : null),
     [reroll, required, cat],
   );
+  const comparison = useComparison(reroll, required, cat);
   const update = (change: (r: FactorReroll) => FactorReroll) =>
     updateReroll(deps(), reroll.id, change).then(
       () => true,
@@ -86,11 +89,9 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
         </div>
         {reroll.rounds.length > 0 && addButton}
       </div>
-      {cat && (
+      {comparison.pick && (
         <PickPanel
-          reroll={reroll}
-          required={required}
-          catalog={cat}
+          pick={comparison.pick}
           onOpenRound={setOpenRound}
           addRound={{ label: rm.addRound(next), run: () => void add() }}
         />
@@ -103,16 +104,18 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
           {rm.criteria}
         </Button>
       </div>
-      {results ? (
-        <Table
-          columns={roundColumns(reroll, required.length)}
-          rows={results}
-          rowKey={(r) => String(r.round)}
-          caption={rm.title}
-          onRowClick={(r) => setOpenRound(r.round)}
-          selectedKey={openRound === null ? null : String(openRound)}
-          empty={<EmptyState icon="star" title={rm.noRounds} action={addButton} />}
-        />
+      {results && cat ? (
+        <div class="factors-rounds">
+          <Table
+            columns={roundColumns(reroll, required.length, comparison, cat)}
+            rows={results}
+            rowKey={(r) => String(r.round)}
+            caption={rm.title}
+            onRowClick={(r) => setOpenRound(r.round)}
+            selectedKey={openRound === null ? null : String(openRound)}
+            empty={<EmptyState icon="star" title={rm.noRounds} action={addButton} />}
+          />
+        </div>
       ) : catalogFailed.value ? (
         <EmptyState
           icon="error"
@@ -186,27 +189,42 @@ function NameInput({ name, onSave }: { name: string; onSave: (name: string) => v
   );
 }
 
-function roundColumns(reroll: FactorReroll, goalCount: number): Column<RerollResult>[] {
-  const countOf = (round: number) =>
-    reroll.rounds.find((r) => r.round === round)?.factors.length ?? 0;
+function roundColumns(
+  reroll: FactorReroll,
+  goalCount: number,
+  { pick, views, judged }: Comparison,
+  catalog: FactorCatalog,
+): Column<RerollResult>[] {
+  const picked = pick?.kind === 'pick' ? pick.round : null;
+  const under = { phone: { under: 'round' } } as const;
   return [
-    {
-      key: 'rank',
-      header: rm.col.rank,
-      width: '4.5rem',
-      cell: (r) =>
-        r.rank === null ? (
-          <span class="uma-muted">—</span>
-        ) : (
-          <span class="uma-strong">{rm.rank(r.rank)}</span>
-        ),
-    },
+    // 순위는 조건 인자를 정했을 때만 있다
+    ...(goalCount
+      ? ([
+          {
+            key: 'rank',
+            header: rm.col.rank,
+            width: '4.5rem',
+            cell: (r) =>
+              r.rank === null ? (
+                <span class="uma-muted">—</span>
+              ) : (
+                <span class="uma-strong">{rm.rank(r.rank)}</span>
+              ),
+          },
+        ] satisfies Column<RerollResult>[])
+      : []),
     {
       key: 'round',
       header: rm.col.round,
       cell: (r) => (
         <span class="factors-row">
           <span class="uma-strong">{rm.round(r.round)}</span>
+          {picked === r.round && (
+            <Badge tone="accent" icon="star">
+              {rm.recommended}
+            </Badge>
+          )}
           {!r.complete && (
             <Badge tone="warn" icon="warning" title={rm.incompleteHelp}>
               {rm.incomplete}
@@ -237,8 +255,30 @@ function roundColumns(reroll: FactorReroll, goalCount: number): Column<RerollRes
           {
             key: 'lacking',
             header: rm.col.lacking,
-            phone: { under: 'round' },
+            ...under,
             cell: (r) => <LackingGoals result={r} />,
+          },
+        ] satisfies Column<RerollResult>[])
+      : []),
+    {
+      key: 'colors',
+      header: rm.col.colors,
+      ...under,
+      cell: (r) => <ColorCell view={views.get(r.round)!} />,
+    },
+    ...(judged
+      ? ([
+          {
+            key: 'effective',
+            header: rm.col.effective,
+            ...under,
+            cell: (r) => (
+              <EffectiveCell
+                view={views.get(r.round)!}
+                picked={picked === null || picked === r.round ? undefined : views.get(picked)}
+                catalog={catalog}
+              />
+            ),
           },
         ] satisfies Column<RerollResult>[])
       : []),
@@ -246,13 +286,8 @@ function roundColumns(reroll: FactorReroll, goalCount: number): Column<RerollRes
       key: 'count',
       header: rm.col.count,
       numeric: true,
-      phone: 'hide',
-      cell: (r) => (
-        <span class="factors-nowrap">
-          {rm.types(countOf(r.round))}
-          {r.unreviewed > 0 && <span class="uma-muted"> ({rm.unreviewed(r.unreviewed)})</span>}
-        </span>
-      ),
+      phone: { under: 'round', label: true },
+      cell: (r) => <span class="factors-nowrap">{rm.types(views.get(r.round)!.total)}</span>,
     },
   ];
 }

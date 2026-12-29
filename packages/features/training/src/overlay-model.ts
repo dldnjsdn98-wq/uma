@@ -15,7 +15,9 @@ import {
   variesByCard,
   type CarriedCells,
   type EventIndex,
+  type IndexedEvent,
   type MyEventIndex,
+  type PlannedNow,
   type SkillDictionary,
   type TrainingState,
 } from '@uma/domain/training';
@@ -61,6 +63,8 @@ export interface OverlaySnapshot {
     turnsLeft: number | null;
     /** 패널이 가려 앞 턴의 값을 보이는 칸(D350). 없으면 생략 */
     carried?: CarriedCells;
+    /** 턴을 읽지 못해 짐작했다(D373). label에 괄호가 있다 */
+    guessed?: true;
   } | null;
   /** 지금 이벤트 화면이 떠 있으면 선택지 결과 */
   event: {
@@ -81,7 +85,7 @@ export interface OverlaySnapshot {
       advice?: string;
     }[];
   } | null;
-  /** 최근에 오른 힌트(최대 6) */
+  /** 아직 배우지 않은 힌트. 중요한 것부터 */
   hints: { name: string; lv: number; important: boolean; uncertain: boolean }[];
   /** 못 받은 힌트(TRN-14). 없거나 덱을 모르거나 끝난 육성이면 생략 */
   missing?: MissingHintView[];
@@ -120,8 +124,8 @@ export interface OverlaySnapshot {
   result?: ResultOffer;
 }
 
-/** away: 연결했지만 육성 화면을 아직 못 봄, stalled: 화면이 오지 않음, ended: 공유가 끝남 */
-export type OverlayTrouble = 'away' | 'stalled' | 'ended';
+/** other: 다른 우마무스메의 스킬 화면이라 적지 않음(D375), away: 연결했지만 육성 화면을 아직 못 봄, stalled: 화면이 오지 않음, ended: 공유가 끝남 */
+export type OverlayTrouble = 'away' | 'stalled' | 'ended' | 'other';
 
 export type DeckOffer =
   { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
@@ -231,7 +235,23 @@ function overlayTurn(s: TrainingState, carried?: CarriedCells | null): OverlaySn
     energy: t.energy,
     turnsLeft: t.turnsLeft,
     ...(carried ? { carried } : {}),
+    ...(t.guessed ? { guessed: true } : {}),
   };
+}
+
+/** 지금 이벤트에서 맨 앞에 보일 선택지: 덱에서 정한 것(TRN-11), 없으면 추천(TRN-15). at = 자료의 선택지 순서 */
+export function frontChoice(
+  s: TrainingState,
+  events: EventIndex | null,
+  choice: ChoiceAdviceView | null | undefined,
+): { event: IndexedEvent; at: number; planned: PlannedNow | null } | null {
+  const event = s.current?.eventId ? events?.byId(s.current.eventId) : undefined;
+  // 고를 것이 없으면 버블도 이벤트를 보이지 않는다
+  if (!events || !event?.event.choices.some((c) => c.kind === 'choice')) return null;
+  const planned = plannedNow(s, events);
+  const index = planned?.choiceIndex ?? choice?.choiceIndex;
+  const at = event.event.choices.findIndex((c) => c.index === index);
+  return at < 0 ? null : { event, at, planned };
 }
 
 /** 이벤트 화면의 지금 이벤트: 공개 데이터 → 내 기록(TRN-10) → 어디에도 없으면 제목만(unknownEvent) */
@@ -245,11 +265,12 @@ function shownEvent(
   // 고를 것이 없으면(결과가 정해진 이벤트) 알리지 않는다: 버블의 '!'는 이 값으로 뜬다(D114)
   if (known && !known.event.choices.some((c) => c.kind === 'choice')) return { event: null };
   if (known) {
-    const planned = i.events && plannedNow(s, i.events);
+    const front = frontChoice(s, i.events, i.choice);
+    const planned = front?.planned;
     const labels = choiceLabels(known, cur);
     // 낮은 패널에서 스크롤 없이 보이게, 정한 것이 없으면 추천을 맨 앞에 둔다(T24)
-    const first = planned?.choiceIndex ?? i.choice?.choiceIndex;
-    const list = plannedFirst(known.event.choices, (c) => c.index === first);
+    const first = front && known.event.choices[front.at];
+    const list = plannedFirst(known.event.choices, (c) => c === first);
     return {
       event: {
         title: known.event.nameKo,
@@ -289,7 +310,7 @@ function shownEvent(
     : { event: null };
 }
 
-/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순으로 6개 */
+/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순 */
 function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hints'] {
   return hintRows(s, i.skills, { tiers: i.tiers ?? null })
     .filter((h) => !h.acquired)
@@ -299,8 +320,7 @@ function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hint
       important: isImportant(gradeOf(i.profile, h.skillId)),
       uncertain: h.uncertain,
     }))
-    .sort((a, b) => Number(b.important) - Number(a.important) || b.lv - a.lv)
-    .slice(0, 6);
+    .sort((a, b) => Number(b.important) - Number(a.important) || b.lv - a.lv);
 }
 
 function overlayRemaining(

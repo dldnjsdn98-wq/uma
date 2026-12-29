@@ -35,15 +35,39 @@ object OutlineEraser {
         val sy = p.height.toDouble() / screenH
         val seen = shapes.filter { captured(p, it, alpha, sx, sy) }
         for (s in seen) {
+            // 표시 칸이 선에 닿아 있으면 그 선까지 함께 메운다: 따로 메우면 서로의 색을 읽는다
+            val tag = tagWithLine(s, sx, sy)
+            if (!tag.vertical) fill(p, tag.box, sx, sy, vertical = false)
             // 세로 선 먼저: 가로 선은 모서리에서 이미 메운 바깥 픽셀을 읽어야 선 색이 남지 않는다
             fill(p, s.left, sx, sy, vertical = false)
             fill(p, s.right, sx, sy, vertical = false)
-            // 표시 칸은 윗선에 붙어 있어 함께 메운다(따로 메우면 서로의 색을 읽는다)
-            fill(p, Box(s.tag.x, s.top.y, s.tag.w, s.top.h + s.tag.h), sx, sy, vertical = true)
+            if (tag.vertical) fill(p, tag.box, sx, sy, vertical = true)
             fill(p, s.top, sx, sy, vertical = true)
             fill(p, s.bottom, sx, sy, vertical = true)
         }
         return seen.size
+    }
+
+    private class Tag(val box: Box, val vertical: Boolean)
+
+    /** 표시 칸 + 닿아 있는 선 토막. 선을 가로지르는 방향으로 메운다. 어느 선에도 닿지 않으면 칸만 위아래로 */
+    private fun tagWithLine(s: OutlineShape, sx: Double, sy: Double): Tag {
+        val t = s.tag
+        val nearX = ((2 * BLUR + 1) / sx).toInt()
+        val nearY = ((2 * BLUR + 1) / sy).toInt()
+        for (line in listOf(s.top, s.bottom)) {
+            val beside = t.x < line.x + line.w && line.x < t.x + t.w
+            if (!beside || t.y > line.y + line.h + nearY || line.y > t.y + t.h + nearY) continue
+            val y0 = min(t.y, line.y)
+            return Tag(Box(t.x, y0, t.w, max(t.y + t.h, line.y + line.h) - y0), vertical = true)
+        }
+        for (line in listOf(s.left, s.right)) {
+            val beside = t.y < line.y + line.h && line.y < t.y + t.h
+            if (!beside || t.x > line.x + line.w + nearX || line.x > t.x + t.w + nearX) continue
+            val x0 = min(t.x, line.x)
+            return Tag(Box(x0, t.y, max(t.x + t.w, line.x + line.w) - x0, t.h), vertical = false)
+        }
+        return Tag(t, vertical = true)
     }
 
     /** 위·아래 선의 가운데 줄이 선 색인지 */

@@ -68,6 +68,9 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.android-import__covered {
+  color: var(--uma-warn);
+}
 .android-import__diag {
   overflow-wrap: anywhere;
 }

@@ -171,7 +171,8 @@ describe('훈련 메뉴: 태블릿 실기기 프레임', () => {
   it('APK 120의 메뉴와 접은 폴드에서도 맞다', async () => {
     const tablet = await load('tablet/tablet_training_menu.jpg');
     expect(valuesOf(await run([tablet, tablet]))).toEqual([
-      { selected: 'stamina', gains: [0, 15, 0, 7, 0], skillPt: 9, failRate: 0 },
+      // 스태미나는 15 + 작은 1이다(D371)
+      { selected: 'stamina', gains: [0, 16, 0, 7, 0], skillPt: 9, failRate: 0 },
     ]);
     const fold = await load('fold/fold_training_22.jpg');
     const events = await run([fold, fold], {
@@ -256,6 +257,22 @@ describe('훈련 메뉴: 태블릿 실기기 프레임', () => {
     };
     const images = [...Array.from({ length: 7 }, (_, k) => fading(k)), clear, clear, clear, clear];
     expect(valuesOf(await run(images)).at(-1)).toEqual(wanted(menus[name]!));
+  });
+
+  it('작은 추가분을 못 읽으면 큰 숫자만 내고, 보이면 더해서 고쳐 낸다(D371)', async () => {
+    const image = await load('tablet/tablet_menu148_13_speed.jpg');
+    // 스피드 칸의 작은 +2(x 62~160, y 672~712)를 우리 창이 덮는다
+    const pill: NormRect = [60 / 720, 672 / 1148, 90 / 720, 30 / 1148];
+    const got = valuesOf(
+      await run(
+        Array.from({ length: 8 }, () => image),
+        { occlusionsAt: (k) => (k < 4 ? [pill] : []) },
+      ),
+    );
+    expect(got.map((g) => [g.gains[0], g.gains[2], g.skillPt])).toEqual([
+      [24, 4, 15],
+      [26, 4, 15],
+    ]);
   });
 
   it('메인과 다른 화면에서는 나오지 않는다', async () => {

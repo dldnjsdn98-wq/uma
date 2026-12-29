@@ -302,12 +302,8 @@ function readBadge(p: Patch, x: number, y: number, unit: number): TrainingPartne
   return plain ? null : 'none';
 }
 
-/** 고른 훈련에 있는, 게이지가 달린 얼굴들. 가려졌거나 흐려서 몇 명인지 모르면 null */
-export async function readPartners(
-  frame: AnalyzedFrame,
-  ctx: RecognizerContext,
-): Promise<TrainingPartner[] | null> {
-  const { area } = frame.info;
+/** 얼굴이 놓이는 줄: 가운데 x, 얼굴마다의 가운데 y, 다섯 칸을 모두 담는 자리 */
+export function faceColumn({ info: { area } }: AnalyzedFrame) {
   const unit = Math.min(area.width, (area.height * 9) / 16);
   const x = area.x + area.width - FACE.right * unit;
   const faceY = (k: number) => area.y + (FACE.top + k * FACE.pitch) * unit;
@@ -317,6 +313,15 @@ export async function readPartners(
     width: (FACE_BOX.left + FACE_BOX.right) * unit,
     height: (FACE_BOX.up + FACE_BOX.down + (FACE.max - 1) * FACE.pitch) * unit,
   };
+  return { unit, x, faceY, rect };
+}
+
+/** 고른 훈련에 있는, 게이지가 달린 얼굴들. 가려졌거나 흐려서 몇 명인지 모르면 null */
+export async function readPartners(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<TrainingPartner[] | null> {
+  const { unit, x, faceY, rect } = faceColumn(frame);
   const patch = new Patch(await ctx.analyzer.crop(frame.info.id, rect, 4096), rect);
   const out: TrainingPartner[] = [];
   for (let k = 0; k < FACE.max; k++) {

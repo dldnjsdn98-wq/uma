@@ -18,6 +18,21 @@ export const isLiveStatus = (v: unknown): v is ImportData =>
   typeof (v as LiveStatus).screen === 'string' &&
   !!(v as LiveStatus).counts;
 
+/** 가렸다는 신호가 이만큼(ms) 이어져야 알리고, 이만큼 없어야 거둔다: 스크롤하는 동안 잠깐씩 바뀌어도 깜박이지 않는다 */
+const COVERED_ON_MS = 700;
+const COVERED_OFF_MS = 1500;
+
+/** 값이 정한 시간 동안 그대로일 때만 따라간다 */
+function useSteady(on: boolean): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (on === shown) return undefined;
+    const t = setTimeout(() => setShown(on), on ? COVERED_ON_MS : COVERED_OFF_MS);
+    return () => clearTimeout(t);
+  }, [on, shown]);
+  return shown;
+}
+
 type Subscribe = (cb: (data: unknown) => void) => () => void;
 
 export function ImportCard(props: {
@@ -36,17 +51,24 @@ export function ImportCard(props: {
     () => props.subscribeTraining((d) => setEvent(eventOnScreen(d) === true)),
     [props.subscribeTraining],
   );
+  const covered = useSteady(s?.covered === 'factor') && !s?.paused;
   if (!s?.running) return null;
   return (
     <section class="android-import" aria-label={M.title}>
       <div class="android-import__row">
         <strong>{M.title}</strong>
-        <Badge tone={s.paused ? 'warn' : 'accent'}>{s.screen}</Badge>
+        {/* 가렸을 때의 화면 이름은 '인식할 화면 대기 중'이라 알림과 어긋난다 */}
+        {!covered && <Badge tone={s.paused ? 'warn' : 'accent'}>{s.screen}</Badge>}
         <span class="android-import__spacer" />
         <Button size="sm" variant="ghost" onClick={() => props.onPause(!s.paused)}>
           {s.paused ? M.resume : M.pause}
         </Button>
       </div>
+      {covered && (
+        <div class="android-import__covered" role="status">
+          {M.covered}
+        </div>
+      )}
       <div class="android-import__row uma-num">
         {M.counts(s.counts.cards, s.counts.supports, s.counts.factors)}
       </div>

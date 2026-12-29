@@ -72,9 +72,11 @@ export function addText(
   text: string,
   catalog: FactorCatalog,
 ): { individual: FactorIndividual; added: number } {
-  const rows = parseFactorText(text, { source: '텍스트', makeId: () => createId('r') }).map((r) =>
-    suggestFactorName(r, catalog),
-  );
+  const rows = parseFactorText(text, {
+    source: '텍스트',
+    makeId: () => createId('r'),
+    catalog,
+  }).map((r) => suggestFactorName(r, catalog));
   if (!rows.length) return { individual: ind, added: 0 };
   return {
     individual: touched(ind, mergeFactors([...ind.factors, ...rows], catalog).factors),
