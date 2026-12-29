@@ -86,7 +86,7 @@ const picking = computed(() => {
 /** 버블 패널에 보일 회차 추천(FAC-11). 재획득 화면을 읽는 동안만 있다 */
 export const rerollPick = computed<RerollPickSummary | null>(() => {
   const p = picking.value;
-  return p && (p.rounds.length || p.rerollId) ? rerollPickFor(p.rounds, p.rerollId) : null;
+  return p?.rounds.length ? rerollPickFor(p.rounds, p.rerollId) : null;
 });
 
 /** 진단 한 줄: 견준 회차와 추천의 종류만. 이름·이유는 남기지 않는다 */
@@ -94,7 +94,7 @@ export function rerollPickLine(): string | null {
   const pick = rerollPick.value;
   if (!pick) return null;
   const rounds = picking.value!.rounds.map((r) => `${r.round}${r.complete ? '' : '-'}`).join(',');
-  return `UmaCapture reroll-pick rounds=${rounds || 'n'} saved=${picking.value!.rerollId ? 1 : 0} kind=${pick.kind}`;
+  return `UmaCapture reroll-pick rounds=${rounds} saved=${picking.value!.rerollId ? 1 : 0} kind=${pick.kind}`;
 }
 
 export const canSendReroll = (): boolean => intents.has('factors.addRerollRound');

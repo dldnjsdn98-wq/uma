@@ -257,8 +257,8 @@ export interface PickRound {
 
 /**
  * 버블의 추천(FAC-11)에 견줄 회차: 지금 읽는 묶음과, 사용자가 이어서로 정한 앞 묶음의 것만. 다른 육성인지 아직 묻는
- * 묶음은 저 혼자 견준다. 비교 화면에 보낸 그대로인 회차는 저장된 것을 쓰므로(거기서 고쳤을 수 있다) 빼고 묶음 id만 준다.
- * 회차를 모르거나 사용자가 뺀 회차는 견주지 않는다.
+ * 묶음은 저 혼자 견준다. 이미 보낸 회차도 함께 넘긴다: 받는 쪽이 저장된 묶음과 합치며 거기서 고친 줄을 지키고, 묶음을
+ * 지웠으면 넘긴 것만으로 견준다. 회차를 모르거나 사용자가 뺀 회차는 견주지 않는다.
  */
 export function roundsForPick(
   s: RerollReview,
@@ -276,11 +276,9 @@ export function roundsForPick(
     // 같은 회차를 다시 읽었으면 다 읽은 것, 같으면 나중 것
     if (!old || isComplete(p) || !isComplete(old)) byRound.set(round, p);
   }
-  const rerollId = alone ? null : target.rerollId;
   return {
-    rerollId,
+    rerollId: alone ? null : target.rerollId,
     rounds: [...byRound]
-      .filter(([, p]) => !rerollId || p.sent !== contentOf(p))
       .sort(([a], [b]) => a - b)
       .map(([round, p]) => ({ round, factors: factorsOf(p), complete: isComplete(p) })),
   };

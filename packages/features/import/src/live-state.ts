@@ -324,8 +324,10 @@ function onEvent(e: RecognitionEvent): void {
 export function pauseLive(on: boolean): void {
   const s = session.value;
   if (!s) return;
-  if (on) s.pipeline.pause();
-  else s.pipeline.resume();
+  if (on) {
+    s.pipeline.pause();
+    leaveReroll(); // 다시 시작했을 때 다른 육성의 화면일 수 있다
+  } else s.pipeline.resume();
   paused.value = on;
 }
 

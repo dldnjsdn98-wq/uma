@@ -22,8 +22,6 @@ import {
   freeRounds,
   isComplete,
   joinGroup,
-  markSent,
-  contentOf,
   pickPage,
   roundOf,
   rowsOfPage,
@@ -147,11 +145,12 @@ describe('버블의 회차 추천(FAC-11, T27)', () => {
       id: null,
     });
     reroll.value = joinGroup(reroll.value, group(1).id, 'same');
-    // 앞 묶음의 4는 비교에 있는 것을 쓴다. 다시 읽은 3은 한 번만 넘긴다
+    // 두 묶음에 다 있는 3은 한 번만 넘긴다
     expect(asked()).toMatchObject({
       rounds: [
         [2, true],
         [3, true],
+        [4, true],
       ],
       id: 'rr1',
     });
@@ -159,16 +158,17 @@ describe('버블의 회차 추천(FAC-11, T27)', () => {
     expect(asked().id).toBeNull();
   });
 
-  it('비교로 보낸 그대로인 회차는 저장된 것을 쓴다', () => {
+  it('비교로 보낸 회차도 묶음 id와 함께 넘긴다(비교 화면에서 묶음을 지웠을 수 있다)', async () => {
     onReroll(event(4));
-    const p = group().pages[0]!;
-    reroll.value = markSent(reroll.value, group().id, p.key, contentOf(p), true).map((g) => ({
-      ...g,
-      rerollId: 'rr9',
-    }));
-    expect(asked()).toMatchObject({ rounds: [], id: 'rr9' });
+    await sendReroll();
     onReroll(event(3));
-    expect(asked()).toMatchObject({ rounds: [[3, true]], id: 'rr9' });
+    expect(asked()).toMatchObject({
+      rounds: [
+        [3, true],
+        [4, true],
+      ],
+      id: 'rr1',
+    });
   });
 
   it('화면을 떠나거나 끊기면 거두고, 돌아와 다시 읽으면 보인다', () => {
