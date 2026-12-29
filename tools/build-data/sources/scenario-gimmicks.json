@@ -383,7 +383,7 @@
       "name": "고유 스킬 Lv업: 팬 6만",
       "timing": {
         "kind": "turns",
-        "from": 41,
+        "from": 45,
         "to": 51
       },
       "choices": [
@@ -400,7 +400,7 @@
       "name": "고유 스킬 Lv업: 팬 7만·이사장 우정",
       "timing": {
         "kind": "turns",
-        "from": 41,
+        "from": 49,
         "to": 55
       },
       "choices": [
