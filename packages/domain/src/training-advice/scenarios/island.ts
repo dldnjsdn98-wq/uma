@@ -4,6 +4,7 @@
  */
 import { DEBUT_TURN, type StatName } from '../../training/index.ts';
 import {
+  BOND_BEFORE_SPECIAL,
   BOOK_PT,
   END_TURN,
   EXPIRING_FRIENDS_JUNIOR,
@@ -201,6 +202,14 @@ export interface RankedSpecial {
   choice: Extract<TurnChoice, { kind: 'special' }>;
   rank: SpecialRank;
 }
+
+/** 이 섬 특훈보다 먼저 할 훈련의 쌓을 서포트 수. 데뷔 전에 곧 버려질 특훈권일 때만이고, 우정이 많이 모였으면 섬 특훈이 먼저다 */
+export const islandYields = (i: AdviceInput, { choice }: RankedSpecial): number | null =>
+  choice.why === 'expiring' &&
+  (i.turn?.turn ?? 0) < DEBUT_TURN &&
+  (choice.friends ?? 0) < SPECIAL_FRIENDS
+    ? BOND_BEFORE_SPECIAL
+    : null;
 
 /** 다음 특훈권이 곧 나올 때 우정 수에 따라 어디에 둘지. 이 이유로 말하지 않으면 null */
 function expiringRank(i: AdviceInput, friends: number | null): SpecialRank | null {

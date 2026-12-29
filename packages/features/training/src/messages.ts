@@ -186,7 +186,7 @@ export const m = {
       refill: '원정 준비',
       save: '건설 Pt 아끼기',
       gimmick: '공략 추천',
-      ticket: '특훈권 버려짐',
+      ticket: '특훈권 잃음',
       ticketMaybe: '특훈권 주의',
       race: {
         entry: '출주표',

@@ -2,6 +2,7 @@
  * 이번 턴의 추천 하나와 대안 하나(TRN-13 4단계). 할 수 있는 행동을 한 줄로 세워 앞에서 고른다. 점수로 합치지 않으므로
  * 어느 줄에서 정해졌는지가 그대로 이유가 된다. 순서의 뜻은 지시서 T21 4단계에 있다
  */
+import { DEBUT_TURN } from '../training/index.ts';
 import { energyAfter } from './fixed.ts';
 import { gimmickChoices } from './gimmick.ts';
 import { pressMore } from './more.ts';
@@ -23,6 +24,7 @@ import {
   scenarioSave,
   scenarioSpecial,
   scenarioWastes,
+  scenarioYields,
   styleOf,
 } from './scenario.ts';
 import { trainingFacts, type PressedTrainings } from './trainings.ts';
@@ -381,7 +383,15 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     factor && special?.why === 'friendship' && !special.hint
       ? trainings.filter((c) => c.kind === 'training' && !!c.facts.hint && isSafe(c.facts))
       : [];
-  const use = special && ranked?.rank === 'first' ? [...byHint, special] : [];
+  // 데뷔 전에는 우정을 많이 쌓는 훈련이 먼저다. 훈련끼리의 순서는 그대로라, 그 훈련보다 앞선 훈련도 함께 앞에 선다
+  const yields = ranked && scenarioYields(i, ranked);
+  const ready = trainings.filter(
+    (c): c is Training =>
+      c.kind === 'training' && (energy == null ? isSafe(c.facts) : worthRisk(c)),
+  );
+  const builds = yields == null ? -1 : ready.findIndex((c) => c.facts.bond >= yields);
+  const use =
+    special && ranked?.rank === 'first' ? [...byHint, ...ready.slice(0, builds + 1), special] : [];
   const rest = safe ? [] : tired;
   // 섬 특훈은 실패하지 않고 체력을 쓰지 않아, 체력이 낮아도 휴식보다 먼저 할 수 있다. 의욕도 낮으면 외출이 그보다 먼저다
   const low = energy == null ? [] : mood ? (use.length ? [] : rest) : [...last, ...use, ...rest];
@@ -630,8 +640,12 @@ function withTicket(
 ): TurnAdvice {
   const wastes = (c: TurnChoice | null) =>
     c?.kind === 'training' && scenarioWastes(i, c.facts.stat);
-  if (off.has('scenario') || pick?.kind === 'special' || alt?.kind === 'special')
-    return { pick, alt };
+  if (off.has('scenario') || pick?.kind === 'special') return { pick, alt };
+  if (alt?.kind === 'special') {
+    // 데뷔 전에는 특훈권을 버리면서까지 훈련을 먼저 권한다: 그렇다고 훈련의 이유에 적는다
+    const early = (i.turn?.turn ?? 0) < DEBUT_TURN && wastes(pick);
+    return { pick: pick && early ? { ...pick, ticket: true } : pick, alt };
+  }
   const special = scenarioSpecial(i, null)?.choice;
   const keep =
     alt?.kind === 'race' ||

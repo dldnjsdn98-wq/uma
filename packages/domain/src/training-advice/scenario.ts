@@ -18,7 +18,9 @@ import {
   islandSave,
   islandSpecial,
   islandTucker,
+  islandYields,
   type IslandPlan,
+  type RankedSpecial,
 } from './scenarios/island.ts';
 import { larc } from './scenarios/larc.ts';
 import { legends } from './scenarios/legends.ts';
@@ -55,6 +57,9 @@ export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan |
 /** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트(우정을 껐으면 null) */
 export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
   islandSpecial(i, friends);
+
+/** 시나리오에만 있는 행동보다 먼저 할 훈련의 쌓을 서포트 수. 없으면 null */
+export const scenarioYields = (i: AdviceInput, special: RankedSpecial) => islandYields(i, special);
 
 /** 시나리오에만 있는 행동을 지금 할 수 있음 */
 export const specialReady = (i: AdviceInput) => islandReady(i);
