@@ -22,6 +22,23 @@ const NO_CATALOG = buildFactorCatalog({
 
 const nowIso = (deps: RerollDeps) => (deps.now ?? (() => new Date()))().toISOString();
 
+/** 넘겨받은 회차 → 저장할 모양. 이름은 사전 후보로 고치고 같은 이름은 합친다 */
+export function roundFromInput(
+  input: { round: number; factors: readonly unknown[]; complete: boolean; source: string },
+  catalog: FactorCatalog | null,
+  at: string,
+): FactorRerollRound {
+  const rows = entriesFromInput(input.factors, input.source, catalog);
+  return {
+    round: input.round,
+    factors: mergeFactors(rows, catalog ?? NO_CATALOG).factors,
+    // 읽지 못해 버린 줄이 있으면 다 읽은 것으로 보지 않는다
+    complete: input.complete && rows.length === input.factors.length,
+    source: input.source,
+    updatedAt: at,
+  };
+}
+
 /** 저장하지 않은 새 묶음. 상한을 넘으면 오류 */
 async function newBundle(deps: RerollDeps, name?: string): Promise<FactorReroll> {
   if ((await deps.rerolls.list()).length >= FACTOR_LIMITS.rerolls)
@@ -53,15 +70,7 @@ export function addRerollRound(
       if (!bundle)
         throw new IntentError('재획득 묶음을 찾을 수 없습니다', 'factors.addRerollRound');
     } else bundle = await newBundle(deps, payload.name);
-    const rows = entriesFromInput(payload.factors, source, catalog);
-    const read: FactorRerollRound = {
-      round: payload.round,
-      factors: mergeFactors(rows, catalog ?? NO_CATALOG).factors,
-      // 읽지 못해 버린 줄이 있으면 다 읽은 것으로 보지 않는다
-      complete: payload.complete && rows.length === payload.factors.length,
-      source,
-      updatedAt: at,
-    };
+    const read = roundFromInput({ ...payload, source }, catalog, at);
     const old = bundle.rounds.find((r) => r.round === read.round);
     const next = FactorReroll.parse({
       ...bundle,
