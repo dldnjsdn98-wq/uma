@@ -14,7 +14,7 @@ import { activeId, live, paused, settings, state } from '../state.ts';
 import { choiceBrief } from './choice-brief.ts';
 import { adviceInput, adviceNow, adviceOn, planNow } from './advice-state.ts';
 import { cutName, placeAdvice, type OnScreen, type ShownAdvice } from './on-screen.ts';
-import { eventSince, picked, spots } from './spots.ts';
+import { eventSince, gone, picked, spots } from './spots.ts';
 
 /** 설정 '게임 화면 위에 표시'. 옛 저장값에는 칸이 없다: 켬 */
 export const onScreenOn = computed(() => settings.value.value.adviceOnScreen !== false);
@@ -85,6 +85,6 @@ export const onScreenNow = computed<OnScreen>(() => {
     !!reading.value &&
     !picked.value &&
     !state.value.ended;
-  const shown = !on ? null : eventOnScreen.value ? shownChoice() : shownPick();
+  const shown = !on ? null : eventOnScreen.value ? shownChoice() : gone.value ? null : shownPick();
   return placeAdvice(shown, spots.value);
 });
