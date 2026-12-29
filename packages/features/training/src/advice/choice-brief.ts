@@ -26,7 +26,10 @@ export function choiceBrief(c: TurnChoice, factor = false): string[] {
         c.why === 'entry' && c.fansShort ? t.race.entryShort : t.race[c.why],
       ];
     case 'special':
-      return [c.why === 'friendship' ? t.special.friendship(c.friends!) : t.special[c.why]];
+      return [
+        ...(c.builds ? [t.special.builds] : []),
+        c.why === 'friendship' ? t.special.friendship(c.friends!) : t.special[c.why],
+      ];
     case 'press':
       // 여럿이면 이름의 목록과 섞여 보인다
       return c.stats.length > 1 ? [] : [t.press[c.why]];
@@ -56,6 +59,7 @@ export function choiceBrief(c: TurnChoice, factor = false): string[] {
         ...(f.failRate === 0 ? [] : [own.fail(f.failRate)]),
         ...(c.ticket ? [t.ticket] : []),
         ...(why ? [why] : []),
+        ...(c.later ? [t.later] : []),
       ];
     }
   }

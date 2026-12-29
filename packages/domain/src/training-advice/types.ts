@@ -304,6 +304,10 @@ export type TurnChoice = Action & {
    * 버려짐(있는지 아직 모름), true = 버려질 수 있음(레이스의 건설 Pt를 모름)
    */
   ticket?: true | 'sure' | 'if';
+  /** 훈련에만: 이 훈련으로는 특훈권이 버려지지 않아 섬 특훈은 다음 턴에 해도 됨 */
+  later?: true;
+  /** 섬 특훈에만: 우정이 오르는 것도 이유임 */
+  builds?: true;
   /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */
   tucker?: 'book' | 'photo';
 };

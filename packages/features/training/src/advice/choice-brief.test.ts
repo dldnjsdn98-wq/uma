@@ -57,9 +57,18 @@ describe('한 줄의 까닭', () => {
     ['지능', training({ bond: 2 }), '추천: 지능, 우정 쌓기 2명'],
     // 실패율은 자리가 모자라도 남게 앞에 둔다
     ['지능', training({ bond: 2, failRate: 6 }), '추천: 지능, 실패 6%, 우정 쌓기 2명'],
-    ['지능', training({ bond: 2, failRate: 6 }, true), '추천: 지능, 실패 6%, 특훈권 잃음'],
-    // 데뷔 전에 특훈권을 버리면서 우정을 쌓는 훈련
-    ['스태미나', training({ bond: 3 }, true), '추천: 스태미나, 특훈권 잃음, 우정 쌓기 3명'],
+    ['지능', training({ bond: 2, failRate: 6 }, true), '추천: 지능, 실패 6%, 특훈권 버려짐'],
+    // 데뷔 전: 섬 특훈은 다음 턴에 해도 되는 훈련과, 우정도 올리는 섬 특훈
+    [
+      '스피드',
+      { ...training({ bond: 3 }), later: true },
+      '추천: 스피드, 우정 쌓기 3명, 특훈은 다음에',
+    ],
+    [
+      '섬 특훈',
+      { kind: 'special', why: 'expiring', friends: 0, hint: false, builds: true },
+      '추천: 섬 특훈, 우정도 올라요, 곧 버려져요',
+    ],
     [
       '근성 눌러 보기',
       { kind: 'press', why: 'hint', stats: ['guts'], names: ['a'] },

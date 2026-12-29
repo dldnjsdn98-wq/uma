@@ -1,4 +1,4 @@
-/** 데뷔 전에는 우정을 많이 쌓는 훈련이 곧 버려질 섬 특훈보다 먼저(사용자 결정 2026-12-29) */
+/** 데뷔 전의 우정 쌓기와 곧 버려질 섬 특훈(사용자 결정 2026-12-29): 둘 다 챙길 수 있으면 훈련부터 */
 import { describe, expect, it } from 'vitest';
 import type { TrainingPartner } from '@uma/schema/capture';
 import { replay, type StatName } from '../training/index.ts';
@@ -12,12 +12,12 @@ import {
 
 const STATS: StatName[] = ['speed', 'stamina', 'power', 'guts', 'wit'];
 const special = { state: 'ready' as const, friends: 0 as number | null, hint: false };
-/** 쌓을 서포트가 bond명인 훈련. 이번 훈련으로 다음 특훈권에 닿는다(left 0) */
+/** 쌓을 서포트가 bond명인 훈련. left = 이 훈련 뒤에 다음 특훈권까지 남는 건설 Pt. 0이면 이번 훈련으로 특훈권이 버려진다 */
 const menu = (
   selected: StatName,
   bond: number,
   x: Partial<TrainingMenuRead> = {},
-  left = 0,
+  left = 40,
 ): TrainingMenuRead => ({
   selected,
   gains: STATS.map((s) => (s === selected ? 12 : 0)),
@@ -59,27 +59,30 @@ const advise = (
     },
     new Set(off),
   );
-const TRAIN = { pick: { facts: { stat: 'power', bond: 3 } }, alt: { kind: 'special' } };
+const TRAIN = {
+  pick: { kind: 'training', later: true },
+  alt: { kind: 'special', why: 'expiring' },
+};
+const SPECIAL = { kind: 'special', why: 'expiring' };
 
-describe('데뷔 전의 우정 쌓기와 섬 특훈', () => {
-  it('쌓을 서포트가 3명 이상이면 훈련이 추천, 섬 특훈이 대안이다. 특훈권이 버려진다고 적는다', () => {
-    const p = advise([menu('speed', 1), menu('power', 3)]);
-    expect(p).toMatchObject(TRAIN);
-    expect(p.pick).toMatchObject({ ticket: true });
-    expect(p.alt).toMatchObject({ why: 'expiring' });
+describe('이번 훈련으로 특훈권이 버려지지 않는 턴', () => {
+  it('쌓을 서포트가 2명 이상이면 훈련이 추천이고 섬 특훈은 다음 턴에 한다', () => {
+    for (const bond of [2, 3]) {
+      const p = advise([menu('speed', 1), menu('power', bond)]);
+      expect(p).toMatchObject(TRAIN);
+      expect(p.pick).toMatchObject({ facts: { stat: 'power', bond } });
+      expect(p.alt).not.toHaveProperty('builds');
+    }
+    expect(advise([menu('speed', 1), menu('power', 1)]).pick).toMatchObject(SPECIAL);
   });
-  it('이번 훈련으로 버려지지 않으면 그 말은 없다', () => {
-    const p = advise([menu('power', 3, {}, 60)]);
-    expect(p).toMatchObject(TRAIN);
-    expect(p.pick).not.toHaveProperty('ticket');
+  it('다음 턴에 메뉴를 쓸 수 없으면 섬 특훈이 먼저다', () => {
+    expect(advise([menu('power', 3)], { turnsLeft: 1 }).pick).toMatchObject(SPECIAL);
+    // 11턴의 다음은 데뷔전이다. 남은 턴을 못 읽었어도 안다
+    const at = (turn: number) => advise([menu('power', 3)], { turn, turnsLeft: null });
+    expect(at(11).pick).toMatchObject(SPECIAL);
+    expect(at(10)).toMatchObject(TRAIN);
   });
-  it('2명까지면 섬 특훈이 먼저다', () => {
-    expect(advise([menu('power', 2)])).toMatchObject({
-      pick: { kind: 'special' },
-      alt: { facts: { stat: 'power' } },
-    });
-  });
-  it('섬 특훈에 우정이 3명 이상 모였으면 섬 특훈이 먼저다', () => {
+  it('섬 특훈에 우정 훈련이 3명 이상 모였으면 섬 특훈이 먼저다', () => {
     const at = (friends: number | null) =>
       advise([menu('power', 4, { islandSpecial: { ...special, friends } })]).pick;
     expect(at(3)).toMatchObject({ kind: 'special' });
@@ -88,29 +91,28 @@ describe('데뷔 전의 우정 쌓기와 섬 특훈', () => {
   });
   it('실패율이 상한을 넘거나 못 읽은 훈련은 앞에 두지 않는다. 체력이 낮으면 0%여야 한다', () => {
     for (const failRate of [11, null])
-      expect(advise([menu('power', 3, { failRate })]).pick).toMatchObject({ kind: 'special' });
+      expect(advise([menu('power', 3, { failRate })]).pick).toMatchObject(SPECIAL);
     expect(advise([menu('power', 3, { failRate: 10 })])).toMatchObject(TRAIN);
     const tired = { energy: 40 };
-    expect(advise([menu('power', 3, { failRate: 5 })], tired).pick?.kind).toBe('special');
+    expect(advise([menu('power', 3, { failRate: 5 })], tired).pick).toMatchObject(SPECIAL);
     expect(advise([menu('power', 3)], tired)).toMatchObject(TRAIN);
   });
-  it('훈련끼리의 순서는 그대로다', () => {
+  it('훈련끼리의 순서는 그대로고, 우정을 쌓지 않는 훈련이 함께 앞서지 않는다', () => {
     expect(advise([menu('speed', 3), menu('power', 4)]).pick).toMatchObject({
       facts: { stat: 'power' },
     });
-  });
-  it('우정을 많이 쌓지 않는 훈련이 함께 앞서지 않는다', () => {
     const friend = menu('speed', 0, {
       partners: [{ type: 'speed', band: 'orange', bond: 85, hint: false, friendship: true }],
     });
-    expect(advise([friend, menu('power', 3)])).toMatchObject(TRAIN);
-    expect(advise([friend]).pick).toMatchObject({ kind: 'special' });
+    expect(advise([friend, menu('power', 3)]).pick).toMatchObject({ facts: { stat: 'power' } });
+    expect(advise([friend]).pick).toMatchObject(SPECIAL);
   });
-  it('안 눌러 본 우정 훈련은 추천 옆에서 알린다', () => {
+  it('안 눌러 본 우정 훈련은 추천 옆에서 알리고, 그 밖에는 더 눌러 보라고 하지 않는다', () => {
     const lit = STATS.map((s) => s === 'speed');
     const p = advise([menu('power', 3, { friendshipButtons: lit })]);
     expect(p).toMatchObject(TRAIN);
     expect(p.pick?.more).toBe('speed');
+    for (const bond of [1, 2, 3]) expect(advise([menu('power', bond)]).pick?.more).toBeUndefined();
   });
   it('섬 특훈처럼 기믹보다 먼저다', () => {
     const gimmicks = [
@@ -121,14 +123,35 @@ describe('데뷔 전의 우정 쌓기와 섬 특훈', () => {
   it('인자작도 같다', () => {
     expect(advise([menu('power', 3)], {}, { factorRun: true })).toMatchObject(TRAIN);
   });
-  it('우정을 껐거나 데뷔한 뒤에는 바뀌지 않는다', () => {
-    expect(advise([menu('power', 3)], {}, {}, ['bond']).pick).toMatchObject({ kind: 'special' });
-    const later = { ...special, friends: 2 };
-    expect(
-      advise([menu('power', 3, { islandSpecial: later })], { turn: 14, turnsLeft: 10 }).pick,
-    ).toMatchObject({ kind: 'special' });
+});
+
+describe('이번 훈련으로 특훈권이 버려지는 턴', () => {
+  it('쌓을 서포트가 많아도 섬 특훈이 먼저다: 덱의 서포트가 모두 모여 우정도 오른다', () => {
+    const p = advise([menu('power', 4, {}, 0)]);
+    expect(p.pick).toMatchObject({ ...SPECIAL, builds: true });
+    expect(p.alt).toMatchObject({ facts: { stat: 'power' } });
   });
-  it('더 눌러 보라는 말은 늘지 않는다', () => {
-    for (const bond of [2, 3]) expect(advise([menu('power', bond)]).pick?.more).toBeUndefined();
+  it('버리지 않으면서 우정을 쌓는 훈련이 있으면 그것부터다', () => {
+    const p = advise([menu('speed', 4, {}, 0), menu('power', 2, {}, 12)]);
+    expect(p).toMatchObject(TRAIN);
+    expect(p.pick).toMatchObject({ facts: { stat: 'power' } });
   });
+  it('버려지는지 모르는 훈련은 앞에 두지 않는다', () => {
+    const unread = { gain: 60, left: null, goal: null, evalTurns: 6, done: false };
+    const p = advise([menu('speed', 1), menu('power', 3, { island: unread })]);
+    expect(p.pick).toMatchObject(SPECIAL);
+  });
+});
+
+it('우정을 껐거나 데뷔한 뒤에는 바뀌지 않는다', () => {
+  const off = advise([menu('power', 3, {}, 0)], {}, {}, ['bond']).pick;
+  expect(off).toMatchObject(SPECIAL);
+  expect(off).not.toHaveProperty('builds');
+  expect(advise([menu('power', 3)], {}, {}, ['bond']).pick).toMatchObject(SPECIAL);
+  for (const left of [0, 40]) {
+    const later = { islandSpecial: { ...special, friends: 2 } };
+    const p = advise([menu('power', 3, later, left)], { turn: 14, turnsLeft: 10 });
+    expect(p.pick).toMatchObject(SPECIAL);
+    expect(p.pick).not.toHaveProperty('builds');
+  }
 });

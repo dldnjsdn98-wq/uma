@@ -2,7 +2,6 @@
  * 이번 턴의 추천 하나와 대안 하나(TRN-13 4단계). 할 수 있는 행동을 한 줄로 세워 앞에서 고른다. 점수로 합치지 않으므로
  * 어느 줄에서 정해졌는지가 그대로 이유가 된다. 순서의 뜻은 지시서 T21 4단계에 있다
  */
-import { DEBUT_TURN } from '../training/index.ts';
 import { energyAfter } from './fixed.ts';
 import { gimmickChoices } from './gimmick.ts';
 import { pressMore } from './more.ts';
@@ -18,13 +17,14 @@ import {
 } from './rules.ts';
 import { raceEntry, raceForFans, raceForGoal, raceNow, ranEnough } from './race.ts';
 import {
+  scenarioBuilds,
   scenarioDeadline,
   scenarioOuting,
   scenarioRaceWastes,
   scenarioSave,
   scenarioSpecial,
+  scenarioWaits,
   scenarioWastes,
-  scenarioYields,
   styleOf,
 } from './scenario.ts';
 import { trainingFacts, type PressedTrainings } from './trainings.ts';
@@ -383,17 +383,17 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     factor && special?.why === 'friendship' && !special.hint
       ? trainings.filter((c) => c.kind === 'training' && !!c.facts.hint && isSafe(c.facts))
       : [];
-  // 데뷔 전에는 우정을 많이 쌓는 훈련이 먼저다. 그런 훈련끼리의 순서는 그대로다
-  const yields = ranked?.rank === 'first' ? scenarioYields(i, ranked) : null;
+  // 데뷔 전에 특훈권을 버리지 않으면서 우정을 쌓는 훈련이 있으면 그것부터 하고, 섬 특훈은 다음 턴에 한다. 그런 훈련끼리의 순서는 그대로다
   const builds =
-    yields == null
-      ? []
-      : trainings.filter(
+    ranked?.rank === 'first'
+      ? trainings.filter(
           (c): c is Training =>
             c.kind === 'training' &&
-            c.facts.bond >= yields &&
-            (energy == null ? isSafe(c.facts) : worthRisk(c)),
-        );
+            c.facts.bond > 0 &&
+            (energy == null ? isSafe(c.facts) : worthRisk(c)) &&
+            scenarioWaits(i, ranked, c.facts.stat),
+        )
+      : [];
   const use = special && ranked?.rank === 'first' ? [...byHint, ...builds, special] : [];
   const rest = safe ? [] : tired;
   // 섬 특훈은 실패하지 않고 체력을 쓰지 않아, 체력이 낮아도 휴식보다 먼저 할 수 있다. 의욕도 낮으면 외출이 그보다 먼저다
@@ -457,7 +457,7 @@ const tooRiskyAlt = (c: TurnChoice): boolean =>
 const losing = (c: TurnChoice | null) =>
   c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring');
 
-/** 곧 버려질 섬 특훈보다 앞에 둔, 우정을 많이 쌓는 훈련(데뷔 전) */
+/** 곧 버려질 섬 특훈보다 앞에 둔, 우정을 쌓는 훈련(데뷔 전) */
 const isBuild = ({ builds }: Pick<LineUp, 'builds'>, c: TurnChoice | null) =>
   c?.kind === 'training' && builds.some((b) => same(b, c));
 
@@ -648,12 +648,8 @@ function withTicket(
 ): TurnAdvice {
   const wastes = (c: TurnChoice | null) =>
     c?.kind === 'training' && scenarioWastes(i, c.facts.stat);
-  if (off.has('scenario') || pick?.kind === 'special') return { pick, alt };
-  if (alt?.kind === 'special') {
-    // 데뷔 전에는 특훈권을 버리면서까지 훈련을 먼저 권한다: 그렇다고 훈련의 이유에 적는다
-    const early = (i.turn?.turn ?? 0) < DEBUT_TURN && wastes(pick);
-    return { pick: pick && early ? { ...pick, ticket: true } : pick, alt };
-  }
+  if (off.has('scenario') || pick?.kind === 'special' || alt?.kind === 'special')
+    return { pick, alt };
   const special = scenarioSpecial(i, null)?.choice;
   const keep =
     alt?.kind === 'race' ||
@@ -676,6 +672,10 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
   const ticket = off.has('scenario') ? null : scenarioRaceWastes(i);
   const tell = (c: TurnChoice | null) => {
     if (ticket && c?.kind === 'race') return { ...c, ticket };
+    if (alt?.kind === 'special' && c === pick && isBuild(lined, pick))
+      return { ...pick!, later: true as const };
+    if (c?.kind === 'special' && c.why === 'expiring' && !off.has('bond') && scenarioBuilds(i))
+      return { ...c, builds: true as const };
     // 건설 Pt를 아끼려는 외출이면 늘 사진집이다
     const tucker = c?.kind === 'outing' && c.why === 'save' ? 'photo' : book;
     return tucker && c?.kind === 'outing' ? { ...c, tucker } : c;

@@ -186,7 +186,8 @@ export const m = {
       refill: '원정 준비',
       save: '건설 Pt 아끼기',
       gimmick: '공략 추천',
-      ticket: '특훈권 잃음',
+      ticket: '특훈권 버려짐',
+      later: '특훈은 다음에',
       ticketMaybe: '특훈권 주의',
       race: {
         entry: '출주표',
@@ -202,6 +203,7 @@ export const m = {
       },
       special: {
         expiring: '곧 버려져요',
+        builds: '우정도 올라요',
         camp: '합숙에 사라져요',
         friendship: (n: number) => `우정 ${n}명`,
         spare: '아껴도 돼요',
