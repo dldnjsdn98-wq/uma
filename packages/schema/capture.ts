@@ -655,6 +655,11 @@ export type TrainingRecognitionEvent =
       spots: (TrainingSpot | null)[];
       /** 지금 화면에서 읽는 자리. 버블 옆 한 줄이 피한다. 육성 메인처럼 `screen`이 null이어도 읽는 것이 있으면 있다 */
       avoid: NormRect[];
+      /**
+       * 버블 옆 한 줄이 되도록 피할 자리(D393): 육성 메인의 단추 이름. 읽는 자리가 아니라 `avoid`보다 나중이다. 다른 화면이거나
+       * 단추 배치를 모르면 칸이 없다
+       */
+      soft?: NormRect[];
     }
   | {
       type: 'training-start';

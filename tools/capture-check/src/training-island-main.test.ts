@@ -92,6 +92,7 @@ const TRUTH: Record<string, IslandMain> = {
   hud_left12_bubble: plan('ticket', 200),
   hud_race: done,
   main143_fans: plan('ticket', 100),
+  main152_race_gain: plan('plan', 82, 21),
   main143_raceday: done,
 };
 
@@ -145,6 +146,40 @@ describe('육성 메인의 건설 Pt(D385)', () => {
     expect(huds(await run(still(image!), () => [race])).at(-1)!.islandMain).toEqual(
       plan('ticket', 38),
     );
+  }, 60_000);
+
+  it('단추 이름의 자리를 되도록 피할 자리로 낸다. 배치를 모르거나 메인이 아니면 없다(D393)', async () => {
+    const softOf = async (name: string, over: NormRect[][] = []) => {
+      const [image] = await load(name);
+      // 접은 폴드는 위의 101px이 상태 표시줄이다
+      const safe: NormRect[] = name.startsWith('fold/fold')
+        ? [[0, 101 / 2520, 1, 2419 / 2520]]
+        : [];
+      const images = [...still(image!), ...still(image!)];
+      const events = await run(images, (i) => over[i] ?? [], safe);
+      return events.findLast((e) => e.type === 'training-spots')?.soft;
+    };
+    const normal = await softOf('tablet/tablet_hud_left09');
+    expect(normal).toHaveLength(7);
+    // 휴식, 레이스의 가운데
+    const inside = (rects: NormRect[], x: number, y: number) =>
+      rects.some(([l, t, w, h]) => x > l && x < l + w && y > t && y < t + h);
+    expect([inside(normal!, 0.2, 0.795), inside(normal!, 0.81, 0.905)]).toEqual([true, true]);
+    for (const name of ['main152_race_gain', 'main143_fans', 'hud_left10', 'hud_left12_bubble'])
+      expect(await softOf(`tablet/tablet_${name}`), name).toEqual(normal);
+    for (const name of ['fold_training_21', 'unfold_training_16'])
+      expect(await softOf(`fold/${name}`), name).toHaveLength(7);
+    // 레이스만 할 수 있는 날은 단추가 셋이다
+    expect(await softOf('tablet/tablet_hud_race')).toHaveLength(3);
+    expect(await softOf('tablet/tablet_main143_raceday')).toHaveLength(3);
+    for (const name of ['menu148_17_guts', 'menu143_38_power', 'island148_17_special'])
+      expect(await softOf(`tablet/tablet_${name}`), name).toBeUndefined();
+    // 한 줄이 색을 보는 자리를 덮어도 자리를 잊지 않는다: 잊으면 한 줄이 두 자리를 오간다
+    const line: NormRect = [0.05, 0.75, 0.2, 0.08];
+    const none: NormRect[] = [];
+    expect(
+      await softOf('tablet/tablet_hud_left09', [none, none, none, [line], [line], [line]]),
+    ).toEqual(normal);
   }, 60_000);
 
   it('읽는 자리를 한 줄이 피할 자리에 넣는다(T26)', async () => {

@@ -265,7 +265,7 @@ interface EventReads {
   other: { title: string | null; tries: number; view?: TitleView; at?: number };
   choices: string[];
   /** 그 선택지를 읽은 단추의 그림. 단추마다 하나씩 읽지 못했으면 null */
-  choiceSigs: Uint8Array[] | null;
+  choicesSeen: ChoiceSeen[] | null;
   choiceReads: number;
   /** 제목이 바뀐 듯해 선택지를 미룬 프레임 수(이어진 것만) */
   waits: number;
@@ -292,7 +292,7 @@ const newReads = (): EventReads => ({
   tries: 0,
   other: { title: null, tries: 0 },
   choices: [],
-  choiceSigs: null,
+  choicesSeen: null,
   choiceReads: 0,
   waits: 0,
   bands: 0,
@@ -316,17 +316,22 @@ async function readChoices(
   key: string,
   /** 다 읽은 뒤: 단추가 둘 이상 새로 나온 때만 다시 읽는다 */
   lateOnly: boolean,
-): Promise<{ read: string[]; sigs: Uint8Array[] | null; bands: number; under: boolean } | null> {
+): Promise<{
+  read: string[];
+  seen: ChoiceSeen[] | null;
+  bands: number;
+  under: boolean;
+} | null> {
   const found = await findChoices(frame, ctx);
   if (lateOnly && found.bands.length < 2) return null;
   const slots = found.bands.length ? found.bands : fixedChoices(frame);
   // 단추 하나라도 패널에 덮이면 일부만 읽게 되니 다음 프레임으로 미룬다(D85)
   if (slots.some((s) => covered(frame, s, COVER_LINE))) return null;
   const read: string[] = [];
-  const sigs: Uint8Array[] = [];
+  const seen: ChoiceSeen[] = [];
   for (const b of slots) {
     const r = await readRegion(frame, ctx, b);
-    sigs.push(r.sig);
+    if (found.bands.length) seen.push({ rect: b, sig: await choiceSig(frame, ctx, b) });
     if (r.text && r.text.length >= 2 && !/힌트/.test(r.text)) read.push(r.text);
   }
   ctx.debug?.(
@@ -334,28 +339,81 @@ async function readChoices(
   );
   // 글자를 못 읽은 단추가 있으면 어느 글자가 어느 단추인지 모른다
   const matched = found.bands.length > 0 && read.length === found.bands.length;
-  return { read, sigs: matched ? sigs : null, bands: found.bands.length, under: found.under };
+  return { read, seen: matched ? seen : null, bands: found.bands.length, under: found.under };
 }
 
+/** 읽어 둔 선택지의 단추 하나: 읽은 자리와 그때의 그림 */
+interface ChoiceSeen {
+  rect: Rect;
+  sig: Uint8Array;
+}
 /**
- * 지금 화면에서 읽어 둔 선택지의 단추들(같은 순서, T26). 누르면 단추만 사라지고 이벤트는 이어지므로 프레임마다 본다. 글자는
- * 다시 읽지 않고, 단추의 수와 그림이 읽은 때와 같은지로 안다
+ * 단추의 그림을 견주는 칸과, 이보다 다르면 다른 글자다. 화면을 줄이는 자리가 1px 미만으로 밀려도 같은 단추는 37 이하, 다른
+ * 선택지끼리는 98 이상이었다. 글자 줄에 쓰는 32×6칸은 30과 47로 가깝다(D383)
  */
-async function choicesNow(
-  frame: AnalyzedFrame,
-  ctx: RecognizerContext,
-  { choiceSigs: sigs }: EventReads,
-): Promise<Rect[] | null> {
-  if (!sigs) return null;
-  const { bands } = await findChoices(frame, ctx);
-  if (bands.length !== sigs.length) return null;
-  for (const [i, b] of bands.entries()) {
-    // 버블이 걸친 단추는 그림이 달라도 같은 단추로 본다: 그 자리는 어차피 비운다
-    if (covered(frame, b, 0)) continue;
-    const sig = regionSignature(await ctx.analyzer.crop(frame.info.id, b, 4096));
-    if (signatureMaxDiff(sig, sigs[i]!) > CHANGED) return null;
-  }
-  return bands;
+const CHOICE_GRID = [64, 10] as const;
+const CHOICE_CHANGED = 60;
+const choiceSig = async (frame: AnalyzedFrame, ctx: RecognizerContext, rect: Rect) =>
+  regionSignature(await ctx.analyzer.crop(frame.info.id, rect, 4096), ...CHOICE_GRID);
+/** 단추 하나의 그림만 달라졌을 때(반짝임) 이만큼은 그대로 둔다 */
+const CHOICE_HOLD_FRAMES = 1;
+
+/**
+ * 읽어 둔 선택지의 단추들이 지금도 있는지(같은 순서, T26). 누르면 단추만 사라지고 이벤트는 이어지므로 프레임마다 본다. 글자는
+ * 다시 읽지 않는다. **읽은 자리 그대로** 견준다: 새로 찾은 띠로 견주면, 우리 테두리를 메우며 단추 바로 바깥 줄이 밝아져 띠가
+ * 1px만 늘어도 다른 그림이 되어 테두리가 깜박였다(D383). 그 자리에 없으면 단추가 조금 움직였을 수 있어 찾은 띠에 맞춰 본다
+ */
+function createChoiceWatch() {
+  let held = 0;
+  let shown = false;
+  return async (
+    frame: AnalyzedFrame,
+    ctx: RecognizerContext,
+    key: string,
+    seen: readonly ChoiceSeen[] | null,
+  ): Promise<Rect[] | null> => {
+    if (!seen) {
+      shown = false;
+      return null;
+    }
+    const diffAt = async ({ rect, sig }: ChoiceSeen, dy: number) => {
+      const at = { ...rect, y: rect.y + dy };
+      // 버블이 걸친 단추는 그림이 달라도 같은 단추로 본다: 그 자리는 어차피 비운다
+      if (covered(frame, at, 0)) return 0;
+      return signatureMaxDiff(await choiceSig(frame, ctx, at), sig);
+    };
+    const rects = seen.map((c) => c.rect);
+    let diffs: number[] = [];
+    for (const c of seen) diffs.push(await diffAt(c, 0));
+    const fits = () => diffs.every((d) => d <= CHOICE_CHANGED);
+    let found: Rect[] | null = fits() ? rects : null;
+    let bands: number | null = null;
+    if (!found) {
+      const now = (await findChoices(frame, ctx)).bands;
+      bands = now.length;
+      const slide = bands === seen.length ? Math.round(now[0]!.y - rects[0]!.y) : 0;
+      for (const dy of slide ? [slide, slide - 1, slide + 1] : []) {
+        diffs = [];
+        for (const c of seen) diffs.push(await diffAt(c, dy));
+        if (!fits()) continue;
+        found = rects.map((r) => ({ ...r, y: r.y + dy }));
+        break;
+      }
+      // 단추가 모두 제자리에 있고 일부의 그림만 다르면 한 프레임은 기다린다. 모두 달라졌으면 다음 선택지다
+      const partly = bands === seen.length && diffs.some((d) => d <= CHOICE_CHANGED);
+      if (!found && shown && partly && held < CHOICE_HOLD_FRAMES) {
+        held++;
+        return rects;
+      }
+    }
+    if (!found && shown)
+      ctx.debug?.(
+        `UmaCapture choices gone key=${key} bands=${bands ?? 'n'}/${seen.length} diff=${diffs.join(',')} held=${held}`,
+      );
+    held = 0;
+    shown = !!found;
+    return found;
+  };
 }
 
 /** 프로필의 고정 선택지 칸(처음부터 이어진 것만) */
@@ -703,7 +761,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
           // 단추 없이 읽은 글자는 배경 그림일 수 있다: 단추를 찾으면 그쪽을 쓴다
           if (got.read.length >= reads.choices.length || (got.bands >= 2 && reads.bands < 2)) {
             reads.choices = got.read;
-            reads.choiceSigs = got.sigs;
+            reads.choicesSeen = got.seen;
           }
           reads.bands = Math.max(reads.bands, got.bands);
         }
@@ -753,12 +811,15 @@ export function trainingEventRecognizer(): ScreenRecognizer {
     },
   };
   let opened = 0;
+  const watchChoices = createChoiceWatch();
   return {
     ...recognizer,
     async recognize(frame, ctx) {
       const events = await recognizer.recognize(frame, ctx);
       if (frame.info.kind !== 'training-event' || menu) return events;
-      const choices = await attempt(ctx, 'choice spots', () => choicesNow(frame, ctx, reads));
+      const choices = await attempt(ctx, 'choice spots', () =>
+        watchChoices(frame, ctx, `e${segment}`, reads.choicesSeen),
+      );
       const dialog = dialogRect(frame);
       const note = {
         key: `e${segment}`,

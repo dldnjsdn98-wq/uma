@@ -51,12 +51,12 @@ export interface EventNote {
 interface Notes {
   menu?: MenuNote;
   event?: EventNote;
-  /** 육성 메인에서 프로필에 없는 읽는 자리(무인도의 건설 Pt) */
-  main?: readonly Rect[];
+  /** 육성 메인. avoid = 프로필에 없는 읽는 자리(무인도의 건설 Pt), soft = 단추 이름 */
+  main?: { avoid: readonly Rect[]; soft: readonly Rect[] };
 }
 const notes = new WeakMap<FrameInfo, Notes>();
 export const noteMenu = ({ info }: AnalyzedFrame, menu: MenuNote) => notes.set(info, { menu });
-export const noteMain = ({ info }: AnalyzedFrame, main: readonly Rect[]) =>
+export const noteMain = ({ info }: AnalyzedFrame, main: NonNullable<Notes['main']>) =>
   notes.set(info, { main });
 export const noteEvent = ({ info }: AnalyzedFrame, event: EventNote) => notes.set(info, { event });
 
@@ -174,8 +174,9 @@ function spotsEvent(frame: AnalyzedFrame, key: string, { menu, event, main }: No
         : { rect: norm(rect), tag: norm(tag) },
     ),
     avoid: training
-      ? [...profileAreas(info, !!choices), ...((menu ?? event)?.avoid ?? main ?? [])].map(norm)
+      ? [...profileAreas(info, !!choices), ...((menu ?? event ?? main)?.avoid ?? [])].map(norm)
       : [],
+    ...(main?.soft.length && { soft: main.soft.map(norm) }),
   };
 }
 
@@ -183,12 +184,12 @@ function spotsEvent(frame: AnalyzedFrame, key: string, { menu, event, main }: No
 export const eventOpened = (frame: AnalyzedFrame, note: EventNote): SpotsEvent =>
   spotsEvent(frame, note.key, { event: { ...note, choices: null } });
 
-const contentOf = ({ key, screen, spots, avoid }: SpotsEvent) =>
-  JSON.stringify([key, screen, spots, avoid]);
+const contentOf = ({ key, screen, spots, avoid, soft }: SpotsEvent) =>
+  JSON.stringify([key, screen, spots, avoid, soft]);
 
 export function trainingSpotsRecognizer(): ScreenRecognizer {
   let key = '';
-  let last = JSON.stringify([key, null, [], []]);
+  let last = JSON.stringify([key, null, [], [], undefined]);
   return {
     id: 'training:spots',
     kinds: KINDS,
@@ -204,7 +205,7 @@ export function trainingSpotsRecognizer(): ScreenRecognizer {
       if (now === last && !fresh) return [];
       last = now;
       ctx.debug?.(
-        `UmaCapture spots key=${key || '-'} screen=${e.screen ?? '-'} open=${e.spots.map((s) => (s ? 1 : 0)).join('') || '-'} avoid=${e.avoid.length}`,
+        `UmaCapture spots key=${key || '-'} screen=${e.screen ?? '-'} open=${e.spots.map((s) => (s ? 1 : 0)).join('') || '-'} avoid=${e.avoid.length} soft=${e.soft?.length ?? 0}`,
       );
       return [e];
     },
