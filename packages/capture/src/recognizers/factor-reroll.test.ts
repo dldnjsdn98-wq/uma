@@ -147,7 +147,7 @@ function setup() {
     signal: new AbortController().signal,
     options: { factorNames: dictionary, rerollClears: () => clears },
   } as unknown as RecognizerContext;
-  const show = async (s: Shot, times = 1) => {
+  const show = async (s: Shot, times = 1, entered = false) => {
     shot = s;
     const out: RecognitionEvent[] = [];
     for (let i = 0; i < times; i++) {
@@ -163,7 +163,12 @@ function setup() {
       };
       out.push(
         ...(await r.recognize(
-          { index: index++, at: clock, info, kindChanged: index === 1 } as unknown as AnalyzedFrame,
+          {
+            index: index++,
+            at: clock,
+            info,
+            kindChanged: index === 1 || (entered && i === 0),
+          } as unknown as AnalyzedFrame,
           ctx,
         )),
       );
@@ -234,6 +239,25 @@ describe('재획득 회차 읽기(FAC-11)', () => {
     expect(other.length).toBeGreaterThan(0);
     expect(other.every((e) => e.set === 2 && e.key !== back.key)).toBe(true);
     expect(other.at(-1)!.rows).toHaveLength(8);
+  });
+
+  it('다른 화면에 다녀오면 바뀐 것이 없어도 확인한 뒤 한 번 다시 낸다', async () => {
+    const show = setup();
+    await show(r4, 8);
+    expect(await show(r4, 3)).toEqual([]);
+    const back = await show(r4, 4, true);
+    expect(back).toHaveLength(1);
+    expect(back[0]).toMatchObject({ set: 1, round: 4 });
+    expect(back[0]!.waiting).toBeUndefined();
+  });
+
+  it('다녀온 사이 다른 육성의 화면이 되었으면 앞의 것을 다시 내지 않고 새 묶음으로 낸다', async () => {
+    const show = setup();
+    await show(r4, 8);
+    const other = await show({ ...r4, rows: listOf(['지능', 3], 23) }, 8, true);
+    expect(other.length).toBeGreaterThan(0);
+    expect(other.every((e) => e.set === 2)).toBe(true);
+    expect(other.at(-1)!.rows[0]).toMatchObject({ name: '지능', stars: 3 });
   });
 
   it('앞서 읽은 줄이 하나도 안 보이는 자리로 돌아오면, 같은 목록인지 알 때까지 섞지 않는다', async () => {

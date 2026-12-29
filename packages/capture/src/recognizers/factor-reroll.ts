@@ -292,6 +292,8 @@ export function factorRerollRecognizer(): ScreenRecognizer {
     unknown = { page: -1, frames: 0 };
     visiting = -1;
     before = null;
+    // 다시 들어오면 바뀐 것이 없어도 한 번 낸다: 받는 쪽이 같은 육성의 화면임을 안다
+    for (const p of pages.values()) p.last = '';
   };
   const newSet = () => {
     if (pages.size) set++;

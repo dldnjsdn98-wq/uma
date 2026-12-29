@@ -2,7 +2,7 @@
 import { Badge, Button, HelpIcon } from '@uma/ui';
 import { useState } from 'preact/hooks';
 import { m } from './messages.ts';
-import type { MissingHintView } from './missing-view.ts';
+import { isLater, type MissingHintView } from './missing-view.ts';
 
 /** 처음에 보이는 줄 수 */
 const FIRST = 3;
@@ -28,6 +28,7 @@ export function MissingHints({ rows }: { rows: readonly MissingHintView[] }) {
                   </Badge>
                 )
               )}
+              {r.fromMain && <Badge tone="neutral">{m.missing.fromMain}</Badge>}
               {r.gone && <Badge tone="neutral">{m.missing.gone}</Badge>}
               {r.ways.map((w) => (
                 <Badge key={w} tone="neutral">
@@ -45,7 +46,9 @@ export function MissingHints({ rows }: { rows: readonly MissingHintView[] }) {
             {all ? m.missing.less : m.missing.more}
           </Button>
         )}
-        <HelpIcon label={m.missing.title}>{m.missing.help}</HelpIcon>
+        <HelpIcon label={m.missing.title}>
+          {rows.some(isLater) ? `${m.missing.fromMainHelp}. ${m.missing.help}` : m.missing.help}
+        </HelpIcon>
       </div>
     </>
   );

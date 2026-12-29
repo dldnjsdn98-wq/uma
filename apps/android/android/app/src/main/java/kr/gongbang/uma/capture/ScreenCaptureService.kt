@@ -26,6 +26,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import kr.gongbang.uma.MainActivity
 import kr.gongbang.uma.R
+import kr.gongbang.uma.isDevBuild
 import kr.gongbang.uma.overlay.OutlineOverlay
 import kr.gongbang.uma.overlay.OverlayController
 
@@ -99,7 +100,7 @@ class ScreenCaptureService : Service() {
             startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             begin(resultCode, data)
         } catch (e: Exception) {
-            Log.e(TAG, "capture start failed", e)
+            if (isDevBuild) Log.e(TAG, "capture start failed", e)
             endReason = "error"
             stopSelf()
         }
@@ -212,7 +213,7 @@ class ScreenCaptureService : Service() {
             val n = f.fit.nextTry()
             if (n > 0) {
                 // 진단용(숫자만): 실기기에서 다시 맞춘 때와 횟수를 본다
-                Log.i(TAG, "refit $n/${RotationFit.MAX_TRIES} ${from.first}x${from.second} -> ${to.first}x${to.second}")
+                if (isDevBuild) Log.i(TAG, "refit $n/${RotationFit.MAX_TRIES} ${from.first}x${from.second} -> ${to.first}x${to.second}")
                 val dpi = resources.displayMetrics.densityDpi
                 d.resize(to.first, to.second - 2, dpi)
                 h.postDelayed({ if (reader?.width == to.first && reader?.height == to.second) d.resize(to.first, to.second, dpi) }, REFIT_BACK_MS)
@@ -288,8 +289,9 @@ class ScreenCaptureService : Service() {
 
     private var lastFlowLog = 0L
 
-    /** 진단 로그(logcat, 태그 UmaCapture): 30초마다 올림·요청·넘김 수, JS 처리가 멈추면 한 번 경고. 그림은 남기지 않는다 */
+    /** 진단 로그(개발용 빌드만, logcat 태그 UmaCapture): 30초마다 올림·요청·넘김 수, JS 처리가 멈추면 한 번 경고. 그림은 남기지 않는다 */
     private fun logFlow(now: Long) {
+        if (!isDevBuild) return
         val f = CaptureSession.flow
         if (f.stalledOnce(now)) Log.w(TAG, "JS 처리 멈춤 의심: " + f.summary(f.snapshot(now)))
         if (now - lastFlowLog < FLOW_LOG_MS) return
@@ -391,7 +393,7 @@ class ScreenCaptureService : Service() {
             reader?.close()
             projection?.stop()
         } catch (e: Exception) {
-            Log.w(TAG, "release", e)
+            if (isDevBuild) Log.w(TAG, "release", e)
         }
         display = null
         reader = null

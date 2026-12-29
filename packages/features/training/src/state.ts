@@ -101,6 +101,7 @@ import {
   noteTrainingMenu,
 } from './advice/menu-reads.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
+import { clearSpots, onEventScreen, onSpots } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -935,12 +936,18 @@ export async function startLive(source: FrameSource): Promise<void> {
         batch(() => {
           screenKind.value = e.kind;
           onScreen(e.kind);
+          if (e.kind === 'training-event') onEventScreen();
         });
         return;
       }
       if (e.type === 'training-skill-rows') {
         onSkillRows(e);
         owner.rows(e);
+        return;
+      }
+      if (e.type === 'training-spots') {
+        // 멈추기 직전에 읽던 프레임의 것이 늦게 오면 버린다
+        if (!paused.value) onSpots(e, conn, screenKind.value);
         return;
       }
       if (e.type === 'training-skill') onSkillRead(e);
@@ -1021,6 +1028,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     lastFrame.value = null;
     screenKind.value = null;
     onScreen(null);
+    clearSpots();
   });
   startFrameWatch();
   if (over) return onSourceEnd(source, over);
@@ -1059,6 +1067,7 @@ export function pauseLive(on: boolean): void {
     paused.value = on;
     // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고, 다시 시작한 첫 프레임부터 새로 받는다
     onScreen(null);
+    clearSpots();
   });
 }
 
@@ -1073,6 +1082,7 @@ export function stopLive(): void {
     paused.value = false;
     screenKind.value = null;
     onScreen(null);
+    clearSpots();
   });
   s.keeper.close();
   s.pipeline.stop();

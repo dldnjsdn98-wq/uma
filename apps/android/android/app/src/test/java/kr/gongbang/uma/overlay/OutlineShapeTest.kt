@@ -24,4 +24,10 @@ class OutlineShapeTest {
             assertTrue(t.y >= r.y && t.y + t.h <= r.y + r.h * 0.25)
         }
     }
+
+    @Test
+    fun `표시 자리를 받으면 그 가운데에 두고, 좁으면 그 안으로 줄인다(T26)`() {
+        assertEquals(Box(155, 429, 90, 42), OutlineShape.of(row, 0, "추천", 6, 90, 42, Box(100, 400, 200, 100)).tag)
+        assertEquals(Box(100, 400, 60, 20), OutlineShape.of(row, 0, "추천", 6, 90, 42, Box(100, 400, 60, 20)).tag)
+    }
 }

@@ -171,6 +171,14 @@ export const m = {
   },
   /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */
   outline: { required: '필수', target: '목표' },
+  /** 추천을 게임 화면 위에 보이기(T26). 테두리의 표시는 버블의 배지와 같은 말이다 */
+  onScreen: {
+    setting: '게임 화면 위에 표시',
+    /** 버블 옆 한 줄 */
+    line: (mark: string, name: string) => `${mark}: ${name}`,
+    /** 둘 이상 */
+    press: (stats: readonly string[]) => `눌러 보기 ${stats.join(', ')}`,
+  },
   planned: {
     mark: '덱에서 정함',
     chain: '다음 단계로 이어짐',
@@ -212,6 +220,8 @@ export const m = {
     title: '못 받은 힌트',
     ways: { training: '훈련 힌트', event: '이벤트 남음' },
     gone: '지나감',
+    fromMain: '본육성에서 얻음',
+    fromMainHelp: '본육성에서 얻는 스킬은 아래에 두고 제목의 개수에서 뺐어요',
     more: '모두 보기',
     less: '접기',
     help: '지금 덱에서 아직 못 받은 힌트예요. 앱이 못 읽은 힌트는 앱의 힌트 표에 넣으면 사라져요',

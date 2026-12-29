@@ -1,9 +1,10 @@
 import type { MissingSkill, RunnerAnalysis } from '@uma/domain/runner-analysis';
-import { Badge, Collapsible } from '@uma/ui';
+import { Badge, Collapsible, HelpIcon } from '@uma/ui';
 import type { SkillIndex } from '@uma/domain/skills';
+import type { Goal } from '@uma/schema/goal';
 import { DeckButton } from './DeckButton.tsx';
 import { m } from './messages.ts';
-import type { SkillNames } from './view.ts';
+import { basisText, type SkillNames } from './view.ts';
 
 /** 접기 전에 보이는 개수 */
 const TOP = 5;
@@ -36,11 +37,13 @@ function MissingRow({
 
 /** 빠진 필수·핵심 스킬(RUN-03). 상위 몇 개만 보이고 나머지는 접는다 */
 export function NextSkills({
-  analysis: { missing, hasSkills, coverage },
+  analysis: { missing, hasSkills, coverage, guideKind },
+  pace,
   names,
   index,
 }: {
-  analysis: Pick<RunnerAnalysis, 'missing' | 'hasSkills' | 'coverage'>;
+  analysis: Pick<RunnerAnalysis, 'missing' | 'hasSkills' | 'coverage' | 'guideKind'>;
+  pace: Goal['pace'];
   index: SkillIndex;
   names: SkillNames;
 }) {
@@ -60,6 +63,12 @@ export function NextSkills({
         </h2>
         {hasSkills && <DeckButton missing={missing} index={index} />}
       </div>
+      {guideKind && (
+        <span class="runners-row uma-muted" data-testid="runner-basis">
+          {m.next.basis(basisText(guideKind, pace))}
+          <HelpIcon label={m.next.basisLabel}>{m.next.basisHelp[guideKind]}</HelpIcon>
+        </span>
+      )}
       {!hasSkills ? (
         <p class="uma-muted runners-text">{m.next.noSkills}</p>
       ) : missing.length === 0 ? (

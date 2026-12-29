@@ -52,7 +52,14 @@ import { appSettings, includeUnreleased } from '@uma/feature-shell/selectors';
 import { catalog } from './catalog.ts';
 import { factorDictionary, supportNameList } from './live-dictionaries.ts';
 import { m } from './messages.ts';
-import { endRerollRun, onReroll, rerollClears, startRerollRun } from './reroll-state.ts';
+import {
+  endRerollRun,
+  leaveReroll,
+  onReroll,
+  rerollClears,
+  rerollPickLine,
+  startRerollRun,
+} from './reroll-state.ts';
 
 const log = createLogger('imports.live');
 
@@ -164,6 +171,8 @@ export async function changeThreshold(t: number): Promise<void> {
 const PASS_SIMILAR_MS = 3000;
 
 let lastPreviewAt = -Infinity;
+/** 마지막으로 남긴 추천 진단 줄(바뀔 때만 남긴다) */
+let lastPickLine: string | null = null;
 /** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
 let generation = 0;
 
@@ -235,6 +244,9 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (diagEnabled.value) {
         const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
         debugLog(frameLogLine(info, stats.lastMs, game));
+        const pickLine = rerollPickLine();
+        if (pickLine && pickLine !== lastPickLine) debugLog(pickLine);
+        lastPickLine = pickLine;
         // 판정 못 한 화면은 후보마다 어긋난 탐침 색(화면 배치 보정 근거)
         if (info.kind === 'other' && info.candidates?.length)
           debugLog(candidatesLogLine(info, info.candidates));
@@ -299,6 +311,7 @@ export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent
 function onEvent(e: RecognitionEvent): void {
   if (e.type === 'screen') {
     screenKind.value = e.kind;
+    if (e.kind !== 'factor-reroll') leaveReroll();
     return;
   }
   if (e.type === 'factor-reroll') {
@@ -311,8 +324,10 @@ function onEvent(e: RecognitionEvent): void {
 export function pauseLive(on: boolean): void {
   const s = session.value;
   if (!s) return;
-  if (on) s.pipeline.pause();
-  else s.pipeline.resume();
+  if (on) {
+    s.pipeline.pause();
+    leaveReroll(); // 다시 시작했을 때 다른 육성의 화면일 수 있다
+  } else s.pipeline.resume();
   paused.value = on;
 }
 

@@ -24,7 +24,14 @@ vi.mock('@uma/runtime', async (orig) => {
   };
 });
 
-const { ended, session, startLive, stopLive } = await import('./live-state.ts');
+/** 회차 추천의 계산은 인자 평가의 몫이다 */
+vi.mock('@uma/feature-factors/selectors', async (orig) => ({
+  ...(await orig<object>()),
+  rerollPickFor: () => ({ title: '추천', text: '', more: null, note: null, kind: 'pick' }),
+}));
+
+const { ended, pauseLive, session, startLive, stopLive } = await import('./live-state.ts');
+const { onReroll, rerollPick } = await import('./reroll-state.ts');
 
 /** 프레임은 오지 않고 끝날 때까지 기다리는 소스 */
 function source(kind: FrameSource['kind']) {
@@ -69,6 +76,19 @@ describe('화면 연결 끝', () => {
     stopLive();
     expect(session.value).toBeNull();
     expect(ended.value).toBeNull();
+  });
+
+  it('일시정지했다가 다시 시작해도, 다시 읽기 전에는 앞의 회차 추천을 보이지 않는다', async () => {
+    await startLive(source('android').src);
+    onReroll({
+      ...{ type: 'factor-reroll', at: 1, key: 'k', set: 1, round: 4, total: 1, complete: true },
+      page: { index: 0, count: 5 },
+      rows: [{ index: 0, name: '스피드', stars: 3, color: 'blue', sure: true, raw: [] }],
+    });
+    expect(rerollPick.value).not.toBeNull();
+    pauseLive(true);
+    pauseLive(false);
+    expect(rerollPick.value).toBeNull();
   });
 
   it('새 소스로 바꾸면 앞 소스가 끝난 것으로 새 연결을 풀지 않는다', async () => {

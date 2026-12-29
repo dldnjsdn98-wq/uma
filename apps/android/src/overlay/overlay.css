@@ -43,6 +43,11 @@ body {
 .android-import__spacer {
   flex: 1;
 }
+/* 회차 추천: 줄마다 한 가지. 좁거나 글자가 커도 줄을 바꾼다 */
+.android-import__pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
 .android-import__own {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

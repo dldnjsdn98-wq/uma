@@ -8,6 +8,7 @@ export const M = {
   resume: '다시 시작',
   counts: (cards: number, supports: number, factors: number) =>
     `우마무스메${NB}${cards} · 서포트${NB}${supports} · 인자${NB}${factors}`,
+  pick: '회차 추천',
   own: '본인 인자',
   lines: (n: number) => `인자${NB}${n}개`,
   apply: '본인 인자 저장',

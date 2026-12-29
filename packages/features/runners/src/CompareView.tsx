@@ -90,6 +90,7 @@ export function CompareView({
         ? compareRows(
             list.map((r) => analyze(r, ctx)),
             names,
+            ctx.profile.goal.pace,
           )
         : [],
     [runners, picked, ctx],
