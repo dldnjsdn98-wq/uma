@@ -17,6 +17,8 @@ export const DATA_FILES = {
     path: 'support-performance-detail.json',
     schema: S.SupportPerformanceDetailFile,
   },
+  /** 가진 스킬의 수만큼 강해지는 고유 효과(T07·T21) */
+  supportSkillBonus: { path: 'support-skill-bonus.json', schema: S.SupportSkillBonusFile },
   /** 이벤트 선택지가 부딪치는 서포트의 스킬 묶음(T07 추천 덱) */
   supportSkillOptions: { path: 'support-skill-options.json', schema: S.SupportSkillOptionsFile },
   affinity: { path: 'affinity.json', schema: S.AffinityFile },

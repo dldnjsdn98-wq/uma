@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bonusSkillKinds,
   effectAt,
   effectAtLevel,
   levelOf,
@@ -96,5 +97,31 @@ describe('상대 성능', () => {
     const zero = card('z', 1, { motivation: [0, 0, 0, 0, 0] });
     const r = relativePerformance(zero, 4, peerMaxima([zero]));
     expect(r.training.terms.find((t) => t.metric === 'motivation')!.score).toBe(0);
+  });
+});
+
+describe('고유 효과가 세는 스킬의 종류', () => {
+  const kinds = (...effects: [type: number, value: number, target?: number][]) =>
+    bonusSkillKinds({
+      groups: effects.map(([type, value, target = null]) => ({
+        baseTime: 30000,
+        cooldown: null,
+        precondition: '',
+        condition: '',
+        effects: [{ type, value, target: target as number | null }],
+      })),
+    });
+
+  it('속도(목표·현재), 가속, 회복을 효과 종류로 가른다', () => {
+    expect(kinds([27, 1500])).toEqual(['speed']);
+    expect(kinds([22, 1500, 1])).toEqual(['speed']);
+    expect(kinds([31, 2000])).toEqual(['accel']);
+    expect(kinds([9, 150])).toEqual(['recovery']);
+    expect(kinds([1, 400000], [28, 350])).toEqual([]);
+  });
+  it('효과가 둘이면 둘 다, 다른 주자에게 걸거나 나빠지는 것은 뺀다', () => {
+    expect(kinds([9, 550], [27, 3500], [9, 100])).toEqual(['speed', 'recovery']);
+    expect(kinds([31, 4000], [9, -200])).toEqual(['accel']);
+    expect(kinds([27, 2500, 9])).toEqual([]);
   });
 });
