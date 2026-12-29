@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "716aeece4f5d5c7143fef54620275e3cfc1a116fca4b9891b2cbb2529f923bab",
+  "contentHash": "133262c66f436390543b8fd9a3a85f3ec1bd8adb9465e09dbdbda55ec8c9ccb8",
   "files": [
     {
       "path": "affinity.json",
@@ -5515,6 +5515,12 @@
       "bytes": 185178,
       "sha256": "a5c6d107ead416b48c820165a0fd208955feff628d629b990faae1c79d4cac69",
       "items": 563
+    },
+    {
+      "path": "support-skill-bonus.json",
+      "bytes": 2989,
+      "sha256": "8bbea8760ef732967eede9b7bf4282a585b1fdb277d2a6f594169488941b07ba",
+      "items": 10
     },
     {
       "path": "support-skill-options.json",

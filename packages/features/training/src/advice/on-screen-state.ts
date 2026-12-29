@@ -3,6 +3,7 @@
  * 그리는 것은 `screen-marks.ts`가 한다
  */
 import { computed } from '@preact/signals';
+import type { TurnChoice } from '@uma/domain/training-advice';
 import { choiceLabels, choiceOnScreen, STAT_KEYS } from '@uma/domain/training';
 import { deckEvents } from '../data.ts';
 import { reading, stalled } from '../frame-watch.ts';
@@ -10,7 +11,8 @@ import { m } from '../messages.ts';
 import { frontChoice } from '../overlay-model.ts';
 import { choiceNow, eventOnScreen } from '../overlay-state.ts';
 import { activeId, live, paused, settings, state } from '../state.ts';
-import { adviceNow, adviceOn, planNow } from './advice-state.ts';
+import { choiceBrief } from './choice-brief.ts';
+import { adviceInput, adviceNow, adviceOn, planNow } from './advice-state.ts';
 import { cutName, placeAdvice, type OnScreen, type ShownAdvice } from './on-screen.ts';
 import { eventSince, picked, spots } from './spots.ts';
 
@@ -40,6 +42,18 @@ const shownChoice = (): ShownAdvice | null => {
   };
 };
 
+/** 체력이 이만큼까지 다르게 읽힌 것은 같은 값으로 본다 */
+const ENERGY_NOISE = 3;
+let said: { key: string; energy: number } | null = null;
+/** 같은 턴의 같은 추천이면 막대를 읽을 때마다 조금씩 다른 체력으로 글을 바꾸지 않는다 */
+function steady(c: TurnChoice): TurnChoice {
+  if (!('energy' in c) || c.energy == null) return c;
+  const key = `${adviceInput.value?.turn?.turn}:${c.kind}:${c.why}`;
+  if (said?.key !== key || Math.abs(said.energy - c.energy) > ENERGY_NOISE)
+    said = { key, energy: c.energy };
+  return { ...c, energy: said.energy } as TurnChoice;
+}
+
 const shownPick = (): ShownAdvice | null => {
   const card = adviceNow.value.find((a) => a.role === 'pick');
   const pick = planNow.value?.pick;
@@ -52,6 +66,7 @@ const shownPick = (): ShownAdvice | null => {
           m.onScreen.press(pick.stats.map((s) => m.stats[STAT_KEYS.indexOf(s)]!))
         : // 한 줄은 '추천: '으로 시작하므로 제목의 ': '는 뺀다(`레이스: 이름`)
           card.title.replace(': ', ' '),
+    why: choiceBrief(steady(pick), planNow.value?.factorRun),
     id: pick.kind === 'training' ? pick.facts.stat : pick.kind,
     target:
       pick.kind === 'training' ? { screen: 'menu', at: STAT_KEYS.indexOf(pick.facts.stat) } : null,

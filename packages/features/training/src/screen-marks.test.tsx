@@ -210,30 +210,43 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
   it('훈련이 아닌 추천은 버블 카드의 제목과 같은 말로 한 줄이다. 없으면 없다', async () => {
     expect(await seen()).toBeNull();
     readHud({ energy: 30 });
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
     expect(bubblePick()).toBe('휴식');
     spots('menu', 5); // 메뉴에서도 휴식에는 두를 단추가 없다
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
+  });
+
+  it('같은 추천이면 체력이 조금 다르게 읽혀도 글을 바꾸지 않는다. 많이 다르면 바꾼다', async () => {
+    readHud({ energy: 35 });
+    expect(await seen()).toBe('추천: 휴식, 체력 35%');
+    native.lines = [];
+    for (const energy of [36, 34, 37]) {
+      readHud({ energy });
+      expect(await seen()).toBe('추천: 휴식, 체력 35%');
+    }
+    expect(native.lines).toEqual([]);
+    readHud({ energy: 48 });
+    expect(await seen()).toBe('추천: 휴식, 체력 48%');
   });
 
   it('훈련이 추천이면 메뉴에서는 그 단추에 두르고, 메뉴를 나오면 한 줄이다', async () => {
     pressGuts();
     expect(bubblePick()).toBe('근성');
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
     spots('menu', 5);
     expect(await seen()).toBe('3 추천');
     spots(null, 0);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
     spots('menu', 3); // 그 단추의 자리를 모른다
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
   });
 
   it('그리지 못하면 한 줄로 대신하고, 다시 보내 그려지면 한 줄을 지운다', async () => {
     native.canDraw = false;
     pressGuts();
     spots('menu', 5);
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
     native.canDraw = true;
     // 네이티브는 그린 것과 한 줄이 스치듯 겹칠 수 있다: 답을 받아야 한 줄을 지운다
     await vi.advanceTimersByTimeAsync(600);
@@ -252,7 +265,7 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(native.line).toBeNull();
     native.stuck = false;
     await vi.advanceTimersByTimeAsync(400);
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
   });
 
   it('네이티브가 스스로 지웠다가 다시 그릴 수 있게 되면 다시 보낸다(D67)', async () => {
@@ -285,7 +298,7 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     readHud();
     watchFrame('training-hud', null);
     pressGuts();
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
     spots('menu', 5);
     expect(await seen()).toBe('3 추천');
   });
@@ -309,7 +322,7 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     await vi.advanceTimersByTimeAsync(900);
     expect(native.line).toBeNull();
     await vi.advanceTimersByTimeAsync(200);
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
   });
 
   it('추천이 바뀌었거나 테두리를 그리지 못했으면 기다리지 않는다', async () => {
@@ -318,7 +331,7 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(await seen()).toBe('3 추천');
     M.clearTrainingMenu();
     readHud({ energy: 30 });
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
     readHud();
     pressGuts();
     native.canDraw = false;
@@ -326,7 +339,7 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     spots('menu', 5);
     await settle();
     spots(null, 0);
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
   });
 
   it('훈련을 눌러 메뉴가 사라지면 한 줄로 바꾸지 않는다. 메인으로 돌아오면 한 줄이다', async () => {
@@ -340,7 +353,7 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     S.screenKind.value = 'training-hud';
     spots(null, 0);
     watchFrame('training-hud', null);
-    expect(await seen()).toBe('추천: 근성');
+    expect(await seen()).toBe('추천: 근성, 우정 훈련');
   });
 
   it('눌러 볼 훈련이 둘 이상이면 눌러 보기를 앞에 둔다: 큰 글자에서 뒤가 잘린다', async () => {
@@ -364,22 +377,22 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
       for (let i = 0; i < n; i++) watchFrame('other', on);
     };
     readHud({ energy: 30 });
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
     other(2); // 스친 것
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
     other(1);
     expect(await seen()).toBeNull();
     expect(bubblePick()).toBe('휴식');
     S.screenKind.value = 'training-hud';
     watchFrame('training-hud', null);
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
     other(10, 'hud'); // 버블이나 패널이 덮었다
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
   });
 
   it('화면이 오지 않거나, [추천 보기]나 이 설정을 끄면 바로 지우고, 켜면 돌아온다', async () => {
     readHud({ energy: 30 });
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
     stalled.value = true;
     expect(await seen()).toBeNull();
     stalled.value = false;
@@ -387,18 +400,18 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(await seen()).toBeNull();
     expect(bubblePick()).toBe('휴식');
     await O.setOnScreenOn(true);
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
     await S.settings.update((s) => ({ ...s, advice: false }));
     expect(await seen()).toBeNull();
   });
 
   it('버블을 닫았다 다시 띄우면 한 줄도 다시 보낸다', async () => {
     readHud({ energy: 30 });
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
     native.bubble(false);
     expect(await seen()).toBeNull();
     native.bubble(true);
-    expect(await seen()).toBe('추천: 휴식');
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
   });
 
   it('진단을 켜면 바뀔 때마다 한 줄 남긴다. 글자는 적지 않는다', async () => {

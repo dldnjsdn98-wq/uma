@@ -284,7 +284,7 @@ object OverlayController {
     // --- 버블 옆 한 줄(T26) ---
 
     /** 한 줄을 바꾼다. null이면 지운다. 버블이 없거나 화면을 읽는 중이 아니면 보이지 않고 false */
-    fun setLine(text: String?, avoid: List<DoubleArray>): Boolean {
+    fun setLine(text: String?, avoid: List<DoubleArray>, soft: List<DoubleArray> = emptyList()): Boolean {
         val e = env
         if (text == null || e == null || bubble == null || !CaptureSession.running) {
             clearLine()
@@ -294,7 +294,7 @@ object OverlayController {
             watchingEnd = true
             CaptureSession.addRunningListener { on -> if (!on) main.post(::clearLine) }
         }
-        e.line.set(text, avoid)
+        e.line.set(text, avoid, soft)
         placeLine()
         return true
     }
@@ -310,9 +310,15 @@ object OverlayController {
 
     private fun placeLine() {
         val e = env ?: return
-        val at = bubble?.takeUnless { expanded }?.params?.run { OverlayGeometry.Box(x, y, width, height) }
+        val at = bubble?.takeUnless { expanded || CaptureSession.appFront.covers }?.params?.run { OverlayGeometry.Box(x, y, width, height) }
         e.line.refresh(at)
         OutlineOverlay.refreshOpacity()
+    }
+
+    /** 우리 앱이 앞에 나오거나 뒤로 갔다: 앱 화면 위에는 한 줄과 테두리를 보이지 않는다(D393). 버블은 둔다 */
+    fun appFrontChanged() {
+        if (CaptureSession.appFront.covers) OutlineOverlay.lose()
+        placeLine()
     }
 
     /** 프레임에 찍혔을 수 있는 한 줄의 자리(화면 좌표). 캡처 스레드가 읽는다 */

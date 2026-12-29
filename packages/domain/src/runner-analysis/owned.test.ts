@@ -28,7 +28,7 @@ const index = {
 };
 const card: RunnerCard = {
   id: '1',
-  skills: { unique: ['30'], evolution: ['40', '41'] },
+  skills: { unique: ['30'], evolution: ['40', '41'], innate: [], awakening: [], event: [] },
 };
 const state = (owned: string[], id: string, c: RunnerCard | null = card) =>
   ownedLookup(owned, c, index).state(id);

@@ -38,3 +38,15 @@ export function runnerGuideOf(
   const { prioritizedSkillIds: skillIds } = targets;
   return { kind: own ? 'own' : skillIds.length > 0 ? 'common' : 'none', skillIds };
 }
+
+/** 목표와 같은 대회·각질 공략들의 필수 스킬. [목표로 쓰기]가 목표의 필수에 넣는 것이다 */
+export function guideRequiredIds(
+  guides: readonly GuideFile[],
+  { target, pace }: Pick<GoalProfile['goal'], 'target' | 'pace'>,
+): string[] {
+  if (target.kind !== 'competition') return [];
+  return guides
+    .filter((g) => g.eventId === target.competitionId)
+    .flatMap((g) => g.groups.filter((x) => x.pace === pace))
+    .flatMap((x) => x.required.flatMap((s) => s.id ?? []));
+}

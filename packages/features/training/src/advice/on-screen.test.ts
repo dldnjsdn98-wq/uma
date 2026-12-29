@@ -60,6 +60,13 @@ describe('추천을 게임 화면 위 어디에 보일지(T26)', () => {
     expect(placeAdvice(choice('c:e1'), { ...event, spots: [spot(0)] }).outline).toBeNull();
   });
 
+  it('되도록 피할 자리(soft)가 있으면 한 줄에 함께 넘긴다(D393)', () => {
+    const soft: AdviceSpots['soft'] = [[0.1, 0.7, 0.2, 0.05]];
+    expect(placeAdvice(training(3), { ...menu, screen: null, soft }).line).toMatchObject({ soft });
+    expect(placeAdvice(training(3), menu).line).not.toHaveProperty('soft');
+    expect(placeAdvice(training(3), { ...menu, soft: [] }).line).not.toHaveProperty('soft');
+  });
+
   it('긴 선택지는 줄인다', () => {
     expect(cutName('가'.repeat(14))).toHaveLength(14);
     expect(cutName('가'.repeat(15))).toBe(`${'가'.repeat(13)}…`);

@@ -16,7 +16,9 @@ import androidx.core.content.ContextCompat
 import kotlin.math.min
 import kr.gongbang.uma.R
 import kr.gongbang.uma.capture.CaptureSession
+import kr.gongbang.uma.capture.CaptureView
 import kr.gongbang.uma.capture.OverlayOcclusion
+import kr.gongbang.uma.isDevBuild
 
 /**
  * 버블 옆 한 줄(T26). 터치는 받지 않고 게임으로 보낸다. 무엇을 보일지는 앱이, 어디에 둘지는 LinePlace가 정한다.
@@ -33,6 +35,9 @@ internal class BubbleLineWindow(
 
     /** 피할 자리(마지막 캡처 프레임 기준 0~1: x, y, w, h) */
     private var avoid: List<DoubleArray> = emptyList()
+
+    /** 되도록 피할 자리(게임의 단추 이름, D393). 덮어도 접지 않는다 */
+    private var soft: List<DoubleArray> = emptyList()
     private var view: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var place: LinePlace.Place? = null
@@ -56,24 +61,28 @@ internal class BubbleLineWindow(
     /** 프레임에 찍혔을 수 있는 자리(화면 좌표). 캡처 스레드가 읽는다 */
     fun occluded(at: Long): List<OverlayOcclusion.Box> = listOfNotNull(now, last?.takeIf { at < it.until }?.box)
 
-    fun set(text: String?, avoid: List<DoubleArray>) {
+    fun set(text: String?, avoid: List<DoubleArray>, soft: List<DoubleArray>) {
         if (text != line.text) stopFolding() // 새 글자는 처음부터 센다
         line.offer(text)
         this.avoid = avoid
+        this.soft = soft
     }
 
     fun clear() {
-        set(null, emptyList())
+        set(null, emptyList(), emptyList())
         remove()
     }
 
-    /** 버블 옆에 놓는다. bubble이 null이면(패널이 펼쳐짐) 글자는 기억한 채 숨긴다 */
+    /** 버블 옆에 놓는다. bubble이 null이면(패널이 펼쳐짐, 우리 앱이 앞에 있음) 글자는 기억한 채 숨긴다 */
     fun refresh(bubble: OverlayGeometry.Box?) {
-        val text = line.shown
+        at = bubble
+        main.removeCallbacks(again)
+        val text = line.text
         if (text == null || bubble == null) {
             remove()
             return
         }
+        val wasFolded = line.shown == null
         val v = view ?: create()
         v.text = text
         paint(v)
@@ -85,16 +94,31 @@ internal class BubbleLineWindow(
             View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
-        val p = LinePlace.of(screen.safe(bubble), v.measuredWidth, v.measuredHeight, avoidOnScreen(sw, sh), sw, sh, i, margin, place?.side)
+        val cv = CaptureSession.view?.takeIf { it.screenW == sw && it.screenH == sh }
+        waitingView = cv == null && (avoid.isNotEmpty() || soft.isNotEmpty())
+        val p = LinePlace.of(
+            screen.safe(bubble),
+            v.measuredWidth,
+            v.measuredHeight,
+            onScreen(cv, avoid),
+            sw,
+            sh,
+            i,
+            margin,
+            place?.side,
+            onScreen(cv, soft),
+        )
+        // 접힌 뒤에는 읽는 자리를 아는 때만 비었는지 안다
+        if (!line.recheck(free = !p.covers && !waitingView && avoid.isNotEmpty(), SystemClock.elapsedRealtime())) {
+            if (!p.covers) main.postDelayed(again, LineText.BACK_MS)
+            return
+        }
+        if (wasFolded) diag("back side=${p.side}")
         show(v, p)
     }
 
-    private fun avoidOnScreen(sw: Int, sh: Int): List<OverlayGeometry.Box> {
-        val cv = CaptureSession.view?.takeIf { it.screenW == sw && it.screenH == sh }
-        waitingView = cv == null && avoid.isNotEmpty()
-        if (cv == null) return emptyList()
-        return avoid.mapNotNull { a -> cv.toScreen(a[0], a[1], a[2], a[3])?.let { OverlayGeometry.Box(it.x, it.y, it.w, it.h) } }
-    }
+    private fun onScreen(cv: CaptureView?, areas: List<DoubleArray>): List<OverlayGeometry.Box> =
+        areas.mapNotNull { a -> cv?.toScreen(a[0], a[1], a[2], a[3])?.let { OverlayGeometry.Box(it.x, it.y, it.w, it.h) } }
 
     private fun create() = TextView(app).apply {
         maxLines = 1
@@ -153,6 +177,20 @@ internal class BubbleLineWindow(
         place = p
     }
 
+    /** 마지막으로 받은 버블 자리 */
+    private var at: OverlayGeometry.Box? = null
+
+    /** 접힌 채 덮지 않는 자리가 생겼다. 조금 뒤에도 그대로면 다시 편다 */
+    private val again = Runnable {
+        refresh(at)
+        OutlineOverlay.refreshOpacity()
+    }
+
+    /** 다음 점검에서 접힘과 되돌아옴을 본다(개발용만). 글자는 적지 않는다 */
+    private fun diag(what: String) {
+        if (app.isDevBuild) Log.i("UmaCapture", "line $what avoid=${avoid.size}")
+    }
+
     /** 접을 때를 세는 중인지. 버블을 끌어도 다시 세지 않는다 */
     private var folding = false
 
@@ -164,6 +202,7 @@ internal class BubbleLineWindow(
     /** 읽는 자리를 덮은 채 두지 않는다 */
     private val fold = Runnable {
         line.fold()
+        diag("fold side=${place?.side}")
         remove()
         OutlineOverlay.refreshOpacity()
     }

@@ -128,6 +128,20 @@ export function islandWastes(i: AdviceInput, stat: StatName): boolean {
   return !!read && !read.done && !!read.goal && read.left === 0;
 }
 
+/** 레이스로 다음 특훈권에 닿아 지금 가진 것이 버려지는지(D385). 뜻은 `TurnChoice.ticket`. 아니면 null */
+export function islandRaceWastes(i: AdviceInput): true | 'sure' | 'if' | null {
+  const { turn = 0, islandMain: main } = i.turn ?? {};
+  if (turn <= 0 || turn > ONE_TICKET_LAST_TURN || lastTurnBefore(i, LAST_TURN_BEFORE_CAMP))
+    return null;
+  const state = (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []).at(-1)?.state;
+  // 없거나(none) 아직 열리지 않았으면(locked) 버려질 것이 없다
+  if ((state && state !== 'ready') || main?.done) return null;
+  // 레이스 단추의 숫자가 없는 것과 못 읽은 것은 갈리지 않는다: 모르면 단정하지 않는다
+  if (main?.goal && main.left != null && main.raceGain != null)
+    return main.raceGain < main.left ? null : state === 'ready' ? 'sure' : 'if';
+  return islandSpecial(i, null)?.choice.why === 'expiring' ? true : null;
+}
+
 /** 다음 특훈권(게이지의 절반이나 끝)까지 걸리는 훈련. 채웠거나 모르면 null */
 const turnsToTicket = (plan: IslandPlan | null) =>
   plan && !plan.done ? (turnsTo('ticket', plan) ?? turnsTo('plan', plan)) : null;
@@ -193,7 +207,8 @@ function expiringRank(i: AdviceInput, friends: number | null): SpecialRank | nul
   const turn = i.turn?.turn ?? 0;
   // 근거가 본육성의 실황이라 인자작은 그대로 둔다
   if (i.factorRun || turn < DEBUT_TURN) return 'first';
-  if (friends == null) return 'last';
+  // 읽는 중이면 기다린다: 곧 0명으로 읽혀 추천이 뒤집힌다(D387). 끝내 못 읽으면 알린다
+  if (friends == null) return i.specialReading ? null : 'last';
   const enough = turn <= JUNIOR_LAST_TURN ? EXPIRING_FRIENDS_JUNIOR : SPECIAL_FRIENDS;
   return friends >= enough ? 'first' : friends === enough - 1 ? 'last' : null;
 }

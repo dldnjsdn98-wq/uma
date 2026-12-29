@@ -13,7 +13,12 @@ import type { Goal, GoalProfile } from '@uma/schema/goal';
 import { buildGoalProfile } from '@uma/domain/goal';
 import { guideTargetsFor } from '@uma/domain/guides';
 import { buildSkillIndex } from '@uma/domain/skills';
-import { runnerGuideOf, type RunnerContext, type RunnerInput } from '@uma/domain/runner-analysis';
+import {
+  guideRequiredIds,
+  runnerGuideOf,
+  type RunnerContext,
+  type RunnerInput,
+} from '@uma/domain/runner-analysis';
 
 const read = <T>(path: string): T =>
   JSON.parse(
@@ -84,6 +89,7 @@ export function contextOf(
     course,
     targets: null,
     guide: runnerGuideOf(files, profile, cardId),
+    guideRequired: guideRequiredIds(files, profile.goal),
   };
 }
 

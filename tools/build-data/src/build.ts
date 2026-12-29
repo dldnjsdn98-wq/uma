@@ -21,6 +21,7 @@ import { emitOffset } from './emit/offset';
 import { emitPerformance } from './emit/performance';
 import { emitScenarios, emitScenarioSkills } from './emit/scenarios';
 import { emitSkills } from './emit/skills';
+import { emitSupportSkillBonus } from './emit/support-skill-bonus';
 import { emitSupportSkillOptions } from './emit/support-skill-options';
 import { checkEventSkills, emitTrainingEvents, fillEventSkills } from './emit/training-events';
 import { OVERRIDES } from './paths';
@@ -78,6 +79,7 @@ export function buildAll(today: string = todayKst()): {
   emitScenarios(ctx);
   emitScenarioSkills(ctx, sk.index);
   const perf = emitPerformance(ctx);
+  emitSupportSkillBonus(ctx, perf);
   emitFactors(ctx, unreleased);
   const courses = emitCourses(ctx, racetracks, tracksSrc, trackNames);
   emitRaces(ctx, courses);
