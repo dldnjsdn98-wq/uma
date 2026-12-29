@@ -85,6 +85,7 @@ export function registerDefaultRecognizers(registry: RecognizerRegistry): () => 
   return () => offs.forEach((off) => off());
 }
 
+import type { PickedRows } from './recognizers/training-skills.ts';
 import {
   trainingEventRecognizer,
   trainingHintRecognizer,
@@ -102,7 +103,7 @@ import {
  */
 export function registerTrainingRecognizers(registry: RecognizerRegistry): () => void {
   /** 스킬 화면에서 고른 줄: 확인 창에서 이름을 못 읽었을 때 쓴다 */
-  const picked = new Map<string, string>();
+  const picked: PickedRows = new Map();
   const offs = [
     registry.register('training:hud', trainingHudRecognizer),
     registry.register('training:menu', trainingMenuRecognizer),
