@@ -12,7 +12,6 @@ import { ScenarioEventsFile, TrainingEventsCommonFile, TrainingEventsFile } from
 import chara from '../../../data/generated/events/chara/100101.json';
 import common from '../../../data/generated/events/common.json';
 import scenario from '../../../data/generated/events/scenario.json';
-import { noChoiceText } from './choice-advice-view.ts';
 import { describeChoice } from './model.ts';
 
 const events = buildEventIndex({
@@ -58,7 +57,7 @@ describe('시나리오 이벤트', () => {
     expect(outcome(again)).toEqual(outcome(log));
   });
 
-  it("'트레센섬 인증마크': 모르는 결과를 모른다고 하고 권하지 않는다", () => {
+  it("'트레센섬 인증마크': 링크 캐릭터인지에 따라 갈리는 두 결과를 보인다", () => {
     // 한 글자를 잘못 읽었고, 여섯 가운데 아래의 넷만 읽었다
     const log = [
       shown('a', 1, '트레센섬 인증아크', [
@@ -70,16 +69,25 @@ describe('시나리오 이벤트', () => {
     ];
     const { current } = replay(log, ctx);
     expect(current).toMatchObject({ sure: true });
-    expect(effects(current!.eventId!)).toEqual([
-      ['결과 모름'],
-      ['결과 모름'],
-      ['결과 모름'],
-      ['결과 모름'],
-      ['힌트 꼬리 솟구쳐 오르기 Lv1'],
-      ['힌트 텐션 오르는데! Lv1'],
+    const all = effects(current!.eventId!);
+    expect(all).toHaveLength(6);
+    expect(all[4]).toEqual([
+      '링크 캐릭터면: 힌트 꼬리 솟구쳐 오르기 Lv1',
+      '아니면: 힌트 꼬리 올리기',
     ]);
-    const o = outcome(log);
-    expect(o).toEqual({ pick: null, none: { why: 'unknown' } });
-    expect(noChoiceText(o!.none!)).toBeTruthy();
+    // 핵심 스킬이 어느 선택지에나 같은 수로 있다
+    expect(outcome(log)?.pick).toBeNull();
+  });
+
+  it('결과가 없는 선택지는 모른다고 한다', () => {
+    const blank = { index: 0, label: '가', kind: 'choice' as const, outcomes: [] };
+    expect(describeChoice(summarizeChoice(blank))).toEqual(['결과 모름']);
+  });
+
+  it("늘 받는 것이 아니면 '때때로'를 붙인다", () => {
+    const { event } = events.all.find((e) => e.event.nameKo === '몸조심!')!;
+    expect(event.choices.flatMap((c) => describeChoice(summarizeChoice(c)))).toContain(
+      '때때로 훈련 미숙',
+    );
   });
 });

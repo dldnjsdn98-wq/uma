@@ -348,6 +348,8 @@ export function nameStems(raw: string): string[] {
 export interface Range {
   min: number;
   max: number;
+  /** 늘 받는 것이 아님(확률이나 여럿 가운데 하나) */
+  random?: true;
 }
 
 /** 받는 것을 종류별로 모은 값 */
@@ -359,9 +361,9 @@ export interface RewardSummary {
   mood: Range | null;
   skillPt: Range | null;
   bond: Range | null;
-  hints: { skillId: string | null; name: string; hintLv: number | null }[];
+  hints: { skillId: string | null; name: string; hintLv: number | null; random?: true }[];
   /** 상태 획득·해소 등 그 밖의 효과(원문 이름) */
-  statuses: { name: string; gain: boolean }[];
+  statuses: { name: string; gain: boolean; random?: true }[];
   /** 시나리오에만 있는 것. 양을 모르면 range = null */
   scenario: { name: string; range: Range | null }[];
   chainEnd: boolean;
@@ -381,10 +383,15 @@ export interface ChoiceSummary extends RewardSummary {
   extras: (RewardSummary & { when: string })[];
 }
 
-const widen = (r: Range | null | undefined, v: number, max?: number): Range => {
-  const lo = Math.min(v, max ?? v);
-  const hi = Math.max(v, max ?? v);
-  return r ? { min: Math.min(r.min, lo), max: Math.max(r.max, hi) } : { min: lo, max: hi };
+type Amount = { value: number; max?: number | undefined; random?: true | undefined };
+const widen = (r: Range | null | undefined, { value: v, max = v, random }: Amount): Range => {
+  const lo = Math.min(v, max);
+  const hi = Math.max(v, max);
+  return {
+    min: r ? Math.min(r.min, lo) : lo,
+    max: r ? Math.max(r.max, hi) : hi,
+    ...(random && (!r || r.random) ? { random } : {}),
+  };
 };
 
 function summarizeRewards(outcomes: readonly { rewards: readonly EventReward[] }[]): RewardSummary {
@@ -400,44 +407,57 @@ function summarizeRewards(outcomes: readonly { rewards: readonly EventReward[] }
     scenario: [],
     chainEnd: false,
   };
-  const hintKeys = new Set<string>();
+  const hintKeys = new Map<string, RewardSummary['hints'][number]>();
   for (const o of outcomes)
     for (const r of o.rewards) {
       switch (r.type) {
         case 'stat':
-          s.stats[r.stat] = widen(s.stats[r.stat], r.value, r.max);
+          s.stats[r.stat] = widen(s.stats[r.stat], r);
           break;
         case 'energy':
-          s.energy = widen(s.energy, r.value, r.max);
+          s.energy = widen(s.energy, r);
           break;
         case 'maxEnergy':
-          s.maxEnergy = widen(s.maxEnergy, r.value, r.max);
+          s.maxEnergy = widen(s.maxEnergy, r);
           break;
         case 'mood':
-          s.mood = widen(s.mood, r.value, r.max);
+          s.mood = widen(s.mood, r);
           break;
         case 'skillPt':
-          s.skillPt = widen(s.skillPt, r.value, r.max);
+          s.skillPt = widen(s.skillPt, r);
           break;
         case 'bond':
-          s.bond = widen(s.bond, r.value, r.max);
+          s.bond = widen(s.bond, r);
           break;
         case 'skillHint': {
           const k = r.skillId ?? r.nameKo;
-          if (hintKeys.has(k)) break;
-          hintKeys.add(k);
-          s.hints.push({ skillId: r.skillId, name: r.nameKo, hintLv: r.hintLvMax ?? r.hintLv });
+          const had = hintKeys.get(k);
+          // 늘 받는 결과가 하나라도 있으면 가끔 받는 것이 아니다
+          if (had && !r.random) delete had.random;
+          if (had) break;
+          const hint: RewardSummary['hints'][number] = {
+            skillId: r.skillId,
+            name: r.nameKo,
+            hintLv: r.hintLvMax ?? r.hintLv,
+            ...(r.random ? { random: r.random } : {}),
+          };
+          hintKeys.set(k, hint);
+          s.hints.push(hint);
           break;
         }
         case 'status':
-          s.statuses.push({ name: r.nameKo, gain: r.gain });
+          s.statuses.push({
+            name: r.nameKo,
+            gain: r.gain,
+            ...(r.random ? { random: r.random } : {}),
+          });
           break;
         case 'chainEnd':
           s.chainEnd = true;
           break;
         case 'scenario': {
           const had = s.scenario.find((x) => x.name === r.nameKo);
-          const range = r.value === undefined ? null : widen(had?.range, r.value);
+          const range = r.value === undefined ? null : widen(had?.range, { value: r.value });
           if (had) had.range = range ?? had.range;
           else s.scenario.push({ name: r.nameKo, range });
           break;

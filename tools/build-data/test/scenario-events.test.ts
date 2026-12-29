@@ -14,8 +14,13 @@ const src = (over: object = {}, nameKo = '텐션 오르는데!') => ({
       scenarioId: 'mujinto',
       nameKo: '새 이벤트',
       choices: [
-        { label: '가', rewards: [{ type: 'skillHint', skillId: '200461', nameKo, hintLv: 1 }] },
-        { label: '나', rewards: null },
+        {
+          label: '가',
+          outcomes: [
+            { when: null, rewards: [{ type: 'skillHint', skillId: '200461', nameKo, hintLv: 1 }] },
+          ],
+        },
+        { label: '나', outcomes: [] },
       ],
       reason: 'x',
       ...over,

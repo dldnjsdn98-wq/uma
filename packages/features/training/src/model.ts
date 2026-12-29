@@ -98,16 +98,18 @@ function describeBranches(branches: ChoiceSummary['branches']): string[] {
 
 function describeRewards(s: RewardSummary): string[] {
   const out: string[] = [];
+  const add = (x: { random?: true }, text: string) =>
+    out.push(x.random ? m.helper.sometimes(text) : text);
   for (const [k, r] of Object.entries(s.stats))
-    if (r) out.push(`${STAT_LABEL[k] ?? k} ${rangeText(r)}`);
-  if (s.energy) out.push(`체력 ${rangeText(s.energy)}`);
-  if (s.maxEnergy) out.push(`최대 체력 ${rangeText(s.maxEnergy)}`);
-  if (s.mood) out.push(`의욕 ${rangeText(s.mood)}`);
-  if (s.skillPt) out.push(`스킬 Pt ${rangeText(s.skillPt)}`);
+    if (r) add(r, `${STAT_LABEL[k] ?? k} ${rangeText(r)}`);
+  if (s.energy) add(s.energy, `체력 ${rangeText(s.energy)}`);
+  if (s.maxEnergy) add(s.maxEnergy, `최대 체력 ${rangeText(s.maxEnergy)}`);
+  if (s.mood) add(s.mood, `의욕 ${rangeText(s.mood)}`);
+  if (s.skillPt) add(s.skillPt, `스킬 Pt ${rangeText(s.skillPt)}`);
   for (const x of s.scenario) out.push(x.range ? `${x.name} ${rangeText(x.range)}` : x.name);
-  if (s.bond) out.push(`우정도 ${rangeText(s.bond)}`);
-  for (const h of s.hints) out.push(`힌트 ${h.name}${h.hintLv ? ` Lv${h.hintLv}` : ''}`);
-  for (const st of s.statuses) out.push(`${st.gain ? '' : '해소: '}${st.name}`);
+  if (s.bond) add(s.bond, `우정도 ${rangeText(s.bond)}`);
+  for (const h of s.hints) add(h, `힌트 ${h.name}${h.hintLv ? ` Lv${h.hintLv}` : ''}`);
+  for (const st of s.statuses) add(st, `${st.gain ? '' : '해소: '}${st.name}`);
   if (s.chainEnd) out.push(m.helper.chainEnd);
   return out;
 }

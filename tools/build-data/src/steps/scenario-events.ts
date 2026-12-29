@@ -1,6 +1,7 @@
 /** 시나리오 이벤트(sources/scenario-events.json, T28 G2) → events/scenario.json. 인벤에 없어 손으로 적는다 */
 import { z } from 'zod';
 import {
+  EventOutcome,
   EventReward,
   SourceRef,
   type ScenarioEventsFile,
@@ -19,13 +20,17 @@ export const ScenarioEventsSource = z
         .object({
           scenarioId: z.string().min(1),
           nameKo: z.string().min(1),
-          /** 화면의 순서대로. 결과를 확인하지 못한 선택지는 rewards = null */
+          /** 화면의 순서대로. 결과를 확인하지 못한 선택지는 outcomes가 비어 있다 */
           choices: z
             .array(
               z
                 .object({
                   label: z.string().min(1),
-                  rewards: z.array(EventReward).min(1).nullable(),
+                  outcomes: z.array(
+                    EventOutcome.omit({ raw: true }).extend({
+                      rewards: z.array(EventReward).min(1),
+                    }),
+                  ),
                 })
                 .strict(),
             )
@@ -56,7 +61,7 @@ export function buildScenarioEvents(
       if (!known.scenarioIds.has(scenarioId)) throw new Error(`${label}: 없는 시나리오`);
       if (commonTitles.has(titleKey(nameKo)))
         throw new Error(`${label}: 인벤 공통 이벤트에도 있음. scenario-events.json에서 지우세요`);
-      for (const r of choices.flatMap((c) => c.rewards ?? []))
+      for (const r of choices.flatMap((c) => c.outcomes.flatMap((o) => o.rewards)))
         if (
           (r.type === 'skillHint' || r.type === 'skill') &&
           (!r.skillId ||
@@ -73,7 +78,7 @@ export function buildScenarioEvents(
           index,
           label: c.label,
           kind: 'choice' as const,
-          outcomes: c.rewards ? [{ when: null, rewards: c.rewards, raw: [] }] : [],
+          outcomes: c.outcomes.map((o) => ({ ...o, raw: [] })),
         })),
         jpRef: null,
       };

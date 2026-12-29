@@ -169,6 +169,8 @@ export const m = {
     branch: (n: number) => `갈래 ${n}`,
     nothingMore: '더 없음',
     unknownResult: '결과 모름',
+    /** 늘 받는 것이 아님. 확률은 모른다 */
+    sometimes: (text: string) => `때때로 ${text}`,
     chainEnd: '연속 이벤트 종료',
   },
   /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */

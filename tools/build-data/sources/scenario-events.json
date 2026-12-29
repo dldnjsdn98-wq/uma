@@ -5,6 +5,12 @@
       "name": "한국 서버 육성 기록",
       "checkedAt": "2026-12-29",
       "note": "tools/live-runs의 이벤트.csv에서 고른 선택지와 결과를 셌다"
+    },
+    {
+      "name": "GameTora 무인도 시나리오 문서",
+      "url": "https://gametora.com/umamusume/design-your-island",
+      "checkedAt": "2026-12-29",
+      "note": "'트레센섬 인증마크'의 선택지마다 링크 캐릭터일 때와 아닐 때의 스킬(일본 서버)"
     }
   ],
   "items": [
@@ -14,29 +20,39 @@
       "choices": [
         {
           "label": "무인도 개척에 도움이 될 것 같은 책",
-          "rewards": [
+          "outcomes": [
             {
-              "type": "skillPt",
-              "value": 3
-            },
-            {
-              "type": "scenario",
-              "nameKo": "발전 Pt",
-              "value": 80
+              "when": null,
+              "rewards": [
+                {
+                  "type": "skillPt",
+                  "value": 3
+                },
+                {
+                  "type": "scenario",
+                  "nameKo": "발전 Pt",
+                  "value": 80
+                }
+              ]
             }
           ]
         },
         {
           "label": "트레센섬의 멋진 사진집",
-          "rewards": [
+          "outcomes": [
             {
-              "type": "skillPt",
-              "value": 3
+              "when": null,
+              "rewards": [
+                {
+                  "type": "skillPt",
+                  "value": 3
+                }
+              ]
             }
           ]
         }
       ],
-      "reason": "T28 G2. 터커 브라인과의 외출 뒤에 나온다. 사진집의 결과로 화면에 나온 것은 스킬 Pt +3뿐이다"
+      "reason": "T28 G2. 터커 브라인과의 외출 바로 뒤에 나온다. 사진집은 스킬 Pt뿐이고, 다음 턴 특기율은 앞의 외출 이벤트의 것이다"
     },
     {
       "scenarioId": "mujinto",
@@ -44,44 +60,168 @@
       "choices": [
         {
           "label": "아이네스 후진",
-          "rewards": null
+          "outcomes": [
+            {
+              "when": "링크 캐릭터면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "203111",
+                  "nameKo": "왕도일도",
+                  "hintLv": null
+                }
+              ]
+            },
+            {
+              "when": "아니면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "203112",
+                  "nameKo": "정면 돌파",
+                  "hintLv": null
+                }
+              ]
+            }
+          ]
         },
         {
           "label": "골드 시티",
-          "rewards": null
+          "outcomes": [
+            {
+              "when": "링크 캐릭터면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "202661",
+                  "nameKo": "솟구치는 고동",
+                  "hintLv": null
+                }
+              ]
+            },
+            {
+              "when": "아니면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "202662",
+                  "nameKo": "치밀어 오르는 열",
+                  "hintLv": null
+                }
+              ]
+            }
+          ]
         },
         {
           "label": "메지로 라이언",
-          "rewards": null
+          "outcomes": [
+            {
+              "when": "링크 캐릭터면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "202451",
+                  "nameKo": "톱기어",
+                  "hintLv": null
+                }
+              ]
+            },
+            {
+              "when": "아니면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "202452",
+                  "nameKo": "폭발하는 다리",
+                  "hintLv": null
+                }
+              ]
+            }
+          ]
         },
         {
           "label": "사쿠라 치요노 오",
-          "rewards": null
+          "outcomes": [
+            {
+              "when": "링크 캐릭터면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "203221",
+                  "nameKo": "영종타파",
+                  "hintLv": null
+                }
+              ]
+            },
+            {
+              "when": "아니면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "203222",
+                  "nameKo": "어그레시브",
+                  "hintLv": null
+                }
+              ]
+            }
+          ]
         },
         {
           "label": "타마모 크로스",
-          "rewards": [
+          "outcomes": [
             {
-              "type": "skillHint",
-              "skillId": "201612",
-              "nameKo": "꼬리 솟구쳐 오르기",
-              "hintLv": 1
+              "when": "링크 캐릭터면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "201612",
+                  "nameKo": "꼬리 솟구쳐 오르기",
+                  "hintLv": 1
+                }
+              ]
+            },
+            {
+              "when": "아니면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "201611",
+                  "nameKo": "꼬리 올리기",
+                  "hintLv": null
+                }
+              ]
             }
           ]
         },
         {
           "label": "터커 브라인",
-          "rewards": [
+          "outcomes": [
             {
-              "type": "skillHint",
-              "skillId": "200461",
-              "nameKo": "텐션 오르는데!",
-              "hintLv": 1
+              "when": "링크 캐릭터면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "200461",
+                  "nameKo": "텐션 오르는데!",
+                  "hintLv": 1
+                }
+              ]
+            },
+            {
+              "when": "아니면",
+              "rewards": [
+                {
+                  "type": "skillHint",
+                  "skillId": "200462",
+                  "nameKo": "페이스 업",
+                  "hintLv": null
+                }
+              ]
             }
           ]
         }
       ],
-      "reason": "T28 G2. 시니어 9월 전반. 고른 것을 본 선택지는 둘뿐이다"
+      "reason": "T28 G2. 시니어 9월 전반. 한국 기록에서 본 것은 타마모 크로스와 터커 브라인의 링크 쪽(Lv 1)뿐이고 나머지는 GameTora(일본 서버)의 표다. Lv을 모르면 null"
     }
   ]
 }
