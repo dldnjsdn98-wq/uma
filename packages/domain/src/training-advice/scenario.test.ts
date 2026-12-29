@@ -150,11 +150,11 @@ describe('시나리오마다의 추천 / 대안', () => {
           race:first / speed  ← climax
           speed / -  ← larc legends onsen 모름
       체력 40
-          rest:energy / speed  ← ura aoharu climax grand-live grand-masters uaf daihoshoku mecha legends onsen 모름
+          rest:energy / -  ← ura aoharu climax grand-live grand-masters uaf daihoshoku mecha legends onsen 모름
           speed / -  ← larc
           outing:energy / rest:energy  ← mujinto
       체력 40, 지능 0%
-          rest:energy / speed  ← ura aoharu climax grand-live grand-masters uaf daihoshoku mecha legends onsen 모름
+          rest:energy / -  ← ura aoharu climax grand-live grand-masters uaf daihoshoku mecha legends onsen 모름
           speed / wit  ← larc
           outing:energy / rest:energy  ← mujinto
       클래식 6월
@@ -196,7 +196,7 @@ describe('레이스', () => {
     expect(at([press('speed', 1)], { turn: 38 })).toBe('speed / -');
     // 실패율 때문에 뒤로 간 우정 3명이나, 우정인지 못 읽은 훈련이 있어도 훈련이 먼저다
     const risky = press('speed', 3, { failRate: 12 });
-    expect(at([risky, press('power', 0)])).toBe('power / speed');
+    expect(at([risky, press('power', 0)])).toBe('power / -');
     const unread = press('stamina', 0, { partners: undefined, friendshipButtons: undefined });
     expect(at([press('speed', 1, { friendshipButtons: undefined }), unread])).toBe('speed / -');
     expect(at([press('speed', 1)], {}, 'scenario')).toBe('speed / -');
@@ -312,11 +312,11 @@ describe('약한 턴', () => {
     // 앞뒤 턴, 클래식 합숙 직전, 맞는 레이스가 없거나 의욕이 낮거나 체력을 모름
     for (const turn of [23, 25, 47, 49]) expect(at(turn)).not.toContain('recover');
     expect(at(36)).toBe('outing:energy / rest:energy');
-    expect(at(24, { races: [] })).toBe('rest:energy / speed');
+    expect(at(24, { races: [] })).toBe('rest:energy / -');
     expect(at(24, {}, { mood: 'bad' })).not.toContain('recover');
     expect(at(24, {}, { energy: null })).not.toContain('recover');
     expect(plan(input('mujinto', { turn: 24, energy: 40 }, risky), 'scenario')).toBe(
-      'rest:energy / speed',
+      'rest:energy / -',
     );
     // 목표의 팬 수가 모자라면 그것을 말한다
     const goal = { text: null, status: 'short' as const, fansLeft: 5000 };
@@ -325,15 +325,15 @@ describe('약한 턴', () => {
     const safe = [press('wit', 1)];
     const { pick, alt } = trainingAdvice(input('mujinto', { turn: 24, energy: 40 }, safe));
     expect([pick?.kind, alt]).toMatchObject(['training', { why: 'recover', recover: 20 }]);
-    expect(plan(input('ura', { turn: 24, energy: 40 }, risky))).toBe('rest:energy / speed');
+    expect(plan(input('ura', { turn: 24, energy: 40 }, risky))).toBe('rest:energy / -');
   });
   it('무인도: 클래식부터 체력이 낮으면 외출이 휴식보다 먼저다. 합숙과 인자작은 아니다', () => {
     const risky = [press('speed', 1, { failRate: 12 })];
     const at = (turn: number, x: Partial<AdviceInput> = {}) =>
       plan(input('mujinto', { turn, energy: 40 }, risky, { races: [], ...x }));
-    expect(at(24)).toBe('rest:energy / speed');
+    expect(at(24)).toBe('rest:energy / -');
     for (const turn of [25, 45, 70]) expect(at(turn)).toBe('outing:energy / rest:energy');
-    expect(at(38)).toBe('rest:energy / speed');
+    expect(at(38)).toBe('rest:energy / -');
     expect(at(45, { factorRun: true })).not.toContain('outing');
     expect(plan(input('ura', { turn: 45, energy: 40 }, risky))).not.toContain('outing');
   });
@@ -357,7 +357,7 @@ describe('약한 턴', () => {
     expect(plan(input('mujinto', {}, lone))).toBe('speed / -');
     expect(plan(input('mecha', { mood: 'bad' }, [press('speed', 0)]))).toBe('outing:low / -');
     const wit = [press('speed', 0, { failRate: 12 }), press('wit', 0, { gains: [0, 0, 0, 0, 9] })];
-    expect(plan(input('legends', { energy: 40 }, wit))).toBe('rest:energy / speed');
+    expect(plan(input('legends', { energy: 40 }, wit))).toBe('rest:energy / -');
   });
   it('못 읽은 것이 있으면 없다고 하지 않는다', () => {
     const at = (id: string, x: Partial<TrainingMenuRead>) =>

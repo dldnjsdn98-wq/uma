@@ -32,7 +32,7 @@ import {
   settings,
   state,
 } from '../state.ts';
-import { menuReads, settleTrainingMenu } from './menu-reads.ts';
+import { menuReads, settleTrainingMenu, specialReading } from './menu-reads.ts';
 import { planViews, type AdviceView } from './view.ts';
 
 /** 사용자가 끈 추천 종류 */
@@ -123,6 +123,7 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     tiers: tiers.value,
     events: deckEvents.value?.index ?? null,
     menus: menuReads.value,
+    specialReading: specialReading.value,
     missing: missingRaw.value,
     racesInRow: racesInRow(s),
     factorRun: factorRun.value,

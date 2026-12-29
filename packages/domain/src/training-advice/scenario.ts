@@ -13,6 +13,7 @@ import {
   islandDeadline,
   islandWastes,
   islandPlan,
+  islandRaceWastes,
   islandReady,
   islandSave,
   islandSpecial,
@@ -60,6 +61,9 @@ export const specialReady = (i: AdviceInput) => islandReady(i);
 
 /** 이 훈련을 하면 시나리오에만 있는 행동의 기회가 버려짐 */
 export const scenarioWastes = (i: AdviceInput, stat: StatName) => islandWastes(i, stat);
+
+/** 레이스에 나가면 시나리오에만 있는 행동의 기회가 버려짐. 뜻은 `TurnChoice.ticket` */
+export const scenarioRaceWastes = (i: AdviceInput) => islandRaceWastes(i);
 
 /** 시나리오에만 있는 행동을 미루고 기다릴 만함 */
 export const scenarioSave = (i: AdviceInput) => islandSave(i);

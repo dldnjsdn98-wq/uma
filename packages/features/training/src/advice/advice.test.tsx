@@ -244,7 +244,12 @@ describe('보이고 숨는 때', () => {
       readHud({ energy: 30 });
       S.setRaceEntries([{ turn: 31, raceId: id }]); // 클래식급 4월 전반
       expect(A.adviceNow.value.slice(0, 2)).toMatchObject([
-        { kind: 'race', role: 'pick', reason: m.advice.race.entryNamed(nameKo) },
+        {
+          kind: 'race',
+          role: 'pick',
+          title: m.advice.race.named(nameKo),
+          reason: m.advice.race.entry,
+        },
         { kind: 'rest', role: 'alt' },
       ]);
       S.setRaceEntries([{ turn: 32, raceId: id }]);

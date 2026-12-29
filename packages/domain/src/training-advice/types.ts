@@ -18,7 +18,7 @@ export { STAT_KEYS };
 
 export type AdviceTurn = Pick<
   TurnSnapshot,
-  'turn' | 'turnsLeft' | 'stats' | 'skillPt' | 'mood' | 'energy' | 'goal'
+  'turn' | 'turnsLeft' | 'stats' | 'skillPt' | 'mood' | 'energy' | 'goal' | 'islandMain'
 >;
 
 /** 훈련 메뉴에서 읽은 값 하나(인식 사건 `training-menu`의 값). 선택 칸은 없으면 '모름' */
@@ -73,6 +73,8 @@ export interface AdviceInput {
   events: EventIndex | null;
   /** 이번 턴에 눌러 본 훈련(3단계) */
   menus?: readonly TrainingMenuRead[];
+  /** [섬 특훈] 단추의 우정 수를 아직 읽는 중(메뉴를 막 열었음). 끝내 못 읽었으면 false */
+  specialReading?: boolean;
   /** 못 받은 힌트(`missingHints`) */
   missing?: readonly MissingHint[];
   support?: (id: string) => AdviceSupport | undefined;
@@ -297,8 +299,11 @@ export type TurnChoice = Action & {
   gimmick?: string;
   /** 추천에만: 하나 더 눌러 보면 추천이 뒤집힐 수 있는 훈련. 추천이나 대안이 이미 눌러 보기이면 없다 */
   more?: StatName;
-  /** 레이스: 건설 Pt가 올라 지금 특훈권이 버려질 수 있음. 훈련: 이 훈련을 하면 버려짐(섬 특훈을 추천이나 대안에 두지 못했을 때만) */
-  ticket?: true;
+  /**
+   * 하면 지금 가진 특훈권이 버려짐. 훈련이면 true. 레이스는 메인의 건설 Pt로 아는 만큼이다: sure = 버려짐, if = 특훈권이 있으면
+   * 버려짐(있는지 아직 모름), true = 버려질 수 있음(레이스의 건설 Pt를 모름)
+   */
+  ticket?: true | 'sure' | 'if';
   /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */
   tucker?: 'book' | 'photo';
 };

@@ -2,7 +2,7 @@
  * 이번 턴에 눌러 본 훈련(TRN-13 2단계). 다른 턴의 값이 섞이면 안 된다: 턴이 바뀌거나, 바뀌었을 수 있으면 비운다.
  * `state.ts`가 인식 사건(`training-menu`)을 넣고 `advice-state.ts`가 읽는다. 이 파일은 그 둘을 import하지 않는다(고리 방지)
  */
-import { signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import type { TrainingMenuRead } from '@uma/domain/training-advice';
 import { DEBUT_TURN, UNKNOWN_TURN } from '@uma/domain/training';
 import { cover, frameCount, hudRead } from '../frame-watch.ts';
@@ -138,6 +138,30 @@ export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void
   };
   menuReads.value = [...menuReads.peek().filter((x) => x.selected !== selected), noted];
 }
+
+/** 섬 특훈 단추의 우정 수를 기다리는 시간. 테두리가 없다는 것은 다섯 번(1.5초쯤) 보아야 안다 */
+const SPECIAL_WAIT_MS = 4000;
+/** 섬 특훈을 할 수 있는데 우정 수를 아직 못 읽은 턴 */
+const unreadSpecial = computed(() => {
+  const seen = menuReads.value.filter((r) => r.islandSpecial);
+  const last = seen.at(-1);
+  return last?.islandSpecial?.state === 'ready' &&
+    seen.every((r) => r.islandSpecial!.friends == null)
+    ? `${last.turn}`
+    : null;
+});
+/** 기다려도 못 읽은 턴 */
+const gaveUp = signal<string | null>(null);
+effect(() => {
+  const turn = unreadSpecial.value;
+  if (turn == null) return void (gaveUp.value = null);
+  const timer = setTimeout(() => (gaveUp.value = turn), SPECIAL_WAIT_MS);
+  return () => clearTimeout(timer);
+});
+/** 그 수를 읽는 중. 시간이 지나도 못 읽으면 false: 영영 말하지 않는 일이 없게 한다(D387) */
+export const specialReading = computed(
+  () => unreadSpecial.value != null && gaveUp.value !== unreadSpecial.value,
+);
 
 /** 새 턴의 것이었다: 앞 턴에서 이어 쓴 값을 버린다 */
 const withoutCarried = ({ selected, turn, frame, own }: Noted & { own: Values }): Noted => ({
