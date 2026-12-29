@@ -66,19 +66,24 @@ vi.mock('@uma/feature-goal/selectors', async () => {
 });
 vi.mock('@uma/feature-deck/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { deckSelection: signal(null), factorExcluded: signal(null) };
+  return {
+    deckSelection: signal(null),
+    factorExcluded: signal(null),
+    skillsFromMain: signal(null),
+  };
 });
 
 type Sig = { value: unknown };
 const S = (await import('./state.ts')) as unknown as Record<'state' | 'activeId', Sig>;
 const D = (await import('./data.ts')) as unknown as Record<'catalog' | 'deckEvents' | 'tiers', Sig>;
 const deck = (await import('@uma/feature-deck/selectors')) as unknown as Record<
-  'deckSelection' | 'factorExcluded',
+  'deckSelection' | 'factorExcluded' | 'skillsFromMain',
   Sig
 >;
 const O: typeof OverlayStateNs = await import('./overlay-state.ts');
 const { OverlayView } = await import('./Overlay.tsx');
 const { m } = await import('./messages.ts');
+const { missingHintViews } = await import('./missing-view.ts');
 
 const DECK = ['30179', '30032', '30215', '30257', '30081', '30002'];
 const supports = new Map(
@@ -114,6 +119,7 @@ beforeEach(() => {
   D.deckEvents.value = { index: events, attribution: null };
   deck.deckSelection.value = null;
   deck.factorExcluded.value = null;
+  deck.skillsFromMain.value = null;
 });
 afterEach(cleanup);
 
@@ -153,6 +159,23 @@ describe('실제 자료의 6장 덱', () => {
     expect(has()).toBe(false);
   });
 
+  it('인자작이면 본육성에서 얻는 스킬을 아래로 내리고 표시한다. 추천이 쓰는 목록은 그대로다(T27)', async () => {
+    const { missingRaw } = await import('./missing-state.ts');
+    const before = run();
+    const raw = missingRaw.value;
+    const lowered = [raw[0]!, raw[4]!].map((x) => x.skillId);
+    deck.skillsFromMain.value = new Set([...lowered, '없는 스킬']);
+    // 본육성이거나 어느 쪽인지 모르면 전과 같다
+    expect(run()).toEqual(before);
+    expect(run({ kind: 'set-purpose', purpose: 'main' })).toEqual(before);
+    const after = run({ kind: 'set-purpose', purpose: 'factor' });
+    expect(after.slice(-2)).toEqual([before[0], before[4]].map((x) => ({ ...x, fromMain: true })));
+    expect(after.slice(0, -2)).toEqual(before.filter((_, i) => i !== 0 && i !== 4));
+    expect(missingRaw.value).toEqual(raw);
+    deck.skillsFromMain.value = null;
+    expect(run({ kind: 'set-purpose', purpose: 'factor' })).toEqual(before);
+  });
+
   it('도감을 아직 못 읽었거나 연 기록이 없으면 비운다', () => {
     D.tiers.value = null;
     expect(run()).toEqual([]);
@@ -161,6 +184,45 @@ describe('실제 자료의 6장 덱', () => {
     expect(O.missingNow.value).toEqual([]);
     S.activeId.value = 'r1';
   });
+});
+
+it('순서: 정한 선택지 → 필수·핵심 → 나머지 → 본육성에서 얻음 → 지나감(T27)', () => {
+  const x = (skillId: string, over: object = {}) => ({
+    skillId,
+    cards: [],
+    training: true,
+    event: false,
+    gone: false,
+    planned: false,
+    grade: null,
+    ...over,
+  });
+  const list = [
+    x('정함', { planned: true }),
+    x('핵심 겹침', { grade: 'core' }),
+    x('핵심', { grade: 'core' }),
+    x('겹침'),
+    x('나머지'),
+    x('지나간 겹침', { gone: true }),
+    x('지나감', { gone: true }),
+  ] as never;
+  const both = new Set(['정함', '핵심 겹침', '겹침', '지나간 겹침']);
+  const got = missingHintViews(list, (id) => id, null, both);
+  expect(got.map((r) => r.name)).toEqual([
+    '정함',
+    '핵심',
+    '나머지',
+    '핵심 겹침',
+    '겹침',
+    '지나간 겹침',
+    '지나감',
+  ]);
+  expect(got.filter((r) => r.fromMain).map((r) => r.name)).toEqual([
+    '정함',
+    '핵심 겹침',
+    '겹침',
+    '지나간 겹침',
+  ]);
 });
 
 describe('오버레이 칸', () => {
@@ -208,6 +270,16 @@ describe('오버레이 칸', () => {
     expect(shown()).toBe(4);
     fireEvent.click(screen.getByRole('button', { name: m.missing.less }));
     expect(shown()).toBe(3);
+  });
+
+  it('본육성에서 얻는 것은 표시하고 제목의 개수에서 뺀다. 정한 선택지의 것은 센다(T27)', () => {
+    const list = rows(5).map((r, i) => (i === 0 || i > 2 ? { ...r, fromMain: true } : r));
+    render(view(snap(list as never)));
+    unfold(3);
+    fireEvent.click(screen.getByRole('button', { name: m.missing.more }));
+    expect(shown()).toBe(5);
+    expect(screen.getAllByText(m.missing.fromMain)).toHaveLength(3);
+    expect(screen.getByText(new RegExp(m.missing.fromMainHelp))).toBeTruthy();
   });
 
   it('세 줄 이하면 펼치는 단추가 없고, 없으면 칸도 없다', () => {
