@@ -1,6 +1,11 @@
 /** 저장 상태와, 화면이 쓰는 분석 값 */
 import { useEffect, useState } from 'preact/hooks';
-import { analyzeRunner, runnerGuideOf, type RunnerAnalysis } from '@uma/domain/runner-analysis';
+import {
+  analyzeRunner,
+  guideRequiredIds,
+  runnerGuideOf,
+  type RunnerAnalysis,
+} from '@uma/domain/runner-analysis';
 import { persisted } from '@uma/runtime';
 import type { Course, GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
@@ -30,6 +35,7 @@ export function analyze(runner: Runner, ctx: CheckContext): RunnerAnalysis {
     course: ctx.course,
     targets: ctx.targets,
     guide: runnerGuideOf(ctx.guides, ctx.profile, runner.cardId),
+    guideRequired: guideRequiredIds(ctx.guides, ctx.profile.goal),
   });
 }
 

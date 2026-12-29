@@ -2,10 +2,21 @@
 import { describe, expect, it } from 'vitest';
 import type { GuideFile } from '@uma/schema/data';
 import { analyzeRunner, runnerGuideOf } from '@uma/domain/runner-analysis';
-import { contextOf, goalOf, guides, profileOf, runnerOf, STILL, URGE } from './runner-data.ts';
+import {
+  contextOf,
+  goalOf,
+  guides,
+  profileOf,
+  runnerOf,
+  GIFTED,
+  STILL,
+  URGE,
+} from './runner-data.ts';
 
 /** 공략에 주자 칸이 없는 카드 */
 const OTHER = '100101';
+/** 공략의 필수에 없는 스킬(톱기어) */
+const PICKED = '202451';
 const file = (key: string) => guides.filter((g) => g.key === key);
 const analyze = (
   files: readonly GuideFile[],
@@ -62,8 +73,8 @@ describe('디시 공략', () => {
 
   it('직접 정한 필수는 공략과 관계없이 남고, 제외한 스킬은 나오지 않는다', () => {
     const [cut] = analyze(files, STILL, OTHER).missing.map((s) => s.skillId);
-    const a = analyze(files, STILL, OTHER, { required: [URGE], excluded: [cut!], weights: {} });
-    expect(a.missing.find((s) => s.skillId === URGE)?.grade).toBe('required');
+    const a = analyze(files, STILL, OTHER, { required: [PICKED], excluded: [cut!], weights: {} });
+    expect(a.missing.find((s) => s.skillId === PICKED)?.grade).toBe('required');
     expect(a.missing.map((s) => s.skillId)).not.toContain(cut);
   });
 
@@ -84,5 +95,45 @@ describe('디시 공략', () => {
     );
     expect(a.coverage.core.total).toBeGreaterThan(0);
     expect(a.coverage.core.total).toBeLessThanOrEqual(none.coverage.core.total);
+  });
+});
+
+describe('공략을 목표로 쓰면 목표의 필수에 들어가는 스킬(D388)', () => {
+  const files = file('cm40/campaign');
+  /** [목표로 쓰기]가 넣는 필수: 스틸 인 러브 그룹의 필수 */
+  const fromGuide = files[0]!.groups
+    .find((g) => g.id === 'stalker-still')!
+    .required.flatMap((x) => x.id ?? []);
+  const adjustments = { required: fromGuide, excluded: [], weights: {} };
+  const required = (a: ReturnType<typeof analyzeRunner>) =>
+    a.missing.filter((s) => s.grade === 'required' || s.trigger).map((s) => s.skillId);
+
+  it('목표 주자만 배우는 충동은 다른 주자의 필수가 아니고, 나머지 필수는 남는다', () => {
+    expect(fromGuide).toContain(URGE);
+    const a = analyze(files, STILL, OTHER, adjustments);
+    expect(a.missing.map((s) => s.skillId)).not.toContain(URGE);
+    expect(a.coverage.required.total).toBe(3);
+    expect(required(a)).toEqual(expect.arrayContaining(['203322', GIFTED]));
+    // 다른 공략을 골라 두었어도 같은 대회·각질 공략의 필수로 본다
+    const other = analyze(
+      guides.filter((g) => g.eventId === 'cm40').reverse(),
+      STILL,
+      OTHER,
+      adjustments,
+    );
+    expect(other.missing.map((s) => s.skillId)).not.toContain(URGE);
+  });
+
+  it('목표의 주자에게는 그대로 필수고, 카드를 모르는 주자도 그대로다', () => {
+    expect(required(analyze(files, STILL, STILL, adjustments))).toContain(URGE);
+    expect(required(analyze(files, STILL, null, adjustments))).toContain(URGE);
+  });
+
+  it('공략에 없는 필수는 사용자가 넣은 것이라 목표 주자만 배우는 스킬이어도 남는다', () => {
+    const own = files.map((g) => ({
+      ...g,
+      groups: g.groups.map((x) => ({ ...x, required: x.required.filter((s) => s.id !== URGE) })),
+    }));
+    expect(required(analyze(own, STILL, OTHER, adjustments))).toContain(URGE);
   });
 });
