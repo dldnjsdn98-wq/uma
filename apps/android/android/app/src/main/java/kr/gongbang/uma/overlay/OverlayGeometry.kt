@@ -75,6 +75,12 @@ object OverlayGeometry {
         return c.copy(x = if (left) 0 else screenW - c.w)
     }
 
+    /** 우리 앱 위에서 비켜 둘 버블(w×h): 있던 자리([b])와 같은 높이의 같은 가장자리에 붙인다 */
+    fun tucked(b: Box, w: Int, h: Int, screenW: Int, screenH: Int, i: Insets): Box {
+        val left = b.x + b.w / 2 < screenW / 2
+        return inset(Box(if (left) 0 else screenW - w, b.y + (b.h - h) / 2, w, h), screenW, screenH, i)
+    }
+
     /** 버블을 끄는 동안 보이는 닫기 자리: 안전 영역 아래 가운데, 아래에서 margin만큼 띄운다 */
     fun closeTarget(screenW: Int, screenH: Int, i: Insets, size: Int, margin: Int): Box {
         val left = i.left + (screenW - i.left - i.right - size) / 2
