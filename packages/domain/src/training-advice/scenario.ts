@@ -13,12 +13,15 @@ import {
   islandDeadline,
   islandWastes,
   islandPlan,
+  islandBuilds,
   islandRaceWastes,
   islandReady,
   islandSave,
   islandSpecial,
   islandTucker,
+  islandWaits,
   type IslandPlan,
+  type RankedSpecial,
 } from './scenarios/island.ts';
 import { larc } from './scenarios/larc.ts';
 import { legends } from './scenarios/legends.ts';
@@ -55,6 +58,13 @@ export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan |
 /** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트(우정을 껐으면 null) */
 export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
   islandSpecial(i, friends);
+
+/** 우정을 쌓을 이 훈련을 하고 시나리오에만 있는 행동은 다음 턴에 할 만함 */
+export const scenarioWaits = (i: AdviceInput, special: RankedSpecial, stat: StatName) =>
+  islandWaits(i, special, stat);
+
+/** 시나리오에만 있는 행동이 우정을 올리는 것도 이유가 됨 */
+export const scenarioBuilds = (i: AdviceInput) => islandBuilds(i);
 
 /** 시나리오에만 있는 행동을 지금 할 수 있음 */
 export const specialReady = (i: AdviceInput) => islandReady(i);

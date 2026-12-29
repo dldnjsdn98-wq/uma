@@ -17,11 +17,13 @@ import {
 } from './rules.ts';
 import { raceEntry, raceForFans, raceForGoal, raceNow, ranEnough } from './race.ts';
 import {
+  scenarioBuilds,
   scenarioDeadline,
   scenarioOuting,
   scenarioRaceWastes,
   scenarioSave,
   scenarioSpecial,
+  scenarioWaits,
   scenarioWastes,
   styleOf,
 } from './scenario.ts';
@@ -381,7 +383,18 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     factor && special?.why === 'friendship' && !special.hint
       ? trainings.filter((c) => c.kind === 'training' && !!c.facts.hint && isSafe(c.facts))
       : [];
-  const use = special && ranked?.rank === 'first' ? [...byHint, special] : [];
+  // 데뷔 전에 특훈권을 버리지 않으면서 우정을 쌓는 훈련이 있으면 그것부터 하고, 섬 특훈은 다음 턴에 한다. 그런 훈련끼리의 순서는 그대로다
+  const builds =
+    ranked?.rank === 'first'
+      ? trainings.filter(
+          (c): c is Training =>
+            c.kind === 'training' &&
+            c.facts.bond > 0 &&
+            (energy == null ? isSafe(c.facts) : worthRisk(c)) &&
+            scenarioWaits(i, ranked, c.facts.stat),
+        )
+      : [];
+  const use = special && ranked?.rank === 'first' ? [...byHint, ...builds, special] : [];
   const rest = safe ? [] : tired;
   // 섬 특훈은 실패하지 않고 체력을 쓰지 않아, 체력이 낮아도 휴식보다 먼저 할 수 있다. 의욕도 낮으면 외출이 그보다 먼저다
   const low = energy == null ? [] : mood ? (use.length ? [] : rest) : [...last, ...use, ...rest];
@@ -421,6 +434,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     deadline,
     special,
     rank: ranked?.rank,
+    builds,
     energy,
     enough,
     late,
@@ -442,6 +456,10 @@ const tooRiskyAlt = (c: TurnChoice): boolean =>
 /** 지금 쓰지 않으면 특훈권을 잃음 */
 const losing = (c: TurnChoice | null) =>
   c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring');
+
+/** 곧 버려질 섬 특훈보다 앞에 둔, 우정을 쌓는 훈련(데뷔 전) */
+const isBuild = ({ builds }: Pick<LineUp, 'builds'>, c: TurnChoice | null) =>
+  c?.kind === 'training' && builds.some((b) => same(b, c));
 
 /** 기믹을 보기 전의 추천과 대안 */
 function firstTwo(
@@ -599,14 +617,16 @@ function withLate(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
 }
 
 /** 읽으면 바뀔 수 있는 훈련이 있으면 추천은 다시 눌러 보기, 대안은 읽은 것에서 고른 추천이다 */
-function withReread(
-  i: AdviceInput,
-  { facts, trainings, rank, line }: LineUp,
-  base: TurnAdvice,
-): TurnAdvice {
+function withReread(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
+  const { facts, trainings, rank, line, special } = lined;
   const { pick, alt } = base;
   const risky = pick ? undefined : line.find((c) => tooRisky(i, c));
-  const again = reread(i, facts, pick, !!risky);
+  // 섬 특훈을 미루고 고른 훈련이면, 실패율을 읽었을 때 그 자리에 설 수 있는 훈련만 묻는다
+  const rivals =
+    special && rank && isBuild(lined, pick)
+      ? facts.filter((f) => f.bond > 0 && scenarioWaits(i, { choice: special, rank }, f.stat))
+      : facts;
+  const again = reread(i, rivals, pick, !!risky);
   if (!again) return base;
   const asked = (c: TurnChoice | null) =>
     c?.kind === 'training' && again.stats.includes(c.facts.stat);
@@ -654,16 +674,24 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
   const ticket = off.has('scenario') ? null : scenarioRaceWastes(i);
   const tell = (c: TurnChoice | null) => {
     if (ticket && c?.kind === 'race') return { ...c, ticket };
+    if (alt?.kind === 'special' && c === pick && isBuild(lined, pick))
+      return { ...pick!, later: true as const };
+    if (c?.kind === 'special' && c.why === 'expiring' && !off.has('bond') && scenarioBuilds(i))
+      return { ...c, builds: true as const };
     // 건설 Pt를 아끼려는 외출이면 늘 사진집이다
     const tucker = c?.kind === 'outing' && c.why === 'save' ? 'photo' : book;
     return tucker && c?.kind === 'outing' ? { ...c, tucker } : c;
   };
   // 눌러 보라는 말은 한 턴에 하나까지다
   const order = orderBy(pointsOf(i));
+  // 대안 자리를 섬 특훈이 써서 빠진, 안 눌러 본 우정 훈련이나 힌트도 여기서 알린다
+  const lit = isBuild(lined, pick) ? openPress(i, lined.trainings, pick) : undefined;
   const more =
     pick?.kind === 'press' || alt?.kind === 'press'
       ? null
-      : pressMore(i, off, pick, (a, b) => order(a, b) < 0, lined.deadline);
+      : lit?.kind === 'press'
+        ? lit.stats[0]
+        : pressMore(i, off, pick, (a, b) => order(a, b) < 0, lined.deadline);
   const told = tell(pick);
   return { pick: told && more ? { ...told, more } : told, alt: tell(alt) };
 }
@@ -709,7 +737,11 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
   // 때를 놓치면 안 되는 것과 체력은 기믹보다 앞선다. 추천할 것이 없는데 급하지 않은 기믹만 있으면 대안만 내지 않는다
   const must =
     !!pick &&
-    ((pick.kind === 'race' && pick.why !== 'entry' && pick.last) || completes(pick) || lost(pick));
+    ((pick.kind === 'race' && pick.why !== 'entry' && pick.last) ||
+      completes(pick) ||
+      lost(pick) ||
+      // 섬 특훈을 미루고 앞에 둔 훈련도 섬 특훈처럼 기믹보다 먼저다
+      (lost(alt) && isBuild(lined, pick)));
   if (must || late || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
   const open = openPress(i, lined.trainings, ask);
   const next = [lost(alt) ? alt : null, without(open, ask), second, pick, alt].find(

@@ -117,6 +117,13 @@ export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-
 export const islandReady = (i: AdviceInput): boolean =>
   (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []).at(-1)?.state === 'ready';
 
+/** 아직 첫 특훈권(파란 줄) 앞이라고 읽었는지. 메인의 줄이 확실하고, 없으면 눌러 본 훈련 하나라도 파란 줄을 가리키는지 본다 */
+function beforeTicket(i: AdviceInput): boolean {
+  const main = i.turn?.islandMain?.goal;
+  if (main) return main === 'ticket';
+  return (i.menus ?? []).some((r) => r.island?.goal === 'ticket');
+}
+
 /**
  * 이 훈련을 하면 다음 특훈권(게이지의 절반이나 끝)에 닿아 지금 가진 특훈권이 버려짐. 게임이 '보유하고 있는 섬 특훈권이 만료됩니다'라고
  * 묻는 때와 같다(D370)
@@ -125,7 +132,9 @@ export function islandWastes(i: AdviceInput, stat: StatName): boolean {
   const { turn = 0 } = i.turn ?? {};
   if (turn <= 0 || turn > ONE_TICKET_LAST_TURN || !islandReady(i)) return false;
   const read = (i.menus ?? []).findLast((r) => r.selected === stat && r.island)?.island;
-  return !!read && !read.done && !!read.goal && read.left === 0;
+  if (!read || read.done || !read.goal) return false;
+  // 파란 선을 넘는 훈련은 화면에 완성까지 남은 양이 보인다
+  return read.left === 0 || (read.goal === 'plan' && beforeTicket(i));
 }
 
 /** 레이스로 다음 특훈권에 닿아 지금 가진 것이 버려지는지(D385). 뜻은 `TurnChoice.ticket`. 아니면 null */
@@ -201,6 +210,30 @@ export interface RankedSpecial {
   choice: Extract<TurnChoice, { kind: 'special' }>;
   rank: SpecialRank;
 }
+
+/**
+ * 데뷔 전에 우정을 쌓을 훈련을 곧 버려질 섬 특훈보다 먼저 둘 만한지(사용자 결정 2026-12-29). 그 훈련으로는 특훈권이 버려지지 않고 다음 턴에
+ * 섬 특훈을 할 수 있을 때만이다: 둘 다 챙긴다. 이번 훈련으로 버려지면 섬 특훈이 먼저다. 섬 특훈에는 덱의 서포트가 모두 모이고 한 명당 훈련과 같은
+ * 만큼(+7쯤) 올라, 어느 훈련보다 적은 사람의 우정을 올리는 일이 없다(근거는 지시서 T21 결정 기록).
+ * 섬 특훈에 우정 훈련이 많이 모였으면 그것이 먼저다. 그 수를 아직 못 읽었으면 없는 것으로 본다: 데뷔 전에는 거의 늘 0명이라, 섬 특훈을 먼저
+ * 보였다가는 곧 뒤집힌다(D387)
+ */
+export function islandWaits(i: AdviceInput, { choice }: RankedSpecial, stat: StatName): boolean {
+  const { turn = 0, turnsLeft = null } = i.turn ?? {};
+  // 데뷔전과 레이스 날에는 메뉴가 없다
+  if (choice.why !== 'expiring' || turn >= DEBUT_TURN - 1 || turnsLeft === 1) return false;
+  if ((choice.friends ?? 0) >= SPECIAL_FRIENDS) return false;
+  const read = (i.menus ?? []).findLast((r) => r.selected === stat && r.island)?.island;
+  if (!read?.goal || !read.left) return false;
+  // 파란 선을 넘는 훈련도 완성까지 남은 양이 보인다. 데뷔 전에는 계획이 하나뿐이라 특훈권이 있으면 그 선은 이미 지났다([실황] 특훈권이
+  // 있는 180턴 가운데 179턴). 아직 앞이라고 읽었을 때만 넘는 것으로 본다
+  return read.goal === 'ticket' || !beforeTicket(i);
+}
+
+/** 데뷔 전에 이번 훈련으로 특훈권이 버려짐: 섬 특훈이 우정도 올리고 특훈권도 지킨다 */
+export const islandBuilds = (i: AdviceInput): boolean =>
+  (i.turn?.turn ?? DEBUT_TURN) < DEBUT_TURN &&
+  (i.menus ?? []).some((r) => islandWastes(i, r.selected));
 
 /** 다음 특훈권이 곧 나올 때 우정 수에 따라 어디에 둘지. 이 이유로 말하지 않으면 null */
 function expiringRank(i: AdviceInput, friends: number | null): SpecialRank | null {

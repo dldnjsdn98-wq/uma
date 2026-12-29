@@ -73,6 +73,12 @@ function trainingReason(
   const { facts: f, versus } = c;
   const plain = f.plan == null && !f.friendship && !f.bond && !f.hint && !f.fill;
   if (c.ticket) return ticketReason(c, factor);
+  if (c.later) {
+    const risk = f.failRate === 0 ? [] : [t.fail(f.failRate)];
+    const say = (more: boolean) => `${[t.bond(f.bond, more), ...risk].join(', ')}. ${t.later}`;
+    const full = say(f.bondMore);
+    return full.length <= REASON_MAX ? full : say(false);
+  }
   if (c.gimmick && plain && !versus)
     return f.failRate === 0
       ? gimmickReason(c.gimmick)
@@ -322,8 +328,9 @@ function ownText(
     case 'special':
       return {
         title: t.special.title,
-        reason:
-          c.why === 'expiring' || c.why === 'camp'
+        reason: c.builds
+          ? t.special.builds
+          : c.why === 'expiring' || c.why === 'camp'
             ? t.special[c.why]
             : t.special[c.why](c.friends!),
         help: [t.special.help, ...(c.hint ? [t.special.hint] : [])].join('. '),
