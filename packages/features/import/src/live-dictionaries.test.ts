@@ -8,12 +8,30 @@ import { factorNamesOf } from './live-dictionaries.ts';
 const races = createNameDictionary(factorNamesOf(index.items, catalog));
 const all = createNameDictionary(factorNamesOf(index.items, catalog, details.items));
 const plain = createNameDictionary(factorNamesOf(index.items, { ...catalog, raceNames: [] }));
-const onlyRaces = createNameDictionary(catalog.raceNames);
+const onlyRaces = createNameDictionary([
+  ...catalog.raceNames,
+  ...details.items.filter((f) => f.kind === 'race' && f.localized).map((f) => f.name),
+]);
 
 describe('인자 이름 사전에 레이스 이름을 더함(FAC-11)', () => {
   it('레이스 이름은 그대로 읽힌다', () => {
     for (const name of catalog.raceNames)
       expect(races.correct(name)).toMatchObject({ similarity: 1, ambiguous: false });
+  });
+
+  it('게임이 줄여 쓰는 레이스 이름을 안다. 빈칸이 없어도 같다(D392)', () => {
+    for (const name of [
+      '페브러리 S',
+      '스프린터스 S',
+      '호프풀 S',
+      '아사히배 FS',
+      '한신 JF',
+      '마일 CS',
+    ])
+      for (const raw of [name, name.replace(' ', '')])
+        expect(all.correct(raw), raw).toEqual({ name, similarity: 1, ambiguous: false });
+    // 효과 데이터와 빈칸만 다른 이름은 하나로 둔다
+    expect(all.correct('텐노상(봄)')).toMatchObject({ name: '텐노상(봄)', ambiguous: false });
   });
 
   it('스킬·특수 인자 이름은 한 글자를 빠뜨리거나 잘못 읽어도 레이스 이름으로 바뀌지 않는다', () => {
@@ -31,7 +49,7 @@ describe('인자 이름 사전에 레이스 이름을 더함(FAC-11)', () => {
           // 레이스 이름과 비슷하지 않으면 바뀔 수 없다(전체 사전을 두 번 훑는 시간을 아낀다)
           if (!onlyRaces.correct(raw)) continue;
           const before = plain.correct(raw);
-          const after = races.correct(raw);
+          const after = all.correct(raw);
           // 전에 맞게 고치던 것만 본다
           if (
             before?.name === name &&

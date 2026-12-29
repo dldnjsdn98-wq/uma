@@ -99,6 +99,32 @@ const DONE_WITHIN_MS = 2000;
  * 본 것일 수 있다. 이보다 훨씬 길면 그 사이를 못 본 것이라 믿지 않는다
  */
 const CONFIRM_GAP_MS = 4000;
+/** 확인 창의 카드 자리를 한 번 본 것 */
+interface List {
+  sig: Uint8Array;
+  /** 카드의 윗변과, 읽은 카드의 이름 */
+  tops: readonly number[];
+  read: Map<number, string>;
+  /** 글자로 못 읽은 횟수와 아직 못 읽은 카드 수 */
+  tries: number;
+  left: number;
+  /** 모두 몇 장인지. 모르면 null */
+  total: number | null;
+}
+
+/**
+ * 카드를 모두 본 확인 창에서 카드마다 읽은 이름들. 창이 나타나거나 닫히며 흐려진 프레임은 같은 카드를 다르게 읽는다: 읽은 이름을
+ * 모두 배운 것으로 치면 카드보다 많아진다(D391)
+ */
+interface WholeList {
+  /** 이 모양을 본 프레임 수 */
+  frames: number;
+  /** 카드마다 이름 키 → 원문과 그렇게 보인 프레임 수 */
+  cards: Map<string, { text: string; frames: number }>[];
+}
+
+type Vote = [key: string, seen: { text: string; frames: number }];
+
 /** 고른 줄의 이름이 확인 창의 어느 이름과도 이만큼 닮지 않았으면 다시 고른 것이다 */
 const SAME_NAME = 0.6;
 
@@ -112,14 +138,9 @@ export function trainingLearnedRecognizer(
   let names = new Map<string, string>();
   let count = 0;
   let title: { sig: Uint8Array; kind: 'confirm' | 'done' | null } | null = null;
-  /** 확인 창의 카드 자리: 그림 서명, 읽은 카드(윗변), 글자로 못 읽은 횟수, 아직 못 읽은 카드 수, 모두 몇 장인지(모르면 null) */
-  let list: {
-    sig: Uint8Array;
-    read: Set<number>;
-    tries: number;
-    left: number;
-    total: number | null;
-  } | null = null;
+  let list: List | null = null;
+  /** 카드 수마다 모은 이름. 카드 수를 잘못 센 프레임이 섞여도 오래 본 쪽을 쓴다 */
+  let whole = new Map<number, WholeList>();
   let confirmed = false;
   /** 확인 창을 마지막으로 본 때와, 그 뒤에 스킬 화면을 처음 본 때(아직이면 null) */
   let confirmAt = -Infinity;
@@ -130,6 +151,7 @@ export function trainingLearnedRecognizer(
     names = new Map();
     title = null;
     list = null;
+    whole = new Map();
     confirmed = false;
     awayAt = null;
     chosen = [];
@@ -191,12 +213,15 @@ export function trainingLearnedRecognizer(
     const all: Rect = { ...edge, x: left + NAME.x * unit, width: NAME.width * unit };
     const sig = regionSignature(await ctx.analyzer.crop(id, all, 400), 16, 32);
     const same = !!list && signatureMaxDiff(sig, list.sig) <= CHANGED;
-    if (same && (!list!.left || list!.tries >= NAME_TRIES)) return;
-    const now = same ? list! : { sig, read: new Set<number>(), tries: 0, left: 0, total: null };
+    if (same && (!list!.left || list!.tries >= NAME_TRIES)) return tally(list!);
+    const now = same
+      ? list!
+      : { sig, read: new Map<number, string>(), tops: [], tries: 0, left: 0, total: null };
     const strip = await ctx.analyzer.crop(id, edge, 4096);
     const k = edge.height / strip.height;
-    const { tops, all: whole } = cardTops(strip, (CARD.minHeight * unit) / k);
-    now.total = whole && !covered(frame, edge, 0) ? tops.length : null;
+    const { tops, all: complete } = cardTops(strip, (CARD.minHeight * unit) / k);
+    now.tops = tops;
+    now.total = complete && !covered(frame, edge, 0) ? tops.length : null;
     let failed = !tops.length;
     let hidden = 0;
     for (const y of tops) {
@@ -215,7 +240,7 @@ export function trainingLearnedRecognizer(
       const { text } = await readRegion(frame, ctx, name, { latin: true });
       if (text && text.length >= 2) {
         names.set(voteKey(text), text);
-        now.read.add(y);
+        now.read.set(y, text);
       } else failed = true;
     }
     if (failed) now.tries++;
@@ -227,6 +252,33 @@ export function trainingLearnedRecognizer(
     now.left = unread;
     // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다
     list = now;
+    tally(now);
+  }
+
+  /** 이 프레임에 보인 카드마다의 이름에 한 표씩 더한다 */
+  function tally({ total, tops, read }: List) {
+    if (!total) return;
+    const seen = whole.get(total) ?? { frames: 0, cards: tops.map(() => new Map()) };
+    whole.set(total, seen);
+    seen.frames++;
+    tops.forEach((y, i) => {
+      const text = read.get(y);
+      if (!text) return;
+      const votes = seen.cards[i]!;
+      const key = voteKey(text);
+      votes.set(key, { text, frames: (votes.get(key)?.frames ?? 0) + 1 });
+    });
+  }
+
+  /** 카드를 모두 읽은 창이면 카드마다 하나씩의 이름. 표가 같으면 스킬 화면에서 고른 이름과 닮은 쪽 */
+  function namesByCard(): string[] | null {
+    const [best] = [...whole.values()].sort((a, b) => b.frames - a.frames);
+    if (!best?.cards.every((votes) => votes.size)) return null;
+    const known = (key: string) => Math.max(0, ...chosen.map((n) => similarity(voteKey(n), key)));
+    return best.cards.map((votes) => {
+      const better = ([a, x]: Vote, [b, y]: Vote) => y.frames - x.frames || known(b) - known(a);
+      return [...votes].sort(better)[0]![1].text;
+    });
   }
 
   return {
@@ -248,6 +300,7 @@ export function trainingLearnedRecognizer(
         if (awayAt !== null) {
           names = new Map();
           list = null;
+          whole = new Map();
           awayAt = null;
           confirmed = false;
         }
@@ -262,7 +315,9 @@ export function trainingLearnedRecognizer(
       // 확인 창은 고른 줄을 모두 산다. 못 읽은 카드가 있으면 고른 표시를 보던 줄로 채우되, 창의 카드 수와 꼭 맞을 때만이다:
       // 사지 않은 스킬을 배운 것으로 적느니 못 배운 것으로 남긴다
       let filled = 0;
-      if (confirmed && list?.left) {
+      const byCard = confirmed ? namesByCard() : null;
+      if (byCard) names = new Map(byCard.map((n) => [voteKey(n), n]));
+      else if (confirmed && list?.left) {
         const more = new Map(
           chosen.map((n) => [voteKey(n), n] as const).filter(([k]) => !names.has(k)),
         );
@@ -288,8 +343,11 @@ export function trainingLearnedRecognizer(
         acquired: true,
         raw: [name],
       }));
-      ctx.debug?.(`UmaCapture learned batch=${batch} skills=${out.length} picked=${filled}`);
+      ctx.debug?.(
+        `UmaCapture learned batch=${batch} skills=${out.length} cards=${byCard?.length ?? 'n'} picked=${filled}`,
+      );
       names = new Map();
+      whole = new Map();
       return out;
     },
   };

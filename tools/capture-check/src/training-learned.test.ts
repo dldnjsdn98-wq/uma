@@ -132,6 +132,33 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     expect(await run([confirm, confirm, done, done])).toEqual([]);
   }, 60_000);
 
+  it('확인 창이 흐려진 프레임에서 같은 카드를 다르게 읽어도 카드 수만큼만 낸다(D391)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    // 카드들이 옅어지고 한 이름의 앞부분이 지워진 그림: 카드 수는 같고 글자만 달리 읽힌다
+    const { width } = confirm;
+    const faded = { ...confirm, data: new Uint8ClampedArray(confirm.data) };
+    for (let i = 100 * width * 4; i < 600 * width * 4; i++) if (i % 4 < 3) faded.data[i]! += 18;
+    for (let y = 280; y < 330; y++)
+      for (let x = 170; x < 215; x++)
+        faded.data.copyWithin((y * width + x) * 4, (y * width + 520) * 4, (y * width + 521) * 4);
+    for (const dialogs of [
+      [confirm, confirm, faded],
+      [faded, confirm, confirm],
+      // 한 장씩만 봤으면 스킬 화면에서 고른 이름과 닮은 쪽이다
+      [confirm, faded],
+      [faded, confirm],
+    ]) {
+      const learned = (await run([picked, picked, ...dialogs, done, done])).filter(
+        (e) => e.acquired,
+      );
+      expect(learned.map((e) => hangul(e.name))).toEqual(NAMES);
+    }
+  }, 120_000);
+
   it('확인 창과 완료 창 사이에 스킬 화면이 잠깐 보여도 배운 것으로 낸다(D366)', async () => {
     const [picked, confirm, done] = [
       await load('skill_buy_selected'),

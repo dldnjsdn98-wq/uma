@@ -1,5 +1,5 @@
 /** 실시간 인식이 OCR 결과를 맞춰 볼 이름 사전(인자 이름, SSR 서포트 이름·칭호) */
-import type { SupportName } from '@uma/capture';
+import { factorKey, type SupportName } from '@uma/capture';
 import { createDataClient, fetchFromBaseUrl } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import { catalog, loadCatalog } from './catalog.ts';
@@ -23,22 +23,27 @@ const BASE_FACTORS = [
   '추입',
 ];
 /**
- * 인자 이름 사전: 청·적 인자, 스킬, 특수 인자, 레이스, 시나리오 인자. 시나리오 인자는 효과 데이터(details)에만 있다. 그 데이터의
- * 나머지는 표기만 다른 이름(텐노상 (봄))이나 미출시라 넣지 않는다: 같은 이름이 둘이면 애매한 것으로 본다
+ * 인자 이름 사전: 청·적 인자, 스킬, 특수 인자, 레이스, 시나리오 인자. 시나리오 인자와 게임이 줄여 쓰는 레이스 이름(페브러리 S,
+ * 한신 JF)은 효과 데이터(details)에만 있다(D392). 빈칸만 다른 이름(텐노상 (봄))은 넣지 않는다: 같은 이름이 둘이면 애매한 것으로 본다
  */
 export const factorNamesOf = (
   skills: readonly { name: string }[],
   catalog: { items: readonly { name: string }[]; raceNames: readonly string[] },
   details: readonly { name: string; kind: string | null; localized: boolean }[] = [],
-): string[] => [
-  ...new Set([
+): string[] => {
+  const names = [
     ...BASE_FACTORS,
     ...skills.map((s) => s.name),
     ...catalog.items.map((f) => f.name),
     ...catalog.raceNames,
     ...details.filter((f) => f.kind === 'scenario' && f.localized).map((f) => f.name),
-  ]),
-];
+  ];
+  const known = new Set(names.map(factorKey));
+  const races = details.filter(
+    (f) => f.kind === 'race' && f.localized && !known.has(factorKey(f.name)),
+  );
+  return [...new Set([...names, ...races.map((f) => f.name)])];
+};
 let dictionary: Promise<string[]> | null = null;
 /** 도감을 못 읽으면 기본 인자만(다음에 다시 시도) */
 export function factorDictionary(): Promise<string[]> {

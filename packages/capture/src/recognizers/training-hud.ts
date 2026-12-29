@@ -25,6 +25,7 @@ import {
 } from './training-region.ts';
 import { createGoalReader } from './training-goal.ts';
 import { createIslandMainReader, islandMainAreas } from './training-island.ts';
+import { createMainButtons } from './training-main.ts';
 import { createMenuWatch } from './training-menu.ts';
 import {
   createNumberReader,
@@ -274,6 +275,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   const readGoal = createGoalReader();
   const readRaceDay = createRaceDayReader();
   const readIslandMain = createIslandMainReader();
+  const mainButtons = createMainButtons();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -371,7 +373,10 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       );
       const islandMain =
         !menu && (await attempt(ctx, 'island main', () => readIslandMain(frame, ctx, dateKey)));
-      if (islandMain) noteMain(frame, islandMainAreas(frame));
+      const main = !menu && frame.info.kind === 'training-hud';
+      const soft = await attempt(ctx, 'main buttons', () => mainButtons(frame, ctx, main));
+      if (main)
+        noteMain(frame, { avoid: islandMain ? islandMainAreas(frame) : [], soft: soft ?? [] });
       const full: RecognitionEvent = {
         ...e,
         ...(goal && { goal }),
