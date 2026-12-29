@@ -96,6 +96,20 @@ describe('generated 데이터', () => {
     }
   });
 
+  it('시나리오 이벤트: 시나리오가 있고, 공통 이벤트와 id·제목이 겹치지 않는다', async () => {
+    const data = createDataClient({ fetchJson: readFromDirectory() });
+    const [{ items }, common, scenarios] = await Promise.all([
+      data.trainingEvents('scenario'),
+      data.trainingEvents('common'),
+      data.load('scenarios'),
+    ]);
+    const known = new Set(scenarios.items.map((s) => s.id));
+    const all = [...items, ...common.items];
+    for (const e of items) expect(known.has(e.scenarioId), e.nameKo).toBe(true);
+    expect(new Set(all.map((e) => e.id)).size).toBe(all.length);
+    expect(new Set(all.map((e) => e.nameKo)).size).toBe(all.length);
+  });
+
   it('id는 모두 문자열, 서버 날짜 필드가 모두 있다', async () => {
     const data = createDataClient({ fetchJson: readFromDirectory() });
     const [cards, supports] = await Promise.all([data.load('cards'), data.load('supports')]);

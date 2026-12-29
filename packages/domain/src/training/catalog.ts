@@ -5,6 +5,7 @@
 import type {
   EventChoice,
   EventReward,
+  ScenarioEvent,
   TrainingEvent,
   TrainingEventsCommonFile,
   TrainingEventsFile,
@@ -13,11 +14,12 @@ import type {
 import { choiceResults } from '../event-chain/index.ts';
 import { gradeSymbolCandidates, hangulKey, similarity, textKey } from './text.ts';
 
-/** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통, 여러 카드에 같은 이벤트가 있어 어느 카드인지 모름 */
+/** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통, 시나리오, 여러 카드에 같은 이벤트가 있어 어느 카드인지 모름 */
 export type EventOwner =
   | { kind: 'support'; id: string; slot: number }
   | { kind: 'chara'; id: string }
   | { kind: 'common' }
+  | { kind: 'scenario'; id: string }
   | { kind: 'shared' };
 
 export interface IndexedEvent {
@@ -38,6 +40,8 @@ export interface DeckEventFiles {
   supports: readonly ({ id: string; file: TrainingEventsFile | null } | null)[];
   chara?: { id: string; file: TrainingEventsFile | null } | null;
   common?: TrainingEventsCommonFile | null;
+  /** 시나리오 이벤트(`scenarioEventsOf`). 대조에만 쓰고 소유자별 목록에는 넣지 않는다: 여러 번 나오는 것이 있다 */
+  scenario?: readonly ScenarioEvent[];
   /** 어느 카드의 것인지 모르는 이벤트(`distinctEvents`). 대조에만 쓰고 소유자별 목록(남은 이벤트)에는 넣지 않는다 */
   shared?: readonly TrainingEvent[];
 }
@@ -69,6 +73,12 @@ export const variesByCard = (index: EventIndex, x: IndexedEvent): boolean =>
       o.event.step === x.event.step,
   );
 
+/** 지금 시나리오의 이벤트. 시나리오를 모르면(id = null) 모두 */
+export const scenarioEventsOf = (
+  items: readonly ScenarioEvent[],
+  id: string | null,
+): ScenarioEvent[] => items.filter((e) => id === null || e.scenarioId === id);
+
 /** 덱 이벤트 대조표. 육성마 파일의 commonEventIds가 있으면 공통 이벤트는 그것만 넣는다 */
 export function buildEventIndex(files: DeckEventFiles): EventIndex {
   const owners: { owner: EventOwner; events: IndexedEvent[] }[] = [];
@@ -96,6 +106,14 @@ export function buildEventIndex(files: DeckEventFiles): EventIndex {
         ? files.common.items.filter((e) => allow.includes(e.id))
         : files.common.items;
     add({ kind: 'common' }, items);
+  }
+  for (const { scenarioId, ...event } of files.scenario ?? []) {
+    seen.add(event.id);
+    all.push({
+      event,
+      owner: { kind: 'scenario', id: scenarioId },
+      key: textKey(event.nameKo),
+    });
   }
   for (const event of files.shared ?? [])
     if (!seen.has(event.id)) {
@@ -344,6 +362,8 @@ export interface RewardSummary {
   hints: { skillId: string | null; name: string; hintLv: number | null }[];
   /** 상태 획득·해소 등 그 밖의 효과(원문 이름) */
   statuses: { name: string; gain: boolean }[];
+  /** 시나리오에만 있는 것. 양을 모르면 range = null */
+  scenario: { name: string; range: Range | null }[];
   chainEnd: boolean;
 }
 
@@ -353,6 +373,8 @@ export interface ChoiceSummary extends RewardSummary {
   kind: EventChoice['kind'];
   /** 여러 결과 가운데 하나만 받거나 분기 이름("성공 시" 등)이 있음 */
   branched: boolean;
+  /** 결과를 모름(자료에 결과가 없음) */
+  unknown: boolean;
   /** 이 가운데 하나만 받는다(하나뿐이면 비어 있음). 위의 값은 이것을 모두 합친 범위다 */
   branches: (RewardSummary & { when: string | null })[];
   /** 조건(원문)이 맞으면 위에 더해 받는 것 */
@@ -375,6 +397,7 @@ function summarizeRewards(outcomes: readonly { rewards: readonly EventReward[] }
     bond: null,
     hints: [],
     statuses: [],
+    scenario: [],
     chainEnd: false,
   };
   const hintKeys = new Set<string>();
@@ -412,6 +435,13 @@ function summarizeRewards(outcomes: readonly { rewards: readonly EventReward[] }
         case 'chainEnd':
           s.chainEnd = true;
           break;
+        case 'scenario': {
+          const had = s.scenario.find((x) => x.name === r.nameKo);
+          const range = r.value === undefined ? null : widen(had?.range, r.value);
+          if (had) had.range = range ?? had.range;
+          else s.scenario.push({ name: r.nameKo, range });
+          break;
+        }
         default:
           break;
       }
@@ -427,6 +457,7 @@ export function summarizeChoice(choice: EventChoice): ChoiceSummary {
     label: choice.label,
     kind: choice.kind,
     ...summarizeRewards(results),
+    unknown: !choice.outcomes.length,
     branched: results.length > 1 || results.some((o) => o.when !== null),
     branches:
       results.length > 1 ? results.map((o) => ({ when: o.when, ...summarizeRewards([o]) })) : [],

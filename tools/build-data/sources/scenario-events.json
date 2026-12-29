@@ -1,0 +1,87 @@
+{
+  "note": "인벤 이벤트 선택지 검색기에 없는 시나리오 이벤트. 결과를 확인하지 못한 선택지는 비워 둔다",
+  "sources": [
+    {
+      "name": "한국 서버 육성 기록",
+      "checkedAt": "2026-12-29",
+      "note": "tools/live-runs의 이벤트.csv에서 고른 선택지와 결과를 셌다"
+    }
+  ],
+  "items": [
+    {
+      "scenarioId": "mujinto",
+      "nameKo": "터커 씨의 포상!",
+      "choices": [
+        {
+          "label": "무인도 개척에 도움이 될 것 같은 책",
+          "rewards": [
+            {
+              "type": "skillPt",
+              "value": 3
+            },
+            {
+              "type": "scenario",
+              "nameKo": "발전 Pt",
+              "value": 80
+            }
+          ]
+        },
+        {
+          "label": "트레센섬의 멋진 사진집",
+          "rewards": [
+            {
+              "type": "skillPt",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "reason": "T28 G2. 터커 브라인과의 외출 뒤에 나온다. 사진집의 결과로 화면에 나온 것은 스킬 Pt +3뿐이다"
+    },
+    {
+      "scenarioId": "mujinto",
+      "nameKo": "트레센섬 인증마크",
+      "choices": [
+        {
+          "label": "아이네스 후진",
+          "rewards": null
+        },
+        {
+          "label": "골드 시티",
+          "rewards": null
+        },
+        {
+          "label": "메지로 라이언",
+          "rewards": null
+        },
+        {
+          "label": "사쿠라 치요노 오",
+          "rewards": null
+        },
+        {
+          "label": "타마모 크로스",
+          "rewards": [
+            {
+              "type": "skillHint",
+              "skillId": "201612",
+              "nameKo": "꼬리 솟구쳐 오르기",
+              "hintLv": 1
+            }
+          ]
+        },
+        {
+          "label": "터커 브라인",
+          "rewards": [
+            {
+              "type": "skillHint",
+              "skillId": "200461",
+              "nameKo": "텐션 오르는데!",
+              "hintLv": 1
+            }
+          ]
+        }
+      ],
+      "reason": "T28 G2. 시니어 9월 전반. 고른 것을 본 선택지는 둘뿐이다"
+    }
+  ]
+}

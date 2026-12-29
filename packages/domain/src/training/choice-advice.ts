@@ -643,9 +643,11 @@ function alike(options: readonly Option[]): boolean {
           x.flatMap((r) =>
             r.type === 'skillHint' || r.type === 'skill' || r.type === 'status'
               ? [`${r.type}:${r.nameKo}`]
-              : r.type === 'chainEnd'
-                ? [r.type]
-                : [],
+              : r.type === 'scenario'
+                ? [`${r.type}:${r.nameKo}:${r.value ?? ''}`]
+                : r.type === 'chainEnd'
+                  ? [r.type]
+                  : [],
           ),
         ),
       ),

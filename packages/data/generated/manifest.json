@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "133262c66f436390543b8fd9a3a85f3ec1bd8adb9465e09dbdbda55ec8c9ccb8",
+  "contentHash": "a9981ee7294d3d44d14dc99aa1ceebb585ad6acbdb76815014708b857a235dcf",
   "files": [
     {
       "path": "affinity.json",
@@ -2209,6 +2209,12 @@
       "bytes": 33517,
       "sha256": "bfe27055a83c5a1327903986c49cae942c234e203728401105db808db27ef0e1",
       "items": 52
+    },
+    {
+      "path": "events/scenario.json",
+      "bytes": 1637,
+      "sha256": "421458f171d1beac8299bf98035f4d6720f07cf4ad383733c90b1987afccda6c",
+      "items": 2
     },
     {
       "path": "events/support/10001.json",
