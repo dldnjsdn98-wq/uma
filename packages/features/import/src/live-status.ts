@@ -13,12 +13,26 @@ export interface LiveStatus {
   frames: number;
   /** 재획득 화면을 읽었을 때만: 읽는 회차와 줄 수 한 줄 */
   reroll?: string | null;
+  /** 재획득 화면을 읽는 동안만: 읽어 둔 회차로 견준 추천(FAC-11). 추천이 없으면 싣지 않는다 */
+  rerollPick?: LiveRerollPick;
   /** 읽은 본인 인자(버블의 [본인 인자 저장]). 없으면 싣지 않는다 */
   own?: LiveOwn;
   /** 우리 패널이 읽을 자리를 덮어 읽지 못한다('factor' = 인자 상세). 덮지 않았으면 싣지 않는다 */
   covered?: 'factor';
   /** 인식 진단일 때만: 진단 한 줄 */
   diag: string | null;
+}
+
+/** 회차 추천 문구. 만드는 곳은 인자 평가의 `rerollPickFor` */
+export interface LiveRerollPick {
+  /** 추천한 회차, 또는 비슷하거나 앞선 회차 */
+  title: string;
+  /** 이유 */
+  text: string;
+  /** 대안 하나 */
+  more: string | null;
+  /** 덜 읽어 뺀 회차 */
+  note: string | null;
 }
 
 export interface LiveOwn {
@@ -32,6 +46,13 @@ export interface LiveOwn {
   saved?: boolean;
 }
 
+const pickText = ({ title, text, more, note }: LiveRerollPick): LiveRerollPick => ({
+  title,
+  text,
+  more,
+  note,
+});
+
 export function toLiveStatus(i: {
   running: boolean;
   paused: boolean;
@@ -39,6 +60,7 @@ export function toLiveStatus(i: {
   counts: { cards: number; supports: number; factors: number };
   frames: number;
   reroll?: string | null;
+  rerollPick?: LiveRerollPick | null;
   own?: LiveOwn | null;
   covered?: boolean;
   diag: string | null;
@@ -57,6 +79,7 @@ export function toLiveStatus(i: {
     counts: { ...i.counts },
     frames: i.frames,
     reroll: i.reroll ?? null,
+    ...(i.rerollPick && i.running && !i.paused && { rerollPick: pickText(i.rerollPick) }),
     ...(i.own && { own: { ...i.own } }),
     ...(i.covered && i.running && !i.paused && { covered: 'factor' as const }),
     diag: i.diag,

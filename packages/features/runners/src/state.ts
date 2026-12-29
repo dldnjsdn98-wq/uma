@@ -1,11 +1,11 @@
 /** 저장 상태와, 화면이 쓰는 분석 값 */
 import { useEffect, useState } from 'preact/hooks';
-import { analyzeRunner, type RunnerAnalysis } from '@uma/domain/runner-analysis';
+import { analyzeRunner, runnerGuideOf, type RunnerAnalysis } from '@uma/domain/runner-analysis';
 import { persisted } from '@uma/runtime';
-import type { Course } from '@uma/schema/data';
+import type { Course, GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { GuideTargets } from '@uma/domain/guides';
-import { loadCourse, type RunnersData } from './data.ts';
+import { loadCourse, loadGuides, type RunnersData } from './data.ts';
 import { toInput } from './model.ts';
 import { runnersStore, type Runner } from './store.ts';
 
@@ -16,6 +16,8 @@ export interface CheckContext {
   data: RunnersData;
   profile: GoalProfile;
   targets: GuideTargets | null;
+  /** 목표 대회의 공략. 목표의 주자와 다른 주자에게 맞는 목록을 고른다 */
+  guides: readonly GuideFile[];
   course: Course | null;
 }
 
@@ -27,20 +29,34 @@ export function analyze(runner: Runner, ctx: CheckContext): RunnerAnalysis {
     card: (runner.cardId && ctx.data.catalog.card(runner.cardId)) || null,
     course: ctx.course,
     targets: ctx.targets,
+    guide: runnerGuideOf(ctx.guides, ctx.profile, runner.cardId),
   });
 }
 
-/** 목표 코스. 읽는 동안 undefined, 코스를 특정하지 못했거나 읽지 못하면 null */
-export function useCourse(courseKey: string | null | undefined): Course | null | undefined {
-  const [loaded, setLoaded] = useState<{ key: string; course: Course | null } | null>(null);
+/** 열쇠가 바뀔 때마다 읽는다. 읽는 동안 undefined, 열쇠가 없으면 none */
+function useKeyed<T>(key: string | null | undefined, load: (key: string) => Promise<T>, none: T) {
+  const [loaded, setLoaded] = useState<{ key: string; value: T } | null>(null);
   useEffect(() => {
-    if (!courseKey) return;
+    if (!key) return;
     let alive = true;
-    void loadCourse(courseKey).then((course) => alive && setLoaded({ key: courseKey, course }));
+    void load(key).then((value) => alive && setLoaded({ key, value }));
     return () => {
       alive = false;
     };
-  }, [courseKey]);
-  if (!courseKey) return null;
-  return loaded?.key === courseKey ? loaded.course : undefined;
+  }, [key]);
+  if (!key) return none;
+  return loaded?.key === key ? loaded.value : undefined;
 }
+
+/** 목표 코스. 읽는 동안 undefined, 코스를 특정하지 못했거나 읽지 못하면 null */
+export const useCourse = (courseKey: string | null | undefined): Course | null | undefined =>
+  useKeyed<Course | null>(courseKey, loadCourse, null);
+
+const NO_GUIDES: readonly GuideFile[] = [];
+/** 목표 대회의 공략. 읽는 동안 undefined, 대회 목표가 아니거나 읽지 못하면 빈 목록 */
+export const useGuides = (goal: GoalProfile['goal'] | undefined) =>
+  useKeyed(
+    goal?.target.kind === 'competition' ? goal.target.competitionId : null,
+    loadGuides,
+    NO_GUIDES,
+  );

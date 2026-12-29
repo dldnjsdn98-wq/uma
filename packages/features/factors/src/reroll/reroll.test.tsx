@@ -2,8 +2,10 @@
 /** 재획득 화면: 회차 넣기 → 비교 → 남긴 회차를 개체로 등록(저장소는 메모리, 인식은 가짜) */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { computed } from '@preact/signals';
 import { buildFactorCatalog } from '@uma/domain/factors';
-import { initRuntime, startFeatures, usePlatform } from '@uma/runtime';
+import type { RerollPickSummary, RerollReading } from '../selectors.ts';
+import { initRuntime, persisted, startFeatures, usePlatform } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 
 const fake = vi.hoisted(() => ({
@@ -91,7 +93,9 @@ const { toast } = await import('@uma/ui');
 const { activeGoalProfile, goalProfileStatus } = await import('@uma/feature-goal/selectors');
 const { default: factors } = await import('../index.ts');
 const { default: FactorsPage } = await import('../FactorsPage.tsx');
-const { deps, ensureCatalog } = await import('../state.ts');
+const { catalog, deps, ensureCatalog } = await import('../state.ts');
+const { rerollPickFor } = await import('../selectors.ts');
+const { prefsStore } = await import('../store.ts');
 const { addRerollRound } = await import('./actions.ts');
 const { rerolls } = await import('./state.ts');
 
@@ -177,11 +181,15 @@ describe('회차 추천(FAC-11)', () => {
     (activeGoalProfile as { value: unknown }).value = profile;
     (goalProfileStatus as { value: unknown }).value = status;
   };
-  const noRequired = async () =>
-    deps().prefs.set({
+  const noRequired = async () => {
+    await deps().prefs.set({
       ...(await deps().prefs.get()),
       criteria: { minSkills: 0, minHidden: 0, required: [] },
     });
+    await waitFor(() =>
+      expect(persisted(prefsStore).value.value.criteria.required).toHaveLength(0),
+    );
+  };
   /** 화면에서 읽어 보낸 것처럼 넣는다(모두 확인 전) */
   const send = async (rounds: Record<number, [string, 1 | 2 | 3 | null][]>, partial?: number) => {
     let id: string | undefined;
@@ -307,6 +315,145 @@ describe('회차 추천(FAC-11)', () => {
     } finally {
       marks.bookmarks = new Set();
     }
+  });
+
+  describe('rerollPickFor(버블)', () => {
+    type Rows = [string, 1 | 2 | 3 | null][];
+    /** 화면에서 읽어 둔 회차 */
+    const read = (n: number, rows: Rows, complete = true): RerollReading => ({
+      round: n,
+      complete,
+      factors: rows.map(([name, stars]) => ({ name, stars })),
+    });
+    /** 비교 화면에 보이는 추천. 버블의 답과 같은 글자여야 한다 */
+    const same = (s: RerollPickSummary | null) => {
+      const shown = panel().cloneNode(true) as HTMLElement;
+      for (const b of shown.querySelectorAll('button')) b.remove();
+      expect(shown.textContent).toBe(
+        [s!.title, s!.text, s!.more, s!.note].filter(Boolean).join(''),
+      );
+    };
+    const sets: Record<string, Record<number, Rows>> = {
+      '추천과 대안': {
+        0: [['근성', 1]],
+        1: [['스피드', 3]],
+        3: [
+          ['잔디', 3],
+          ['중거리', 3],
+        ],
+      },
+      비슷함: {
+        0: [
+          ['스피드', 3],
+          ['근성', 1],
+        ],
+        1: [['스피드', 3]],
+      },
+      '확인 필요': { 0: [['스피드', 2]], 1: [['중거리', null]] },
+      '유효 스킬 이름': {
+        0: [
+          ['질주', 3],
+          ['심퍼시', 2],
+          ['코너', 3],
+        ],
+        1: [['근성', 1]],
+      },
+    };
+
+    it.each(Object.keys(sets))('같은 회차면 비교 화면과 같은 추천이 나온다: %s', async (k) => {
+      await noRequired();
+      setGoal(valued, 'ready');
+      const rounds = Object.entries(sets[k]!).map(([n, rows]) => read(Number(n), rows));
+      const s = rerollPickFor(rounds, null);
+      await send(sets[k]!);
+      same(s);
+    });
+
+    it('조건 인자와 덜 읽은 회차도 비교 화면과 같다', async () => {
+      const rows: Record<number, Rows> = {
+        0: [['스피드', 3]],
+        1: [
+          ['스피드', 3],
+          ['중거리', 2],
+        ],
+        2: [['스피드', 3]],
+      };
+      const s = rerollPickFor(
+        Object.entries(rows).map(([n, r]) => read(Number(n), r, n !== '2')),
+        null,
+      );
+      expect(s).toEqual({
+        kind: 'pick',
+        title: '추천: 재획득 1',
+        text: '조건 인자를 모두 채운 회차는 이것뿐이에요',
+        more: null,
+        note: '덜 읽은 회차는 뺐어요(재획득 2)',
+      });
+      await send(rows, 2);
+      same(s);
+    });
+
+    it('보낸 묶음에 이어 읽으면 합치고, 같은 회차는 하나로 본다. 보낸 뒤의 비교 화면과 같다', async () => {
+      await noRequired();
+      setGoal(valued, 'ready');
+      await send({ 0: [['스피드', 1]], 1: [['잔디', 1]] });
+      const id = rerolls.value![0]!.id;
+      const fresh = [
+        read(1, [
+          ['잔디', 3],
+          ['중거리', 3],
+        ]),
+        read(2, [['근성', 1]]),
+      ];
+      const s = rerollPickFor(fresh, id);
+      expect(s!.title).toBe('추천: 재획득 1');
+      // 지워진 묶음이면 넘긴 회차만으로 견준다
+      expect(rerollPickFor(fresh, 'gone')).toEqual(rerollPickFor(fresh, null));
+      // 다른 묶음의 회차와는 섞지 않는다
+      expect(rerollPickFor([fresh[1]!], null)).toBeNull();
+      for (const { round, factors, complete } of fresh)
+        await addRerollRound(
+          deps(),
+          { rerollId: id, round, factors: [...factors], complete, source: 'capture' },
+          null,
+        );
+      await waitFor(() => expect(rerolls.value![0]!.rounds).toHaveLength(3));
+      await openAgain();
+      same(s);
+    });
+
+    it('회차가 하나거나 목표를 계산하는 중이면 null, 근거가 없으면 할 일을 알린다. computed 안에서 반응한다', async () => {
+      await noRequired();
+      const two = [read(0, [['스피드', 3]]), read(1, [['근성', 1]])];
+      const s = computed(() => rerollPickFor(two, null));
+      expect(rerollPickFor(two.slice(0, 1), null)).toBeNull();
+      expect(s.value).toMatchObject({
+        kind: 'none',
+        text: '목표를 정하면 추천이 나와요',
+        more: null,
+      });
+      setGoal(null, 'loading');
+      expect(s.value).toBeNull();
+      setGoal(valued, 'ready');
+      expect(s.value!.title).toBe('추천: 기존 인자');
+      expect(rerollPickFor([two[0]!, read(1, [], false)], null)).toMatchObject({
+        text: '끝까지 넣은 회차가 둘 이상이면 추천이 나와요',
+        note: '덜 읽은 회차는 뺐어요(재획득 1)',
+      });
+    });
+
+    it('인자 사전을 못 읽었으면 읽기를 시작하고 null, 읽으면 다시 계산한다', async () => {
+      await noRequired();
+      setGoal(valued, 'ready');
+      const s = computed(() =>
+        rerollPickFor([read(0, [['스피드', 3]]), read(1, [['근성', 1]])], null),
+      );
+      const stop = s.subscribe(() => {});
+      catalog.value = null;
+      expect(s.value).toBeNull();
+      await waitFor(() => expect(s.value?.title).toBe('추천: 기존 인자'));
+      stop();
+    });
   });
 
   it('조건 인자를 더 채운 회차를 추천한다', async () => {

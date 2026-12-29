@@ -5,6 +5,7 @@ import type {
   CompetitionsFile,
   Course,
   GuideFile,
+  GuidesManifest,
   SkillDetailsFile,
   SkillIndexFile,
 } from '@uma/schema/data';
@@ -12,7 +13,7 @@ import type { Goal, GoalProfile } from '@uma/schema/goal';
 import { buildGoalProfile } from '@uma/domain/goal';
 import { guideTargetsFor } from '@uma/domain/guides';
 import { buildSkillIndex } from '@uma/domain/skills';
-import type { RunnerContext, RunnerInput } from '@uma/domain/runner-analysis';
+import { runnerGuideOf, type RunnerContext, type RunnerInput } from '@uma/domain/runner-analysis';
 
 const read = <T>(path: string): T =>
   JSON.parse(
@@ -31,6 +32,11 @@ const detailById = new Map(details.items.map((d) => [d.id, d]));
 const cards = read<CardsFile>('cards.json').items;
 const competitions = read<CompetitionsFile>('competitions.json').items;
 const course = read<{ course: Course }>('courses/10807.json').course;
+
+/** 실제 공략 파일(대회마다 하나 이상) */
+export const guides = read<GuidesManifest>('guides/manifest.json').items.map((e) =>
+  read<GuideFile>(e.file),
+);
 
 export const cardOf = (id: string) => cards.find((c) => c.id === id)!;
 
@@ -65,7 +71,11 @@ export function profileOf(goal: Goal, guides: readonly GuideFile[] = []): GoalPr
   return guide ? buildGoalProfile(goal, { ...data, guide })! : first;
 }
 
-export function contextOf(profile: GoalProfile, cardId: string | null = STILL): RunnerContext {
+export function contextOf(
+  profile: GoalProfile,
+  cardId: string | null = STILL,
+  files: readonly GuideFile[] = [],
+): RunnerContext {
   return {
     profile,
     index,
@@ -73,6 +83,7 @@ export function contextOf(profile: GoalProfile, cardId: string | null = STILL): 
     card: cardId ? cardOf(cardId) : null,
     course,
     targets: null,
+    guide: runnerGuideOf(files, profile, cardId),
   };
 }
 

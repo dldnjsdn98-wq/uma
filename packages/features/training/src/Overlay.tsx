@@ -16,6 +16,7 @@ import { InheritCard } from './inherit/InheritCard.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
 import { m } from './messages.ts';
 import { MissingHints } from './MissingHints.tsx';
+import { isLater } from './missing-view.ts';
 import { fmtNum as num } from './model.ts';
 import { MissedList, PlannedSkills } from './PlannedMarks.tsx';
 import { Offers } from './Offers.tsx';
@@ -210,7 +211,11 @@ export function OverlayView({
           )}
           {snap.hints.length > 0 && <HintsSection hints={snap.hints} />}
           {!!snap.missing?.length && (
-            <Fold title={m.missing.title} count={snap.missing.length} {...fold('missing')}>
+            <Fold
+              title={m.missing.title}
+              count={snap.missing.filter((x) => !isLater(x)).length}
+              {...fold('missing')}
+            >
               <MissingHints rows={snap.missing} />
             </Fold>
           )}

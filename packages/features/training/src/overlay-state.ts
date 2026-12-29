@@ -35,7 +35,7 @@ import { awaitingTraining, cover, eventHeld, hudCovered, stalled } from './frame
 import { deckOffer } from './deck-match-state.ts';
 import { deckSlotViews, type DeckSlotView } from './deck-view.ts';
 import { inheritNow } from './inherit/inherit-state.ts';
-import { excludedKin, factorRun, missingRaw } from './missing-state.ts';
+import { excludedKin, factorRun, fromMain, missingRaw } from './missing-state.ts';
 import { missingHintViews, type MissingHintView } from './missing-view.ts';
 import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './model.ts';
 import { listenOverlayActions } from './overlay-actions.ts';
@@ -136,7 +136,7 @@ export const choiceNow = computed<ChoiceAdviceView | null>(
 
 /** 못 받은 힌트(TRN-14)의 표시용 값 */
 export const missingNow = computed<MissingHintView[]>(() =>
-  missingHintViews(missingRaw.value, (id) => tiers.value?.byId(id)?.name, names),
+  missingHintViews(missingRaw.value, (id) => tiers.value?.byId(id)?.name, names, fromMain.value),
 );
 
 /** 화면을 읽지 못하는 까닭(T19b). 가져오기가 읽는 동안에는 그 카드가 알린다 */

@@ -220,6 +220,8 @@ export const m = {
     title: '못 받은 힌트',
     ways: { training: '훈련 힌트', event: '이벤트 남음' },
     gone: '지나감',
+    fromMain: '본육성에서 얻음',
+    fromMainHelp: '본육성에서 얻는 스킬은 아래에 두고 제목의 개수에서 뺐어요',
     more: '모두 보기',
     less: '접기',
     help: '지금 덱에서 아직 못 받은 힌트예요. 앱이 못 읽은 힌트는 앱의 힌트 표에 넣으면 사라져요',

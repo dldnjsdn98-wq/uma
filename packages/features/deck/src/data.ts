@@ -1,4 +1,5 @@
 /** 이 기능이 쓰는 데이터(T01 로더). 한 번 불러와 캐시한다. */
+import { signal } from '@preact/signals';
 import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient } from '@uma/data';
 import { DATA_BASE } from '@uma/runtime';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
@@ -25,12 +26,25 @@ export interface DeckData {
   skillOptions: ReadonlyMap<string, readonly (readonly string[])[]>;
 }
 
+/** 읽어 둔 카탈로그·스킬 인덱스. 읽기 전이거나 못 읽었으면 null */
+export const deckBase = signal<Pick<DeckData, 'catalog' | 'index'> | null>(null);
+let base: Promise<Pick<DeckData, 'catalog' | 'index'>> | null = null;
+/** 카탈로그·스킬 인덱스만 읽는다. 덱 화면 없이 쓰는 selector용. 못 읽었으면 다음에 부를 때 다시 읽는다 */
+export function loadDeckBase() {
+  base ??= Promise.all([data().catalog(), data().load('skillIndex')])
+    .then(([catalog, idx]) => (deckBase.value = { catalog, index: buildSkillIndex(idx) }))
+    .catch((e: unknown) => {
+      base = null;
+      throw e;
+    });
+  return base;
+}
+
 let cached: Promise<DeckData> | null = null;
 /** 카탈로그(카드·서포트)·스킬 인덱스·서포트 성능(슬림본)·이벤트 스킬 묶음·공략 */
 export function loadDeckData(): Promise<DeckData> {
   cached ??= Promise.all([
-    data().catalog(),
-    data().load('skillIndex'),
+    loadDeckBase(),
     data().load('supportPerformance'),
     data().load('supportSkillOptions'),
     // 공략은 덱 계산의 보조 입력이라 못 읽어도 덱은 보여 준다
@@ -38,9 +52,9 @@ export function loadDeckData(): Promise<DeckData> {
       .guides()
       .catch(() => [] as GuideFile[]),
   ])
-    .then(([catalog, idx, perf, options, guides]) => ({
+    .then(([{ catalog, index }, perf, options, guides]) => ({
       catalog,
-      index: buildSkillIndex(idx),
+      index,
       performance: perf.items,
       skillOptions: new Map(options.items.map((o) => [o.id, o.options])),
       guides,

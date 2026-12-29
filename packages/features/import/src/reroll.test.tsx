@@ -7,6 +7,13 @@ import type { FactorRerollRow } from '@uma/schema/capture';
 import { initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import { m } from './messages.ts';
+
+/** 추천 계산은 인자 평가의 몫이다: 여기서는 무엇을 넘기는지만 본다 */
+const pickFor = vi.hoisted(() => vi.fn());
+vi.mock('@uma/feature-factors/selectors', async (original) => ({
+  ...(await original<object>()),
+  rerollPickFor: pickFor,
+}));
 import { RerollPanel } from './RerollPanel.tsx';
 import {
   chooseRound,
@@ -24,6 +31,9 @@ import {
 import {
   clearReroll,
   endRerollRun,
+  leaveReroll,
+  rerollPick,
+  rerollPickLine,
   onReroll,
   reroll,
   rerollClears,
@@ -83,6 +93,119 @@ beforeEach(() => {
   made = 0;
 });
 afterEach(cleanup);
+
+describe('버블의 회차 추천(FAC-11, T27)', () => {
+  const summary = { title: '추천: 재획득 4', text: '이유', more: null, note: null, kind: 'pick' };
+  /** 마지막으로 견준 [회차, 다 읽음] 목록과 묶음 id */
+  const asked = () => {
+    pickFor.mockClear();
+    const shown = rerollPick.value;
+    const [rounds, id] = (pickFor.mock.lastCall ?? []) as [
+      { round: number; complete: boolean }[]?,
+      (string | null)?,
+    ];
+    return { shown, rounds: rounds?.map((r) => [r.round, r.complete]), id };
+  };
+  beforeEach(() => void pickFor.mockReset().mockReturnValue(summary));
+
+  it('지금 읽는 재획득의 회차를 덜 읽은 것까지 표시해 넘긴다', () => {
+    expect(asked().shown).toBeNull();
+    onReroll(event(4));
+    onReroll(event(3, { rows: [row(0), row(2)] }));
+    expect(asked()).toEqual({
+      shown: summary,
+      rounds: [
+        [3, false],
+        [4, true],
+      ],
+      id: null,
+    });
+    expect(rerollPickLine()).toBe('UmaCapture reroll-pick rounds=3-,4 saved=0 kind=pick');
+  });
+
+  it('화면에 돌아와 같은 회차를 다시 받아도 두 번 쌓이지 않고, 보낸 것을 다시 보내지 않는다', async () => {
+    onReroll(event(4));
+    onReroll(event(3));
+    await sendReroll();
+    leaveReroll();
+    onReroll(event(4));
+    expect(reroll.value).toHaveLength(1);
+    expect(group().pages.map(roundOf)).toEqual([4, 3]);
+    expect(toSend(reroll.value, group())).toEqual([]);
+    expect(asked().rounds).toEqual([
+      [3, true],
+      [4, true],
+    ]);
+  });
+
+  it('회차를 모르거나 사용자가 뺀 회차는 견주지 않는다', () => {
+    onReroll(event(4));
+    onReroll(event(0));
+    onReroll(event(null, { page: { index: 1, count: 5 } }));
+    reroll.value = pickPage(reroll.value, group().id, 'reroll:s1:p4', false);
+    expect(asked().rounds).toEqual([[4, true]]);
+  });
+
+  it('다른 육성으로 보이면 새로 읽은 것만, 이어서로 정하면 앞 묶음과 합쳐 견준다', async () => {
+    onReroll(event(4));
+    onReroll(event(3));
+    await sendReroll();
+    onReroll(event(3, { set: 2, rows: [row(0), row(1)], total: 2 }));
+    onReroll(event(2, { set: 2 }));
+    expect(asked()).toMatchObject({
+      rounds: [
+        [2, true],
+        [3, true],
+      ],
+      id: null,
+    });
+    reroll.value = joinGroup(reroll.value, group(1).id, 'same');
+    // 두 묶음에 다 있는 3은 한 번만 넘긴다
+    expect(asked()).toMatchObject({
+      rounds: [
+        [2, true],
+        [3, true],
+        [4, true],
+      ],
+      id: 'rr1',
+    });
+    reroll.value = joinGroup(reroll.value, group(1).id, 'new');
+    expect(asked().id).toBeNull();
+  });
+
+  it('비교로 보낸 회차도 묶음 id와 함께 넘긴다(비교 화면에서 묶음을 지웠을 수 있다)', async () => {
+    onReroll(event(4));
+    await sendReroll();
+    onReroll(event(3));
+    expect(asked()).toMatchObject({
+      rounds: [
+        [3, true],
+        [4, true],
+      ],
+      id: 'rr1',
+    });
+  });
+
+  it('화면을 떠나거나 끊기면 거두고, 돌아와 다시 읽으면 보인다', () => {
+    onReroll(event(4));
+    leaveReroll();
+    expect(asked()).toMatchObject({ shown: null, rounds: undefined });
+    expect(rerollPickLine()).toBeNull();
+    // 앞서 읽은 줄이 안 보여 같은 육성인지 모르는 동안은 아직이다
+    onReroll(event(4, { waiting: true }));
+    expect(asked().shown).toBeNull();
+    onReroll(event(4));
+    expect(asked().shown).toEqual(summary);
+    endRerollRun();
+    expect(asked().shown).toBeNull();
+    startRerollRun();
+    onReroll(event(2));
+    // 새 연결은 다른 육성일 수 있다
+    expect(asked().rounds).toEqual([[2, true]]);
+    clearReroll();
+    expect(asked().shown).toBeNull();
+  });
+});
 
 describe('재획득 회차 보내기', () => {
   it('첫 회차로 묶음을 만들고 다음 회차는 돌려받은 id로 보낸다. 다 읽은 회차만 기본으로 고른다', async () => {

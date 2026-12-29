@@ -2,7 +2,7 @@
 import { computed } from '@preact/signals';
 import { kinOf } from '@uma/domain/factors';
 import { isFactorRun, missingHints, type MissingHint } from '@uma/domain/training';
-import { deckSelection, factorExcluded } from '@uma/feature-deck/selectors';
+import { deckSelection, factorExcluded, skillsFromMain } from '@uma/feature-deck/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { catalog, deckEvents, tiers } from './data.ts';
 import { gradeOf } from './model.ts';
@@ -20,6 +20,9 @@ export const excludedKin = computed<ReadonlySet<string>>(() => {
   const index = tiers.value;
   return new Set([...(excluded.value ?? [])].flatMap((id) => (index ? kinOf(id, index) : [id])));
 });
+
+/** 본육성에서 얻는 스킬. 무엇인지는 덱 기능이 정하고(인자작 추천 덱과 같은 규칙), 본육성 중에는 쓰지 않는다(T27) */
+export const fromMain = computed(() => (factorRun.value ? skillsFromMain.value : null));
 
 export const missingRaw = computed<MissingHint[]>(() => {
   const s = state.value;
