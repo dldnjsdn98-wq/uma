@@ -101,7 +101,7 @@ import {
   noteTrainingMenu,
 } from './advice/menu-reads.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
-import { clearSpots, onEventScreen, onSpots } from './advice/spots.ts';
+import { clearSpots, onEventScreen, onSpots, watchLeft } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -1006,6 +1006,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       if (live.value?.source === source) {
         watchFrame(info.kind, on);
+        if (!paused.value) watchLeft(info.kind, !!on, latestTurn(state.value)?.turn ?? null);
         writeMenus(unwritten.frame(info.kind, on));
       }
       lastFrame.value = toFrameDiag(info);
