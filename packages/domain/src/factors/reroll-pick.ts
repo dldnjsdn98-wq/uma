@@ -19,6 +19,9 @@ import { goalScore, type GoalScore, type ScorePart } from './score.ts';
  */
 export const REROLL_CLOSE_POINTS = 2;
 
+/** 유효 스킬이 이만큼(종) 이상 많으면 뚜렷하게 많다고 본다. 하나 차이는 회차마다 흔하다 */
+const MORE_TYPES = 2;
+
 /** 그 회차가 앞선 까닭 */
 export type RerollPickReason =
   | { kind: 'met'; met: number; total: number }
@@ -27,6 +30,15 @@ export type RerollPickReason =
   | { kind: 'skills'; by: 'types' | 'stars' | 'value'; count: number; names: string[] }
   /** 가장 크게 보탠 인자 */
   | { kind: Exclude<ScorePart, 'skills'>; factor: string; stars: number };
+
+/** 유효 스킬이 추천보다 뚜렷하게 많은데 추천이 아닌 회차 */
+export interface RerollPassed {
+  round: number;
+  /** 그 회차의 유효 스킬 종류 수 */
+  types: number;
+  /** 추천한 회차가 그 회차보다 앞선 까닭 하나 */
+  behind: RerollPickReason;
+}
 
 export type RerollPick = {
   /** 덜 읽어 뺀 회차 */
@@ -40,6 +52,8 @@ export type RerollPick = {
       /** reasons가 견준 회차. 모든 회차보다 앞서면 null */
       versus: number | null;
       alternative: { round: number; reasons: RerollPickReason[] } | null;
+      /** 유효 스킬이 가장 많은 회차가 추천이 아닌 까닭. 대안과 같은 회차일 수 있다 */
+      passed: RerollPassed | null;
     }
   /** 앞선 회차들이 비슷하다. by: 점수가 비슷함 / 조건을 똑같이 채웠고 목표가 없어 더 견줄 것이 없음 */
   | { kind: 'close'; rounds: number[]; by: 'score' | 'required' }
@@ -136,15 +150,35 @@ const scoreReasons = (a: Standing, b: Standing): RerollPickReason[] =>
     .filter((d, i) => i === 0 || (i === 1 && d.by >= 1))
     .map((d) => reasonFor(d.part, a, b));
 
-/** 추천과 다른 까닭으로 볼 만한 회차 하나: 목표 점수가 더 높거나, 한 분야에서 뚜렷하게 앞선 회차 */
+/** 유효 스킬이 가장 많은 회차(추천보다 뚜렷하게 많을 때만). 수가 같으면 점수가 높은 회차 */
+function mostSkills(top: Standing, others: readonly Standing[]): Standing | null {
+  const [most] = [...others].sort(
+    (a, b) => b.effective.length - a.effective.length || b.points - a.points,
+  );
+  return most && most.effective.length - top.effective.length >= MORE_TYPES ? most : null;
+}
+
+/** 유효 스킬이 더 많은 회차를 추천이 앞선 까닭. 고르는 순서와 같이 조건 인자를 먼저 본다 */
+function whyBehind(top: Standing, o: Standing, total: number): RerollPickReason {
+  if (top.met > o.met) return { kind: 'met', met: o.met, total };
+  if (top.lacking < o.lacking) return { kind: 'lacking', stars: o.lacking };
+  return scoreReasons(top, o)[0]!;
+}
+
+/**
+ * 추천과 다른 까닭으로 볼 만한 회차 하나: 목표 점수가 더 높은 회차, 유효 스킬이 뚜렷하게 많은 회차, 한 분야에서 뚜렷하게
+ * 앞선 회차 순. 스킬을 먼저 보는 것은 다른 분야 하나(고유 10점 등)만 앞선 회차보다 쓸모가 크기 때문이다(D390)
+ */
 function alternativeTo(
   top: Standing,
   others: readonly Standing[],
+  most: Standing | null,
 ): { round: number; reasons: RerollPickReason[] } | null {
   const byPoints = [...others].sort((a, b) => b.points - a.points);
   const higher = byPoints[0];
   if (higher && higher.points - top.points > REROLL_CLOSE_POINTS)
     return { round: higher.round, reasons: scoreReasons(higher, top).slice(0, 1) };
+  if (most) return { round: most.round, reasons: [reasonFor('skills', most, top)] };
   for (const o of byPoints) {
     const [lead] = leads(o, top);
     if (lead && lead.by > REROLL_CLOSE_POINTS)
@@ -222,12 +256,18 @@ export function pickReroll(
     : top.met > next.met
       ? [{ kind: 'met', met: top.met, total: required.length }]
       : [{ kind: 'lacking', stars: top.lacking }];
+  const most = mostSkills(top, others);
   return {
     kind: 'pick',
     round: top.round,
     reasons,
     versus: rival?.round ?? null,
-    alternative: alternativeTo(top, others),
+    alternative: alternativeTo(top, others, most),
+    passed: most && {
+      round: most.round,
+      types: most.effective.length,
+      behind: whyBehind(top, most, required.length),
+    },
     skipped,
   };
 }
