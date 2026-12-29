@@ -28,6 +28,14 @@ export interface RunnerCard {
   skills: { unique: readonly string[]; evolution: readonly string[] };
 }
 
+/** 목표의 주자와 다른 주자에게 맞는 공략 목록 */
+export interface RunnerGuide {
+  /** own: 그 주자의 전용 공략, common: 각질 공통 공략, none: 맞는 공략 없음(계산 가치로 고른다) */
+  kind: 'own' | 'common' | 'none';
+  /** 우선순위 순 */
+  skillIds: readonly string[];
+}
+
 export interface RunnerContext {
   profile: GoalProfile;
   index: SkillIndex;
@@ -41,6 +49,8 @@ export interface RunnerContext {
     stats: Readonly<Record<StatKeyName, number | null>>;
     staminaCut: number | null;
   } | null;
+  /** 넣은 주자에게 맞는 공략(runnerGuideOf). 없거나 null이면 목표의 등급을 그대로 쓴다 */
+  guide?: RunnerGuide | null;
 }
 
 export type CheckStatus = 'pass' | 'fail' | 'unknown';
@@ -144,6 +154,8 @@ export interface RunnerAnalysis {
   /** 필수·핵심 가운데 없는 것(고유·진화 발동 → 필수 → 목표 순위) */
   missing: readonly MissingSkill[];
   coverage: { required: Coverage; core: Coverage };
+  /** 핵심을 목표의 공략 대신 고른 곳. 목표의 등급을 그대로 썼으면 null */
+  guideKind: RunnerGuide['kind'] | null;
   skills: SkillComposition;
   stats: readonly StatRow[];
   stamina: RunnerStamina;

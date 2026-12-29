@@ -12,6 +12,7 @@ import { runnerStamina } from './stamina.ts';
 import type { RunnerAnalysis, RunnerContext, RunnerInput, StatRow } from './types.ts';
 
 export * from './types.ts';
+export { runnerGuideOf } from './guide.ts';
 export { normalizeOwned } from './owned.ts';
 export { STAMINA_ASSUMPTIONS } from './stamina.ts';
 
@@ -49,6 +50,7 @@ export function analyzeRunner(runner: RunnerInput, ctx: RunnerContext): RunnerAn
     card,
     needs,
     ownedLookup(ownedIds, card, index),
+    ctx.guide ?? null,
   );
   const stats = statRows(runner, profile, ctx.targets);
   const stamina = runnerStamina(runner, ctx, ownedIds);
@@ -65,6 +67,7 @@ export function analyzeRunner(runner: RunnerInput, ctx: RunnerContext): RunnerAn
     }),
     missing,
     coverage,
+    guideKind: ctx.guide?.kind ?? null,
     skills: composeSkills(ctx, ownedIds, needs),
     stats,
     stamina,

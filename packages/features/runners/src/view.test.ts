@@ -21,6 +21,7 @@ const verdict = (now: string, best: string | null) =>
 const analysis = (checks: RunnerCheck[], patch: Partial<RunnerAnalysis> = {}): RunnerAnalysis => ({
   goalId: 'g',
   hasSkills: true,
+  guideKind: null,
   checks,
   missing: [],
   coverage: { required: { have: 0, total: 0 }, core: { have: 3, total: 10 } },
@@ -79,7 +80,7 @@ describe('비교표', () => {
   const b = analysis([{ kind: 'recovery', status: 'fail', rule: rule(1.5, 7) }], {
     stats: [{ key: 'speed', value: null, target: 1600, diff: null, weight: 0.3 }],
   });
-  const rows = compareRows([a, b], names);
+  const rows = compareRows([a, b], names, '3');
   const cells = (key: string) => rows.find((r) => r.key === key)?.cells;
 
   it('없는 값은 비우고, 모두 비면 줄을 두지 않는다', () => {
@@ -98,4 +99,22 @@ describe('비교표', () => {
   it('상태별 개수', () => {
     expect(countByStatus(a.checks)).toEqual({ fail: 1, unknown: 2, pass: 1 });
   });
+});
+
+it('비교표: 주자마다 핵심을 고른 공략이 다르면 기준을 적고, 같으면 적지 않는다', () => {
+  const basis = (...kinds: RunnerAnalysis['guideKind'][]) =>
+    compareRows(
+      kinds.map((guideKind) => analysis([], { guideKind })),
+      names,
+      '3',
+    )
+      .find((r) => r.key === 'basis')
+      ?.cells.map((c) => c.text);
+  expect(basis(null, 'common', 'own', 'none')).toEqual([
+    '목표의 공략',
+    '선입 공통 공략',
+    '이 주자의 공략',
+    '계산 가치',
+  ]);
+  expect(basis(null, null)).toBeUndefined();
 });

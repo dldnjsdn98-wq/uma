@@ -3,7 +3,7 @@ import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient }
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { buildSkillDictionary, type SkillDictionary } from '@uma/domain/training';
 import { DATA_BASE } from '@uma/runtime';
-import type { Course, SkillDetail } from '@uma/schema/data';
+import type { Course, GuideFile, SkillDetail } from '@uma/schema/data';
 
 let client: DataClient | null = null;
 const data = (): DataClient =>
@@ -42,3 +42,9 @@ export const loadCourse = (courseKey: string): Promise<Course | null> =>
     .course(courseKey)
     .then((f) => f.course)
     .catch(() => null);
+
+/** 대회의 공략 파일. 못 읽으면 빈 목록(목표의 등급을 그대로 쓴다) */
+export const loadGuides = (eventId: string): Promise<readonly GuideFile[]> =>
+  data()
+    .guides(eventId)
+    .catch(() => []);
