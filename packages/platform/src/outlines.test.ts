@@ -121,6 +121,11 @@ describe('overlay.setBubbleLine(T26)', () => {
       text: '추천: 휴식',
       avoid: [[0.5, 0.5, 0.5, 0.25]],
     });
+    expect(cleanLine({ text: '추천: 휴식', soft: avoid })).toMatchObject({
+      avoid: [],
+      soft: cleanLine({ text: '추천: 휴식', avoid })!.avoid,
+    });
+    expect(cleanLine({ text: '추천: 휴식', soft: [[2, 2, 1, 1]] })).not.toHaveProperty('soft');
     expect(cleanLine({ text: '가'.repeat(LINE_MAX + 1) })!.text).toHaveLength(LINE_MAX);
     expect(cleanLine({ text: '  ' })).toBeNull();
     expect(cleanLine(null)).toBeNull();

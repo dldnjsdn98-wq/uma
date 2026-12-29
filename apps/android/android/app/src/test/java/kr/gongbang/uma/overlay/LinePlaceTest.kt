@@ -13,8 +13,8 @@ class LinePlaceTest {
     private val i = Insets(top = 90, bottom = 60)
     private val bubble = Box(920, 700, 160, 160) // 오른쪽 가장자리
 
-    private fun place(b: Box = bubble, avoid: List<Box> = emptyList(), w: Int = 300, h: Int = 80, now: Side? = null) =
-        LinePlace.of(b, w, h, avoid, 1080, 2340, i, 16, now)
+    private fun place(b: Box = bubble, avoid: List<Box> = emptyList(), w: Int = 300, h: Int = 80, now: Side? = null, soft: List<Box> = emptyList()) =
+        LinePlace.of(b, w, h, avoid, 1080, 2340, i, 16, now, soft)
 
     @Test
     fun `버블의 화면 안쪽 옆에 둔다`() {
@@ -43,6 +43,47 @@ class LinePlaceTest {
     fun `지금 있는 쪽이 괜찮으면 뛰지 않고, 덮게 되면 옮긴다`() {
         assertEquals(Side.ABOVE, place(now = Side.ABOVE).side)
         assertEquals(Side.LEFT, place(now = Side.ABOVE, avoid = listOf(Box(700, 600, 300, 80))).side)
+    }
+
+    private val beside = Box(604, 740, 300, 80) // 화면 안쪽 옆
+
+    @Test
+    fun `되도록 피할 자리를 덜 덮는 쪽에 두고, 덮어도 접지 않는다`() {
+        val p = place(soft = listOf(beside))
+        assertEquals(Side.BELOW to false, p.side to p.covers)
+        val all = place(soft = listOf(Box(0, 0, 1080, 2340)))
+        assertEquals(Side.LEFT to false, all.side to all.covers)
+    }
+
+    @Test
+    fun `되도록 피할 자리 때문에 읽는 자리를 덮지는 않는다`() {
+        // 아래와 위가 모두 읽는 자리다
+        val p = place(avoid = listOf(Box(0, 864, 1080, 300), Box(0, 500, 1080, 190)), soft = listOf(beside))
+        assertEquals(Side.LEFT to false, p.side to p.covers)
+    }
+
+    @Test
+    fun `되도록 피할 자리의 차이가 작으면 지금 쪽을 지킨다`() {
+        val sliver = Box(604, 740, 300, 8)
+        assertEquals(Side.LEFT, place(now = Side.LEFT, soft = listOf(sliver)).side)
+        assertEquals(Side.BELOW, place(now = Side.LEFT, soft = listOf(beside)).side)
+        assertEquals(Side.BELOW, place(soft = listOf(sliver)).side)
+    }
+
+    /** APK 152에서 찍은 육성 메인(fixtures tablet_main152_race_gain.jpg, 1904×3040) */
+    @Test
+    fun `육성 메인에서 단추와 이름을 함께 받으면 휴식 단추 위를 떠난다`() {
+        val b = Box(10, 2238, 134, 137)
+        val stats = listOf(Box(155, 1960, 1595, 195))
+        val button = Box(168, 2224, 420, 262)
+        val name = Box(320, 2380, 126, 80)
+        fun side(w: Int, soft: List<Box>) = LinePlace.of(b, w, 78, stats, 1904, 3040, Insets(top = 60), 12, Side.RIGHT, soft).side
+        assertEquals(Side.RIGHT, side(223, emptyList()))
+        // 이름만 받으면 그림을 덮은 지금 자리도 괜찮다
+        assertEquals(Side.RIGHT, side(223, listOf(name)))
+        assertEquals(Side.BELOW, side(223, listOf(button, name)))
+        // 긴 글은 아래에서 이름을 덮으므로 옆에 남는다
+        assertEquals(Side.RIGHT, side(560, listOf(button, name)))
     }
 
     /** 폰, 접은 폴드, 펼친 폴드, 가로 화면 어디에 버블이 있어도 */
@@ -75,5 +116,43 @@ class LinePlaceTest {
         t.offer(null)
         t.offer("추천: 외출")
         assertEquals("추천: 외출", t.shown)
+    }
+
+    private val menu = "추천: 섬 특훈"
+    private fun folded() = LineText().apply {
+        offer(menu)
+        fold()
+    }
+
+    @Test
+    fun `접힌 뒤 읽는 자리를 덮지 않게 되면 같은 글자라도 돌아온다`() {
+        val t = folded()
+        assertFalse(t.recheck(free = true, now = 1_000))
+        t.offer(menu) // 피할 자리만 바뀌어 다시 왔다
+        assertTrue(t.recheck(free = true, now = 1_000 + LineText.BACK_MS))
+        assertEquals(menu, t.shown)
+    }
+
+    @Test
+    fun `여전히 덮거나 잠깐만 비면 접힌 채 둔다`() {
+        val t = folded()
+        for (now in 0L..10_000L step 500) {
+            // 비었다 덮었다를 되풀이한다
+            assertFalse(t.recheck(free = now % 1_000 == 0L, now = now))
+        }
+        assertNull(t.shown)
+        // 빈 것은 마지막으로 덮은 뒤부터 센다
+        assertFalse(t.recheck(free = false, now = 20_000))
+        assertFalse(t.recheck(free = true, now = 21_000))
+        assertFalse(t.recheck(free = true, now = 21_000 + LineText.BACK_MS - 1))
+        assertTrue(t.recheck(free = true, now = 21_000 + LineText.BACK_MS))
+    }
+
+    @Test
+    fun `접지 않은 글자는 자리와 상관없이 보인다`() {
+        val t = LineText()
+        t.offer(menu)
+        assertTrue(t.recheck(free = false, now = 0))
+        assertEquals(menu, t.shown)
     }
 }

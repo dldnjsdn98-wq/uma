@@ -55,8 +55,9 @@ object OutlineOverlay {
         return drawnNow
     }
 
-    /** 지금 그릴 수 있는지: 인식 중이고, 권한이 있고, 마지막 프레임이 지금 화면 크기와 맞는다 */
+    /** 지금 그릴 수 있는지: 인식 중이고, 권한이 있고, 우리 앱이 덮고 있지 않고, 마지막 프레임이 지금 화면 크기와 맞는다 */
     private fun drawableView(app: Context): CaptureView? {
+        if (CaptureSession.appFront.covers) return null
         val view = CaptureSession.view ?: return null
         val screen = app.getSystemService(WindowManager::class.java).realScreenSize()
         // 앱 하나만 공유해 크기가 화면과 다르면(분할 화면 등) 그 앱이 화면 어디에 있는지 알 수 없다
