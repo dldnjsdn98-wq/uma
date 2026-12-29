@@ -56,6 +56,15 @@ export interface Aptitudes {
   long: number;
 }
 
+/** [섬 특훈]을 골랐을 때의 상승량(인식 사건 `training-special`의 값). 실패율은 화면에 없다 */
+export interface SpecialGains {
+  /** `STAT_KEYS` 순. 못 읽은 칸은 null */
+  gains: readonly (number | null)[];
+  skillPt: number | null;
+  /** 오르는 발전 Pt. 못 읽었으면 null이나 없음 */
+  buildPt?: number | null;
+}
+
 export interface AdviceInput {
   state: TrainingState;
   /** 지금 화면에서 읽은 값. 못 읽었거나 오래됐으면 null을 넘긴다(그 값을 쓰는 규칙이 모두 쉰다) */
@@ -95,6 +104,8 @@ export interface AdviceInput {
   factorRun?: boolean;
   /** 인자작 덱에서 뺀 스킬(같은 계열까지). 살 스킬로 세지 않는다 */
   excluded?: ReadonlySet<string>;
+  /** 이번 턴에 눌러 본 섬 특훈의 상승량(무인도). 안 눌러 봤으면 없음 */
+  specialGains?: SpecialGains | null;
   /** 배운 스킬의 수만큼 강해지는 덱의 카드. 자료를 못 읽었으면 없음 */
   skillBonus?: SkillBonusInput | null;
 }

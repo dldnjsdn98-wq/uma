@@ -798,15 +798,85 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     render(<OverlayView snap={snap} clickThrough={false} />);
     const rows = screen.getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
     expect(rows).toEqual([
-      ['훈련', '스피', '스태', '파워', '근성', '지능', '목표', '실패'],
-      ['스피', '17', '0', '3', '0', '0', '20', '3%'],
+      ['훈련', '스피', '스태', '파워', '근성', '지능', 'Pt', '목표', '실패'],
+      ['스피', '17', '0', '3', '0', '0', '10', '20', '3%'],
       ['스태', '안 봄'],
       ['파워', '안 봄'],
-      ['근성', '5', '0', '6', '18', '0', '29', '4%'],
+      ['근성', '5', '0', '6', '18', '0', '11', '29', '4%'],
       ['지능', '못 읽음'],
     ]);
     expect(screen.getByText('근성이')).toBeTruthy();
     expect(screen.getByText(m.advice.compare.mostReason)).toBeTruthy();
+  });
+});
+
+describe('비교 표의 섬 특훈 줄(무인도)', () => {
+  const turnNow = () => latestTurn(S.state.value)?.turn ?? null;
+  const menu = (
+    selected: TrainingMenuRead['selected'],
+    state: 'ready' | 'none' = 'ready',
+  ): TrainingMenuRead => ({
+    selected,
+    gains: [5, 0, 6, 18, 0],
+    skillPt: 6,
+    failRate: 4,
+    islandSpecial: { state, friends: 0, hint: false },
+  });
+  const special = { gains: [32, 24, 32, 18, 34], skillPt: 45, buildPt: 88 };
+  const table = () => {
+    cleanup();
+    render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+    return screen.queryAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
+  };
+  const last = () => table().at(-1);
+
+  it('눌러 봤으면 상승량과 스킬 Pt, 목표를 채우는 양을 훈련 아래에 보인다. 실패율은 0%라고 쓰지 않는다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    expect(table()).toEqual([]);
+    M.noteSpecial(special, turnNow());
+    // 훈련 하나와 섬 특훈이면 표가 나온다
+    expect(table()).toHaveLength(7);
+    expect(last()).toEqual(['섬 특훈', '32', '24', '32', '18', '34', '45', '140', '-실패율 없음']);
+    expect(isOverlaySnapshot(published.at(-1)!)).toBe(true);
+    // 가장 많이 채우는 것은 훈련끼리만 견준다
+    M.noteTrainingMenu({ ...menu('wit'), gains: [5, 0, 0, 0, 8] }, turnNow());
+    expect(A.compareNow.value!.most).toEqual(['guts']);
+    expect(table() && screen.getByText(m.advice.compare.mostTraining)).toBeTruthy();
+  });
+  it("'시나리오'를 끄면 눌러 봤어도 줄이 없다", async () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteTrainingMenu(menu('wit'), turnNow());
+    M.noteSpecial(special, turnNow());
+    await A.setAdviceGroup('scenario', false);
+    expect(last()![0]).toBe('지능');
+    await A.setAdviceGroup('scenario', true);
+    expect(last()![0]).toBe('섬 특훈');
+  });
+  it('특훈권이 있는데 안 눌러 봤으면 짧게만, 없으면 줄이 없다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteTrainingMenu(menu('wit'), turnNow());
+    expect(last()).toEqual(['섬 특훈', '눌러 보면 나와요']);
+    M.noteTrainingMenu(menu('wit', 'none'), turnNow());
+    expect(last()![0]).toBe('지능');
+  });
+  it('못 읽은 칸은 같은 턴에 다시 읽으면 채우고, 턴이 바뀌면 비운다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteSpecial({ ...special, gains: [32, null, 32, 18, 34] }, turnNow());
+    expect(last()).toEqual(['섬 특훈', '못 읽음']);
+    M.noteSpecial({ ...special, gains: [null, 24, 32, 18, 34], skillPt: null }, turnNow());
+    expect(last()!.slice(0, 3)).toEqual(['섬 특훈', '32', '24']);
+    M.leftTrainingMenu({ date: false, turns: false }, turnNow());
+    expect(M.specialGains.value).toBeNull();
+    M.noteSpecial({ ...special, gains: [32, 24, 32, 18, null] }, turnNow());
+    // 턴 글자보다 먼저 온 새 턴의 값은 남기고, 앞 턴에서 이은 칸은 버린다
+    M.noteSpecial({ ...special, gains: [null, 1, 2, 3, 4] }, turnNow());
+    readHud({ dateText: '클래식급 4월 후반', turnsLeft: 7 }, 90);
+    watchFrame('training-hud', null);
+    expect(M.specialGains.value).toMatchObject({ gains: [null, 1, 2, 3, 4], turn: turnNow() });
+    watchFrame('other', null);
+    readHud({ dateText: '클래식급 5월 전반', turnsLeft: 6 }, 91);
+    watchFrame('training-hud', null);
+    expect(M.specialGains.value).toBeNull();
   });
 });
 
@@ -861,8 +931,8 @@ describe('우정·힌트·시나리오(3단계)', () => {
       '근성, 우정 쌓을 서포트 2명 이상, 힌트2+!',
       '지능, 우정 모름?',
     ]);
-    expect(screen.getAllByRole('columnheader')).toHaveLength(8);
-    expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(9);
+    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
   });
   it('종류마다 따로 끈다', async () => {
     note(menu('guts', full));
@@ -884,7 +954,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     const snap = published.at(-1)!;
     expect('compare' in snap || 'advice' in snap).toBe(false);
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
   });
   it('[섬 특훈] 단추는 훈련마다가 아니라 이번 턴에 마지막으로 읽은 것을 쓴다', () => {
     const special = () => M.menuReads.value.at(-1)!.islandSpecial;

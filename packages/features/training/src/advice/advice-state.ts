@@ -9,6 +9,7 @@ import {
   markComparison,
   scenarioPlan,
   shortfalls,
+  specialReady,
   trainingAdvice,
   type AdviceGroup,
   type AdviceInput,
@@ -33,7 +34,7 @@ import {
   settings,
   state,
 } from '../state.ts';
-import { menuReads, settleTrainingMenu, specialReading } from './menu-reads.ts';
+import { menuReads, settleTrainingMenu, specialGains, specialReading } from './menu-reads.ts';
 import { planViews, type AdviceView } from './view.ts';
 
 /** 사용자가 끈 추천 종류 */
@@ -125,6 +126,7 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     events: deckEvents.value?.index ?? null,
     menus: menuReads.value,
     specialReading: specialReading.value,
+    specialGains: adviceOff.value.has('scenario') ? null : specialGains.value,
     missing: missingRaw.value,
     racesInRow: racesInRow(s),
     factorRun: factorRun.value,
@@ -156,7 +158,9 @@ effect(() => {
 export const compareNow = computed(() => {
   const i = adviceInput.value;
   if (!i?.turn || adviceOff.value.has('compare')) return null;
-  const c = compareTrainings(menuReads.value, shortfalls(i));
+  const ready = !adviceOff.value.has('scenario') && specialReady(i);
+  const special = i.specialGains ?? (ready ? 'ready' : null);
+  const c = compareTrainings(menuReads.value, shortfalls(i), special);
   return c && markComparison(c, i, adviceOff.value);
 });
 
