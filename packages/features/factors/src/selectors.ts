@@ -13,7 +13,7 @@ import { catalog, ensureCatalog, guideStatsFor, individuals, loaded, raisings } 
 
 export { keepIndividualsUsed } from './in-use.ts';
 export type { ScoredIndividual } from './model.ts';
-export { rerollPickFor } from './reroll/bubble-pick.ts';
+export { rerollPickFor, type RerollReading } from './reroll/bubble-pick.ts';
 export type { RerollPickSummary } from './reroll/pick-text.ts';
 
 /** 판정 기준 없이 점수만 볼 때 쓰는 기준(최소 조건 없음) */

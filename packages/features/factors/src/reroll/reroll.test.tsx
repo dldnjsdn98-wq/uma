@@ -4,8 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { computed } from '@preact/signals';
 import { buildFactorCatalog } from '@uma/domain/factors';
-import type { FactorRerollRound } from '@uma/schema/factors';
-import type { RerollPickSummary } from '../selectors.ts';
+import type { RerollPickSummary, RerollReading } from '../selectors.ts';
 import { initRuntime, persisted, startFeatures, usePlatform } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 
@@ -320,19 +319,11 @@ describe('회차 추천(FAC-11)', () => {
 
   describe('rerollPickFor(버블)', () => {
     type Rows = [string, 1 | 2 | 3 | null][];
-    /** 화면에서 읽어 둔 회차. 보낼 때 정해지는 값(출처, 다듬은 이름)은 아직 없다 */
-    const read = (n: number, rows: Rows, complete = true): FactorRerollRound => ({
+    /** 화면에서 읽어 둔 회차 */
+    const read = (n: number, rows: Rows, complete = true): RerollReading => ({
       round: n,
       complete,
-      source: 'capture',
-      updatedAt: '',
-      factors: rows.map(([name, stars], i) => ({
-        id: `x${n}-${i}`,
-        name,
-        stars,
-        reviewed: false,
-        sources: [],
-      })),
+      factors: rows.map(([name, stars]) => ({ name, stars })),
     });
     /** 비교 화면에 보이는 추천. 버블의 답과 같은 글자여야 한다 */
     const same = (s: RerollPickSummary | null) => {
@@ -392,6 +383,7 @@ describe('회차 추천(FAC-11)', () => {
         null,
       );
       expect(s).toEqual({
+        kind: 'pick',
         title: '추천: 재획득 1',
         text: '조건 인자를 모두 채운 회차는 이것뿐이에요',
         more: null,
@@ -415,10 +407,16 @@ describe('회차 추천(FAC-11)', () => {
       ];
       const s = rerollPickFor(fresh, id);
       expect(s!.title).toBe('추천: 재획득 1');
+      // 지워진 묶음이면 넘긴 회차만으로 견준다
+      expect(rerollPickFor(fresh, 'gone')).toEqual(rerollPickFor(fresh, null));
       // 다른 묶음의 회차와는 섞지 않는다
       expect(rerollPickFor([fresh[1]!], null)).toBeNull();
-      for (const { round, factors, complete, source } of fresh)
-        await addRerollRound(deps(), { rerollId: id, round, factors, complete, source }, null);
+      for (const { round, factors, complete } of fresh)
+        await addRerollRound(
+          deps(),
+          { rerollId: id, round, factors: [...factors], complete, source: 'capture' },
+          null,
+        );
       await waitFor(() => expect(rerolls.value![0]!.rounds).toHaveLength(3));
       await openAgain();
       same(s);
@@ -429,7 +427,11 @@ describe('회차 추천(FAC-11)', () => {
       const two = [read(0, [['스피드', 3]]), read(1, [['근성', 1]])];
       const s = computed(() => rerollPickFor(two, null));
       expect(rerollPickFor(two.slice(0, 1), null)).toBeNull();
-      expect(s.value).toMatchObject({ text: '목표를 정하면 추천이 나와요', more: null });
+      expect(s.value).toMatchObject({
+        kind: 'none',
+        text: '목표를 정하면 추천이 나와요',
+        more: null,
+      });
       setGoal(null, 'loading');
       expect(s.value).toBeNull();
       setGoal(valued, 'ready');
