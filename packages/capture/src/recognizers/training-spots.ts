@@ -48,8 +48,16 @@ export interface EventNote {
   /** 이 프레임에서 시작한 이벤트면, 이미 먼저 낸 지우기(`eventOpened`) */
   opened?: SpotsEvent;
 }
-const notes = new WeakMap<FrameInfo, { menu?: MenuNote; event?: EventNote }>();
+interface Notes {
+  menu?: MenuNote;
+  event?: EventNote;
+  /** 육성 메인에서 프로필에 없는 읽는 자리(무인도의 건설 Pt) */
+  main?: readonly Rect[];
+}
+const notes = new WeakMap<FrameInfo, Notes>();
 export const noteMenu = ({ info }: AnalyzedFrame, menu: MenuNote) => notes.set(info, { menu });
+export const noteMain = ({ info }: AnalyzedFrame, main: readonly Rect[]) =>
+  notes.set(info, { main });
 export const noteEvent = ({ info }: AnalyzedFrame, event: EventNote) => notes.set(info, { event });
 
 /**
@@ -140,11 +148,7 @@ function profileAreas({ layout, area }: FrameInfo, found: boolean): Rect[] {
 }
 
 /** 이 프레임의 자리. 적어 둔 것이 없으면 테두리를 지우고 피할 자리만 낸다 */
-function spotsEvent(
-  frame: AnalyzedFrame,
-  key: string,
-  { menu, event }: { menu?: MenuNote; event?: EventNote },
-): SpotsEvent {
+function spotsEvent(frame: AnalyzedFrame, key: string, { menu, event, main }: Notes): SpotsEvent {
   const { info } = frame;
   const norm = (r: Rect): NormRect => {
     const n = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -170,7 +174,7 @@ function spotsEvent(
         : { rect: norm(rect), tag: norm(tag) },
     ),
     avoid: training
-      ? [...profileAreas(info, !!choices), ...((menu ?? event)?.avoid ?? [])].map(norm)
+      ? [...profileAreas(info, !!choices), ...((menu ?? event)?.avoid ?? main ?? [])].map(norm)
       : [],
   };
 }
