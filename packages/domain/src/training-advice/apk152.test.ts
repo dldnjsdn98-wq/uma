@@ -1,0 +1,108 @@
+/** APK 152 실기기 점검에서 나온 결함: D386, D387. 값은 그 턴의 로그에서 옮겼다(적지 않은 칸은 채웠다) */
+import { describe, expect, it } from 'vitest';
+import type { TrainingPartner } from '@uma/schema/capture';
+import { replay, type StatName } from '../training/index.ts';
+import {
+  trainingAdvice,
+  type AdviceInput,
+  type AdviceTurn,
+  type TrainingMenuRead,
+} from './index.ts';
+
+const STATS: StatName[] = ['speed', 'stamina', 'power', 'guts', 'wit'];
+const face = (type: TrainingPartner['type']): TrainingPartner => ({
+  type,
+  band: 'blue',
+  bond: 40,
+  hint: false,
+  friendship: false,
+});
+const menu = (
+  selected: StatName,
+  failRate: number,
+  partners: TrainingPartner[],
+  x: Partial<TrainingMenuRead> = {},
+): TrainingMenuRead => ({
+  selected,
+  gains: STATS.map((s) => (s === selected ? 12 : 0)),
+  skillPt: 5,
+  failRate,
+  partners,
+  friendshipButtons: STATS.map(() => false),
+  hintButtons: STATS.map(() => false),
+  ...x,
+});
+const plan = (t: Partial<AdviceTurn>, menus: TrainingMenuRead[], x: Partial<AdviceInput> = {}) =>
+  trainingAdvice({
+    state: replay([]),
+    turn: { turn: 7, turnsLeft: 6, stats: [], skillPt: 150, mood: 'normal', energy: 90, ...t },
+    scenarioId: 'mujinto',
+    trainee: 't',
+    runnerCardId: null,
+    targetStats: null,
+    gradeOf: () => null,
+    skills: null,
+    tiers: null,
+    events: null,
+    menus,
+    ...x,
+  });
+
+describe('D386 추천이 휴식인데 대안이 실패율 28% 훈련(7턴, 체력 35)', () => {
+  const speed = (failRate: number) => menu('speed', failRate, [face('power'), face('wit')]);
+  it('실패율이 상한을 넘는 훈련은 대안으로도 내지 않는다. 대신할 것이 없으면 비운다', () => {
+    const p = plan({ energy: 35 }, [speed(28)]);
+    expect(p.pick).toMatchObject({ kind: 'rest', why: 'energy' });
+    expect(p.alt).toBeNull();
+  });
+  it('상한까지는 전처럼 대안이고, 위험한 훈련 뒤의 안전한 훈련이 대신한다', () => {
+    expect(plan({ energy: 35 }, [speed(10)]).alt).toMatchObject({ facts: { stat: 'speed' } });
+    const power = menu('power', 8, [face('speed'), face('wit')]);
+    expect(plan({ energy: 35 }, [speed(28), power]).alt).toMatchObject({
+      facts: { stat: 'power' },
+    });
+  });
+  it('합숙 마지막 턴의 우정 훈련은 올린 상한까지 대안이다', () => {
+    const friend = (type: StatName) => ({
+      ...face(type),
+      band: 'orange' as const,
+      bond: 85,
+      friendship: true,
+    });
+    const at = (failRate: number) =>
+      plan({ turn: 40, turnsLeft: 9 }, [
+        menu('power', 0, [friend('power'), friend('power')]),
+        menu('speed', failRate, [friend('speed')], { skillPt: 20 }),
+      ]);
+    expect(at(17).pick).toMatchObject({ facts: { stat: 'power' } });
+    expect(at(17).alt).toMatchObject({ facts: { failRate: 17, safeFail: 17 } });
+    expect(at(18).alt).toBeNull();
+  });
+});
+
+describe('D387 메뉴를 연 첫 1초만 섬 특훈을 추천(13턴)', () => {
+  const at = (friends: number | null, specialReading: boolean, x: Partial<AdviceInput> = {}) =>
+    plan(
+      { turn: 13, turnsLeft: 11 },
+      [
+        menu('wit', 0, [], {
+          friendshipButtons: STATS.map(() => (friends == null ? null : false)),
+          island: { gain: 40, left: 20, goal: 'ticket', evalTurns: 11, done: false },
+          islandSpecial: { state: 'ready', friends, hint: true },
+        }),
+      ],
+      { specialReading, ...x },
+    );
+  it('우정 수를 읽는 중이면 섬 특훈을 말하지 않는다. 0명으로 읽혀도 그대로다', () => {
+    expect([at(null, true).pick, at(null, true).alt]).toEqual([null, null]);
+    expect([at(0, false).pick, at(0, false).alt]).toEqual([null, null]);
+  });
+  it('끝내 못 읽었으면 말하고, 수를 읽었으면 읽는 중이어도 따른다', () => {
+    expect(at(null, false).pick).toMatchObject({ kind: 'special', why: 'expiring' });
+    expect(at(2, true).pick).toMatchObject({ kind: 'special', friends: 2 });
+  });
+  it('우정 수와 관계없이 사라지는 때(클래식 합숙 전)는 기다리지 않는다', () => {
+    const turn = { turnsLeft: 9, stats: [], skillPt: 0, mood: 'normal' as const, energy: 90 };
+    expect(at(null, true, { turn: { ...turn, turn: 36 } }).pick).toMatchObject({ why: 'camp' });
+  });
+});

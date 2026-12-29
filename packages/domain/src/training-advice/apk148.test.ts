@@ -65,15 +65,15 @@ describe('D367 체력을 모를 때(5턴)', () => {
     const p = plan(turn, [speed, power]);
     expect([p.pick, p.alt]).toEqual([null, null]);
   });
-  it('못 읽은 훈련이 있으면 다시 눌러 보게 하고, 위험한 훈련은 대안에 둔다', () => {
+  it('못 읽은 훈련이 있으면 다시 눌러 보게 하고, 위험한 훈련은 대안에도 두지 않는다(D386)', () => {
     const p = plan(turn, [power, { ...wit, failRate: null }]);
     expect(p.pick).toMatchObject({ kind: 'press', why: 'reread', stats: ['wit'] });
-    expect(p.alt).toMatchObject({ facts: { stat: 'power', failRate: 11 } });
+    expect(p.alt).toBeNull();
   });
-  it('안전한 훈련이 있으면 그것이 추천이고, 위험한 훈련은 실패율과 함께 대안에만 나온다', () => {
+  it('안전한 훈련이 있으면 그것이 추천이고, 위험한 훈련은 대안에도 없다(D386)', () => {
     const p = plan(turn, [speed, power, wit]);
     expect(p.pick).toMatchObject({ kind: 'training', facts: { stat: 'wit' } });
-    expect(p.alt).toMatchObject({ facts: { stat: 'power', failRate: 11 } });
+    expect(p.alt).toBeNull();
   });
   it('위험한 훈련을 건너뛰어 레이스를 추천하지 않는다: 레이스도 체력을 쓴다', () => {
     const races = [
@@ -150,7 +150,7 @@ describe('D370 특훈권이 버려지는 훈련(17턴)', () => {
     expect(p.pick).toMatchObject({ kind: 'training', ticket: true });
     expect(p.alt).toMatchObject({ kind: 'race', ticket: true });
     // 휴식을 추천할 때의 대안에도 붙는다
-    const rest = plan({ ...turn }, [guts(0, { failRate: 12 })]);
+    const rest = plan({ ...turn }, [guts(0, { failRate: 6 })]);
     expect(rest.pick).toMatchObject({ kind: 'rest' });
     expect(rest.alt).toMatchObject({ kind: 'training', ticket: true });
   });

@@ -145,16 +145,18 @@ function trainingReason(
   }
 }
 
+/** 제목에 넣는 레이스 이름의 길이 */
+const RACE_NAME_MAX = 14;
+
+/** 제목이 이름을 다 보이면 이유에서는 되풀이하지 않는다 */
 const entryReason = ({ name, fansShort }: EntryChoice): string => {
   const t = m.advice.race;
-  if (!name) return fansShort ? t.entryShort : t.entry;
+  if (!name || name.length <= RACE_NAME_MAX) return fansShort ? t.entryShort : t.entry;
   const named = fansShort ? t.entryShortNamed : t.entryNamed;
   const room = REASON_MAX - named('').length;
   return named(name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name);
 };
 
-/** 제목에 넣는 레이스 이름의 길이 */
-const RACE_NAME_MAX = 14;
 const raceTitle = ([first = '', ...more]: readonly string[]) =>
   m.advice.more(
     first.length > RACE_NAME_MAX ? `${first.slice(0, RACE_NAME_MAX - 1).trimEnd()}…` : first,
@@ -162,6 +164,13 @@ const raceTitle = ([first = '', ...more]: readonly string[]) =>
   );
 
 type Race = RaceChoice & { gimmick?: string };
+
+/** 지금 특훈권이 버려질 수 있으면 이유의 첫 문장 뒤에 말한다(D385). 길면 첫 문장을 짧은 말로 바꾼다 */
+function withTicket(reason: string, short: string): string {
+  const tail = `. ${m.advice.race.ticketShort}`;
+  const [first] = reason.split('. ');
+  return (first!.length + tail.length <= REASON_MAX ? first : short) + tail;
+}
 
 /** 가장 높은 등급의 레이스에 필요한 팬 수를 이유 뒤에 붙인다. 지금 팬 수를 모를 때만이고, 자리가 없으면 덜 중요한 말을 뺀다 */
 function raceReason(c: Race): string {
@@ -258,8 +267,10 @@ function ownText(
     case 'race': {
       if (c.why === 'entry')
         return {
-          title: t.race.title,
-          reason: entryReason(c),
+          title: c.name ? t.race.named(raceTitle([c.name])) : t.race.title,
+          reason: c.ticket
+            ? withTicket(c.fansShort ? t.race.entryShort : t.race.entry, t.race.entry)
+            : entryReason(c),
           help: [
             ...(c.fansShort ? [t.race.entryNeeds(c.fansShort)] : []),
             ...(c.lowEnergy != null ? [t.race.lowEnergy(c.lowEnergy)] : []),
@@ -277,11 +288,11 @@ function ownText(
         .join(', ');
       return {
         title: names ? t.race.named(raceTitle(c.names)) : t.race.title,
-        reason: raceReason(c),
+        reason: c.ticket ? withTicket(plainRaceReason(c), t.race.fans(null)) : raceReason(c),
         help: [
           t.race.help(c.names.length > 3 ? t.more(names, c.names.length - 3) : names, c.cost),
-          // 필요한 팬 수가 이유의 자리를 차지하면 여기에 적는다
-          ...(c.last && !c.mayGrow && c.needs?.[0] ? [t.race.last] : []),
+          // 필요한 팬 수나 특훈권이 이유의 자리를 차지하면 여기에 적는다
+          ...(c.last && !c.mayGrow && (c.needs?.[0] || c.ticket) ? [t.race.last] : []),
           ...(c.needs ? [t.race.needsHelp] : []),
           ...(c.inRow ? [t.race.inRow(c.inRow)] : c.streakRisk ? [t.race.streak] : []),
           ...(c.milestone ? [t.race.milestoneHelp] : []),

@@ -83,6 +83,8 @@ export const advice = {
     /** 출주표의 레이스에 팬 수가 모자란 것이 확실함 */
     entryShort: '출주표의 레이스에 팬이 모자랄 수 있어요',
     entryShortNamed: (name: string) => `${name}. 팬이 모자랄 수 있어요`,
+    /** 이유의 첫 문장 뒤에 붙는다 */
+    ticketShort: '특훈권이 버려질 수 있어요',
     entryNeeds: (fans: number) => `나가려면 팬 ${n(fans)}명이 필요해요`,
     /** 지금 팬 수를 모를 때 이유 뒤에 붙는다 */
     needs: (fans: number) => `팬 ${n(fans)}명 필요`,

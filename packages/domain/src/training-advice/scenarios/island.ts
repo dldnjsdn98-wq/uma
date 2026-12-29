@@ -193,7 +193,8 @@ function expiringRank(i: AdviceInput, friends: number | null): SpecialRank | nul
   const turn = i.turn?.turn ?? 0;
   // 근거가 본육성의 실황이라 인자작은 그대로 둔다
   if (i.factorRun || turn < DEBUT_TURN) return 'first';
-  if (friends == null) return 'last';
+  // 읽는 중이면 기다린다: 곧 0명으로 읽혀 추천이 뒤집힌다(D387). 끝내 못 읽으면 알린다
+  if (friends == null) return i.specialReading ? null : 'last';
   const enough = turn <= JUNIOR_LAST_TURN ? EXPIRING_FRIENDS_JUNIOR : SPECIAL_FRIENDS;
   return friends >= enough ? 'first' : friends === enough - 1 ? 'last' : null;
 }

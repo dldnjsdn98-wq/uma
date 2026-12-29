@@ -73,6 +73,8 @@ export interface AdviceInput {
   events: EventIndex | null;
   /** 이번 턴에 눌러 본 훈련(3단계) */
   menus?: readonly TrainingMenuRead[];
+  /** [섬 특훈] 단추의 우정 수를 아직 읽는 중(메뉴를 막 열었음). 끝내 못 읽었으면 false */
+  specialReading?: boolean;
   /** 못 받은 힌트(`missingHints`) */
   missing?: readonly MissingHint[];
   support?: (id: string) => AdviceSupport | undefined;

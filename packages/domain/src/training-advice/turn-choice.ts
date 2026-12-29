@@ -428,9 +428,15 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
 
 type LineUp = ReturnType<typeof lineUp>;
 
-/** 체력을 모를 때 실패율이 안전선을 넘는 훈련. 추천하지 않고, 대안에만 실패율과 함께 나올 수 있다(D367) */
+/** 체력을 모를 때 실패율이 안전선을 넘는 훈련. 추천하지 않는다(D367) */
 const tooRisky = (i: AdviceInput, c: TurnChoice): boolean =>
   i.turn?.energy == null && c.kind === 'training' && (c.facts.failRate ?? 0) > c.facts.safeFail;
+
+/**
+ * 대안으로도 내지 않을 훈련: 실패율이 상한을 넘는다. 대안도 권하는 것이다(D386). 평가회 전에 계획을 채울 마지막 기회만 위험해도 남긴다
+ */
+const tooRiskyAlt = (c: TurnChoice): boolean =>
+  c.kind === 'training' && (c.facts.failRate ?? 0) > c.facts.safeFail && !completes(c);
 
 /** 지금 쓰지 않으면 특훈권을 잃음 */
 const losing = (c: TurnChoice | null) =>
@@ -480,7 +486,7 @@ function firstTwo(
   const fill = resting(pick) ? trainings.find(completes) : null;
   if (fill) return { pick, alt: fill };
   const noRest = !!deadline && !!style.restBuildsNothing && !resting(pick);
-  const others = line.filter((c) => family(c) !== family(pick));
+  const others = line.filter((c) => family(c) !== family(pick) && !tooRiskyAlt(c));
   // 휴식을 빼면서 체력을 쓰는 레이스나 위험한 훈련을 대신 내지 않는다
   const risky = (c: TurnChoice) =>
     energy != null && (c.kind === 'race' || (c.kind === 'training' && !worthRisk(c)));
@@ -496,7 +502,7 @@ function firstTwo(
   if (pick.kind === 'training' && !completes(pick) && save) return { pick, alt: save };
   if (weak) return { pick, alt: weak };
   if (pick.kind === 'press')
-    return { pick, alt: trainings.find((c) => c.kind === 'training') ?? null };
+    return { pick, alt: trainings.find((c) => c.kind === 'training' && !tooRiskyAlt(c)) ?? null };
   if (pick.kind !== 'training') return { pick, alt: others.find((c) => c.kind === 'rest') ?? null };
   // 추천에 힌트가 없는데 안 눌러 본 훈련에 `!`가 떴고 핵심 힌트가 남았으면 그것부터
   const hinted = trainings.find((c) => c.kind === 'press');
@@ -504,7 +510,7 @@ function firstTwo(
   const rest = facts.filter((f) => f !== pick.facts).sort(orderBy(pointsOf(i)));
   for (const f of rest) {
     const alt = against(f, pick.facts, facts, !!i.factorRun);
-    if (alt && !(noRest && risky(alt))) return { pick, alt };
+    if (alt && !tooRiskyAlt(alt) && !(noRest && risky(alt))) return { pick, alt };
   }
   // 특훈권은 아껴도 되지만 쓸 만하면 알린다
   return { pick, alt: hinted ?? special };
@@ -607,7 +613,7 @@ function withReread(
   const next = kept || asked(pick) ? alt : (pick ?? risky ?? null);
   return {
     pick: { ...again, ...(asked(pick) && pick?.gimmick ? { gimmick: pick.gimmick } : {}) },
-    alt: asked(next) ? null : next,
+    alt: asked(next) || (next && tooRiskyAlt(next)) ? null : next,
   };
 }
 
@@ -668,7 +674,8 @@ function withEntry(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp)
   const entry = off.has('race') ? null : raceEntry(i);
   if (!entry) return base;
   // 레이스를 추천했을 턴이면 다른 행동을 대안으로 낸다
-  return { pick: entry, alt: base.pick?.kind === 'race' ? base.alt : base.pick };
+  const { pick, alt } = base;
+  return { pick: entry, alt: !pick || pick.kind === 'race' || tooRiskyAlt(pick) ? alt : pick };
 }
 
 function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineUp): TurnAdvice {
@@ -678,7 +685,7 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
   const best = [...lined.facts].sort(orderBy(pointsOf(i)))[0];
   const asked = gimmickChoices(i, off, { ...lined, best }, (f) =>
     asTraining(f, lined.facts, !!i.factorRun),
-  );
+  ).filter((c) => !tooRiskyAlt(c) || (!!pick && same(c, pick)));
   // 이미 이어 나갔으면 기믹이 권하는 레이스도 대안으로만 둔다: 기믹의 다른 행동이 먼저다
   const isLate = (c: TurnChoice) => lined.enough && c.kind === 'race' && c.why !== 'goal';
   const [ask, second] = [...asked.filter((c) => !isLate(c)), ...asked.filter(isLate)];
@@ -705,7 +712,7 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
   if (must || late || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
   const open = openPress(i, lined.trainings, ask);
   const next = [lost(alt) ? alt : null, without(open, ask), second, pick, alt].find(
-    (c) => c && !same(c, ask),
+    (c) => c && !same(c, ask) && !tooRiskyAlt(c),
   );
   return { pick: ask, alt: next ?? null };
 }
