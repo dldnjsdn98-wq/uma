@@ -8,11 +8,12 @@ import type * as ShellNs from '@uma/feature-shell/selectors';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
-import type { GuideFile, TrainingEventsFile } from '@uma/schema/data';
+import type { GuideFile, ScenarioEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
+import scenarioEvents from '../../../../data/generated/events/scenario.json';
 import cm40 from '../../../../data/generated/guides/cm40/campaign.json';
 import { cover, eventHeld, stalled, watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
@@ -373,6 +374,75 @@ describe('보이고 숨는 때', () => {
       S.setPurpose('main');
       expect(choiceNow.value).toMatchObject({ choiceIndex: 0 });
     } finally {
+      data.deckEvents.value = null;
+    }
+  });
+  it('무인도의 책·사진집: 이번 턴의 추천이 정한 것을 이벤트까지 기억한다(T28)', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow, noChoiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const index = buildEventIndex({
+      supports: [],
+      scenario: scenarioEvents.items as unknown as ScenarioEvent[],
+    });
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    const press = (state: 'ready' | 'none') =>
+      M.noteTrainingMenu(
+        {
+          selected: 'speed',
+          gains: [9, 0, 0, 0, 0],
+          skillPt: 3,
+          failRate: 0,
+          // 80이 더 오르면 다음 특훈권의 선에 닿는다
+          island: { gain: 50, left: 30, goal: 'ticket', evalTurns: 6 },
+          islandSpecial: { state, friends: state === 'ready' ? 1 : null, hint: false },
+        },
+        latestTurn(S.state.value)!.turn,
+      );
+    let n = 0;
+    const show = () => {
+      // 외출하면 훈련 메뉴의 값이 지워지고 이벤트 화면이 된다
+      S.screenKind.value = 'training-event';
+      M.clearTrainingMenu();
+      S.append(
+        {
+          kind: 'event',
+          title: '터커 씨의 포상!',
+          choices: ['무인도 개척에 도움이 될 것 같은 책', '트레센섬의 멋진 사진집'],
+        },
+        `tucker${n++}`,
+      );
+    };
+    const next = (dateText: string) => {
+      S.screenKind.value = 'training-hud';
+      readHud({ dateText }, ++n + 10);
+      watchFrame('training-hud', null);
+    };
+    try {
+      press('ready');
+      show();
+      const keep = { choiceIndex: 1, reason: m.choice.buildKept };
+      expect(choiceNow.value).toEqual(keep);
+      await A.setAdviceGroup('scenario', false);
+      expect(choiceNow.value).toBeNull();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+      await A.setAdviceGroup('scenario', true);
+      expect(choiceNow.value).toEqual(keep);
+      // 다음 턴에 훈련을 눌러 보지 않고 외출하면 앞 턴의 답을 쓰지 않는다
+      next('클래식급 4월 후반');
+      show();
+      expect(choiceNow.value).toBeNull();
+      expect(noChoiceNow.value).toBe(m.choice.none.unread.build);
+      next('클래식급 5월 전반');
+      press('none');
+      show();
+      expect(choiceNow.value).toEqual({ choiceIndex: 0, reason: m.choice.build(80) });
+      // 규칙이 말하지 않는 턴에는 눌러 보라고 하지 않는다
+      next('시니어급 7월 전반');
+      show();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+    } finally {
+      S.screenKind.value = null as never;
       data.deckEvents.value = null;
     }
   });

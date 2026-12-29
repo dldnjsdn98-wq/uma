@@ -63,6 +63,36 @@ object LinePlace {
     fun roomy(box: Box, avoid: List<Box>, soft: List<Box>, shown: Boolean): Boolean =
         avoid.none { it.overlaps(box) } && soft.sumOf { shared(box, it) } <= if (shown) box.w.toLong() * box.h / SOFT_SLACK else 0
 
+    /**
+     * 버블 바로 옆에 까닭 상자가 들어가지 않을 때: 버블과 같은 가장자리를 따라 위아래로 밀어 가장 가까운 빈자리에 둔다(D403).
+     * 버블과의 틈은 화면 높이의 1/4까지다. 지금 자리([held])가 아직 비었고 그 안이면 옮기지 않는다: 버블을 끌 때 튀지 않는다.
+     * 없으면 null.
+     */
+    fun slid(
+        bubble: Box,
+        w: Int,
+        h: Int,
+        avoid: List<Box>,
+        soft: List<Box>,
+        screenW: Int,
+        screenH: Int,
+        i: Insets,
+        gap: Int,
+        held: Box? = null,
+    ): Place? {
+        val x = if (bubble.x + bubble.w / 2 >= screenW / 2) bubble.x + bubble.w - w else bubble.x
+        fun place(y: Int) = OverlayGeometry.inset(Box(x, y, w, h), screenW, screenH, i)
+        /** 버블과의 틈. 겹치면 음수 */
+        fun away(b: Box) = max(bubble.y - (b.y + b.h), b.y - (bubble.y + bubble.h))
+        fun side(b: Box) = if (b.y < bubble.y) Side.ABOVE else Side.BELOW
+        fun fits(b: Box, shown: Boolean) = away(b) in gap..screenH / 4 && roomy(b, avoid, soft, shown)
+        held?.let { place(it.y) }?.takeIf { fits(it, shown = true) }?.let { return Place(it, side(it), covers = false) }
+        // 가장 가까운 빈자리는 버블이나 막는 자리에 맞닿은 곳이다
+        val ys = listOf(bubble.y - gap - h, bubble.y + bubble.h + gap) + (avoid + soft).flatMap { listOf(it.y - h, it.y + it.h) }
+        val best = ys.map(::place).filter { fits(it, shown = false) }.minByOrNull(::away) ?: return null
+        return Place(best, side(best), covers = false)
+    }
+
     private fun shared(a: Box, b: Box): Long {
         val w = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
         val h = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)

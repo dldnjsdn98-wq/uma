@@ -268,6 +268,8 @@ export const m = {
     points: (gain: number) => `스킬 Pt를 ${gain} 받는 선택지예요`,
     /** 이벤트 화면에서는 지금 Pt를 읽지 못한다 */
     pointsShort: (gain: number) => `마지막에 읽은 Pt로는 스킬값이 모자라요. ${gain} Pt를 받아요`,
+    build: (gain: number) => `발전 Pt를 ${gain} 올리는 선택지예요`,
+    buildKept: '발전 Pt가 오르지 않아 특훈권을 지켜요',
     bond: (name: string, more: number) => `${name}의 우정도를 ${more} 더 받아요`,
     bondKept: (name: string, more: number) => `${name}의 우정도가 ${more} 덜 깎여요`,
     /** 견줬지만 권하지 않는 까닭 */
@@ -281,9 +283,11 @@ export const m = {
         energy: '체력을 못 읽어 비교하지 못했어요',
         mood: '의욕을 못 읽어 비교하지 못했어요',
         stat: '스탯을 못 읽어 비교하지 못했어요',
+        build: '훈련을 눌러 봐야 알 수 있어요',
       },
       good: {
         guide: '공략은 권하지만',
+        build: '발전 Pt는 맞지만',
         hint: '힌트는 좋지만',
         chain: '연속 이벤트는 이어지지만',
         energy: '체력은 좋지만',

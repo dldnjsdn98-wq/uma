@@ -36,6 +36,7 @@ import {
 } from './advice/advice-state.ts';
 import { menuReads } from './advice/menu-reads.ts';
 import { askAi, askNow } from './ask/ask-state.ts';
+import { buildNow } from './build-choice.ts';
 import { knownFullBonds } from './bond-seen.ts';
 import { choiceAdviceView, noChoiceText, type ChoiceAdviceView } from './choice-advice-view.ts';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from './data.ts';
@@ -134,6 +135,7 @@ const choicePlan = computed<ChoiceOutcome | null>(() => {
     energy: s.current?.energy ?? null,
     mood: s.current?.mood ?? null,
     gaps,
+    build: buildNow.value,
     gapsUnread: !gaps && !!target.targetStats && usesTargets(target),
     bonds: adviceOff.value.has('bond')
       ? null
