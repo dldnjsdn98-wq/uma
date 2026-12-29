@@ -134,7 +134,8 @@ export function islandRaceWastes(i: AdviceInput): true | 'sure' | 'if' | null {
   if (turn <= 0 || turn > ONE_TICKET_LAST_TURN || lastTurnBefore(i, LAST_TURN_BEFORE_CAMP))
     return null;
   const state = (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []).at(-1)?.state;
-  if (state === 'none' || main?.done) return null;
+  // 없거나(none) 아직 열리지 않았으면(locked) 버려질 것이 없다
+  if ((state && state !== 'ready') || main?.done) return null;
   // 레이스 단추의 숫자가 없는 것과 못 읽은 것은 갈리지 않는다: 모르면 단정하지 않는다
   if (main?.goal && main.left != null && main.raceGain != null)
     return main.raceGain < main.left ? null : state === 'ready' ? 'sure' : 'if';

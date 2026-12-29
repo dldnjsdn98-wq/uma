@@ -146,7 +146,7 @@ describe('D385 레이스로 특훈권이 버려짐(14턴)', () => {
   const main = { left: 12, goal: 'ticket' as const, done: false, raceGain: 21 };
   const at = (islandMain: AdviceTurn['islandMain'], menus: TrainingMenuRead[] = [], turn = 14) =>
     plan({ turn, turnsLeft: 10, goal, islandMain }, menus, { races, aptitudes }).pick;
-  const wit = (state: 'ready' | 'none', left: number) =>
+  const wit = (state: 'ready' | 'none' | 'locked', left: number) =>
     menu('wit', 12, [], {
       island: { gain: 40, left, goal: 'ticket', evalTurns: 10, done: false },
       islandSpecial: { state, friends: 0, hint: true },
@@ -154,8 +154,8 @@ describe('D385 레이스로 특훈권이 버려짐(14턴)', () => {
   it('메인에서는 특훈권이 있는지 몰라, 있으면 버려진다고 한다', () => {
     expect(at(main)).toMatchObject({ kind: 'race', ticket: 'if' });
   });
-  it('메뉴에서 특훈권을 봤으면 버려진다고 한다. 없으면 말하지 않는다', () => {
-    const race = (state: 'ready' | 'none') => {
+  it('메뉴에서 특훈권을 봤으면 버려진다고 한다. 없거나 잠겼으면 말하지 않는다', () => {
+    const race = (state: 'ready' | 'none' | 'locked') => {
       const p = plan({ turnsLeft: 10, turn: 14, goal, islandMain: main }, [wit(state, 60)], {
         races,
         aptitudes,
@@ -163,8 +163,10 @@ describe('D385 레이스로 특훈권이 버려짐(14턴)', () => {
       return [p.pick, p.alt].find((c) => c?.kind === 'race');
     };
     expect(race('ready')).toMatchObject({ ticket: 'sure' });
-    expect(race('none')).toBeDefined();
-    expect(race('none')).not.toHaveProperty('ticket');
+    for (const state of ['none', 'locked'] as const) {
+      expect(race(state)).toBeDefined();
+      expect(race(state)).not.toHaveProperty('ticket');
+    }
   });
   it('레이스의 건설 Pt가 모자라거나 계획을 채웠으면 말하지 않고, 못 읽었으면 단정하지 않는다', () => {
     for (const x of [{ left: 22 }, { done: true, left: null, goal: null }, { raceGain: null }])
