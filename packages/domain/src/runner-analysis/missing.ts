@@ -1,6 +1,7 @@
 /** 목표의 필수·핵심 스킬 가운데 없는 것(RUN-03) */
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import { gradeSkill } from '../goal/grade.ts';
+import type { SkillIndex } from '../skills/index.ts';
 import type { OwnedLookup } from './owned.ts';
 import type { Coverage, MissingSkill, RunnerContext, RunnerGuide, TriggerNeed } from './types.ts';
 
@@ -143,7 +144,30 @@ function wantedSkills(ctx: Context, needs: readonly TriggerNeed[]): Wanted[] {
   );
 }
 
-const order = (s: MissingSkill) => (s.trigger ? 0 : s.grade === 'required' ? 1 : 2);
+const order = (s: Pick<MissingSkill, 'trigger' | 'grade'>) =>
+  s.trigger ? 0 : s.grade === 'required' ? 1 : 2;
+
+/**
+ * 목록과 분모에서 따로 세지 않는 스킬(D402): 같은 이상으로 중요한 상위 스킬이나 진화를 함께 원하는 것.
+ * 그것을 챙기면 함께 갖춰지므로 하나로 센다. 고유·진화가 요구하는 스킬은 그 자체가 있어야 해서 따로 센다
+ */
+function foldedInto(wanted: readonly Wanted[], index: SkillIndex): (w: Wanted) => boolean {
+  const orders = new Map(wanted.map((w) => [w.v.skillId, order(w)]));
+  const evolutions = new Map<string, string[]>();
+  for (const { v } of wanted) {
+    const base = index.byId(v.skillId)?.evolvesFrom?.skillId;
+    if (base) evolutions.set(base, [...(evolutions.get(base) ?? []), v.skillId]);
+  }
+  return (w) => {
+    const { skillId } = w.v;
+    return (
+      !w.trigger &&
+      [...index.upper(skillId), ...(evolutions.get(skillId) ?? [])].some(
+        (id) => (orders.get(id) ?? Infinity) <= order(w),
+      )
+    );
+  };
+}
 
 export function missingSkills(
   ctx: Context,
@@ -151,19 +175,24 @@ export function missingSkills(
   owned: OwnedLookup,
 ): { missing: MissingSkill[]; coverage: { required: Coverage; core: Coverage } } {
   const { index } = ctx;
-  const coverage = { required: { have: 0, total: 0 }, core: { have: 0, total: 0 } };
+  const wanted = wantedSkills(ctx, needs);
+  const folded = foldedInto(wanted, index);
   const missing: MissingSkill[] = [];
+  /** 가진 것. 한 스킬의 진화 갈래는 하나로 센다 */
+  const have = { required: new Set<string>(), core: new Set<string>() };
   const needOwned = new Map(needs.map((n) => [n.skillId, n.owned]));
-  for (const { v, grade, trigger } of wantedSkills(ctx, needs)) {
+  const evolvedFrom = (id: string) => index.byId(id)?.evolvesFrom?.skillId;
+  for (const w of wanted) {
+    const { grade, trigger } = w;
+    const { skillId } = w.v;
     const found = trigger
-      ? { state: needOwned.get(v.skillId) ? ('have' as const) : ('absent' as const), lowerId: null }
-      : owned.state(v.skillId);
-    coverage[grade].total++;
-    if (found.state === 'have') coverage[grade].have++;
-    else missing.push({ skillId: v.skillId, grade, trigger, ...found, state: found.state });
+      ? { state: needOwned.get(skillId) ? ('have' as const) : ('absent' as const), lowerId: null }
+      : owned.state(skillId);
+    if (found.state !== 'have')
+      missing.push({ skillId, grade, trigger, ...found, state: found.state });
+    else if (!folded(w)) have[grade].add(evolvedFrom(skillId) ?? skillId);
   }
   const byId = new Map(missing.map((s) => [s.skillId, s]));
-  const evolvedFrom = (id: string) => index.byId(id)?.evolvesFrom?.skillId;
   const branches = new Set<string>();
   const shown = missing.filter((s) => {
     if (s.trigger) return true;
@@ -179,6 +208,14 @@ export function missingSkills(
       return higher != null && order(higher) <= order(s);
     });
   });
+  // 분모는 가진 것과 목록에 적은 것의 합이라, 목록에서 하나로 합친 스킬은 한 번만 센다
+  const count = (grade: 'required' | 'core'): Coverage => ({
+    have: have[grade].size,
+    total: have[grade].size + shown.filter((s) => s.grade === grade).length,
+  });
   // sort는 순서를 지키므로 같은 등급 안에서는 목표 순위 그대로다
-  return { missing: shown.sort((a, b) => order(a) - order(b)), coverage };
+  return {
+    missing: shown.sort((a, b) => order(a) - order(b)),
+    coverage: { required: count('required'), core: count('core') },
+  };
 }

@@ -6,6 +6,7 @@ import {
   contextOf,
   goalOf,
   guides,
+  index,
   profileOf,
   runnerOf,
   GIFTED,
@@ -112,7 +113,8 @@ describe('공략을 목표로 쓰면 목표의 필수에 들어가는 스킬(D38
     expect(fromGuide).toContain(URGE);
     const a = analyze(files, STILL, OTHER, adjustments);
     expect(a.missing.map((s) => s.skillId)).not.toContain(URGE);
-    expect(a.coverage.required.total).toBe(3);
+    // 달려 내려가기, 천부적인 재능(하위인 정점을 향해와 합침)
+    expect(a.coverage.required).toEqual({ have: 0, total: 2 });
     expect(required(a)).toEqual(expect.arrayContaining(['203322', GIFTED]));
     // 다른 공략을 골라 두었어도 같은 대회·각질 공략의 필수로 본다
     const other = analyze(
@@ -135,5 +137,47 @@ describe('공략을 목표로 쓰면 목표의 필수에 들어가는 스킬(D38
       groups: g.groups.map((x) => ({ ...x, required: x.required.filter((s) => s.id !== URGE) })),
     }));
     expect(required(analyze(own, STILL, OTHER, adjustments))).toContain(URGE);
+  });
+});
+
+describe('판정의 분모와 챙길 것의 목록(D402)', () => {
+  const required = file('cm40/campaign')[0]!
+    .groups.find((g) => g.id === 'stalker-still')!
+    .required.flatMap((x) => x.id ?? []);
+
+  it.each([
+    ['cm40/campaign', STILL],
+    ['cm40/campaign', OTHER],
+    ['cm40/youtube', OTHER],
+    [null, OTHER],
+  ])('%s, %s: 무엇을 가졌든 분모 − 보유 = 목록의 개수이고, 분모는 같다', (key, cardId) => {
+    const files = key ? file(key) : [];
+    const profile = profileOf(
+      goalOf({ adjustments: { required, excluded: [], weights: {} } }),
+      files,
+    );
+    const ctx = contextOf(profile, cardId, files);
+    const run = (skillIds: string[]) => analyzeRunner(runnerOf({ cardId, skillIds }), ctx);
+    const wantedIds = profile.skills
+      .filter((v) => v.grade === 'required' || v.grade === 'core')
+      .map((v) => v.skillId);
+    const lowers = wantedIds.flatMap((id) => index.lower(id).slice(0, 1));
+    const totals = new Set<string>();
+    for (const owned of [
+      [],
+      wantedIds,
+      lowers,
+      wantedIds.filter((_, i) => i % 2 === 0),
+      wantedIds.filter((_, i) => i % 3 === 0),
+      ...wantedIds.map((id) => [id]),
+    ]) {
+      const { coverage, missing } = run(owned);
+      for (const grade of ['required', 'core'] as const)
+        expect(coverage[grade].total - coverage[grade].have).toBe(
+          missing.filter((s) => s.grade === grade).length,
+        );
+      totals.add(`${coverage.required.total}/${coverage.core.total}`);
+    }
+    expect([...totals]).toHaveLength(1);
   });
 });
