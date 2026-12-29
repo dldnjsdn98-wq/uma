@@ -3,15 +3,12 @@ import { useMemo } from 'preact/hooks';
 import type { FactorReroll } from '@uma/schema/factors';
 import {
   overviewRounds,
-  pickReroll,
   type FactorCatalog,
   type RerollPick,
   type RerollPickInput,
   type RoundOverview,
 } from '@uma/domain/factors';
-import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
-import { requiredSkills, skillBookmarks } from '@uma/feature-skills/selectors';
-import { guideFor } from '../state.ts';
+import { comparisonBasis, marksOf, pickFor } from './comparison.ts';
 
 export interface Comparison {
   /** 견줄 것이 정해지지 않았으면(목표를 계산하는 중 등) null */
@@ -26,32 +23,13 @@ export function useComparison(
   required: RerollPickInput['required'],
   catalog: FactorCatalog | null,
 ): Comparison {
-  const profile = activeGoalProfile.value;
-  const status = goalProfileStatus.value;
-  const guide = guideFor(profile);
-  const must = requiredSkills.value;
-  const bookmarks = skillBookmarks.value;
+  const basis = comparisonBasis();
+  const { profile, status, guide, must, bookmarks } = basis;
   return useMemo(() => {
     if (!catalog) return { pick: null, views: new Map(), judged: false };
-    const marks = {
-      required: must,
-      bookmarks,
-      conditional: new Set(guide?.conditionalSkillIds),
-    };
-    const views = overviewRounds(reroll.rounds, { catalog, profile, marks });
-    // 목표를 계산하는 중에 다른 추천을 잠깐 보이지 않는다. 계산하지 못했고 조건도 없으면 견줄 것이 없다
-    const wait = !profile && (status === 'loading' || (status === 'error' && !required.length));
+    const views = overviewRounds(reroll.rounds, { catalog, profile, marks: marksOf(basis) });
     return {
-      pick:
-        wait || !reroll.rounds.length
-          ? null
-          : pickReroll(reroll.rounds, {
-              required,
-              catalog,
-              profile,
-              guideStats: guide?.stats ?? null,
-              marks,
-            }),
+      pick: pickFor(reroll.rounds, required, catalog, basis),
       views: new Map(views.map((v) => [v.round, v])),
       judged: !!profile || must.size > 0 || bookmarks.size > 0,
     };
