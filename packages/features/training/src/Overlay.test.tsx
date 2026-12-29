@@ -221,3 +221,12 @@ describe('제안을 빠르게 두 번 누름(D382)', () => {
     expect(onAction).toHaveBeenLastCalledWith('past-close');
   });
 });
+
+it('추천이 없는 까닭은 선택지 위에 한 줄로 보인다(TRN-15)', () => {
+  const event = { ...full.event!, noAdvice: '선택지 차이가 작아요' };
+  render(view({ ...full, event }));
+  expect(screen.getByText(`${m.choice.none.title}: 선택지 차이가 작아요`)).toBeTruthy();
+  cleanup();
+  render(view(full));
+  expect(screen.queryByText(new RegExp(m.choice.none.title))).toBeNull();
+});

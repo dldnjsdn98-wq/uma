@@ -75,6 +75,8 @@ export interface OverlaySnapshot {
     saved?: boolean;
     /** 어느 카드의 이벤트인지 모르고, 카드마다 결과가 다르다(D127) */
     varies?: boolean;
+    /** 견줬지만 추천이 없는 까닭(TRN-15). 추천이 있거나 견줄 일이 아니면 생략 */
+    noAdvice?: string;
     choices: {
       label: string;
       effects: string[];
@@ -185,6 +187,7 @@ interface SnapshotInput {
   scenario?: ScenarioPlan | null;
   missing?: readonly MissingHintView[];
   choice?: ChoiceAdviceView | null;
+  noChoice?: string | null;
   inherit?: InheritView | null;
   ask?: AskView | null;
   trouble?: OverlayTrouble | null;
@@ -275,6 +278,7 @@ function shownEvent(
       event: {
         title: known.event.nameKo,
         ...(i.events && variesByCard(i.events, known) ? { varies: true } : {}),
+        ...(i.noChoice && !planned ? { noAdvice: i.noChoice } : {}),
         choices: list.map((c) => {
           const sum = summarizeChoice(c);
           return {

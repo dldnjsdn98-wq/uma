@@ -1,12 +1,12 @@
 /**
  * 추천의 진단 한 줄(설정 '인식 진단'을 켰을 때만). 숫자와 id만 적는다: 이유의 글, 레이스·스킬·기믹의 이름은 넣지 않는다.
  * - `UmaCapture advice turn=61 pick=wit:friendship,fail=4 alt=rest:energy more=power`
- * - `UmaCapture advice event=s30001-af8941e6 choice=2 why=hint`
+ * - `UmaCapture advice event=s30001-af8941e6 choice=2 why=hint`, 권하지 않으면 `choice=n why=unread:energy`
  * - `UmaCapture onscreen outline=menu:3 pick=power`, `UmaCapture onscreen line=nospot pick=rest`(T26: 게임 화면 위에 보인 것)
  * 추천 하나는 `행동:규칙[,값…]`이고 없으면 `n`이다. 순수 계산
  */
 import type { Race } from '@uma/schema/data';
-import { findRace, type ChoiceAdvice } from '@uma/domain/training';
+import { findRace, type ChoiceOutcome, type NoChoice } from '@uma/domain/training';
 import {
   FACTOR_POINTS,
   TRAINING_POINTS,
@@ -90,8 +90,25 @@ export function planDiag(
 }
 
 /** 선택지의 번호는 1부터(화면 위에서부터) */
-export const choiceDiag = (eventId: string, advice: ChoiceAdvice): string =>
-  `UmaCapture advice event=${eventId} choice=${advice.choiceIndex + 1} why=${advice.reason.kind}`;
+export const choiceDiag = (eventId: string, { pick, none }: ChoiceOutcome): string =>
+  `UmaCapture advice event=${eventId} ${
+    pick
+      ? `choice=${pick.choiceIndex + 1} why=${pick.reason.kind}`
+      : `choice=n why=${noneWhy(none)}`
+  }`;
+
+function noneWhy(n: NoChoice): string {
+  switch (n.why) {
+    case 'unread':
+      return `unread:${n.what}`;
+    case 'harm':
+      return `harm:${n.of}`;
+    case 'trade':
+      return `trade:${n.of}<${n.lose}`;
+    default:
+      return n.why;
+  }
+}
 
 /** 게임 화면 위에 실제로 보인 것. 한 줄이면 테두리가 없는 까닭: nospot = 자리가 없음, failed = 그리지 못함 */
 export const onScreenDiag = (

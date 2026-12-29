@@ -259,6 +259,39 @@ export const m = {
     points: (gain: number) => `스킬 Pt를 ${gain} 받는 선택지예요`,
     /** 이벤트 화면에서는 지금 Pt를 읽지 못한다 */
     pointsShort: (gain: number) => `마지막에 읽은 Pt로는 스킬값이 모자라요. ${gain} Pt를 받아요`,
+    bond: (name: string, more: number) => `${name}의 우정도를 ${more} 더 받아요`,
+    bondKept: (name: string, more: number) => `${name}의 우정도가 ${more} 덜 깎여요`,
+    /** 견줬지만 권하지 않는 까닭 */
+    none: {
+      title: '추천 없음',
+      unknown: '이벤트 결과를 아직 몰라요',
+      same: '선택지 차이가 작아요',
+      unclear: '분명히 나은 선택지가 없어요',
+      noTarget: '비교할 목표 스탯이 없어요',
+      unread: {
+        energy: '체력을 못 읽어 비교하지 못했어요',
+        mood: '의욕을 못 읽어 비교하지 못했어요',
+        stat: '스탯을 못 읽어 비교하지 못했어요',
+      },
+      good: {
+        guide: '공략은 권하지만',
+        hint: '힌트는 좋지만',
+        chain: '연속 이벤트는 이어지지만',
+        energy: '체력은 좋지만',
+        mood: '의욕은 좋지만',
+        stat: '스탯은 좋지만',
+        skillPt: '스킬 Pt는 좋지만',
+        bond: '우정도는 좋지만',
+      },
+      lose: {
+        energy: '다른 쪽이 체력을 아껴요',
+        mood: '다른 쪽이 의욕에 좋아요',
+        stat: '다른 쪽이 스탯을 더 줘요',
+        skillPt: '다른 쪽이 스킬 Pt를 더 줘요',
+        hint: '다른 쪽이 힌트를 더 줘요',
+        status: '다른 쪽이 좋은 상태를 줘요',
+      },
+    },
   },
   missing: {
     title: '못 받은 힌트',

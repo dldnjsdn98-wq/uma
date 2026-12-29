@@ -466,7 +466,10 @@ goal?: {
 ```text
 UmaCapture advice turn=61 pick=wit:friendship,fail=4 alt=rest:energy more=power
 UmaCapture advice event=s30001-af8941e6 choice=2 why=hint
+UmaCapture advice event=s30001-af8941e6 choice=n why=unread:energy
 ```
+
+이벤트에서 견줬는데 추천이 없으면 `choice=n`과 까닭의 부호다(TRN-15): `same`·`unclear`·`unknown`(결과 자료 없음)·`noTarget`(목표 스탯 없음)·`unread:값`·`harm:앞선 것`·`trade:앞선 것<잃는 것`.
 
 게임 화면 위에 실제로 보인 것도 바뀔 때마다 한 줄이다(T26). `outline=화면:번호`는 테두리(왼쪽이나 위에서부터 1), `line=`은 버블 옆 한 줄이고 테두리가 없는 까닭이다(`nospot` = 두를 자리가 없음, `failed` = 그리지 못함). `pick`은 훈련이면 스탯, 아니면 행동의 종류, 선택지면 `choice`나 `planned`(덱에서 정함)다.
 
