@@ -230,6 +230,21 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     ]);
   }, 60_000);
 
+  it('기기에서 놓친 "충동"을 네 장 가운데서 읽는다(D398, truth-153.json)', async () => {
+    const [skills, confirm, done] = [
+      await load('skill_top'),
+      await load('learn153_confirm'),
+      await load('learn143_done'),
+    ];
+    const events = await run([skills, confirm, done], undefined, undefined, { ocr: weak(/^$/) });
+    expect(events.filter((e) => e.acquired).map((e) => hangul(e.name))).toEqual([
+      '피어라피어라나',
+      '선입직선',
+      '충동',
+      '투쟁본능',
+    ]);
+  }, 60_000);
+
   it('끝내 못 읽은 한 장은, 스크롤로 벗어난 고른 줄이 글자 수까지 맞을 때만 채운다(D398)', async () => {
     const [skills, confirm, done] = [
       await load('skill_top'),
