@@ -9,7 +9,7 @@ import { m } from '../messages.ts';
 /** 인식 사건 `training-spots`에서 쓰는 것 */
 export type AdviceSpots = Pick<
   Extract<TrainingRecognitionEvent, { type: 'training-spots' }>,
-  'key' | 'screen' | 'spots' | 'avoid'
+  'key' | 'screen' | 'spots' | 'avoid' | 'soft'
 >;
 
 /** 버블이 지금 보이는 추천 하나 */
@@ -71,7 +71,11 @@ export function placeAdvice(shown: ShownAdvice | null, spots: AdviceSpots | null
   const spot = here ? spots.spots[target.at] : null;
   return {
     outline: spot ? { rect: box(spot.rect), tag: box(spot.tag), tone: 'advice', label } : null,
-    line: { text: lineText(shown), avoid: spots?.avoid ?? [] },
+    line: {
+      text: lineText(shown),
+      avoid: spots?.avoid ?? [],
+      ...(spots?.soft?.length ? { soft: spots.soft } : {}),
+    },
     spot: spot ? `${target!.screen}:${target!.at + 1}` : null,
     id,
     same: `${id}:${shown.name}`,

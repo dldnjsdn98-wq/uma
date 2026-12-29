@@ -18,7 +18,7 @@ export const picked = signal(false);
 
 /** kind = 그 프레임의 화면 */
 export function onSpots(
-  { key, screen, spots: list, avoid }: AdviceSpots,
+  { key, screen, spots: list, avoid, soft }: AdviceSpots,
   conn: string,
   kind: ScreenKind | null,
 ): void {
@@ -30,7 +30,7 @@ export function onSpots(
       screen === null && same && kind !== 'training-hud' && (!!was?.screen || picked.peek());
     // 화면 종류를 벗어나지 않고 다음 이벤트로 바뀌면 새 key로 자리 없음이 먼저 온다
     if (screen === null && was?.key !== now) onEventScreen();
-    spots.value = { key: now, screen, spots: list, avoid };
+    spots.value = { key: now, screen, spots: list, avoid, ...(soft ? { soft } : {}) };
   });
 }
 
