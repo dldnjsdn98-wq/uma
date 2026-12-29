@@ -131,11 +131,25 @@ function beforeTicket(i: AdviceInput): boolean {
   return (i.menus ?? []).some((r) => r.island?.goal === 'ticket');
 }
 
+/**
+ * 목표의 마지막 날이 레이스 하나로 정해져 있는지("킨코상에서 3착 이내", "○○에 출전"). 팬을 모으거나 여러 번 이기는 목표의 날에는 레이스가
+ * 정해져 있지 않아 섬 특훈도 할 수 있다. 어느 쪽인지 글자로 모르면 그날이 육성마의 팬 수 목표인지로 보고, 그것도 모르면 아니라고 한다
+ */
+function isRaceGoal({ turn, fanGoals }: AdviceInput): boolean {
+  const { text = null, fansLeft = null } = turn?.goal ?? {};
+  // '재팬컵'은 레이스다
+  const open = /^\s*팬|명\s*모|모은다|\d\s*[회번승]|레이스(에서|에)/;
+  if (fansLeft != null || (text && open.test(text))) return false;
+  if (text && /에서\s*\d+\s*착|에\s*출전/.test(text)) return true;
+  return !!fanGoals && !fanGoals.some((g) => g.turn === (turn?.turn ?? 0) + 1);
+}
+
 /** 다음 턴이 목표 레이스이면 거기서 오를 건설 Pt. 아니거나 그 전에 평가회가 와서 새 계획이 시작되면 0. 데뷔 전의 규칙은 따로 있다 */
-function goalRacePt({ turn }: AdviceInput): number {
+function goalRacePt(i: AdviceInput): number {
+  const { turn } = i;
   if (turn?.turnsLeft !== 1 || turn.turn <= DEBUT_TURN || turn.turn > ONE_TICKET_LAST_TURN)
     return 0;
-  return FIXED.some((e) => e.turn === turn.turn) ? 0 : GOAL_RACE_PT;
+  return !isRaceGoal(i) || FIXED.some((e) => e.turn === turn.turn) ? 0 : GOAL_RACE_PT;
 }
 
 /** 지금 다음 특훈권까지 남은 건설 Pt. 채웠거나 모르면 null */

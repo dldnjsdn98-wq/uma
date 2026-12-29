@@ -41,10 +41,20 @@ const main = (left: number, raceGain: number | null = 22): AdviceTurn['islandMai
   done: false,
   raceGain,
 });
+const goal = (text: string | null) => ({ text, status: 'entry' as const, fansLeft: null });
 const plan = (t: Partial<AdviceTurn>, menus: TrainingMenuRead[], x: Partial<AdviceInput> = {}) =>
   trainingAdvice({
     state: replay([]),
-    turn: { turn: 30, turnsLeft: 1, stats: [], skillPt: 500, mood: 'best', energy: 90, ...t },
+    turn: {
+      turn: 30,
+      turnsLeft: 1,
+      stats: [],
+      skillPt: 500,
+      mood: 'best',
+      energy: 90,
+      goal: goal('사츠키상에서 5착 이내'),
+      ...t,
+    },
     scenarioId: 'mujinto',
     trainee: 't',
     runnerCardId: null,
@@ -132,5 +142,26 @@ describe('무엇을 하든 다음 턴의 목표 레이스로 버려짐', () => {
   it('메뉴에 남은 양이 있으면 메인의 값이 없어도 안다', () => {
     const p = plan({}, [menu('wit', 20, 30, 1)]);
     expect(p.pick).toMatchObject({ kind: 'special', race: 'any' });
+  });
+});
+
+describe('다음 턴에 정해진 레이스가 없으면 말하지 않는다', () => {
+  const raceOf = (text: string | null, x: Partial<AdviceInput> = {}) => {
+    const p = plan({ islandMain: main(118), goal: goal(text) }, [menu('wit', 92, 26, 0)], x);
+    return [p.pick, p.alt].some((c) => !!c && ('race' in c || c.ticket === 'race'));
+  };
+  it('목표가 레이스 하나를 가리킬 때만이다. 팬 수나 여러 번 이기는 목표의 날에는 섬 특훈도 할 수 있다', () => {
+    for (const x of ['사츠키상에서 5착 이내', '재팬컵에서 1착', '킨코상에 출전'])
+      expect(raceOf(x), x).toBe(true);
+    for (const x of ['팬을 5000명 모은다', 'G1 레이스에서 3착 이내 2회', '중상을 3승'])
+      expect(raceOf(x), x).toBe(false);
+  });
+  it('글자를 못 읽었거나 잘못 읽었으면 육성마의 팬 수 목표로 보고, 그것도 모르면 말하지 않는다', () => {
+    expect(raceOf(null)).toBe(false);
+    expect(raceOf('벚꽃상에서 l착')).toBe(false);
+    expect(raceOf('벚꽃상에서 l착', { fanGoals: [] })).toBe(true);
+    expect(raceOf('패을 5000명 모은다', { fanGoals: [] })).toBe(false);
+    expect(raceOf(null, { fanGoals: [{ turn: 31, fans: 5000 }] })).toBe(false);
+    expect(raceOf(null, { fanGoals: [{ turn: 48, fans: 5000 }] })).toBe(true);
   });
 });

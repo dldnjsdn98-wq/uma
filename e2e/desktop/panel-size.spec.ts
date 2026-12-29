@@ -67,6 +67,7 @@ const SNAPSHOT = {
       { stat: 'guts', status: 'unseen' },
       row('wit', [118, 0, 0, 0, 199], 0, 117, { bond: 2, bondUnknown: true }),
     ],
+    special: { status: 'read', gains: [142, 118, 163, 108, 121], skillPt: 163, fill: 652 },
   },
   event: null,
   hints: [{ name: LONG, lv: 3, important: true, uncertain: true }],

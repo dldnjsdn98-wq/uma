@@ -4,7 +4,7 @@
  * 상승량에 섞지 않는다. 체력 변화는 보지 않는다
  */
 import type { StatName } from '../training/index.ts';
-import { STAT_KEYS, type StatGap, type TrainingMenuRead } from './types.ts';
+import { STAT_KEYS, type SpecialGains, type StatGap, type TrainingMenuRead } from './types.ts';
 
 /** 훈련 이름 옆 표시(3단계). 단추로 아는 것은 안 눌러 본 훈련에도 붙는다. 없는 것은 0·false */
 export interface TrainingMarks {
@@ -33,11 +33,18 @@ export type TrainingRow =
       marks?: TrainingMarks;
     };
 
+/** 섬 특훈 줄(무인도). 훈련이 아니라 견주는 순서에는 넣지 않고, 실패율이 없다. unseen = 특훈권이 있는데 안 눌러 봄 */
+export type SpecialRow =
+  | { status: 'unseen' | 'unread' }
+  | { status: 'read'; gains: number[]; skillPt: number; fill: number | null };
+
 export interface TrainingComparison {
   /** `STAT_KEYS` 순 다섯 줄 */
   rows: TrainingRow[];
   /** 모자란 스탯을 가장 많이 채우는 훈련(같으면 여럿). 견줄 수 없거나 모두 같으면 빈 목록 */
   most: StatName[];
+  /** 눌러 봤거나 특훈권이 있을 때만 */
+  special?: SpecialRow;
 }
 
 /** 이만큼은 눌러 봐야 견준다 */
@@ -52,15 +59,18 @@ const fillOf = (gains: readonly number[], short: readonly StatGap[]) =>
 
 /**
  * @param short 목표에 모자란 스탯(`shortfalls`). 목표의 주자가 아니거나 스탯을 못 읽었으면 null
- * @returns 두 개 이상 눌러 보기 전에는 null
+ * @param special 눌러 본 섬 특훈. ready = 안 눌러 봤지만 특훈권이 있음
+ * @returns 섬 특훈까지 두 개 이상 눌러 보기 전에는 null
  */
 export function compareTrainings(
   reads: readonly TrainingMenuRead[],
   short: readonly StatGap[] | null,
+  special: SpecialGains | 'ready' | null = null,
 ): TrainingComparison | null {
   // 같은 훈련을 다시 눌렀으면 나중 값
   const seen = new Map(reads.map((r) => [r.selected, r]));
-  if (seen.size < MIN_SEEN) return null;
+  const pressed = special && special !== 'ready' ? special : null;
+  if (seen.size + (pressed ? 1 : 0) < MIN_SEEN) return null;
   const rows = STAT_KEYS.map((stat): TrainingRow => {
     const r = seen.get(stat);
     if (!r) return { stat, status: 'unseen' };
@@ -80,5 +90,17 @@ export function compareTrainings(
   );
   const top = Math.max(...fills.map((f) => f.fill));
   const most = fills.filter((f) => f.fill === top).map((f) => f.stat);
-  return { rows, most: most.length < fills.length ? most : [] };
+  return {
+    rows,
+    most: most.length < fills.length ? most : [],
+    ...(special ? { special: pressed ? specialRow(pressed, short) : { status: 'unseen' } } : {}),
+  };
+}
+
+function specialRow(
+  { gains, skillPt }: SpecialGains,
+  short: readonly StatGap[] | null,
+): SpecialRow {
+  if (!isRead(gains) || skillPt == null) return { status: 'unread' };
+  return { status: 'read', gains: [...gains], skillPt, fill: short && fillOf(gains, short) };
 }
