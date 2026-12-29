@@ -284,7 +284,7 @@ object OverlayController {
     // --- 버블 옆 한 줄(T26) ---
 
     /** 한 줄을 바꾼다. null이면 지운다. 버블이 없거나 화면을 읽는 중이 아니면 보이지 않고 false */
-    fun setLine(text: String?, avoid: List<DoubleArray>, soft: List<DoubleArray> = emptyList()): Boolean {
+    fun setLine(text: String?, avoid: List<DoubleArray>, soft: List<DoubleArray> = emptyList(), detail: String? = null): Boolean {
         val e = env
         if (text == null || e == null || bubble == null || !CaptureSession.running) {
             clearLine()
@@ -294,7 +294,7 @@ object OverlayController {
             watchingEnd = true
             CaptureSession.addRunningListener { on -> if (!on) main.post(::clearLine) }
         }
-        e.line.set(text, avoid, soft)
+        e.line.set(text, detail, avoid, soft)
         placeLine()
         return true
     }

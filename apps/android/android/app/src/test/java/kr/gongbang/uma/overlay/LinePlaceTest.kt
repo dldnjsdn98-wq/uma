@@ -155,4 +155,54 @@ class LinePlaceTest {
         assertTrue(t.recheck(free = false, now = 0))
         assertEquals(menu, t.shown)
     }
+
+    @Test
+    fun `큰 상자는 읽는 자리와 되도록 피할 자리를 모두 비켜야 둔다`() {
+        val b = Box(100, 100, 400, 100)
+        assertTrue(LinePlace.roomy(b, emptyList(), emptyList(), shown = false))
+        assertFalse(LinePlace.roomy(b, listOf(Box(490, 190, 50, 50)), emptyList(), shown = true))
+        val edge = listOf(Box(100, 190, 400, 50)) // 1/10을 덮는다
+        assertFalse(LinePlace.roomy(b, emptyList(), edge, shown = false))
+        assertTrue(LinePlace.roomy(b, emptyList(), edge, shown = true))
+        assertFalse(LinePlace.roomy(b, emptyList(), listOf(Box(100, 150, 400, 50)), shown = true))
+    }
+
+    @Test
+    fun `까닭은 자리가 없으면 바로 빼고, 자리가 이어진 뒤에 되돌린다`() {
+        val d = LineDetail()
+        assertTrue(d.recheck(true, 0)) // 새 글자는 기다리지 않는다
+        assertFalse(d.recheck(false, 100))
+        assertFalse(d.recheck(true, 200))
+        assertTrue(d.waiting)
+        assertFalse(d.recheck(true, 200 + LineText.BACK_MS - 1))
+        assertTrue(d.recheck(true, 200 + LineText.BACK_MS))
+        assertFalse(d.waiting)
+    }
+
+    @Test
+    fun `자리가 비었다 막혔다 하면 까닭을 뺀 채 둔다`() {
+        val d = LineDetail()
+        d.recheck(false, 0)
+        for (now in 0L..10_000L step 500) assertFalse(d.recheck(now % 1_000 == 0L, now))
+    }
+
+    @Test
+    fun `읽는 자리를 모르면 지금 모양을 지키고, 처음이면 까닭을 보이지 않는다`() {
+        val d = LineDetail()
+        assertFalse(d.recheck(null, 0))
+        assertFalse(d.waiting)
+        assertTrue(d.recheck(true, 10))
+        assertTrue(d.recheck(null, 20))
+        d.recheck(false, 30)
+        d.recheck(true, 40)
+        assertFalse(d.recheck(null, 50))
+        assertFalse(d.recheck(true, 40 + LineText.BACK_MS)) // 모르던 동안은 세지 않는다
+        d.reset()
+        assertTrue(d.recheck(true, 5_000))
+    }
+
+    @Test
+    fun `한글 낱말은 가운데서 줄이 바뀌지 않는다`() {
+        assertEquals("체\u2060력 40, 실\u2060패", keepWords("체력 40, 실패"))
+    }
 }
