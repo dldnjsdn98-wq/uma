@@ -203,7 +203,10 @@ export interface RankedSpecial {
   rank: SpecialRank;
 }
 
-/** 이 섬 특훈보다 먼저 할 훈련의 쌓을 서포트 수. 데뷔 전에 곧 버려질 특훈권일 때만이고, 우정이 많이 모였으면 섬 특훈이 먼저다 */
+/**
+ * 이 섬 특훈보다 먼저 할 훈련의 쌓을 서포트 수. 데뷔 전에 곧 버려질 특훈권일 때만이고, 우정이 많이 모였으면 섬 특훈이 먼저다.
+ * 우정 수를 아직 못 읽었으면 없는 것으로 본다: 데뷔 전에는 거의 늘 0명이라, 섬 특훈을 먼저 보였다가는 곧 뒤집힌다(D387)
+ */
 export const islandYields = (i: AdviceInput, { choice }: RankedSpecial): number | null =>
   choice.why === 'expiring' &&
   (i.turn?.turn ?? 0) < DEBUT_TURN &&

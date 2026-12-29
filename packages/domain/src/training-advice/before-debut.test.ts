@@ -99,6 +99,25 @@ describe('데뷔 전의 우정 쌓기와 섬 특훈', () => {
       facts: { stat: 'power' },
     });
   });
+  it('우정을 많이 쌓지 않는 훈련이 함께 앞서지 않는다', () => {
+    const friend = menu('speed', 0, {
+      partners: [{ type: 'speed', band: 'orange', bond: 85, hint: false, friendship: true }],
+    });
+    expect(advise([friend, menu('power', 3)])).toMatchObject(TRAIN);
+    expect(advise([friend]).pick).toMatchObject({ kind: 'special' });
+  });
+  it('안 눌러 본 우정 훈련은 추천 옆에서 알린다', () => {
+    const lit = STATS.map((s) => s === 'speed');
+    const p = advise([menu('power', 3, { friendshipButtons: lit })]);
+    expect(p).toMatchObject(TRAIN);
+    expect(p.pick?.more).toBe('speed');
+  });
+  it('섬 특훈처럼 기믹보다 먼저다', () => {
+    const gimmicks = [
+      { name: '기믹', actions: [{ kind: 'training' as const, stat: 'wit' as const }] },
+    ];
+    expect(advise([menu('power', 3)], {}, { gimmicks })).toMatchObject(TRAIN);
+  });
   it('인자작도 같다', () => {
     expect(advise([menu('power', 3)], {}, { factorRun: true })).toMatchObject(TRAIN);
   });

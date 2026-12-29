@@ -383,15 +383,18 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     factor && special?.why === 'friendship' && !special.hint
       ? trainings.filter((c) => c.kind === 'training' && !!c.facts.hint && isSafe(c.facts))
       : [];
-  // 데뷔 전에는 우정을 많이 쌓는 훈련이 먼저다. 훈련끼리의 순서는 그대로라, 그 훈련보다 앞선 훈련도 함께 앞에 선다
-  const yields = ranked && scenarioYields(i, ranked);
-  const ready = trainings.filter(
-    (c): c is Training =>
-      c.kind === 'training' && (energy == null ? isSafe(c.facts) : worthRisk(c)),
-  );
-  const builds = yields == null ? -1 : ready.findIndex((c) => c.facts.bond >= yields);
-  const use =
-    special && ranked?.rank === 'first' ? [...byHint, ...ready.slice(0, builds + 1), special] : [];
+  // 데뷔 전에는 우정을 많이 쌓는 훈련이 먼저다. 그런 훈련끼리의 순서는 그대로다
+  const yields = ranked?.rank === 'first' ? scenarioYields(i, ranked) : null;
+  const builds =
+    yields == null
+      ? []
+      : trainings.filter(
+          (c): c is Training =>
+            c.kind === 'training' &&
+            c.facts.bond >= yields &&
+            (energy == null ? isSafe(c.facts) : worthRisk(c)),
+        );
+  const use = special && ranked?.rank === 'first' ? [...byHint, ...builds, special] : [];
   const rest = safe ? [] : tired;
   // 섬 특훈은 실패하지 않고 체력을 쓰지 않아, 체력이 낮아도 휴식보다 먼저 할 수 있다. 의욕도 낮으면 외출이 그보다 먼저다
   const low = energy == null ? [] : mood ? (use.length ? [] : rest) : [...last, ...use, ...rest];
@@ -431,6 +434,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     deadline,
     special,
     rank: ranked?.rank,
+    builds,
     energy,
     enough,
     late,
@@ -452,6 +456,10 @@ const tooRiskyAlt = (c: TurnChoice): boolean =>
 /** 지금 쓰지 않으면 특훈권을 잃음 */
 const losing = (c: TurnChoice | null) =>
   c?.kind === 'special' && (c.why === 'camp' || c.why === 'expiring');
+
+/** 곧 버려질 섬 특훈보다 앞에 둔, 우정을 많이 쌓는 훈련(데뷔 전) */
+const isBuild = ({ builds }: Pick<LineUp, 'builds'>, c: TurnChoice | null) =>
+  c?.kind === 'training' && builds.some((b) => same(b, c));
 
 /** 기믹을 보기 전의 추천과 대안 */
 function firstTwo(
@@ -674,10 +682,14 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
   };
   // 눌러 보라는 말은 한 턴에 하나까지다
   const order = orderBy(pointsOf(i));
+  // 대안 자리를 섬 특훈이 써서 빠진, 안 눌러 본 우정 훈련이나 힌트도 여기서 알린다
+  const lit = isBuild(lined, pick) ? openPress(i, lined.trainings, pick) : undefined;
   const more =
     pick?.kind === 'press' || alt?.kind === 'press'
       ? null
-      : pressMore(i, off, pick, (a, b) => order(a, b) < 0, lined.deadline);
+      : lit?.kind === 'press'
+        ? lit.stats[0]
+        : pressMore(i, off, pick, (a, b) => order(a, b) < 0, lined.deadline);
   const told = tell(pick);
   return { pick: told && more ? { ...told, more } : told, alt: tell(alt) };
 }
@@ -723,7 +735,11 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
   // 때를 놓치면 안 되는 것과 체력은 기믹보다 앞선다. 추천할 것이 없는데 급하지 않은 기믹만 있으면 대안만 내지 않는다
   const must =
     !!pick &&
-    ((pick.kind === 'race' && pick.why !== 'entry' && pick.last) || completes(pick) || lost(pick));
+    ((pick.kind === 'race' && pick.why !== 'entry' && pick.last) ||
+      completes(pick) ||
+      lost(pick) ||
+      // 섬 특훈을 미루고 앞에 둔 훈련도 섬 특훈처럼 기믹보다 먼저다
+      (lost(alt) && isBuild(lined, pick)));
   if (must || late || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
   const open = openPress(i, lined.trainings, ask);
   const next = [lost(alt) ? alt : null, without(open, ask), second, pick, alt].find(
