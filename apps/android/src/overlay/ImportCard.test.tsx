@@ -75,6 +75,27 @@ describe('ImportCard', () => {
     expect(screen.queryByText(status.diag)).toBeNull();
   });
 
+  it('회차 추천: 제목·이유, 있으면 대안과 뺀 회차. 없으면 자리도 없다', () => {
+    const { push } = setup();
+    const rerollPick = {
+      title: '추천: 재획득 3',
+      text: '스피드 3★이 있어요',
+      more: null,
+      note: null,
+    };
+    push({ ...status, reroll: '재획득 3 · 다 읽음 23줄', rerollPick });
+    const pick = screen.getByRole('group', { name: '회차 추천' });
+    expect(pick.textContent).toBe('추천: 재획득 3스피드 3★이 있어요');
+    push({
+      ...status,
+      rerollPick: { ...rerollPick, more: '대안: 재획득 1', note: '덜 읽은 회차' },
+    });
+    expect(screen.getByText('대안: 재획득 1')).toBeTruthy();
+    expect(screen.getByText('덜 읽은 회차')).toBeTruthy();
+    push(status);
+    expect(screen.queryByRole('group', { name: '회차 추천' })).toBeNull();
+  });
+
   it('패널이 인자를 가린 채 이어지면 알리고, 잠깐씩 바뀌어도 깜박이지 않는다(D369)', () => {
     vi.useFakeTimers();
     const { push } = setup();

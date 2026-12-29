@@ -73,6 +73,14 @@ export function ImportCard(props: {
         {M.counts(s.counts.cards, s.counts.supports, s.counts.factors)}
       </div>
       {s.reroll && <div class="android-import__row uma-num">{s.reroll}</div>}
+      {s.rerollPick && (
+        <div class="android-import__pick uma-num" role="group" aria-label={M.pick}>
+          <strong>{s.rerollPick.title}</strong>
+          <span>{s.rerollPick.text}</span>
+          {s.rerollPick.more && <span class="uma-muted">{s.rerollPick.more}</span>}
+          {s.rerollPick.note && <span class="uma-muted">{s.rerollPick.note}</span>}
+        </div>
+      )}
       <OwnFactors
         own={s.own ?? null}
         outcome={s.outcome ?? null}

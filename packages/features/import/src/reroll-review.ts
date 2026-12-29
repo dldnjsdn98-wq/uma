@@ -248,3 +248,40 @@ export function setRerollId(s: RerollReview, target: string, rerollId: string | 
     };
   });
 }
+
+export interface PickRound {
+  round: number;
+  factors: FactorEntryInput[];
+  complete: boolean;
+}
+
+/**
+ * 버블의 추천(FAC-11)에 견줄 회차: 지금 읽는 묶음과, 사용자가 이어서로 정한 앞 묶음의 것만. 다른 육성인지 아직 묻는
+ * 묶음은 저 혼자 견준다. 비교 화면에 보낸 그대로인 회차는 저장된 것을 쓰므로(거기서 고쳤을 수 있다) 빼고 묶음 id만 준다.
+ * 회차를 모르거나 사용자가 뺀 회차는 견주지 않는다.
+ */
+export function roundsForPick(
+  s: RerollReview,
+  id: string,
+): { rounds: PickRound[]; rerollId: string | null } {
+  const g = s.find((x) => x.id === id);
+  if (!g) return { rounds: [], rerollId: null };
+  const alone = isUndecided(s, g);
+  const target = targetOf(s, id);
+  const byRound = new Map<number, RerollPage>();
+  for (const p of alone ? g.pages : pagesWith(s, g)) {
+    const round = roundOf(p);
+    if (round === null || p.pick === false || !p.rows.length) continue;
+    const old = byRound.get(round);
+    // 같은 회차를 다시 읽었으면 다 읽은 것, 같으면 나중 것
+    if (!old || isComplete(p) || !isComplete(old)) byRound.set(round, p);
+  }
+  const rerollId = alone ? null : target.rerollId;
+  return {
+    rerollId,
+    rounds: [...byRound]
+      .filter(([, p]) => !rerollId || p.sent !== contentOf(p))
+      .sort(([a], [b]) => a - b)
+      .map(([round, p]) => ({ round, factors: factorsOf(p), complete: isComplete(p) })),
+  };
+}
