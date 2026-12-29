@@ -1,5 +1,6 @@
 package kr.gongbang.uma.overlay
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -12,6 +13,7 @@ import androidx.core.content.ContextCompat
 import kr.gongbang.uma.R
 
 /** 버블 창의 뷰(아이콘 + 배지)와 창 위치. 띄우고 옮기는 일은 OverlayController가 한다 */
+@SuppressLint("RtlHardcoded") // 화면의 왼쪽·오른쪽 가장자리다
 internal class BubbleWindow(
     private val app: Context,
     private val screen: OverlayScreen,
@@ -80,17 +82,48 @@ internal class BubbleWindow(
 
     fun setBadge(text: String?) {
         badge.text = text ?: ""
-        badge.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        showBadge()
     }
 
-    /** 기억한 비율로 지금 화면에 다시 놓는다(창 갱신은 부르는 쪽이). 펼친 패널과 겹치면 비켜 둔다: 기억한 자리는 그대로다 */
-    fun place(prefs: OverlayPrefs, panel: OverlayGeometry.Box?) {
+    private fun showBadge() {
+        badge.visibility = if (badge.text.isEmpty() || tucked) View.GONE else View.VISIBLE
+    }
+
+    /** 우리 앱 위라 가장자리에 반쯤 숨겨 작게 두었다 */
+    private var tucked = false
+
+    /**
+     * 기억한 비율로 지금 화면에 다시 놓는다(창 갱신은 부르는 쪽이). 펼친 패널과 겹치거나 우리 앱 위([aside])면 비켜 둔다:
+     * 기억한 자리는 그대로다
+     */
+    fun place(prefs: OverlayPrefs, panel: OverlayGeometry.Box?, aside: Boolean) {
         val saved = box(prefs)
         val (sw, sh) = screen.size()
-        val box = if (panel == null) saved
-        else OverlayGeometry.besidePanel(saved, panel, sw, sh, screen.insets(), screen.dp(GAP_DP), screen.dp(BAR_DP))
+        val i = screen.insets()
+        val box = when {
+            panel != null -> OverlayGeometry.besidePanel(saved, panel, sw, sh, i, screen.dp(GAP_DP), screen.dp(BAR_DP))
+            aside -> OverlayGeometry.tucked(saved, screen.dp(TUCK_W_DP), screen.dp(TUCK_H_DP), sw, sh, i)
+            else -> saved
+        }
         params.x = box.x
         params.y = box.y
+        tuck(aside && panel == null, left = saved.x + saved.w / 2 < sw / 2)
+    }
+
+    /** 끌기 시작: 숨겨 두었으면 제 크기로 되돌린다. 놓으면 다시 [place]로 비켜 둔다 */
+    fun untuck() = tuck(false, left = false)
+
+    /** 숨길 때는 아이콘의 화면 안쪽 절반만 창에 들어온다 */
+    private fun tuck(on: Boolean, left: Boolean) {
+        tucked = on
+        params.width = if (on) screen.dp(TUCK_W_DP) else total
+        params.height = if (on) screen.dp(TUCK_H_DP) else total
+        val size = screen.dp(if (on) TUCK_ICON_DP else ICON_DP)
+        val side = if (left) Gravity.RIGHT else Gravity.LEFT
+        for (v in listOf(icon, ring)) {
+            v.layoutParams = FrameLayout.LayoutParams(size, size, if (on) side or Gravity.CENTER_VERTICAL else Gravity.CENTER)
+        }
+        showBadge()
     }
 
     private fun box(p: OverlayPrefs): OverlayGeometry.Box {
@@ -100,6 +133,11 @@ internal class BubbleWindow(
 
     private companion object {
         const val ICON_DP = 52
+
+        /** 우리 앱 위에서 숨긴 버블: 누를 수 있는 높이(48)는 지키고, 화면 가장자리의 여백만큼만 차지한다 */
+        const val TUCK_ICON_DP = 40
+        const val TUCK_W_DP = 24
+        const val TUCK_H_DP = 48
 
         /** 비켜 둘 때 패널과의 틈 */
         const val GAP_DP = 8

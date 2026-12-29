@@ -197,6 +197,7 @@ object OverlayController {
         b.paint(clickThrough)
         b.setBadge(badge)
         e.app.registerComponentCallbacks(rotation)
+        placeBubble() // 우리 앱 위에서 띄웠으면 비켜 둔다
         changed()
         return true
     }
@@ -205,6 +206,7 @@ object OverlayController {
         override fun dragStarted() {
             hold.dragStarted()
             dragScreen = e.screen.size()
+            b.untuck()
             e.closeTarget.show()
         }
 
@@ -221,6 +223,8 @@ object OverlayController {
             hold.dragEnded(SystemClock.elapsedRealtime())
             // 버블의 터치 콜백 안에서 그 창을 없애지 않도록 다음 차례에 닫는다
             if (close) main.post { if (bubble === b) closeByDrag(e) }
+            // 놓은 자리를 기억한 뒤에 다시 비켜 둔다
+            else if (CaptureSession.appFront.covers) main.post(::placeBubble)
             return close
         }
 
@@ -277,7 +281,7 @@ object OverlayController {
         val b = bubble ?: return
         if (bubbleTouch?.dragging == true) return
         val open = if (expanded) panel?.params?.run { OverlayGeometry.Box(x, y, width, height) } else null
-        b.place(e.prefs, open)
+        b.place(e.prefs, open, aside = CaptureSession.appFront.covers)
         updateLayout(b.root, b.params)
         placeLine()
     }
@@ -316,10 +320,13 @@ object OverlayController {
         OutlineOverlay.refreshOpacity()
     }
 
-    /** 우리 앱이 앞에 나오거나 뒤로 갔다: 앱 화면 위에는 한 줄과 테두리를 보이지 않는다(D393). 버블은 둔다 */
+    /**
+     * 우리 앱이 앞에 나오거나 뒤로 갔다.
+     * 앱 화면 위에는 한 줄과 테두리를 보이지 않고(D393), 버블은 앱의 단추를 가리지 않게 가장자리에 작게 비켜 둔다.
+     */
     fun appFrontChanged() {
         if (CaptureSession.appFront.covers) OutlineOverlay.lose()
-        placeLine()
+        placeBubble()
     }
 
     /** 프레임에 찍혔을 수 있는 한 줄의 자리(화면 좌표). 캡처 스레드가 읽는다 */
