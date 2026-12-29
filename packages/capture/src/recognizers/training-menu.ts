@@ -12,8 +12,18 @@ import {
   SPECIAL,
   type SpecialRead,
 } from './training-island.ts';
-import { faceColumn, readButtonMarks, readPartners } from './training-partners.ts';
+import {
+  faceColumn,
+  newRing,
+  readButtonMarks,
+  readPartners,
+  sameFaces,
+  seenMark,
+  watchRing,
+  type Ring,
+} from './training-partners.ts';
 import { attempt, covered, region } from './training-region.ts';
+import { createSpecialReader } from './training-special.ts';
 import { noteMenu } from './training-spots.ts';
 
 /** 게임 열의 왼쪽 끝과 폭, 화면 아래 끝. 메뉴의 단추들은 이 폭에 비례하고 아래에서부터 놓인다 */
@@ -276,7 +286,13 @@ function gainArea(frame: AnalyzedFrame): Rect | null {
 }
 
 /** 메뉴에서 읽는 자리: '돌아간다', 단추 다섯과 그 위아래(화살표, `!`, 실패율), 얼굴 줄, 상승량, 무인도의 칸 */
-function menuAreas(frame: AnalyzedFrame, l: MenuLayout, island: boolean): Rect[] {
+function menuAreas(
+  frame: AnalyzedFrame,
+  l: MenuLayout,
+  island: boolean,
+  /** [섬 특훈]을 골랐으면 얼굴 줄 대신 읽는 자리 */
+  special: readonly Rect[] | null,
+): Rect[] {
   const c = column(frame);
   const up = (from: number, to: number, x: number, width: number): Rect => ({
     x,
@@ -291,7 +307,7 @@ function menuAreas(frame: AnalyzedFrame, l: MenuLayout, island: boolean): Rect[]
   return [
     up(white[1]!, white[0]! + height, c.area.x + x * c.unit, width * c.unit),
     up(CONFIRM.up, l.fail.up + FAIL_RATE.height, first, buttonX(c, l, 4) + reach - first),
-    faceColumn(frame).rect,
+    ...(special ?? [faceColumn(frame).rect]),
     ...(gains ? [gains] : []),
     ...(island ? islandAreas(frame, l.camp) : []),
   ];
@@ -351,33 +367,7 @@ async function menuExtras(
   return { ...(partners && { partners }), ...buttons, ...(island && { island }) };
 }
 
-/** `!`는 뜨고 가라앉는다: 한 번이라도 또렷이 보였으면 있는 것 */
-const seenMark = (a: boolean | null, b: boolean | null) => (a || b ? true : (b ?? a));
 const agreed = <T>(a: T | null, b: T | null): T | null => (a === b ? b : null);
-
-/**
- * 우정 테두리 하나를 본 기록. 테두리는 숨 쉬듯 옅어져, 있을 때도 한 프레임만으로는 없는 것과 구별되지 않는다(D201: 맞는
- * 비율이 0까지 떨어진다). 한 번이라도 또렷하면 있는 것, 여러 번 오래 보아도 안 보여야 없는 것이다
- */
-interface Ring {
-  lit: boolean;
-  /** 안 보인 횟수와 처음 안 보인 때 */
-  misses: number;
-  since: number;
-}
-const RING_MISSES = 5;
-const RING_MISS_MS = 1500;
-const newRing = (): Ring => ({ lit: false, misses: 0, since: 0 });
-
-/** 이번에 읽은 것을 더하고, 지금까지로 아는 것을 돌려준다 */
-function watchRing(ring: Ring, seen: boolean | null | undefined, at: number): boolean | null {
-  if (seen) ring.lit = true;
-  else if (seen === false) {
-    if (!ring.misses++) ring.since = at;
-  }
-  if (ring.lit) return true;
-  return ring.misses >= RING_MISSES && at - ring.since >= RING_MISS_MS ? false : null;
-}
 
 /** [섬 특훈] 단추를 메뉴에 있는 동안 이어서 본다: 고른 훈련과 상관없다 */
 function createSpecialWatch() {
@@ -412,10 +402,6 @@ function createSpecialWatch() {
     return known;
   };
 }
-
-type Partners = NonNullable<MenuExtras['partners']>;
-const sameFaces = (a?: Partners, b?: Partners): boolean =>
-  !!a && !!b && a.length === b.length && b.every((p, i) => p.type === a[i]!.type);
 
 /** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형이 다르면 나타나는 중이다. 우정 테두리는 따로 센다(watchRing) */
 function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
@@ -550,6 +536,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let shown: Shown | null = null;
   /** 이번 메뉴에서 무인도의 칸을 보았는지 */
   let island = false;
+  const special = createSpecialReader();
   let reads = 0;
   let readAt = 0;
   /** 지금까지 읽은 작은 추가분(칸마다). 이번에 못 읽었으면 이것을 쓴다 */
@@ -634,26 +621,40 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         buttonRings = [];
         watchSpecial = createSpecialWatch();
         shown = null;
+        special.reset();
         island = false;
       }
       inside = menu;
       if (!menu) return [];
       const at = await selectedButton(frame, ctx);
       shown = at ?? (await buttonsWithout(frame, ctx, shown));
+      let found: RecognitionEvent[] = [];
       if (shown) {
         const { layout, index } = shown;
         const c = column(frame);
+        const picked = index === null;
+        if (picked) {
+          // 섬 특훈을 보고 같은 훈련으로 돌아와도 다시 고른 것이다
+          start(null);
+          found = await special.read(
+            frame,
+            ctx,
+            `m${visit}:special`,
+            gainArea(frame)?.y ?? c.bottom,
+            () => gainCells(frame, ctx),
+          );
+        } else special.reset();
         island ||= !!known.island || !!known.islandSpecial;
         noteMenu(frame, {
           key: `m${visit}`,
           camp: layout.camp,
           selected: index,
           buttons: TRAINING_STATS.map((_, i) => buttonX(c, layout, i)),
-          avoid: menuAreas(frame, layout, island),
+          avoid: menuAreas(frame, layout, island, picked ? special.areas(frame) : null),
         });
       }
       // 바뀌는 중이거나 덮였다: 앞에 고른 것을 그대로 둔다(다시 고른 것으로 보지 않게)
-      if (!at) return [];
+      if (!at) return found;
       const now = at.index;
       if (now !== selected) start(now);
       const late = reads >= MAX_READS;

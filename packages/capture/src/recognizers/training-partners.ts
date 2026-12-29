@@ -316,6 +316,28 @@ export function faceColumn({ info: { area } }: AnalyzedFrame) {
   return { unit, x, faceY, rect };
 }
 
+/** 얼굴 하나를 한 번 본 것. gauge가 'absent'면 그 자리에 게이지가 달린 얼굴이 없다 */
+export interface FaceLook {
+  gauge: ReturnType<typeof readGauge>;
+  type: TrainingPartner['type'];
+  hint: boolean | null;
+  friendship: boolean | null;
+}
+
+/** 가운데가 (x, y)인 얼굴. unit = 이 얼굴의 크기 단위(훈련 메뉴에서는 게임 열 폭) */
+export const faceAt = (
+  frame: AnalyzedFrame,
+  p: Patch,
+  x: number,
+  y: number,
+  unit: number,
+): FaceLook => ({
+  gauge: readGauge(p, x, y, unit),
+  type: readBadge(p, x, y, unit),
+  hint: hasMark(frame, p, x + FACE_MARK.x * unit, y + FACE_MARK.y * unit, unit),
+  friendship: hasRainbow(frame, p, x, y, unit, FACE_RING, RAINBOW_FACE),
+});
+
 /** 고른 훈련에 있는, 게이지가 달린 얼굴들. 가려졌거나 흐려서 몇 명인지 모르면 null */
 export async function readPartners(
   frame: AnalyzedFrame,
@@ -393,3 +415,39 @@ export async function readButtonMarks(
     }),
   };
 }
+
+/** `!`는 뜨고 가라앉는다: 한 번이라도 또렷이 보였으면 있는 것 */
+export const seenMark = (a: boolean | null, b: boolean | null) => (a || b ? true : (b ?? a));
+
+/**
+ * 우정 테두리 하나를 본 기록. 테두리는 숨 쉬듯 옅어져, 있을 때도 한 프레임만으로는 없는 것과 구별되지 않는다(D201: 맞는
+ * 비율이 0까지 떨어진다). 한 번이라도 또렷하면 있는 것, 여러 번 오래 보아도 안 보여야 없는 것이다
+ */
+export interface Ring {
+  lit: boolean;
+  /** 안 보인 횟수와 처음 안 보인 때 */
+  misses: number;
+  since: number;
+}
+const RING_MISSES = 5;
+const RING_MISS_MS = 1500;
+export const newRing = (): Ring => ({ lit: false, misses: 0, since: 0 });
+
+/** 이번에 읽은 것을 더하고, 지금까지로 아는 것을 돌려준다 */
+export function watchRing(
+  ring: Ring,
+  seen: boolean | null | undefined,
+  at: number,
+): boolean | null {
+  if (seen) ring.lit = true;
+  else if (seen === false) {
+    if (!ring.misses++) ring.since = at;
+  }
+  if (ring.lit) return true;
+  return ring.misses >= RING_MISSES && at - ring.since >= RING_MISS_MS ? false : null;
+}
+
+export const sameFaces = (
+  a?: readonly TrainingPartner[],
+  b?: readonly TrainingPartner[],
+): boolean => !!a && !!b && a.length === b.length && b.every((p, i) => p.type === a[i]!.type);
