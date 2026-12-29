@@ -72,6 +72,11 @@ export function timingLabel(t: GimmickTiming): string | null {
   return `${from} ~ ${fy === ty ? to.slice(ty!.length + 1) : to}`;
 }
 
+/** 마감 표시: '시니어 2월 전반까지' */
+export function deadlineLabel(t: GimmickTiming): string | null {
+  return t.kind === 'turns' ? `${turnLabel(t.to)}까지` : null;
+}
+
 /** 확인 날짜가 오래됐는지("확인 필요"): 오늘보다 staleDays일 넘게 지났거나, 그 뒤 한국 서버 패치가 있었으면 */
 export const GIMMICK_STALE_DAYS = 120;
 export function isGimmickStale(
@@ -159,6 +164,8 @@ export interface MergedGimmick {
    * 화면에 보이는 추천 선택(choices)과 따로 정한 값이라 순서나 개수가 같지 않을 수 있다
    */
   actions?: readonly GimmickAction[];
+  /** 마감이 있는 조건. timing.to까지 한 줄로 알린다. 고친 기믹은 고친 내용이 다 보이게 카드로 둔다 */
+  deadline?: boolean;
   reason: string;
   memo: string | null;
   /** 사용자 기믹은 null */
@@ -230,6 +237,7 @@ export function mergeGimmicks(
         choices: [...g.choices],
         hiddenChoices: [],
         actions: g.actions ?? [],
+        ...(g.deadline ? { deadline: true } : {}),
         reason: g.reason,
         memo: null,
         source: g.source,
