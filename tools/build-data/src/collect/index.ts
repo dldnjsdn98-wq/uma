@@ -10,6 +10,7 @@
  *   pnpm --filter @uma/build-data collect -- skill-evolutions   (GameTora 진화 스킬 → 원래 스킬 → sources/skill-evolutions.json)
  *   pnpm --filter @uma/build-data collect -- fan-goals   (GameTora 육성마의 팬 수 목표 → sources/fan-goals.json)
  *   pnpm --filter @uma/build-data collect -- skill-groups [--check]   (GameTora 스킬 조건·시간·효과의 한국 서버 지금 값 → sources/skill-groups.json. --check는 다른 수만 알린다)
+ *   pnpm --filter @uma/build-data collect -- support-skill-bonus   (GameTora 가진 스킬의 수만큼 강해지는 고유 효과 → sources/support-skill-bonus.json)
  *   pnpm --filter @uma/build-data collect -- race-events   (GameTora 챔피언스 미팅·리그 오브 히어로스 일정 → sources/race-events.json)
  *   pnpm --filter @uma/build-data collect -- utools-margins [--refresh]   (u-tools 코스별 마신차, 2초 간격·이어받기)
  *   pnpm --filter @uma/build-data collect -- future-sheet --src <시트.xlsx> | future-news   (미래시, T14)
@@ -46,6 +47,10 @@ export async function collect(name: string | undefined, opts: CollectOptions): P
       return collectSkillEffects(opts);
     case 'utools-margins':
       return collectUtoolsMargins(opts);
+    case 'support-skill-bonus': {
+      const { collectSupportSkillBonus } = await import('./support-skill-bonus');
+      return collectSupportSkillBonus();
+    }
     case 'skill-groups': {
       const { collectSkillGroups } = await import('./skill-groups');
       return collectSkillGroups(opts);
@@ -81,7 +86,7 @@ export async function collect(name: string | undefined, opts: CollectOptions): P
     }
     default:
       throw new Error(
-        '수집 대상: courses | training-events | choiceless-events | skill-effects | utools-margins | kr-presence | races | fan-goals | releases | skill-groups | skill-evolutions | race-events | future-sheet | future-news',
+        '수집 대상: courses | training-events | choiceless-events | skill-effects | utools-margins | kr-presence | races | fan-goals | releases | support-skill-bonus | skill-groups | skill-evolutions | race-events | future-sheet | future-news',
       );
   }
 }
