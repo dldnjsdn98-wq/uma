@@ -13,6 +13,7 @@ export * from './actions.ts';
 export * from './choice-bond.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
+export { outingChoice } from './outing-choice.ts';
 export { litTrainings, markComparison, pressedFacts } from './trainings.ts';
 export { comingPt } from './fixed.ts';
 export { goalFans, knownFans, type KnownFans } from './fans.ts';
