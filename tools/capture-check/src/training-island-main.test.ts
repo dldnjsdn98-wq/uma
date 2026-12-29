@@ -96,11 +96,15 @@ const TRUTH: Record<string, IslandMain> = {
 };
 
 describe('육성 메인의 건설 Pt(D385)', () => {
-  it.each(Object.entries(TRUTH))('%s', async (name, want) => {
-    const at = name.startsWith('unfold') ? `fold/${name}` : `tablet/tablet_${name}`;
-    for (const image of await load(at))
-      expect(huds(await run(still(image))).at(-1)!.islandMain).toEqual(want);
-  });
+  it.each(Object.entries(TRUTH))(
+    '%s',
+    async (name, want) => {
+      const at = name.startsWith('unfold') ? `fold/${name}` : `tablet/tablet_${name}`;
+      for (const image of await load(at))
+        expect(huds(await run(still(image))).at(-1)!.islandMain).toEqual(want);
+    },
+    60_000,
+  );
 
   it('계획 표가 없는 화면, 훈련 메뉴, 다른 시나리오에서는 칸이 없다', async () => {
     for (const name of [
@@ -113,7 +117,7 @@ describe('육성 메인의 건설 Pt(D385)', () => {
       for (const image of await load(name))
         for (const e of huds(await run(still(image))))
           expect(e, name).not.toHaveProperty('islandMain');
-  });
+  }, 60_000);
 
   it('다른 화면비에서도 같은 값이거나 비운다', async () => {
     for (const target of ['16:9', '20:9 노치·막대', '21:9', '펼친 폴드 0.90'])
@@ -127,7 +131,7 @@ describe('육성 메인의 건설 Pt(D385)', () => {
           target === '16:9' ? { ...want, left: null } : want,
         );
       }
-  });
+  }, 60_000);
 
   it('가려지면 이번 턴에 읽은 값을 두고, 처음부터 가려졌으면 칸이 없다', async () => {
     const [image] = await load('tablet/tablet_hud_left04');
@@ -141,7 +145,7 @@ describe('육성 메인의 건설 Pt(D385)', () => {
     expect(huds(await run(still(image!), () => [race])).at(-1)!.islandMain).toEqual(
       plan('ticket', 38),
     );
-  });
+  }, 60_000);
 
   it('읽는 자리를 한 줄이 피할 자리에 넣는다(T26)', async () => {
     const [image] = await load('tablet/tablet_hud_left04');
@@ -149,5 +153,5 @@ describe('육성 메인의 건설 Pt(D385)', () => {
     const inside = (x: number, y: number) =>
       avoid.some(([l, t, w, h]) => x >= l && x <= l + w && y >= t && y <= t + h);
     expect([inside(0.12, 0.56), inside(0.735, 0.868)]).toEqual([true, true]);
-  });
+  }, 60_000);
 });

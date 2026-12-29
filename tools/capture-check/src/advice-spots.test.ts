@@ -152,7 +152,9 @@ describe('훈련 단추의 자리(T26)', () => {
       true,
       true,
     ]);
-    expect(seen.at(-1)).toMatchObject({ screen: null, spots: [], at: 800 });
+    expect(seen.find((e) => e.at === 800)).toMatchObject({ screen: null, spots: [] });
+    // 그 뒤로 건설 Pt의 자리가 더해져도(D385) 테두리는 돌아오지 않는다
+    expect(seen.filter((e) => e.at > 800 && e.screen)).toEqual([]);
     // 메인 화면에서도 한 줄이 피할 자리는 있다
     expect(seen.at(-1)!.avoid.length).toBeGreaterThan(8);
   });
