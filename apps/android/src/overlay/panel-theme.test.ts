@@ -16,7 +16,15 @@ it('패널은 네이티브가 알려 준 밝기를 따른다(D342)', async () =>
   await import('./main.tsx');
   expect(postMessage).toHaveBeenLastCalledWith('{"type":"ready"}');
   const theme = (dark: boolean) => {
-    receive({ data: JSON.stringify({ type: 'state', open: true, clickThrough: false, dark }) });
+    receive({
+      data: JSON.stringify({
+        type: 'state',
+        open: true,
+        clickThrough: false,
+        dark,
+        expanded: false,
+      }),
+    });
     return document.documentElement.dataset.theme;
   };
   expect(theme(false)).toBe('light');

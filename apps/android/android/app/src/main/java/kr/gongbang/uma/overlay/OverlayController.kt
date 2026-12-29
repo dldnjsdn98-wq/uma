@@ -159,7 +159,8 @@ object OverlayController {
     private fun postStateToPanel() {
         val e = env ?: return
         postToPanel(
-            JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).put("dark", e.theme.dark).toString(),
+            JSONObject().put("type", "state").put("open", shown).put("clickThrough", clickThrough).put("dark", e.theme.dark)
+                .put("expanded", expanded).toString(),
         )
     }
 
