@@ -20,11 +20,11 @@ import {
 import { catalog } from './catalog.ts';
 import { ownFactors } from './live-review.ts';
 import { undoable } from './live-saved.ts';
-import { rerollStatus } from './reroll-state.ts';
+import { rerollPick, rerollStatus } from './reroll-state.ts';
 import { diagText } from '@uma/capture';
 import { staleNote, toLiveStatus, type LiveOwn, type LiveStatus } from './live-status.ts';
 
-export type { LiveOwn, LiveStatus } from './live-status.ts';
+export type { LiveOwn, LiveRerollPick, LiveStatus } from './live-status.ts';
 
 export interface LiveFound {
   /** 지금 화면을 읽는 중인지 */
@@ -66,6 +66,7 @@ export const liveStatus = computed<LiveStatus>(() => {
     counts: { cards: s.cards, supports: s.supports, factors: s.factors },
     frames: frames.value,
     reroll: rerollStatus.value,
+    rerollPick: rerollPick.value,
     own: own.value,
     covered: factorHidden.value,
     diag:

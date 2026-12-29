@@ -28,6 +28,15 @@ describe('toLiveStatus', () => {
     expect(toLiveStatus({ ...base, own }).own).toEqual(own);
   });
 
+  it('회차 추천은 문구만, 읽는 동안만 싣는다', () => {
+    const rerollPick = { title: '추천: 재획득 3', text: '이유', more: null, note: null };
+    const full = { ...rerollPick, kind: 'pick' };
+    expect(toLiveStatus({ ...base, rerollPick: full }).rerollPick).toEqual(rerollPick);
+    expect(toLiveStatus({ ...base, rerollPick: null })).not.toHaveProperty('rerollPick');
+    expect(toLiveStatus({ ...base, rerollPick, paused: true })).not.toHaveProperty('rerollPick');
+    expect(toLiveStatus({ ...base, rerollPick, running: false })).not.toHaveProperty('rerollPick');
+  });
+
   it('패널이 인자를 덮은 것은 읽는 동안만 알린다', () => {
     expect(toLiveStatus({ ...base, covered: true }).covered).toBe('factor');
     expect(toLiveStatus({ ...base, covered: false })).not.toHaveProperty('covered');
