@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TrainingFacts, TurnChoice } from '@uma/domain/training-advice';
 import { choiceBrief } from './choice-brief.ts';
+import { choiceText } from './choice-text.ts';
 import { placeAdvice } from './on-screen.ts';
 
 const line = (name: string, c: TurnChoice) =>
@@ -90,4 +91,68 @@ describe('한 줄의 까닭', () => {
     const name = '레이스 도쿄 하이재킹 컵 결승 외 2개';
     expect(line(name, entry)).toBe(`추천: ${name}`);
   });
+});
+
+describe('둘째 줄(D403): 카드의 이유 그대로. 한 줄이 이미 말한 것뿐이면 없다', () => {
+  const detail = (name: string, c: TurnChoice) => {
+    const { reason } = choiceText(c, () => undefined);
+    const shown = { label: '추천', name, why: choiceBrief(c), reason, id: c.kind, target: null };
+    return placeAdvice(shown, null).line!.detail;
+  };
+  const race: TurnChoice = {
+    kind: 'race',
+    why: 'goal',
+    last: false,
+    fansLeft: 3752,
+    milestone: null,
+    cost: null,
+    streakRisk: false,
+    terrain: 'turf',
+    distance: 'mile',
+    names: ['신잔 기념'],
+  };
+  it.each<[string, TurnChoice, string | undefined]>([
+    [
+      '휴식',
+      { kind: 'rest', why: 'energy', energy: 35, minFail: null },
+      '체력 35%예요. 50 이하면 훈련이 실패할 수 있어요',
+    ],
+    [
+      '휴식',
+      { kind: 'rest', why: 'energy', energy: 35, minFail: 12 },
+      '체력 35%, 눌러 본 훈련은 실패율이 12%부터예요',
+    ],
+    [
+      '외출',
+      { kind: 'outing', why: 'low', mood: 'bad' },
+      '의욕이 저조예요. 외출하면 의욕이 오를 수 있어요',
+    ],
+    ['레이스 신잔 기념', race, '목표까지 팬 3,752명 모자라요. 잔디·마일 적성이 맞아요'],
+    ['레이스 신잔 기념', { ...entry, name: '신잔 기념' }, undefined],
+    [
+      '섬 특훈',
+      { kind: 'special', why: 'expiring', friends: 1, hint: false },
+      '다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요',
+    ],
+    [
+      '섬 특훈',
+      { kind: 'special', why: 'friendship', friends: 3, hint: false },
+      '우정 훈련 3명이에요. 섬 특훈은 우정이 많을수록 좋아요',
+    ],
+    [
+      '근성 눌러 보기',
+      { kind: 'press', why: 'friendship', stats: ['guts'], names: [] },
+      '무지개 테두리가 떴어요. 눌러서 상승량을 확인해 보세요',
+    ],
+    [
+      '지능',
+      training({ bond: 2, failRate: 6 }),
+      '우정 쌓을 서포트 2명, 실패 6%, 클래식 6월까지 쌓아 두면 좋아요',
+    ],
+    [
+      '지능',
+      training({ friendship: true, friends: 2 }),
+      '우정 훈련 2명, 스탯이 평소보다 더 올라요',
+    ],
+  ])('%s: %o', (name, c, want) => expect(detail(name, c)).toBe(want));
 });

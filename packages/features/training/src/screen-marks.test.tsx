@@ -241,9 +241,12 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
       readHud({ energy });
       expect(await seen()).toBe('추천: 휴식, 체력 35%');
     }
+    // 둘째 줄의 체력도 한 줄과 같은 값이다
+    expect(native.line?.detail).toContain('체력 35%');
     expect(native.lines).toEqual([]);
     readHud({ energy: 48 });
     expect(await seen()).toBe('추천: 휴식, 체력 48%');
+    expect(native.line?.detail).toContain('체력 48%');
   });
 
   it('훈련이 추천이면 메뉴에서는 그 단추에 두르고, 메뉴를 나오면 한 줄이다', async () => {

@@ -20,6 +20,8 @@ export interface ShownAdvice {
   name: string;
   /** 이름 뒤에 붙는 짧은 까닭. 앞이 중요하다 */
   why?: readonly string[];
+  /** 버블 카드의 이유. 둘째 줄에 그대로 적는다(D403) */
+  reason?: string;
   /** 진단에 적을 이름(글자가 아니라 종류) */
   id: string;
   /** 두를 자리. 화면에 단추가 없는 추천이면 null. key = 선택지를 읽은 이벤트 */
@@ -60,6 +62,16 @@ function lineText({ label, name, why = [] }: ShownAdvice): string {
   return text;
 }
 
+/** 한 줄과 카드의 이유를 견줄 때 보지 않는 말 */
+const FILLER = /^(넣은|쌓을|서포트|훈련|레이스|떴어요)$/;
+const ENDING = /(이에요|예요|해요|이|가|을|를|은|는|에|도)$/;
+/** 카드의 이유가 한 줄이 이미 말한 것뿐인지("출주표에 넣은 레이스예요"). 그러면 둘째 줄을 두지 않는다 */
+const repeats = (reason: string, text: string) =>
+  reason.split(/[.,]? /).every((word) => {
+    const stem = word.replace(ENDING, '');
+    return FILLER.test(word) || FILLER.test(stem) || text.includes(stem);
+  });
+
 export function placeAdvice(shown: ShownAdvice | null, spots: AdviceSpots | null): OnScreen {
   if (!shown) return NOTHING;
   const { target, label, id } = shown;
@@ -69,10 +81,13 @@ export function placeAdvice(shown: ShownAdvice | null, spots: AdviceSpots | null
     spots?.screen === target.screen &&
     (target.screen === 'menu' || target.key === spots.key);
   const spot = here ? spots.spots[target.at] : null;
+  const text = lineText(shown);
+  const { reason } = shown;
   return {
     outline: spot ? { rect: box(spot.rect), tag: box(spot.tag), tone: 'advice', label } : null,
     line: {
-      text: lineText(shown),
+      text,
+      ...(reason && !repeats(reason, text) ? { detail: reason } : {}),
       avoid: spots?.avoid ?? [],
       ...(spots?.soft?.length ? { soft: spots.soft } : {}),
     },
