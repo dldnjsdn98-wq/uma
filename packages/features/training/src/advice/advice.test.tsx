@@ -437,6 +437,10 @@ describe('보이고 숨는 때', () => {
       press('none');
       show();
       expect(choiceNow.value).toEqual({ choiceIndex: 0, reason: m.choice.build(80) });
+      // 규칙이 말하지 않는 턴에는 눌러 보라고 하지 않는다
+      next('시니어급 7월 전반');
+      show();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
     } finally {
       S.screenKind.value = null as never;
       data.deckEvents.value = null;

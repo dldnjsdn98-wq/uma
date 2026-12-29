@@ -4,7 +4,7 @@
  */
 import { computed, effect, signal } from '@preact/signals';
 import { latestTurn, type ChoiceAdviceInput } from '@uma/domain/training';
-import { outingChoice } from '@uma/domain/training-advice';
+import { hasOutingChoice, outingChoice } from '@uma/domain/training-advice';
 import { adviceInput, adviceOff, planNow } from './advice/advice-state.ts';
 import { menuReads } from './advice/menu-reads.ts';
 import { activeId, state } from './state.ts';
@@ -33,5 +33,7 @@ effect(() => {
 export const buildNow = computed<ChoiceAdviceInput['build']>(() => {
   if (adviceOff.value.has('scenario')) return null;
   const k = known.value;
-  return k && k.session === activeId.value && k.turn === turnOf() ? k.answer : 'unread';
+  const turn = turnOf();
+  if (k && k.session === activeId.value && k.turn === turn) return k.answer;
+  return hasOutingChoice(turn) ? 'unread' : null;
 });
