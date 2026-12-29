@@ -8,7 +8,13 @@
  *   덜 돌파한 카드가 그만큼 낮게 나온다. 풀돌 기준이면 현행과 같다.
  */
 import type { LimitBreak } from '@uma/schema';
-import type { LimitBreakRow, PerformanceMetricKey, SupportType } from '@uma/schema/data';
+import type {
+  LimitBreakRow,
+  PerformanceMetricKey,
+  SkillDetail,
+  SupportSkillBonus,
+  SupportType,
+} from '@uma/schema/data';
 
 /** 돌파 단계 0~4(4 = 풀돌) */
 export type LimitBreakStep = 0 | 1 | 2 | 3 | 4;
@@ -149,4 +155,29 @@ export function performanceScores(
 ): Readonly<Record<PerfGroup, number | null>> {
   const r = relativePerformance(card, step, maxima);
   return { hint: r.hint.score, pt: r.pt.score, training: r.training.score };
+}
+
+type BonusSkill = SupportSkillBonus['skill'];
+/** 효과 종류 → 고유 효과가 세는 스킬. 22 현재 속도, 27 목표 속도, 31 가속, 9 지구력 회복 */
+const BONUS_SKILLS: Readonly<Record<number, BonusSkill>> = {
+  22: 'speed',
+  27: 'speed',
+  31: 'accel',
+  9: 'recovery',
+};
+const BONUS_ORDER: readonly BonusSkill[] = ['speed', 'accel', 'recovery'];
+
+/**
+ * 가진 스킬의 수만큼 강해지는 고유 효과(support-skill-bonus.json)가 세는 스킬인지: 자신을 빠르게 하거나 회복하는 효과의 종류 모두.
+ * 목표의 분야(`skillCategory`)와 다르다: 그쪽은 거리에 따라 가장 큰 효과 하나만 고른다.
+ * 둘 이상이면 게임이 어느 쪽으로 세는지(또는 모두인지) 모른다. 고유·계승 고유·진화 스킬을 세는지도 모르므로 부르는 쪽이 정한다
+ */
+export function bonusSkillKinds(detail: Pick<SkillDetail, 'groups'>): BonusSkill[] {
+  const kinds = new Set(
+    detail.groups
+      .flatMap((g) => g.effects)
+      .filter((e) => (e.target == null || e.target === 1) && e.value > 0)
+      .map((e) => BONUS_SKILLS[e.type]),
+  );
+  return BONUS_ORDER.filter((k) => kinds.has(k));
 }
