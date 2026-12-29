@@ -140,6 +140,28 @@ describe('생성 데이터', () => {
     ]);
   });
 
+  it('몸조심!은 갈래마다 받는 것이 다르다(D401)', () => {
+    const common = readJson<TrainingEventsCommonFile>(path.join(GENERATED, 'events/common.json'));
+    const lose = (value: number) => [
+      { type: 'mood', value: -1 },
+      { type: 'stat', stat: 'lastTrained', value },
+    ];
+    const status = (nameKo: string) => ({ type: 'status', nameKo, gain: true });
+    const e = common.items.find((x) => x.nameKo === '몸조심!')!;
+    expect(e.id).toBe('g0-aa3d1b35');
+    expect(e.choices.map((c) => c.outcomes.map((o) => [o.when, o.rewards, o.raw]))).toEqual([
+      [
+        [null, lose(-5), []],
+        ['또는', [...lose(-5), status('훈련 미숙')], []],
+      ],
+      [
+        [null, lose(-10), []],
+        ['또는', [...lose(-10), status('훈련 미숙')], []],
+        ['또는', [status('훈련 능숙○')], []],
+      ],
+    ]);
+  });
+
   it.each(['10104', '30188'])('%s의 둘째 선택지도 시나리오 링크 때만 레벨이 오른다', (id) => {
     const e = file(id).find((x) => x.nameKo === '당신의 마음에도 빛을')!;
     expect(e.choices.map((c) => c.outcomes.map((o) => [o.when, o.raw]))).toEqual([
