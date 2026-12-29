@@ -338,6 +338,54 @@
       "currentPt": 353,
       "occlusions": [
         "bubble"
+      ],
+      "buildPt": 88,
+      "facilities": [
+        [
+          {
+            "type": "stamina",
+            "band": "orange",
+            "hint": false,
+            "friendship": false
+          }
+        ],
+        [],
+        [
+          {
+            "type": "wit",
+            "band": "green",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "friend",
+            "band": "green",
+            "hint": false,
+            "friendship": false
+          }
+        ],
+        [],
+        [],
+        [
+          {
+            "type": "speed",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "power",
+            "band": "green",
+            "hint": true,
+            "friendship": false
+          },
+          {
+            "type": "power",
+            "band": "orange",
+            "hint": false,
+            "friendship": false
+          }
+        ]
       ]
     }
   }

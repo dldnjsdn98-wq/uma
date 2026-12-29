@@ -953,5 +953,139 @@
         "하이세이코에게 말을 건다"
       ]
     }
+  },
+  "islandSpecial": {
+    "tablet_island_training_15.jpg": {
+      "gains": [
+        15,
+        10,
+        6,
+        5,
+        12
+      ],
+      "extraGains": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "skillPt": 16,
+      "extraSkillPt": 0,
+      "buildPt": 91,
+      "facilities": [
+        [
+          {
+            "type": "stamina",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "speed",
+            "band": "green",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "speed",
+            "band": "green",
+            "hint": false,
+            "friendship": false
+          }
+        ],
+        [],
+        [],
+        [],
+        [],
+        [
+          {
+            "type": "wit",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "group",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "stamina",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          }
+        ]
+      ]
+    },
+    "tablet_island_training_21.jpg": {
+      "gains": [
+        32,
+        14,
+        14,
+        8,
+        14
+      ],
+      "extraGains": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "skillPt": 30,
+      "extraSkillPt": 1,
+      "buildPt": 120,
+      "facilities": [
+        [
+          {
+            "type": "speed",
+            "band": "orange",
+            "hint": false,
+            "friendship": true
+          },
+          {
+            "type": "speed",
+            "band": "orange",
+            "hint": false,
+            "friendship": true
+          }
+        ],
+        [],
+        [
+          {
+            "type": "group",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          }
+        ],
+        [
+          {
+            "type": "stamina",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "wit",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          }
+        ],
+        [],
+        [
+          {
+            "type": "stamina",
+            "band": "green",
+            "hint": false,
+            "friendship": false
+          }
+        ]
+      ]
+    }
   }
 }
