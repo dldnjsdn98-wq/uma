@@ -42,6 +42,28 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
   base64 -w0 dev.keystore   # → 저장소 Settings > Secrets and variables > Actions > ANDROID_DEV_KEYSTORE_B64
   ```
 
+### 배포용 빌드(T27)
+
+나눠 줄 수 있는 빌드(debuggable 아님)다. 웹 번들과 `cap sync`까지는 개발용과 같고, 마지막에 `apps/android/android`에서 아래 한 줄을 부른다. 공개로 올리는 일은 따로 정한다.
+
+```bash
+UMA_DEBUG_KEYSTORE=<공용 키 파일> UMA_VERSION_CODE=<번호> ./gradlew assembleRelease && ../scripts/check-apk.sh app/build/outputs/apk/release/app-release.apk release
+# → app/build/outputs/apk/release/app-release.apk (검사에 ANDROID_HOME이 필요하다)
+```
+
+|             | 개발용(debug)                                | 배포용(release)               |
+| ----------- | -------------------------------------------- | ----------------------------- |
+| 버전 이름   | `0.1.0-dev`, CI는 `0.1.0-dev.<번호>`         | `0.1.0+<번호>`                |
+| 번호        | `UMA_VERSION_CODE`. 둘이 이어 쓴다           | 같다. 없으면 빌드가 멈춘다    |
+| 서명        | 공용 키. 없으면 그 PC의 debug 키             | 공용 키. 없으면 빌드가 멈춘다 |
+| logcat      | `UmaCapture` 진단 줄이 나온다(실기기 점검용) | 진단 줄이 나오지 않는다       |
+| PC에서 보기 | `chrome://inspect`, `run-as`                 | 안 된다                       |
+
+- 서명 키와 앱 id가 같아 서로 덮어 설치할 수 있고 자료가 남는다. 번호는 설치한 것보다 낮으면 안 된다.
+- 이름 바꾸기(난독화)와 줄이기를 하지 않는다. `check-apk.sh`가 통계 전송 코드를 클래스 이름으로 찾고, 줄여도 크기가 6%만 준다.
+- 검사는 서명 지문이 공용 키와 같은지도 본다. 자기 키로 시험할 때만 `UMA_EXPECT_CERT=<지문>`을 앞에 붙인다.
+- CI는 main push와 수동 실행에서만 만들어 검사하고, 파일은 올리지 않는다. **CI의 키(캐시)는 총괄이 로컬에서 쓰는 공용 키와 달라서** CI의 APK와 총괄이 준 APK는 서로 덮어 설치되지 않는다. 같게 하려면 공용 키를 비밀값 `ANDROID_DEV_KEYSTORE_B64`로 등록한다.
+
 ## 폰에 설치하기
 
 1. PR(또는 Actions 실행) 페이지의 **Artifacts**에서 `uma-android-debug-<번호>`를 받는다(GitHub 로그인 필요). 압축을 풀면 `uma-android-debug-<번호>.apk`가 있다.
@@ -63,7 +85,7 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
 
 - **타일**: 빠른 설정을 펴고 연필(편집)에서 "인자 공방"을 끌어 넣는다. **바로 가기**: 앱 아이콘을 길게 누르면 [게임 화면 연결]이 나온다.
 - 누르면 화면 공유 허락을 묻고 육성 도우미로 연결한다. 이미 연결 중이면 게임 위에 패널만 편다.
-- 연결되면 버블을 띄우고 앱을 뒤로 보낸다(설정 > 폰 > [연결하면 게임으로 가기]). **바로 앞에 쓰던 앱이 보인다**: 게임에서 타일을 눌렀으면 게임이고, 홈에서 시작했으면 홈이다. 게임 앱을 직접 열지는 않는다. 게임의 패키지 이름을 기기에서 확인한 적이 없어서다. 게임을 앞에 두고 아래를 부르면 이름을 볼 수 있다.
+- 연결되면 버블을 띄우고 앱을 뒤로 보낸다(설정 > 폰 > [연결하면 게임으로 가기]). 게임 앱을 앞으로 부르고, 못 찾으면 바로 앞에 쓰던 앱이 보인다(D349). 게임의 패키지 이름은 기기에서 확인한 적이 없다. 게임을 앞에 두고 아래를 부르면 이름을 볼 수 있다.
 
   ```bash
   adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"
