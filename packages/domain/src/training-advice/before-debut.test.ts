@@ -114,6 +114,12 @@ describe('이번 훈련으로 특훈권이 버려지지 않는 턴', () => {
     expect(p.pick?.more).toBe('speed');
     for (const bond of [1, 2, 3]) expect(advise([menu('power', bond)]).pick?.more).toBeUndefined();
   });
+  it('실패율을 못 읽은 훈련은 그 자리에 설 수 있을 때만 다시 눌러 보게 한다', () => {
+    const again = (left: number) =>
+      advise([menu('speed', 4, { failRate: null }, left), menu('power', 3)]).pick;
+    expect(again(0)).toMatchObject({ kind: 'training', facts: { stat: 'power' } });
+    expect(again(40)).toMatchObject({ kind: 'press', why: 'reread', stats: ['speed'] });
+  });
   it('섬 특훈처럼 기믹보다 먼저다', () => {
     const gimmicks = [
       { name: '기믹', actions: [{ kind: 'training' as const, stat: 'wit' as const }] },
@@ -135,6 +141,20 @@ describe('이번 훈련으로 특훈권이 버려지는 턴', () => {
     const p = advise([menu('speed', 4, {}, 0), menu('power', 2, {}, 12)]);
     expect(p).toMatchObject(TRAIN);
     expect(p.pick).toMatchObject({ facts: { stat: 'power' } });
+  });
+  it('파란 선을 넘어 완성까지 남은 양이 보이는 훈련도 특훈권을 버린다', () => {
+    const plan = { gain: 80, left: 80, goal: 'plan' as const, evalTurns: 6, done: false };
+    const over = menu('power', 3, { island: plan });
+    const main = (goal: 'ticket' | 'plan') => ({
+      islandMain: { left: 65, goal, done: false, raceGain: null },
+    });
+    // 다른 훈련이나 메인이 아직 파란 줄이면 이 훈련이 선을 넘는 것이다
+    expect(advise([menu('wit', 0, {}, 5), over]).pick).toMatchObject({ ...SPECIAL, builds: true });
+    expect(advise([over], main('ticket')).pick).toMatchObject({ ...SPECIAL, builds: true });
+    // 메인이 분홍 줄이거나 파란 줄을 본 적이 없으면 이미 지났다: 특훈권을 그때 받았다
+    const near = menu('power', 3, { island: { ...plan, left: 60 } });
+    expect(advise([near], main('plan'))).toMatchObject(TRAIN);
+    expect(advise([near])).toMatchObject(TRAIN);
   });
   it('버려지는지 모르는 훈련은 앞에 두지 않는다', () => {
     const unread = { gain: 60, left: null, goal: null, evalTurns: 6, done: false };

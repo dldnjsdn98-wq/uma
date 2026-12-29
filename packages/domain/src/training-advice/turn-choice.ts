@@ -617,14 +617,16 @@ function withLate(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
 }
 
 /** 읽으면 바뀔 수 있는 훈련이 있으면 추천은 다시 눌러 보기, 대안은 읽은 것에서 고른 추천이다 */
-function withReread(
-  i: AdviceInput,
-  { facts, trainings, rank, line }: LineUp,
-  base: TurnAdvice,
-): TurnAdvice {
+function withReread(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
+  const { facts, trainings, rank, line, special } = lined;
   const { pick, alt } = base;
   const risky = pick ? undefined : line.find((c) => tooRisky(i, c));
-  const again = reread(i, facts, pick, !!risky);
+  // 섬 특훈을 미루고 고른 훈련이면, 실패율을 읽었을 때 그 자리에 설 수 있는 훈련만 묻는다
+  const rivals =
+    special && rank && isBuild(lined, pick)
+      ? facts.filter((f) => f.bond > 0 && scenarioWaits(i, { choice: special, rank }, f.stat))
+      : facts;
+  const again = reread(i, rivals, pick, !!risky);
   if (!again) return base;
   const asked = (c: TurnChoice | null) =>
     c?.kind === 'training' && again.stats.includes(c.facts.stat);
