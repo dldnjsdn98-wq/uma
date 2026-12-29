@@ -77,6 +77,7 @@ export function adviceView(
         help: [
           b.earlyHelp,
           ...cards,
+          ...(count ? [b.counted] : []),
           ...(learned?.more ? [b.unsure] : []),
           b.all(a.names.join(', '), a.skillPt),
         ].join('. '),

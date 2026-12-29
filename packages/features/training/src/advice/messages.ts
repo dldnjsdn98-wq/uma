@@ -268,7 +268,8 @@ export const advice = {
     all: (names: string, pt: number) => `지금 ${n(pt)} Pt로 살 수 있는 핵심 스킬: ${names}`,
     card: ({ skill, maxSkills, bonus }: SupportSkillBonus, card: string) =>
       `${card}: 배운 ${BONUS_SKILL[skill]} 스킬 ${maxSkills}개까지 하나마다 ${BONUS_KIND[bonus.kind]}가 올라요`,
-    unsure: '고유 스킬처럼 카드가 세는지 모르는 스킬은 뺐어요',
+    counted: '배운 스킬의 수는 화면에서 읽은 것만 센 거예요',
+    unsure: '고유·진화 스킬처럼 카드가 세는지 모르는 스킬은 뺐어요',
     endingHelp: '파이널즈예요. 힌트를 받은 핵심 스킬을 살 Pt가 남아 있어요',
   },
   keyEvents: {

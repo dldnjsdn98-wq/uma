@@ -19,7 +19,7 @@ import {
   LAST_YEAR_TURN,
   within,
 } from './limits.ts';
-import type { BudgetSkills } from '../budget/index.ts';
+import { purchaseLower, type BudgetSkills } from '../budget/index.ts';
 import { comingStat } from './fixed.ts';
 import { skillBonusFor } from './skill-bonus.ts';
 import { styleOf } from './scenario.ts';
@@ -175,6 +175,13 @@ export function pointGap(
   }
 }
 
+/** 진화한 스킬의 진화 전 스킬(하위 단계까지)을 뺀다 */
+function withoutEvolved(learned: ReadonlySet<string>, tiers: BudgetSkills): Set<string> {
+  const bases = [...learned].flatMap((id) => tiers.byId(id)?.evolvesFrom?.skillId ?? []);
+  const drop = new Set(bases.flatMap((id) => [id, ...tiers.lower(id)]));
+  return new Set([...learned].filter((id) => !drop.has(id)));
+}
+
 const buy = (i: AdviceInput, ending: boolean): Advice | null => {
   const rows = affordable(i);
   if (!rows.length) return null;
@@ -183,15 +190,26 @@ const buy = (i: AdviceInput, ending: boolean): Advice | null => {
   // 파이널즈에는 훈련이 거의 남지 않아 먼저 배울 까닭이 없다
   if (ending || !i.skillBonus?.cards.length) return all;
   const { cards } = i.skillBonus;
+  const tiers = i.tiers!;
+  const learned = learnedSkills(i.state, tiers);
+  // Pt가 모자라 못 산 필수 스킬이 있으면 필수가 아닌 것을 먼저 사라고 하지 않는다
+  const waiting = hintRows(i.state, i.skills, { tiers, owned: [...learned] }).some(
+    (r) =>
+      i.gradeOf(r.skillId) === 'required' &&
+      r.hintLv > 0 &&
+      !learned.has(r.skillId) &&
+      !rows.some((x) => [x.skillId, ...tiers.lower(x.skillId)].includes(r.skillId)),
+  );
   const early = skillBonusFor(
     i.skillBonus,
-    rows.map((r) => r.skillId),
-    learnedSkills(i.state, i.tiers),
+    rows.map((r) => r.skillId).filter((id) => !waiting || i.gradeOf(id) === 'required'),
+    withoutEvolved(learned, tiers),
+    (id) => purchaseLower(tiers, id),
   );
   if (!early) return { ...all, bonusCards: [...cards] };
-  const { card, skillIds, learned } = early;
+  const { card, skillIds } = early;
   const first = rows.filter((r) => skillIds.includes(r.skillId)).map((r) => r.name);
-  return { ...all, bonusCards: [...cards], early: { card, names: first, learned } };
+  return { ...all, bonusCards: [...cards], early: { card, names: first, learned: early.learned } };
 };
 const isFinals = (i: AdviceInput) => (i.turn?.turn ?? 0) > LAST_YEAR_TURN;
 /** 파이널즈: 살 수 있는 핵심 스킬이 남아 있음 */

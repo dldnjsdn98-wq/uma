@@ -17,18 +17,20 @@ export interface SkillBonusAdvice {
   card: SupportSkillBonus;
   /** 먼저 배울 스킬(id). 살 수 있는 핵심 스킬 가운데 이 카드가 확실히 세는 것 */
   skillIds: string[];
-  /** 배운 그 종류의 스킬. more = 세는지 모르는 것을 뺐음. 배운 스킬을 읽은 적이 없으면 null */
+  /** 배운 그 종류의 스킬(읽은 것만). more = 세는지 모르는 것을 뺐음. 배운 스킬을 읽은 적이 없으면 null */
   learned: { count: number; more: boolean } | null;
 }
 
 /**
  * @param buyable 지금 함께 살 수 있는 핵심 스킬(필수 먼저)
- * @param learned 배운 스킬(하위 단계까지)
+ * @param learned 배운 스킬(하위 단계까지. 진화한 스킬의 진화 전 스킬은 뺀다: 카드가 세는지 모른다)
+ * @param lower 함께 배우는 하위 단계
  */
 export function skillBonusFor(
   { cards, index, detailOf }: SkillBonusInput,
   buyable: readonly string[],
   learned: ReadonlySet<string>,
+  lower: (id: string) => readonly string[],
 ): SkillBonusAdvice | null {
   for (const card of cards) {
     const count = (ids: Iterable<string>) => countBonusSkills(ids, card.skill, index, detailOf);
@@ -37,7 +39,7 @@ export function skillBonusFor(
     if (now.count >= card.maxSkills) continue;
     // 배운 스킬과 같은 계열이면 수가 늘지 않는다
     const skillIds = buyable
-      .filter((id) => count([...learned, id]).count > now.count)
+      .filter((id) => count([...learned, id, ...lower(id)]).count > now.count)
       .slice(0, card.maxSkills - now.count);
     if (skillIds.length)
       return {
