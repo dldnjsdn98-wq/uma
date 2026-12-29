@@ -127,7 +127,9 @@ describe('overlay.setBubbleLine(T26)', () => {
       soft: cleanLine({ text: '추천: 휴식', avoid })!.avoid,
     });
     expect(cleanLine({ text: '추천: 휴식', soft: [[2, 2, 1, 1]] })).not.toHaveProperty('soft');
-    expect(cleanLine({ text: '추천: 휴식', detail: ' 체력이 40이라 ' })!.detail).toBe('체력이 40이라');
+    expect(cleanLine({ text: '추천: 휴식', detail: ' 체력이 40이라 ' })!.detail).toBe(
+      '체력이 40이라',
+    );
     expect(cleanLine({ text: '추천: 휴식', detail: ' ' })).not.toHaveProperty('detail');
     expect(cleanLine({ text: '추천', detail: '가'.repeat(DETAIL_MAX + 1) })!.detail).toHaveLength(
       DETAIL_MAX,
