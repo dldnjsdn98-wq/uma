@@ -1,22 +1,25 @@
 /**
  * APK 153 태블릿 점검(D400): 이름 끝의 ○를 다른 글자로 읽어도 '시계(우) 방향○'이 '시계(우) 방향 각성'이 되지 않는다.
- * 실시간 인식의 사전으로 본다. 정답은 truth-153.json.
+ * 정답은 truth-153.json.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadScreenProfiles } from '@uma/capture';
+import { buildFactorCatalog } from '@uma/domain/factors';
 import type { OcrEngine } from '@uma/vision';
-import { factorNamesOf } from '../../../packages/features/import/src/live-dictionaries.ts';
 import { deviceFrames } from './device-frames.ts';
 import { finalFactors, hasKoreanFont, nodeOcr, ROOT, runFrames } from './harness.ts';
 
 const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
-const factorNames = factorNamesOf(
-  json('packages/data/generated/skills/index.json').items,
-  json('packages/data/generated/factor-catalog.json'),
-  json('packages/data/generated/factor-details.json').items,
-);
+const factorNames = buildFactorCatalog({
+  skills: json('packages/data/generated/skills/index.json').items,
+  details: json('packages/data/generated/factor-details.json').items,
+  catalog: json('packages/data/generated/factor-catalog.json'),
+})
+  .names()
+  // 실시간 인식의 사전처럼 ○만 둔다(live-dictionaries)
+  .filter((n) => !/[◎×]$/.test(n));
 const FILE = 'tablet_factor153_mid.jpg';
 const truth = json('fixtures/capture/tablet/truth-153.json').factors[FILE].own as {
   name: string;
