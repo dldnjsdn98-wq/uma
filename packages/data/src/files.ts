@@ -58,6 +58,7 @@ export function schemaForPath(path: string): z.ZodTypeAny | null {
   if (/^guides\/[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(path)) return S.GuideFile;
   if (/^events\/(support|chara)\/\d+\.json$/.test(path)) return S.TrainingEventsFile;
   if (path === TRAINING_EVENTS_COMMON_PATH) return S.TrainingEventsCommonFile;
+  if (path === SCENARIO_EVENTS_PATH) return S.ScenarioEventsFile;
   return null;
 }
 
@@ -68,3 +69,5 @@ export const trainingEventsPath = (kind: 'support' | 'chara', id: string): strin
   `events/${kind}/${id}.json`;
 /** 공통 육성 이벤트. 로더 밖에서 직접 읽지 말고 `client.trainingEvents('common')`을 쓴다 */
 export const TRAINING_EVENTS_COMMON_PATH = 'events/common.json';
+/** 시나리오 이벤트. `client.trainingEvents('scenario')`로 읽는다 */
+export const SCENARIO_EVENTS_PATH = 'events/scenario.json';

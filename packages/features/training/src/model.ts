@@ -55,6 +55,7 @@ const shortWhen = (when: string): string =>
  * 조건이 맞아야 더해 받는 것은 뒤에 조건을 붙여 적는다("스킬 Pt +5~+6 (정열 존일 때)")
  */
 export const describeChoice = (s: ChoiceSummary): string[] => [
+  ...(s.unknown ? [m.helper.unknownResult] : []),
   ...(splits(s) ? describeBranches(s.branches) : describeRewards(s)),
   ...s.extras.flatMap((x) => {
     const got = describeRewards(x);
@@ -69,6 +70,7 @@ const kindsOf = (s: RewardSummary): string =>
     [s.energy, s.maxEnergy, s.mood, s.skillPt, s.bond].map(Boolean),
     s.hints.map((h) => h.name).sort(),
     s.statuses.map((x) => `${x.gain}${x.name}`).sort(),
+    s.scenario.map((x) => x.name).sort(),
     s.chainEnd,
   ]);
 
@@ -96,15 +98,18 @@ function describeBranches(branches: ChoiceSummary['branches']): string[] {
 
 function describeRewards(s: RewardSummary): string[] {
   const out: string[] = [];
+  const add = (x: { random?: true }, text: string) =>
+    out.push(x.random ? m.helper.sometimes(text) : text);
   for (const [k, r] of Object.entries(s.stats))
-    if (r) out.push(`${STAT_LABEL[k] ?? k} ${rangeText(r)}`);
-  if (s.energy) out.push(`체력 ${rangeText(s.energy)}`);
-  if (s.maxEnergy) out.push(`최대 체력 ${rangeText(s.maxEnergy)}`);
-  if (s.mood) out.push(`의욕 ${rangeText(s.mood)}`);
-  if (s.skillPt) out.push(`스킬 Pt ${rangeText(s.skillPt)}`);
-  if (s.bond) out.push(`우정도 ${rangeText(s.bond)}`);
-  for (const h of s.hints) out.push(`힌트 ${h.name}${h.hintLv ? ` Lv${h.hintLv}` : ''}`);
-  for (const st of s.statuses) out.push(`${st.gain ? '' : '해소: '}${st.name}`);
+    if (r) add(r, `${STAT_LABEL[k] ?? k} ${rangeText(r)}`);
+  if (s.energy) add(s.energy, `체력 ${rangeText(s.energy)}`);
+  if (s.maxEnergy) add(s.maxEnergy, `최대 체력 ${rangeText(s.maxEnergy)}`);
+  if (s.mood) add(s.mood, `의욕 ${rangeText(s.mood)}`);
+  if (s.skillPt) add(s.skillPt, `스킬 Pt ${rangeText(s.skillPt)}`);
+  for (const x of s.scenario) out.push(x.range ? `${x.name} ${rangeText(x.range)}` : x.name);
+  if (s.bond) add(s.bond, `우정도 ${rangeText(s.bond)}`);
+  for (const h of s.hints) add(h, `힌트 ${h.name}${h.hintLv ? ` Lv${h.hintLv}` : ''}`);
+  for (const st of s.statuses) add(st, `${st.gain ? '' : '해소: '}${st.name}`);
   if (s.chainEnd) out.push(m.helper.chainEnd);
   return out;
 }
@@ -160,6 +165,7 @@ export interface OwnerLabelSource {
 
 export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): string {
   if (owner.kind === 'common') return m.events.common;
+  if (owner.kind === 'scenario') return m.events.scenario;
   if (owner.kind === 'shared') return m.events.shared;
   if (owner.kind === 'chara') return names?.card(owner.id) ?? m.events.chara;
   return names?.support(owner.id) ?? m.unknownCard;

@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as S from '@uma/schema/data';
 import type { TrainingEventsFile } from '@uma/schema/data';
-import { TRAINING_EVENTS_COMMON_PATH, trainingEventsPath } from '@uma/data';
+import { SCENARIO_EVENTS_PATH, TRAINING_EVENTS_COMMON_PATH, trainingEventsPath } from '@uma/data';
 import { SOURCES } from '../paths';
 import type { CatalogOutput } from '../steps/catalog';
 import { mergeEventSkills, missingEventSkills } from '../steps/event-skills';
 import { addExtraEvents } from '../steps/extra-events';
+import { buildScenarioEvents } from '../steps/scenario-events';
 import type { SkillsOutput } from '../steps/skills';
 import { buildTrainingEvents } from '../steps/training-events';
 import { source, type BuildContext } from './context';
@@ -41,6 +42,15 @@ export function emitTrainingEvents(
   for (const o of te.owners)
     emit(trainingEventsPath(o.kind, o.file.owner.id), S.TrainingEventsFile, o.file);
   emit(TRAINING_EVENTS_COMMON_PATH, S.TrainingEventsCommonFile, te.common);
+  emit(
+    SCENARIO_EVENTS_PATH,
+    S.ScenarioEventsFile,
+    buildScenarioEvents(source('scenario-events.json'), {
+      scenarioIds: new Set(source('scenarios.json').items.map((s: { id: string }) => s.id)),
+      skills: sk.index,
+      common: te.common.items,
+    }),
+  );
   // 제목 색인(덱을 모를 때 대조): 주인 파일 순서 그대로, id 중복 없음
   emit('events/titles.json', S.TrainingEventTitlesFile, {
     schemaVersion: 1,

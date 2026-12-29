@@ -11,6 +11,7 @@ import type {
   CourseFile,
   GuideFile,
   MarginsFile,
+  ScenarioEventsFile,
   TrainingEventsCommonFile,
   TrainingEventsFile,
 } from '@uma/schema/data';
@@ -23,6 +24,7 @@ import {
   marginsPath,
   schemaForPath,
   trainingEventsPath,
+  SCENARIO_EVENTS_PATH,
   TRAINING_EVENTS_COMMON_PATH,
 } from './files';
 import { buildCatalogView, type CatalogView } from './catalog-view';
@@ -63,9 +65,11 @@ export interface DataClient {
    * (인벤이 삭제를 요청하면 번들 대신 실행 시 받는 방식으로 이 안에서만 바꾼다).
    * - `('chara' | 'support', id)`: 카드별 파일. 이벤트 자료가 없는 카드는 null
    * - `('common')`: 공통 이벤트. 육성마 파일의 `commonEventIds`가 가리킨다
+   * - `('scenario')`: 모든 시나리오의 시나리오 이벤트. 지금 시나리오의 것은 `scenarioId`로 고른다
    * 화면에는 `attribution.text`(출처 문구)를 함께 보여 준다.
    */
   trainingEvents(kind: 'common'): Promise<TrainingEventsCommonFile>;
+  trainingEvents(kind: 'scenario'): Promise<ScenarioEventsFile>;
   trainingEvents(kind: 'support' | 'chara', id: string): Promise<TrainingEventsFile | null>;
   /** 카탈로그 뷰모델(카드·서포트·캐릭터 + 서버 기준 날짜) */
   catalog(): Promise<CatalogView>;
@@ -140,9 +144,9 @@ export function createDataClient(options: DataClientOptions): DataClient {
         }),
       );
     },
-    trainingEvents: ((kind: 'support' | 'chara' | 'common', id?: string) =>
-      kind === 'common'
-        ? keyed(TRAINING_EVENTS_COMMON_PATH)
+    trainingEvents: ((kind: 'support' | 'chara' | 'common' | 'scenario', id?: string) =>
+      kind === 'common' || kind === 'scenario'
+        ? keyed(kind === 'common' ? TRAINING_EVENTS_COMMON_PATH : SCENARIO_EVENTS_PATH)
         : keyed(trainingEventsPath(kind, id ?? ''), true)) as DataClient['trainingEvents'],
     catalog() {
       if (!catalogPromise) {
