@@ -2,6 +2,7 @@ name: Android (debug APK)
 
 # 안드로이드 개발용 APK(T19). 공용 렌더러 번들 → Capacitor sync → Gradle(단위 테스트 + assembleDebug).
 #  - apps/android 등 안드로이드에 영향을 주는 경로가 바뀐 PR·main push, 그리고 수동 실행(workflow_dispatch)
+#  - main push와 수동 실행은 배포용(release)도 만들어 검사만 한다. 올리지 않는다(T27)
 #  - 결과 APK는 Actions 아티팩트(uma-android-debug-<실행 번호>)로 올린다. 배포(Releases)는 하지 않는다.
 # 서명: 개발 키. 비밀값 ANDROID_DEV_KEYSTORE_B64(keystore 파일 base64, 비밀번호 android·별칭 androiddebugkey)가 있으면 그 키,
 #       없으면 Actions 캐시에 둔 키(처음 실행 때 만듦)를 쓴다. 키 파일은 저장소에 커밋하지 않는다.
@@ -126,6 +127,17 @@ jobs:
       # 권한이 허용 목록과 정확히 같은지, ML Kit의 통계 전송 구성 요소와 코드가 없는지
       - name: APK permissions and no telemetry
         run: apps/android/scripts/check-apk.sh "$(ls apps/android/android/app/build/outputs/apk/debug/*.apk | head -n1)"
+
+      # 배포용(T27): 공용 키가 있어야 하므로 PR에서는 만들지 않는다. 만들어지는지와 검사만 보고 아티팩트로도 올리지 않는다
+      - name: Release build check
+        if: github.event_name != 'pull_request'
+        working-directory: apps/android/android
+        env:
+          UMA_DEBUG_KEYSTORE: ${{ env.KEYSTORE }}
+          UMA_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          ../scripts/check-apk.sh app/build/outputs/apk/release/app-release.apk release
 
       - name: APK summary
         id: apk
