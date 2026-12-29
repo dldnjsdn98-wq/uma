@@ -2,7 +2,8 @@
 import type { LimitBreak } from '@uma/schema';
 import type { GoalProfile } from '@uma/schema/goal';
 import { persisted } from '@uma/runtime';
-import { skipsMain, type Design, type DesignContext } from './model.ts';
+import { skipsMain } from './main-skills.ts';
+import type { Design, DesignContext } from './model.ts';
 import { shownDeckStore, type DeckState } from './store.ts';
 
 export const shownDeck = persisted(shownDeckStore);

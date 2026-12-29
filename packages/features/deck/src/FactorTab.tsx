@@ -24,8 +24,9 @@ import { ChosenDeck, DeckOptions } from './DeckOptions.tsx';
 import { DeckSkills } from './DeckSkills.tsx';
 import { DeckTree } from './DeckTree.tsx';
 import { MainOverlap } from './MainOverlap.tsx';
+import { skipsMain } from './main-skills.ts';
 import { m } from './messages.ts';
-import { skipsMain, type Design, type DesignContext } from './model.ts';
+import type { Design, DesignContext } from './model.ts';
 import { traineeId } from './store.ts';
 import {
   ExcludedSkills,
