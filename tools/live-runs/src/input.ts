@@ -254,14 +254,24 @@ export function adviceInput(c: Context, k: number): AdviceInput {
   const { run, data } = c;
   const t = run.turns[k]!;
   const state = withSeen(stateAt(c, 2 * k), c, k);
-  const { turn, turnsLeft, stats, skillPt, mood, energy, goal } = t;
+  const { turn, turnsLeft, stats, skillPt, mood, energy, goal, plan } = t;
   const card = run.trainee ? data.catalog.card(run.trainee) : undefined;
   return {
     state,
     turn:
       turn == null
         ? null
-        : { turn, turnsLeft, stats, skillPt, mood, energy, ...(goal && { goal }) },
+        : {
+            turn,
+            turnsLeft,
+            stats,
+            skillPt,
+            mood,
+            energy,
+            ...(goal && { goal }),
+            // [레이스] 단추의 상승량은 자료에 없다
+            ...(plan && { islandMain: { ...plan, raceGain: null } }),
+          },
     scenarioId: run.scenario?.id ?? null,
     ...targetsOf(run),
     gradeOf: gradeOf(run),
