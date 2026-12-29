@@ -25,7 +25,9 @@ export interface RunnerInput {
 /** 분석에 쓰는 카드 값(CardView가 이 모양을 따른다) */
 export interface RunnerCard {
   id: string;
-  skills: { unique: readonly string[]; evolution: readonly string[] };
+  skills: Readonly<
+    Record<'unique' | 'evolution' | 'innate' | 'awakening' | 'event', readonly string[]>
+  >;
 }
 
 /** 목표의 주자와 다른 주자에게 맞는 공략 목록 */
@@ -51,6 +53,8 @@ export interface RunnerContext {
   } | null;
   /** 넣은 주자에게 맞는 공략(runnerGuideOf). 없거나 null이면 목표의 등급을 그대로 쓴다 */
   guide?: RunnerGuide | null;
+  /** 목표와 같은 대회·각질 공략의 필수(guideRequiredIds). 목표의 필수 가운데 공략에서 왔을 수 있는 것 */
+  guideRequired?: readonly string[];
 }
 
 export type CheckStatus = 'pass' | 'fail' | 'unknown';

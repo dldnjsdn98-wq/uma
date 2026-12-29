@@ -40,6 +40,7 @@ export const m = {
     add: '주자 추가',
     full: (max: number) => `주자는 ${max}명까지 저장할 수 있어요`,
     defaultName: (i: number) => `주자 ${i}`,
+    isDefaultName: (name: string) => /^주자 \d+$/.test(name),
     edit: '고치기',
     remove: '지우기',
     removed: (name: string) => `${name} 지움`,
