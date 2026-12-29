@@ -303,10 +303,10 @@ export type TurnChoice = Action & {
   /** 추천에만: 하나 더 눌러 보면 추천이 뒤집힐 수 있는 훈련. 추천이나 대안이 이미 눌러 보기이면 없다 */
   more?: StatName;
   /**
-   * 하면 지금 가진 특훈권이 버려짐. 훈련이면 true. 레이스는 메인의 건설 Pt로 아는 만큼이다: sure = 버려짐, if = 특훈권이 있으면
+   * 하면 지금 가진 특훈권이 버려짐. 훈련이면 true, 다음 턴의 목표 레이스까지 하면 버려지면 race. 레이스는 메인의 건설 Pt로 아는 만큼이다: sure = 버려짐, if = 특훈권이 있으면
    * 버려짐(있는지 아직 모름), true = 버려질 수 있음(레이스의 건설 Pt를 모름)
    */
-  ticket?: true | 'sure' | 'if';
+  ticket?: true | 'sure' | 'if' | 'race';
   /** 훈련에만: 이 훈련으로는 특훈권이 버려지지 않아 섬 특훈은 다음 턴에 해도 됨 */
   later?: true;
   /** 섬 특훈에만: 우정이 오르는 것도 이유임 */
@@ -342,6 +342,8 @@ type Action =
       why: 'friendship' | 'expiring' | 'camp' | 'spare';
       friends: number | null;
       hint: boolean;
+      /** expiring: 다음 턴의 목표 레이스로 버려짐. any = 이번 턴에 무엇을 하든, training = 훈련을 하면 */
+      race?: 'any' | 'training';
     }
   /** 눌러 보기. reread = 눌러 봤지만 실패율을 못 읽었고, 읽으면 추천이 바뀔 수 있음. 나머지는 아직 안 눌러 본 훈련: 우정 훈련(무지개 테두리)이거나 `!`가 떴고 덱에 핵심 힌트(names)가 남음 */
   | {

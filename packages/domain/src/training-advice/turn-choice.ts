@@ -649,7 +649,7 @@ function withTicket(
   { pick, alt }: TurnAdvice,
 ): TurnAdvice {
   const wastes = (c: TurnChoice | null) =>
-    c?.kind === 'training' && scenarioWastes(i, c.facts.stat);
+    c?.kind === 'training' ? scenarioWastes(i, c.facts.stat) : null;
   if (off.has('scenario') || pick?.kind === 'special' || alt?.kind === 'special')
     return { pick, alt };
   const special = scenarioSpecial(i, null)?.choice;
@@ -659,7 +659,10 @@ function withTicket(
     !!alt?.gimmick ||
     mustShow(i, lined, { pick, alt });
   if (special && wastes(pick) && !keep) return { pick, alt: special };
-  const mark = (c: TurnChoice | null) => (c && wastes(c) ? { ...c, ticket: true as const } : c);
+  const mark = (c: TurnChoice | null) => {
+    const ticket = wastes(c);
+    return c && ticket ? { ...c, ticket } : c;
+  };
   return { pick: mark(pick), alt: mark(alt) };
 }
 

@@ -48,7 +48,7 @@ const hintHelp = (names: readonly string[], factor: boolean) => {
 };
 
 /** 하면 특훈권이 버려지는 훈련: 첫 이유, 실패율, 그 사실 */
-function ticketReason({ facts: f }: Training, factor: boolean): string {
+function ticketReason({ facts: f, ticket }: Training, factor: boolean): string {
   const t = m.advice.training;
   const first =
     f.plan != null
@@ -63,7 +63,7 @@ function ticketReason({ facts: f }: Training, factor: boolean): string {
               ? t.hinted
               : null;
   const risk = f.failRate === 0 ? null : t.fail(f.failRate);
-  return [first, risk, t.ticket].filter((x) => x).join(', ');
+  return [first, risk, ticket === 'race' ? t.ticketRace : t.ticket].filter((x) => x).join(', ');
 }
 
 function trainingReason(
@@ -176,7 +176,8 @@ const raceTitle = ([first = '', ...more]: readonly string[]) =>
 type Race = RaceChoice & { gimmick?: string };
 
 type RaceTicket = 'sure' | 'if' | 'may';
-const raceTicket = (t: true | 'sure' | 'if'): RaceTicket => (t === true ? 'may' : t);
+const raceTicket = (t: NonNullable<TurnChoice['ticket']>): RaceTicket =>
+  t === true || t === 'race' ? 'may' : t;
 /** 지금 특훈권이 버려질 수 있으면 이유의 첫 문장 뒤에 말한다(D385). 길면 첫 문장을 짧은 말로 바꾼다 */
 function withTicket(ticket: RaceTicket, reason: string, short: string): string {
   const tail = `. ${m.advice.race.ticketShort[ticket]}`;
@@ -234,7 +235,9 @@ export function choiceText(
     ...(c.ticket
       ? [
           c.kind === 'training'
-            ? m.advice.training.ticketHelp
+            ? c.ticket === 'race'
+              ? m.advice.training.ticketRaceHelp
+              : m.advice.training.ticketHelp
             : m.advice.race.ticketHelp[raceTicket(c.ticket)],
         ]
       : []),
@@ -334,9 +337,11 @@ function ownText(
         title: t.special.title,
         reason: c.builds
           ? t.special.builds
-          : c.why === 'expiring' || c.why === 'camp'
-            ? t.special[c.why]
-            : t.special[c.why](c.friends!),
+          : c.race
+            ? t.special.race[c.race]
+            : c.why === 'expiring' || c.why === 'camp'
+              ? t.special[c.why]
+              : t.special[c.why](c.friends!),
         help: [t.special.help, ...(c.hint ? [t.special.hint] : [])].join('. '),
       };
     case 'press':
