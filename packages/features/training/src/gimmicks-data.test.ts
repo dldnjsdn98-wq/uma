@@ -42,10 +42,29 @@ describe('기본 기믹 데이터 → 턴 기준 카드', () => {
   });
 
   it("무인도: '트레센섬 인증마크'는 시니어 9월 전반에만 뜬다(한국 서버 육성 기록)", () => {
-    const names = (date: string) => cardsAt('mujinto', date).map((c) => c.name);
+    const names = (date: string) =>
+      cardsAt('mujinto', date).flatMap((c) => (c.deadline ? [] : [c.name]));
     expect(names('시니어급 9월 전반')).toEqual(['트레센섬 인증마크']);
     for (const date of ['시니어급 1월 전반', '시니어급 8월 후반', '시니어급 9월 후반'])
       expect(names(date)).not.toContain('트레센섬 인증마크');
+  });
+
+  it('무인도: 고유 스킬 Lv의 조건은 합숙이 끝난 턴부터 마감까지 한 줄로 알린다(T28 G7)', () => {
+    const lines = (date: string) =>
+      cardsAt('mujinto', date)
+        .filter((c) => c.deadline)
+        .map((c) => `${c.name} / ${c.timing}`);
+    const feb = '고유 스킬 Lv업: 팬 6만 / 시니어 2월 전반까지';
+    const apr = '고유 스킬 Lv업: 팬 7만·이사장 우정 / 시니어 4월 전반까지';
+    const dec = '고유 스킬 Lv업: 팬 12만 / 시니어 12월 후반까지';
+    expect(lines('클래식급 8월 후반')).toEqual([]);
+    expect(lines('클래식급 9월 전반')).toEqual([feb, apr]);
+    expect(lines('시니어급 2월 전반')).toEqual([feb, apr]);
+    expect(lines('시니어급 4월 전반')).toEqual([apr]);
+    expect(lines('시니어급 4월 후반')).toEqual([]);
+    expect(lines('시니어급 8월 후반')).toEqual([]);
+    expect(lines('시니어급 9월 전반')).toEqual([dec]);
+    expect(lines('시니어급 12월 후반')).toEqual([dec]);
   });
 
   it('예전에 저장한 시나리오 이름(별칭)도 같은 카드', () => {

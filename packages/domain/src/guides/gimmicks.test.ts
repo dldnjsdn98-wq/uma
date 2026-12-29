@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ScenarioGimmick, ScenarioGimmicksFile } from '@uma/schema/data';
 import {
   activeGimmicks,
+  deadlineLabel,
   gimmicksFor,
   isCheckedBeforeKrRelease,
   isGimmickStale,
@@ -214,5 +215,20 @@ describe('한국 출시 전에 확인한 내용(GDE-04)', () => {
   });
   it('출시일을 모르면 나오지 않은 것으로 본다', () => {
     expect(at('2026-12-25', null)).toBe(true);
+  });
+});
+
+describe('마감이 있는 조건(deadline)', () => {
+  const fans = { ...g('fans', { kind: 'turns', from: 41, to: 51 }), deadline: true as const };
+  it('마감은 timing.to이고 화면 기믹에는 쓰지 않는다', () => {
+    expect(ScenarioGimmick.safeParse(fans).success).toBe(true);
+    const screen = { ...fans, timing: { kind: 'screen', screen: 'x' } };
+    expect(ScenarioGimmick.safeParse(screen).success).toBe(false);
+    expect(deadlineLabel(fans.timing)).toBe('시니어 2월 전반까지');
+  });
+  it('사용자가 고치면 고친 내용이 보이게 보통 카드가 된다', () => {
+    expect(mergeGimmicks([fans], EMPTY_GIMMICK_EDITS)[0]!.deadline).toBe(true);
+    const edits = { edits: { [gimmickKey(fans)]: editFromDefault(fans) }, added: [] };
+    expect(mergeGimmicks([fans], edits)[0]!.deadline).toBeUndefined();
   });
 });

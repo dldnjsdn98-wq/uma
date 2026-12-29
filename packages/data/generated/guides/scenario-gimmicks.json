@@ -539,10 +539,10 @@
     {
       "id": "unique-lv-apr",
       "scenarioId": "mujinto",
-      "name": "고유 스킬 Lv업: 팬 7만·이사장 우정",
+      "name": "고유 스킬 Lv업: 팬 7만·이사장 우정 초록",
       "timing": {
         "kind": "turns",
-        "from": 55,
+        "from": 41,
         "to": 55
       },
       "choices": [
@@ -551,7 +551,8 @@
       ],
       "reason": "시니어 4월 전반까지 두 조건을 채우면 레벨업(더트 특화는 팬 6만)",
       "source": "https://gametora.com/umamusume/design-your-island",
-      "checkedAt": "2026-12-14"
+      "checkedAt": "2026-12-29",
+      "deadline": true
     },
     {
       "id": "unique-lv-dec",
@@ -559,7 +560,7 @@
       "name": "고유 스킬 Lv업: 팬 12만",
       "timing": {
         "kind": "turns",
-        "from": 72,
+        "from": 65,
         "to": 72
       },
       "choices": [
@@ -567,7 +568,8 @@
       ],
       "reason": "시니어 12월 후반까지 팬 12만이면 레벨업(더트 특화는 8만)",
       "source": "https://gametora.com/umamusume/design-your-island",
-      "checkedAt": "2026-12-14"
+      "checkedAt": "2026-12-29",
+      "deadline": true
     },
     {
       "id": "unique-lv-feb",
@@ -575,7 +577,7 @@
       "name": "고유 스킬 Lv업: 팬 6만",
       "timing": {
         "kind": "turns",
-        "from": 51,
+        "from": 41,
         "to": 51
       },
       "choices": [
@@ -583,7 +585,8 @@
       ],
       "reason": "시니어 2월 전반까지 팬 6만이면 고유 스킬 레벨업(더트 특화는 4만)",
       "source": "https://gametora.com/umamusume/design-your-island",
-      "checkedAt": "2026-12-14"
+      "checkedAt": "2026-12-29",
+      "deadline": true
     },
     {
       "id": "unique-lv-apr",
