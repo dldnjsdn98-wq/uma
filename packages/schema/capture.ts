@@ -462,6 +462,18 @@ export interface TrainingIsland {
   evalTurns: number | null;
 }
 
+/** 시나리오 무인도의 육성 메인 화면에 보이는 건설 Pt(D385). 칸의 뜻은 `TrainingIsland`와 같다 */
+export interface IslandMain {
+  /** 다음 목표(goal)까지 남은 Pt("앞으로 n pt"). 못 읽었거나 이미 채웠으면(done) null */
+  left: number | null;
+  /** left가 어디까지인지. 'ticket' = 파란 줄(첫 섬 특훈권), 'plan' = 분홍 줄(계획 완성). 이미 채웠으면 null */
+  goal: 'ticket' | 'plan' | null;
+  /** 이미 계획을 채웠는지("계획 달성!") */
+  done: boolean;
+  /** 레이스에 나가면 오르는 건설 Pt([레이스] 단추의 "+21"). 표시가 없거나 못 읽었으면 null. 둘은 가르지 않는다 */
+  raceGain: number | null;
+}
+
 /**
  * 시나리오 '무인도'의 훈련 메뉴 오른쪽 아래 [섬 특훈] 단추(TRN-13). 건설 계획(`TrainingIsland`)이 없는 때에도 보이므로 따로 둔다
  */
@@ -530,6 +542,11 @@ export type TrainingRecognitionEvent =
       agree?: HudAgree;
       /** 위쪽의 `목표` 칸. 가려졌거나 둘 다 못 읽었으면 칸이 없다(= 모름) */
       goal?: HudGoal;
+      /**
+       * 육성 메인의 건설 Pt(D385). 무인도가 아니거나, 훈련 메뉴이거나, 이번 턴에 한 번도 못 읽었으면 칸이 없다(= 모름).
+       * 이번 턴에 읽은 뒤 가려지면 읽은 값을 그대로 둔다
+       */
+      islandMain?: IslandMain;
     }
   | {
       type: 'training-event';
