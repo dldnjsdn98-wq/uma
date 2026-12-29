@@ -29,7 +29,8 @@ const REASONS: Record<Exclude<TrainingPoint, 'fail'>, (f: TrainingFacts) => bool
 };
 
 /** 훈련을 고른 규칙: 견주는 순서에서 처음 걸린 것. 대안이면 추천보다 나은 점과 못한 점 */
-function trainingWhy({ facts, versus, gimmick }: Training, factor: boolean): string {
+function trainingWhy({ facts, versus, gimmick, over }: Training, factor: boolean): string {
+  if (over) return 'gain';
   if (versus) return `${versus.better}<${versus.worse}`;
   const first = (factor ? FACTOR_POINTS : TRAINING_POINTS).find(
     (p) => p !== 'fail' && REASONS[p](facts),

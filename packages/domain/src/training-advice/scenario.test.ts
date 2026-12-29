@@ -487,7 +487,7 @@ describe('무인도의 섬 특훈', () => {
   });
   it('마지막 평가회 뒤에는 건설이 없어 서두르지 않는다', () => {
     expect(at(isle({ left: 0 }, { friends: 2 }), 1, { turn: 60 })).toContain('special:expiring');
-    expect(at(isle({ left: 0 }, { friends: 2 }), 1, { turn: 65 })).not.toContain('special');
+    expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 65 })).not.toContain('special');
     expect(at(isle(), 1, { turn: 65 })).toContain('special:friendship');
   });
   it('계획을 채웠어도 우정이 3명 이상이면 쓰고, 적으면 다음 계획에 남긴다', () => {
@@ -500,7 +500,9 @@ describe('무인도의 섬 특훈', () => {
     ] as const) {
       const done = (friends: number) => at(isle({ ...DONE, evalTurns }, { friends }), 1, { turn });
       expect([turn, done(3)]).toEqual([turn, 'special:friendship / speed']);
-      expect([turn, done(2)]).toEqual([turn, 'speed / -']);
+      // 새 계획이 없는 시니어 합숙 뒤에는 남은 것을 쓸 자리로 알린다(T28 G5)
+      const left = turn >= 65 ? 'special:leftover' : '-';
+      expect([turn, done(2)]).toEqual([turn, `speed / ${left}`]);
     }
     expect(at(isle(DONE), 1, { turn: 36 })).toBe('special:camp / speed');
   });
