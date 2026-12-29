@@ -10,6 +10,7 @@ import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 
 export { isKey, pointGap, shortfalls, usesTargets } from './rules.ts';
 export * from './actions.ts';
+export * from './choice-bond.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
 export { litTrainings, markComparison, pressedFacts } from './trainings.ts';

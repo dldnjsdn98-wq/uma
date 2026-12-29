@@ -642,6 +642,26 @@ export type TrainingRecognitionEvent =
     }
   | {
       /**
+       * 훈련 메뉴에서 [섬 특훈]을 골랐을 때의 상승량(시나리오 무인도). 다섯 훈련과 견주는 `training-menu`와 섞이지 않게 따로
+       * 둔다. 다시 고르면 값이 같아도 새로 내고, 못 읽은 칸이 읽히면 같은 key로 다시 낸다. 실패율은 화면에 없다
+       */
+      type: 'training-special';
+      at: number;
+      /** 같은 메뉴의 `training-menu` key와 앞부분(`:` 앞)이 같다 */
+      key: string;
+      /** 스피드·스태미나·파워·근성·지능 순. 작은 추가분까지 더한 값. 규칙은 `training-menu`와 같다 */
+      gains: (number | null)[];
+      skillPt: number | null;
+      /** 오르는 건설 Pt("+88"). 못 읽었으면 null, 시설 칸을 찾지 못했으면 칸이 없다 */
+      buildPt?: number | null;
+      /**
+       * 시설 여섯 칸에 보이는, 우정 게이지가 달린 얼굴 모두. 스피드·스태미나·파워·근성·지능·별 칸 순이고 칸 안에서는 왼쪽부터.
+       * '그 외 n명'은 넣지 않는다. 한 칸이라도 몇 명인지 모르면 칸이 없다
+       */
+      partners?: TrainingPartner[];
+    }
+  | {
+      /**
        * 추천을 게임 화면 위에 두를 자리(T26). 자리가 바뀔 때만 내고, 화면을 나오면 그 프레임에서 `screen: null`을 낸다.
        * 자리는 모두 프레임 대비 0~1이다
        */

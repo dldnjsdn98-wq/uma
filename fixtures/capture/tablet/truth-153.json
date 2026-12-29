@@ -1,0 +1,160 @@
+{
+  "note": "APK 153 실기기(OPD2413, 2026-12-29). 사용자 허락으로 공개. 원본 크기(1904×3040)이고 앱은 720×1148로 줄여 처리한다. 값은 화면을 눈으로 읽은 것이다. factors의 parent는 계승 근원의 첫째 부모이고, 아래가 잘린 줄은 적지 않았다. menus의 previewEnergy는 게임이 미리 보여 주는 예상 체력(주황 숫자), energy는 막대의 진한 부분까지인 지금 체력이다. occlusions는 우리 버블과 한 줄이 덮은 자리(화면 대비 비율)",
+  "occlusions": {
+    "bubble": [
+      0.0053,
+      0.7362,
+      0.0704,
+      0.0451
+    ],
+    "line": [
+      0.0,
+      0.701,
+      0.1808,
+      0.0265
+    ]
+  },
+  "learn": {
+    "tablet_learn153_confirm.jpg": {
+      "title": "confirm",
+      "names": [
+        "피어라 피어라! 나!",
+        "선입 직선○",
+        "충동",
+        "투쟁 본능"
+      ],
+      "occlusions": [
+        "bubble"
+      ]
+    }
+  },
+  "factors": {
+    "tablet_factor153_mid.jpg": {
+      "own": [
+        {
+          "name": "국화상",
+          "stars": 3
+        },
+        {
+          "name": "텐노상 (가을)",
+          "stars": 2
+        },
+        {
+          "name": "호프풀 S",
+          "stars": 2
+        },
+        {
+          "name": "마일 CS 남부배",
+          "stars": 3
+        },
+        {
+          "name": "가와사키 기념",
+          "stars": 2
+        },
+        {
+          "name": "시계(우) 방향○",
+          "stars": 2
+        },
+        {
+          "name": "비근간거리○",
+          "stars": 1
+        },
+        {
+          "name": "코너 달인○",
+          "stars": 2
+        },
+        {
+          "name": "위험 회피",
+          "stars": 2
+        },
+        {
+          "name": "터다지기",
+          "stars": 2
+        },
+        {
+          "name": "남김 없이",
+          "stars": 1
+        },
+        {
+          "name": "내리막 달인",
+          "stars": 2
+        },
+        {
+          "name": "상식 파괴",
+          "stars": 1
+        },
+        {
+          "name": "선봉대장",
+          "stars": 2
+        },
+        {
+          "name": "메카 우마무스메 시나리오·SPD",
+          "stars": 2
+        },
+        {
+          "name": "메카 우마무스메 시나리오·STM",
+          "stars": 2
+        }
+      ],
+      "parent": [],
+      "occlusions": [
+        "bubble"
+      ]
+    }
+  },
+  "menus": {
+    "tablet_menu153_20_wit.jpg": {
+      "selected": "wit",
+      "camp": false,
+      "gains": [
+        5,
+        0,
+        0,
+        0,
+        10
+      ],
+      "extraGains": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "skillPt": 6,
+      "extraSkillPt": 0,
+      "failRate": 0,
+      "hintButtons": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "friendshipButtons": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "date": "주니어급 10월 후반",
+      "turnsLeft": 6,
+      "evalTurns": 4,
+      "stats": [
+        381,
+        245,
+        200,
+        177,
+        247
+      ],
+      "currentPt": 399,
+      "energy": 45,
+      "previewEnergy": 50,
+      "maxEnergy": 100,
+      "occlusions": [
+        "bubble",
+        "line"
+      ]
+    }
+  }
+}
