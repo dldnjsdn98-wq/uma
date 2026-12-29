@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "sources": [
+      {
+        "name": "GameTora 서포트 고유 효과",
+        "url": "https://gametora.com/ko/umamusume/supports",
+        "checkedAt": "2026-12-29"
+      },
+      {
+        "name": "ウマ娘.攻略.tools 서포트 효과표",
+        "url": "https://xn--gck1f423k.xn--1bvt37a.tools",
+        "checkedAt": "2026-10-26"
+      }
+    ],
+    "notes": [
+      "가진 스킬의 수만큼 강해지는 고유 효과가 있는 서포트만. 두 출처의 스킬 종류·최대 개수·값이 같은지 빌드가 견준다",
+      "unlockLevel 30 = SSR 0돌의 최대 레벨. 돌파와 상관없이 30레벨이면 열린다",
+      "모름(출처에 없음): 고유 스킬·계승 고유 스킬·진화 스킬을 세는지, 금색과 하위 스킬을 함께 가졌을 때 몇 개로 세는지, 효과가 둘인 스킬(예: 속도와 회복)을 어느 쪽으로 세는지"
+    ]
+  },
+  "items": [
+    {
+      "supportId": "30134",
+      "skill": "speed",
+      "maxSkills": 5,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "training",
+        "perSkill": 4,
+        "max": 20
+      }
+    },
+    {
+      "supportId": "30142",
+      "skill": "recovery",
+      "maxSkills": 3,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "stamina",
+        "perSkill": 1,
+        "max": 3
+      }
+    },
+    {
+      "supportId": "30154",
+      "skill": "recovery",
+      "maxSkills": 3,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "speed",
+        "perSkill": 1,
+        "max": 3
+      }
+    },
+    {
+      "supportId": "30166",
+      "skill": "speed",
+      "maxSkills": 3,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "training",
+        "perSkill": 5,
+        "max": 15
+      }
+    },
+    {
+      "supportId": "30170",
+      "skill": "speed",
+      "maxSkills": 3,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "speed",
+        "perSkill": 1,
+        "max": 3
+      }
+    },
+    {
+      "supportId": "30175",
+      "skill": "accel",
+      "maxSkills": 3,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "power",
+        "perSkill": 1,
+        "max": 3
+      }
+    },
+    {
+      "supportId": "30210",
+      "skill": "speed",
+      "maxSkills": 3,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "speed",
+        "perSkill": 1,
+        "max": 3
+      }
+    },
+    {
+      "supportId": "30223",
+      "skill": "speed",
+      "maxSkills": 5,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "training",
+        "perSkill": 4,
+        "max": 20
+      }
+    },
+    {
+      "supportId": "30227",
+      "skill": "speed",
+      "maxSkills": 3,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "wit",
+        "perSkill": 1,
+        "max": 3
+      }
+    },
+    {
+      "supportId": "30229",
+      "skill": "speed",
+      "maxSkills": 3,
+      "unlockLevel": 30,
+      "bonus": {
+        "kind": "wit",
+        "perSkill": 1,
+        "max": 3
+      }
+    }
+  ]
+}
