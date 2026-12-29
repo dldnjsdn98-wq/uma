@@ -123,6 +123,21 @@ describe('버블의 회차 추천(FAC-11, T27)', () => {
     expect(rerollPickLine()).toBe('UmaCapture reroll-pick rounds=3-,4 saved=0 kind=pick');
   });
 
+  it('화면에 돌아와 같은 회차를 다시 받아도 두 번 쌓이지 않고, 보낸 것을 다시 보내지 않는다', async () => {
+    onReroll(event(4));
+    onReroll(event(3));
+    await sendReroll();
+    leaveReroll();
+    onReroll(event(4));
+    expect(reroll.value).toHaveLength(1);
+    expect(group().pages.map(roundOf)).toEqual([4, 3]);
+    expect(toSend(reroll.value, group())).toEqual([]);
+    expect(asked().rounds).toEqual([
+      [3, true],
+      [4, true],
+    ]);
+  });
+
   it('회차를 모르거나 사용자가 뺀 회차는 견주지 않는다', () => {
     onReroll(event(4));
     onReroll(event(0));
