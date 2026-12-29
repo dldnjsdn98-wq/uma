@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "ddaa55a489a9476a077f49e28831e4e9745f6a4038327e4ab5569e1ca5e6939d",
+  "contentHash": "552f83b10e92c957839bbaa03c1d123260d86207ab629b1e9a87b5df810694af",
   "files": [
     {
       "path": "affinity.json",
@@ -5218,8 +5218,8 @@
     },
     {
       "path": "guides/scenario-gimmicks.json",
-      "bytes": 19330,
-      "sha256": "3e33f6fd666c985b333b9c7bffa36679ee0e2c6a135d61eef832b302b457385f",
+      "bytes": 19316,
+      "sha256": "92299f4d2a6618321674fab34cb31da33df8593e39fdae330ce77b256f184118",
       "items": 37
     },
     {

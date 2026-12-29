@@ -539,7 +539,7 @@
     {
       "id": "unique-lv-apr",
       "scenarioId": "mujinto",
-      "name": "고유 스킬 Lv업: 팬 7만·이사장 우정 초록",
+      "name": "고유 스킬 Lv업: 팬 7만·이사장 우정",
       "timing": {
         "kind": "turns",
         "from": 41,
@@ -549,7 +549,7 @@
         "팬 7만 이상",
         "아키카와 이사장 우정 게이지 초록"
       ],
-      "reason": "시니어 4월 전반까지 두 조건을 채우면 레벨업(더트 특화는 팬 6만)",
+      "reason": "4월 전반까지 팬 7만(더트 특화 6만), 이사장 우정 게이지 초록",
       "source": "https://gametora.com/umamusume/design-your-island",
       "checkedAt": "2026-12-29",
       "deadline": true

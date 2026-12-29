@@ -15,7 +15,6 @@ export function GimmickCards({ cards }: { cards: readonly GimmickCard[] }) {
       {cards.map((g) =>
         g.deadline ? (
           <p key={g.key} class="training-gimmick__head">
-            <Icon name="map" size={14} />
             <span class="uma-strong">{g.name}</span>
             <span class="uma-muted uma-num">{g.timing}</span>
             <HelpIcon label={m.gimmick.reason}>{g.reason}</HelpIcon>
