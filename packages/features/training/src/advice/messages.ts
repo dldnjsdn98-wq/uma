@@ -1,5 +1,21 @@
 /** 추천 행동 문구(TRN-13). `m.advice`로 쓴다. 이유의 길이는 `choice-text.ts`가 맞춘다 */
+import type { SupportSkillBonus } from '@uma/schema/data';
 import { be } from '../josa.ts';
+
+/** 배운 스킬의 수만큼 강해지는 카드 */
+const BONUS_SKILL = { speed: '속도', accel: '가속', recovery: '회복' } satisfies Record<
+  SupportSkillBonus['skill'],
+  string
+>;
+const BONUS_KIND = {
+  training: '훈련 효과',
+  speed: '스피드 보너스',
+  stamina: '스태미나 보너스',
+  power: '파워 보너스',
+  guts: '근성 보너스',
+  wit: '지능 보너스',
+  skillPt: '스킬 Pt 보너스',
+} satisfies Record<SupportSkillBonus['bonus']['kind'], string>;
 
 /** 스탯 이름 + 이·가(근성·지능만 받침이 있다) */
 const subject = (stat: string) => stat + (/[성능]$/.test(stat) ? '이' : '가');
@@ -236,6 +252,23 @@ export const advice = {
     title: '스킬 구입 확인',
     reason: (names: string, pt: number) => `${n(pt)} Pt로 ${names}`,
     help: '힌트를 받은 핵심 스킬 가운데 지금 Pt로 살 수 있는 것이에요',
+    /** 배운 스킬의 수만큼 강해지는 카드가 덱에 있을 때 */
+    early: (names: string) => `먼저 배우기: ${names}`,
+    earlyReason: (
+      { skill, bonus }: SupportSkillBonus,
+      card: string,
+      /** 배운 그 종류의 스킬. 모르면 빈 글자 */
+      learned: string,
+    ) =>
+      `${BONUS_SKILL[skill]} 스킬이에요. ${card}의 ${BONUS_KIND[bonus.kind]} +${bonus.perSkill}${bonus.kind === 'training' ? '%' : ''}${learned && ` (${learned})`}`,
+    learned: (count: number, more: boolean, max: number) =>
+      more ? `${count}개 이상` : `${count}/${max}`,
+    earlyHelp:
+      '어차피 살 스킬이면 먼저 배울수록 남은 훈련에서 이득이에요. 힌트 Lv이 더 오르면 싸질 수 있어요',
+    all: (names: string, pt: number) => `지금 ${n(pt)} Pt로 살 수 있는 핵심 스킬: ${names}`,
+    card: ({ skill, maxSkills, bonus }: SupportSkillBonus, card: string) =>
+      `${card}: 배운 ${BONUS_SKILL[skill]} 스킬 ${maxSkills}개까지 하나마다 ${BONUS_KIND[bonus.kind]}가 올라요`,
+    unsure: '고유 스킬처럼 카드가 세는지 모르는 스킬은 뺐어요',
     endingHelp: '파이널즈예요. 힌트를 받은 핵심 스킬을 살 Pt가 남아 있어요',
   },
   keyEvents: {

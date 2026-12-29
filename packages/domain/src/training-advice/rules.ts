@@ -21,6 +21,7 @@ import {
 } from './limits.ts';
 import type { BudgetSkills } from '../budget/index.ts';
 import { comingStat } from './fixed.ts';
+import { skillBonusFor } from './skill-bonus.ts';
 import { styleOf } from './scenario.ts';
 import {
   STAT_KEYS,
@@ -112,7 +113,7 @@ export const isKey = (i: Pick<AdviceInput, 'gradeOf'>, id: string) => {
 };
 
 /** 지금 Pt로 함께 살 수 있는 핵심 스킬(필수 먼저, 싼 것 먼저). 애매하게 읽은 힌트는 뺀다 */
-function affordable(i: AdviceInput): string[] {
+function affordable(i: AdviceInput): HintRow[] {
   let left = i.turn?.skillPt;
   const tiers = i.tiers;
   // 스킬 계열을 모르면 상위 단계의 비용이 실제보다 싸게 나온다
@@ -133,9 +134,7 @@ function affordable(i: AdviceInput): string[] {
     for (const id of [next.skillId, ...tiers.lower(next.skillId)]) owned.add(id);
   }
   // 상위 단계까지 사면 하위 단계는 따로 적지 않는다
-  return picked
-    .filter((r) => !picked.some((x) => tiers.lower(x.skillId).includes(r.skillId)))
-    .map((r) => r.name);
+  return picked.filter((r) => !picked.some((x) => tiers.lower(x.skillId).includes(r.skillId)));
 }
 
 /** 상태 할인의 가장 큰 값(수완가, %). 지금 할인을 받는지는 읽지 못한다 */
@@ -177,8 +176,22 @@ export function pointGap(
 }
 
 const buy = (i: AdviceInput, ending: boolean): Advice | null => {
-  const names = affordable(i);
-  return names.length ? { kind: 'buy-skills', skillPt: i.turn!.skillPt!, names, ending } : null;
+  const rows = affordable(i);
+  if (!rows.length) return null;
+  const names = rows.map((r) => r.name);
+  const all = { kind: 'buy-skills', skillPt: i.turn!.skillPt!, names, ending } as const;
+  // 파이널즈에는 훈련이 거의 남지 않아 먼저 배울 까닭이 없다
+  if (ending || !i.skillBonus?.cards.length) return all;
+  const { cards } = i.skillBonus;
+  const early = skillBonusFor(
+    i.skillBonus,
+    rows.map((r) => r.skillId),
+    learnedSkills(i.state, i.tiers),
+  );
+  if (!early) return { ...all, bonusCards: [...cards] };
+  const { card, skillIds, learned } = early;
+  const first = rows.filter((r) => skillIds.includes(r.skillId)).map((r) => r.name);
+  return { ...all, bonusCards: [...cards], early: { card, names: first, learned } };
 };
 const isFinals = (i: AdviceInput) => (i.turn?.turn ?? 0) > LAST_YEAR_TURN;
 /** 파이널즈: 살 수 있는 핵심 스킬이 남아 있음 */

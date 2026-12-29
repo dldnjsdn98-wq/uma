@@ -17,8 +17,10 @@ export const REASON_MAX = 40;
 const NAME_MAX = 9;
 
 const statName = (s: StatName) => m.stats[STAT_KEYS.indexOf(s)]!;
-const cut = (name: string) => (name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1)}…` : name);
-const list = (names: readonly string[]) => m.advice.more(cut(names[0]!), names.length - 1);
+/** 이유에 넣을 이름 */
+export const cutName = (name: string) =>
+  name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1)}…` : name;
+const list = (names: readonly string[]) => m.advice.more(cutName(names[0]!), names.length - 1);
 const moodName = (mood: string) => m.mood[mood] ?? mood;
 
 export interface ChoiceText {
@@ -112,7 +114,9 @@ function trainingReason(
   if (!factor && plain && f.needPt && f.skillPt)
     return c.fillsMost === 'skillPt' ? t.end.mostSkillPtShort : t.end.skillPt(f.skillPt);
   // 앞이 중요하다. 첫 이유와 실패율은 빼지 않는다
-  const hint = f.hint?.supportId ? [`${cut(support(f.hint.supportId) ?? m.unknownCard)} 힌트`] : [];
+  const hint = f.hint?.supportId
+    ? [`${cutName(support(f.hint.supportId) ?? m.unknownCard)} 힌트`]
+    : [];
   const facts = [
     ...(f.plan != null ? [t.plan(f.plan)] : []),
     ...(factor ? hint : []),

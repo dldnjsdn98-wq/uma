@@ -28,6 +28,7 @@ export {
   SAFE_FAIL,
   SPECIAL_FRIENDS,
 } from './limits.ts';
+export type { SkillBonusInput } from './skill-bonus.ts';
 export { ADVICE_GROUPS, FACTOR_POINTS, TRAINING_POINTS } from './types.ts';
 export type {
   Advice,

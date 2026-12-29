@@ -1,5 +1,5 @@
 import type { IslandSpecial, TrainingIsland, TrainingPartner } from '@uma/schema/capture';
-import type { GimmickAction, Race } from '@uma/schema/data';
+import type { GimmickAction, Race, SupportSkillBonus } from '@uma/schema/data';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BudgetSkills } from '../budget/index.ts';
 import type { DistanceType } from '../race/index.ts';
@@ -13,6 +13,7 @@ import {
   type TrainingState,
   type TurnSnapshot,
 } from '../training/index.ts';
+import type { SkillBonusAdvice, SkillBonusInput } from './skill-bonus.ts';
 
 export { STAT_KEYS };
 
@@ -94,6 +95,8 @@ export interface AdviceInput {
   factorRun?: boolean;
   /** 인자작 덱에서 뺀 스킬(같은 계열까지). 살 스킬로 세지 않는다 */
   excluded?: ReadonlySet<string>;
+  /** 배운 스킬의 수만큼 강해지는 덱의 카드. 자료를 못 읽었으면 없음 */
+  skillBonus?: SkillBonusInput | null;
 }
 
 export interface StatGap {
@@ -376,8 +379,18 @@ export type Advice =
       pace: 'short' | 'exact' | 'ticket';
     }
   | { kind: 'stat-gap'; first: StatGap; second: StatGap | null }
-  /** names = 지금 Pt로 함께 살 수 있는 핵심 스킬. ending = 파이널즈 */
-  | { kind: 'buy-skills'; skillPt: number; names: string[]; ending: boolean }
+  | {
+      kind: 'buy-skills';
+      skillPt: number;
+      /** 지금 Pt로 함께 살 수 있는 핵심 스킬 */
+      names: string[];
+      /** 파이널즈 */
+      ending: boolean;
+      /** 덱에 있는, 배운 스킬의 수만큼 강해지는 카드 */
+      bonusCards?: SupportSkillBonus[];
+      /** names 가운데 먼저 배우면 card가 강해지는 것 */
+      early?: Pick<SkillBonusAdvice, 'card' | 'learned'> & { names: string[] };
+    }
   | { kind: 'key-events'; supportId: string; names: string[] };
 
 /** 규칙 하나. 근거가 되는 값이 없으면 null */
