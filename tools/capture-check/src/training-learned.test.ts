@@ -12,12 +12,15 @@ import {
   loadScreenProfiles,
   localAnalyzer,
   registerTrainingRecognizers,
+  trainingLearnedRecognizer,
   type RecognitionEvent,
 } from '@uma/capture';
 import type { FrameSource, NormRect } from '@uma/schema/capture';
+import type { OcrEngine } from '@uma/vision';
 import { createFrameAnalyzer, type RgbaImage } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
 
+type PickedRows = NonNullable<Parameters<typeof trainingLearnedRecognizer>[0]>;
 type Skill = Extract<RecognitionEvent, { type: 'training-skill' }>;
 
 async function load(name: string): Promise<RgbaImage> {
@@ -55,9 +58,16 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     occlusionsAt: (frame: number) => NormRect[] = () => [],
     /** 프레임마다의 시각(ms). 없으면 0.4초 간격 */
     times?: readonly number[],
+    o: {
+      /** 다른 글자 인식 엔진 */
+      ocr?: OcrEngine;
+      /** 스킬 화면 인식기 대신, 고른 표시를 보았다고 할 줄 */
+      picked?: PickedRows;
+    } = {},
   ): Promise<Skill[]> {
     const registry = createRecognizerRegistry();
-    registerTrainingRecognizers(registry);
+    if (o.picked) registry.register('learned', () => trainingLearnedRecognizer(o.picked));
+    else registerTrainingRecognizers(registry);
     const events: RecognitionEvent[] = [];
     let index = -1;
     const even = arraySource(
@@ -83,7 +93,7 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
       ),
       profiles: loadScreenProfiles(),
       registry,
-      ocr,
+      ocr: o.ocr ?? ocr,
       occlusions: () => occlusionsAt(index),
       sampler: { fps: 3, skipSimilar: false },
       onEvent: (e) => events.push(e),
@@ -191,6 +201,81 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     expect(await learned([0, 400, 1000, 9000, 9550])).toEqual([]);
     expect(await learned([0, 400, 1000, 1500, 4000])).toEqual([]);
   }, 120_000);
+
+  /** 이름이 짧으면 글자에 맞춰 자른 그림에서만 읽는 엔진(기기의 글자 인식). never = 아예 못 읽는 이름 */
+  const weak = (never: RegExp): OcrEngine => ({
+    ...ocr,
+    async recognize(img, options) {
+      const r = await ocr.recognize(img, options);
+      const text = hangul(r.text);
+      const lost =
+        never.test(text) ||
+        (text.length <= 3 && (img as RgbaImage).width > (img as RgbaImage).height * 8);
+      return lost ? { ...r, text: '', lines: [] } : r;
+    },
+  });
+
+  it('넓은 칸에서 놓친 짧은 이름은 글자에 맞춰 잘라 다시 읽는다(D398)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_top'),
+      await load('learn143_confirm'),
+      await load('learn143_done'),
+    ];
+    const events = await run([picked, picked, confirm, done], undefined, undefined, {
+      ocr: weak(/^$/),
+    });
+    expect(events.filter((e) => e.acquired).map((e) => hangul(e.name))).toEqual([
+      '한줄기질풍',
+      '투쟁심',
+    ]);
+  }, 60_000);
+
+  it('기기에서 놓친 "충동"을 네 장 가운데서 읽는다(D398, truth-153.json)', async () => {
+    const [skills, confirm, done] = [
+      await load('skill_top'),
+      await load('learn153_confirm'),
+      await load('learn143_done'),
+    ];
+    const events = await run([skills, confirm, done], undefined, undefined, { ocr: weak(/^$/) });
+    expect(events.filter((e) => e.acquired).map((e) => hangul(e.name))).toEqual([
+      '피어라피어라나',
+      '선입직선',
+      '충동',
+      '투쟁본능',
+    ]);
+  }, 60_000);
+
+  it('끝내 못 읽은 한 장은, 스크롤로 벗어난 고른 줄이 글자 수까지 맞을 때만 채운다(D398)', async () => {
+    const [skills, confirm, done] = [
+      await load('skill_top'),
+      await load('learn143_confirm'),
+      await load('learn143_done'),
+    ];
+    const learned = async (rows: [string, boolean][]) => {
+      const picked: PickedRows = new Map(
+        rows.map(([name, shown], i) => [`k1:${i}`, { name, shown }]),
+      );
+      const frames = [skills, confirm, confirm, done];
+      const events = await run(frames, undefined, undefined, { ocr: weak(/투쟁심/), picked });
+      return events.map((e) => hangul(e.name));
+    };
+    expect(await learned([['투쟁심', false]])).toEqual(['한줄기질풍', '투쟁심']);
+    expect(
+      await learned([
+        ['한줄기 질풍', false],
+        ['투쟁심', false],
+      ]),
+    ).toEqual(['한줄기질풍', '투쟁심']);
+    // 풀린 줄일 수 있다: 글자 수가 다르거나 둘 가운데 어느 것인지 모르면 비운다
+    expect(await learned([['충동', false]])).toEqual(['한줄기질풍']);
+    expect(
+      await learned([
+        ['투쟁심', false],
+        ['호전적', false],
+      ]),
+    ).toEqual(['한줄기질풍']);
+    expect(await learned([])).toEqual(['한줄기질풍']);
+  }, 60_000);
 
   it('취소하고 다른 스킬을 골라 사면 새 확인 창의 것만 낸다(D366)', async () => {
     const [picked, confirm, other, done] = [

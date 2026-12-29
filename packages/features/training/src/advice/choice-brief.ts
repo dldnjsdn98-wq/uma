@@ -58,7 +58,8 @@ export function choiceBrief(c: TurnChoice, factor = false): string[] {
         // 카드도 0%가 아니면 꼭 알린다
         ...(f.failRate === 0 ? [] : [own.fail(f.failRate)]),
         ...(c.ticket ? [t.ticket] : []),
-        ...(why ? [why] : []),
+        // 우정 1명인 훈련보다 앞에 둔 까닭
+        ...(c.over ? [own.over(c.over.by)] : why ? [why] : []),
         ...(c.later ? [t.later] : []),
       ];
     }

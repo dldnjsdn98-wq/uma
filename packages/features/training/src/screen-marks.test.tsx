@@ -172,6 +172,22 @@ const spots = (
     S.live.value!.conn,
     kind,
   );
+const BUTTONS: NonNullable<AdviceSpots['soft']> = [[0.1, 0.8, 0.2, 0.1]];
+/** 메뉴도 선택지도 없는 프레임 하나. soft = 육성 메인의 단추를 보았음 */
+const frame = (
+  kind: 'training-hud' | 'training-skills' | 'other',
+  soft = false,
+  on: 'hud' | null = null,
+) => {
+  S.screenKind.value = kind;
+  P.onSpots(
+    { key: 'k', screen: null, spots: [], avoid: [], ...(soft ? { soft: BUTTONS } : {}) },
+    S.live.value!.conn,
+    kind,
+  );
+  watchFrame(kind, on);
+  P.watchLeft(kind, !!on, latestTurn(S.state.value)?.turn ?? null);
+};
 /** 네이티브의 답까지 기다린다 */
 const settle = () => vi.advanceTimersByTimeAsync(10);
 /** 지금 화면 위의 것: 테두리의 왼쪽 자리(0~)와 표시, 또는 한 줄 */
@@ -192,6 +208,7 @@ beforeEach(async () => {
   readHud();
   S.screenKind.value = 'training-hud';
   watchFrame('training-hud', null);
+  P.watchLeft('training-hud', false, latestTurn(S.state.value)!.turn);
 });
 afterEach(async () => {
   expect(native.both).toBe(false);
@@ -235,8 +252,7 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(await seen()).toBe('추천: 근성, 우정 훈련');
     spots('menu', 5);
     expect(await seen()).toBe('3 추천');
-    spots(null, 0);
-    await vi.advanceTimersByTimeAsync(1000);
+    frame('training-hud', true); // [돌아간다]
     expect(await seen()).toBe('추천: 근성, 우정 훈련');
     spots('menu', 3); // 그 단추의 자리를 모른다
     expect(await seen()).toBe('추천: 근성, 우정 훈련');
@@ -260,8 +276,8 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     spots('menu', 5);
     await settle();
     native.stuck = true;
-    spots(null, 0);
-    await vi.advanceTimersByTimeAsync(1200); // 자리가 돌아오길 기다리는 1초가 지난 뒤에도
+    frame('training-hud', true);
+    await vi.advanceTimersByTimeAsync(1200);
     expect(native.line).toBeNull();
     native.stuck = false;
     await vi.advanceTimersByTimeAsync(400);
@@ -317,9 +333,9 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(await seen()).toBe('3 추천');
     await vi.advanceTimersByTimeAsync(5000);
     expect(native.lines.filter((x) => x)).toEqual([]);
-    // 돌아오지 않으면 프레임이 더 오지 않아도 1초 뒤에 한 줄이다
-    spots(null, 0);
-    await vi.advanceTimersByTimeAsync(900);
+    // 메뉴를 나온 채 육성 화면이 이어지면, 메인의 단추를 모르는 배치여도 1.5초 뒤에는 한 줄이다. 프레임이 더 오지 않아도 된다
+    frame('training-hud');
+    await vi.advanceTimersByTimeAsync(1400);
     expect(native.line).toBeNull();
     await vi.advanceTimersByTimeAsync(200);
     expect(await seen()).toBe('추천: 근성, 우정 훈련');
@@ -338,22 +354,128 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     spots(null, 0);
     spots('menu', 5);
     await settle();
-    spots(null, 0);
+    spots('menu', 3); // 그 단추만 가려졌다
     expect(await seen()).toBe('추천: 근성, 우정 훈련');
   });
 
-  it('훈련을 눌러 메뉴가 사라지면 한 줄로 바꾸지 않는다. 메인으로 돌아오면 한 줄이다', async () => {
-    pressGuts();
-    spots('menu', 5);
-    expect(await seen()).toBe('3 추천');
-    S.screenKind.value = 'other';
-    spots(null, 0);
-    watchFrame('other', null);
+  describe('방금 누른 훈련을 다시 권하지 않는다(D395)', () => {
+    beforeEach(async () => {
+      pressGuts();
+      spots('menu', 5);
+      expect(await seen()).toBe('3 추천');
+      native.lines = [];
+    });
+    const quiet = () => native.lines.every((x) => !x);
+
+    it('33턴: 위쪽 칸이 남은 채 메뉴가 사라지고, 그 뒤 못 알아보는 화면이 이어진다', async () => {
+      frame('training-hud');
+      await vi.advanceTimersByTimeAsync(381);
+      for (let i = 0; i < 4; i++) {
+        frame('other');
+        await vi.advanceTimersByTimeAsync(400);
+      }
+      expect(quiet()).toBe(true);
+    });
+
+    it('39턴: 연출 뒤 결과 화면에 위쪽 칸이 다시 보여도, 새 턴이 될 때까지 조용하다', async () => {
+      frame('training-hud');
+      await vi.advanceTimersByTimeAsync(400);
+      for (let i = 0; i < 3; i++) {
+        frame('other');
+        await vi.advanceTimersByTimeAsync(300);
+      }
+      frame('training-hud');
+      await vi.advanceTimersByTimeAsync(5000);
+      frame('training-hud');
+      await settle();
+      expect(quiet()).toBe(true);
+      readHud({ dateText: '클래식급 4월 후반', turnsLeft: 7, energy: 30 });
+      frame('training-hud', true);
+      expect(await seen()).toBe('추천: 휴식, 체력 30%');
+    });
+
+    it('[돌아간다]로 메인에 오면 바로 한 줄이다. 스친 화면이 있었으면 메인이 이어진 뒤에', async () => {
+      frame('training-hud', true);
+      expect(await seen()).toBe('추천: 근성, 우정 훈련');
+      spots('menu', 5);
+      expect(await seen()).toBe('3 추천');
+      frame('other');
+      frame('training-hud', true);
+      expect(await seen()).toBeNull();
+      await vi.advanceTimersByTimeAsync(800);
+      expect(await seen()).toBe('추천: 근성, 우정 훈련');
+    });
+
+    it('훈련 뒤의 이벤트가 끝나고 앞 턴의 값이 남은 화면에서도 조용하다', async () => {
+      for (let i = 0; i < 2; i++) frame('other');
+      spots('event', 2, 'e9', 'training-event');
+      frame('training-hud');
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(quiet()).toBe(true);
+    });
+
+    it('패널이 위쪽 칸을 덮었어도 메인으로 돌아오면 한 줄이고, 못 알아보게 되면 기다리지 않는다', async () => {
+      frame('training-hud');
+      frame('other', false, 'hud');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(quiet()).toBe(true);
+      frame('training-hud', true, 'hud');
+      expect(await seen()).toBe('추천: 근성, 우정 훈련');
+    });
+
+    it('단추를 모르는 배치에서 스킬 화면을 보고 와도 메인이 이어지면 한 줄이다', async () => {
+      readHud({ energy: 30 });
+      frame('training-hud');
+      for (let i = 0; i < 3; i++) frame('training-skills');
+      frame('training-hud');
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(await seen()).toBe('추천: 휴식, 체력 30%');
+    });
+
+    it('다시 메뉴를 열면 바로 두른다', async () => {
+      frame('other');
+      frame('other');
+      spots('menu', 5);
+      expect(await seen()).toBe('3 추천');
+    });
+  });
+
+  it('20턴: 메인에서 확인 창의 [OK]를 누른 뒤 잠깐 보이는 메인에서는 다시 권하지 않는다', async () => {
+    readHud({ energy: 30 });
+    frame('training-hud', true);
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
+    for (let i = 0; i < 3; i++) frame('other');
     expect(await seen()).toBeNull();
-    S.screenKind.value = 'training-hud';
-    spots(null, 0);
-    watchFrame('training-hud', null);
-    expect(await seen()).toBe('추천: 근성, 우정 훈련');
+    frame('training-hud', true);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await seen()).toBeNull();
+    frame('other');
+    // 취소하고 돌아왔으면 다시 보인다
+    frame('training-hud', true);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
+  });
+
+  it('메인에서 쉰 뒤의 결과 화면이나 이벤트 뒤에도 다시 권하지 않는다. 메인의 단추가 이어져야 보인다', async () => {
+    readHud({ energy: 30 });
+    frame('training-hud', true);
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
+    for (let i = 0; i < 3; i++) frame('other');
+    frame('training-hud');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await seen()).toBeNull();
+    frame('training-hud', true);
+    expect(await seen()).toBeNull();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
+    // 못 알아본 화면이 짧게 지나고 바로 이벤트
+    frame('other');
+    S.screenKind.value = 'training-event';
+    watchFrame('training-event', null);
+    P.watchLeft('training-event', false, latestTurn(S.state.value)!.turn);
+    frame('training-hud');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await seen()).toBeNull();
   });
 
   it('눌러 볼 훈련이 둘 이상이면 눌러 보기를 앞에 둔다: 큰 글자에서 뒤가 잘린다', async () => {

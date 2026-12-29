@@ -205,6 +205,28 @@ describe('영상 한 편에 하나인 CSV', () => {
     expect(c).toMatchObject({ turn: 25, action: '휴식', unsure: true, trainingsKnown: false });
   });
 
+  it('메인의 남은 양과, 다음 턴이 목표 레이스인 것을 채운다', () => {
+    const turn = (label: string, pt: string, left: string, action: string, events = '없음') =>
+      `1:00,${label},80,보통,1,2,3,4,5,6,안 눌러 봄,모름,${pt},${left},모름,${action},"${events}",없음,없음,확실,`;
+    const race = '레이스: 벚꽃상 (GI) 1착';
+    const run = read(
+      turn('클래식 3월 전반', '180', '120', '휴식'),
+      turn('클래식 3월 후반', '180', '120', '휴식'),
+      // 목표 레이스는 62, 다른 레이스는 22 오른다
+      turn('클래식 4월 전반', '180', '120', race),
+      turn('클래식 4월 후반', '242', '58', race),
+      turn('클래식 5월 전반', '264', '계획 달성(화면 표시)', '휴식'),
+      turn('클래식 5월 후반', '모름', '모름', race, '[가] 발전Pt+62'),
+      turn('시니어 12월 전반', '모름', '모름', '휴식'),
+      turn('시니어 12월 후반', '모름', '모름', race),
+    );
+    expect(run.turns.map((t) => t.turnsLeft)).toEqual([null, 1, null, null, 1, null, 1, null]);
+    const { turns } = run;
+    expect(turns[0]!.plan).toEqual({ left: 120, goal: 'ticket', done: false });
+    expect(turns[4]!.plan).toEqual({ left: null, goal: null, done: true });
+    expect(turns[5]!.plan).toBeNull();
+  });
+
   it('이벤트의 체력은 다음 턴의 값에서 뒤의 결과를 빼서 되짚고, 힌트 Lv은 쌓는다', () => {
     const turn = (label: string, energy: string, events: string) =>
       `1:00,${label},${energy},보통,1,2,3,4,5,6,안 눌러 봄,화면에 없음(섬 특훈 열리기 전),모름,모름,모름,휴식,"${events}",없음,없음,확실,`;

@@ -211,6 +211,8 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
       // 선택: 그 턴에 할 행동 1~2개(앞이 추천, 뒤가 대안). 턴 기믹만. 원문이 분명히 말할 때만 적고 모호하면 뺀다
       // kind: "training"(stat: "speed"|"stamina"|"power"|"guts"|"wit" 선택) | "rest" | "outing" | "race"
       "actions": [{ "kind": "training", "stat": "speed" }],
+      // 선택: 마감이 있는 조건이면 true. timing.to가 마감 턴이고, 육성 도우미가 from부터 이름과 마감만 한 줄로 알린다
+      // "deadline": true,
       "reason": "초반 스피드 훈련 효율이 가장 높다", // 이유 한 줄(40자 이내, ⓘ 툴팁)
       "source": "https://…", // 요약한 원문 링크
       "checkedAt": "2026-12-12", // 확인한 날(KST)

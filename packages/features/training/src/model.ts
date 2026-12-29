@@ -23,7 +23,7 @@ import {
 } from '@uma/domain/training';
 import type { BudgetSkills } from '@uma/domain/budget';
 import { kstDate } from '@uma/core';
-import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
+import { activeGimmicks, deadlineLabel, timingLabel, type MergedGimmick } from '@uma/domain/guides';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { m } from './messages.ts';
 import type { SessionSummary } from './store.ts';
@@ -248,8 +248,10 @@ export function matchDiag(
 export interface GimmickCard {
   key: string;
   name: string;
-  /** '클래식 7월 전반 ~ 8월 후반'(턴 기믹) */
+  /** '클래식 7월 전반 ~ 8월 후반'(턴 기믹). 마감 기믹은 '시니어 2월 전반까지' */
   timing: string | null;
+  /** 마감이 있는 조건: 미리 알리는 것이라 한 줄로 보인다 */
+  deadline?: boolean;
   /** 추천 선택(앞이 우선). 사용자가 숨긴 것은 이미 빠졌다 */
   choices: string[];
   reason: string;
@@ -284,7 +286,8 @@ export function gimmickCards(
     .map((g) => ({
       key: g.key,
       name: g.name,
-      timing: timingLabel(g.timing),
+      timing: g.deadline ? deadlineLabel(g.timing) : timingLabel(g.timing),
+      ...(g.deadline ? { deadline: true } : {}),
       choices: [...g.choices],
       reason: g.reason,
       memo: g.memo,
