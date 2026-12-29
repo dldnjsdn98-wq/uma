@@ -32,6 +32,7 @@ import {
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData, SupportEvents } from './data.ts';
+import { mainKin, mainRoutes, skippedByMain, skipsMain } from './main-skills.ts';
 import { RENTAL_SLOT, traineeId, type DeckEventChoice, type DeckState } from './store.ts';
 
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
@@ -71,52 +72,6 @@ export interface Design extends FactorDeckResult {
 }
 
 const union = (a: Iterable<string>, b: Iterable<string>) => new Set([...a, ...b]);
-
-/** 본육성(최종 주자 + 본육성 덱)에서 얻는 스킬 경로 */
-function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
-  const { catalog } = ctx.data;
-  const supports = ctx.state.mainDeck.flatMap((id) =>
-    id ? [catalog.support(id)!].filter(Boolean) : [],
-  );
-  const runner = ctx.profile.goal.runnerCardId ? catalog.card(ctx.profile.goal.runnerCardId) : null;
-  return acquisition(supports, runner);
-}
-
-/** 본육성에서 얻는 스킬을 인자작 대상에서 빼는 중인지. 고정 가중치(현행)는 ×0.15로 낮추기만 한다 */
-export const skipsMain = (s: Pick<DeckState, 'skipMain' | 'weighting' | 'mainDeck'>): boolean =>
-  s.skipMain && s.weighting === 'goal' && s.mainDeck.some(Boolean);
-
-/** 본육성에서 얻을 수 있다고 보는 경로. 고유·진화는 흰 인자와 상관없고, 본체 이벤트는 고르는 데 달려 있어 뺀다 */
-const MAIN_KINDS: ReadonlySet<AcquireRoute['kind']> = new Set([
-  'hint',
-  'event',
-  'innate',
-  'awakening',
-]);
-
-/**
- * 본육성 덱과 최종 주자 본체로 얻을 수 있는 스킬과 그 계열 → 주는 길. 계열은 겹침 판정·[빼기]와 같다(kinOf).
- * 본육성 덱이 비었으면 비어 있다
- */
-export function mainKin(
-  ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>,
-): Map<string, AcquireRoute[]> {
-  const out = new Map<string, AcquireRoute[]>();
-  if (!ctx.state.mainDeck.some(Boolean)) return out;
-  for (const [id, all] of mainRoutes(ctx)) {
-    const routes = all.filter((r) => MAIN_KINDS.has(r.kind));
-    if (!routes.length) continue;
-    for (const kin of kinOf(id, ctx.data.index)) {
-      const had = out.get(kin) ?? [];
-      // 한 카드가 ○와 ◎를 같은 방법으로 주면 한 번만 적는다
-      const more = routes.filter(
-        (r) => !had.some((h) => h.kind === r.kind && h.source === r.source),
-      );
-      out.set(kin, [...had, ...more]);
-    }
-  }
-  return out;
-}
 
 /** 정해 둔 선택지가 주는 스킬: 카드 → 스킬 */
 const skillsByCard = (choices: readonly DeckEventChoice[]) => {
@@ -160,10 +115,7 @@ function designInput(ctx: DesignContext) {
     ...(state.factorExcluded[profile.goal.id] ?? []).flatMap((x) => kinOf(x, data.index)),
   ]);
   const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
-  // 본육성에서 얻는 스킬은 도감·공략의 필수여도 뺀다. 덱에서 직접 필수로 넣었거나 가계도에서 고른 것만 남긴다
-  if (skipsMain(state))
-    for (const x of mainKin(ctx).keys())
-      if (!direct.has(x) && !targetSkills.includes(x)) excluded.add(x);
+  for (const x of skippedByMain(ctx) ?? []) excluded.add(x);
   const main = mainRoutes(ctx);
   // profile을 넘기면 공략의 분류(초반 가속·회복)를 실제 스킬로 펼친다
   const found = guideTargetsFor(data.guides, profile.goal, { profile });

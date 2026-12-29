@@ -15,11 +15,11 @@ import {
   computeDesign,
   deckChoices,
   designOf,
-  mainKin,
   mainPresets,
   type Design,
   type DesignContext,
 } from './model.ts';
+import { mainKin } from './main-skills.ts';
 import { DEFAULT_DECK_STATE } from './store.ts';
 
 const today = '2026-12-26';
