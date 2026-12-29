@@ -77,6 +77,8 @@ export function choiceAdviceView({
         return t.energy(r.energy, r.gain);
       case 'mood':
         return t.mood(m.mood[r.mood] ?? r.mood);
+      case 'build':
+        return r.gain > 0 ? t.build(r.gain) : t.buildKept;
       case 'skillPt':
         return r.short ? t.pointsShort(r.gain) : t.points(r.gain);
       case 'stat': {
