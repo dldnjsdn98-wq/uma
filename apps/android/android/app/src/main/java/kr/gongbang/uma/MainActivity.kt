@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
 import kr.gongbang.uma.ai.AiPlugin
@@ -89,12 +90,21 @@ class MainActivity : BridgeActivity() {
 
     override fun onResume() {
         super.onResume()
-        CaptureSession.appFront.resumed()
+        CaptureSession.appFront.resumed(split = isInMultiWindowMode)
+        OverlayController.appFrontChanged()
     }
 
     override fun onPause() {
         CaptureSession.appFront.paused(SystemClock.elapsedRealtime(), split = isInMultiWindowMode)
+        OverlayController.appFrontChanged()
         super.onPause()
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        CaptureSession.appFront.resumed(split = isInMultiWindowMode)
+        OverlayController.appFrontChanged()
     }
 
     override fun onStop() {

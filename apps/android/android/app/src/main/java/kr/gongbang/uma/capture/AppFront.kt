@@ -12,16 +12,26 @@ class AppFront {
     @Volatile
     private var leftAt = Long.MIN_VALUE / 2
 
-    fun resumed() {
+    /** 우리 앱이 화면을 다 차지해 게임이 보이지 않는다. 화면 분할처럼 함께 보이면 false */
+    @Volatile
+    var covers = false
+        private set
+
+    fun resumed(split: Boolean = false) {
         front = true
+        covers = !split
     }
 
     /** split: 화면 분할처럼 앱이 뒤로 가지 않고 게임과 함께 보인다. 그동안은 앞에 있는 것으로 본다 */
     fun paused(now: Long, split: Boolean) {
+        covers = false
         if (!split) left(now)
     }
 
-    fun stopped(now: Long) = left(now)
+    fun stopped(now: Long) {
+        covers = false
+        left(now)
+    }
 
     private fun left(now: Long) {
         if (!front) return
