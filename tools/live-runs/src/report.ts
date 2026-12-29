@@ -87,6 +87,8 @@ function reasonText(r: ChoiceAdvice['reason']): string {
       return `목표 스탯 ${r.fills.map((f) => `${statName(f.stat)} ${f.gain}`).join('·')}`;
     case 'skillPt':
       return `스킬 Pt ${r.gain}`;
+    case 'bond':
+      return `${r.names.join('·')}의 우정도 ${r.more}`;
   }
 }
 

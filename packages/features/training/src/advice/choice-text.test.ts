@@ -555,3 +555,18 @@ describe('레이스로 특훈권이 버려질 수 있음(D385)', () => {
     }
   });
 });
+
+describe('데뷔 전의 우정과 섬 특훈', () => {
+  it('섬 특훈은 다음 턴에 써도 되는 훈련. 실패율이 있으면 함께 적는다', () => {
+    const say = (x: Partial<TrainingFacts>) => text(training(x, { later: true } as never)).reason;
+    expect(say({ bond: 3 })).toBe('우정 쌓을 서포트 3명. 섬 특훈은 다음 턴에 써도 돼요');
+    const long = say({ bond: 3, bondMore: true, failRate: 10 });
+    expect(long).toBe('우정 쌓을 서포트 3명, 실패 10%. 섬 특훈은 다음 턴에 써도 돼요');
+    expect(long.length).toBeLessThanOrEqual(REASON_MAX);
+  });
+  it('훈련하면 버려지는 섬 특훈은 우정이 오르는 것도 말한다', () => {
+    const c = { kind: 'special', why: 'expiring', friends: 0, hint: false } as const;
+    expect(text({ ...c, builds: true }).reason).toBe('서포트의 우정이 오르고 특훈권도 안 버려져요');
+    expect(text(c).reason).toContain('다음 특훈권이 곧 나와요');
+  });
+});

@@ -16,6 +16,7 @@ import {
 } from '@uma/domain/training';
 import {
   comingPt,
+  openBonds,
   pointGap,
   shortfalls,
   type AdviceInput,
@@ -315,5 +316,11 @@ export function choiceInput(c: Context, event: Placed<EventRow>): ChoiceAdviceIn
       coming: comingPt(run.scenario?.id, last?.turn ?? undefined),
     }),
     factorRun: run.purpose === 'factor',
+    // 어느 카드의 우정이 찼는지는 자료에 없다: 앱보다 조금 더 권할 수 있다
+    bonds: openBonds({
+      deck: state.deck.supports,
+      support: (id) => data.catalog.support(id),
+      turn: event.row.turn ?? last?.turn,
+    }),
   };
 }

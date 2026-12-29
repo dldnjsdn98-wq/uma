@@ -15,6 +15,7 @@ import type {
   SupportSkillBonus,
   SupportType,
 } from '@uma/schema/data';
+import type { SkillIndex } from '../skills/index.ts';
 
 /** 돌파 단계 0~4(4 = 풀돌) */
 export type LimitBreakStep = 0 | 1 | 2 | 3 | 4;
@@ -180,4 +181,35 @@ export function bonusSkillKinds(detail: Pick<SkillDetail, 'groups'>): BonusSkill
       .map((e) => BONUS_SKILLS[e.type]),
   );
   return BONUS_ORDER.filter((k) => kinds.has(k));
+}
+
+export interface BonusSkillCount {
+  /** 확실히 세는 스킬. 같은 계열(금색과 하위, ◎와 ○)은 하나로 센다 */
+  count: number;
+  /** 이 종류지만 세는지 몰라 넣지 않은 스킬(두 종류에 걸침, 고유·계승 고유·진화). 0보다 크면 count는 '적어도'다 */
+  unsure: number;
+}
+
+/**
+ * 스킬 목록에서 고유 효과(support-skill-bonus.json)가 세는 스킬의 수. 덱 화면(T07)과 육성 도우미(T21)가 같이 쓴다.
+ * Pt로 배우는 일반·레어 스킬 가운데 `bonusSkillKinds`가 그 종류 하나만 주는 것만 센다. `maxSkills`로 자르지 않는다
+ */
+export function countBonusSkills(
+  skillIds: Iterable<string>,
+  skill: BonusSkill,
+  index: Pick<SkillIndex, 'byId' | 'upper'>,
+  detailOf: (id: string) => Pick<SkillDetail, 'groups'> | undefined,
+): BonusSkillCount {
+  const sure = new Set<string>();
+  const maybe = new Set<string>();
+  for (const id of skillIds) {
+    const entry = index.byId(id);
+    const detail = detailOf(id);
+    const kinds = detail ? bonusSkillKinds(detail) : [];
+    if (!entry || !kinds.includes(skill)) continue;
+    const learned = entry.kind === 'normal' || entry.kind === 'rare';
+    // 계열은 가장 위 단계로 구별한다
+    (learned && kinds.length === 1 ? sure : maybe).add(index.upper(id).at(-1) ?? id);
+  }
+  return { count: sure.size, unsure: [...maybe].filter((x) => !sure.has(x)).length };
 }

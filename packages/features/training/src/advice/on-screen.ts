@@ -46,9 +46,9 @@ export const cutName = (s: string) =>
 const box = ([x, y, w, h]: NormRect) => ({ x, y, w, h });
 
 /** 글자 크기가 보통일 때 280dp 안에 들어가는 폭(한글 한 글자 = 1) */
-const LINE_WIDTH = 19;
+const LINE_WIDTH = 20;
 const widthOf = (s: string) =>
-  [...s].reduce((sum, c) => sum + (/[가-힣…]/.test(c) ? 1 : c === ' ' ? 0.3 : 0.6), 0);
+  [...s].reduce((sum, c) => sum + (/[가-힣…]/.test(c) ? 1 : /[ ,.:]/.test(c) ? 0.3 : 0.6), 0);
 /** 까닭은 자리가 있는 만큼만 붙인다. 이름은 줄이지 않는다 */
 function lineText({ label, name, why = [] }: ShownAdvice): string {
   let text = m.onScreen.line(label, name);

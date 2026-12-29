@@ -18,7 +18,7 @@ import { m } from './messages.ts';
 import { MissingHints } from './MissingHints.tsx';
 import { isLater } from './missing-view.ts';
 import { fmtNum as num } from './model.ts';
-import { MissedList, PlannedSkills } from './PlannedMarks.tsx';
+import { MissedList, NoChoice, PlannedSkills } from './PlannedMarks.tsx';
 import { Offers } from './Offers.tsx';
 import type { OverlayDeckSlot, OverlaySnapshot } from './overlay-model.ts';
 
@@ -366,6 +366,7 @@ function EventSection({ event }: { event: NonNullable<Snap['event']> }) {
           </Badge>
         )}
       </div>
+      {event.noAdvice && <NoChoice text={event.noAdvice} />}
       <ul class="training-rows">
         {event.choices.map((c, i) => (
           <li key={i} class="training-choice">

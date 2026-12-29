@@ -30,6 +30,7 @@ import {
   type DesignContext,
   type PresetComparison,
 } from './model.ts';
+import { MainSkillBonus } from './SkillBonus.tsx';
 import { RENTAL_SLOT, setSlot } from './store.ts';
 
 const TYPES: readonly SupportType[] = [
@@ -152,6 +153,7 @@ function Slots({ ctx, filter }: { ctx: DesignContext; filter: PickFilter }) {
             value={id}
             onChange={(v) => void save((s) => ({ mainDeck: setSlot(s.mainDeck, i, v) }))}
           />
+          {id && <MainSkillBonus ctx={ctx} cardId={id} />}
           {id && (
             <Button
               size="sm"
