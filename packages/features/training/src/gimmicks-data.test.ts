@@ -41,6 +41,13 @@ describe('기본 기믹 데이터 → 턴 기준 카드', () => {
     expect(cardsAt('mujinto', '시니어급 2월 후반').map((c) => c.key)).not.toContain(want.key);
   });
 
+  it("무인도: '트레센섬 인증마크'는 시니어 9월 전반에만 뜬다(한국 서버 육성 기록)", () => {
+    const names = (date: string) => cardsAt('mujinto', date).map((c) => c.name);
+    expect(names('시니어급 9월 전반')).toEqual(['트레센섬 인증마크']);
+    for (const date of ['시니어급 1월 전반', '시니어급 8월 후반', '시니어급 9월 후반'])
+      expect(names(date)).not.toContain('트레센섬 인증마크');
+  });
+
   it('예전에 저장한 시나리오 이름(별칭)도 같은 카드', () => {
     expect(cardsAt("프로젝트 L'Arc", '클래식급 1월 전반').map((c) => c.name)).toEqual(
       cardsAt('larc', '클래식급 1월 전반').map((c) => c.name),

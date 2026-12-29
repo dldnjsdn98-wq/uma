@@ -522,19 +522,19 @@
     {
       "id": "senior-link-skill",
       "scenarioId": "mujinto",
-      "name": "시니어 전반 링크 스킬 이벤트",
+      "name": "트레센섬 인증마크",
       "timing": {
         "kind": "turns",
-        "from": 49,
-        "to": 60
+        "from": 65,
+        "to": 65
       },
       "choices": [
-        "육성·편성한 링크 캐릭터 선택지",
+        "육성·편성한 링크 캐릭터 이름",
         "링크가 없으면 주행에 맞는 스킬"
       ],
-      "reason": "「トレセンのススメ」(한국명 미확인). 링크 캐릭터면 상위 스킬",
+      "reason": "링크 캐릭터면 금색, 아니면 하위 스킬. 때는 한국 서버 육성 기록",
       "source": "https://gametora.com/umamusume/design-your-island",
-      "checkedAt": "2026-12-14"
+      "checkedAt": "2026-12-29"
     },
     {
       "id": "unique-lv-apr",
