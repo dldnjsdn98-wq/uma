@@ -35,6 +35,13 @@ export function ChoiceMark({ reason }: { reason: string }) {
   );
 }
 
+/** 견줬지만 추천이 없는 까닭(TRN-15) */
+export const NoChoice = ({ text }: { text: string }) => (
+  <span class="uma-muted">
+    {m.choice.none.title}: {text}
+  </span>
+);
+
 /** 놓친 스킬(앱의 지금 탭). 오버레이는 제목이 있는 구역에 `MissedList`를 넣는다 */
 export function MissedSkills({ missed }: { missed: readonly MissedView[] }) {
   if (!missed.length) return null;

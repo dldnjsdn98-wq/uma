@@ -24,8 +24,11 @@ export * from './missing-hints.ts';
 export {
   BAD_STATUSES,
   choiceAdvice,
+  choiceOutcome,
   type ChoiceAdvice,
   type ChoiceAdviceInput,
+  type ChoiceOutcome,
   type ChoiceReason,
+  type NoChoice,
   type HintGrade,
 } from './choice-advice.ts';

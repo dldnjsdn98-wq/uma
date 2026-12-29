@@ -376,6 +376,59 @@ describe('보이고 숨는 때', () => {
       data.deckEvents.value = null;
     }
   });
+  it('선택지의 우정도: 훈련에서 다 찬 것을 본 카드는 세지 않고, 우정 추천을 끄면 보지 않는다', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow, noChoiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const choice = (index: number, value: number) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [{ type: 'bond', target: '시험 카드', value }], raw: [] }],
+    });
+    const event = { id: 'e1', nameKo: '다른 이벤트', step: null, condition: null, jpRef: null };
+    const items = [{ ...event, choices: [choice(0, 5), choice(1, 15)] }];
+    const file = { items } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    const catalog = data.catalog.value;
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    data.catalog.value = {
+      card: () => undefined,
+      support: (id: string) => ({
+        name: id === '30001' ? '시험 카드' : id,
+        type: id === '30001' ? 'speed' : 'power',
+        hintSkills: [],
+        eventSkills: [],
+      }),
+    } as never;
+    try {
+      S.editDeck({ supports: ['30001', '2', '3', '4', '5', '6'] });
+      const show = (key: string) =>
+        S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, key);
+      show('e9');
+      const told = { choiceIndex: 1, reason: m.choice.bond('시험 카드', 10) };
+      expect(choiceNow.value).toEqual(told);
+      expect(noChoiceNow.value).toBeNull();
+      await A.setAdviceGroup('bond', false);
+      expect(choiceNow.value).toBeNull();
+      await A.setAdviceGroup('bond', true);
+      expect(choiceNow.value).toEqual(told);
+      const turn = latestTurn(S.state.value)!.turn;
+      const partners = [{ type: 'speed', bond: 90, band: 'orange', hint: false }] as never;
+      M.noteTrainingMenu(
+        { selected: 'speed', gains: [9, 0, 0, 0, 0], skillPt: 3, failRate: 0, partners },
+        turn,
+      );
+      expect(choiceNow.value).toBeNull();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+      // 훈련을 마쳐 메뉴가 비워져도 기억한다
+      M.clearTrainingMenu();
+      expect(choiceNow.value).toBeNull();
+    } finally {
+      data.deckEvents.value = null;
+      data.catalog.value = catalog;
+    }
+  });
   it('이번 턴의 기믹이 권하는 행동이 추천이 된다. 사용자가 고친 값을 따르고 추천 선택을 모두 숨기면 없다', async () => {
     const guides = await import('@uma/feature-guides/selectors');
     const list = guides.scenarioGimmicks as unknown as Signal<unknown>;
@@ -1144,6 +1197,11 @@ describe("'인식 진단'의 추천 줄", () => {
       expect(events()).toEqual([]);
       S.screenKind.value = 'training-event';
       expect(events()).toEqual(['UmaCapture advice event=s1-e1 choice=2 why=stat']);
+      // 견줬는데 권하지 못하면 그 까닭을 부호로
+      const even = [{ ...items[0]!, choices: [choice(0, 5), choice(1, 5)] }];
+      const next = buildEventIndex({ supports: [{ id: '30001', file: { items: even } as never }] });
+      data.deckEvents.value = { key: 'k2', index: next, attribution: '' } as never;
+      expect(events().at(-1)).toBe('UmaCapture advice event=s1-e1 choice=n why=same');
     } finally {
       S.screenKind.value = null;
       data.deckEvents.value = null;
