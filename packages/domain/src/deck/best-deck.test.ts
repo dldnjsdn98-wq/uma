@@ -221,4 +221,19 @@ describe('bestDeck', () => {
     expect(ids(r).every(Boolean)).toBe(true);
     expect(bestDeck(cards, skills, { slots: 4 }).proven).toBe(true);
   });
+
+  it('핵심을 모두 챙기고 겹치는 스킬이 있어도, 정한 수까지 덜 챙기고 성능이 좋은 덱을 찾는다(D449)', () => {
+    const NONE = { hint: 0, pt: 0, training: 0 };
+    const weak = { perf: NONE, rentalPerf: NONE };
+    const cards = [
+      cand('1', [['a', 'b']], weak),
+      cand('2', [['a', 'c']], weak),
+      cand('3', [['a']]),
+    ];
+    const skills = ['a', 'b', 'c'].map((id) => core(id));
+    expect(ids(bestDeck(cards, skills, { slots: 2 })).sort()).toEqual(['1', '2']);
+    const r = bestDeck(cards, skills, { slots: 2, coreLoss: 1 });
+    expect(ids(r)).toContain('3');
+    expect(r.covered.size).toBe(2);
+  });
 });
