@@ -14,7 +14,7 @@ import type { StatName } from './text.ts';
 /** 두 서명이 같은 얼굴이면 true, 다르면 false, 모르면 null. 서명은 모양을 묻지 않는 글자다 */
 export type SameFace = (a: string, b: string) => boolean | null;
 
-/** 익힌 얼굴 하나. 인물(캐릭터 id) 가운데 누구인지 모르면 여럿이다 */
+/** 익힌 얼굴 하나. 인물(캐릭터 id) 가운데 누구인지 모르면 여럿이다. `RunFace`처럼 기기 안에만 저장한다 */
 export interface KnownFace {
   face: string;
   people: readonly string[];
@@ -28,7 +28,10 @@ export interface FaceBook {
   personOf: (supportId: string) => string | null;
 }
 
-/** 이번 육성에서 본 얼굴 하나와 본 자리들. 서명은 처음 것 하나만 둔다(하나에 2KB쯤이다). 저장할 수 있는 모양이다 */
+/**
+ * 이번 육성에서 본 얼굴 하나와 본 자리들. 서명은 처음 것 하나만 둔다(하나에 2KB쯤이다). 기기 안에만
+ * 저장한다: 서명이 들어 있어 육성 기록, 로그, 백업, AI에 보내는 내용에는 넣지 않는다
+ */
 export interface RunFace {
   face: string;
   seen: readonly { turn: number; visit: string; stat: StatName; type: SupportType }[];

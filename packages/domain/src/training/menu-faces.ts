@@ -14,11 +14,11 @@ export interface MenuFaces {
   faces: Partial<Record<StatName, readonly FaceType[]>>;
 }
 
-/** 인식 사건 `training-menu`에서 쓰는 칸. face = 얼굴의 서명 */
+/** 인식 사건 `training-menu`에서 쓰는 칸 */
 export interface MenuFaceRead {
   key: string;
   selected: StatName;
-  partners?: readonly (Pick<TrainingPartner, 'type'> & { face?: string })[];
+  partners?: readonly Pick<TrainingPartner, 'type' | 'face'>[];
 }
 
 /** 훈련 메뉴에서 읽은 얼굴을 더한다. 같은 메뉴에서 같은 훈련을 다시 읽었으면 나중 것이다. 얼굴 자리를 못 읽었으면 그대로다 */
