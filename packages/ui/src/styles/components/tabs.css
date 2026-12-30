@@ -54,6 +54,10 @@
 }
 .uma-segmented {
   display: inline-flex;
+  /* 글자를 키워 한 줄에 다 안 들어가면 낱말을 쪼개지 않고 항목이 다음 줄로 간다 */
+  flex-wrap: wrap;
+  max-width: 100%;
+  word-break: keep-all;
   padding: 2px;
   border: 1px solid var(--uma-line);
   border-radius: calc(var(--uma-radius-sm) + 2px);
@@ -82,12 +86,14 @@
   box-shadow: 0 0 0 1px var(--uma-line);
 }
 @media (pointer: coarse) {
-  .uma-tabs__tab {
+  .uma-tabs__tab,
+  .uma-segmented__item {
     min-height: var(--uma-touch-min);
   }
 }
 .uma-segmented--block {
   display: flex;
+  flex-wrap: nowrap;
 }
 .uma-segmented--block .uma-segmented__item {
   flex: 1 1 0;

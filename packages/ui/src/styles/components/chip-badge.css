@@ -30,6 +30,11 @@
 .uma-chip--static:hover {
   border-color: var(--uma-line-strong);
 }
+@media (pointer: coarse) {
+  .uma-chip:not(.uma-chip--static) {
+    min-height: var(--uma-touch-min);
+  }
+}
 .uma-chip--factor {
   border-left-width: 3px;
 }
@@ -54,7 +59,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 20px;
+  min-height: 20px;
   padding: 0 6px;
   border: 1px solid var(--uma-line);
   border-radius: var(--uma-radius-sm);
