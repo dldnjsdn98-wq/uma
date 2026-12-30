@@ -8,6 +8,7 @@ import {
   type StorageBackend,
 } from '@uma/storage';
 import { buildFactorCatalog } from '@uma/domain/factors';
+import { FACTOR_LIMITS } from '@uma/schema/factors';
 import { toIndividualSource } from '@uma/domain/lineage-search';
 import {
   addIndividualFromIntent,
@@ -18,6 +19,7 @@ import {
   newIndividual,
   reconcileFactors,
   removeIndividual,
+  replaceAddedIndividual,
   saveDraft,
   saveIndividual,
   undoAddIndividual,
@@ -428,7 +430,7 @@ describe('현행 JSON 가져오기', async () => {
   });
 });
 
-describe('factors.undoAddIndividual', () => {
+describe('등록한 개체 되돌리기와 바꾸기', () => {
   const raising = (over: object = {}) => ({
     scenario: null,
     trainee: null,
@@ -455,6 +457,86 @@ describe('factors.undoAddIndividual', () => {
     const has = async (id: string) => !!(await w.deps.individuals.get(id));
     return { ...w, add, undo, has };
   }
+
+  const replace = (
+    deps: FactorDeps,
+    individualId: string,
+    names: string[],
+    over: { name?: string; cardId?: string } = {},
+    cardName: string | null = null,
+  ) =>
+    replaceAddedIndividual(
+      deps,
+      {
+        individualId,
+        source: 'capture',
+        factors: names.map((name) => ({ name, stars: 3 as const, confirmed: true })),
+        ...over,
+      },
+      catalog,
+      cardName,
+    ).then((r) => r.status);
+
+  it('개체 200개에서도 같은 id에 덮어쓰고, 비교 목록과 사진이 남는다(D453, D454)', async () => {
+    const { media, deps, add, undo } = await world();
+    for (let i = 1; i < FACTOR_LIMITS.individuals; i++) {
+      const x = newIndividual(deps, { name: `${i}` });
+      await deps.individuals.put(x.id, x);
+    }
+    const a = await media.put(png('a'), { owner: 'screens:x' });
+    const id = await add([a.id]);
+    await deps.prefs.set({ ...(await deps.prefs.get()), compare: [id] });
+    expect(await replace(deps, id, ['스피드', '파워'])).toBe('replaced');
+    expect(await deps.individuals.list()).toHaveLength(FACTOR_LIMITS.individuals);
+    const now = (await deps.individuals.get(id))!;
+    expect(now.factors.map((f) => [f.name, f.reviewed])).toEqual([
+      ['스피드', true],
+      ['파워', true],
+    ]);
+    expect([now.name, now.images, now.complete]).toEqual(['가져온 개체', [a.id], false]);
+    expect((await media.info(a.id))?.owners).toContain(`factors:${id}`);
+    expect((await deps.prefs.get()).compare).toEqual([id]);
+    // 바꾼 뒤에도 손대지 않았으면 다시 바꾸고 되돌릴 수 있다
+    expect(await replace(deps, id, ['스피드'])).toBe('replaced');
+    expect(await undo(id)).toBe(true);
+  });
+
+  it('이름은 그대로 두고, 카드를 이제 알았으면 그 이름으로, 이름을 보내면 그 이름과 카드로 바꾼다', async () => {
+    const { deps, add } = await world();
+    const [id, other] = [await add(), await add()];
+    await deps.individuals.put(other, {
+      ...(await deps.individuals.get(other))!,
+      name: '골드 쉽',
+    });
+    const now = async () => {
+      const x = (await deps.individuals.get(id))!;
+      return [x.name, x.cardId];
+    };
+    await replace(deps, id, ['스피드'], { cardId: '100701' }, '골드 쉽');
+    expect(await now()).toEqual(['골드 쉽 2', '100701']);
+    await replace(deps, id, ['스피드'], { cardId: '100701' }, '골드 쉽');
+    expect(await now()).toEqual(['골드 쉽 2', '100701']);
+    await replace(deps, id, ['스피드'], { name: '가져온 개체' });
+    expect(await now()).toEqual(['가져온 개체', null]);
+  });
+
+  it('고쳤거나 연결했거나 쓰고 있으면 바꾸지 않고, 지운 개체는 되살리지 않는다', async () => {
+    const { deps, add, has } = await world();
+    const [saved, kid, mom, opened, gone] = await Promise.all([add(), add(), add(), add(), add()]);
+    await saveIndividual(deps, (await deps.individuals.get(saved!))!);
+    await linkRaising(deps, { individualId: kid!, raising: raising({ parents: [mom!, null] }) });
+    const close = holdOpen(opened!);
+    for (const id of [saved, kid, mom, opened]) {
+      const before = await deps.individuals.get(id!);
+      expect(await replace(deps, id!, ['파워'])).toBe('kept');
+      expect(await deps.individuals.get(id!)).toEqual(before);
+    }
+    close();
+    expect(await replace(deps, opened!, ['파워'])).toBe('replaced');
+    await removeIndividual(deps, gone!);
+    expect(await replace(deps, gone!, ['파워'])).toBe('missing');
+    expect(await has(gone!)).toBe(false);
+  });
 
   it('방금 등록한 개체를 지우고 사진은 보낸 쪽 것을 남긴다. 이미 없으면 true', async () => {
     const { media, deps, add, undo, has } = await world();
