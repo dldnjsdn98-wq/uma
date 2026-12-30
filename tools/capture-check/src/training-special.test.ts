@@ -191,4 +191,13 @@ describe('섬 특훈 단추: 이어서 볼 때', () => {
     const [partly] = (await menuOf(long(image), () => [badge])).slice(-1);
     expect(partly!.islandSpecial).toEqual({ state: 'ready', friends: null, hint: true });
   });
+
+  const COVERED: NormRect[] = [[0.88, 0.82, 0.07, 0.045]];
+  it('처음 열 프레임을 가렸다가 치우면 그때 읽는다(D410)', async () => {
+    const image = await load('menu130_08');
+    const frames = Array.from({ length: 18 }, () => image);
+    const events = await menuOf(frames, (k) => (k < 10 ? COVERED : []));
+    expect(events[0]).not.toHaveProperty('islandSpecial');
+    expect(events.at(-1)!.islandSpecial).toMatchObject({ state: 'ready' });
+  });
 });
