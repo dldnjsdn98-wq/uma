@@ -133,6 +133,17 @@ export type TrainingEntryBody =
   | { kind: 'aptitudes'; trainee: string | null; aptitudes: AptitudeEdits }
   /** 육성 목적(null = 정하지 않음으로 되돌림). fromDeck = 덱을 불러오며 함께 정함: 다른 덱을 불러오면 바뀐다 */
   | { kind: 'set-purpose'; purpose: TrainingPurpose | null; fromDeck?: boolean }
+  /**
+   * 이어받은 육성의 덱(TRN-18). id = 후보, did: auto = 앱이 넣음, load = 사용자가 누름, undo = 되돌림, close = 묻지 않기.
+   * 덱·선택지·목적은 이 뒤에 보통의 기록으로 적는다
+   */
+  | {
+      kind: 'join-deck';
+      id: string;
+      did: 'auto' | 'load' | 'undo' | 'close';
+      /** 육성마도 함께 넣었다: 되돌리면 비운다 */
+      trainee?: true;
+    }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
   | {
       kind: 'set-turn';

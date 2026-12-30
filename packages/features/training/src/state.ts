@@ -105,6 +105,7 @@ import {
   specialGains,
 } from './advice/menu-reads.ts';
 import type { SpecialGains, TrainingMenuRead } from '@uma/domain/training-advice';
+import { noteFaces } from './join-faces.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
 import { clearSpots, onEventScreen, onSpots, watchLeft } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -590,7 +591,8 @@ export async function startNextRun(): Promise<void> {
 // ── 사용자 수정 ─────────────────────────────────────────────────────────────
 
 export const guessScenario = (scenario: string) => append({ kind: 'scenario-guess', scenario });
-export const editDeck = (deck: Partial<TrainingDeck>) => append({ kind: 'deck', deck });
+export const editDeck = (deck: Partial<TrainingDeck>, at?: number) =>
+  append({ kind: 'deck', deck }, undefined, at);
 /** 부모 칸에 인자 평가 개체를 연결·해제(TRN-09: 연결이 있을 때만 흰 인자를 보인다) */
 export const linkParent = (slot: 0 | 1, individualId: string | null) =>
   append({ kind: 'link-parent', slot, individualId });
@@ -609,8 +611,8 @@ export const linkParents = (links: readonly (string | null)[]) =>
     if (canLinkPlanned(id, state.value.deck.parents[i])) linkParent(i, id);
   });
 /** 덱에서 불러온 이벤트 선택지(TRN-11). null이면 그대로 둔다 */
-export const setPlannedChoices = (choices: readonly PlannedChoice[] | null) => {
-  if (choices) append({ kind: 'plan-choices', choices });
+export const setPlannedChoices = (choices: readonly PlannedChoice[] | null, at?: number) => {
+  if (choices) append({ kind: 'plan-choices', choices }, undefined, at);
 };
 /** 출주표를 통째로 바꾼다(빈 목록 = 비움) */
 export const setRaceEntries = (entries: readonly RaceEntry[]) =>
@@ -619,8 +621,8 @@ export const setRaceEntries = (entries: readonly RaceEntry[]) =>
 export const setAptitudes = (trainee: string | null, aptitudes: AptitudeEdits) =>
   append({ kind: 'aptitudes', trainee, aptitudes });
 /** 육성 목적(null = 정하지 않음: 덱으로 짐작한다) */
-export const setPurpose = (purpose: TrainingPurpose | null, fromDeck = false) =>
-  append({ kind: 'set-purpose', purpose, ...(fromDeck && { fromDeck }) });
+export const setPurpose = (purpose: TrainingPurpose | null, fromDeck = false, at?: number) =>
+  append({ kind: 'set-purpose', purpose, ...(fromDeck && { fromDeck }) }, undefined, at);
 /** 사용자가 직접 고른 목적이 있는지(덱을 불러오며 함께 정한 것은 아니다) */
 export const purposeDecided = (): boolean => {
   const last = activeLog.value.findLast((e) => e.kind === 'set-purpose');
@@ -740,11 +742,11 @@ function markResumed(): void {
       : null;
 }
 /** 다시 연결한 뒤에 적은 것: 앞 기록에 둘 것(stay)과 지금 하는 육성의 것(mine) */
-function sinceResumed(from: NonNullable<typeof resumed>) {
+function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) {
   const id = (e: TrainingEntry) => `${e.seq}|${e.key}`;
   const before = new Set(from.log.map(id));
   const last = replay(from.log, {}).turns.at(-1)?.turn ?? 0;
-  const late = activeLog.value.flatMap((e) => {
+  const late = log.flatMap((e) => {
     if (!before.has(id(e))) return [e];
     // 턴마다 하나뿐인 훈련 기록은 앞의 것에 더해진다: 더해진 것만 고른다
     const was = e.kind === 'menu' && from.log.find((x) => x.key === e.key);
@@ -775,6 +777,13 @@ function takeResumed(): TrainingEntry[] {
 let moveResumed: (() => void) | null = null;
 /** 이어 적은 뒤에 다른 육성인 근거가 나왔다: 다시 연결한 때부터의 것을 새 기록으로 옮긴다 */
 export const splitResumed = (): void => moveResumed?.();
+/** 다시 연결한 때의 기록과 그 뒤에 적은 것. 다시 연결한 것이 아니면 null */
+export function sinceReconnect(log = activeLog.value) {
+  const from = resumedHere();
+  if (!from || rollover) return null;
+  const { mine } = sinceResumed(from, log);
+  return { before: from.log, late: mine };
+}
 /** 다시 연결한 때부터의 것을 옮겨 연 기록. [되돌리기]가 읽은 것을 모두 앞 기록에 붙인다 */
 let splitOff: { from: string; to: string } | null = null;
 /** 마지막으로 떠난 기록과 그때의 내용 */
@@ -877,7 +886,8 @@ export async function startLive(source: FrameSource): Promise<void> {
    * 턴인지 정해지면 넣는다(D146)
    */
   type Pressed =
-    ({ type: 'training-menu' } & TrainingMenuRead) | ({ type: 'training-special' } & SpecialGains);
+    | ({ type: 'training-menu'; key?: string } & TrainingMenuRead)
+    | ({ type: 'training-special' } & SpecialGains);
   let menus: { menu: Pressed; turn: number | null }[] = [];
   /** 그것을 받은 기록. 사용자가 다른 기록을 열면 버린다: 턴이 우연히 같으면 거기에 섞인다(2-B3) */
   let menusIn = activeId.value;
@@ -903,8 +913,12 @@ export async function startLive(source: FrameSource): Promise<void> {
     const mine = menus.filter((x) => x.turn !== null && x.turn === now);
     menus = [];
     for (const { menu, turn } of mine)
-      if (menu.type === 'training-menu') noteMenu(menu, turn);
-      else noteSpecial(menu, turn);
+      if (menu.type === 'training-menu') {
+        noteMenu(menu, turn);
+        const { key, selected, partners } = menu;
+        if (key)
+          noteFaces(activeId.value, { key, selected, ...(partners && { partners }) }, turn, conn);
+      } else noteSpecial(menu, turn);
   };
   /** 시작 화면 뒤 육성 메인이 이어지기 시작한 때 */
   let backAt: number | null = null;
@@ -1068,7 +1082,9 @@ export async function startLive(source: FrameSource): Promise<void> {
         // 어느 육성인지 아직 모르면 들고 있고, 끝낸 육성의 것은 받지 않는다
         if (undecided()) menus.push({ menu: e, turn: hudAt });
         else if (!state.value.ended) {
-          noteTrainingMenu(e, latestTurn(state.value)?.turn ?? null);
+          const turn = latestTurn(state.value)?.turn ?? null;
+          noteTrainingMenu(e, turn);
+          noteFaces(activeId.value, e, turn, conn);
           unwritten.add({ menu: e, session: activeId.value });
         } else
           menusAfterEnd = [...menusAfterEnd, { menu: e, turn: hudAt }].slice(-READ_AFTER_END_MAX);
