@@ -46,10 +46,10 @@ const VIEWS: Record<string, View> = {
     },
   },
   '재획득 비교': { route: 'factors/reroll', title: '재획득 비교' },
-  '스킬 구입': { route: 'skill-budget', title: '스킬 구입' },
+  '스킬 구입': { route: 'skill-budget', title: '구입 화면을 가져오면' },
   '스킬 구입 > 후보': {
     route: 'skill-budget',
-    title: '스킬 구입',
+    title: '구입 화면을 가져오면',
     trigger: async (main, page) => {
       await main.getByRole('textbox', { name: '보유 Pt' }).fill('1,200');
       await main.getByRole('combobox', { name: '추가할 스킬' }).fill('코너 회복○');
