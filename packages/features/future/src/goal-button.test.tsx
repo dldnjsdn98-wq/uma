@@ -73,11 +73,27 @@ describe('목표로 정하기', () => {
     load.competitions.mockRejectedValue(new Error('offline'));
     const t = toasts();
     press();
-    await vi.waitFor(() => expect(t.success).toHaveBeenCalledWith('목표로 정했어요'));
+    await vi.waitFor(() =>
+      expect(t.success).toHaveBeenCalledWith('목표로 정했어요. 날씨와 계절은 목표에서 골라 주세요'),
+    );
     expect(setActive.mock.calls[0]![0]).toMatchObject({
       race: { kind: 'race', courseKey: '10807' },
     });
     expect(t.error).not.toHaveBeenCalled();
+  });
+
+  it('정하는 동안에는 다시 누를 수 없다', async () => {
+    let release!: (c: Competition[]) => void;
+    load.competitions.mockReturnValue(new Promise((r) => (release = r)));
+    const t = toasts();
+    press();
+    const button = () => screen.getByRole('button', { name: '목표로 정하기' });
+    await vi.waitFor(() => expect(button()).toHaveProperty('disabled', true));
+    fireEvent.click(button());
+    release([cm40]);
+    await vi.waitFor(() => expect(t.success).toHaveBeenCalledWith('목표로 정했어요'));
+    await vi.waitFor(() => expect(button()).toHaveProperty('disabled', false));
+    expect(setActive).toHaveBeenCalledTimes(1);
   });
 
   it('대회 목록에 있으면 코스를 못 읽어도 그 대회로 정한다', async () => {
