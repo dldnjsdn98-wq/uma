@@ -20,6 +20,11 @@ const VIEWS: Record<string, View> = {
     title: '목표',
     trigger: async (main) => main.getByRole('button', { name: '새 목표' }).first(),
   },
+  '목표 > 수정': {
+    route: 'goal',
+    title: '목표',
+    trigger: async (main) => main.getByRole('button', { name: '수정', exact: true }),
+  },
   '목표 > 등급 이유': {
     route: 'goal',
     title: '목표',
@@ -96,7 +101,9 @@ async function openView(page: Page, { route, title, trigger }: View): Promise<Lo
 
 /** 접힌 곳을 모두 편다. 편 곳 안에 또 접힌 곳이 있을 수 있다 */
 async function expandAll(root: Locator) {
-  const closed = root.locator('.uma-collapsible__trigger[aria-expanded="false"]:visible');
+  const closed = root.locator(
+    ':is(.uma-collapsible, .uma-collapsible--row) > button[aria-expanded="false"]:visible',
+  );
   while (await closed.count()) await closed.first().click();
   await settled(root);
 }
