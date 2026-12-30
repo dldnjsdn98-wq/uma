@@ -58,23 +58,29 @@ async function fill(page: Page) {
   });
 }
 
-/** 화면이 바뀌고 자료를 다 그릴 때까지: 불러오는 자리가 없고 글이 0.3초 동안 그대로다 */
-const settled = (page: Page, route: string) =>
-  page.waitForFunction(
-    async (hash) => {
-      const text = () => document.querySelector('main')?.innerText ?? '';
-      if (location.hash !== hash) return false;
-      const before = text();
-      await new Promise((done) => setTimeout(done, 300));
-      return (
-        !!before &&
-        before === text() &&
-        !document.querySelector('main :is(.uma-skeleton, [aria-busy="true"])')
-      );
-    },
-    `#/${route}`,
-    { timeout: 15_000 },
-  );
+/**
+ * 빈 쪽에서 연 화면이 자료를 다 그릴 때까지 기다린다: 불러오는 자리가 없고 글이 0.3초 동안 그대로다. 15초 안에 안 되면 떨어진다.
+ * `waitForFunction`은 async 함수를 한 번만 부르고 끝나므로 쓰지 않는다
+ */
+async function settled(page: Page) {
+  const read = () =>
+    page.evaluate(() => {
+      const main = document.querySelector('main');
+      return {
+        loading: !!main?.querySelector(
+          '.uma-skeleton, .uma-progress--indeterminate, [aria-busy="true"]',
+        ),
+        text: main?.innerText.trim() ?? '',
+      };
+    });
+  await expect(async () => {
+    const first = await read();
+    expect(first.loading).toBe(false);
+    expect(first.text).not.toBe('');
+    await page.waitForTimeout(300);
+    expect(await read()).toEqual(first);
+  }).toPass({ timeout: 15_000 });
+}
 
 /** 지금 화면을 폭마다 재서 찾은 것을 `화면 폭: 글`로 준다 */
 async function check(page: Page, name: string): Promise<string[]> {
@@ -97,7 +103,7 @@ test('모든 화면: 폭 360·390에서 낱말과 수·단위가 갈라지지 �
     // 주소의 # 뒤만 바뀌면 앞 화면이 잠깐 남으므로 처음부터 연다
     await page.goto('about:blank');
     await page.goto(`./#/${route}`);
-    await settled(page, route);
+    await settled(page);
     found.push(...(await check(page, route)));
   }
   expect(found).toEqual([]);
@@ -113,6 +119,16 @@ test('새 목표 창의 세 단계(대회, 각질, 우마무스메)도 같다', 
   await choosePace(dialog);
   found.push(...(await check(page, '새 목표 3')));
   expect(found).toEqual([]);
+});
+
+test('자료가 늦게 와도 다 그린 뒤에 잰다', async ({ page }) => {
+  await page.route('**/data/**', async (r) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await r.continue();
+  });
+  await page.goto('./#/future/events');
+  await settled(page);
+  expect(await page.locator('.uma-table tbody tr').count()).toBeGreaterThan(10);
 });
 
 test('줄바꿈을 재는 도구가 갈라진 곳과 넘친 곳을 찾고, 끊을 수밖에 없는 것은 넘긴다', async ({
