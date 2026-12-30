@@ -1,6 +1,6 @@
 import { usePlatform } from '@uma/runtime';
 import { Button, EmptyState, HelpIcon } from '@uma/ui';
-import { connecting } from './connect.ts';
+import { ConnectButtons, type ConnectActions } from './ConnectButtons.tsx';
 import { m } from './messages.ts';
 
 /**
@@ -9,12 +9,12 @@ import { m } from './messages.ts';
  */
 export function ConnectPanel({
   title,
-  onConnect,
+  connect,
   onVideo,
   onManual,
 }: {
   title: string;
-  onConnect: () => void;
+  connect: ConnectActions;
   onVideo: () => void;
   /** [직접 시작]: 덱을 정하고 손으로 적는다(이미 시작했으면 생략) */
   onManual?: () => void;
@@ -26,11 +26,7 @@ export function ConnectPanel({
       title={title}
       action={
         <div class="training-bar training-connect">
-          {canCapture && (
-            <Button variant="primary" icon="screen" loading={connecting.value} onClick={onConnect}>
-              {m.connect}
-            </Button>
-          )}
+          {canCapture && <ConnectButtons {...connect} />}
           {onManual && (
             <Button variant={canCapture ? 'secondary' : 'primary'} icon="plus" onClick={onManual}>
               {m.startManual}

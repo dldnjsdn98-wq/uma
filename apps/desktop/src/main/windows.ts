@@ -15,6 +15,8 @@ export interface AppWindowsOptions {
   packaged: boolean;
   /** preload 스크립트 경로 */
   preload: string;
+  /** 메인 창이 화면에 보인 뒤 */
+  onMainShown(win: BrowserWindow): void;
   onMainClosed(): void;
 }
 
@@ -26,7 +28,13 @@ export function broadcast(channel: string, value: unknown): void {
     if (!w.isDestroyed()) w.webContents.send(channel, value);
 }
 
-export function createAppWindows({ devUrl, packaged, preload, onMainClosed }: AppWindowsOptions) {
+export function createAppWindows({
+  devUrl,
+  packaged,
+  preload,
+  onMainShown,
+  onMainClosed,
+}: AppWindowsOptions) {
   const appOrigin = devUrl ? new URL(devUrl).origin : APP_ORIGIN;
   const overlayUrl = devUrl
     ? new URL('/overlay.html', devUrl).toString()
@@ -97,7 +105,10 @@ export function createAppWindows({ devUrl, packaged, preload, onMainClosed }: Ap
       webPreferences: appWebPreferences(),
     });
 
-    win.once('ready-to-show', () => win.show());
+    win.once('ready-to-show', () => {
+      win.show();
+      onMainShown(win);
+    });
     mainWindow = win;
     win.on('closed', () => {
       if (mainWindow === win) mainWindow = null;

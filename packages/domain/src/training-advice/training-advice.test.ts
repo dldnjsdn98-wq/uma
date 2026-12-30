@@ -103,8 +103,8 @@ describe('모자란 스탯', () => {
     expect(listOf(input({ targetStats: targets }))).toEqual([
       {
         kind: 'stat-gap',
-        first: { stat: 'speed', value: 600, target: 1850, gap: 1250 },
-        second: { stat: 'power', value: 550, target: 1700, gap: 1150 },
+        first: { stat: 'speed', value: 600, target: 1850, gap: 1245, coming: 5 },
+        second: { stat: 'power', value: 550, target: 1700, gap: 1145, coming: 5 },
       },
     ]);
   });
@@ -129,8 +129,10 @@ describe('모자란 스탯', () => {
     const at = (speed: number) => turn({ stats: [speed, 1200, 1700, 1300, 1300] });
     expect(kinds({ targetStats: targets, turn: at(1850) })).toEqual([]);
     expect(listOf(input({ targetStats: targets, turn: at(1800) }))).toMatchObject([
-      { first: { stat: 'speed', gap: 50 }, second: null },
+      { first: { stat: 'speed', gap: 45 }, second: null },
     ]);
+    // 육성 끝에 들어올 것으로 채워지면 모자라지 않다
+    expect(kinds({ targetStats: targets, turn: at(1845) })).toEqual([]);
   });
 });
 
@@ -195,6 +197,65 @@ describe('스킬 구입', () => {
     expect(names(270, () => 'core' as never)).toEqual(['필수']);
     const got = { ...both.state, acquired: { 1: { acquired: true, manual: false } } };
     expect(kinds({ ...both, state: got, turn: turn({ skillPt: 1000 }) })).toEqual([]);
+  });
+  it('배운 스킬의 수만큼 강해지는 카드가 있으면 먼저 배울 것을 고른다. 살 것은 그대로다', () => {
+    const detail = (type: number) => ({ groups: [{ effects: [{ type, value: 1 }] }] }) as never;
+    const card = {
+      supportId: 's',
+      skill: 'speed',
+      maxSkills: 3,
+      unlockLevel: 30,
+      bonus: { kind: 'wit', perSkill: 1, max: 3 },
+    } as const;
+    const skillBonus = {
+      cards: [card],
+      index: {
+        byId: (id: string) => ({ id, kind: id === 'e3' ? 'evolved' : 'normal' }),
+        upper: () => [],
+      } as never,
+      // 1(필수)은 회복, 2(핵심)와 3(있으면 좋음)은 속도
+      detailOf: (id: string) => detail(id === '1' ? 9 : 27),
+    };
+    const at = (t: number, x = {}) =>
+      listOf(input({ ...buy, skillBonus, turn: turn({ turn: t, skillPt: 1000 }), ...x })).find(
+        (a) => a.kind === 'buy-skills',
+      );
+    expect(at(30)).toMatchObject({
+      names: ['필수', '핵심'],
+      early: { card, names: ['핵심'], learned: null },
+    });
+    // 이어받은 육성이면 그 전에 배운 스킬이 더 있을 수 있다(T29)
+    const got = { 3: { acquired: true, manual: false } };
+    const learned = { ...buy.state, acquired: got };
+    const april = { turn: 32, dateText: '클래식급 4월 후반' } as never;
+    expect(at(30, { state: learned })).toMatchObject({ early: { learned: { more: false } } });
+    expect(at(30, { state: { ...learned, turns: [april] } })).toMatchObject({
+      early: { learned: { count: 1, more: true } },
+    });
+    expect(at(73)).not.toHaveProperty('early');
+    // 핵심에 그 종류가 없으면 카드만 알린다
+    const none = at(30, { gradeOf: (id: string) => (id === '1' ? 'required' : 'nice') });
+    expect(none).toMatchObject({ names: ['필수'], bonusCards: [card] });
+    expect(none).not.toHaveProperty('early');
+    // 필수를 살 Pt가 모자라면 핵심을 먼저 사라고 하지 않는다
+    const short = at(30, { turn: turn({ turn: 30, skillPt: 100 }) });
+    expect(short).toMatchObject({ names: ['핵심'] });
+    expect(short).not.toHaveProperty('early');
+    // 진화한 스킬은 카드가 세는지 몰라 진화 전 스킬로 세지 않는다
+    const acquired = { e3: { acquired: true, manual: false } };
+    const evolved = at(30, {
+      state: { ...buy.state, acquired },
+      tiers: {
+        ...tiers,
+        byId: (id: string) =>
+          id === 'e3'
+            ? { id, name: '진화', cost: 0, evolvesFrom: { skillId: '3' } }
+            : tiers.byId(id),
+      },
+    });
+    expect(evolved).toMatchObject({
+      early: { names: ['핵심'], learned: { count: 0, more: true } },
+    });
   });
   it('파이널즈에서는 스탯보다 먼저', () => {
     const at = (t: number) =>

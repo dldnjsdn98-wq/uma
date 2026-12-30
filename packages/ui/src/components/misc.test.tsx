@@ -5,6 +5,7 @@ import { useState } from 'preact/hooks';
 import { pageItems } from './Pagination.tsx';
 import { Popover } from './Popover.tsx';
 import { Picker } from './Picker.tsx';
+import { ProgressBar } from './ProgressBar.tsx';
 import { Segmented, Tabs } from './Tabs.tsx';
 import { HelpIcon } from './Tooltip.tsx';
 import { act } from 'preact/test-utils';
@@ -345,5 +346,22 @@ describe('Tabs 넘침', () => {
       />,
     );
     expect(row.scrollLeft).toBe(260 + 80 + 24 - 200);
+  });
+});
+
+describe('ProgressBar', () => {
+  it('라벨이 글자가 아니어도 보이는 라벨로 읽고, 라벨이 없으면 이름을 붙이지 않는다', () => {
+    render(
+      <>
+        <ProgressBar label="탐색" value={30} />
+        <ProgressBar label={<b>도달도</b>} value={80} />
+        <ProgressBar value={10} />
+      </>,
+    );
+    expect(screen.getByRole('progressbar', { name: '탐색' }).getAttribute('aria-valuetext')).toBe(
+      '30%',
+    );
+    expect(screen.getByRole('progressbar', { name: '도달도' })).toBeTruthy();
+    expect(screen.getAllByRole('progressbar')[2]!.hasAttribute('aria-labelledby')).toBe(false);
   });
 });

@@ -9,7 +9,7 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { coverageReport } from './deck-coverage-report.ts';
-import { measureGoals, measureGuides } from './deck-coverage.ts';
+import { measureCover, measureGoals, measureGuides } from './deck-coverage.ts';
 
 describe('목표 핵심 스킬 확보율', () => {
   const rows = measureGoals();
@@ -33,6 +33,16 @@ describe('목표 핵심 스킬 확보율', () => {
 
   it('대상을 넓히면 목표마다 덱이 덮는 목표 스킬 수가 늘어난다', () => {
     for (const r of rows) expect(r.after.covered, r.goal).toBeGreaterThan(r.before.covered);
+  });
+
+  it('추천 덱은 늘 가장 좋은 덱임을 확인하고, 단순한 탐색보다 핵심을 덜 챙기는 일이 없다', () => {
+    const cover = measureCover('2026-12-26');
+    expect(cover).toHaveLength(9 * 17);
+    for (const c of cover) {
+      expect(c.proven, `${c.goal} #${c.owned}`).toBe(true);
+      expect(c.found, `${c.goal} #${c.owned}`).toBeGreaterThanOrEqual(c.greedy);
+    }
+    expect(cover.some((c) => c.found > c.greedy)).toBe(true);
   });
 
   if (process.env.DECK_REPORT) {

@@ -1,5 +1,5 @@
 {
-  "note": "APK 132 실기기(OPD2413, 2026-12-24). 사용자 허락으로 공개. 1904×3040을 앱이 처리하는 720×1148로 줄였다. 파일 이름의 수는 턴이다. 값은 화면을 눈으로 읽은 것이다. partners는 게이지가 달린 얼굴만, faces는 게이지 없는 시나리오 인물까지 센 수. bond는 막대 길이의 어림값. island.gain은 게임의 값이며 패널이 덮은 캡처에서는 읽을 수 없는 것이 맞다. occlusions는 우리 버블·패널이 덮은 자리(화면 대비 비율)",
+  "note": "APK 132 실기기(OPD2413, 2026-12-24). 사용자 허락으로 공개. 1904×3040을 앱이 처리하는 720×1148로 줄였다. 파일 이름의 수는 턴이다. 값은 화면을 눈으로 읽은 것이다. partners는 게이지가 달린 얼굴만, faces는 게이지 없는 시나리오 인물까지 센 수. bond는 막대 길이의 어림값. island.gain은 게임의 값이며 패널이 덮은 캡처에서는 읽을 수 없는 것이 맞다. occlusions는 우리 버블·패널이 덮은 자리(화면 대비 비율) extraGains·extraSkillPt는 큰 숫자 위의 작은 추가분(D371, 칸이 없으면 0)",
   "occlusions": {
     "bubble": [
       0.0047,
@@ -24,7 +24,15 @@
         0,
         0
       ],
+      "extraGains": [
+        0,
+        0,
+        2,
+        0,
+        0
+      ],
       "skillPt": 6,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [],
       "faces": 2,
@@ -63,7 +71,15 @@
         0,
         0
       ],
+      "extraGains": [
+        0,
+        0,
+        2,
+        0,
+        0
+      ],
       "skillPt": 6,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [],
       "faces": 2,
@@ -102,7 +118,15 @@
         13,
         0
       ],
+      "extraGains": [
+        0,
+        0,
+        0,
+        2,
+        0
+      ],
       "skillPt": 6,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [
         {
@@ -149,7 +173,15 @@
         0,
         0
       ],
+      "extraGains": [
+        0,
+        1,
+        4,
+        0,
+        0
+      ],
       "skillPt": 13,
+      "extraSkillPt": 2,
       "failRate": 0,
       "partners": [
         {
@@ -203,7 +235,15 @@
         0,
         0
       ],
+      "extraGains": [
+        0,
+        1,
+        3,
+        0,
+        0
+      ],
       "skillPt": 11,
+      "extraSkillPt": 2,
       "failRate": 0,
       "partners": [
         {
@@ -264,7 +304,15 @@
         0,
         0
       ],
+      "extraGains": [
+        0,
+        1,
+        4,
+        0,
+        0
+      ],
       "skillPt": 13,
+      "extraSkillPt": 2,
       "failRate": 0,
       "partners": [
         {
@@ -325,7 +373,15 @@
         0,
         0
       ],
+      "extraGains": [
+        6,
+        0,
+        1,
+        0,
+        0
+      ],
       "skillPt": 16,
+      "extraSkillPt": 3,
       "failRate": 0,
       "partners": [
         {
@@ -372,7 +428,15 @@
         0,
         0
       ],
+      "extraGains": [
+        6,
+        0,
+        1,
+        0,
+        0
+      ],
       "skillPt": 13,
+      "extraSkillPt": 2,
       "failRate": 0,
       "partners": [
         {
@@ -433,7 +497,15 @@
         0,
         0
       ],
+      "extraGains": [
+        0,
+        0,
+        3,
+        0,
+        0
+      ],
       "skillPt": 8,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [
         {
@@ -487,7 +559,15 @@
         15,
         0
       ],
+      "extraGains": [
+        0,
+        0,
+        0,
+        3,
+        0
+      ],
       "skillPt": 7,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [
         {
@@ -534,7 +614,15 @@
         24,
         5
       ],
+      "extraGains": [
+        1,
+        1,
+        1,
+        2,
+        0
+      ],
       "skillPt": 25,
+      "extraSkillPt": 2,
       "failRate": 0,
       "partners": [
         {
@@ -588,7 +676,15 @@
         24,
         5
       ],
+      "extraGains": [
+        1,
+        1,
+        1,
+        2,
+        0
+      ],
       "skillPt": 25,
+      "extraSkillPt": 2,
       "failRate": 0,
       "partners": [
         {
@@ -643,7 +739,15 @@
         0,
         14
       ],
+      "extraGains": [
+        3,
+        0,
+        0,
+        0,
+        4
+      ],
       "skillPt": 11,
+      "extraSkillPt": 3,
       "failRate": 0,
       "partners": [
         {
@@ -690,7 +794,15 @@
         0,
         0
       ],
+      "extraGains": [
+        20,
+        0,
+        4,
+        0,
+        0
+      ],
       "skillPt": 21,
+      "extraSkillPt": 9,
       "failRate": 0,
       "partners": [
         {
@@ -751,7 +863,15 @@
         0,
         0
       ],
+      "extraGains": [
+        0,
+        2,
+        9,
+        0,
+        0
+      ],
       "skillPt": 8,
+      "extraSkillPt": 3,
       "failRate": 0,
       "partners": [
         {
@@ -798,7 +918,15 @@
         18,
         0
       ],
+      "extraGains": [
+        0,
+        0,
+        1,
+        8,
+        0
+      ],
       "skillPt": 8,
+      "extraSkillPt": 3,
       "failRate": 0,
       "partners": [],
       "faces": 3,
@@ -837,7 +965,15 @@
         0,
         13
       ],
+      "extraGains": [
+        1,
+        0,
+        0,
+        0,
+        3
+      ],
       "skillPt": 8,
+      "extraSkillPt": 2,
       "failRate": 0,
       "partners": [],
       "faces": 3,

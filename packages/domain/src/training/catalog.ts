@@ -5,6 +5,7 @@
 import type {
   EventChoice,
   EventReward,
+  ScenarioEvent,
   TrainingEvent,
   TrainingEventsCommonFile,
   TrainingEventsFile,
@@ -13,11 +14,12 @@ import type {
 import { choiceResults } from '../event-chain/index.ts';
 import { gradeSymbolCandidates, hangulKey, similarity, textKey } from './text.ts';
 
-/** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통, 여러 카드에 같은 이벤트가 있어 어느 카드인지 모름 */
+/** 이벤트 소유자: 서포트(덱 칸 번호와 id), 육성마, 공통, 시나리오, 여러 카드에 같은 이벤트가 있어 어느 카드인지 모름 */
 export type EventOwner =
   | { kind: 'support'; id: string; slot: number }
   | { kind: 'chara'; id: string }
   | { kind: 'common' }
+  | { kind: 'scenario'; id: string }
   | { kind: 'shared' };
 
 export interface IndexedEvent {
@@ -38,6 +40,8 @@ export interface DeckEventFiles {
   supports: readonly ({ id: string; file: TrainingEventsFile | null } | null)[];
   chara?: { id: string; file: TrainingEventsFile | null } | null;
   common?: TrainingEventsCommonFile | null;
+  /** 시나리오 이벤트(`scenarioEventsOf`). 대조에만 쓰고 소유자별 목록에는 넣지 않는다: 여러 번 나오는 것이 있다 */
+  scenario?: readonly ScenarioEvent[];
   /** 어느 카드의 것인지 모르는 이벤트(`distinctEvents`). 대조에만 쓰고 소유자별 목록(남은 이벤트)에는 넣지 않는다 */
   shared?: readonly TrainingEvent[];
 }
@@ -69,6 +73,12 @@ export const variesByCard = (index: EventIndex, x: IndexedEvent): boolean =>
       o.event.step === x.event.step,
   );
 
+/** 지금 시나리오의 이벤트. 시나리오를 모르면(id = null) 모두 */
+export const scenarioEventsOf = (
+  items: readonly ScenarioEvent[],
+  id: string | null,
+): ScenarioEvent[] => items.filter((e) => id === null || e.scenarioId === id);
+
 /** 덱 이벤트 대조표. 육성마 파일의 commonEventIds가 있으면 공통 이벤트는 그것만 넣는다 */
 export function buildEventIndex(files: DeckEventFiles): EventIndex {
   const owners: { owner: EventOwner; events: IndexedEvent[] }[] = [];
@@ -96,6 +106,14 @@ export function buildEventIndex(files: DeckEventFiles): EventIndex {
         ? files.common.items.filter((e) => allow.includes(e.id))
         : files.common.items;
     add({ kind: 'common' }, items);
+  }
+  for (const { scenarioId, ...event } of files.scenario ?? []) {
+    seen.add(event.id);
+    all.push({
+      event,
+      owner: { kind: 'scenario', id: scenarioId },
+      key: textKey(event.nameKo),
+    });
   }
   for (const event of files.shared ?? [])
     if (!seen.has(event.id)) {
@@ -210,9 +228,13 @@ export interface SkillDictionary {
   byId(id: string): SkillEntry | undefined;
   /** 이름 원문 → 스킬. 애매하면(같은 정도로 가까운 다른 이름) ambiguous */
   match(raw: string): SkillMatch | null;
+  /** 어느 스킬 이름과든 조금이라도 닮았는지. 아니면 스킬 이름을 읽은 것이 아니다(D335) */
+  resembles?(raw: string): boolean;
 }
 
 export const SKILL_MATCH_MIN = 0.7;
+/** 심하게 깨진 이름도 이만큼은 닮는다. 배경 그림을 글자로 읽은 것은 이보다 낮다 */
+const RESEMBLE_MIN = 0.4;
 /** 기억할 대조 결과 수(육성 한 번의 원문은 수백 개) */
 const MATCH_MEMO_MAX = 4000;
 
@@ -266,6 +288,7 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
   };
   // 기록을 접을 때마다 같은 원문을 다시 대조한다: 결과를 기억한다(스킬이 2천 개가 넘어 한 번이 몇 ms다)
   const memo = new Map<string, SkillMatch | null>();
+  const alike = new Map<string, boolean>();
   return {
     byId: (id) => ids.get(id),
     match(raw) {
@@ -276,13 +299,23 @@ export function buildSkillDictionary(skills: readonly SkillEntry[]): SkillDictio
       }
       return m;
     },
+    resembles(raw) {
+      let yes = alike.get(raw);
+      if (yes === undefined) {
+        const key = symKey(raw);
+        yes = entries.some((e) => similarity(key, e.key) >= RESEMBLE_MIN);
+        if (alike.size >= MATCH_MEMO_MAX) alike.clear();
+        alike.set(raw, yes);
+      }
+      return yes;
+    },
   };
 }
 
 /**
  * 힌트 문구의 스킬 이름 → 스킬. 끝의 ○를 놓쳤거나 다른 글자로 읽어 못 찾으면 ○로 본다('진창길의 힌트', D187):
  * 힌트 문구에는 보통 ○가 나온다. ○와 ◎ 가운데 하나를 글자로 가를 수 없을 때 ○로 보는 것은 인자 이름(D179)과 같다.
- * 짐작한 것이므로 ambiguous다(확인 필요로 보인다)
+ * 짐작한 것이므로 ambiguous다(확인 필요로 보인다). 앞의 낫표를 글자로 읽은 것('r약동')은 떼고 똑같이 맞을 때만 쓴다(D335)
  */
 export function matchHintSkill(
   skills: SkillDictionary,
@@ -290,11 +323,24 @@ export function matchHintSkill(
 ): ReturnType<SkillDictionary['match']> {
   const found = skills.match(raw);
   if ((found && !found.ambiguous) || /[◎×]\s*$/.test(raw)) return found;
-  for (const name of [raw, [...raw].slice(0, -1).join('')]) {
-    const circle = name.trim() && skills.match(`${name.trim()}○`);
+  const names = nameStems(raw);
+  const bare = names[0]!.replace(/^[a-zA-Z0-9]\s*(?=[가-힣])/, '');
+  if (bare !== names[0]) {
+    const same = skills.match(bare);
+    if (same?.score === 1 && !same.ambiguous) return same;
+    names.push(...nameStems(bare));
+  }
+  for (const name of names) {
+    const circle = name && skills.match(`${name}○`);
     if (circle && circle.score === 1) return { ...circle, ambiguous: true };
   }
   return found;
+}
+
+/** 끝 기호를 놓쳤거나 다른 글자로 읽은 이름에서 기호 앞까지: 문장 부호를 뗀 것, 거기서 한 글자를 더 뗀 것 */
+export function nameStems(raw: string): string[] {
+  const whole = raw.trim().replace(/[\s,.、。·・:;'"`~-]+$/u, '');
+  return [whole, [...whole].slice(0, -1).join('').trim()];
 }
 
 // ── 선택지 요약(이벤트 선택지 도우미) ─────────────────────────────────────
@@ -302,6 +348,8 @@ export function matchHintSkill(
 export interface Range {
   min: number;
   max: number;
+  /** 늘 받는 것이 아님(확률이나 여럿 가운데 하나) */
+  random?: true;
 }
 
 /** 받는 것을 종류별로 모은 값 */
@@ -313,9 +361,11 @@ export interface RewardSummary {
   mood: Range | null;
   skillPt: Range | null;
   bond: Range | null;
-  hints: { skillId: string | null; name: string; hintLv: number | null }[];
+  hints: { skillId: string | null; name: string; hintLv: number | null; random?: true }[];
   /** 상태 획득·해소 등 그 밖의 효과(원문 이름) */
-  statuses: { name: string; gain: boolean }[];
+  statuses: { name: string; gain: boolean; random?: true }[];
+  /** 시나리오에만 있는 것. 양을 모르면 range = null */
+  scenario: { name: string; range: Range | null }[];
   chainEnd: boolean;
 }
 
@@ -325,14 +375,23 @@ export interface ChoiceSummary extends RewardSummary {
   kind: EventChoice['kind'];
   /** 여러 결과 가운데 하나만 받거나 분기 이름("성공 시" 등)이 있음 */
   branched: boolean;
+  /** 결과를 모름(자료에 결과가 없음) */
+  unknown: boolean;
+  /** 이 가운데 하나만 받는다(하나뿐이면 비어 있음). 위의 값은 이것을 모두 합친 범위다 */
+  branches: (RewardSummary & { when: string | null })[];
   /** 조건(원문)이 맞으면 위에 더해 받는 것 */
   extras: (RewardSummary & { when: string })[];
 }
 
-const widen = (r: Range | null | undefined, v: number, max?: number): Range => {
-  const lo = Math.min(v, max ?? v);
-  const hi = Math.max(v, max ?? v);
-  return r ? { min: Math.min(r.min, lo), max: Math.max(r.max, hi) } : { min: lo, max: hi };
+type Amount = { value: number; max?: number | undefined; random?: true | undefined };
+const widen = (r: Range | null | undefined, { value: v, max = v, random }: Amount): Range => {
+  const lo = Math.min(v, max);
+  const hi = Math.max(v, max);
+  return {
+    min: r ? Math.min(r.min, lo) : lo,
+    max: r ? Math.max(r.max, hi) : hi,
+    ...(random && (!r || r.random) ? { random } : {}),
+  };
 };
 
 function summarizeRewards(outcomes: readonly { rewards: readonly EventReward[] }[]): RewardSummary {
@@ -345,43 +404,64 @@ function summarizeRewards(outcomes: readonly { rewards: readonly EventReward[] }
     bond: null,
     hints: [],
     statuses: [],
+    scenario: [],
     chainEnd: false,
   };
-  const hintKeys = new Set<string>();
+  const hintKeys = new Map<string, RewardSummary['hints'][number]>();
   for (const o of outcomes)
     for (const r of o.rewards) {
       switch (r.type) {
         case 'stat':
-          s.stats[r.stat] = widen(s.stats[r.stat], r.value, r.max);
+          s.stats[r.stat] = widen(s.stats[r.stat], r);
           break;
         case 'energy':
-          s.energy = widen(s.energy, r.value, r.max);
+          s.energy = widen(s.energy, r);
           break;
         case 'maxEnergy':
-          s.maxEnergy = widen(s.maxEnergy, r.value, r.max);
+          s.maxEnergy = widen(s.maxEnergy, r);
           break;
         case 'mood':
-          s.mood = widen(s.mood, r.value, r.max);
+          s.mood = widen(s.mood, r);
           break;
         case 'skillPt':
-          s.skillPt = widen(s.skillPt, r.value, r.max);
+          s.skillPt = widen(s.skillPt, r);
           break;
         case 'bond':
-          s.bond = widen(s.bond, r.value, r.max);
+          s.bond = widen(s.bond, r);
           break;
         case 'skillHint': {
           const k = r.skillId ?? r.nameKo;
-          if (hintKeys.has(k)) break;
-          hintKeys.add(k);
-          s.hints.push({ skillId: r.skillId, name: r.nameKo, hintLv: r.hintLvMax ?? r.hintLv });
+          const had = hintKeys.get(k);
+          // 늘 받는 결과가 하나라도 있으면 가끔 받는 것이 아니다
+          if (had && !r.random) delete had.random;
+          if (had) break;
+          const hint: RewardSummary['hints'][number] = {
+            skillId: r.skillId,
+            name: r.nameKo,
+            hintLv: r.hintLvMax ?? r.hintLv,
+            ...(r.random ? { random: r.random } : {}),
+          };
+          hintKeys.set(k, hint);
+          s.hints.push(hint);
           break;
         }
         case 'status':
-          s.statuses.push({ name: r.nameKo, gain: r.gain });
+          s.statuses.push({
+            name: r.nameKo,
+            gain: r.gain,
+            ...(r.random ? { random: r.random } : {}),
+          });
           break;
         case 'chainEnd':
           s.chainEnd = true;
           break;
+        case 'scenario': {
+          const had = s.scenario.find((x) => x.name === r.nameKo);
+          const range = r.value === undefined ? null : widen(had?.range, { value: r.value });
+          if (had) had.range = range ?? had.range;
+          else s.scenario.push({ name: r.nameKo, range });
+          break;
+        }
         default:
           break;
       }
@@ -397,7 +477,10 @@ export function summarizeChoice(choice: EventChoice): ChoiceSummary {
     label: choice.label,
     kind: choice.kind,
     ...summarizeRewards(results),
+    unknown: !choice.outcomes.length,
     branched: results.length > 1 || results.some((o) => o.when !== null),
+    branches:
+      results.length > 1 ? results.map((o) => ({ when: o.when, ...summarizeRewards([o]) })) : [],
     extras: extras.map((o) => ({ when: o.when!, ...summarizeRewards([o]) })),
   };
 }

@@ -55,11 +55,11 @@ async function makeGoal(page: Page, { go }: FlowEnv) {
 /** 3) 인자작 덱: 목표로 6장 추천이 바로 나온다 */
 async function checkDeck(page: Page, { go }: FlowEnv) {
   await go('/deck');
-  await expect(page.getByRole('heading', { level: 1, name: '덱', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /챙길 수 있어요/ })).toBeVisible();
   await expect(page.getByTestId('goal-chip')).toContainText('한신');
   const deck = page.getByLabel(/^추천 덱 6장/);
   await expect(deck).toBeVisible();
-  await expect(deck.getByRole('button', { name: /돌파/ })).toHaveCount(6);
+  await expect(deck.getByRole('button', { name: /스킬 \d+개|성능 보완/ })).toHaveCount(6);
 }
 
 /** 4) 가계도: 주자를 고르고 자동 설계 → 결과를 트리에 반영 */
@@ -101,9 +101,9 @@ async function addIndividual(page: Page, { go }: FlowEnv) {
   // 목표(한신 2200)에 맞춘 목표 점수가 바로 붙는다
   await expect(page.getByRole('progressbar', { name: '목표 스킬' })).toBeVisible();
   await page.getByLabel('개체 이름').fill('E2E 개체');
-  await page.getByRole('button', { name: '모두 확인' }).click();
-  await page.getByRole('checkbox', { name: '전체 목록 확인' }).check();
-  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '모두 맞아요, 저장' }).click();
+  await expect(page.getByText('저장됨', { exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '전체 목록 확인' })).toBeChecked();
   await page.getByRole('button', { name: '목록' }).click();
   await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();
 }

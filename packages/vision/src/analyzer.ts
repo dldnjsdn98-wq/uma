@@ -13,14 +13,14 @@ import type {
   ScreenProfile,
 } from '@uma/schema/capture';
 import type { CandidateGroup } from './group.ts';
-import { cropRgba, resizeRgba, type GrayImage, type Rect, type RgbaImage } from './image.ts';
+import { cropRgba, resizeRgba, type Rect, type RgbaImage } from './image.ts';
 import { readLimitBreak, readLimitBreakNear, type LimitBreakRead } from './limit-break.ts';
 import { rescale, type FeatureMatcher, type MatchParams, type OrbTemplateView } from './orb.ts';
 import { binarizeFactorName, findFactorCards, type FactorCardHit } from './factor.ts';
 import { findFactorRows } from './factor-rows.ts';
 import { explainScreen, type ScreenCandidate } from './screen.ts';
 import { applyCalibration, calibrateLayout, isOverrideLayout, type Calibration } from './layout.ts';
-import { estimateScroll, scrollSample } from './track.ts';
+import { estimateScroll, scrollSample, type ScrollSample } from './track.ts';
 import { createAreaPicker, type AreaPick, type AreaSource } from './area-picker.ts';
 import { clampRect, frameRect } from './frame-rect.ts';
 import { createFrameStore } from './frame-store.ts';
@@ -28,7 +28,7 @@ import { createStreamMemory } from './stream-memory.ts';
 
 export type { AreaSource } from './area-picker.ts';
 
-export type TemplateKindName = 'cards' | 'supports';
+export type TemplateKindName = 'cards' | 'supports' | 'low-supports';
 
 export interface IngestOptions {
   profiles: readonly ScreenProfile[];
@@ -74,6 +74,8 @@ export interface FrameInfo {
   scroll: { dy: number; ok: boolean; error: number } | null;
   /** 앱 자신의 오버레이(프레임 좌표, IngestOptions.occlusions가 있을 때만). 인식기는 이와 겹치는 카드를 읽지 않는다 */
   occlusions?: Rect[];
+  /** kind가 'other'이고 앱 오버레이가 가르는 자리를 가려 정하지 못했을 때만: 그럴 수 있는 화면 종류들 */
+  blocked?: ScreenKind[];
   /** 개발용 판정 진단(IngestOptions.diagnostics일 때만): 화면 후보별 탐침 결과, 맞은 비율 순 최대 4개 */
   candidates?: ScreenCandidate[];
 }
@@ -99,7 +101,7 @@ export interface FrameAnalyzer {
   /** OCR용 이진화 이름 그림 */
   factorNames(
     id: number,
-    cards: readonly Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin'>[],
+    cards: readonly Pick<FactorCardHit, 'name' | 'whiteText' | 'whiteMin' | 'background'>[],
   ): Promise<RgbaImage[]>;
   /** 썸네일 등: 영역을 잘라 폭 maxWidth 이하로 */
   crop(id: number, rect: Rect, maxWidth?: number): Promise<RgbaImage>;
@@ -153,7 +155,7 @@ function createScrollTracker() {
   type Prev = {
     kind: ScreenKind;
     profileId: string | null;
-    sample: GrayImage & { scale: number; scaleY: number };
+    sample: ScrollSample;
   };
   const prevByStream = new Map<string, Prev>();
   return {
@@ -162,6 +164,7 @@ function createScrollTracker() {
       pixels: RgbaImage,
       stream: string,
       cur: { kind: ScreenKind; profileId: string | null; list: Rect | null },
+      occluded: readonly Rect[],
     ): FrameInfo['scroll'] {
       if (!cur.list) {
         prevByStream.delete(stream);
@@ -169,7 +172,7 @@ function createScrollTracker() {
       }
       const prev = prevByStream.get(stream);
       const { kind, profileId } = cur;
-      const sample = scrollSample(pixels, cur.list);
+      const sample = scrollSample(pixels, cur.list, undefined, occluded);
       prevByStream.set(stream, { kind, profileId, sample });
       if (
         !prev ||
@@ -206,7 +209,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       const { area, profile, kind } = pick;
       const candidates = opts.diagnostics
         ? // 전부 넘긴다(육성 도우미는 육성 화면 후보를 따로 본다: 앞 4개만 두면 실기기에서 training-start가 빠졌다)
-          explainScreen(pixels, area, profile, { isOverride: isOverrideLayout })
+          explainScreen(pixels, area, profile, { isOverride: isOverrideLayout, occluded })
         : undefined;
       const layout = calibrator.apply(pixels, stream, pick);
       frames.add(id, {
@@ -219,7 +222,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       });
       const list = layout?.list ? frameRect(layout.list, pixels, area) : null;
       const profileId = profile?.id ?? null;
-      const scroll = scrolls.next(pixels, stream, { kind, profileId, list });
+      const scroll = scrolls.next(pixels, stream, { kind, profileId, list }, occluded);
       return {
         id,
         width: pixels.width,
@@ -233,6 +236,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         scroll,
         ...(candidates ? { candidates } : {}),
         ...(occluded.length ? { occlusions: occluded } : {}),
+        ...(pick.blocked ? { blocked: pick.blocked } : {}),
       };
     },
     async match(id, rect, kind, params) {
@@ -263,9 +267,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
     },
     async factorNames(id, cards) {
       const { pixels: img, upscale: k } = frames.get(id);
-      return cards.map((c) =>
-        binarizeFactorName(img, clampRect(c.name, img), c.whiteText, 2 * k, c.whiteMin),
-      );
+      return cards.map((c) => binarizeFactorName(img, clampRect(c.name, img), c, 2 * k));
     },
     async crop(id, rect, maxWidth = 96) {
       const { pixels: img } = frames.get(id);

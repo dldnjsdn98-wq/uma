@@ -7,7 +7,11 @@ const prefs = (o: Partial<SkillPrefs> = {}): SkillPrefs => ({
   base: { bookmarks: ['1', '2'], required: ['10', '11'] },
   ...o,
 });
-const goal = (goalId: string, required: string[] = []) => ({ goalId, required });
+const goal = (goalId: string, required: string[] = [], excluded: string[] = []) => ({
+  goalId,
+  required,
+  excluded,
+});
 
 describe('북마크·필수(SKL-03)', () => {
   it('목표 없음: base 그대로', () => {
@@ -56,9 +60,13 @@ describe('새 목표의 필수 시작값 = base.required(seedGoal)', () => {
     expect(seedGoal(prefs({ byGoal: { g: { bookmarks: ['1'] } } }), goal('g'))).toBeNull();
   });
 
+  it('목표에서 제외한 스킬은 더하지 않는다', () => {
+    expect(seedGoal(prefs(), goal('g', [], ['10']))!.addRequired).toEqual(['11']);
+  });
+
   it('없어진 목표의 항목을 정리한다', () => {
     const p = prefs({ byGoal: { old: { bookmarks: ['5'] }, keep: { bookmarks: null } } });
-    const plan = seedGoal(p, goal('new'), ['keep', 'new'])!;
+    const plan = seedGoal(p, goal('new'), new Set(['keep', 'new']))!;
     expect(Object.keys(plan.next.byGoal).sort()).toEqual(['keep', 'new']);
   });
 });

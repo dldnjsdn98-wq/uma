@@ -1,0 +1,36 @@
+/* 배치만(색·글꼴·모서리는 @uma/ui 토큰과 컴포넌트) */
+.training-ask,
+.training-ask__title,
+.training-ask__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+.training-ask__answer {
+  display: grid;
+  flex: 1 1 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--uma-space-1);
+}
+.training-ask__title {
+  flex-wrap: nowrap;
+}
+.training-ask__title > :not(strong) {
+  flex: none;
+}
+.training-ask__row > .uma-input {
+  flex: 1;
+  min-width: 0;
+}
+.training-ask__notice {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--uma-space-1) var(--uma-space-3);
+  margin: 0;
+}
+.training-ask__notice > dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

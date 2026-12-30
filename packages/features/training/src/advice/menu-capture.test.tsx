@@ -5,18 +5,21 @@
  */
 import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import sharp from 'sharp';
 import type * as CaptureNs from '@uma/capture';
 import type { FrameSource, NormRect, RecognitionEvent } from '@uma/capture';
-import type { Platform } from '@uma/platform';
+import type { BubbleLine, OverlayOutline, Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
+import type { TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import type { RgbaImage } from '@uma/vision';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
+import truth148 from '../../../../../fixtures/capture/tablet/truth-148.json';
+import events from '../../../../../fixtures/capture/tablet/truth.json';
 import { watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
 import { OverlayView } from '../Overlay.tsx';
@@ -38,6 +41,8 @@ vi.mock('../data.ts', async () => {
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined, supportName: () => undefined },
   };
 });
@@ -57,11 +62,15 @@ vi.mock('@uma/workers/vision', async () => {
 });
 /** 가짜 글자 인식이 돌려주는 시기 */
 const BEFORE_DEBUT = '주니어급 데뷔 이전';
-const screenDate = vi.hoisted(() => ({ text: '주니어급 데뷔 이전' }));
+const screenDate = vi.hoisted(() => ({
+  text: '주니어급 데뷔 이전',
+  /** 조각마다 다르게 읽을 때 */
+  read: null as ((image: { width: number; height: number }) => string) | null,
+}));
 vi.mock('@uma/workers/ocr', () => ({
   ocrEngine: () => ({
-    recognize: async () => {
-      const { text } = screenDate;
+    recognize: async (image: { width: number; height: number }) => {
+      const text = screenDate.read?.(image) ?? screenDate.text;
       return { text, confidence: 95, lines: [], words: [] };
     },
     dispose: async () => {},
@@ -105,7 +114,7 @@ vi.mock('@uma/feature-guides/selectors', async () => {
 });
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeGoalProfile: signal(null) };
+  return { activeGoalProfile: signal(null), goalList: signal([]) };
 });
 
 const STILL = '109701';
@@ -123,23 +132,37 @@ async function load(name: string): Promise<RgbaImage> {
 
 let S: typeof StateNs;
 let snap: OverlaySnapshot | null = null;
+/** 게임 화면 위에 그려 둔 테두리(T26) */
+let drawn: readonly OverlayOutline[] = [];
+/** 버블 옆 한 줄 */
+let said: BubbleLine | null = null;
 
 beforeAll(async () => {
   const storage = createStorage(createMemoryBackend());
   const platform = {
-    kind: 'web',
+    kind: 'android',
     capabilities: new Set(),
     has: () => false,
     info: { appVersion: '0', os: 'test' },
     overlay: {
       onState: (cb: (s: unknown) => void) => (cb({ open: true, clickThrough: false }), () => {}),
       publish: (_: string, d: OverlaySnapshot) => (snap = d),
+      setOutlines: async (list: readonly OverlayOutline[]) => {
+        drawn = list;
+        return true;
+      },
+      setBubbleLine: async (line: BubbleLine | null) => {
+        said = line;
+        return true;
+      },
+      onOutlinesLost: () => () => {},
     },
   } as unknown as Platform;
   initRuntime({ storage, platform });
   await storage.register((await import('../index.ts')).default.storage!);
   S = await import('../state.ts');
   (await import('../overlay-state.ts')).wireOverlay();
+  (await import('../screen-marks.ts')).wireScreenMarks();
   const { activeGoalProfile } = await import('@uma/feature-goal/selectors');
   (activeGoalProfile as Signal<GoalProfile | null>).value = {
     goal: { runnerCardId: STILL },
@@ -150,6 +173,7 @@ beforeAll(async () => {
 beforeEach(() => S.startSession({ trainee: STILL }));
 afterEach(async () => {
   screenDate.text = BEFORE_DEBUT;
+  screenDate.read = null;
   cleanup();
   S.stopLive();
   for (const r of [...S.records.value]) await S.removeSession(r.id);
@@ -192,6 +216,8 @@ const set = (k: 'a' | 'b') => TRAININGS.map((t) => `tablet_train_${k}_${t}.jpg`)
 const table = () => {
   cleanup();
   render(<OverlayView snap={snap} clickThrough={false} />);
+  const row = screen.queryByRole('button', { name: new RegExp(`^${m.advice.compare.row}`) });
+  if (row) fireEvent.click(row);
   return screen
     .queryAllByRole('row')
     .slice(1)
@@ -210,7 +236,13 @@ const want = (k: 'a' | 'b') =>
   set(k).map((name, i) => {
     const t = truth.menus[name as keyof typeof truth.menus];
     const sum = t.gains.reduce((a, b) => a + b, 0);
-    return [SHORT[i]! + MARKS[k][i]!, ...t.gains.map(String), String(sum), `${t.failRate}%`];
+    return [
+      SHORT[i]! + MARKS[k][i]!,
+      ...t.gains.map(String),
+      String(t.gainSkillPt),
+      String(sum),
+      `${t.failRate}%`,
+    ];
   });
 
 describe('훈련 비교: 실기기 캡처에서 표까지', () => {
@@ -250,17 +282,18 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
   }, 30_000);
 
   /** 캡처 한 장만 읽었을 때의 [추천, 대안]. 체력과 의욕의 추천은 껐다 */
+  /** 섬 특훈의 우정이 0명이면 추천하지 않지만, 이번 훈련으로 특훈권이 버려지면 대안에 둔다(08·09, D370) */
   const TOLD: Record<string, string[]> = {
     'tablet_menu130_01.jpg': ['스피드'],
     'tablet_menu130_05.jpg': [],
-    'tablet_menu130_08.jpg': ['섬 특훈', '스피드'],
-    'tablet_menu130_09.jpg': ['섬 특훈', '스태미나'],
+    'tablet_menu130_08.jpg': ['스피드', '섬 특훈'],
+    'tablet_menu130_09.jpg': ['스태미나', '섬 특훈'],
     'tablet_menu130_10.jpg': ['근성'],
     'tablet_menu130_11.jpg': ['파워'],
-    'tablet_menu130_14.jpg': ['섬 특훈', '스태미나'],
-    'tablet_menu130_16.jpg': ['섬 특훈'],
-    'tablet_menu130_18.jpg': ['섬 특훈', '스피드'],
-    'tablet_menu130_19.jpg': ['섬 특훈', '스피드 눌러 보기'],
+    'tablet_menu130_14.jpg': ['스태미나'],
+    'tablet_menu130_16.jpg': [],
+    'tablet_menu130_18.jpg': ['스피드'],
+    'tablet_menu130_19.jpg': ['스피드 눌러 보기'],
     'tablet_menu130_22.jpg': [],
     'tablet_menu130_23.jpg': ['스태미나'],
     'tablet_menu130_24.jpg': ['스태미나 눌러 보기'],
@@ -268,10 +301,12 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     'tablet_menu130_26.jpg': ['섬 특훈', '스태미나 눌러 보기'],
     'tablet_menu130_27.jpg': ['섬 특훈', '스피드 눌러 보기'],
   };
-  /** 섬 특훈을 우정 때문에 권하는 캡처와 단추의 인원 */
+  /** 특훈권이 있을 때 단추의 `우정 n명`(적지 않은 캡처는 0명이거나 특훈권이 없음) */
   const SPECIAL_FRIENDS: Record<string, number> = {
     'tablet_menu130_18.jpg': 2,
     'tablet_menu130_19.jpg': 2,
+    'tablet_menu130_23.jpg': 1,
+    'tablet_menu130_24.jpg': 1,
     'tablet_menu130_25.jpg': 3,
     'tablet_menu130_26.jpg': 2,
     'tablet_menu130_27.jpg': 2,
@@ -288,12 +323,12 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       const advice = snap!.advice ?? [];
       const turn = advice.filter((a) => a.role);
       expect(turn.map((a) => a.title)).toEqual(TOLD[name]);
-      // 단추의 `우정 n명`이 이유까지 이어진다. 적지 않은 캡처의 섬 특훈은 다음 특훈권 때문이다
+      // 25는 우정이 3명이어서고, 나머지는 다음 특훈권이 가까워서다
       const special = turn.find((a) => a.kind === 'special');
-      const n = SPECIAL_FRIENDS[name];
-      if (special)
-        expect(special.reason).toBe(n ? m.advice.special.friendship(n) : m.advice.special.expiring);
-      else expect(n).toBeUndefined();
+      const { friendship, expiring } = m.advice.special;
+      if (special) expect(special.reason).toBe(name.includes('_25') ? friendship(3) : expiring);
+      const { menuReads } = await import('./menu-reads.ts');
+      expect(menuReads.value.at(-1)?.islandSpecial?.friends ?? 0).toBe(SPECIAL_FRIENDS[name] ?? 0);
       // 친구 카드는 이 캡처에 없다
       const low = want.partners.filter(
         (p) => p.type !== 'none' && !p.friendship && ['blue', 'green'].includes(p.band),
@@ -319,6 +354,29 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     },
     30_000,
   );
+
+  it('섬 특훈을 고른 화면에서 상승량과 발전 Pt가 표의 줄까지 이어진다', async () => {
+    const name = 'tablet_island148_17_special.jpg';
+    await read(name);
+    const t = truth148.islandSpecial[name];
+    const { specialGains, noteTrainingMenu } = await import('./menu-reads.ts');
+    const got = specialGains.value!;
+    const gains = t.gains.map((g, i) => g + t.extraGains[i]!);
+    expect(got).toMatchObject({
+      gains,
+      skillPt: t.skillPt + t.extraSkillPt,
+      buildPt: t.buildPt,
+    });
+    noteTrainingMenu(
+      { selected: 'speed', gains: [10, 0, 0, 0, 0], skillPt: 5, failRate: 0 },
+      got.turn,
+    );
+    expect(table().at(-1)!.slice(0, 7)).toEqual([
+      '섬 특훈',
+      ...gains.map(String),
+      String(got.skillPt),
+    ]);
+  }, 30_000);
 
   it('두 세트를 이어 읽으면 뒤의 턴 것만 남는다', async () => {
     await read(...set('a'), ...set('b').slice(0, 2));
@@ -354,6 +412,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     const agree = { stats: [2, 2, 2, 2, 2], skillPt: 2 };
     pipe.send({ ...fresh, key: 'h8', agree });
     menus.forEach(pipe.send);
+    const gains = [32, 24, 32, 18, 34];
+    pipe.send({ type: 'training-special', at: 0, key: 'm9:special', gains, skillPt: 45 });
     expect(table()).toEqual([]);
     const before = S.activeId.value;
     pipe.send({ ...fresh, key: 'h9', skillPt: 121, agree });
@@ -363,6 +423,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     watchFrame('training-hud', null);
     menus.forEach(pipe.send);
     expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
+    // 기다리는 동안 받은 섬 특훈도 넘어간 뒤에 보인다
+    expect(table().at(-1)!.slice(0, 6)).toEqual(['섬 특훈', ...gains.map(String)]);
   }, 30_000);
 
   it('기다리는 중에 사용자가 새 육성을 시작하면 바로 다시 받는다', async () => {
@@ -453,5 +515,78 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     const before = menuReads.value;
     pipe.send({ ...sent, selected: 'wit' });
     expect(menuReads.value).toBe(before);
+  }, 30_000);
+});
+
+describe('추천을 게임 화면 위에: 실기기 캡처에서 setOutlines까지(T26)', () => {
+  /** 그려 둔 테두리의 가운데(0~1)와 표시 */
+  const at = () => drawn.map(({ rect: r, label }) => [r.x + r.w / 2, r.y + r.h / 2, label]);
+
+  it('추천한 훈련의 단추에 두르고, 육성 메인으로 나오면 지운다', async () => {
+    await read(...set('b'));
+    const pick = snap?.advice?.find((a) => a.role === 'pick');
+    expect(pick?.title).toBe('지능');
+    // 다섯째 단추. 캡처를 보고 적은 자리
+    expect(at()).toEqual([[expect.closeTo(0.718, 2), expect.closeTo(0.82, 1), m.advice.pick]]);
+    S.stopLive();
+    drawn = [];
+    await play(
+      [...set('b').flatMap((n) => [n, n]), 'tablet_hud_left04.jpg'].map((name) => ({ name })),
+    );
+    expect(drawn).toEqual([]);
+    const spots = pipe.events.filter((e) => (e as RecognitionEvent).type === 'training-spots');
+    expect(spots.at(-1)).toMatchObject({ screen: null });
+  }, 30_000);
+
+  it('메인에서 읽은 단추 자리가 한 줄까지 이어진다(D393)', async () => {
+    S.setRaceEntries([{ turn: 17, raceId: '1' }]);
+    screenDate.text = '주니어급 9월 전반';
+    await play(Array.from({ length: 6 }, () => ({ name: 'tablet_main152_race_gain.jpg' })));
+    const spots = pipe.events.findLast(
+      (e): e is Extract<RecognitionEvent, { type: 'training-spots' }> =>
+        (e as RecognitionEvent).type === 'training-spots',
+    );
+    expect(spots?.soft).toHaveLength(14);
+    await vi.waitFor(() => expect(said?.text).toMatch(/^추천: 레이스/));
+    expect(said?.soft).toEqual(spots!.soft);
+  }, 30_000);
+
+  it('덱에서 정한 선택지에 두르고, 다른 화면으로 가면 지운다', async () => {
+    const data = await import('../data.ts');
+    const { buildEventIndex, buildSkillDictionary } = await import('@uma/domain/training');
+    const file = (await import('../../../../data/generated/events/support/20089.json')).default;
+    const { title, choices } = events.events['tablet_event_support_sr.jpg'];
+    const { id } = file.items.find((e) => e.nameKo === title)!;
+    data.skills.value = buildSkillDictionary([]);
+    data.deckEvents.value = {
+      key: 'k',
+      index: buildEventIndex({
+        supports: [{ id: '20089', file: file as unknown as TrainingEventsFile }],
+      }),
+      attribution: '',
+    } as never;
+    try {
+      S.editDeck({ supports: ['20089'] });
+      S.append({
+        kind: 'plan-choices',
+        choices: [{ cardId: '20089', eventId: id, choiceIndex: 1, skillIds: [] }],
+      });
+      // 글자 인식만 흉내 낸다: 제목 띠는 넓고, 선택지는 위에서부터 차례로 읽는다
+      let n = 0;
+      screenDate.read = ({ width }) =>
+        width > 700 ? title : width === 500 ? choices[n++ % 2]! : '';
+      const event = Array.from({ length: 5 }, () => ({ name: 'tablet_event_support_sr.jpg' }));
+      await play(event);
+      expect(snap?.event?.choices[0]).toMatchObject({ label: choices[1] });
+      // 둘째 단추
+      expect(at()).toEqual([[expect.closeTo(0.5, 2), expect.closeTo(0.647, 2), m.planned.mark]]);
+      S.stopLive();
+      n = 0;
+      await play([...event, { name: 'tablet_skill_top.jpg' }]);
+      expect(drawn).toEqual([]);
+    } finally {
+      data.deckEvents.value = null;
+      data.skills.value = null;
+    }
   }, 30_000);
 });

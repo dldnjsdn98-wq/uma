@@ -1,19 +1,10 @@
 /**
  * 영수증 백업(BackupSlice `receipts`): 형식 검사, 내보내기, 복원.
  */
-import { createLogger } from '@uma/core';
 import type { BackupPayload, BackupSlice, MediaId } from '@uma/schema';
-import {
-  OWNER_PREFIX,
-  ownerOf,
-  stateSchema,
-  workSchema,
-  type ReceiptsState,
-  type Work,
-} from './store.ts';
+import { reconcileLocked } from './actions.ts';
+import { ownerOf, stateSchema, workSchema, type ReceiptsState, type Work } from './store.ts';
 import { dropLost, mediaOfWork, releaseQuiet, serial, type ReceiptsDeps } from './work-store.ts';
-
-const log = createLogger('receipts');
 
 const EXT: Record<string, string> = {
   'image/png': 'png',
@@ -58,6 +49,23 @@ function parseBackup(payload: BackupPayload): BackupDataV1 {
   };
 }
 
+/** 백업의 사진을 모두 넣는다. 하나라도 실패하면 이번에 더한 참조만 놓고 던진다(옛 작업·사진은 그대로다) */
+async function putMedia(deps: ReceiptsDeps, data: BackupDataV1, blobs: ReadonlyMap<string, Blob>) {
+  const added: { mid: MediaId; workId: string }[] = [];
+  try {
+    for (const { id: workId, value } of data.works)
+      for (const mid of mediaOfWork(value)) {
+        const owner = ownerOf(workId);
+        if ((await deps.media.info(mid))?.owners.includes(owner)) continue;
+        await deps.media.put(blobs.get(data.media[mid]!)!, { id: mid, owner });
+        added.push({ mid, workId });
+      }
+  } catch (e) {
+    for (const { mid, workId } of added) await releaseQuiet(deps, mid, workId);
+    throw new Error(`영수증 사진을 복원하지 못했습니다: ${(e as Error).message}`, { cause: e });
+  }
+}
+
 /** BackupSlice `receipts`: 작업·번호는 data, 원본·합성본은 media/receipts/<mediaId>.<확장자> */
 export function receiptsBackupSlice(getDeps: () => ReceiptsDeps): BackupSlice {
   return {
@@ -100,20 +108,15 @@ export function receiptsBackupSlice(getDeps: () => ReceiptsDeps): BackupSlice {
       const data = parseBackup(payload);
       const blobs = new Map((payload.media ?? []).map((m) => [m.path, m.blob]));
       await serial(deps, async () => {
-        await deps.works.clear();
-        await deps.media.releaseOwners(OWNER_PREFIX);
-        for (const { id, value } of data.works) {
-          try {
-            for (const mid of mediaOfWork(value))
-              await deps.media.put(blobs.get(data.media[mid]!)!, { id: mid, owner: ownerOf(id) });
-            await deps.works.put(id, value);
-          } catch (e) {
-            log.warn(`영수증 작업을 복원하지 못했습니다: ${id}`, (e as Error).message);
-            for (const mid of mediaOfWork(value)) await releaseQuiet(deps, mid, id);
-          }
-        }
+        // 옛 작업은 새 작업이 모두 들어간 뒤에 정리한다. 실패하면 던져 restoreBackup이 전체를 되돌리게 한다
+        await putMedia(deps, data, blobs);
+        for (const { id, value } of data.works) await deps.works.put(id, value);
+        await deps.state.set(data.state);
+        const incoming = new Set(data.works.map((w) => w.id));
+        for (const { id } of await deps.works.list())
+          if (!incoming.has(id)) await deps.works.delete(id);
+        await reconcileLocked(deps);
       });
-      await deps.state.set(data.state);
     },
   };
 }

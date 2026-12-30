@@ -23,6 +23,8 @@ vi.mock('./data.ts', async () => {
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined },
   };
 });
@@ -220,6 +222,58 @@ describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록
     expect(S.state.value.turns.at(-1)!.skillPt).not.toBe(200);
   });
 
+  describe('[새 육성 시작] 뒤에 끝난 육성의 화면을 잘못 읽어도 새 기록에 섞이지 않는다(D359)', () => {
+    type Hud = ReturnType<typeof hud>;
+    const end = (skillPt: number) => ({
+      ...hud('h1', 0, OLD),
+      dateText: '시니어급 12월 후반',
+      turnsLeft: null,
+      skillPt,
+    });
+    const begin = async () => {
+      await S.startSession({ trainee: '100101' });
+      const on = await connect();
+      on(end(240));
+      S.endSession();
+      await S.startNextRun();
+      return { on, second: S.activeId.value, count: S.records.value.length };
+    };
+    it.each<[string, (h: ReturnType<typeof end>) => object]>([
+      ['스탯 하나를 다르게', (h) => ({ ...h, stats: h.stats.map((v, i) => (i ? v : v + 1)) })],
+      ['스탯 둘만', (h) => ({ ...h, stats: [h.stats[0], h.stats[1], null, null, null] })],
+      ['스탯 하나만', (h) => ({ ...h, stats: [h.stats[0], null, null, null, null] })],
+      ['시기를 못 읽음', (h) => ({ ...h, dateText: null })],
+      ['모두 덮임', (h) => ({ ...h, agree: { stats: [0, 0, 0, 0, 0], skillPt: 2 } })],
+    ])('%s', async (_name, read) => {
+      const { on, second, count } = await begin();
+      on(read(end(140)));
+      expect(turns()).toEqual([]);
+      on(hud('h2', 11, NEW));
+      on(hud('h3', 10, NEW));
+      await settle();
+      expect(S.activeId.value).toBe(second);
+      expect(turns()).toEqual([1, 2]);
+      expect(S.rolledFrom.value).toBeNull();
+      expect(S.records.value).toHaveLength(count);
+    });
+
+    it('시작 화면을 본 새 육성은 읽은 칸이 모자라도 놓치지 않는다', async () => {
+      const { on } = await begin();
+      on({
+        type: 'training-start',
+        at: 0,
+        key: 's1',
+        trainee: [],
+        supports: [],
+        parents: [],
+        scenario: null,
+      });
+      const few: Hud = hud('h2', 0, OLD);
+      on({ ...few, dateText: null, turnsLeft: null, stats: [100, null, null, null, null] });
+      expect(turns()).toEqual([0]);
+    });
+  });
+
   it('새 육성의 첫 턴을 읽은 뒤에 끝난 육성으로 보이는 값이 오면 그 턴도 옮기지 않는다(D101)', async () => {
     await S.startSession({ trainee: '100101' });
     const on = await connect();
@@ -389,5 +443,109 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
     expect([a, b]).not.toContain(S.activeId.value);
     expect(S.state.value.deck.trainee).toBe('100301');
     expect(S.settings.value.value.activeId).toBe(S.activeId.value);
+  });
+
+  describe('시작하거나 닫는 사이에 다른 기록을 열면 그 기록이 남는다(D242)', () => {
+    const two = async () => {
+      await S.startSession({ trainee: '100101' });
+      const b = S.activeId.value!;
+      await S.startSession({ trainee: '100201' });
+      const a = S.activeId.value!;
+      await settle();
+      return { a, b, count: S.records.value.length };
+    };
+    const expectOpen = async (id: string) => {
+      await settle();
+      expect(S.activeId.value).toBe(id);
+      expect(S.state.value.deck.trainee).toBe('100101');
+      expect(S.settings.value.value.activeId).toBe(id);
+    };
+
+    it('닫는 사이: 연결도 끊지 않는다', async () => {
+      const { b } = await two();
+      await connect();
+      await Promise.all([S.closeSession(), S.openSession(b)]);
+      await expectOpen(b);
+      expect(S.live.value).not.toBeNull();
+    });
+
+    it('시작하는 사이: 빈 기록을 남기지 않고, 고른 덱의 연결을 연 기록에 적지 않는다', async () => {
+      const { b, count } = await two();
+      const opened = vi.fn();
+      await Promise.all([S.startSession({ trainee: '100301' }, opened), S.openSession(b)]);
+      await expectOpen(b);
+      expect(opened).not.toHaveBeenCalled();
+      expect(S.records.value).toHaveLength(count);
+    });
+
+    it('자동으로 넘어가는 사이: 새 육성의 턴을 연 기록에 적지 않는다', async () => {
+      const { a, b } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      on(hud('h2', 11, NEW));
+      on(hud('h3', 10, NEW));
+      on(hud('h4', 9, NEW)); // 넘어가는 중에 와도
+      await S.openSession(b);
+      await expectOpen(b);
+      expect(turns()).toEqual([]);
+      expect(S.rolledFrom.value).toBeNull();
+      expect((await stored().get(a))!.log.some((e) => e.kind === 'hud')).toBe(true);
+      // 그 뒤에 읽은 턴은 연 기록에 적는다
+      on(hud('h5', 8, NEW));
+      expect(turns()).toEqual([4]);
+    });
+
+    it('닫는 사이에 새 육성을 알아봐도 닫는다', async () => {
+      const { count } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      on(hud('h2', 11, NEW));
+      const closing = S.closeSession();
+      on(hud('h3', 10, NEW));
+      await closing;
+      await settle();
+      expect(S.activeId.value).toBeNull();
+      expect(S.live.value).toBeNull();
+      expect(S.records.value).toHaveLength(count);
+    });
+
+    it('자동으로 넘어가는 사이에 [새 육성 시작]을 눌러도 기록은 하나이고 첫 턴이 남는다', async () => {
+      const { a, count } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      S.endSession();
+      on(hud('h2', 11, NEW));
+      on(hud('h3', 10, NEW));
+      await S.startNextRun();
+      await expectKept(1, [a]);
+      expect(turns()).toEqual([1, 2]);
+      expect(S.records.value).toHaveLength(count + 1);
+    });
+
+    it('시작 화면을 본 뒤 읽은 이벤트는 새 기록을 열지 못했으면 앞 기록에 남는다', async () => {
+      const { a, b } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      on({
+        type: 'training-start',
+        at: 0,
+        key: 's1',
+        trainee: [{ id: '107702', score: 0.85, count: 40 }],
+        supports: [[], [], [], [], [], []],
+        parents: [[], []],
+      });
+      on({
+        type: 'training-event',
+        at: 0,
+        key: 'e1',
+        title: '새 이벤트',
+        titleRaw: [],
+        choices: [],
+        votes: { title: 2, total: 2 },
+      });
+      await Promise.all([S.startSession(), S.openSession(b)]);
+      await expectOpen(b);
+      expect((await stored().get(a))!.log.some((e) => e.kind === 'event')).toBe(true);
+    });
   });
 });

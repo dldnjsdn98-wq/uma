@@ -7,7 +7,7 @@ import type { StatKeyName } from '@uma/schema/goal';
 import { cropRgba, resizeRgba, type OcrEngine, type Rect, type RgbaImage } from '@uma/vision';
 import { m } from '../messages.ts';
 import { readCards, type CardName } from './card-name.ts';
-import { findHeader, isSkillTab, listRect, namePlate, readAptitudes } from './header.ts';
+import { findHeader, NO_STATS, isSkillTab, listRect, namePlate, readAptitudes } from './header.ts';
 import { joinPieces, keepNameInk, nameRows, type NameLine } from './name-lines.ts';
 import { endRing, type Ring } from './ring.ts';
 import { cleanName, readSkillLines, type SkillReads, type SkillTextContext } from './skill-text.ts';
@@ -44,13 +44,6 @@ const SHOP = /설명\s*생략|디폴트/;
 
 const HANGUL = /[가-힣]{2}/;
 
-const NO_STATS: PhotoRead['stats'] = {
-  speed: null,
-  stamina: null,
-  power: null,
-  guts: null,
-  wit: null,
-};
 const NO_SKILLS: SkillReads = { exact: [], guess: [], unknown: [] };
 
 function scaled(img: RgbaImage, wanted: number): RgbaImage {

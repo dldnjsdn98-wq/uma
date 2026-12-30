@@ -3,7 +3,8 @@ import type { IconName } from '@uma/schema';
 import type { Advice, TurnChoice, TurnPlan } from '@uma/domain/training-advice';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
 import { m } from '../messages.ts';
-import { choiceText } from './choice-text.ts';
+import { choiceText, cutName } from './choice-text.ts';
+import { sayChoice, type AdviceSay } from './say.ts';
 
 export interface AdviceView {
   kind: Advice['kind'] | TurnChoice['kind'];
@@ -18,7 +19,12 @@ export interface AdviceView {
   reason: string;
   /** ⓘ */
   help: string;
+  /** 버블의 문장이나 행 */
+  say?: AdviceSay;
 }
+
+/** 추천이 없는 까닭: 훈련을 눌러 봐야 함, 더 눌러 봐야 함, 다 눌렀지만 없음, 목표 레이스의 날 */
+export type AdviceWait = 'press' | 'more' | 'none' | 'race';
 
 const statName = (s: StatName) => m.stats[STAT_KEYS.indexOf(s)]!;
 const list = (names: readonly string[]) => m.advice.more(names[0]!, names.length - 1);
@@ -26,7 +32,10 @@ const list = (names: readonly string[]) => m.advice.more(names[0]!, names.length
 type SupportName = (id: string) => string | undefined;
 
 /** 턴을 쓰지 않는 알림 */
-export function adviceView(a: Advice, supportName: SupportName): AdviceView {
+export function adviceView(
+  a: Advice,
+  support: { full: SupportName; short: SupportName },
+): AdviceView {
   const t = m.advice;
   switch (a.kind) {
     case 'island-plan':
@@ -46,21 +55,48 @@ export function adviceView(a: Advice, supportName: SupportName): AdviceView {
         title: t.statGap.title(statName(a.first.stat)),
         reason:
           t.statGap.reason(a.first.gap) + (a.second ? t.statGap.next(statName(a.second.stat)) : ''),
-        help: t.statGap.help(a.first.target),
+        help: t.statGap.help(a.first.target, a.first.coming),
       };
-    case 'buy-skills':
+    case 'buy-skills': {
+      const b = t.buySkills;
+      const cards = (a.bonusCards ?? []).map((c) =>
+        b.card(c, support.short(c.supportId) ?? m.unknownCard),
+      );
+      const say = a.ending
+        ? { title: b.ending }
+        : { title: b.row, value: b.count(a.names.length, !!a.early) };
+      const base = { kind: a.kind, icon: 'coins', say } as const;
+      if (!a.early)
+        return {
+          ...base,
+          title: b.title,
+          reason: b.reason(list(a.names), a.skillPt),
+          help: a.ending ? b.endingHelp : [b.help, ...cards].join('. '),
+        };
+      const { card, names, learned } = a.early;
+      const short = support.short(card.supportId) ?? m.unknownCard;
+      const count =
+        learned && (learned.count || !learned.more)
+          ? b.learned(learned.count, learned.more, card.maxSkills)
+          : '';
       return {
-        kind: a.kind,
-        icon: 'coins',
-        title: t.buySkills.title,
-        reason: t.buySkills.reason(list(a.names), a.skillPt),
-        help: a.ending ? t.buySkills.endingHelp : t.buySkills.help,
+        ...base,
+        title: b.early(m.advice.more(cutName(names[0]!), names.length - 1)),
+        reason: b.earlyReason(card, cutName(short), count),
+        help: [
+          b.earlyHelp,
+          ...cards,
+          ...(count ? [b.counted] : []),
+          ...(learned?.more ? [b.unsure] : []),
+          b.all(a.names.join(', '), a.skillPt),
+        ].join('. '),
       };
+    }
     case 'key-events':
       return {
         kind: a.kind,
         icon: 'star',
-        title: t.keyEvents.title(supportName(a.supportId) ?? m.unknownCard),
+        title: t.keyEvents.title(support.full(a.supportId) ?? m.unknownCard),
         reason: list(a.names),
         help: t.keyEvents.help,
       };
@@ -78,7 +114,7 @@ const ICONS: Record<TurnChoice['kind'], IconName> = {
 
 /** 화면에 놓을 순서: 파이널즈의 스킬 구입 → 추천 → 대안 → 알림 */
 export function planViews(
-  { first, pick, alt, notes, scenario }: TurnPlan,
+  { first, pick, alt, notes, scenario, factorRun }: TurnPlan,
   /** full = 긴 이름(알림), short = 이유에 넣을 짧은 이름 */
   support: { full: SupportName; short: SupportName },
 ): AdviceView[] {
@@ -86,17 +122,21 @@ export function planViews(
     kind: c.kind,
     role,
     icon: ICONS[c.kind],
-    ...choiceText(c, support.short),
+    ...choiceText(c, support.short, factorRun),
+    say: sayChoice(c, role),
   });
   // 시나리오 추천을 껐으면 시나리오를 말하지 않는다
   const { common, line, styles } = m.advice.scenario;
   const rule = scenario && styles[scenario];
-  const note = scenario === undefined ? [] : [rule ? line(rule) : common];
+  const note = [
+    ...(factorRun ? [m.advice.factorRun] : []),
+    ...(scenario === undefined ? [] : [rule ? line(rule) : common]),
+  ];
   const top = pick && choice(pick, 'pick');
   return [
-    ...(first ? [{ ...adviceView(first, support.full), first: true as const }] : []),
+    ...(first ? [{ ...adviceView(first, support), first: true as const }] : []),
     ...(top ? [{ ...top, help: [top.help, ...note].join('. ') }] : []),
     ...(alt ? [choice(alt, 'alt')] : []),
-    ...notes.map((a) => adviceView(a, support.full)),
+    ...notes.map((a) => adviceView(a, support)),
   ];
 }

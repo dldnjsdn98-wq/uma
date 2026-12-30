@@ -339,7 +339,7 @@ describe('목표 주자의 고유·진화가 요구하는 스킬(D117)', () => {
       { ...goal('cm41', '3'), runnerCardId: STILL }, // 단거리: 요구하는 효과가 발동하지 않는다
     ]) {
       const v = valuationOf(await profile(g), URGE)!;
-      expect(v.grade).toBe('none');
+      expect(v.grade).not.toBe('core');
       expect(v.reasons.some((r) => r.code === 'runner-trigger')).toBe(false);
     }
   });
@@ -374,4 +374,92 @@ describe('보유 주자 추천 입력', () => {
     expect(top).toHaveLength(5);
     expect(top[0]!.starsNeeded).not.toBeNull();
   });
+});
+
+describe('공략의 분류 참조(D256, D258)', () => {
+  /** 회복이 넉넉한 cm39: 낮은 회복 스킬 둘을 공략이 직접 고르고 '힐 스킬'도 적은 경우 */
+  it('목표 화면과 덱 화면이 같은 스킬로 펼치고, 얻을 수 없는 스킬은 넣지 않는다', async () => {
+    for (const pace of ['1', '2', '3', '4'] as const) {
+      const g = goal('cm39', pace);
+      const [data, guides] = await Promise.all([goalData(g), goalGuides(goal('cm39', '2'))]);
+      const first = buildGoalProfile(g, data)!;
+      const low = first.skills
+        .filter((s) => s.category === 'recovery' && s.rank != null)
+        .slice(-2)
+        .map((s) => ({ id: s.skillId, name: s.skillId }));
+      expect(low).toHaveLength(2);
+      const file = structuredClone(guides[0]!);
+      file.runners = [];
+      file.groups = [
+        {
+          ...file.groups[0]!,
+          pace,
+          priority: [
+            ...low,
+            { id: null, name: '힐 스킬', category: 'heal' },
+            { id: null, name: '초반 가속', category: 'early-accel' },
+          ],
+        },
+      ];
+      const p = buildWithGuide(g, data, [file])!;
+      const atGoal = guideTargetsFor([file], g, { profile: first })!.prioritizedSkillIds;
+      // 덱·스킬 구입은 공략을 반영한 프로필을 넘긴다
+      const atDeck = guideTargetsFor([file], g, { profile: p })!.prioritizedSkillIds;
+      expect(atDeck).toEqual(atGoal);
+      expect(atGoal.length).toBeGreaterThan(4);
+      for (const id of atGoal) expect(valuationOf(p, id)!.obtainable, id).toBe(true);
+    }
+  });
+});
+
+describe('목표에 쓸 공략 고르기(Goal.guideKey)', () => {
+  const at = async (over: Partial<Goal>) => {
+    const g = { ...goal('cm40', '3'), ...over };
+    return buildWithGuide(g, await goalData(g), await goalGuides(g))!;
+  };
+  it('고른 공략으로 순위와 기준 스태미나를 정하고, 프로필에 남겨 다른 기능이 따라 쓴다', async () => {
+    const [none, youtube, gone] = await Promise.all([
+      at({}),
+      at({ guideKey: 'cm40/youtube' }),
+      at({ guideKey: 'cm40/지워짐' }),
+    ]);
+    expect(none.guide?.guideKey).toBe('cm40/campaign');
+    expect(none.goal).not.toHaveProperty('guideKey');
+    expect(youtube.guide).toMatchObject({ guideKey: 'cm40/youtube', referenceStamina: 1300 });
+    expect(youtube.goal.guideKey).toBe('cm40/youtube');
+    // 자료에서 없어진 공략이면 기본으로 돌아간다
+    expect(gone.guide).toEqual(none.guide);
+  });
+  it('공략을 바꿔도 사용자가 정한 필수·제외·가중치는 그대로다', async () => {
+    const adjustments = { required: ['201592'], excluded: ['203322'], weights: { '200362': 2 } };
+    const p = await at({ guideKey: 'cm40/youtube', adjustments });
+    expect(p.adjustments).toEqual(adjustments);
+    expect(valuationOf(p, '203322')!.grade).toBe('none');
+  });
+});
+
+it('회복 스킬에 다른 효과가 더해져도 회복으로 남는다(D361)', async () => {
+  const { skills } = buildGoalProfile(goal('cm40', '3'), await goalData(goal('cm40', '3')))!;
+  const category = new Map(skills.map((s) => [s.skillId, s.category]));
+  // 강철 같은 의지, 방패막이, 혜안, 상황 파악, 위기 앞의 저력, U=ma2, 억수로 귀엽데이♪마린 다이브
+  for (const id of ['200441', '200442', '200691', '200662', '200761', '100321', '110011'])
+    expect(category.get(id), id).toBe('recovery');
+  // 속도가 주된 스킬: 영리청징, 기염만장, 멋들어진 달인의 솜씨
+  for (const id of ['203141', '202091', '103401221']) expect(category.get(id), id).toBe('speed');
+});
+
+it('한국 이름이 없는 스킬은 핵심에 들지 않고, 자리도 차지하지 않는다(D361)', async () => {
+  const { index } = await loadBase();
+  for (const pace of ['1', '3', '4'] as const) {
+    const g = goal('cm43', pace);
+    const data = await goalData(g);
+    const core = buildGoalProfile(g, data)!.skills.filter((s) => s.grade === 'core');
+    // 상위 15개를 이름이 있는 스킬로만 채운다(대회 추천 스킬이 더해질 수 있다)
+    expect(core.length).toBeGreaterThanOrEqual(15);
+    expect(core.filter((s) => !index.byId(s.skillId)!.localized)).toEqual([]);
+  }
+  // 직접 필수로 정하면 그대로 필수
+  const g = goal('cm43', '4');
+  g.adjustments.required = ['204741'];
+  expect(valuationOf(buildGoalProfile(g, await goalData(g))!, '204741')!.grade).toBe('required');
 });

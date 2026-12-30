@@ -30,7 +30,7 @@ import { RunnerDrawer } from './editor/RunnerDrawer.tsx';
 import { m } from './messages.ts';
 import { activeRunner, addRunner, newRunner, removeRunner, restoreRunner } from './model.ts';
 import { NextSkills } from './NextSkills.tsx';
-import { analyze, runnersState, useCourse, type CheckContext } from './state.ts';
+import { analyze, runnersState, useCourse, useGuides, type CheckContext } from './state.ts';
 import { COMPARE_MIN, MAX_RUNNERS, type Runner } from './store.ts';
 import type { SkillNames } from './view.ts';
 import './runners.css';
@@ -51,7 +51,12 @@ function Report({ runner, ctx, names }: { runner: Runner; ctx: CheckContext; nam
       )}
       <div class="runners-columns">
         <CheckList analysis={analysis} names={names} />
-        <NextSkills analysis={analysis} names={names} index={ctx.data.index} />
+        <NextSkills
+          analysis={analysis}
+          pace={ctx.profile.goal.pace}
+          names={names}
+          index={ctx.data.index}
+        />
       </div>
       <Details analysis={analysis} names={names} />
     </div>
@@ -77,6 +82,7 @@ export default function RunnersPage(_: FeaturePageProps) {
   const status = goalProfileStatus.value;
   const targets = activeGuideTargets.value;
   const course = useCourse(profile?.course.courseKey);
+  const guides = useGuides(profile?.goal);
   const [view, setView] = useState<View>('check');
   const [editing, setEditing] = useState(false);
   const s = runnersState.value.value;
@@ -85,10 +91,10 @@ export default function RunnersPage(_: FeaturePageProps) {
   const names: SkillNames = (id) => data?.index.byId(id)?.name ?? id;
   const ctx = useMemo<CheckContext | null>(
     () =>
-      data && profile && course !== undefined
-        ? { data, profile, course, targets: targets ?? null }
+      data && profile && course !== undefined && guides
+        ? { data, profile, course, guides, targets: targets ?? null }
         : null,
-    [data, profile, course, targets],
+    [data, profile, course, guides, targets],
   );
   const ready = ctx != null && runnersState.loaded.value;
 

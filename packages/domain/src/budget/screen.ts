@@ -75,6 +75,23 @@ function columns<T extends OcrFragment>(row: readonly T[]): T[][] {
   return out;
 }
 
+/**
+ * 이 이름의 카드에 들 수 있는 조각. 2열 배치면 같은 높이의 오른쪽 이름부터는 옆 카드다(D252).
+ */
+function cardArea(
+  name: OcrFragment,
+  unit: number,
+  names: readonly OcrFragment[],
+  fragments: readonly OcrFragment[],
+): readonly OcrFragment[] {
+  const beside = names.filter((n) => {
+    const d = Math.abs(cy(n) - cy(name)) / unit;
+    return n.bbox.x0 > name.bbox.x1 && d <= NEAR.cost.to;
+  });
+  const right = Math.min(...beside.map((n) => n.bbox.x0));
+  return beside.length ? fragments.filter((f) => f.bbox.x0 < right) : fragments;
+}
+
 /** 이름 상자를 기준으로 자리가 맞는 비용. 후보가 서로 다르면 고르지 않는다 */
 function costNear(
   name: OcrFragment,
@@ -153,9 +170,11 @@ export function readPurchasePhoto(
       });
     }),
   );
-  const units = unitsOf(found.map((x) => x.box));
+  const names = found.map((x) => x.box);
+  const units = unitsOf(names);
   return found.map(({ h, line, box, after }, k) => {
     const unit = units[k]!;
+    const area = cardArea(box, unit, names, fragments);
     const options = resolve(dict.names.get(h.key)!);
     const levels = (cost: number) => [
       ...new Set(options.flatMap((s) => hintLvsForCost(skills, s.id, cost))),
@@ -163,15 +182,15 @@ export function readPurchasePhoto(
     const fits = (cost: number) => options.some((s) => isPossibleCost(skills, s.id, cost));
     const inline = after.replace(HINT, ' ').match(COST_TAIL);
     const inlineCost = inline && fits(Number(inline[1])) ? Number(inline[1]) : null;
-    const screenCost = inlineCost ?? costNear(box, unit, fragments, fits);
-    let hintLv = readHint(after) ?? hintNear(box, unit, fragments);
+    const screenCost = inlineCost ?? costNear(box, unit, area, fits);
+    let hintLv = readHint(after) ?? hintNear(box, unit, area);
     if (screenCost != null) {
       const possible = levels(screenCost);
       if (possible.length === 1) hintLv = possible[0]!;
       else if (possible.length && hintLv != null && !possible.includes(hintLv)) hintLv = null;
     }
     // 비용이 보이면 아직 안 산 스킬이다(표시는 이웃 카드의 것)
-    const owned = screenCost == null && ownedNear(box, unit, fragments);
+    const owned = screenCost == null && ownedNear(box, unit, area);
     const next = found.slice(k + 1).find((x) => x.line > line)?.line ?? rows.length;
     return {
       skillId: options.length === 1 ? options[0]!.id : null,

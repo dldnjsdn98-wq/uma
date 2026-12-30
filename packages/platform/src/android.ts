@@ -2,8 +2,14 @@ import type { Capability } from '@uma/schema';
 import { bytesToBase64 } from '@uma/core';
 import { androidFrameSource } from '@uma/capture/android';
 import { createNativeOcr, type OcrEngine } from '@uma/vision';
-import type { AndroidBridge, AndroidCaptureStartOptions } from './android-bridge.ts';
-import { cleanOutlines } from './outlines.ts';
+import { AI_PROVIDERS, type PlatformAi } from './ai.ts';
+import type {
+  AndroidAiBridge,
+  AndroidBridge,
+  AndroidCaptureStartOptions,
+} from './android-bridge.ts';
+import { cleanLine, cleanOutlines } from './outlines.ts';
+import { watchOverlayState } from './overlay-state.ts';
 import {
   capabilitySet,
   type OverlayPage,
@@ -77,6 +83,10 @@ export function createAndroidOcr(bridge: AndroidBridge): OcrEngine {
  */
 function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
   const latest = new Map<OverlayPage, unknown>();
+  const bubbleState = (s: { shown: boolean; clickThrough: boolean }) => ({
+    open: s.shown,
+    clickThrough: s.clickThrough,
+  });
   const send = (page: OverlayPage, data: unknown) =>
     void bridge.overlay.post({ type: 'data', page, data }).catch(() => undefined);
   bridge.overlay.onMessage((m) => {
@@ -93,23 +103,15 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
     close: () => bridge.overlay.hide(),
     setClickThrough: (on) => bridge.overlay.setClickThrough(on),
     // 구독하자마자 지금 상태를 한 번 알린다(데스크톱과 같게): 폰 준비 화면에서 먼저 띄운 버블도 육성 도우미가 안다.
-    // 늦게 온 첫 상태가 이미 받은 변화를 덮지 않게, 변화가 먼저 오면 첫 상태는 버린다
-    onState: (cb) => {
-      let changed = false;
-      const off = bridge.overlay.onState((s) => {
-        changed = true;
-        cb({ open: s.shown, clickThrough: s.clickThrough });
-      });
-      void Promise.resolve()
-        .then(() => bridge.overlay.state())
-        .then(
-          (s) => {
-            if (!changed && s) cb({ open: s.shown, clickThrough: s.clickThrough });
-          },
-          () => undefined,
-        );
-      return off;
-    },
+    onState: (cb) =>
+      watchOverlayState(
+        (changed) => bridge.overlay.onState((s) => changed(bubbleState(s))),
+        async () => {
+          const s = await bridge.overlay.state();
+          return s ? bubbleState(s) : null;
+        },
+        cb,
+      ),
     publish(page, data) {
       latest.set(page, data);
       send(page, data);
@@ -118,6 +120,13 @@ function androidOverlay(bridge: AndroidBridge): PlatformOverlay {
     async setOutlines(outlines) {
       try {
         return (await bridge.overlay.setOutlines?.(cleanOutlines(outlines))) ?? false;
+      } catch {
+        return false;
+      }
+    },
+    async setBubbleLine(line) {
+      try {
+        return (await bridge.overlay.setBubbleLine?.(cleanLine(line))) ?? false;
       } catch {
         return false;
       }
@@ -154,6 +163,25 @@ export interface AndroidPlatformOptions {
   capture?: AndroidCaptureStartOptions;
 }
 
+/** AI에게 물어보기(T23): 요청과 키는 네이티브가 맡고, 여기서는 답이 JSON인지만 확인한다 */
+const androidAi = (ai: AndroidAiBridge): PlatformAi => ({
+  providers: AI_PROVIDERS,
+  hasKey: (p) => ai.hasKey(p),
+  setKey: (p, key) => ai.setKey(p, key),
+  clearKey: (p) => ai.clearKey(p),
+  models: (p) => ai.models(p),
+  async ask(req) {
+    const r = await ai.ask(req);
+    if (!r.ok) return r;
+    try {
+      return { ok: true, json: JSON.parse(r.text) as unknown, usage: r.usage };
+    } catch {
+      return { ok: false, error: 'bad-output', usage: r.usage };
+    }
+  },
+  cancel: () => ai.cancel(),
+});
+
 /**
  * 안드로이드(Capacitor) 구현. 네이티브 일은 `AndroidBridge`(apps/android의 Kotlin 플러그인)가 한다.
  * - 파일 열기는 WebView의 파일 선택(input)을 그대로 쓰고, 저장은 시스템 문서 창(SAF)으로 한다.
@@ -184,6 +212,7 @@ export function createAndroidPlatform(
     notify: (req) => bridge.device.notify(req),
     capture: androidCapture(bridge, opts.capture ?? {}),
     overlay: androidOverlay(bridge),
+    ...(bridge.ai ? { ai: androidAi(bridge.ai) } : {}),
     window: {
       setTitle: (t) => {
         document.title = t;

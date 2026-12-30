@@ -1,7 +1,8 @@
 /**
- * U.A.F. 게임위드 435363 https://gamewith.jp/uma-musume/article/show/435363 (일본 서버) "目標外のレースは出走しなくてOK",
- * "賢さトレーニングも体力を消費" (2026-12-25 확인). 팬 수 기준은 있지만 같은 글이 목표 밖 레이스를 권하지 않아 대안으로 내지 않는다
+ * U.A.F. GameTora https://gametora.com/umamusume/uaf (일본 서버, 2026-12-25 확인) "Resting, racing, or going on an outing will
+ * boost the discipline level increase by 3 in the next turn. This effect does not stack". 지능 훈련도 체력을 15 쓴다(같은 글의 표).
+ * 둘 다 순서를 바꾸는 근거는 아니라 ⓘ에만 적는다
  */
 import type { ScenarioStyle } from '../types.ts';
 
-export const uaf: ScenarioStyle = {};
+export const uaf: ScenarioStyle = { fans: true };

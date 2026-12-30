@@ -4,6 +4,7 @@ import { FACTOR_LIMITS, type FactorCriteria } from '@uma/schema/factors';
 import { splitStars } from '@uma/domain/factors';
 import { Button, Dialog, Field, Input } from '@uma/ui';
 import { m } from './messages.ts';
+import { catalog } from './state.ts';
 import { prefsStore } from './store.ts';
 
 const prefs = persisted(prefsStore);
@@ -16,7 +17,7 @@ function parseRequired(text: string): FactorCriteria['required'] | null {
     .split(/\r?\n/)
     .map((s) => s.trim())
     .filter(Boolean)) {
-    const { name, stars } = splitStars(line);
+    const { name, stars } = splitStars(line, (n) => !!catalog.value?.get(n));
     if (!name || stars == null) return null;
     out.push({ name: name.slice(0, FACTOR_LIMITS.name), stars });
   }

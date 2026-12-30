@@ -66,6 +66,17 @@ describe('격차 모델', () => {
 });
 
 describe('resolveKrDate · 출시 판정', () => {
+  it('한국 미출시로 확인한 항목은 모델로 예상하지 않는다(D404)', () => {
+    const dates = {
+      krDate: null,
+      krEstimated: null,
+      jpDate: '2025-02-14',
+      krUnreleased: true as const,
+    };
+    expect(resolveKrDate(dates, model)).toEqual({ date: null, estimated: false, source: 'none' });
+    expect(releaseState(dates, '2026-12-30', model)).toBe('unknown');
+    expect(isVisible(dates, false, '2026-12-30')).toBe(false);
+  });
   const kr = { krDate: '2026-12-10', krEstimated: null, jpDate: '2025-08-21' };
   const jpOnly = { krDate: null, krEstimated: '2027-12-31', jpDate: '2026-09-11' };
   const none = { krDate: null, krEstimated: null, jpDate: null };

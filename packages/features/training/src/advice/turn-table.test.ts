@@ -14,12 +14,13 @@ import { parseMood, replay } from '@uma/domain/training';
 import truthGoal from '../../../../../fixtures/capture/truth-goal.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
 import truth132 from '../../../../../fixtures/capture/tablet/truth-132.json';
+import truth143 from '../../../../../fixtures/capture/tablet/truth-143.json';
 import cards from '../../../../data/generated/cards.json';
 import races from '../../../../data/generated/races.json';
 import { planViews } from './view.ts';
 
 type Turn = [
-  set: 130 | 132,
+  set: 130 | 132 | 143,
   captures: string[],
   turn: number,
   turnsLeft: number,
@@ -56,7 +57,11 @@ const TURNS: Turn[] = [
 const GOALS = truthGoal.goals as Record<string, AdviceTurn['goal']>;
 /** 스틸 인 러브(잔디·마일·중거리 A). 덱은 모르는 것으로 두어 힌트의 이유는 나오지 않는다 */
 const STILL = cards.items.find((c) => c.id === '109701')!;
-const MENUS = { 130: truth130.menus, 132: truth132.menus } as unknown as Record<
+const MENUS = {
+  130: truth130.menus,
+  132: truth132.menus,
+  143: truth143.menus,
+} as unknown as Record<
   number,
   Record<string, TrainingMenuRead & { island: TrainingMenuRead['island'] | null }>
 >;
@@ -82,7 +87,11 @@ const SPECIAL: Record<string, [friends: number, hint: boolean]> = {
   '132/48': [1, true],
 };
 
-function adviceAt([set, captures, turn, turnsLeft, energy, mood, stats]: Turn) {
+/** veiled = 실패율을 못 읽은 것으로 볼 훈련 */
+function adviceAt(
+  [set, captures, turn, turnsLeft, energy, mood, stats]: Turn,
+  veiled: readonly string[] = [],
+) {
   const input: AdviceInput = {
     state: replay([]),
     turn: {
@@ -108,6 +117,7 @@ function adviceAt([set, captures, turn, turnsLeft, energy, mood, stats]: Turn) {
       const special = SPECIAL[`${set}/${turn}`];
       return {
         ...read,
+        ...(veiled.includes(c.slice(3)) ? { failRate: null } : {}),
         ...(island ? { island } : {}),
         islandSpecial: special
           ? { state: 'ready' as const, friends: special[0], hint: special[1] }
@@ -127,7 +137,10 @@ describe('실제 턴의 추천과 대안', () => {
       const rows = adviceAt(t).filter((a) => a.role);
       return [
         `${t[0]}/${t[2]}턴 체력 ${t[4] ?? '?'}·${t[5]}`,
-        ...rows.map((a) => `${a.role === 'pick' ? '추천' : '대안'} ${a.title}: ${a.reason}`),
+        ...rows.map(
+          (a) =>
+            `${a.role === 'pick' ? '추천' : '대안'} ${a.title}: ${a.reason}${a.scope?.includes('눌러 보기') ? ` [${a.scope}]` : ''}`,
+        ),
         ...(rows.length ? [] : ['없음']),
       ].join('\n    ');
     });
@@ -135,42 +148,36 @@ describe('실제 턴의 추천과 대안', () => {
       "
       130/2턴 체력 100·보통
           추천 스피드: 우정 쌓을 서포트 3명, 클래식 6월까지 쌓아 두면 좋아요
-          대안 외출: 우정 훈련이 적은 턴이에요. 의욕은 보통이에요
       130/4턴 체력 60·보통
           없음
       130/8턴 체력 90·보통
-          추천 섬 특훈: 다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요
+          추천 섬 특훈: 서포트의 우정이 오르고 특훈권도 안 버려져요
           대안 스태미나: 우정 쌓을 서포트 3명, 눌러 본 훈련 중 모든 면에서 앞서요
       130/9턴 체력 71·보통
           추천 근성: 우정 쌓을 서포트 2명, 클래식 6월까지 쌓아 두면 좋아요
-          대안 외출: 우정 훈련이 적은 턴이에요. 의욕은 보통이에요
       130/11턴 체력 30·보통
           추천 휴식: 체력 30%, 눌러 본 훈련은 실패율이 38%부터예요
-          대안 파워: 우정 쌓을 서포트 2명, 실패 38%, 클래식 6월까지 쌓아 두면 좋아요
       130/13턴 체력 100·보통
-          추천 섬 특훈: 다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요
-          대안 스태미나: 우정 쌓을 서포트 3명, 클래식 6월까지 쌓아 두면 좋아요
+          추천 스태미나: 우정 쌓을 서포트 3명, 클래식 6월까지 쌓아 두면 좋아요
       130/15턴 체력 60·보통
-          추천 섬 특훈: 다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요
-          대안 레이스: 목표까지 팬 3,752명 모자라요. 잔디·마일 적성이 맞아요
+          추천 레이스: 코스모스상: 목표까지 팬 3,752명 모자라요. 특훈권이 버려질 수 있어요
       130/17턴 체력 70·보통
-          추천 섬 특훈: 우정 훈련 2명이에요. 모든 스탯이 함께 올라요
-          대안 스피드: 우정 훈련 2명, 눌러 본 훈련 중 모든 면에서 앞서요
+          추천 스피드: 우정 훈련 2명, 눌러 본 훈련 중 모든 면에서 앞서요
+          대안 레이스: 삿포로 주니어 스테이크스 외 2개: 목표까지 팬 3,752명 모자라요. 잔디·마일 적성이 맞아요
       130/18턴 체력 49·저조
           추천 휴식: 체력 49%, 눌러 본 훈련은 실패율이 6%부터예요
           대안 외출: 의욕이 저조예요. 외출하면 의욕이 오를 수 있어요
       130/19턴 체력 61·저조
           추천 외출: 의욕이 저조예요. 외출하면 의욕이 오를 수 있어요
-          대안 스태미나: 우정 훈련, 눌러 본 훈련 중 모든 면에서 앞서요
+          대안 스태미나: 우정 훈련, 모자란 스태미나를 가장 많이 채워요
       130/23턴 체력 49·보통
-          추천 스피드: 우정 훈련 3명, 실패 2%, 스탯이 평소보다 더 올라요
-          대안 휴식: 체력 49%, 눌러 본 훈련은 실패율이 2%부터예요
+          추천 섬 특훈: 우정 훈련 3명이에요. 섬 특훈은 우정이 많을수록 좋아요
+          대안 스피드: 우정 훈련 3명, 실패 2%, 스탯이 평소보다 더 올라요
       130/25턴 체력 95·보통
-          추천 섬 특훈: 우정 훈련 2명이에요. 모든 스탯이 함께 올라요
-          대안 스피드: 우정 훈련, 눌러 본 훈련 중 모든 면에서 앞서요
+          추천 스피드: 우정 훈련, 눌러 본 훈련 중 모든 면에서 앞서요
+          대안 섬 특훈: 다음 특훈권이 곧 나와요. 그 전에 쓰지 않으면 버려져요
       132/25턴 체력 95·보통
-          추천 섬 특훈: 우정 훈련 2명이에요. 모든 스탯이 함께 올라요
-          대안 스피드, 스태미나 눌러 보기: 무지개 테두리가 떴어요. 눌러서 상승량을 확인해 보세요
+          추천 스피드, 스태미나 눌러 보기: 무지개 테두리가 떴어요. 눌러서 상승량을 확인해 보세요
       132/28턴 체력 80·보통
           추천 파워: 우정 훈련, 눌러 본 훈련 중 모든 면에서 앞서요
           대안 스태미나 눌러 보기: 무지개 테두리가 떴어요. 눌러서 상승량을 확인해 보세요
@@ -183,7 +190,7 @@ describe('실제 턴의 추천과 대안', () => {
           대안 지능 눌러 보기: 무지개 테두리가 떴어요. 눌러서 상승량을 확인해 보세요
       132/35턴 체력 100·양호
           추천 스피드: 우정 훈련, 눌러 본 훈련 중 모든 면에서 앞서요
-          대안 레이스: 우정 훈련 서포트가 2명이 안 돼요. 잔디·마일 적성이 맞아요
+          대안 레이스: 야스다 기념 외 3개: 눌러 본 훈련에 우정과 스킬 Pt가 적어요. 팬 15,000명 필요
       132/37턴 체력 82·양호
           없음
       132/46턴 체력 ?·최상
@@ -198,4 +205,47 @@ describe('실제 턴의 추천과 대안', () => {
       "
     `);
   });
+});
+
+/** APK 143의 합숙 두 턴(D337). 체력은 정답에 없어 모르는 것으로 둔다. 서포트의 얼굴도 정답에 없다 */
+describe('결함이 난 턴', () => {
+  const all = (turn: number) =>
+    ['speed', 'stamina', 'power', 'guts', 'wit'].map((s) => `${turn}_${s}`);
+  it.each([
+    [
+      38,
+      6,
+      [906, 658, 506, 418, 491],
+      ['speed', 'guts', 'wit'],
+      {
+        읽음: ['pick 지능: 우정 훈련, 모자란 지능을 가장 많이 채워요'],
+        '못 읽음': [
+          'pick 스피드, 근성, 지능 다시 눌러 보기: 실패율을 못 읽었어요. 다시 눌러 확인해 보세요',
+          'alt 파워: 모자란 스탯을 54만큼 채우지만 실패 3%예요',
+        ],
+      },
+    ],
+    [
+      39,
+      5,
+      [953, 671, 513, 423, 495],
+      ['guts', 'wit'],
+      {
+        읽음: ['pick 지능: 눌러 본 훈련 중 혼자 실패율이 0%예요'],
+        '못 읽음': [
+          'pick 근성, 지능 다시 눌러 보기: 실패율을 못 읽었어요. 다시 눌러 확인해 보세요',
+        ],
+      },
+    ],
+  ] as const)(
+    '%i턴: 못 읽은 것이 있으면 다시 눌러 보게 한다',
+    (turn, left, stats, veiled, want) => {
+      const t: Turn = [143, all(turn), turn, left, null, '최상', [...stats]];
+      const say = (v: readonly string[]) =>
+        adviceAt(t, v)
+          .filter((a) => a.role)
+          .map((a) => `${a.role} ${a.title}: ${a.reason}`);
+      expect({ 읽음: say([]), '못 읽음': say(veiled) }).toEqual(want);
+    },
+  );
 });

@@ -88,7 +88,7 @@ const plan = (i: AdviceInput, ...off: AdviceGroup[]) => {
           ? `press:${c.stats.join(',')}`
           : c.kind === 'rest'
             ? `rest:${c.why}`
-            : c.kind === 'race' && c.last
+            : c.kind === 'race' && c.why !== 'entry' && c.last
               ? 'race!'
               : c.kind,
   );
@@ -153,7 +153,7 @@ describe('체력과 의욕', () => {
   it('체력 50 이하: 실패율 0%인 훈련이 없으면 휴식, 있으면 훈련이고 휴식은 대안이다', () => {
     expect(plan(input({ energy: 42 }))).toEqual(['rest:energy', null]);
     const risky = press('speed', { ...FRIEND, failRate: 12 });
-    expect(plan(input({ energy: 42 }, [risky]))).toEqual(['rest:energy', 'speed']);
+    expect(plan(input({ energy: 42 }, [risky]))).toEqual(['rest:energy', null]);
     expect(trainingAdvice(input({ energy: 42 }, [risky])).pick).toMatchObject({ minFail: 12 });
     expect(plan(input({ energy: 42 }, [press('speed', FRIEND)]))).toEqual(['speed', 'rest:energy']);
   });
@@ -161,7 +161,7 @@ describe('체력과 의욕', () => {
     const tired = (...menus: TrainingMenuRead[]) => plan(input({ energy: 42 }, menus));
     const friend = (failRate: number) => press('speed', { ...FRIEND, failRate });
     expect(tired(friend(10))).toEqual(['speed', 'rest:energy']);
-    expect(tired(friend(11))).toEqual(['rest:energy', 'speed']);
+    expect(tired(friend(11))).toEqual(['rest:energy', null]);
     const build = press('power', { partners: [face('wit'), face('guts')], failRate: 4 });
     expect(tired(build)).toEqual(['rest:energy', 'power']);
     expect(tired(press('speed', { failRate: 3 }), press('power', { failRate: 4 }))[0]).toBe(
@@ -187,7 +187,7 @@ describe('훈련끼리', () => {
     expect(trainingAdvice(i).pick).toMatchObject({ best: true, fillsMost: null, seen: 2 });
   });
   it('추천보다 나은 점이 있으면 대안으로, 나은 점과 못한 점을 함께', () => {
-    const power = press('power', { gains: [0, 0, 16, 0, 0], failRate: 12 });
+    const power = press('power', { gains: [0, 0, 16, 0, 0], failRate: 9 });
     const i = input({}, [press('speed', FRIEND), power]);
     expect(plan(i)).toEqual(['speed', 'power']);
     expect(trainingAdvice(i).pick).toMatchObject({ best: false });
@@ -195,13 +195,13 @@ describe('훈련끼리', () => {
       versus: { better: 'fill', by: 6, worse: 'fail' },
     });
   });
-  it('실패율이 10%를 넘는 훈련은 뒤다. 10%까지는 0%와 같은 줄이고, 다른 점이 같으면 낮은 쪽이다. 채우는 양은 모자란 스탯만 센다', () => {
+  it('실패율이 10%를 넘는 훈련은 대안도 아니다(D386). 10%까지는 0%와 같은 줄이고, 다른 점이 같으면 낮은 쪽이다. 채우는 양은 모자란 스탯만 센다', () => {
     const near = press('speed', { ...FRIEND, failRate: 10 });
     expect(plan(input({}, [near, press('power')]))).toEqual(['speed', 'power']);
     expect(plan(input({}, [press('speed', { failRate: 3 }), press('power')]))[0]).toBe('power');
     const friend = press('speed', { ...FRIEND, failRate: 11 });
     const safe = input({}, [friend, press('power')]);
-    expect(plan(safe)).toEqual(['power', 'speed']);
+    expect(plan(safe)).toEqual(['power', null]);
     expect(trainingAdvice(safe).pick).toMatchObject({ onlySafe: true });
     // 근성은 목표가 없어 채우는 양이 0이다
     expect(plan(input({}, [press('guts'), press('power')]))).toEqual(['power', null]);
@@ -214,7 +214,7 @@ describe('훈련끼리', () => {
   it('0%인 훈련이 추천할 이유가 없으면, 체력이 낮을 때 휴식이 먼저다', () => {
     const risky = press('speed', { ...FRIEND, failRate: 35 });
     const i = input({ energy: 20 }, [press('wit'), risky], { targetStats: null });
-    expect(plan(i)).toEqual(['rest:energy', 'speed']);
+    expect(plan(i)).toEqual(['rest:energy', null]);
   });
   it('가장 많이 채우는 스탯의 이름은 그 스탯도 앞설 때만 말한다', () => {
     const a = press('speed', { gains: [10, 0, 8, 0, 0] });

@@ -8,12 +8,13 @@ import {
   geneReference,
   slotPath,
   swapBranches,
+  type Draft,
   type DraftNode,
   type NodeEvaluation,
   type PositionMode,
 } from '@uma/domain/lineage';
 import { Badge, Button, Checkbox, Field, HelpIcon, Input, Segmented, Select, toast } from '@uma/ui';
-import { setDraft } from './actions.ts';
+import { editDraft } from './actions.ts';
 import { characterAt, type PlannerCtx } from './context.ts';
 import { apt, grade, m } from './messages.ts';
 import { adviceSummary } from './TreeNode.tsx';
@@ -176,10 +177,10 @@ export function BranchTools({
     .filter((k) => k !== i)
     .map((k) => ({ value: String(k), label: `#${k} ${m.slotName(k, slotPath(k))}` }));
   const t = Number(target || targets[0]!.value);
-  const token = () => Date.now().toString(36);
-  const edit = (fn: () => readonly DraftNode[]) => {
+  const edit = (fn: (draft: Draft, opts: { token: string; output: AptitudeKey }) => Draft) => {
+    const token = Date.now().toString(36);
     try {
-      void setDraft(fn());
+      void editDraft(ctx.inputs.runner?.id, (draft) => fn(draft, { token, output }));
     } catch (e) {
       toast.error(m.failure(asFailure(e)));
     }
@@ -191,22 +192,14 @@ export function BranchTools({
       </Field>
       <Button
         size="sm"
-        onClick={() =>
-          edit(() => copyBranch(ctx.editDraft, i, t, { single: true, token: token(), output }))
-        }
+        onClick={() => edit((d, opts) => copyBranch(d, i, t, { single: true, ...opts }))}
       >
         {m.actions.copyOne}
       </Button>
-      <Button
-        size="sm"
-        onClick={() => edit(() => copyBranch(ctx.editDraft, i, t, { token: token(), output }))}
-      >
+      <Button size="sm" onClick={() => edit((d, opts) => copyBranch(d, i, t, opts))}>
         {m.actions.copyBranch}
       </Button>
-      <Button
-        size="sm"
-        onClick={() => edit(() => swapBranches(ctx.editDraft, i, t, { token: token(), output }))}
-      >
+      <Button size="sm" onClick={() => edit((d, opts) => swapBranches(d, i, t, opts))}>
         {m.actions.swap}
       </Button>
     </div>

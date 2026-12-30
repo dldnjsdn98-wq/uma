@@ -6,32 +6,37 @@ import { Button, HelpIcon, Notice, toast } from '@uma/ui';
 import { saveRunner } from '../actions.ts';
 import type { RunnersData } from '../data.ts';
 import { m } from '../messages.ts';
-import { dropUnconfirmed } from '../model.ts';
+import { dropUnconfirmed, emptied } from '../model.ts';
 import {
   applyReads,
   cardsDiffer,
+  confirmedDiffs,
   countChanged,
   hasOtherReads,
   mergeCards,
   mergeReads,
   type MergedReads,
+  type StatDiff,
 } from '../recognize/merge.ts';
 import { ownSkills, type SkillReads } from '../recognize/skill-text.ts';
 import type { Runner } from '../store.ts';
 import type { SkillNames } from '../view.ts';
-import { CardOffer } from './CardOffer.tsx';
+import { CardOffer, cardTitle } from './CardOffer.tsx';
 import { Group } from './Group.tsx';
+import { OtherRunner } from './OtherRunner.tsx';
 import { SkillHints } from './SkillHints.tsx';
 
 const log = createLogger('runners');
 
 /** 한 번에 읽은 사진들의 결과. 본체 고유와 계승은 넣을 때의 카드로 가른다 */
-interface Found extends ReturnType<typeof mergeCards> {
+export interface Found extends ReturnType<typeof mergeCards> {
   values: MergedReads;
   /** 스킬 탭 사진이 하나도 없음 */
   otherTab: boolean;
   /** 고른 카드와 다른 우마무스메라 아직 넣지 않았음 */
   held: boolean;
+  /** 확인한 스탯과 분명히 다른 칸들. 있으면 다른 주자로 보고 아직 넣지 않았음(D351) */
+  diffs: StatDiff[];
   /** 넣다가 저장에 실패했음. 다시 넣는 것은 사용자가 누른다 */
   failed?: boolean;
 }
@@ -41,6 +46,8 @@ export function PhotoField({
   runner,
   edit,
   withCard,
+  onNew,
+  initial,
   data,
   names,
 }: {
@@ -48,18 +55,22 @@ export function PhotoField({
   edit: (fn: (r: Runner) => Runner) => void;
   /** 카드를 바꾼 주자 */
   withCard: (r: Runner, cardId: string) => Runner;
+  /** 읽은 값으로 새 주자를 만들고 그 주자로 옮긴다 */
+  onNew: (found: Found) => void;
+  /** 이 주자를 만든 사진. 우마무스메 제안과 비슷한 스킬을 이어서 보여 준다 */
+  initial?: Found | undefined;
   data: RunnersData;
   names: SkillNames;
 }) {
   const platform = usePlatform();
   const [progress, setProgress] = useState<string | null>(null);
-  const [reads, setReads] = useState<SkillReads | null>(null);
-  const [found, setFound] = useState<Found | null>(null);
-  /** 읽는 동안 카드를 바꿀 수 있어 지금 값을 본다 */
-  const cardId = useRef(runner.cardId);
-  cardId.current = runner.cardId;
+  const [reads, setReads] = useState<SkillReads | null>(initial?.values.skills ?? null);
+  const [found, setFound] = useState<Found | null>(initial ?? null);
+  /** 읽는 동안 주자를 고칠 수 있어 지금 값을 본다 */
+  const latest = useRef(runner);
+  latest.current = runner;
   /** 앞서 넣은 사진의 후보. 서랍을 닫으면 잊고, 그 뒤로는 스탯으로만 가른다 */
-  const lastCards = useRef<readonly string[]>([]);
+  const lastCards = useRef<readonly string[]>(initial?.cardIds ?? []);
   const abort = useRef<AbortController | null>(null);
   // 드로어를 닫거나 다른 주자로 바꾸면 읽기를 멈춘다
   useEffect(() => () => abort.current?.abort(), []);
@@ -91,16 +102,58 @@ export function PhotoField({
       if (held) setFound({ ...from, failed: true });
       return;
     }
-    if (cardIds.length > 0 || other) lastCards.current = cardIds;
+    // [값만 넣기]는 사진의 후보를 물리고 지금 카드의 값으로 넣은 것이다(D281)
+    if (held && !change && runner.cardId) lastCards.current = [runner.cardId];
+    else if (cardIds.length > 0 || other) lastCards.current = cardIds;
     setReads(values.skills);
     if (added > 0) toast.success(m.photo.added(added));
     else toast.show(m.photo.none, { tone: 'warning' });
     if (otherTab) toast.show(m.photo.otherTab, { tone: 'warning' });
   };
 
+  /** 이 주자의 값을 모두 비우고 사진의 값으로 바꾼다. 카드는 그대로 두고 제안만 한다 */
+  const replace = async (from: Found) => {
+    const { values, cardIds } = from;
+    const before = latest.current;
+    let added = 0;
+    setFound(null);
+    const saved = await saveRunner(runner.id, (r) => {
+      // 다른 우마무스메의 사진이면 지금 카드의 고유로 보지 않는다
+      const mine = r.cardId && !cardsDiffer([r.cardId], cardIds) ? r.cardId : null;
+      const base = r.cardId ? withCard(emptied(r), r.cardId) : emptied(r);
+      const next = applyReads(base, { ...values, skills: own(values.skills, mine) });
+      added = countChanged(base, next);
+      return next;
+    });
+    if (!saved) {
+      setFound(from);
+      return;
+    }
+    lastCards.current = cardIds;
+    setFound({ ...from, held: false, diffs: [] });
+    setReads(values.skills);
+    toast.success(m.photo.replaced(added), {
+      duration: 8000,
+      action: {
+        label: m.runners.undo,
+        onClick: () => {
+          setFound(null);
+          setReads(null);
+          void saveRunner(before.id, () => before);
+        },
+      },
+    });
+  };
+
   // 묻는 동안 사진의 카드를 직접 골랐으면 같은 카드이므로 바로 넣는다
   useEffect(() => {
-    if (found?.held && !found.failed && runner.cardId && found.cardIds.includes(runner.cardId))
+    if (
+      found?.held &&
+      !found.diffs.length &&
+      !found.failed &&
+      runner.cardId &&
+      found.cardIds.includes(runner.cardId)
+    )
       void insert(found);
   }, [found, runner.cardId]);
 
@@ -132,16 +185,19 @@ export function PhotoField({
       );
       if (control.signal.aborted) return;
       const { cardIds, mixed } = mergeCards(photos);
-      const now = cardId.current;
+      const values = mergeReads(photos);
+      const { cardId: now } = latest.current;
       const next: Found = {
         cardIds,
         mixed,
-        values: mergeReads(photos),
+        values,
         otherTab: photos.every((p) => p.tab === 'other'),
         held: now != null && cardIds.length > 0 && !cardIds.includes(now),
+        diffs: mixed ? [] : confirmedDiffs(latest.current, values),
       };
       setFound(next);
       setReads(null);
+      if (next.diffs.length) return;
       if (next.held) toast.show(m.photo.held, { tone: 'warning' });
       else if (!mixed) await insert(next);
     } catch (e) {
@@ -152,6 +208,9 @@ export function PhotoField({
       if (abort.current === control) setProgress(null);
     }
   };
+
+  const only = found?.cardIds.length === 1 ? data.catalog.card(found.cardIds[0]!) : undefined;
+  const photoCard = only ? cardTitle(only) : null;
 
   return (
     <Group
@@ -174,8 +233,16 @@ export function PhotoField({
           <Notice tone="warn">{m.photo.mixed}</Notice>
         </div>
       )}
+      {found && found.diffs.length > 0 && (
+        <OtherRunner
+          diffs={found.diffs}
+          card={photoCard}
+          onNew={() => onNew(found)}
+          onReplace={() => void replace(found)}
+        />
+      )}
       <CardOffer
-        cardIds={found?.cardIds ?? []}
+        cardIds={found && !found.diffs.length ? found.cardIds : []}
         current={runner.cardId}
         catalog={data.catalog}
         onCard={(id) => {

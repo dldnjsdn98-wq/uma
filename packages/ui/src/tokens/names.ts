@@ -67,8 +67,13 @@ export const SCALE_TOKENS = [
   'text-xl',
   'text-2xl',
   'text-3xl',
+  /** 문장 제목(PageHeader kind="sentence")과 버블 창의 문장 제목 */
+  'text-sentence',
+  'text-sentence-sm',
   'weight-regular',
   'weight-strong',
+  /** 문장 제목·덩어리 제목·큰 버튼 */
+  'weight-bold',
   'weight-heavy',
   'leading',
   'tracking-tight',
@@ -89,6 +94,8 @@ export const SCALE_TOKENS = [
   'rail-line-width',
   'pedigree-line-width',
   'control-h',
+  /** 화면의 주요 버튼(Button lg) */
+  'action-h',
   'row-h',
   'row-pad',
   'touch-min',

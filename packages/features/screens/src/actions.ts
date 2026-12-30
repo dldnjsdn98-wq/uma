@@ -42,6 +42,21 @@ function displayName(file: Blob): string {
   return GENERIC_NAME.test(name) ? '' : name.slice(0, NAME_MAX);
 }
 
+/**
+ * 사진은 넣었지만 레코드는 아직 쓰지 않았을 수 있는 소유자. 정리(`reconcileScreens`)가 고아로 보고
+ * 지우지 않게 표시한다(D297). 잠그지 않으므로 여러 장을 더하는 동안 다른 작업이 기다리지 않는다.
+ */
+const adding = new Set<string>();
+
+async function whileAdding<T>(owner: string, task: () => Promise<T>): Promise<T> {
+  adding.add(owner);
+  try {
+    return await task();
+  } finally {
+    adding.delete(owner);
+  }
+}
+
 /** 사진을 보관한다. 한 장씩 media에 넣고 레코드를 쓴다(실패한 장은 건너뜀). */
 export async function addScreens(
   deps: ScreensDeps,
@@ -60,29 +75,32 @@ export async function addScreens(
       continue;
     }
     const id = createId('s');
-    let mediaId: string | null = null;
-    try {
-      const info = await deps.media.put(file, { owner: ownerOf(id) });
-      mediaId = info.id;
-      const value: ScreenItem = {
-        mediaId,
-        name: displayName(file),
-        createdAt: now().toISOString(),
-        tags: [],
-        memo: '',
-        width: info.width,
-        height: info.height,
-        size: info.size,
-        source,
-      };
-      await deps.items.put(id, value);
-      result.added.push({ id, value });
-    } catch (e) {
-      log.warn('사진을 보관하지 못했습니다', (e as Error).message);
-      if (mediaId) await deps.media.release(mediaId, ownerOf(id)).catch(() => undefined);
-      if (e instanceof MediaError) result.rejected++;
-      else result.failed++;
-    }
+    const owner = ownerOf(id);
+    await whileAdding(owner, async () => {
+      let mediaId: string | null = null;
+      try {
+        const info = await deps.media.put(file, { owner });
+        mediaId = info.id;
+        const value: ScreenItem = {
+          mediaId,
+          name: displayName(file),
+          createdAt: now().toISOString(),
+          tags: [],
+          memo: '',
+          width: info.width,
+          height: info.height,
+          size: info.size,
+          source,
+        };
+        await deps.items.put(id, value);
+        result.added.push({ id, value });
+      } catch (e) {
+        log.warn('사진을 보관하지 못했습니다', (e as Error).message);
+        if (mediaId) await deps.media.release(mediaId, owner).catch(() => undefined);
+        if (e instanceof MediaError) result.rejected++;
+        else result.failed++;
+      }
+    });
   }
   return result;
 }
@@ -135,9 +153,12 @@ export function updateScreen(
 
 /** 레코드가 가리키지 않는 '보관함 소유' 참조를 정리한다(앱 시작 때 한 번). */
 export async function reconcileScreens(deps: ScreensDeps): Promise<number> {
-  const live = new Set((await deps.items.list()).map((e) => ownerOf(e.id)));
+  // 순서가 중요하다: 사진 목록 → 더하는 중인 것 → 레코드. 목록에 있는 사진은 레코드가 이미 있거나 더하는 중이다
+  const infos = await deps.media.list();
+  const live = new Set(adding);
+  for (const e of await deps.items.list()) live.add(ownerOf(e.id));
   let released = 0;
-  for (const info of await deps.media.list()) {
+  for (const info of infos) {
     for (const owner of info.owners) {
       if (owner.startsWith(OWNER_PREFIX) && !live.has(owner)) {
         await deps.media.release(info.id, owner);
@@ -216,13 +237,16 @@ export function screensBackupSlice(getDeps: () => ScreensDeps): BackupSlice {
       const restored = new Map<string, string>(); // 항목 id → 새 사진 id
       for (const { id, value, media } of data.items) {
         try {
-          const info = await deps.media.put(blobs.get(media)!, {
-            id: value.mediaId,
-            owner: ownerOf(id),
-            createdAt: value.createdAt,
+          const owner = ownerOf(id);
+          await whileAdding(owner, async () => {
+            const info = await deps.media.put(blobs.get(media)!, {
+              id: value.mediaId,
+              owner,
+              createdAt: value.createdAt,
+            });
+            await deps.items.put(id, { ...value, mediaId: info.id });
+            restored.set(id, info.id);
           });
-          await deps.items.put(id, { ...value, mediaId: info.id });
-          restored.set(id, info.id);
         } catch (e) {
           failed.push(media);
           log.warn(`백업 사진을 복원하지 못했습니다: ${media}`, (e as Error).message);

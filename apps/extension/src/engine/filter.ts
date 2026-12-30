@@ -159,12 +159,22 @@ export function summarizeFriend(
 
 /* ───────── 판정 ───────── */
 
-function passColor(s: FriendSummary, kind: InvenKind, c: ColorCondition): boolean {
-  if (!c.name && c.minStars <= 0) return true;
-  const need = Math.max(1, c.minStars);
-  return s.rows.some(
-    (r) => r.kind === kind && (!c.name || r.name === c.name) && r.stars !== null && r.stars >= need,
-  );
+const hasColor = (c: ColorCondition) => !!c.name || c.minStars > 0;
+
+const meetsColor = (r: SummaryRow, c: ColorCondition) =>
+  (!c.name || r.name === c.name) && r.stars !== null && r.stars >= Math.max(1, c.minStars);
+
+const passColor = (s: FriendSummary, kind: InvenKind, c: ColorCondition) =>
+  !hasColor(c) || s.rows.some((r) => r.kind === kind && meetsColor(r, c));
+
+/** 집계 범위에 별이 있는 청·적인자. 조건에 맞은 것을 앞에, 그 안에서는 청인자를 앞에 둔다. */
+export function colorRows(s: FriendSummary, f: Pick<FilterSettings, 'blue' | 'red'>): SummaryRow[] {
+  const of = (kind: InvenKind, c: ColorCondition) =>
+    s.selected
+      .filter((r) => r.kind === kind)
+      .map((row) => ({ row, hit: hasColor(c) && meetsColor(row, c) }));
+  const all = [...of('st', f.blue), ...of('ap', f.red)];
+  return [...all.filter((x) => x.hit), ...all.filter((x) => !x.hit)].map((x) => x.row);
 }
 
 /**

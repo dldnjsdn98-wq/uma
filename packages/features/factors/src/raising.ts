@@ -4,7 +4,7 @@ import { mergeRaising, type MergedRaising } from '@uma/domain/factors';
 import type { IntentPayload } from '@uma/schema';
 import { FactorRaising, FactorRaisingInput, type FactorIndividual } from '@uma/schema/factors';
 import type { KeyedStore } from '@uma/storage';
-import { inOrder } from './reroll/queue.ts';
+import { createQueue, inOrder } from './reroll/queue.ts';
 
 export interface RaisingDeps {
   individuals: KeyedStore<FactorIndividual>;
@@ -16,6 +16,25 @@ export interface RaisingDeps {
 export interface RaisingRecord {
   individualId: string;
   raising: FactorRaising;
+}
+
+/**
+ * 개체를 읽고 고쳐 쓰는 일은 차례로 한다(저장·삭제·육성 카드 채우기가 서로의 값을 덮지 않게).
+ * `inOrder` 안에서도 부르므로 줄을 따로 둔다. 이 안에서 `inOrder`를 기다리면 안 된다.
+ */
+export const inIndividualOrder = createQueue();
+
+/** 키운 정보로 육성마를 알면 개체의 비어 있는 육성 카드를 채운다(D347). 이미 정한 카드는 바꾸지 않는다 */
+const fillCardId = (deps: Pick<RaisingDeps, 'individuals'>, id: string, trainee: string | null) =>
+  inIndividualOrder(async () => {
+    const ind = trainee ? await deps.individuals.get(id) : undefined;
+    if (ind && ind.cardId === null) await deps.individuals.put(id, { ...ind, cardId: trainee });
+  });
+
+/** 육성 카드를 채우지 않던 때에 연결한 개체와 옛 백업을 채운다 */
+export async function fillCardIds(deps: RaisingDeps): Promise<void> {
+  for (const { individualId, raising } of await listRaisings(deps))
+    await fillCardId(deps, individualId, raising.trainee);
 }
 
 const LINK = 'factors.linkRaising';
@@ -48,10 +67,12 @@ function write(
       hintSkillIds: [...new Set(input.hintSkillIds)],
     };
     const old = keep ? await deps.raisings.get(individualId) : undefined;
+    const raising = old ? previewRaising(old, next, (id) => known.has(id)).raising : next;
     await deps.raisings.put(individualId, {
-      ...(old ? previewRaising(old, next, (id) => known.has(id)).raising : next),
+      ...raising,
       updatedAt: (deps.now ?? (() => new Date()))().toISOString(),
     });
+    await fillCardId(deps, individualId, raising.trainee);
   });
 }
 

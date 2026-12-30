@@ -1,5 +1,6 @@
+import { useState } from 'preact/hooks';
 import { usePlatform } from '@uma/runtime';
-import { Badge, Button, HelpIcon, IconButton, Switch } from '@uma/ui';
+import { Badge, Button, HelpIcon, IconButton, Switch, toast } from '@uma/ui';
 import { AdviceSettings } from './advice/AdviceSettings.tsx';
 import { stalled } from './frame-watch.ts';
 import { m } from './messages.ts';
@@ -11,9 +12,12 @@ import {
   frames,
   live,
   liveDiag,
+  activeId,
   pauseLive,
+  reopenSession,
   paused,
   rolledFrom,
+  saveScreen,
   startNextRun,
   state,
   undoRollover,
@@ -61,6 +65,7 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
           {paused.value ? m.resume : m.pause}
         </Button>
       )}
+      {on && live.value?.source.kind !== 'video' && <SaveScreen />}
       {!on && onVideo && (
         <Button size="sm" variant="ghost" icon="upload" onClick={onVideo}>
           {m.video}
@@ -77,13 +82,32 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
         </span>
       )}
       {!state.value.ended && (
-        <Button size="sm" variant="ghost" icon="check" onClick={endSession}>
+        <Button size="sm" variant="ghost" icon="check" onClick={end}>
           {m.end}
+        </Button>
+      )}
+      {/* 끝낸 기록은 언제든 되살린다: 잘못 눌렀거나 기록에서 다시 열었을 때(D340) */}
+      {state.value.ended && (
+        <Button size="sm" variant="ghost" onClick={reopenSession}>
+          {m.reopen}
         </Button>
       )}
       <IconButton icon="close" label={m.records.close} onClick={() => void closeSession()} />
     </div>
   );
+}
+
+/** 잘못 누르기 쉬운 자리라 바로 되돌릴 수 있게 한다(D340) */
+function end() {
+  const id = activeId.value;
+  endSession();
+  toast.success(m.endDone, {
+    action: {
+      label: m.endUndo,
+      // 그사이 다른 기록을 열었으면 그것을 건드리지 않는다
+      onClick: () => activeId.value === id && reopenSession(),
+    },
+  });
 }
 
 /**
@@ -106,5 +130,28 @@ function LiveBadge() {
       </Badge>
       {live.value && frames.value > 0 && <span class="uma-muted">{frames.value}</span>}
     </>
+  );
+}
+
+/** 지금 화면 한 장을 보관함에 넣는다(누를 때만) */
+function SaveScreen() {
+  const [saving, setSaving] = useState(false);
+  const text = m.live.snapshot;
+  const save = async () => {
+    setSaving(true);
+    const r = await saveScreen();
+    setSaving(false);
+    if (r.status === 'saved') toast.success(text.saved(Math.round(r.ageMs / 1000), r.exact));
+    else if (r.status === 'failed') toast.error(text.failed);
+    else toast.show(text[r.status], { tone: 'warning' });
+  };
+  return (
+    <IconButton
+      size="sm"
+      icon="image"
+      label={text.action}
+      disabled={saving}
+      onClick={() => void save()}
+    />
   );
 }

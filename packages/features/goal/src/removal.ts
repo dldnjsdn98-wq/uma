@@ -67,7 +67,8 @@ export function restoreGoals(
     const next = goals.findIndex((g) => (at.get(g.id) ?? Infinity) > mine);
     goals.splice(next < 0 ? goals.length : next, 0, goal);
   }
-  const back = removed.activeId;
+  // 모두 지운 뒤 쓰지 않던 목표만 돌아와도 쓰는 목표는 있어야 한다
+  const back = removed.activeId ?? (state.activeId === null ? (goals[0]?.id ?? null) : null);
   if (back === null || state.activeId !== log.fallback) return { state: { ...state, goals }, log };
   // 사용자가 쓰던 목표가 이번에 돌아왔으면 그것, 아니면 지울 때 앱이 골라 둔 목표
   const activeId = goals.some((g) => g.id === log.chosen) ? log.chosen : back;

@@ -45,8 +45,34 @@ describe('이름이 조금 틀린 줄은 비용으로 확인한다(D208)', () =>
     expect(place('그림지 밟기', 3, null)).toEqual(['shadow', 3, false]);
     expect(placeSkillLine({ name: '그림지 밟기', hintLv: 3, cost: 126 }, skills)?.sure).toBe(false);
   });
-  it('비슷하게 가까운 다른 이름도 비용이 맞으면 확인이 필요하다', () => {
-    expect(place('선일 주저', 3, 91)![2]).toBe(false);
+  it('다른 이름과 똑같이 가깝고 비용으로도 가릴 수 없으면 어느 쪽으로도 적지 않는다(D399)', () => {
+    expect(place('선일 주저', 3, 91)).toBeNull();
+    expect(place('선일 주저', 3, null)).toBeNull();
+    // 실기기: '선입 직선◎'의 첫 글자를 잘못 읽고 비용도 16으로 읽어 '선행 직선○'이 되었다
+    const lines = [
+      ...LIST,
+      { id: 'mid1', name: '선입 직선○', cost: 130 },
+      { id: 'mid2', name: '선입 직선◎', cost: 140 },
+    ];
+    const both = { ...tiers, byId: (id: string) => lines.find((s) => s.id === id) };
+    const dictionary = buildSkillDictionary(lines);
+    for (const name of ['선일 직선○', '선일 직선◎'])
+      for (const cost of [16, null])
+        expect(placeSkillLine({ name, hintLv: 4, cost }, dictionary, both), name).toBeNull();
+    expect(
+      placeSkillLine(
+        { name: '선일 직선○', hintLv: null, cost: null, acquired: true },
+        dictionary,
+        both,
+      ),
+    ).toBeNull();
+  });
+  it('끝에 ○가 붙은 이름은 한 글자만 틀려도 비용 없이는 확실하지 않다(D399)', () => {
+    // ○를 세 글자로 세어 비슷함이 0.86이 되지만, 실제로는 다섯 글자 가운데 하나가 틀렸다
+    expect(place('선행 작선○', 4, 16)).toEqual(['lead1', 4, false]);
+    expect(place('선행 작선○', 3, 91)).toEqual(['lead1', 3, true]);
+  });
+  it('비슷하게 가까운 다른 이름의 비용을 모르면 확인이 필요하다', () => {
     // 비용을 모르는 스킬도 그 비용일 수 있다
     const more = [...LIST, { id: 'new', name: '그림책 밟기', cost: null }];
     const known = { ...tiers, byId: (id: string) => more.find((s) => s.id === id) };
@@ -61,6 +87,11 @@ describe('○와 ◎는 비용으로 가린다(D211)', () => {
       expect(place(name, 3, 98)).toEqual(['lead2', 3, true]);
     // ◎로 읽었는데 비용이 ○의 것이면 비용을 잘못 읽었을 수도 있다
     expect(place('선행 직선◎', 3, 91)).toEqual(['lead1', 3, false]);
+  });
+  it('기호를 글자로 읽었어도 비용이 하나에만 맞으면 그것이다(D335)', () => {
+    expect(place('선행 직선이', 3, 98)).toEqual(['lead2', 3, true]);
+    expect(place('선행 직선으,', 3, 91)).toEqual(['lead1', 3, true]);
+    expect(place('선행 직선이', 3, 100)).toBeNull();
   });
   it('비용으로 가릴 수 없으면 읽은 대로 두고, 기호를 놓쳤으면 정하지 않는다', () => {
     // 100 Pt는 어느 쪽의 Lv 3 값도 아니다
@@ -130,6 +161,15 @@ describe('기록에서', () => {
     // 또렷한 읽기로 Lv이 오르는 것은 그대로다
     const up = line('c', '그림자 밟기', 4, 117);
     expect(run([blur('a'), ok, up]).hints['shadow']!.hintLv).toBe(4);
+  });
+
+  it('사용자가 0으로 지운 힌트는 흐린 읽기로 되살아나지 않는다(D246)', () => {
+    const blur = (key: string) => line(key, '그림지 밟기', 1, null);
+    const off = E('m', { kind: 'set-hint', skillId: 'shadow', hintLv: 0 });
+    expect(run([blur('a'), off, blur('b')]).hints['shadow']).toBeUndefined();
+    // 또렷이 읽으면 받은 것이다
+    const clear = line('c', '그림자 밟기', 3, 126);
+    expect(run([blur('a'), off, clear]).hints['shadow']!.hintLv).toBe(3);
   });
 
   it('함께 읽은 두 스킬이 할인 없음을 가리키면 Lv 최대를 바로잡는다(D207)', () => {

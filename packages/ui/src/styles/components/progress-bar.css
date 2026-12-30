@@ -4,6 +4,8 @@
 }
 .uma-progress__label {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--uma-space-2);
   justify-content: space-between;
   color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);

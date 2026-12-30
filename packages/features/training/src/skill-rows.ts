@@ -5,6 +5,7 @@
 import { signal } from '@preact/signals';
 import type { FrameSource, ScreenKind, TrainingRecognitionEvent } from '@uma/schema/capture';
 
+type SkillEvent = Extract<TrainingRecognitionEvent, { type: 'training-skill' }>;
 type RowsEvent = Extract<TrainingRecognitionEvent, { type: 'training-skill-rows' }>;
 
 /** 한 번 부탁하면 비슷한 프레임도 받는 시간(ms). 초당 2장이라 멈춘 뒤 이름을 두 번 읽고도 남는다 */
@@ -19,6 +20,10 @@ export const watchRows = (on: boolean): void => {
 };
 
 export const skillRows = signal<RowsEvent | null>(null);
+/** 이 화면에서 읽은 줄(key)의 힌트 Lv과 비용. 이름이 흐린 줄을 확인할 때 쓴다(D377) */
+export const skillReads = signal<ReadonlyMap<string, Pick<SkillEvent, 'hintLv' | 'cost'>>>(
+  new Map(),
+);
 /** 앞으로 몇 프레임 동안 더 부탁할지 */
 let asks = 0;
 /** 스킬 화면에 들어온 뒤의 줄만 받는다. 멈추기 직전에 읽던 프레임의 줄이 늦게 오면 버린다 */
@@ -27,8 +32,13 @@ let inside = false;
 /** 화면이 바뀜: 스킬 화면이 아니면 비운다. 들어올 때 한 번 부탁해 이름을 빨리 확정한다 */
 export function onScreen(kind: ScreenKind | null): void {
   skillRows.value = null;
+  skillReads.value = new Map();
   inside = kind === 'training-skills';
   asks = inside ? 1 : 0;
+}
+
+export function onSkillRead({ key, hintLv, cost }: SkillEvent): void {
+  if (inside) skillReads.value = new Map(skillReads.value).set(key, { hintLv, cost });
 }
 
 export function onSkillRows(e: RowsEvent): void {

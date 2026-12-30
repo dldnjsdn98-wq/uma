@@ -4,7 +4,7 @@
  * 상태는 실제 `state.ts`를 쓰고, 데이터·캡처·다른 기능 selector만 바꿔 넣는다.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { FeaturePageProps } from '@uma/schema';
 import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { CaptureSourceInfo } from '@uma/capture';
@@ -14,6 +14,8 @@ import type * as CaptureNs from '@uma/capture';
 import type * as StateNs from './state.ts';
 import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+import { isFactorRun } from '@uma/domain/training';
+import { toast } from '@uma/ui';
 import { m } from './messages.ts';
 
 const nameOf = (id: string) => `카드${id}`;
@@ -101,11 +103,22 @@ vi.mock('./data.ts', async () => {
     retryLoad: async () => {
       loadFailed.value = { base: false, events: false };
     },
-    races: signal([]),
+    races: signal([
+      {
+        id: '1',
+        nameKo: '청엽상',
+        grade: 'G2',
+        terrain: 'turf',
+        distance: 2400,
+        schedule: [{ year: 2, month: 4, half: 2 }],
+      },
+    ]),
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: nameOf, support: nameOf, cardName: nameOf, supportName: nameOf },
   };
 });
@@ -152,13 +165,17 @@ vi.mock('@uma/feature-goal/selectors', async () => {
 });
 
 const started: unknown[][] = [];
+/** 기억한 창의 이름, 그 창이 지금 있는지(없으면 start()가 null) */
+let rememberedWindow: string | null = null;
+let windowOpen = true;
 const capture = {
   picker: 'app' as const,
   listSources: async () => [{ id: 'w1', name: '게임 창', remembered: true } as CaptureSourceInfo],
   start: async (...args: unknown[]) => {
     started.push(args);
-    return { kind: 'window', stop() {} };
+    return args.length || windowOpen ? { kind: 'window', stop() {} } : null;
   },
+  remembered: async () => rememberedWindow,
 };
 const platform = {
   kind: 'desktop',
@@ -194,6 +211,8 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await S.startSession({ trainee: '100101', supports: ['30001'] });
+  // 처음부터 본 육성
+  S.append({ kind: 'deck-seen', deck: {} }, 'start');
   S.append(hud('클래식급 4월 전반', [300, 200, 250, 150, 220], 340), 'h1');
   S.append(hud('클래식급 4월 후반', [1320, 210, 250, 150, 225], 1340), 'h2');
   S.append({ kind: 'event', title: '모퉁이에선 조심할게요!', choices: ['a', 'b'] }, 'e1');
@@ -201,6 +220,9 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  toast.clear();
+  rememberedWindow = null;
+  windowOpen = true;
   S.stopLive();
   for (const r of [...S.records.value]) await S.removeSession(r.id);
 });
@@ -216,6 +238,115 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn(m.startManual));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: m.deck.save }));
     await waitFor(() => expect(S.activeId.value).not.toBeNull());
+  });
+
+  it('화면 인식으로 시작된 육성에서도 [덱 고치기]로 목적과 출주표를 정하고, 다시 열면 남아 있다', async () => {
+    await S.startSession();
+    S.append(
+      {
+        kind: 'hud',
+        dateText: '클래식급 4월 전반',
+        turnsLeft: 12,
+        stats: [300, 200, 250, 150, 220],
+        skillPt: 340,
+        moodText: null,
+        energy: 80,
+      },
+      'c1:hud:h1',
+    );
+    show();
+    const dialog = () => within(screen.getByRole('dialog'));
+    const click = (name: string) => fireEvent.click(dialog().getByRole('button', { name }));
+    fireEvent.click(btn(m.deck.edit));
+    click(m.plan.purposes.factor);
+    click('출주표');
+    fireEvent.change(dialog().getByLabelText('클래식 4월 후반 레이스'), { target: { value: '1' } });
+    click(m.deck.apply);
+    expect(S.state.value).toMatchObject({
+      purpose: 'factor',
+      entries: [{ turn: 32, raceId: '1' }],
+    });
+    expect(S.state.value.turns).toHaveLength(1);
+    fireEvent.click(btn(m.deck.edit));
+    expect(dialog().getByRole('button', { name: '출주표 1개' })).toBeTruthy();
+    // 바꾸지 않고 [반영]하면 목적과 출주표는 다시 적지 않는다
+    const kinds = () => S.activeLog.value.filter((e) => /race-entries|set-purpose/.test(e.kind));
+    click(m.deck.apply);
+    expect(kinds()).toHaveLength(2);
+  });
+
+  it('인자작 덱을 불러와 시작한 뒤 덱 화면에서 다른 덱을 골라도, 이 육성의 덱·선택지·목적은 그대로다', async () => {
+    const { deckSelection } = (await import('@uma/feature-deck/selectors')) as unknown as {
+      deckSelection: { value: unknown };
+    };
+    const deck = (trainee: string, first: string) => ({
+      trainee,
+      mainDeck: [null, null, null, null, null, null],
+      factorDeck: [first, '30002', '30003', '30004', '30005', '30006'],
+      eventChoices: [{ cardId: first, eventId: 's1', choiceIndex: 0, skillIds: [] }],
+    });
+    await S.closeSession();
+    deckSelection.value = deck('100201', '30001');
+    show();
+    fireEvent.click(btn(m.startManual));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('불러오기'), { target: { value: 'factor' } });
+    fireEvent.click(dialog.getByRole('button', { name: m.deck.save }));
+    await waitFor(() => expect(S.state.value.purpose).toBe('factor'));
+    const run = () => {
+      const { deck: d, planned, purpose } = S.state.value;
+      return {
+        d,
+        planned,
+        purpose,
+        factor: isFactorRun(S.state.value, deckSelection.value as never),
+      };
+    };
+    const before = run();
+    expect(before).toMatchObject({ d: { trainee: '100201' }, factor: true });
+    expect(before.planned).toHaveLength(1);
+    deckSelection.value = { ...deck('100301', '30010'), mainDeck: before.d.supports };
+    expect(run()).toEqual(before);
+    deckSelection.value = null;
+    expect(run()).toEqual(before);
+  });
+
+  it('덱과 함께 정한 목적은 다른 덱을 불러오면 바뀌고, 직접 고른 목적은 그대로다', async () => {
+    const { deckSelection } = (await import('@uma/feature-deck/selectors')) as unknown as {
+      deckSelection: { value: unknown };
+    };
+    const six = ['30001', '30002', '30003', '30004', '30005', '30006'];
+    deckSelection.value = { trainee: null, mainDeck: six, factorDeck: six, eventChoices: [] };
+    show();
+    const edit = (source: string | null, press?: string) => {
+      fireEvent.click(btn(m.deck.edit));
+      const dialog = within(screen.getByRole('dialog'));
+      if (press) fireEvent.click(dialog.getByRole('button', { name: press }));
+      if (source)
+        fireEvent.change(dialog.getByLabelText('불러오기'), { target: { value: source } });
+      fireEvent.click(dialog.getByRole('button', { name: m.deck.apply }));
+      return S.state.value.purpose;
+    };
+    expect(edit('main')).toBe('main');
+    expect(edit('factor')).toBe('factor');
+    expect(edit(null, m.plan.purposes.main)).toBe('main');
+    expect(edit('factor')).toBe('main');
+    deckSelection.value = null;
+  });
+
+  it('덱을 고치는 사이 새 육성으로 넘어가면 창을 닫고 새 기록에 적지 않는다', async () => {
+    show();
+    fireEvent.click(btn(m.deck.edit));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: m.plan.purposes.factor }),
+    );
+    await act(async () => void (await S.startSession()));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(S.state.value.purpose).toBeNull();
+    toast.clear();
+    // 새 기록에서 다시 열 수 있다
+    fireEvent.click(btn(m.deck.edit));
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('머리에는 지금 턴, 스탯·Pt·의욕은 진행 탭 맨 위', () => {
@@ -278,6 +409,50 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn(m.hints.add));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('option', { name: /외장 탱크/ }));
     expect(S.state.value.hints['200762']!.hintLv).toBe(3);
+  });
+
+  it('힌트를 고치는 동안 줄의 순서를 두고, 떠났다 돌아오면 다시 정렬한다', () => {
+    S.setHint('200012', 2);
+    S.setHint('900001', 1);
+    show();
+    tab(m.tabs.now);
+    const order = () =>
+      within(screen.getByRole('table'))
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) =>
+          ['외장 탱크', '좋은 출발', '900001', '900002'].find((x) => r.textContent!.includes(x)),
+        );
+    expect(order()).toEqual(['외장 탱크', '좋은 출발', '900001']);
+    for (let i = 0; i < 3; i++) fireEvent.click(btn('900001 +1'));
+    expect(S.state.value.hints['900001']!.hintLv).toBe(4);
+    expect(order()).toEqual(['외장 탱크', '좋은 출발', '900001']);
+    // 그사이 받은 힌트는 맨 아래에
+    act(() => S.setHint('900002', 5));
+    expect(order()).toEqual(['외장 탱크', '좋은 출발', '900001', '900002']);
+    tab(m.tabs.progress);
+    tab(m.tabs.now);
+    expect(order()).toEqual(['외장 탱크', '900002', '900001', '좋은 출발']);
+  });
+
+  it('[육성 끝내기]를 잘못 눌러도 [이어서 하기]로 되살린다(D340)', async () => {
+    show();
+    fireEvent.click(btn(m.end));
+    expect(S.state.value.ended).toBe(true);
+    expect(screen.queryByRole('button', { name: m.end })).toBeNull();
+    // 새 기록으로 넘어갔다가 기록에서 다시 열어도 할 수 있다
+    const old = S.activeId.value!;
+    await act(async () => void (await S.startSession()));
+    expect(screen.queryByRole('button', { name: m.reopen })).toBeNull();
+    await act(() => S.openSession(old));
+    fireEvent.click(btn(m.reopen));
+    expect(S.state.value.ended).toBe(false);
+    expect(btn(m.end)).toBeTruthy();
+    // 바로 되돌리기: 누른 그 기록에만 듣는다
+    fireEvent.click(btn(m.end));
+    const note = toast.visible.value.find((t) => t.message === m.endDone)!;
+    act(() => note.action!.onClick());
+    expect(S.state.value.ended).toBe(false);
   });
 
   it("'확인 필요'인 힌트는 [맞음]으로 푼다. Lv은 그대로다(D198)", () => {
@@ -402,7 +577,7 @@ describe('육성 도우미 화면', () => {
     // 나머지 선택지도 그대로 보인다
     expect(screen.getByText('선택지 2')).toBeTruthy();
     cleanup();
-    const snap = () =>
+    const snap = (choice = choiceNow.value) =>
       overlaySnapshot({
         state: S.state.value,
         live: 'on',
@@ -412,8 +587,14 @@ describe('육성 도우미 화면', () => {
         profile: null,
         names: null,
         attribution: null,
-        choice: choiceNow.value,
+        choice,
       });
+    // 추천이 뒤의 선택지여도 맨 앞에 온다(낮은 패널, T24)
+    const second = { ...choiceNow.value!, choiceIndex: choiceNow.value!.choiceIndex + 1 };
+    expect(snap(second).event!.choices.map((c) => [c.label, c.advice])).toEqual([
+      ['선택지 2', reason],
+      [expect.stringContaining('천천히'), undefined],
+    ]);
     render(<OverlayView snap={snap()} clickThrough={false} />);
     expect(screen.getByText(reason).closest('.training-choice')!.textContent).toContain('천천히');
     cleanup();
@@ -563,7 +744,6 @@ describe('육성 도우미 화면', () => {
 
   it('보내기에 실패하면 무엇이 안 됐는지 알린다(D5)', async () => {
     const { intents } = await import('@uma/runtime');
-    const { toast } = await import('@uma/ui');
     const fail = async () => {
       throw new Error('x');
     };
@@ -608,7 +788,47 @@ describe('육성 도우미 화면', () => {
     expect(S.live.value).not.toBeNull();
   });
 
+  it('연결: 기억한 창이 있으면 한 번에 연결하고, [다른 창]으로 고를 수 있다', async () => {
+    rememberedWindow = 'umamusume';
+    started.length = 0;
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: m.connectRemembered('umamusume') }));
+    await waitFor(() => expect(S.live.value).not.toBeNull());
+    expect(started).toEqual([[]]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => S.stopLive());
+    fireEvent.click(await screen.findByRole('button', { name: m.otherWindow }));
+    fireEvent.click(await screen.findByText('게임 창'));
+    await waitFor(() => expect(started).toEqual([[], ['w1', { label: '게임 창' }]]));
+  });
+
+  it('연결: [다른 창]으로 고른 뒤 실패해도 단추의 이름은 새로 기억한 창이다', async () => {
+    rememberedWindow = 'umamusume';
+    const start = vi.spyOn(capture, 'start').mockImplementation(async () => {
+      rememberedWindow = '게임 창';
+      throw new Error('denied');
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: m.otherWindow }));
+    fireEvent.click(await screen.findByText('게임 창'));
+    expect(
+      await screen.findByRole('button', { name: m.connectRemembered('게임 창') }),
+    ).toBeTruthy();
+    start.mockRestore();
+  });
+
+  it('연결: 기억한 창이 없어졌으면 알리고 고르기를 연다', async () => {
+    rememberedWindow = 'umamusume';
+    windowOpen = false;
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: m.connectRemembered('umamusume') }));
+    expect(await screen.findByRole('dialog', { name: m.live.pickTitle })).toBeTruthy();
+    expect(toast.visible.value.map((t) => t.message)).toEqual([m.live.windowGone]);
+    expect(S.live.value).toBeNull();
+  });
+
   it('연결: 창을 고르면 인식 중, 일시 정지·다시 시작·연결 끊기', async () => {
+    started.length = 0;
     show();
     fireEvent.click(btn(m.connect));
     fireEvent.click(await screen.findByText('게임 창'));

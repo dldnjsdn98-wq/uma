@@ -72,12 +72,15 @@ export interface ActiveRace {
   goal: { name: string; trackName: string | null } | null;
 }
 
+/** 판정할 레이스를 정하는 설정. 북마크처럼 판정과 상관없는 값은 넣지 않는다 */
+export type RacePrefs = Pick<SkillPrefs, 'raceId' | 'useCustom' | 'custom' | 'pace'>;
+
 /**
  * 판정할 레이스. 현재 목표(activeGoalProfile)가 있으면 목표의 대회·각질을 쓰고(GOAL-01: 모든 탭이 공유),
  * 없으면 이 화면의 임시 선택(대회·직접 입력)을 쓴다.
  */
 export function activeRace(
-  prefs: SkillPrefs,
+  prefs: RacePrefs,
   list: readonly Competition[],
   today: string,
   goal: GoalProfile | null = null,
@@ -128,21 +131,14 @@ export interface SkillRow extends RankedSkill {
   searchKey: string;
 }
 
-/**
- * 모든 스킬을 판정해 행으로 만든다(정렬 전).
- * values: 현재 목표의 스킬 가치(skillId → 값). 있으면 추천순이 목표 가치를 따른다(UIUX #15).
- */
-export function buildRows(
-  index: SkillIndex,
-  race: ActiveRace,
-  marks: Marks,
-  values: ReadonlyMap<string, number> | null = null,
-): SkillRow[] {
+/** 판정까지만 한 행. 북마크·필수·목표 가치는 withMarks가 붙인다 */
+export type JudgedRow = Omit<SkillRow, 'required' | 'bookmarked' | 'value'>;
+
+/** 모든 스킬을 판정한다. 무거운 계산이라 스킬 자료나 대회 조건이 바뀔 때만 부른다 */
+export function judgeRows(index: SkillIndex, race: ActiveRace): JudgedRow[] {
   const pace = toPace(race.pace);
   const guides = guideNames(race.competition?.recommendedByStyle, conditionStyle(pace));
   const ctx = conditionContext(race.context, pace);
-  const bookmarks = new Set(marks.bookmarks);
-  const required = new Set(marks.required);
   return index.all.map((s) => {
     const judgement: SkillJudgement = judgeWithContext(s, ctx, race.context.rules);
     return {
@@ -152,10 +148,7 @@ export function buildRows(
       cost: s.cost,
       localized: s.localized,
       judgement,
-      required: required.has(s.id),
-      bookmarked: bookmarks.has(s.id),
       guide: guides.has(normalizeText(s.name)),
-      value: values?.get(s.id) ?? null,
       eventOnly: s.eventOnly,
       entry: s,
       kind: s.kind,
@@ -163,6 +156,25 @@ export function buildRows(
       searchKey: s.searchKey,
     };
   });
+}
+
+/**
+ * 판정한 행에 북마크·필수와 목표 가치를 붙인다(정렬 전).
+ * values: 현재 목표의 스킬 가치(skillId → 값). 있으면 추천순이 목표 가치를 따른다(UIUX #15).
+ */
+export function withMarks(
+  rows: readonly JudgedRow[],
+  marks: Marks,
+  values: ReadonlyMap<string, number> | null = null,
+): SkillRow[] {
+  const bookmarks = new Set(marks.bookmarks);
+  const required = new Set(marks.required);
+  return rows.map((r) => ({
+    ...r,
+    required: required.has(r.id),
+    bookmarked: bookmarks.has(r.id),
+    value: values?.get(r.id) ?? null,
+  }));
 }
 
 export interface RowFilters {

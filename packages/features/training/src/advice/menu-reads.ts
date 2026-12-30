@@ -2,15 +2,15 @@
  * 이번 턴에 눌러 본 훈련(TRN-13 2단계). 다른 턴의 값이 섞이면 안 된다: 턴이 바뀌거나, 바뀌었을 수 있으면 비운다.
  * `state.ts`가 인식 사건(`training-menu`)을 넣고 `advice-state.ts`가 읽는다. 이 파일은 그 둘을 import하지 않는다(고리 방지)
  */
-import { signal } from '@preact/signals';
-import type { TrainingMenuRead } from '@uma/domain/training-advice';
+import { computed, effect, signal } from '@preact/signals';
+import type { SpecialGains, TrainingMenuRead } from '@uma/domain/training-advice';
 import { DEBUT_TURN, UNKNOWN_TURN } from '@uma/domain/training';
-import { cover, hudRead } from '../frame-watch.ts';
+import { cover, frameCount, hudRead } from '../frame-watch.ts';
 
 interface Noted extends TrainingMenuRead {
   /** 받은 때의 턴 */
   turn: number | null;
-  /** 받은 때까지 처리한 육성 화면 수. 덮여 있었으면 null */
+  /** 받은 때까지 처리한 프레임 수(가린 것도 센다). 덮여 있었으면 null */
   frame: number | null;
   /** 이 사건에서 읽은 값만. 앞의 값을 이어 쓰지 않았으면 없음 */
   own?: Values;
@@ -22,7 +22,8 @@ const valuesOf = (r: TrainingMenuRead): Values => ({
   gains: [...r.gains],
   skillPt: r.skillPt,
   failRate: r.failRate,
-  ...(r.partners ? { partners: r.partners } : {}),
+  // 얼굴의 서명은 추천에 쓰지 않는다. 여기서 빼면 기록·로그·AI에 보내는 내용까지 가지 않는다(TRN-18)
+  ...(r.partners ? { partners: r.partners.map(({ face: _, ...p }) => p) } : {}),
   ...(r.hintButtons ? { hintButtons: r.hintButtons } : {}),
   ...(r.friendshipButtons ? { friendshipButtons: r.friendshipButtons } : {}),
   ...(r.island ? { island: r.island } : {}),
@@ -102,7 +103,32 @@ function carry(own: Values, prev: Values): Values {
 /** 이번 턴에 눌러 본 순서대로(같은 훈련은 나중 값) */
 export const menuReads = signal<readonly Noted[]>([]);
 
+/** 이번 턴에 눌러 본 섬 특훈의 상승량. 훈련과 같은 때에 비운다 */
+export const specialGains = signal<
+  (SpecialGains & Pick<Noted, 'turn' | 'frame'> & { own: SpecialGains }) | null
+>(null);
+
+/** 섬 특훈을 읽음. 같은 턴에 다시 눌렀는데 가려졌으면 못 읽은 칸만 앞의 값으로 채운다 */
+export function noteSpecial(r: SpecialGains, turn: number | null): void {
+  const prev = specialGains.peek();
+  const was = prev?.turn === turn ? prev : null;
+  const own: SpecialGains = {
+    gains: [...r.gains],
+    skillPt: r.skillPt,
+    ...(r.buildPt !== undefined ? { buildPt: r.buildPt } : {}),
+  };
+  specialGains.value = {
+    gains: r.gains.map((g, k) => g ?? was?.gains[k] ?? null),
+    skillPt: r.skillPt ?? was?.skillPt ?? null,
+    buildPt: r.buildPt ?? was?.buildPt ?? null,
+    own,
+    turn,
+    frame: cover.peek() === 'hud' ? null : frameCount(),
+  };
+}
+
 export function clearTrainingMenu(): void {
+  if (specialGains.peek()) specialGains.value = null;
   if (menuReads.peek().length) menuReads.value = [];
 }
 
@@ -130,12 +156,38 @@ export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void
     selected,
     ...(prev ? carry(own, valuesOf(prev)) : own),
     ...(special ? { islandSpecial: carrySpecial(own.islandSpecial, special) } : {}),
+    // 같은 훈련을 누른 채 단추가 늦게 읽혔다(`carry`는 앞에서 읽은 칸만 잇는다)
+    ...(!special && own.islandSpecial ? { islandSpecial: own.islandSpecial } : {}),
     ...(prev || special ? { own } : {}),
     turn,
-    frame: cover.peek() === 'hud' ? null : hudRead.peek(),
+    frame: cover.peek() === 'hud' ? null : frameCount(),
   };
   menuReads.value = [...menuReads.peek().filter((x) => x.selected !== selected), noted];
 }
+
+/** 섬 특훈 단추의 우정 수를 기다리는 시간. 테두리가 없다는 것은 다섯 번(1.5초쯤) 보아야 안다 */
+const SPECIAL_WAIT_MS = 4000;
+/** 섬 특훈을 할 수 있는데 우정 수를 아직 못 읽은 턴 */
+const unreadSpecial = computed(() => {
+  const seen = menuReads.value.filter((r) => r.islandSpecial);
+  const last = seen.at(-1);
+  return last?.islandSpecial?.state === 'ready' &&
+    seen.every((r) => r.islandSpecial!.friends == null)
+    ? `${last.turn}`
+    : null;
+});
+/** 기다려도 못 읽은 턴 */
+const gaveUp = signal<string | null>(null);
+effect(() => {
+  const turn = unreadSpecial.value;
+  if (turn == null) return void (gaveUp.value = null);
+  const timer = setTimeout(() => (gaveUp.value = turn), SPECIAL_WAIT_MS);
+  return () => clearTimeout(timer);
+});
+/** 그 수를 읽는 중. 시간이 지나도 못 읽으면 false: 영영 말하지 않는 일이 없게 한다(D387) */
+export const specialReading = computed(
+  () => unreadSpecial.value != null && gaveUp.value !== unreadSpecial.value,
+);
 
 /** 새 턴의 것이었다: 앞 턴에서 이어 쓴 값을 버린다 */
 const withoutCarried = ({ selected, turn, frame, own }: Noted & { own: Values }): Noted => ({
@@ -145,7 +197,7 @@ const withoutCarried = ({ selected, turn, frame, own }: Noted & { own: Values })
   frame,
 });
 
-let last: { turn: number | null; frame: number; session: string | null } | null = null;
+let last: { turn: number | null; session: string | null } | null = null;
 /**
  * 가리지 않은 육성 화면을 처리할 때마다, 그리고 기록이 바뀔 때 부른다. 지난 턴의 값을 지운다.
  * 돌려주는 것: 앞 턴으로 받았지만 이 턴의 것인 훈련
@@ -154,20 +206,26 @@ export function settleTrainingMenu(
   turn: number | null,
   session: string | null,
 ): readonly TrainingMenuRead[] {
-  const frame = hudRead.peek();
   const prev = last;
-  last = { turn, frame, session };
+  last = { turn, session };
   // 다른 육성 화면을 보았거나 멈췄거나 끊겼다(`hudRead`), 다른 육성이다, 시기를 모른다
-  if (!frame || (prev && prev.session !== session) || turn === UNKNOWN_TURN) {
+  if (!hudRead.peek() || (prev && prev.session !== session) || turn === UNKNOWN_TURN) {
     clearTrainingMenu();
     return [];
   }
   if (!prev || prev.turn === turn) return [];
-  // 새 턴: 그 턴에 받은 것과, 같은 프레임에서 턴 글자보다 먼저 받은 것만 남긴다
+  // 새 턴: 그 턴에 받은 것과, 바로 이 프레임에서 턴 글자보다 먼저 받은 것만 남긴다. 사이에 다른 프레임이 있었으면 지난 턴의
+  // 훈련일 수 있다(D249)
   const kept = menuReads
     .peek()
-    .filter((x) => x.turn === turn || (x.frame === prev.frame && frame === prev.frame + 1))
+    .filter((x) => x.turn === turn || x.frame === frameCount() - 1)
     .map((x) => (x.turn === turn || !x.own ? x : withoutCarried({ ...x, own: x.own })));
+  const special = specialGains.peek();
+  if (special && special.turn !== turn)
+    specialGains.value =
+      special.frame === frameCount() - 1
+        ? { ...special.own, own: special.own, turn, frame: special.frame }
+        : null;
   // 이 턴의 것으로 밝혀졌으니, 이 턴에 다시 누르면 이어 쓴다
   menuReads.value = kept.map((x) => ({ ...x, turn }));
   return kept.filter((x) => x.turn !== turn);

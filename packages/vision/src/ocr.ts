@@ -48,6 +48,8 @@ export interface OcrOptions {
 export type OcrSource = RgbaImage | ArrayBuffer | Uint8Array | object;
 
 export interface OcrEngine {
+  /** 한 번에 한글과 영문을 모두 읽어 lang을 바꿔도 같다(안드로이드 ML Kit): 영문 때문에 다시 읽을 까닭이 없다 */
+  readonly anyLang?: boolean;
   recognize(image: OcrSource, opts?: OcrOptions): Promise<OcrResult>;
   /** 인스턴스를 모두 종료한다 */
   dispose(): Promise<void>;

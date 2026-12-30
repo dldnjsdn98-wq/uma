@@ -58,7 +58,7 @@ export function applyReroll(s: RerollReview, run: number, e: RerollEvent): Rerol
     ? s
     : [...s, { id, pages: [], join: s.length ? 'ask' : 'first', rerollId: null } as RerollGroup];
   const read = { round: e.round, page: e.page, total: e.total, rows: e.rows, waiting: !!e.waiting };
-  return groups.map((g) => {
+  const next = groups.map((g) => {
     if (g.id !== id) return g;
     if (g.pages.some((p) => p.key === e.key))
       return { ...g, pages: g.pages.map((p) => (p.key === e.key ? { ...p, ...read } : p)) };
@@ -73,6 +73,7 @@ export function applyReroll(s: RerollReview, run: number, e: RerollEvent): Rerol
     };
     return { ...g, pages: [...g.pages, page].sort((a, b) => a.page.index - b.page.index) };
   });
+  return dropClashes(next);
 }
 
 export const roundOf = (p: RerollPage): number | null => p.round ?? p.chosen;
@@ -122,9 +123,39 @@ export function lineRanges(lines: readonly number[]): string {
 
 export const unsureCount = (p: RerollPage): number => rowsOfPage(p).filter((r) => !r.sure).length;
 
-/** 이 묶음에서 다른 쪽이 쓰지 않는 회차(회차를 모르는 쪽이 고를 수 있는 것) */
-export function freeRounds(g: RerollGroup, p: RerollPage): number[] {
-  const used = new Set(g.pages.flatMap((x) => (x.key === p.key ? [] : [roundOf(x)])));
+/** 같은 육성으로 모이는 묶음들의 쪽. 자리(index)가 다른 쪽은 다른 회차다 */
+const pagesWith = (s: RerollReview, g: RerollGroup): RerollPage[] => {
+  const target = targetOf(s, g.id).id;
+  return s.filter((x) => targetOf(s, x.id).id === target).flatMap((x) => x.pages);
+};
+
+/**
+ * 직접 고른 회차가 같은 육성의 다른 쪽과 겹치면 고른 것을 푼다. 화면에서 읽은 회차가 먼저고, 둘 다 고른 것이면 앞의 것이
+ * 남는다. 그대로 두면 두 쪽이 한 회차로 섞인다(D272).
+ */
+function dropClashes(s: RerollReview): RerollReview {
+  return s.map((g) => {
+    const all = pagesWith(s, g);
+    const clash = (p: RerollPage) =>
+      p.round === null &&
+      p.chosen !== null &&
+      all.some(
+        (x, i) =>
+          x.page.index !== p.page.index &&
+          roundOf(x) === p.chosen &&
+          (x.round !== null || i < all.indexOf(p)),
+      );
+    return g.pages.some(clash)
+      ? { ...g, pages: g.pages.map((p) => (clash(p) ? { ...p, chosen: null } : p)) }
+      : g;
+  });
+}
+
+/** 같은 육성에서 다른 쪽이 쓰지 않는 회차(회차를 모르는 쪽이 고를 수 있는 것) */
+export function freeRounds(s: RerollReview, g: RerollGroup, p: RerollPage): number[] {
+  const used = new Set(
+    pagesWith(s, g).flatMap((x) => (x.page.index === p.page.index ? [] : [roundOf(x)])),
+  );
   return Array.from({ length: p.page.count }, (_, i) => p.page.count - 1 - i).filter(
     (r) => !used.has(r),
   );
@@ -155,9 +186,13 @@ export function factorsOf(p: RerollPage): FactorEntryInput[] {
 export const contentOf = (p: RerollPage): string =>
   JSON.stringify([roundOf(p), isComplete(p), rowsOfPage(p).map((r) => [r.index, r.name, r.stars])]);
 
+/** 담을 묶음을 아직 묻는 중인지. 이어서로 골랐어도 앞 묶음을 정하지 않았으면 어디에 담을지 모른다(D274) */
+export const isUndecided = (s: RerollReview, g: RerollGroup): boolean =>
+  targetOf(s, g.id).join === 'ask';
+
 /** 지금 보낼 쪽: 골랐고, 보낸 뒤로 바뀌었고, 묶음을 물어보는 중이 아니다 */
-export const toSend = (g: RerollGroup): RerollPage[] =>
-  g.join === 'ask' ? [] : g.pages.filter((p) => isPicked(p) && p.sent !== contentOf(p));
+export const toSend = (s: RerollReview, g: RerollGroup): RerollPage[] =>
+  isUndecided(s, g) ? [] : g.pages.filter((p) => isPicked(p) && p.sent !== contentOf(p));
 
 /** 이 묶음을 담을 묶음: '앞 묶음과 같음'이면 앞으로 거슬러 간다 */
 export function targetOf(s: RerollReview, id: string): RerollGroup {
@@ -185,7 +220,7 @@ export const pickPage = (s: RerollReview, group: string, key: string, on: boolea
   mapPage(s, group, key, (p) => ({ ...p, pick: on }));
 
 export const joinGroup = (s: RerollReview, id: string, join: 'new' | 'same'): RerollReview =>
-  s.map((g) => (g.id === id ? { ...g, join } : g));
+  dropClashes(s.map((g) => (g.id === id ? { ...g, join } : g)));
 
 /** 보낸 것을 적고, 다 쓴 줄 그림을 비운다. content는 보낼 때의 내용(보내는 사이 더 읽었으면 다시 보낼 수 있게) */
 export const markSent = (
@@ -212,4 +247,39 @@ export function setRerollId(s: RerollReview, target: string, rerollId: string | 
       ...(rerollId === null ? { pages: g.pages.map((p) => ({ ...p, sent: null })) } : {}),
     };
   });
+}
+
+export interface PickRound {
+  round: number;
+  factors: FactorEntryInput[];
+  complete: boolean;
+}
+
+/**
+ * 버블의 추천(FAC-11)에 견줄 회차: 지금 읽는 묶음과, 사용자가 이어서로 정한 앞 묶음의 것만. 다른 육성인지 아직 묻는
+ * 묶음은 저 혼자 견준다. 이미 보낸 회차도 함께 넘긴다: 받는 쪽이 저장된 묶음과 합치며 거기서 고친 줄을 지키고, 묶음을
+ * 지웠으면 넘긴 것만으로 견준다. 회차를 모르거나 사용자가 뺀 회차는 견주지 않는다.
+ */
+export function roundsForPick(
+  s: RerollReview,
+  id: string,
+): { rounds: PickRound[]; rerollId: string | null } {
+  const g = s.find((x) => x.id === id);
+  if (!g) return { rounds: [], rerollId: null };
+  const alone = isUndecided(s, g);
+  const target = targetOf(s, id);
+  const byRound = new Map<number, RerollPage>();
+  for (const p of alone ? g.pages : pagesWith(s, g)) {
+    const round = roundOf(p);
+    if (round === null || p.pick === false || !p.rows.length) continue;
+    const old = byRound.get(round);
+    // 같은 회차를 다시 읽었으면 다 읽은 것, 같으면 나중 것
+    if (!old || isComplete(p) || !isComplete(old)) byRound.set(round, p);
+  }
+  return {
+    rerollId: alone ? null : target.rerollId,
+    rounds: [...byRound]
+      .sort(([a], [b]) => a - b)
+      .map(([round, p]) => ({ round, factors: factorsOf(p), complete: isComplete(p) })),
+  };
 }

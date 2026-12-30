@@ -725,3 +725,18 @@ describe('콜론 없는 조건 줄(결과 분기)', () => {
     ]);
   });
 });
+
+describe('두 값 가운데 하나("A/B")와 기호가 잘못 적힌 줄', () => {
+  it.each([
+    ['체력-5/-15', { type: 'energy', value: -15, max: -5 }],
+    ['스킬 Pt++15/+45', { type: 'skillPt', value: 15, max: 45 }],
+    ['지능++5/+10', { type: 'stat', stat: 'wit', value: 5, max: 10 }],
+    ['오토나시 기자의 우정도)+10', { type: 'bond', target: '오토나시 기자', value: 10 }],
+    [
+      '<a data-uma-skill-code="200941" href="https://uma.inven.co.kr/db/skill/200941">추입 주저</a> 힌트 LV++1/+3',
+      { type: 'skillHint', skillId: '200941', nameKo: '추입 주저', hintLv: 1, hintLvMax: 3 },
+    ],
+  ])('%s', (line, reward) => {
+    expect(parseRewardLine(line).rewards).toEqual([reward]);
+  });
+});

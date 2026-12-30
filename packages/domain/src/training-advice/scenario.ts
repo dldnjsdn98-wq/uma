@@ -2,6 +2,7 @@
  * 시나리오마다 다른 규칙과 훈련 메뉴의 값(TRN-13 3·4단계). 시나리오 하나 = `scenarios/`의 파일 하나이고 여기에 이어 준다.
  * 원문을 직접 읽어 확인한 것만 둔다(지시서 T21 결정 기록)
  */
+import type { StatName } from '../training/index.ts';
 import { aoharu } from './scenarios/aoharu.ts';
 import { climax } from './scenarios/climax.ts';
 import { daihoshoku } from './scenarios/daihoshoku.ts';
@@ -10,9 +11,17 @@ import { grandMasters } from './scenarios/grand-masters.ts';
 import {
   island,
   islandDeadline,
+  islandWastes,
   islandPlan,
+  islandBuilds,
+  islandRaceWastes,
+  islandReady,
+  islandSave,
   islandSpecial,
+  islandTucker,
+  islandWaits,
   type IslandPlan,
+  type RankedSpecial,
 } from './scenarios/island.ts';
 import { larc } from './scenarios/larc.ts';
 import { legends } from './scenarios/legends.ts';
@@ -46,9 +55,31 @@ export type ScenarioPlan = IslandPlan;
 export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan | null =>
   islandPlan(menus);
 
-/** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트 */
+/** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트(우정을 껐으면 null) */
 export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
   islandSpecial(i, friends);
+
+/** 우정을 쌓을 이 훈련을 하고 시나리오에만 있는 행동은 다음 턴에 할 만함 */
+export const scenarioWaits = (i: AdviceInput, special: RankedSpecial, stat: StatName) =>
+  islandWaits(i, special, stat);
+
+/** 시나리오에만 있는 행동이 우정을 올리는 것도 이유가 됨 */
+export const scenarioBuilds = (i: AdviceInput) => islandBuilds(i);
+
+/** 시나리오에만 있는 행동을 지금 할 수 있음 */
+export const specialReady = (i: AdviceInput) => islandReady(i);
+
+/** 이 훈련을 하면 시나리오에만 있는 행동의 기회가 버려짐. race = 다음 턴의 목표 레이스로 버려짐. 아니면 null */
+export const scenarioWastes = (i: AdviceInput, stat: StatName) => islandWastes(i, stat);
+
+/** 레이스에 나가면 시나리오에만 있는 행동의 기회가 버려짐. 뜻은 `TurnChoice.ticket` */
+export const scenarioRaceWastes = (i: AdviceInput) => islandRaceWastes(i);
+
+/** 시나리오에만 있는 행동을 미루고 기다릴 만함 */
+export const scenarioSave = (i: AdviceInput) => islandSave(i);
+
+/** 시나리오의 외출에서 고를 것 */
+export const scenarioOuting = (i: AdviceInput) => islandTucker(i);
 
 /** 시나리오 마감까지 여유가 없음 */
 export const scenarioDeadline = (i: AdviceInput) => islandDeadline(i);

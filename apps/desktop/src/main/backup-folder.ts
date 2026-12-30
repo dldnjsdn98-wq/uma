@@ -1,4 +1,4 @@
-import { readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { BACKUP_FOLDER_UNSET, IPC } from '@uma/platform/bridge';
 
@@ -40,7 +40,16 @@ export function createBackupFolder(resolve: ResolveBackupDir) {
   return {
     async write(req: { name: string; data: ArrayBuffer }) {
       const dir = await dirOrThrow(resolve);
-      await writeFile(fileIn(dir, req?.name), Buffer.from(req.data));
+      const file = fileIn(dir, req?.name);
+      // 숨김 임시 파일에 다 쓴 뒤 바꿔 끼운다: 쓰다 멈춰도 같은 날의 앞 백업이 남는다. '.' 이름은 목록에 나오지 않는다.
+      const tmp = join(dir, `.${req.name}.tmp`);
+      try {
+        await writeFile(tmp, Buffer.from(req.data), { flush: true });
+        await rename(tmp, file);
+      } catch (e) {
+        await rm(tmp, { force: true }).catch(() => undefined);
+        throw e;
+      }
     },
     async list(): Promise<{ name: string; modifiedAt: number }[]> {
       const dir = await dirOrThrow(resolve);

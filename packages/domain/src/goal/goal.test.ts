@@ -28,6 +28,7 @@ import {
   phaseSpans,
   recoveryTiming,
   recoveryValue,
+  skillCategory,
   statProfile,
   valuationOf,
   ZONE_KEYS,
@@ -344,13 +345,8 @@ describe('필요 회복량', () => {
 });
 
 describe('발동 구간', () => {
-  const c = analyzeCourse(course, {
-    distance: 2200,
-    ground: 1,
-    turn: 1,
-    trackId: null,
-    trackName: null,
-  });
+  const race2200 = { distance: 2200, ground: 1, turn: 1, trackId: null, trackName: null };
+  const c = analyzeCourse(course, race2200);
   const noSlope = analyzeCourse(flat, {
     distance: 2200,
     ground: 1,
@@ -410,6 +406,57 @@ describe('발동 구간', () => {
       { start: 2000, end: 2125 },
     ]);
     expect(conditionZones('up_slope_random_later_half==1', noSlope)).toEqual([]);
+  });
+
+  it('corner==0은 직선 목록에 빠진 곳도 코너가 아니면 든다(D326)', () => {
+    // 1200m 코스 10501처럼 출발 직후의 직선이 목록에 없는 코스
+    const c1 = analyzeCourse({ ...course, straights: course.straights.slice(1) }, race2200);
+    expect(conditionZones('corner==0', c1)).toEqual(conditionZones('corner==0', c));
+    expect(conditionZones('phase==0&corner==0', c1)).toEqual([{ start: 0, end: 367 }]);
+    // 직선을 고르는 조건은 직선 목록을 그대로 쓴다
+    expect(conditionZones('straight_random==1', c1)).toEqual([
+      { start: 900, end: 1250 },
+      { start: 1844, end: 2200 },
+    ]);
+    expect(conditionZones('corner==0', analyzeCourse(null, race2200))).toEqual([
+      { start: 0, end: 2200 },
+    ]);
+  });
+
+  it('코너가 없는 코스: 코너가 필요한 스킬은 발동하지 않는다(D257)', () => {
+    const race = { distance: 1000, ground: 1, turn: 4, trackId: null, trackName: null };
+    const whole = [{ start: 0, end: 1000 }];
+    const line = analyzeCourse(
+      {
+        ...course,
+        length: 1000,
+        corners: [],
+        slopes: [],
+        phases: [],
+        straights: [{ start: 0, end: 1000, frontType: 1 }],
+      },
+      race,
+    );
+    for (const cond of [
+      'is_finalcorner==1',
+      'is_finalcorner==1&corner!=0',
+      'is_finalcorner_random==1',
+      'is_finalcorner_laterhalf==1',
+    ])
+      expect(conditionZones(cond, line), cond).toEqual([]);
+    expect(conditionZones('is_finalcorner==0', line)).toEqual(whole);
+    // 최종 코너 뒤 직선은 발동한다(실측 마신차에 값이 있다). 다른 갈래의 corner==0은 상관없다
+    expect(conditionZones('is_finalcorner==1&corner==0', line)).toEqual(whole);
+    expect(conditionZones('is_finalcorner==1&corner==0&phase>=2', line)).toEqual([
+      { start: 667, end: 1000 },
+    ]);
+    expect(conditionZones('is_finalcorner==1@phase==0&corner==0', line)).toEqual([
+      { start: 0, end: 167 },
+    ]);
+    // 추정 코스는 코너를 모르므로 좁히지 않는다
+    const est = analyzeCourse(null, race);
+    for (const cond of ['is_finalcorner==1', 'is_finalcorner_random==1'])
+      expect(conditionZones(cond, est), cond).toEqual(whole);
   });
 
   it('추정 코스는 직선을 몰라 구간까지만 좁힌다', () => {
@@ -542,6 +589,81 @@ describe('평가기', () => {
     });
     for (const k of Object.keys(HEURISTIC_LEGACY) as (keyof typeof HEURISTIC_LEGACY)[])
       expect(HEURISTIC[k]).toBe(HEURISTIC_LEGACY[k]);
+  });
+
+  it('회복에 다른 효과가 붙은 스킬: 회복이 주된 효과면 회복(D361)', () => {
+    const cat = (baseTime: number, ...effects: [number, number][]) => {
+      const groups = [
+        {
+          baseTime,
+          cooldown: null,
+          precondition: '',
+          condition: 'phase==1',
+          effects: effects.map(([type, value]) => ({ type, value, target: null })),
+        },
+      ];
+      const all = [1000, 2000, 3600].map((d) => skillCategory(analyzeEffects({ groups }, d)));
+      // 코스 거리가 달라도 분야는 같다
+      expect(new Set(all).size).toBe(1);
+      return all[0];
+    };
+    // 강철 같은 의지: 회복 + 레인 이동
+    expect(cat(20000, [9, 550], [28, 350])).toBe('recovery');
+    // 지구력을 회복하고 속도가 상승 / 다소 상승
+    expect(cat(18000, [9, 550], [27, 3500])).toBe('recovery');
+    expect(cat(50000, [9, 550], [27, 2500])).toBe('recovery');
+    expect(cat(30000, [9, 150], [31, 1000])).toBe('recovery');
+    // 약간 회복하고 상승, 다소 회복하고 많이 상승: 속도가 더 세다
+    expect(cat(30000, [9, 150], [27, 3500])).toBe('speed');
+    expect(cat(40000, [9, 350], [27, 4500])).toBe('speed');
+    // 속도가 상승하며 지구력을 회복: 속도가 먼저다
+    expect(cat(40000, [27, 2500], [9, 350])).toBe('speed');
+    expect(cat(30000, [31, 4000], [9, 550])).toBe('acceleration');
+  });
+
+  it('회복하면서 다른 주자를 느리게 하면 회복, 다른 주자가 먼저면 디버프(D361)', () => {
+    const cat = (...effects: { type: number; value: number; target: number | null }[]) =>
+      skillCategory(
+        analyzeEffects(
+          {
+            groups: [
+              { baseTime: 30000, cooldown: null, precondition: '', condition: 'phase==0', effects },
+            ],
+          },
+          1600,
+        ),
+        'debuff',
+      );
+    const heal = { type: 9, value: 550, target: null };
+    const slow = { type: 21, value: -2000, target: 9 };
+    expect(cat(heal, slow)).toBe('recovery'); // 혜안
+    expect(cat(slow)).toBe('debuff');
+    expect(cat({ type: 9, value: -100, target: 9 }, { ...heal, value: 350 })).toBe('debuff');
+  });
+
+  it('모든 기초 능력(32)과 느려지는 효과(21)도 센다', () => {
+    const one = (type: number, value: number, baseTime = -1) =>
+      analyzeEffects(
+        {
+          groups: [
+            {
+              baseTime,
+              cooldown: null,
+              precondition: '',
+              condition: 'always==1',
+              effects: [
+                { type, value, target: null },
+                { type: 9, value: 750, target: null },
+              ],
+            },
+          ],
+        },
+        2000,
+      );
+    // 다섯 능력이 20씩: 스피드·파워 40, 스태미나·근성·지능 60
+    expect(one(32, 200000)).toMatchObject({ stat: 40, minorStat: 60 });
+    // 회복하면서 느려지는 스킬(마이페이스): 초당 -0.15m, 1.2초 × 2
+    expect(one(21, -1500, 12000).current).toBeCloseTo(-0.36);
   });
 
   it('조건 적합도: 확률·순위 조건', () => {

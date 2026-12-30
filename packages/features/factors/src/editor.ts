@@ -8,6 +8,7 @@ import { createId } from '@uma/core';
 import {
   isValidStars,
   mergeFactors,
+  normalizeFactorName,
   parseFactorText,
   suggestFactorName,
   type FactorCatalog,
@@ -21,8 +22,21 @@ const touched = (ind: FactorIndividual, factors: FactorEntry[]): FactorIndividua
   complete: false,
 });
 
-const isOcr = (f: FactorEntry) =>
+export const isOcr = (f: FactorEntry) =>
   f.origin === 'ocr' || f.sources.some((s) => s.startsWith('사진 '));
+
+/** 사용자가 확인했거나 직접 넣고 고친 줄. 다시 읽은 값으로 바꾸지 않는다(D271, 재획득과 같은 규칙) */
+const isUserRow = (f: FactorEntry) => f.reviewed || f.origin === 'manual' || f.origin === 'text';
+
+/** 다시 읽은 줄에서 사용자 줄을 읽은 것을 뺀다: 이름이 같거나, 고치기 전의 원문이 같다 */
+function withoutUserRows(fresh: readonly FactorEntry[], rows: readonly FactorEntry[]) {
+  const users = rows.filter(isUserRow);
+  const names = new Set(users.map((f) => normalizeFactorName(f.name)));
+  const raws = new Set(users.map((f) => f.raw).filter(Boolean));
+  return fresh.filter(
+    (f) => !names.has(normalizeFactorName(f.name)) && !(f.raw && raws.has(f.raw)),
+  );
+}
 
 /** 인식 결과 반영: 이전 인식 행을 새 후보로 바꾸고 한 개체 안에서 합친다 */
 export function applyRecognized(
@@ -30,10 +44,15 @@ export function applyRecognized(
   rows: readonly RecognizedRow[],
   catalog: FactorCatalog,
 ): { individual: FactorIndividual; duplicates: number; added: number } {
-  const kept = ind.factors.filter((f) => !isOcr(f));
+  const kept = ind.factors.filter((f) => !isOcr(f) || isUserRow(f));
   const fresh = rows.map((r) => suggestFactorName({ ...r, id: createId('r') }, catalog));
-  const { factors, duplicates } = mergeFactors([...kept, ...fresh], catalog);
-  return { individual: touched(ind, factors), duplicates, added: fresh.length };
+  const read = withoutUserRows(fresh, kept);
+  const { factors, duplicates } = mergeFactors([...kept, ...read], catalog);
+  return {
+    individual: touched(ind, factors),
+    duplicates: duplicates + fresh.length - read.length,
+    added: fresh.length,
+  };
 }
 
 /** 인식한 줄을 더하기만 한다(누구 것인지 물어본 사진, D167) */
@@ -43,7 +62,8 @@ export const addRecognized = (
   catalog: FactorCatalog,
 ): FactorIndividual => {
   const fresh = rows.map((r) => suggestFactorName({ ...r, id: createId('r') }, catalog));
-  return touched(ind, mergeFactors([...ind.factors, ...fresh], catalog).factors);
+  const read = withoutUserRows(fresh, ind.factors);
+  return touched(ind, mergeFactors([...ind.factors, ...read], catalog).factors);
 };
 
 /** 텍스트 줄 추가(FAC-04) */
@@ -52,9 +72,11 @@ export function addText(
   text: string,
   catalog: FactorCatalog,
 ): { individual: FactorIndividual; added: number } {
-  const rows = parseFactorText(text, { source: '텍스트', makeId: () => createId('r') }).map((r) =>
-    suggestFactorName(r, catalog),
-  );
+  const rows = parseFactorText(text, {
+    source: '텍스트',
+    makeId: () => createId('r'),
+    catalog,
+  }).map((r) => suggestFactorName(r, catalog));
   if (!rows.length) return { individual: ind, added: 0 };
   return {
     individual: touched(ind, mergeFactors([...ind.factors, ...rows], catalog).factors),
@@ -102,6 +124,8 @@ export function updateEntry(
       if (patch.stars !== undefined) next.stars = patch.stars;
       if (patch.autoCategory) delete next.category;
       else if (patch.category !== undefined) next.category = patch.category;
+      // 고친 줄은 사진을 다시 읽어도 남긴다(D271)
+      if (changed) next.origin = 'manual';
       if (changed || patch.stars !== undefined) {
         delete next.conflict;
         delete next.variants;
@@ -112,6 +136,18 @@ export function updateEntry(
     }),
   );
 }
+
+/**
+ * 이름이 같은 줄을 한 줄로 합친다. 화면의 칩은 합친 값을 보이므로, 저장된 줄이 둘로 남으면 칩을 고쳐도 다른 줄 때문에
+ * 충돌이 풀리지 않는다(D273). 아직 이름을 안 넣은 줄은 그대로 뒤에 둔다.
+ */
+export const joinSameNames = (ind: FactorIndividual, catalog: FactorCatalog): FactorIndividual => ({
+  ...ind,
+  factors: [
+    ...mergeFactors(ind.factors, catalog).factors,
+    ...ind.factors.filter((f) => !normalizeFactorName(f.name)),
+  ],
+});
 
 export function removeEntry(ind: FactorIndividual, id: string): FactorIndividual {
   return touched(
@@ -130,6 +166,20 @@ export function confirmAll(ind: FactorIndividual): { individual: FactorIndividua
   });
   return { individual: count ? { ...ind, factors } : ind, count };
 }
+
+/** 이대로는 확인할 수 없는 줄: 이름이 비었거나 별을 모르거나 별 수가 엇갈린다 */
+export const unsettledRows = (ind: FactorIndividual): FactorEntry[] =>
+  ind.factors.filter((f) => !f.name.trim() || !isValidStars(f.stars) || f.conflict);
+
+/** 모든 줄과 전체 목록을 확인했는지 */
+export const isAllConfirmed = (ind: FactorIndividual): boolean =>
+  ind.complete && ind.factors.every((f) => f.reviewed);
+
+/** 사용자가 전부 보고 맞다고 했다: 모든 줄과 '전체 목록 확인'을 함께 켠다. 확인할 수 없는 줄이 있으면 null */
+export const confirmWhole = (ind: FactorIndividual): FactorIndividual | null =>
+  ind.factors.length && !unsettledRows(ind).length
+    ? { ...confirmAll(ind).individual, complete: true }
+    : null;
 
 /** 사진이 바뀌면 합성본을 버리고 "전체 목록 확인"을 푼다 */
 const withImages = (ind: FactorIndividual, images: string[]): FactorIndividual => ({

@@ -14,6 +14,14 @@
 .factors-row--spread {
   justify-content: space-between;
 }
+/* 회차 추천: 단추 옆에서 줄바꿈하고, 좁으면 단추가 아래로 내려간다 */
+.factors-pick {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  min-width: 0;
+}
 .factors-grow {
   flex: 1 1 14rem;
   min-width: 10rem;
@@ -189,6 +197,26 @@
 }
 .factors-overlap td > :is(button, .uma-badge) {
   white-space: nowrap;
+}
+
+/* 재획득 회차 표(FAC-11): 청·적·녹과 유효 스킬은 칸 안에서 줄바꿈한다 */
+.factors-rounds td {
+  white-space: normal;
+  word-break: keep-all;
+  vertical-align: top;
+}
+.factors-effective {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+}
+.factors-effective__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* 재획득 인자별 표(FAC-11): 폰에서는 짧은 표기로 바꾸고 칸 여백을 줄여 다섯 회차를 한 화면에 */

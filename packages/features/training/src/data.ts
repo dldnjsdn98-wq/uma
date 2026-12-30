@@ -7,8 +7,12 @@ import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient }
 import {
   buildEventIndex,
   buildSkillDictionary,
+  buildOwnerLookup,
   buildTitleLookup,
   distinctEvents,
+  resolveScenario,
+  scenarioEventsOf,
+  type SeenOwner,
   type TitleOwner,
   type EventIndex,
   type SkillDictionary,
@@ -17,6 +21,7 @@ import {
 import type { Race, TrainingScenario } from '@uma/schema/data';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
 import { DATA_BASE } from '@uma/runtime';
+import { skillBonusData } from './skill-bonus-data.ts';
 
 let client: DataClient | null = null;
 const dataClient = () => (client ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) }));
@@ -58,12 +63,24 @@ export function loadBase(): Promise<void> {
     dataClient()
       .load('races')
       .catch(() => null),
+    dataClient()
+      .load('supportSkillBonus')
+      .catch(() => null),
   ])
-    .then(([view, index, scenarioFile, details, raceFile]) => {
+    .then(([view, index, scenarioFile, details, raceFile, bonusFile]) => {
       if (raceFile) races.value = raceFile.items.filter((r) => r.schedule.length);
       if (scenarioFile) scenarios.value = scenarioFile.items;
       catalog.value = view;
-      tiers.value = buildSkillIndex(index, details);
+      const skillIndex = buildSkillIndex(index, details);
+      tiers.value = skillIndex;
+      if (details && bonusFile) {
+        const byId = new Map(details.items.map((d) => [d.id, d]));
+        skillBonusData.value = {
+          byCard: new Map(bonusFile.items.map((b) => [b.supportId, b])),
+          index: skillIndex,
+          detailOf: (id) => byId.get(id),
+        };
+      }
       skills.value = buildSkillDictionary(
         index.items.map((s) => ({ id: s.id, name: s.name, cost: s.cost })),
       );
@@ -101,6 +118,7 @@ const deckKey = (d: TrainingDeck, x: ExtraOwners) =>
     ...d.supports.map((s) => s ?? ''),
     ...x.supports,
     ...x.shared.map((o) => o.eventId),
+    d.scenario ?? '',
   ].join('|');
 
 /** 덱(+ 제목으로 찾은 주인)의 이벤트 대조표를 읽는다. 일부를 못 읽었으면 나머지로 만들고 `failed` */
@@ -121,7 +139,7 @@ export async function readDeckEvents(
     ...deck.supports,
     ...extra.supports.filter((id) => !deck.supports.includes(id)),
   ];
-  const [supports, chara, common, shared] = await Promise.all([
+  const [supports, chara, common, scenario, shared] = await Promise.all([
     Promise.all(
       supportIds.map(async (id) =>
         id ? { id, file: await orNull(c.trainingEvents('support', id)) } : null,
@@ -131,6 +149,7 @@ export async function readDeckEvents(
       ? orNull(c.trainingEvents('chara', trainee).then((file) => ({ id: trainee, file })))
       : Promise.resolve(null),
     orNull(c.trainingEvents('common')),
+    orNull(c.trainingEvents('scenario')),
     Promise.all(
       extra.shared.map(async (o) =>
         (await orNull(c.trainingEvents(o.kind, o.id)))?.items.find((e) => e.id === o.eventId),
@@ -146,6 +165,10 @@ export async function readDeckEvents(
     supports,
     chara,
     common,
+    scenario: scenarioEventsOf(
+      scenario?.items ?? [],
+      resolveScenario(deck.scenario, scenarios.value)?.id ?? null,
+    ),
     shared: distinctEvents(shared.filter((e) => !!e)),
   });
   return { key: deckKey(deck, extra), index, attribution, failed };
@@ -205,6 +228,34 @@ export function loadTitleLookup(): Promise<void> {
       titles = null;
     });
   return titles;
+}
+
+/** 이벤트 제목의 주인이 뚜렷한지(TRN-18). 이어받은 육성에서만 쓴다 */
+export const ownerLookup = signal<((raw: string | null) => SeenOwner | null) | null>(null);
+let owners: Promise<void> | null = null;
+export function loadOwnerLookup(): Promise<void> {
+  const c = dataClient();
+  owners ??= Promise.all([
+    c.load('eventTitles'),
+    c.trainingEvents('common'),
+    c.trainingEvents('scenario'),
+  ])
+    .then(([titles, common, scenario]) => {
+      const find = buildOwnerLookup(
+        titles.items,
+        [...common.items, ...scenario.items].map((e) => e.nameKo),
+      );
+      // 제목마다 색인 전체를 견준다: 육성 한 번의 제목은 수십 개다
+      const memo = new Map<string | null, SeenOwner | null>();
+      ownerLookup.value = (raw) => {
+        if (!memo.has(raw)) memo.set(raw, find(raw));
+        return memo.get(raw)!;
+      };
+    })
+    .catch(() => {
+      owners = null;
+    });
+  return owners;
 }
 
 /** 이름 찾기(오버레이·표 표시용) */

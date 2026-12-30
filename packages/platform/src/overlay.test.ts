@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DesktopBridge } from './bridge.ts';
+import type { OverlayState } from './types.ts';
 import { createElectronPlatform } from './electron.ts';
 import { createWebPlatform } from './web.ts';
 import { subscribeOverlay, type ChannelFactory } from './overlay-channel.ts';
@@ -51,6 +52,37 @@ describe('오버레이 창', () => {
     p.overlay!.onState((s) => seen.push(s));
     await Promise.resolve();
     expect(seen).toEqual([{ open: true, clickThrough: false }]);
+  });
+
+  it('늦게 온 첫 상태는 먼저 온 변화를 덮지 않고, 구독을 끊으면 알리지 않는다(D290)', async () => {
+    let change: (s: OverlayState) => void = () => {};
+    let answer: (s: OverlayState) => void = () => {};
+    const overlay = {
+      open: vi.fn(async () => true),
+      close: vi.fn(async () => {}),
+      setClickThrough: vi.fn(async () => {}),
+      state: vi.fn(() => new Promise<OverlayState>((done) => (answer = done))),
+      onState: vi.fn((cb: (s: OverlayState) => void) => {
+        change = cb;
+        return () => {};
+      }),
+    };
+    const p = createElectronPlatform(bridgeWith(overlay), { overlayChannel: fakeChannels() });
+    const seen: unknown[] = [];
+    p.overlay!.onState((s) => seen.push(s));
+    await vi.waitFor(() => expect(overlay.state).toHaveBeenCalledTimes(1));
+    change({ open: true, clickThrough: false });
+    answer({ open: false, clickThrough: false });
+    await new Promise((r) => setTimeout(r));
+    expect(seen).toEqual([{ open: true, clickThrough: false }]);
+
+    const late: unknown[] = [];
+    const off = p.overlay!.onState((s) => late.push(s));
+    await vi.waitFor(() => expect(overlay.state).toHaveBeenCalledTimes(2));
+    off();
+    answer({ open: true, clickThrough: false });
+    await new Promise((r) => setTimeout(r));
+    expect(late).toEqual([]);
   });
 
   it('이전 preload(다리에 overlay 없음)와 웹판에는 오버레이가 없다', () => {

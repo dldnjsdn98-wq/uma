@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { resolveStatic, STATIC_FILES, STATIC_MOUNTS } from './index.ts';
+import { APK_ONLY_LICENSES, LICENSE_COLLECTIONS } from './licenses.ts';
 
 describe('정적 자산 서빙(T01 산출물)', () => {
   it('data/·assets/ 경로를 실제 파일로 바꾼다', () => {
@@ -39,7 +40,8 @@ describe('정적 자산 서빙(T01 산출물)', () => {
       ])
       .map((m) => `assets/${m[1]}`)
       .sort();
-    const shipped = STATIC_FILES.map((f) => f.url)
+    const shipped = [...STATIC_FILES.map((f) => f.url), ...LICENSE_COLLECTIONS.map((f) => f.url)]
+      .concat(APK_ONLY_LICENSES)
       .filter((u) => u.startsWith('assets/licenses/'))
       .sort();
     expect(shipped).toEqual(linked);

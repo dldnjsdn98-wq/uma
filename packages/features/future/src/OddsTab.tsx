@@ -7,6 +7,7 @@ import {
   monteCarloModel,
   pullsFromBudget,
   successProbability,
+  type PullDistribution,
 } from '@uma/domain/gacha';
 import {
   Button,
@@ -35,7 +36,8 @@ export function OddsTab({ data }: { data: FutureData }) {
   const jewels = useSignal<number | null>(30000);
   const tickets = useSignal<number | null>(0);
   const free = useSignal<number | null>(0);
-  const mc = useSignal<string | null>(null);
+  /** 몬테카를로 확인 결과와 그때의 분포. 조건이 바뀌어 분포가 달라지면 보이지 않는다 */
+  const mc = useSignal<{ dist: PullDistribution; text: string } | null>(null);
 
   const copies =
     pool.value === 'chara'
@@ -62,10 +64,7 @@ export function OddsTab({ data }: { data: FutureData }) {
       <Segmented
         label={m.odds.pool}
         value={pool.value}
-        onChange={(v) => {
-          pool.value = v;
-          mc.value = null;
-        }}
+        onChange={(v) => (pool.value = v)}
         items={POOL_ITEMS}
       />
       {pool.value === 'support' && (
@@ -135,12 +134,12 @@ export function OddsTab({ data }: { data: FutureData }) {
               size="sm"
               onClick={() => {
                 const r = monteCarloModel(200_000, Date.now() >>> 0).distribution(rule, copies);
-                mc.value = m.odds.mcResult(r.mean, Math.abs(r.mean - dist.mean));
+                mc.value = { dist, text: m.odds.mcResult(r.mean, Math.abs(r.mean - dist.mean)) };
               }}
             >
               {m.odds.checkMc}
             </Button>
-            {mc.value && <small data-testid="odds-mc">{mc.value}</small>}
+            {mc.value?.dist === dist && <small data-testid="odds-mc">{mc.value.text}</small>}
           </div>
         </div>
       </Collapsible>

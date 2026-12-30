@@ -17,6 +17,7 @@ import kr.gongbang.uma.R
 internal class PanelWindow(
     private val app: Context,
     private val screen: OverlayScreen,
+    private val theme: OverlayTheme,
     prefs: OverlayPrefs,
 ) {
     var web: PanelWeb? = null
@@ -75,12 +76,13 @@ internal class PanelWindow(
     /** 지금 테마의 색으로 칠한다(만들 때와 라이트·다크가 바뀔 때). 바탕색이 바뀌었으면 true */
     fun paint(): Boolean {
         val was = paintedColor
-        paintedColor = ContextCompat.getColor(app, R.color.overlay_panel)
+        val colors = theme.context()
+        paintedColor = ContextCompat.getColor(colors, R.color.overlay_panel)
         root.background = GradientDrawable().apply {
             cornerRadius = screen.dp(12).toFloat()
             setColor(paintedColor)
         }
-        val grip = ContextCompat.getColor(app, R.color.overlay_grip)
+        val grip = ContextCompat.getColor(colors, R.color.overlay_grip)
         gripBar.background = GradientDrawable().apply {
             cornerRadius = screen.dp(2).toFloat()
             setColor(grip)
@@ -116,7 +118,7 @@ internal class PanelWindow(
         params.flags = if (on) params.flags and flag.inv() else params.flags or flag
     }
 
-    /** 기억한 비율로 지금 화면에 다시 놓는다(창 갱신은 부르는 쪽이) */
+    /** 기억한 비율로(없으면 화면비에 맞는 처음 자리에) 다시 놓는다(창 갱신은 부르는 쪽이) */
     fun place(prefs: OverlayPrefs) {
         val box = box(prefs)
         params.x = box.x
@@ -125,9 +127,11 @@ internal class PanelWindow(
         params.height = box.h
     }
 
-    private fun box(p: OverlayPrefs): OverlayGeometry.Box {
+    private fun box(prefs: OverlayPrefs): OverlayGeometry.Box {
         val (sw, sh) = screen.size()
-        val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, screen.dp(MIN_DP))
+        val p = prefs.at(sw, sh)
+        if (!p.panelPlaced) return PanelPlace.first(sw, sh, screen.insets(), screen::dp)
+        val (pw, ph) = OverlayGeometry.panelSize(p.panelW, p.panelH, sw, sh, screen.dp(MIN_W_DP), screen.dp(MIN_H_DP))
         return screen.safe(OverlayGeometry.fromFraction(p.panelX, p.panelY, pw, ph, sw, sh))
     }
 
@@ -142,7 +146,8 @@ internal class PanelWindow(
         /** 패널 위 여백(손잡이 줄). 바탕색만 있어 프레임에 패널이 찍혔는지 보는 자리 */
         const val TOP_MARGIN_DP = 14
 
-        /** 패널 최소 폭·높이 */
-        const val MIN_DP = 200
+        /** 패널 최소 폭·높이. 폰의 제목 띠와 선택지 사이에 들어가는 높이다(PanelPlace) */
+        const val MIN_W_DP = 200
+        const val MIN_H_DP = 150
     }
 }

@@ -35,6 +35,12 @@ export function raceFromProfile(profile: GoalProfile | null): LineageRace | null
   };
 }
 
+/** 비어 있는 #0에 목표(또는 설정)의 주자를 넣은 초안 */
+export const withRunner = (draft: PlannerState['draft'], runnerId: string | undefined) =>
+  runnerId && !draft[0]?.cardId
+    ? draft.map((n) => (n.index === 0 ? { ...n, cardId: runnerId } : n))
+    : draft;
+
 /** 남길 적인자 자동: 주자가 A가 아닌 첫 대회 종류(없으면 거리) */
 export function autoOutput(runner: CardView | null, race: LineageRace): AptitudeKey {
   const types = raceTypes(race);

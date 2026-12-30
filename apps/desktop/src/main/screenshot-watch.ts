@@ -104,6 +104,8 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
    * 이어서 쓰인 파일을 잡는다.
    */
   const touched = new Set<string>();
+  /** 보냈지만 아직 기준 시각에 반영하지 못한 수정 시각(더 이른 파일이 남아 있어서) */
+  let ahead: number[] = [];
   let recheckAll = false;
   /** 쓰기 중일 수 있는 파일의 마지막 관찰 */
   const pending = new Map<string, Seen>();
@@ -154,30 +156,38 @@ export function createScreenshotWatcher(opts: ScreenshotWatcherOptions): Screens
 
   /** 오래된 것부터 읽어 알리고 기준 시각을 올린다 */
   async function sendReady(ready: ReadyFile[]): Promise<void> {
-    // 오래된 것부터 BATCH장만 보낸다. 남은 파일은 다음 검사에서 보내므로, 기준 시각은
-    // 남은 파일 중 가장 오래된 것보다 앞에 둔다(그러지 않으면 `mtimeMs <= since`로 영영 빠진다).
+    // 오래된 것부터 BATCH장만 보낸다. 남은 파일은 다음 검사에서 보낸다.
     ready.sort((a, b) => a.seen.mtimeMs - b.seen.mtimeMs || a.name.localeCompare(b.name));
     const batch = ready.slice(0, BATCH);
-    const waitingFrom = ready.length > BATCH ? ready[BATCH]!.seen.mtimeMs : Infinity;
     if (ready.length > BATCH) again = true; // 남은 것은 이어서 바로 한 번 더
 
     const files: BridgeWatchedFile[] = [];
-    let latest = since;
+    /** 아직 못 보낸 파일 중 가장 이른 수정 시각 */
+    let waitingFrom = Infinity;
     for (const { name, type, seen } of batch) {
       if (closed) return;
       const data = await readStable(join(opts.dir, name), seen).catch(() => null);
       pending.delete(name);
-      if (!data) continue; // 바뀌었으면 다음 검사에서 처음부터
+      if (!data) {
+        waitingFrom = Math.min(waitingFrom, seen.mtimeMs);
+        continue; // 바뀌었으면 다음 검사에서 처음부터
+      }
       sent.add(name);
       files.push({ name, type, data, lastModified: Math.round(seen.mtimeMs) });
-      if (seen.mtimeMs < waitingFrom) latest = Math.max(latest, seen.mtimeMs);
+      ahead.push(seen.mtimeMs);
     }
-    if (files.length && !closed) {
-      opts.onFiles(files);
-      if (latest > since) {
-        since = latest;
-        opts.onSince?.(since);
-      }
+    if (closed) return;
+    if (files.length) opts.onFiles(files);
+
+    // 기준 시각은 남은 파일(다음 묶음, 쓰기 중, 읽지 못함)보다 앞에 둔다. 그러지 않으면 `mtimeMs <= since`로
+    // 영영 빠진다. 빈 파일은 내용이 쓰이면 수정 시각도 바뀌므로 기다리지 않는다.
+    for (const s of pending.values())
+      if (s.size > 0) waitingFrom = Math.min(waitingFrom, s.mtimeMs);
+    const latest = Math.max(since, ...ahead.filter((t) => t < waitingFrom));
+    if (latest > since) {
+      since = latest;
+      ahead = ahead.filter((t) => t > since);
+      opts.onSince?.(since);
     }
   }
 

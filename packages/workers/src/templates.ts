@@ -5,9 +5,10 @@
  *     앱을 다시 켜도 재다운로드가 없다. 템플릿이 바뀌면(sha 변경) 새로 받고 옛 항목은 지운다.
  */
 import { orbTemplatePaths, parseOrbTemplates, joinUrl, type OrbTemplate } from '@uma/assets';
-import { OrbTemplateIndex } from '@uma/schema/data';
+import { OrbTemplateIndex, type OrbTemplateKind } from '@uma/schema/data';
 
-export type TemplateKind = 'cards' | 'supports';
+/** 캐시 key가 `<종류>-`로 시작한다: 한 종류의 이름이 다른 종류 이름 뒤에 `-`를 붙인 것이면 서로 지운다 */
+export type TemplateKind = OrbTemplateKind;
 
 /** Cache Storage 중 쓰는 부분(테스트에서 가짜로 바꾼다) */
 export interface BinCache {
@@ -113,13 +114,13 @@ export function createTemplateLoader(o: TemplateLoaderOptions) {
 
   return {
     load(kind: TemplateKind): Promise<LoadedTemplates> {
-      let p = memory.get(kind);
-      if (!p) {
-        p = loadOnce(kind);
-        // 실패는 기억하지 않는다
-        p.catch(() => memory.delete(kind));
-        memory.set(kind, p);
-      }
+      const kept = memory.get(kind);
+      // 메모리에 있던 것은 이번에 받은 것이 아니다(D315)
+      if (kept) return kept.then((t) => ({ ...t, downloaded: false }));
+      const p = loadOnce(kind);
+      // 실패는 기억하지 않는다
+      p.catch(() => memory.delete(kind));
+      memory.set(kind, p);
       return p;
     },
   };

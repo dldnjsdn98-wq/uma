@@ -13,10 +13,10 @@ import {
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
 import { cleanOcrText } from './factor.ts';
 import { similarity } from './support-name.ts';
-import { CHANGED, covered, voteKey } from './training-region.ts';
+import { CHANGED, covered, gameColumn, voteKey, withLatin } from './training-region.ts';
 
-/** 결과 창 안에서 줄이 흐르는 자리: 게임 열 왼쪽에서, 화면 위에서(열 폭 대비, 태블릿 실측) */
-const LINES = { x: 0.06, y: 1.352, width: 0.88, height: 0.166 };
+/** 결과 창 안에서 줄이 흐르는 자리: 게임 열 왼쪽에서, 화면 가운데에서 아래로(열 폭 대비, 태블릿 실측). 창은 가운데에 붙는다(T24) */
+const LINES = { x: 0.06, down: 0.463, width: 0.88, height: 0.166 };
 /** 위아래가 잘리지 않은 줄의 높이(열 폭 대비). 흐르는 중에 끝이 잘린 줄은 이보다 낮다 */
 const LINE_MIN = 0.0255;
 /** 창 바깥 테두리 안쪽의 흰 바탕이 이만큼은 있어야 결과 창이다 */
@@ -89,6 +89,8 @@ function rowOf(img: RgbaImage, [top, bottom]: [number, number]): RgbaImage {
   return { width: img.width, height, data };
 }
 
+type Shown = Pick<AnalyzedFrame['info'], 'area' | 'width' | 'height'>;
+
 export interface InheritReader {
   /** `other` 화면 하나를 본다. seen = 방금 끝난 이벤트에서 이미 낸 힌트(그 결과 창이 남아 있을 수 있다) */
   read(
@@ -96,8 +98,8 @@ export interface InheritReader {
     ctx: RecognizerContext,
     seen: ReadonlySet<string>,
   ): Promise<RecognitionEvent[]>;
-  /** 다른 화면으로 갔다. 이번에 낸 힌트를 돌려준다 */
-  leave(): string[];
+  /** 다른 화면(육성 메인·이벤트)이다. 이번에 낸 힌트를 돌려주고, 이 화면의 게임 영역을 기억한다 */
+  leave(shown: Shown): string[];
 }
 
 export function inheritReader(): InheritReader {
@@ -106,8 +108,14 @@ export function inheritReader(): InheritReader {
   /** 이번 계승에서 본 줄(위에서부터). key = 힌트로 냈으면 그 key */
   let lines: { text: string; key: string | null }[] = [];
   let last: Uint8Array | null = null;
+  /**
+   * 마지막으로 알아본 육성 화면. `other`에는 맞춰 볼 것이 없어 노치가 있어도 화면 전체를 게임 영역으로 보므로, 같은 크기의
+   * 프레임이면 그때의 영역을 쓴다: 창의 자리가 노치의 반만큼 어긋난다(T24)
+   */
+  let known: Shown | null = null;
   return {
-    leave() {
+    leave({ area, width, height }) {
+      known = { area, width, height };
       const out = lines.flatMap((l) => (l.key ? [l.text] : []));
       if (lines.length) scene++;
       count = 0;
@@ -117,11 +125,13 @@ export function inheritReader(): InheritReader {
     },
     async read(frame, ctx, seen) {
       if (!ctx.ocr) return [];
-      const { area, id } = frame.info;
-      const unit = Math.min(area.width, (area.height * 9) / 16);
+      const { id, width, height } = frame.info;
+      const { area } =
+        known && known.width === width && known.height === height ? known : frame.info;
+      const { x, width: unit } = gameColumn(area);
       const rect: Rect = {
-        x: area.x + (area.width - unit) / 2 + LINES.x * unit,
-        y: area.y + LINES.y * unit,
+        x: x + LINES.x * unit,
+        y: area.y + area.height / 2 + LINES.down * unit,
         width: LINES.width * unit,
         height: LINES.height * unit,
       };
@@ -139,8 +149,14 @@ export function inheritReader(): InheritReader {
       const now: string[] = [];
       const k = ink.width / rect.width;
       for (const row of wholeLines(ink, LINE_MIN * unit * k)) {
-        const r = await ctx.ocr.recognize(rowOf(ink, row), { psm: 7, signal: ctx.signal });
-        const text = cleanOcrText(r.text);
+        const { ocr, signal } = ctx;
+        const line = rowOf(ink, row);
+        const read = async (lang?: 'kor+eng') =>
+          cleanOcrText(
+            (await ocr.recognize(line, { psm: 7, signal, ...(lang ? { lang } : {}) })).text,
+          );
+        const first = await read();
+        const text = HINT_RESULT.test(first) ? await withLatin(ctx, first, read) : first;
         if (text) now.push(text);
       }
       // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다
@@ -161,15 +177,22 @@ export function inheritReader(): InheritReader {
       );
       now.forEach((text, i) => {
         const was = lines[found[i]!];
+        const isNew = () => HINT_RESULT.test(text) && ![...seen].some((s) => equal(s, text));
         if (was) {
+          // 처음에 흐리게 읽혀 힌트로 내지 못한 줄이 이제 힌트로 읽혔다(D321)
+          if (!was.key && !HINT_RESULT.test(was.text) && isNew()) {
+            was.text = text;
+            was.key = `inherit${scene}:${++count}`;
+            send(was.key, text);
+            return;
+          }
           // 처음에 못 읽은 오른 값을 이제 읽었으면 같은 key로 고쳐 낸다(D236)
           if (amountOf(was.text) || !amountOf(text)) return;
           was.text = text;
           if (was.key) send(was.key, text);
           return;
         }
-        const isNew = HINT_RESULT.test(text) && ![...seen].some((s) => equal(s, text));
-        const key = isNew ? `inherit${scene}:${++count}` : null;
+        const key = isNew() ? `inherit${scene}:${++count}` : null;
         lines.push({ text, key });
         if (key) send(key, text);
       });

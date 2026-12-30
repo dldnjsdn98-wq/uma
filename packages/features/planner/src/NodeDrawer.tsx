@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'preact/hooks';
 import { slotPath, type DraftNode } from '@uma/domain/lineage';
 import { Button, Checkbox, Drawer, Picker, type PickerOption } from '@uma/ui';
-import { setDraft } from './actions.ts';
-import { cardOption, cardThumb } from './card-options.tsx';
+import { editDraft } from './actions.ts';
+import { cardOption } from './card-options.tsx';
 import type { PlannerCtx } from './context.ts';
 import { m } from './messages.ts';
 import {
@@ -38,14 +38,15 @@ export function NodeDrawer({ ctx, index, onClose, onRecommend }: Props) {
         .map((c) => ({
           ...cardOption(c),
           description: ctx.isOwned(c.id) ? m.owned : m.unowned,
-          prefix: cardThumb(c),
         })),
     [index === null, ctx.cards, ownedOnly, ctx.isOwned],
   );
   if (!open || !node) return <Drawer open={false} onClose={onClose} title="" />;
 
   const patch = (p: Partial<DraftNode>) =>
-    void setDraft(ctx.editDraft.map((n) => (n.index === i ? { ...n, ...p } : n)));
+    void editDraft(ctx.inputs.runner?.id, (draft) =>
+      draft.map((n) => (n.index === i ? { ...n, ...p } : n)),
+    );
   const pick = (cardId: string) =>
     patch({
       cardId,

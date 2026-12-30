@@ -7,7 +7,6 @@ import type {
 } from '@uma/domain/deck';
 import { kinOf } from '@uma/domain/factors';
 import type { IconName } from '@uma/schema';
-import { goalList } from '@uma/feature-goal/selectors';
 import { Badge, Button, Chip, Collapsible, HelpIcon, type BadgeTone } from '@uma/ui';
 import { save, withFactorExcluded } from './actions.ts';
 import { parentCardNames, skillName, supportLabel } from './labels.ts';
@@ -46,6 +45,7 @@ const REQUIRED_TONE: Record<RequiredState, { tone: BadgeTone; icon: IconName }> 
   upper: { tone: 'neutral', icon: 'info' },
   deck: { tone: 'ok', icon: 'success' },
   body: { tone: 'ok', icon: 'success' },
+  choice: { tone: 'neutral', icon: 'info' },
   owned: { tone: 'neutral', icon: 'info' },
   rental: { tone: 'neutral', icon: 'info' },
   inherit: { tone: 'warn', icon: 'warning' },
@@ -96,9 +96,13 @@ export function RequiredSkills({
     </ul>
   );
   if (items.length > REQUIRED_OPEN)
-    return <Collapsible title={`${m.required.title} ${items.length}`}>{lines}</Collapsible>;
+    return (
+      <Collapsible look="row" plain title={m.required.title} value={m.count(items.length)}>
+        {lines}
+      </Collapsible>
+    );
   return (
-    <section class="deck-section" aria-labelledby="deck-required">
+    <section class="deck-section deck-required" aria-labelledby="deck-required">
       <h3 id="deck-required" class="deck-h">
         {m.required.title}
       </h3>
@@ -117,6 +121,7 @@ function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
       <span class="uma-strong">{skillName(line.data, t.skillId)}</span>
       {/* 대상은 모두 핵심이라 필수만 표시한다 */}
       {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
+      {t.guide && <Badge icon="map">{m.guideSkill}</Badge>}
       <Badge {...missingLook(t.status)}>{m.status[t.status]}</Badge>
       <CardLinks {...line} cards={t.cards} />
     </li>
@@ -165,13 +170,12 @@ export function ExcludedSkills({ ctx }: { ctx: DesignContext }) {
           s.factorExcluded,
           goalId,
           keep(s.factorExcluded[goalId]),
-          goalList.value.map((g) => g.id),
         ),
       };
     });
   };
   return (
-    <Collapsible title={m.excluded.title(ids.length)}>
+    <Collapsible look="row" plain title={m.excluded.title} value={m.count(ids.length)}>
       <div class="deck-section">
         <span class="deck-row">
           <span class="uma-muted">{m.excluded.help}</span>

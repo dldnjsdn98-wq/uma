@@ -88,3 +88,36 @@ describe('실제 사전 전체의 이름 맞추기(D179)', () => {
     expect(cases.filter((c) => c.got?.endsWith('○'))).toEqual([]);
   }, 60_000);
 });
+
+describe('라틴 문자가 든 이름을 글자 모양으로 찾기', () => {
+  const latin = names.filter((n) => /[A-Za-z]/.test(n));
+  /** 한국어 OCR이 실제로 낸 글자들 */
+  const LOOKS: readonly Readonly<Record<string, string>>[] = [
+    { S: '5', C: '6', F: '6', G: '6', B: '8', O: '0', L: 'ㄴ', I: '1', l: '1', s: '5', o: '0' },
+    { S: '5', C: '(', F: 'ㄷ', J: '」', L: '1', I: '|', i: 'ㅣ', c: '<', f: 'ㄷ', g: '6' },
+  ];
+  const looks = (n: string) => LOOKS.map((m) => [...n].map((c) => m[c] ?? c).join(''));
+
+  it('사진에서 못 고치던 이름을 맞춘다', () => {
+    expect(['아사히배 ㄷ5', '아사히배 65', '마일 65 남부배', '38( 클래식'].map(read)).toEqual([
+      '아사히배 FS',
+      '아사히배 FS',
+      '마일 CS 남부배',
+      'JBC 클래식',
+    ]);
+  });
+  it('모양이 비슷한 글자로 읽혀도 다른 이름이 되지 않는다(글자 하나를 함께 틀려도)', () => {
+    const read1 = latin.flatMap((n) => looks(n).map((x) => [x, n] as const));
+    const r = check(read1);
+    expect(r.wrong).toEqual([]);
+    expect(r.ok).toBeGreaterThan(0.95);
+    expect(check(read1.flatMap(([x, n]) => garble(x).map((g) => [g, n] as const))).wrong).toEqual(
+      [],
+    );
+  }, 60_000);
+  it('사전에 없는 스킬과 숫자만 있는 글자는 맞추지 않는다', () => {
+    const outside = skills.filter((s) => !catalog.get(s.name)).map((s) => s.name);
+    const got = [...outside.flatMap(looks), '55', '65', '15', '1500', 'LV5', '마일', '8('];
+    expect(got.filter((x) => /[A-Za-z]/.test(read(x) ?? ''))).toEqual([]);
+  }, 60_000);
+});

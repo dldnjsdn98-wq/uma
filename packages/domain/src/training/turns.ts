@@ -2,9 +2,9 @@
  * 턴별 스냅숏: HUD 인식을 턴에 적고(자릿수를 잃은 오독은 버림), 사용자가 고친 칸은 이후 HUD로 덮지 않는다.
  * `replay`가 기록 순서대로 부른다
  */
-import { mergeGoal } from './hud-goal.ts';
+import { mergeGoal, mergeIsland } from './hud-goal.ts';
 import type { TrainingEntry, TurnSnapshot } from './session-types.ts';
-import { DEBUT_TURN, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
+import { DEBUT_TURN, isBeforeDebut, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
 
 /** 시기를 읽지 못한 HUD 기록의 턴(표시는 '—'). 나중에 시기를 읽은 턴이 오면 그쪽이 최신이 된다 */
 export const UNKNOWN_TURN = 0;
@@ -114,12 +114,11 @@ export const cleanStat = (v: number | null | undefined) =>
 type Hud = Extract<TrainingEntry, { kind: 'hud' }>;
 type SetTurn = Extract<TrainingEntry, { kind: 'set-turn' }>;
 
-/** 주니어급 데뷔전 전("주니어급 데뷔 이전"): 시기 글자로는 턴을 가를 수 없다 */
-const isBeforeDebut = (text: string | null | undefined) =>
-  !!text && /데뷔(?:이전|전$|前)/.test(text.normalize('NFKC').replace(/\s+/g, ''));
-
 /** 이 비율 아래로 내려가야 줄었다고 본다(끝자리 오독은 뺀다) */
 const DROPPED = 0.97;
+/** 잘못 읽은 끝자리가 아니라 정말 줄었는지. 모르는 값이면 아니다 */
+export const droppedStat = (was: number | null | undefined, now: number | null): boolean =>
+  was != null && now != null && now < was * DROPPED;
 /** 새 육성으로 보는 기준: 스탯 5종과 스킬 Pt 가운데 함께 줄어야 하는 수(그중 스탯은 둘 이상) */
 export const NEW_RUN_DROPS = 3;
 
@@ -134,7 +133,13 @@ export function droppedTogether(
   ended = false,
 ): 'yes' | 'unsure' | 'no' {
   const look = (was: number | null | undefined, now: number | null, agree: number | undefined) =>
-    was == null || now == null ? 'no' : agree === 0 ? 'unsure' : now < was * DROPPED ? 'yes' : 'no';
+    was == null || now == null
+      ? 'no'
+      : agree === 0
+        ? 'unsure'
+        : droppedStat(was, now)
+          ? 'yes'
+          : 'no';
   const stats = before.stats.map((v, i) => look(v, cleanStat(hud.stats[i]), hud.agree?.stats[i]));
   const pt = look(before.skillPt, hud.skillPt, hud.agree?.skillPt);
   const enough = (...as: string[]) => {
@@ -268,8 +273,13 @@ export function turnTracker() {
       return turnBeforeDebut(e, read);
     }
     // 바로 다음 턴으로 이어지면 앞의 줄도 맞다. 건너뛰었으면 아직 모른다
-    if (read <= last + 1) weak.delete(last);
-    else weak.add(read);
+    if (read <= last + 1) {
+      weak.delete(last);
+      if (row?.guessed) {
+        const { guessed: _, ...known } = row;
+        turns.set(last, known);
+      }
+    } else weak.add(read);
     guessed = null;
     return read;
   };
@@ -285,8 +295,24 @@ export function turnTracker() {
 
   const hud = (e: Hud) => {
     const date = parseTrainingDate(e.dateText, lastTurn, e.turnsLeft);
-    const before = isBeforeDebut(e.dateText);
-    const read = before ? (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null) : null;
+    // 데뷔 전의 첫 '실전'은 데뷔전이다: 시기 글자를 못 알아봐도 그 날로 본다(D372)
+    const debutRace =
+      !!e.raceDay &&
+      !date &&
+      lastTurn != null &&
+      lastTurn >= DEBUT_TURN - 2 &&
+      lastTurn < DEBUT_TURN;
+    const before = debutRace || isBeforeDebut(e.dateText);
+    // 데뷔 이전의 '실전'(남은 턴 0)은 데뷔전 날이다(D332). 옛 기록의 0은 잘못 읽은 것일 수 있어, 앞 턴이 멀면 믿지 않는다
+    const debutDay =
+      before &&
+      e.turnsLeft === 0 &&
+      (!!e.raceDay || lastTurn == null || lastTurn >= DEBUT_TURN - 2);
+    const read = debutDay
+      ? DEBUT_TURN
+      : before
+        ? (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null)
+        : null;
     // 턴은 되돌아갔는데 값은 아직 앞 육성의 것일 수 있다: 확인된 HUD가 같은 key로 다시 온다(D126)
     const at = lastTurn == null ? undefined : turns.get(lastTurn);
     const now = before ? read : (parseTrainingDate(e.dateText, null, e.turnsLeft)?.turn ?? null);
@@ -298,28 +324,63 @@ export function turnTracker() {
         : (date?.turn ?? lastTurn ?? UNKNOWN_TURN);
     if (turn !== UNKNOWN_TURN) lastTurn = turn;
     const prev = turns.get(turn);
-    const stats = STAT_KEYS.map((_, i) => acceptStat(i, e, turn, prev?.stats[i] ?? null));
-    const pt = acceptPt(e, turn, prev?.skillPt ?? null);
+    // 사용자가 고친 칸만 그대로(칸별). 오독 판정의 직전 값으로도 쓰지 않는다: 다음 턴의 맞는 값이 버려졌다(D241)
     const ef = prev?.editedFields;
+    const stats = STAT_KEYS.map((_, i) =>
+      ef?.stats[i] ? prev!.stats[i]! : acceptStat(i, e, turn, prev?.stats[i] ?? null),
+    );
+    const pt = ef?.skillPt ? prev!.skillPt : acceptPt(e, turn, prev?.skillPt ?? null);
     // 데뷔 전의 남은 턴은 턴에서 나온다(0·44처럼 잘못 읽은 값을 보이지 않게)
     const left = !before
       ? e.turnsLeft
       : turn !== UNKNOWN_TURN && turn < DEBUT_TURN
         ? DEBUT_TURN - turn
-        : null;
+        : debutDay
+          ? 0
+          : null;
+    /** 이번에 읽은 값도, 이 턴에 앞서 읽은 값도 아니다(잘못 읽은 것으로 보아 버린 때도 앞의 값이다) */
+    const held = (
+      out: number | null,
+      now: number | null | undefined,
+      agree: number | undefined,
+      before: number | null | undefined,
+      was: boolean | undefined,
+    ) => out != null && (now == null || agree === 0 || now !== out) && (before == null || !!was);
+    const carried = {
+      stats: stats.map(
+        (v, i) =>
+          !ef?.stats[i] &&
+          held(
+            v,
+            cleanStat(e.stats[i]),
+            e.agree?.stats[i],
+            prev?.stats[i],
+            prev?.carried?.stats[i],
+          ),
+      ),
+      skillPt:
+        !ef?.skillPt &&
+        held(pt, e.skillPt, e.agree?.skillPt, prev?.skillPt, prev?.carried?.skillPt),
+    };
+    // 시기를 못 읽었거나 이 턴에 남은 턴을 읽은 적이 있으면, '실전'은 다음 턴의 것일 수 있다
+    const raceDay =
+      !e.turnsLeft && !prev?.turnsLeft && ((!!e.raceDay && !!e.dateText) || !!prev?.raceDay);
     turns.set(turn, {
       turn,
       dateText: e.dateText ?? prev?.dateText ?? null,
       turnsLeft: left ?? prev?.turnsLeft ?? null,
-      // 사용자가 고친 칸만 그대로(칸별)
-      stats: stats.map((v, i) => (ef?.stats[i] ? prev!.stats[i]! : v)),
-      skillPt: ef?.skillPt ? prev!.skillPt : pt,
+      stats,
+      skillPt: pt,
       mood: ef?.mood ? prev!.mood : (parseMood(e.moodText) ?? prev?.mood ?? null),
       energy: e.energy ?? prev?.energy ?? null,
       ...mergeGoal(e.goal, prev?.goal),
+      ...mergeIsland(e.islandMain, prev?.islandMain),
       at: e.at,
+      ...(raceDay ? { raceDay: true as const } : {}),
+      ...(carried.skillPt || carried.stats.includes(true) ? { carried } : {}),
       edited: prev?.edited ?? false,
       ...(ef ? { editedFields: ef } : {}),
+      ...(guessed === turn ? { guessed: true as const } : {}),
     });
   };
 
@@ -343,8 +404,14 @@ export function turnTracker() {
       skillPt: false,
       mood: false,
     };
+    const { carried: held, ...kept } = base;
+    const carried = held && {
+      stats: held.stats.map((x, i) => x && userStats[i] == null),
+      skillPt: held.skillPt && e.skillPt === undefined,
+    };
     turns.set(e.turn, {
-      ...base,
+      ...kept,
+      ...(carried && (carried.skillPt || carried.stats.includes(true)) ? { carried } : {}),
       stats: STAT_KEYS.map((_, i) => userStats[i] ?? base.stats[i] ?? null),
       skillPt: e.skillPt !== undefined ? e.skillPt : base.skillPt,
       mood: e.mood !== undefined ? e.mood : base.mood,

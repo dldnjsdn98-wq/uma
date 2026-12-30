@@ -1,7 +1,7 @@
 import { defineFeature } from '@uma/schema';
 import { getStorage, lazyPage } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
-import { handleDesignFor, handleSetFactorExcluded } from './actions.ts';
+import { handleDesignFor, handleSetFactorExcluded, watchGoals } from './actions.ts';
 import { m } from './messages.ts';
 import { deckStore, shownDeckStore } from './store.ts';
 
@@ -21,6 +21,7 @@ export default defineFeature({
   Page: lazyPage(() => import('./DeckPage.tsx')),
   storage: [deckStore, shownDeckStore],
   backup: storeBackupSlice(getStorage, { id: 'deck', title: '인자작 덱', stores: [deckStore] }),
+  setup: () => watchGoals(),
   intents: {
     'deck.designFor': handleDesignFor,
     'deck.setFactorExcluded': handleSetFactorExcluded,

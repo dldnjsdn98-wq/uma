@@ -1,5 +1,6 @@
 /** 여러 장에서 읽은 값을 합쳐 주자에 넣는다(순수). 읽은 값은 모두 확인 필요로 둔다 */
 import type { AptitudeKey } from '@uma/domain/grades';
+import type { StatKeyName } from '@uma/schema/goal';
 import { aptKey, skillKey, statKey } from '../model.ts';
 import { MAX_SKILLS, type Runner } from '../store.ts';
 import type { PhotoRead } from './photo.ts';
@@ -97,6 +98,34 @@ export function hasOtherReads(runner: Runner, { stats }: Pick<MergedReads, 'stat
     STAT_KEYS.map((k) => [k, runner.review.includes(statKey(k)) ? runner.stats[k] : null]),
   ) as Stats;
   return statsDiffer(pending, stats);
+}
+
+export interface StatDiff {
+  key: StatKeyName;
+  mine: number;
+  photo: number;
+}
+
+/** 자릿수가 같고 숫자 하나만 다름. 글자 인식이 한 자리를 잘못 읽은 것일 수 있다 */
+function oneDigitOff(a: number, b: number): boolean {
+  const [x, y] = [String(a), String(b)];
+  return x.length === y.length && [...x].filter((d, i) => d !== y[i]).length === 1;
+}
+
+/**
+ * 직접 넣었거나 확인한 스탯과 분명히 다른 사진이면 다른 칸들, 아니면 빈 배열(D351).
+ * 둘 이상 다르고 그 가운데 하나는 한 자리 오인식으로 볼 수 없거나, 셋 이상 다를 때다. 못 읽은 칸은 세지 않는다
+ */
+export function confirmedDiffs(runner: Runner, { stats }: Pick<MergedReads, 'stats'>): StatDiff[] {
+  const diffs = STAT_KEYS.flatMap((key) => {
+    const [mine, photo] = [runner.stats[key], stats[key]];
+    const same = mine == null || photo == null || mine === photo;
+    return same || runner.review.includes(statKey(key)) ? [] : [{ key, mine, photo }];
+  });
+  const clear =
+    diffs.length > OTHER_STATS ||
+    (diffs.length === OTHER_STATS && diffs.some((d) => !oneDigitOff(d.mine, d.photo)));
+  return clear ? diffs : [];
 }
 
 /** 사진을 넣어 새로 생기거나 바뀐 값의 수 */

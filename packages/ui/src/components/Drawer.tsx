@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { IconButton } from './Button.tsx';
-import { focusables, keepFocus, pushLayer } from './layers.ts';
+import { initialFocusIn, keepFocus, pushLayer } from './layers.ts';
 import { useUniqueId } from './uid.ts';
 
 export interface DrawerProps {
@@ -23,7 +23,7 @@ export interface DrawerProps {
 
 /**
  * 상세 패널(docs/05 4장): 항목을 고르면 오른쪽에 뜬다. 본문을 가리지 않는 비모달이라
- * 목록을 계속 보며 다른 항목을 고를 수 있다. ESC로 닫히고 닫히면 포커스가 돌아간다.
+ * 목록을 계속 보며 다른 항목을 고를 수 있다. 본문은 맨 위에서 열린다. ESC로 닫히고 닫히면 포커스가 돌아간다.
  * 폰 화면에서는 아래 시트(배경 어둡게)로 보인다.
  */
 export function Drawer(props: DrawerProps) {
@@ -44,8 +44,7 @@ function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: D
     const previous = document.activeElement as HTMLElement | null;
     const pop = pushLayer({ panel, modal: false, avoid: true, onEscape: () => closeRef.current() });
     const p = panel.current;
-    const body = p?.querySelector<HTMLElement>('.uma-drawer__body');
-    ((body && focusables(body)[0]) ?? p)?.focus();
+    (initialFocusIn(p?.querySelector<HTMLElement>('.uma-drawer__body')) ?? p)?.focus();
     return () => {
       pop();
       if (previous && previous.isConnected && p?.contains(document.activeElement)) previous.focus();
@@ -79,7 +78,9 @@ function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: D
           {titleExtra}
           <IconButton icon="close" label="닫기" size="sm" onClick={onClose} />
         </div>
-        <div class="uma-drawer__body">{children}</div>
+        <div class="uma-drawer__body" tabIndex={-1}>
+          {children}
+        </div>
         {footer && <div class="uma-drawer__footer">{footer}</div>}
       </div>
     </>

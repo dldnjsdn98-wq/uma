@@ -212,4 +212,58 @@ describe('확장 패널', () => {
     const white = (await screen.findByLabelText('흰인자 종류')) as HTMLInputElement;
     expect(white.value).toBe(String(DEFAULT_SETTINGS.minWhite));
   });
+
+  /** 결과 요약의 청·적인자 칩(보이는 순서대로) */
+  const colorChips = (name: RegExp) => {
+    const row = screen.getByRole('button', { name }).closest('.ext-result')!;
+    return [...row.querySelectorAll('.ext-chips .uma-chip')]
+      .map((c) => c.textContent)
+      .filter((t) => /^\S+ ★\d+$/.test(t ?? '') && !t!.startsWith('흰'));
+  };
+
+  it('대표+부모면 요약에 청·적인자를 모두 보여 준다(D294)', async () => {
+    render(<App env={makeEnv({ ...ALL, scope: 'total' }).env} />);
+    await openPanel(/인자 필터 6\/6/);
+    expect(colorChips(/티엠 오페라 오 원문/)).toEqual([
+      '스태미나 ★4',
+      '파워 ★2',
+      '더트 ★4',
+      '중거리 ★2',
+    ]);
+  });
+
+  it('조건에 맞은 청·적인자를 앞에 보여 준다(D294)', async () => {
+    const { env } = makeEnv({
+      ...ALL,
+      scope: 'total',
+      blue: { name: '파워', minStars: 2 },
+      red: { name: '중거리', minStars: 0 },
+    });
+    render(<App env={env} />);
+    await openPanel(/인자 필터 [1-6]\/6/);
+    expect(colorChips(/티엠 오페라 오 원문/)).toEqual([
+      '파워 ★2',
+      '중거리 ★2',
+      '스태미나 ★4',
+      '더트 ★4',
+    ]);
+  });
+
+  it('종류를 정하지 않은 별 조건은 그 별을 채운 인자를 앞에 둔다(D294)', async () => {
+    const { env } = makeEnv({ ...ALL, scope: 'total', red: { name: '', minStars: 4 } });
+    render(<App env={env} />);
+    await openPanel(/인자 필터 [1-6]\/6/);
+    expect(colorChips(/티엠 오페라 오 원문/)).toEqual([
+      '더트 ★4',
+      '스태미나 ★4',
+      '파워 ★2',
+      '중거리 ★2',
+    ]);
+  });
+
+  it('대표만이면 대표의 청·적인자만 보여 준다', async () => {
+    render(<App env={makeEnv(ALL).env} />);
+    await openPanel(/인자 필터 6\/6/);
+    expect(colorChips(/티엠 오페라 오 원문/)).toEqual(['스태미나 ★2', '중거리 ★2']);
+  });
 });

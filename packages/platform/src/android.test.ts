@@ -256,6 +256,14 @@ describe('overlay.onState 첫 상태', () => {
     p.overlay!.onState((s) => seen.push(s));
     await vi.waitFor(() => expect(seen).toEqual([{ open: true, clickThrough: false }]));
   });
+
+  it('첫 상태가 오기 전에 구독을 끊으면 알리지 않는다(D290)', async () => {
+    const p = createAndroidPlatform(fakeBridge({ bubbleShown: true }));
+    const seen: unknown[] = [];
+    p.overlay!.onState((s) => seen.push(s))();
+    await new Promise((r) => setTimeout(r));
+    expect(seen).toEqual([]);
+  });
 });
 
 describe('createAndroidOcr', () => {

@@ -105,12 +105,17 @@ const Slot = z.object({
 });
 export type SavedSlot = z.infer<typeof Slot>;
 
+/** 저장할 수 있는 대여 이력 수 */
+export const RENTAL_MAX = 50;
+/** 저장할 수 있는 슬롯 수 */
+export const SLOT_MAX = 50;
+
 export const plannerStateSchema = z.object({
   settings: settingsSchema,
   draft: Draft,
   base: Base.nullable(),
-  rentals: z.array(Rental).max(50),
-  slots: z.array(Slot).max(50),
+  rentals: z.array(Rental).max(RENTAL_MAX),
+  slots: z.array(Slot).max(SLOT_MAX),
 });
 export type PlannerState = z.infer<typeof plannerStateSchema>;
 

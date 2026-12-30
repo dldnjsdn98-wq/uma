@@ -67,12 +67,20 @@ describe('목표별 인자작 제외', () => {
     expect(saved()).toEqual({});
   });
 
-  it('지워진 목표의 목록은 저장할 때 정리한다', async () => {
+  it('목표를 지우고 다른 목표의 목록을 바꾼 뒤 되돌려도 그대로다(D261)', async () => {
     await set('g1', '1');
     await set('g2', '2');
     show('g2', ['g2']);
     await set('g2', '3');
-    expect(saved()).toEqual({ g2: ['2', '3'] });
+    show('g1');
+    expect(now()).toEqual(['1']);
+    expect(saved()).toEqual({ g1: ['1'], g2: ['2', '3'] });
+  });
+
+  it('예전 실행에서 지운 목표의 목록은 다음에 저장할 때 정리한다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE, factorExcluded: { old: ['1'] } });
+    await set('g1', '2');
+    expect(saved()).toEqual({ g1: ['2'] });
   });
 
   it('없는 목표와 잘못된 스킬 id는 거부하고 아무것도 바꾸지 않는다', async () => {

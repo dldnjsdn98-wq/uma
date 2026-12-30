@@ -115,18 +115,28 @@ export function videoFileSource(file: Blob, opts: VideoSourceOptions = {}): Fram
     video.load();
     URL.revokeObjectURL(url);
   };
+  /** 사건을 기다리는 중이면 그 기다림을 끝낸다 */
+  let wake: (() => void) | null = null;
   const once = (ev: string) =>
     new Promise<void>((resolve, reject) => {
-      const ok = () => {
+      const off = () => {
+        video.removeEventListener(ev, ok);
         video.removeEventListener('error', bad);
+        wake = null;
+      };
+      const ok = () => {
+        off();
         resolve();
       };
       const bad = () => {
-        video.removeEventListener(ev, ok);
+        off();
         reject(new Error('video'));
       };
-      video.addEventListener(ev, ok, { once: true });
-      video.addEventListener('error', bad, { once: true });
+      video.addEventListener(ev, ok);
+      video.addEventListener('error', bad);
+      // 멈춘 뒤에는 사건이 오지 않을 수 있다: 기다리지 않고 정리로 간다
+      if (stopped) bad();
+      else wake = bad;
     });
   return {
     kind: 'video',
@@ -177,6 +187,7 @@ export function videoFileSource(file: Blob, opts: VideoSourceOptions = {}): Fram
       // 프레임을 한 번도 돌리지 않고 멈추면 frames()의 정리가 오지 않는다: 여기서 object URL을 푼다
       if (!started) cleanup();
       ended.fire('stopped');
+      wake?.();
     },
     onEnded: ended.on,
   };

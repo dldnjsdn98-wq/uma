@@ -8,6 +8,7 @@ import type { FactorSort } from './store.ts';
 export const m = {
   title: '인자 평가',
   add: '추가',
+  read: '화면에서 읽기',
   open: '열기',
   empty: '등록한 개체가 없어요',
   noMatch: '조건에 맞는 개체가 없어요',
@@ -93,8 +94,17 @@ export const m = {
     complete: '전체 목록 확인',
     completeHelp: '이 개체의 인자를 빠짐없이 넣고 소속을 확인했어요. 인자를 고치면 다시 풀려요',
     confirmAll: '모두 확인',
+    confirmSave: '모두 맞아요, 저장',
+    toSettle: (n: number) => `확인할 인자 ${n}개`,
+    toAnswer: (n: number) => `확인할 사진 ${n}장`,
     confirmedAll: (n: number) => `${n}종 확인됨`,
     leaveConfirm: '저장하지 않은 입력이 있어요. 나갈까요?',
+  },
+  trainee: {
+    title: '육성마',
+    pick: '육성마 고르기',
+    clear: '비우기',
+    unknown: '알 수 없는 카드',
   },
   photos: {
     title: '사진',
@@ -114,6 +124,7 @@ export const m = {
     right: '오른쪽',
     columns: '열 수',
     recognize: '인식',
+    again: '다시 인식',
     cancel: '취소',
     recognizing: (done: number, total: number) => `인식 중 ${done}/${total}`,
     recognized: (n: number, dup: number) =>
@@ -132,7 +143,6 @@ export const m = {
     compositeHelp: '합성본이 있으면 합성본 한 장으로 인식해요',
     useOriginals: '원본으로 인식',
     noPhotos: '사진을 넣거나 붙여 넣으세요',
-    busy: '인식이 끝난 뒤 사진을 넣으세요',
     receiptsMismatch: '임시 입력이 영수증으로 보낸 개체와 달라 합성본을 붙이지 않았어요',
   },
   factors: {

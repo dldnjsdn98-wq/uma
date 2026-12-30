@@ -26,7 +26,7 @@ vi.mock('@uma/workers/planner', () => ({
 }));
 
 const { default: planner } = await import('./index.ts');
-const { history, plannerState, setDraft } = await import('./actions.ts');
+const { history, plannerState, editDraft } = await import('./actions.ts');
 const {
   search,
   preview,
@@ -106,7 +106,7 @@ const outcome = (alts: Alternative[], phase: PreciseOutcome['phase']): PreciseOu
 
 describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
   it('탐색 중간 결과는 미리 보기로만 보이고, 끝날 때 한 번만 이력에 남는다', async () => {
-    await setDraft(fillDraft([], 'middle'));
+    await editDraft(undefined, () => fillDraft([], 'middle'));
     history.clear();
     const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
     watchSignature(() => 'same');
@@ -168,7 +168,7 @@ describe('화면을 떠나거나 입력이 바뀐 뒤 끝난 탐색', () => {
       },
     );
   it('화면을 떠나면 탐색을 멈추고 결과를 저장 초안에 반영하지 않는다', async () => {
-    await setDraft(fillDraft([], 'middle'));
+    await editDraft(undefined, () => fillDraft([], 'middle'));
     history.clear();
     const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
     const unwatch = watchSignature(() => JSON.stringify(request));
@@ -331,10 +331,10 @@ describe('T18 후속(PLN-06·07)', () => {
   it('처음 입력으로 복귀는 이력 한 칸으로 되돌린다', async () => {
     const { rememberOriginal, forgetOriginal, resetToOriginal } = await import('./actions.ts');
     forgetOriginal();
-    await setDraft(fillDraft([], 'middle'));
+    await editDraft(undefined, () => fillDraft([], 'middle'));
     rememberOriginal();
-    await setDraft(
-      plannerState.value.value.draft.map((n) => (n.index === 1 ? { ...n, cardId: '100901' } : n)),
+    await editDraft(undefined, (draft) =>
+      draft.map((n) => (n.index === 1 ? { ...n, cardId: '100901' } : n)),
     );
     history.clear();
     await resetToOriginal();

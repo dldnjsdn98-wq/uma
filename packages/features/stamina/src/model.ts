@@ -1,34 +1,8 @@
 /** 입력 폼 ↔ domain 계산 입력(순수 함수) */
-import type { Pace } from '@uma/domain/race';
-import type { StaminaInput } from '@uma/domain/goal';
-import type { Course, CoursesIndex } from '@uma/schema/data';
+import type { CoursesIndex } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { m } from './messages.ts';
 import { DEFAULT_FORM, type StaminaForm } from './store.ts';
-
-/** 코스 데이터의 경사(만분율)를 %로 */
-export function toStaminaInput(form: StaminaForm, course: Course): StaminaInput {
-  return {
-    course: {
-      distance: course.length,
-      ground: course.terrain,
-      statThresholds: course.statThresholds,
-      slopes: course.slopes.map((s) => ({ start: s.start, end: s.end, grade: s.slope / 10000 })),
-    },
-    condition: form.condition,
-    pace: (form.pace === 'escape' ? 'escape' : Number(form.pace)) as Pace,
-    stats: form.stats,
-    bonus: form.bonus,
-    aptitude: form.aptitude,
-    mood: form.mood,
-    recoveries: form.recoveries,
-    debuffs: form.debuffs,
-    positionKeep: form.positionKeep,
-    downhill: form.downhill,
-    temptation: form.temptation,
-    mode: form.mode,
-  };
-}
 
 /** 목표에서 가져오는 레이스 값: 코스·대회·마장·각질 */
 function raceFields(form: StaminaForm, profile: GoalProfile) {

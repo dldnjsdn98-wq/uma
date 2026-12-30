@@ -1,13 +1,22 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { videoFileSource, type CaptureSourceInfo, type FrameSource } from '@uma/capture';
 import { usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import { Button, PageHeader, Panel, Tabs, toast } from '@uma/ui';
 import { AdviceCard } from './advice/AdviceCard.tsx';
 import { adviceNow, compareNow, scenarioNow } from './advice/advice-state.ts';
+import { AiSettings } from './ask/AiSettings.tsx';
+import { askAi, askNow, openAiSettings } from './ask/ask-state.ts';
+import { AskAi } from './ask/AskAi.tsx';
+import { InheritCard } from './inherit/InheritCard.tsx';
+import { inheritNow } from './inherit/inherit-state.ts';
+import { ConnectButtons, type ConnectActions } from './ConnectButtons.tsx';
 import { ConnectPanel } from './ConnectPanel.tsx';
-import { connecting, connectWith } from './connect.ts';
+import { connectWith } from './connect.ts';
 import { loadBase } from './data.ts';
+import { DeckMatch } from './DeckMatch.tsx';
+import { JoinDeck } from './JoinDeck.tsx';
+import { deckWanted } from './join-deck.ts';
 import { DeckDialog } from './DeckDialog.tsx';
 import { EventsTab } from './EventsTab.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
@@ -34,7 +43,12 @@ import {
   records,
   saveEventOpen,
   screenKind,
+  purposeDecided,
   setPlannedChoices,
+  setPurpose,
+  guessScenario,
+  setAptitudes,
+  setRaceEntries,
   startSession,
   state,
   stopLive,
@@ -47,8 +61,17 @@ export default function TrainingPage(_props: FeaturePageProps) {
   const platform = usePlatform();
   const [tab, setTab] = useState<Tab>('now');
   const [deckOpen, setDeckOpen] = useState<'new' | 'edit' | null>(null);
-  const { onConnect, onVideo, picker } = useCaptureSource();
+  const { connect, onVideo, picker } = useCaptureSource();
   useEffect(() => void loadBase(), []);
+  // 고치는 사이 새 육성으로 넘어갔다: 앞 육성의 덱과 출주표를 새 기록에 적지 않는다
+  const editing = useRef<string | null>(null);
+  useEffect(() => {
+    if (deckOpen === 'edit' && editing.current !== null && editing.current !== activeId.value) {
+      setDeckOpen(null);
+      toast.error(m.deck.moved);
+    }
+    editing.current = deckOpen === 'edit' ? activeId.value : null;
+  }, [deckOpen, activeId.value]);
   // 이벤트 화면이 뜨면 지금 탭으로(사용자가 기록 탭을 보고 있지 않을 때)
   useEffect(() => {
     if (screenKind.value === 'training-event' && tab !== 'records') setTab('now');
@@ -58,6 +81,13 @@ export default function TrainingPage(_props: FeaturePageProps) {
     if (saveEventOpen.value) setTab('now');
   }, [saveEventOpen.value]);
 
+  // 버블의 [덱 고르기]
+  useEffect(() => {
+    if (!deckWanted.value) return;
+    deckWanted.value = false;
+    if (activeId.value) setDeckOpen('edit');
+  }, [deckWanted.value]);
+
   const hasSession = !!activeId.value;
   // 시작만 하고 아직 읽거나 적은 것이 없음: 연결을 앞세운다(손으로 적기 시작하면 비킨다)
   const waiting = !!platform.capture && !live.value && !state.value.ended && isBlank(state.value);
@@ -66,15 +96,26 @@ export default function TrainingPage(_props: FeaturePageProps) {
       {/* 연결 단추는 한 화면에 하나만: 연결 전에는 가운데(ConnectPanel), 그 뒤에는 머리(UI 점검 #24, B4) */}
       <PageHeader
         title={m.title}
-        actions={hasSession ? <HeaderActions onConnect={onConnect} connectable={!waiting} /> : null}
+        actions={hasSession ? <HeaderActions connect={connect} connectable={!waiting} /> : null}
       />
       <LoadNotice />
       {hasSession ? (
         <>
           <LiveBar {...(waiting ? {} : { onVideo })} />
-          {waiting && <ConnectPanel title={m.waiting} onConnect={onConnect} onVideo={onVideo} />}
+          {waiting && <ConnectPanel title={m.waiting} connect={connect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
-          {(compareNow.value || scenarioNow.value || adviceNow.value.length > 0) && (
+          <DeckMatch />
+          <JoinDeck onEditDeck={() => setDeckOpen('edit')} />
+          {inheritNow.value && (
+            <Panel class="training-stack">
+              <h2 class="uma-strong">{m.inherit.title}</h2>
+              <InheritCard view={inheritNow.value} />
+            </Panel>
+          )}
+          {(compareNow.value ||
+            scenarioNow.value ||
+            adviceNow.value.length > 0 ||
+            askNow.value) && (
             <Panel class="training-stack">
               <h2 class="uma-strong">{m.advice.title}</h2>
               <AdviceCard
@@ -82,6 +123,9 @@ export default function TrainingPage(_props: FeaturePageProps) {
                 compare={compareNow.value}
                 scenario={scenarioNow.value}
               />
+              {askNow.value && (
+                <AskAi view={askNow.value} onAsk={() => void askAi()} onSettings={openAiSettings} />
+              )}
             </Panel>
           )}
           {gimmickNow.value.length > 0 && (
@@ -115,7 +159,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
         <>
           <ConnectPanel
             title={m.empty}
-            onConnect={onConnect}
+            connect={connect}
             onVideo={onVideo}
             onManual={() => setDeckOpen('new')}
           />
@@ -133,19 +177,32 @@ export default function TrainingPage(_props: FeaturePageProps) {
       <DeckDialog
         open={deckOpen !== null}
         initial={deckOpen === 'edit' ? state.value.deck : null}
+        {...(deckOpen === 'edit' && {
+          plan: {
+            purpose: state.value.purpose,
+            entries: state.value.entries,
+            aptitudes: state.value.aptitudes,
+            decided: purposeDecided(),
+          },
+        })}
         onClose={() => setDeckOpen(null)}
-        onSave={(deck, links, choices) => {
+        onSave={(deck, links, choices, plan, guess) => {
           const load = () => {
+            if (guess) guessScenario(guess);
             linkParents(links);
             setPlannedChoices(choices);
+            if (plan.purpose !== undefined) setPurpose(plan.purpose, !plan.decided);
+            if (plan.entries) setRaceEntries(plan.entries);
+            if (plan.aptitudes) setAptitudes(deck.trainee, plan.aptitudes);
           };
           if (deckOpen === 'edit') {
             editDeck(deck);
             load();
-          } else void startSession(deck).then(load);
+          } else void startSession(deck, load);
           setDeckOpen(null);
         }}
       />
+      <AiSettings />
       <SourcePicker {...picker} />
     </div>
   );
@@ -155,41 +212,57 @@ export default function TrainingPage(_props: FeaturePageProps) {
 function useCaptureSource() {
   const platform = usePlatform();
   const [picking, setPicking] = useState(false);
-  const connect = async (start: () => Promise<FrameSource | null>) => {
+  const [remembered, setRemembered] = useState<string | null>(null);
+  const readName = () => void platform.capture?.remembered().then(setRemembered, () => undefined);
+  useEffect(readName, [platform.capture, live.value]);
+  const open = async (start: () => Promise<FrameSource | null>) => {
     try {
-      await connectWith(start);
+      return await connectWith(start);
     } catch {
       toast.error(m.live.failed);
+      return 'failed';
+    } finally {
+      // main은 창을 고른 때 이름을 바꿔 기억한다: 연결에 실패했어도 다시 읽어야 단추의 이름이 맞는다
+      readName();
     }
   };
-  const onConnect = () => {
-    if (!platform.capture) return;
-    if (platform.capture.picker === 'app') setPicking(true);
-    else void connect(() => platform.capture!.start());
+  const onConnect = async () => {
+    const { capture } = platform;
+    if (!capture) return;
+    if (capture.picker !== 'app') return void (await open(() => capture.start()));
+    if (!remembered) return setPicking(true);
+    const got = await open(() => capture.start());
+    if (got === 'cancelled') toast.show(m.live.windowGone, { tone: 'warning' });
+    if (got === 'cancelled' || got === 'failed') setPicking(true);
   };
   const onVideo = async () => {
     const [file] = await platform.files.open({
       filters: [{ name: '영상', extensions: ['mp4', 'webm', 'mkv', 'mov'] }],
     });
-    if (file) await connect(async () => videoFileSource(file, { fps: 2 }));
+    if (file) await open(async () => videoFileSource(file, { fps: 2 }));
   };
   const picker = {
     open: picking,
     onClose: () => setPicking(false),
     onPick: (s: CaptureSourceInfo) => {
       setPicking(false);
-      void connect(() => platform.capture!.start(s.id, { label: s.name }));
+      void open(() => platform.capture!.start(s.id, { label: s.name }));
     },
   };
-  return { onConnect, onVideo, picker };
+  const connect: ConnectActions = {
+    remembered,
+    onConnect: () => void onConnect(),
+    onOther: () => setPicking(true),
+  };
+  return { connect, onVideo, picker };
 }
 
 /** 머리 단추: 게임 화면 연결·끊기, 오버레이 열기·닫기(플랫폼에 있을 때만) */
 function HeaderActions({
-  onConnect,
+  connect,
   connectable,
 }: {
-  onConnect: () => void;
+  connect: ConnectActions;
   /** 연결 전이라 가운데에 연결 단추가 있으면 false */
   connectable: boolean;
 }) {
@@ -202,11 +275,7 @@ function HeaderActions({
             {m.disconnect}
           </Button>
         ) : (
-          connectable && (
-            <Button variant="primary" icon="screen" loading={connecting.value} onClick={onConnect}>
-              {m.connect}
-            </Button>
-          )
+          connectable && <ConnectButtons {...connect} />
         ))}
       {platform.overlay && (
         <Button

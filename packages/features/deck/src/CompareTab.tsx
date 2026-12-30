@@ -10,7 +10,7 @@ import {
   Table,
   type Column,
 } from '@uma/ui';
-import { save } from './actions.ts';
+import { save, setRequired } from './actions.ts';
 import { routesText, skillName } from './labels.ts';
 import { Legend, type LegendItem } from './Legend.tsx';
 import { m } from './messages.ts';
@@ -78,7 +78,7 @@ function compareColumns({
           checked={r.required}
           disabled={skillRequired.has(r.skillId)}
           label={`${name(r)} ${m.compare.col.required}`}
-          onChange={(on) => void save((s) => ({ required: toggleId(s.required, r.skillId, on) }))}
+          onChange={(on) => void setRequired(r.skillId, on)}
         />
       ),
     },
@@ -174,7 +174,7 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
       </div>
       <Legend items={conflictNotes(visible)} />
       <Table
-        caption={m.tabs.compare}
+        caption={m.compareWhat.factor}
         columns={compareColumns(ctx)}
         rows={visible}
         rowKey={(r) => r.skillId}

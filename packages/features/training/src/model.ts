@@ -8,7 +8,7 @@ import {
   matchEventTitle,
   matchHintSkill,
   parseHintText,
-  parseTrainingDate,
+  hudTurn,
   placeSkillLine,
   type ChoiceSummary,
   type RewardSummary,
@@ -23,7 +23,7 @@ import {
 } from '@uma/domain/training';
 import type { BudgetSkills } from '@uma/domain/budget';
 import { kstDate } from '@uma/core';
-import { activeGimmicks, timingLabel, type MergedGimmick } from '@uma/domain/guides';
+import { activeGimmicks, deadlineLabel, timingLabel, type MergedGimmick } from '@uma/domain/guides';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { m } from './messages.ts';
 import type { SessionSummary } from './store.ts';
@@ -55,24 +55,61 @@ const shortWhen = (when: string): string =>
  * 조건이 맞아야 더해 받는 것은 뒤에 조건을 붙여 적는다("스킬 Pt +5~+6 (정열 존일 때)")
  */
 export const describeChoice = (s: ChoiceSummary): string[] => [
-  ...describeRewards(s),
+  ...(s.unknown ? [m.helper.unknownResult] : []),
+  ...(splits(s) ? describeBranches(s.branches) : describeRewards(s)),
   ...s.extras.flatMap((x) => {
     const got = describeRewards(x);
     return got.length ? [`${got.join(' · ')} (${shortWhen(x.when)})`] : [];
   }),
 ];
 
+/** 받는 것의 종류(값은 보지 않음) */
+const kindsOf = (s: RewardSummary): string =>
+  JSON.stringify([
+    Object.keys(s.stats).sort(),
+    [s.energy, s.maxEnergy, s.mood, s.skillPt, s.bond].map(Boolean),
+    s.hints.map((h) => h.name).sort(),
+    s.statuses.map((x) => `${x.gain}${x.name}`).sort(),
+    s.scenario.map((x) => x.name).sort(),
+    s.chainEnd,
+  ]);
+
+/**
+ * 갈래를 나눠 적어야 하는지(D339): 갈래에 이름이 있거나 받는 것의 종류가 다르다. 합치면 한 번에 다 받는 것처럼 보인다.
+ * 값만 다르면 범위로 적는다("체력 -20~-5")
+ */
+const splits = ({ branches }: ChoiceSummary): boolean =>
+  branches.some((b) => b.when !== null && b.when !== '또는') ||
+  new Set(branches.map(kindsOf)).size > 1;
+
+/** 모든 갈래에서 똑같이 받는 것을 먼저, 나머지는 갈래마다 한 줄 */
+function describeBranches(branches: ChoiceSummary['branches']): string[] {
+  const lines = branches.map(describeRewards);
+  const shared = lines[0]!.filter((x) => lines.every((l) => l.includes(x)));
+  return [
+    ...shared,
+    ...branches.map((b, i) => {
+      const own = lines[i]!.filter((x) => !shared.includes(x));
+      const name = b.when && b.when !== '또는' ? shortWhen(b.when) : m.helper.branch(i + 1);
+      return `${name}: ${own.join(' · ') || m.helper.nothingMore}`;
+    }),
+  ];
+}
+
 function describeRewards(s: RewardSummary): string[] {
   const out: string[] = [];
+  const add = (x: { random?: true }, text: string) =>
+    out.push(x.random ? m.helper.sometimes(text) : text);
   for (const [k, r] of Object.entries(s.stats))
-    if (r) out.push(`${STAT_LABEL[k] ?? k} ${rangeText(r)}`);
-  if (s.energy) out.push(`체력 ${rangeText(s.energy)}`);
-  if (s.maxEnergy) out.push(`최대 체력 ${rangeText(s.maxEnergy)}`);
-  if (s.mood) out.push(`의욕 ${rangeText(s.mood)}`);
-  if (s.skillPt) out.push(`스킬 Pt ${rangeText(s.skillPt)}`);
-  if (s.bond) out.push(`우정도 ${rangeText(s.bond)}`);
-  for (const h of s.hints) out.push(`힌트 ${h.name}${h.hintLv ? ` Lv${h.hintLv}` : ''}`);
-  for (const st of s.statuses) out.push(`${st.gain ? '' : '해소: '}${st.name}`);
+    if (r) add(r, `${STAT_LABEL[k] ?? k} ${rangeText(r)}`);
+  if (s.energy) add(s.energy, `체력 ${rangeText(s.energy)}`);
+  if (s.maxEnergy) add(s.maxEnergy, `최대 체력 ${rangeText(s.maxEnergy)}`);
+  if (s.mood) add(s.mood, `의욕 ${rangeText(s.mood)}`);
+  if (s.skillPt) add(s.skillPt, `스킬 Pt ${rangeText(s.skillPt)}`);
+  for (const x of s.scenario) out.push(x.range ? `${x.name} ${rangeText(x.range)}` : x.name);
+  if (s.bond) add(s.bond, `우정도 ${rangeText(s.bond)}`);
+  for (const h of s.hints) add(h, `힌트 ${h.name}${h.hintLv ? ` Lv${h.hintLv}` : ''}`);
+  for (const st of s.statuses) add(st, `${st.gain ? '' : '해소: '}${st.name}`);
   if (s.chainEnd) out.push(m.helper.chainEnd);
   return out;
 }
@@ -111,9 +148,15 @@ export function turnLabel(turn: number | null | undefined): string | null {
   return `${m.years[y]} ${mo}월 ${(turn - 1) % 2 ? '후반' : '전반'}`;
 }
 
-/** 줄의 턴 이름. 턴을 모르면 화면의 시기 글자라도(예: '주니어급 데뷔 이전', D106) */
-export const snapshotLabel = (t: { turn: number; dateText: string | null }): string =>
-  turnLabel(t.turn) ?? t.dateText ?? '—';
+/** 줄의 턴 이름. 턴을 모르면 화면의 시기 글자라도(예: '주니어급 데뷔 이전', D106). 짐작한 턴은 괄호로 구별한다(D373) */
+export function snapshotLabel(t: {
+  turn: number;
+  dateText: string | null;
+  guessed?: true;
+}): string {
+  const label = turnLabel(t.turn) ?? t.dateText ?? '—';
+  return t.guessed ? `(${label})` : label;
+}
 
 export interface OwnerLabelSource {
   support(id: string): string | undefined;
@@ -122,6 +165,7 @@ export interface OwnerLabelSource {
 
 export function ownerLabel(owner: EventOwner, names: OwnerLabelSource | null): string {
   if (owner.kind === 'common') return m.events.common;
+  if (owner.kind === 'scenario') return m.events.scenario;
   if (owner.kind === 'shared') return m.events.shared;
   if (owner.kind === 'chara') return names?.card(owner.id) ?? m.events.chara;
   return names?.support(owner.id) ?? m.unknownCard;
@@ -177,7 +221,7 @@ export function matchDiag(
   const conf = (n: number | undefined) => (n == null ? 'n' : n.toFixed(2));
   switch (body.kind) {
     case 'hud':
-      return `UmaCapture match hud turn=${parseTrainingDate(body.dateText, null, body.turnsLeft)?.turn ?? 'n'}`;
+      return `UmaCapture match hud turn=${hudTurn(body) ?? 'n'}`;
     case 'event': {
       const c = ctx.events ? matchEventTitle(ctx.events, body.title) : [];
       return `UmaCapture match event id=${c[0]?.id ?? 'n'} conf=${conf(c[0]?.score)} cands=${c.length}`;
@@ -204,8 +248,10 @@ export function matchDiag(
 export interface GimmickCard {
   key: string;
   name: string;
-  /** '클래식 7월 전반 ~ 8월 후반'(턴 기믹) */
+  /** '클래식 7월 전반 ~ 8월 후반'(턴 기믹). 마감 기믹은 '시니어 2월 전반까지' */
   timing: string | null;
+  /** 마감이 있는 조건: 미리 알리는 것이라 한 줄로 보인다 */
+  deadline?: boolean;
   /** 추천 선택(앞이 우선). 사용자가 숨긴 것은 이미 빠졌다 */
   choices: string[];
   reason: string;
@@ -240,7 +286,8 @@ export function gimmickCards(
     .map((g) => ({
       key: g.key,
       name: g.name,
-      timing: timingLabel(g.timing),
+      timing: g.deadline ? deadlineLabel(g.timing) : timingLabel(g.timing),
+      ...(g.deadline ? { deadline: true } : {}),
       choices: [...g.choices],
       reason: g.reason,
       memo: g.memo,

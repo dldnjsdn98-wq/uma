@@ -4,9 +4,11 @@ import type { FactorEntry } from '@uma/schema/factors';
 import { newIndividual } from './actions.ts';
 import {
   addBlank,
+  addRecognized,
   addText,
   applyRecognized,
   confirmAll,
+  joinSameNames,
   normalizeForSave,
   receiptsIndividualName,
   removeEntry,
@@ -39,7 +41,7 @@ describe('편집 규칙', () => {
   it('인식은 이전 인식 행만 바꾸고 직접 넣은 행은 둔다, 완료 해제', () => {
     const ind = base([
       row('스피드', 3),
-      row('파워', 1, { origin: 'ocr', sources: ['사진 1 · 1열'] }),
+      row('파워', 1, { origin: 'ocr', sources: ['사진 1 · 1열'], reviewed: false }),
     ]);
     const r = applyRecognized(
       ind,
@@ -52,8 +54,61 @@ describe('편집 규칙', () => {
     expect(r.individual.factors.map((f) => f.name)).toEqual(['스피드', '근성']);
     expect(r.duplicates).toBe(1);
     expect(r.individual.complete).toBe(false);
-    // 같은 별이지만 한쪽이 확인 전이라 확인이 풀린다
-    expect(r.individual.factors[0]!.reviewed).toBe(false);
+    // 사용자가 확인한 값이라 다시 읽어도 확인이 풀리지 않는다(D271)
+    expect(r.individual.factors[0]!.reviewed).toBe(true);
+  });
+  describe('사용자가 고치거나 확인한 줄은 다시 읽은 값이 덮지 않는다(D271)', () => {
+    const ocr = (name: string, stars: 1 | 2 | 3 | null, raw = name) => ({
+      name,
+      stars,
+      reviewed: false,
+      sources: ['사진 1 · 1열'],
+      origin: 'ocr' as const,
+      raw,
+    });
+    const values = (ind: { factors: readonly FactorEntry[] }) =>
+      ind.factors.map((f) => [f.name, f.stars, f.reviewed]);
+
+    it('읽은 줄을 고친 것: 다시 읽어도 남고, 같은 원문이 한 줄 더 생기지 않는다', () => {
+      const first = applyRecognized(base(), [ocr('근싱', 1), ocr('지능', 2)], catalog).individual;
+      for (const reviewed of [true, false]) {
+        const fixed = updateEntry(first, first.factors[0]!.id, {
+          name: '근성',
+          stars: 3,
+          reviewed,
+        });
+        const again = applyRecognized(fixed, [ocr('근싱', 1), ocr('지능', 3)], catalog);
+        // 고치지 않은 줄은 새로 읽은 값으로 바뀐다
+        expect(values(again.individual)).toEqual([
+          ['근성', 3, reviewed],
+          ['지능', 3, false],
+        ]);
+      }
+    });
+    it('직접 넣고 확인한 것: 별을 다르게 읽거나 못 읽어도 그대로', () => {
+      const ind = base([row('스피드', 3, { origin: 'manual' })]);
+      for (const stars of [2, null] as const) {
+        expect(values(applyRecognized(ind, [ocr('스피드', stars)], catalog).individual)).toEqual([
+          ['스피드', 3, true],
+        ]);
+        expect(values(addRecognized(ind, [ocr('스피드', stars)], catalog))).toEqual([
+          ['스피드', 3, true],
+        ]);
+      }
+    });
+  });
+  it('이름이 같은 줄이 생기면 한 줄로 합쳐 충돌을 풀 수 있다(D273). 빈 줄은 남긴다', () => {
+    const { individual, id } = addBlank(base([row('스피드', 2)]));
+    const { individual: two } = addBlank(individual);
+    const same = joinSameNames(updateEntry(two, id, { name: '스피드', stars: 3 }), catalog);
+    expect(same.factors.map((f) => f.name)).toEqual(['스피드', '']);
+    expect(same.factors[0]).toMatchObject({ conflict: true, variants: [2, 3] });
+    const solved = joinSameNames(
+      updateEntry(same, same.factors[0]!.id, { stars: 3, reviewed: true }),
+      catalog,
+    );
+    expect(solved.factors[0]).toMatchObject({ stars: 3, reviewed: true });
+    expect(solved.factors[0]!.conflict).toBeUndefined();
   });
   it('텍스트 추가: 사전 정식명 후보, 확인 전', () => {
     const r = addText(base(), '스피드 3\n잔디 ★★', catalog);

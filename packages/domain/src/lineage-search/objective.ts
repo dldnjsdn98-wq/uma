@@ -83,13 +83,17 @@ export interface ObjectiveInput {
   pool?: readonly TopEntry[];
 }
 
-/** 후보 하나가 칸 slot에서 목표 스킬 s를 줄 확률(배율 = 상성 배율, 기본 1) */
-export function sourceChance(entry: TopEntry, slot: number, s: TargetSkill, factor = 1): number {
-  const stars = entry.individual
-    ? entry.individual.skills[s.id]
+/** 후보 하나가 가진 목표 스킬 s의 별(없으면 0) */
+const sourceStars = (entry: TopEntry, s: TargetSkill): number =>
+  entry.individual
+    ? (entry.individual.skills[s.id] ?? 0)
     : s.cards?.includes(entry.card.id)
       ? PLANNED_STARS
       : 0;
+
+/** 후보 하나가 칸 slot에서 목표 스킬 s를 줄 확률(배율 = 상성 배율, 기본 1) */
+export function sourceChance(entry: TopEntry, slot: number, s: TargetSkill, factor = 1): number {
+  const stars = sourceStars(entry, s);
   return stars ? Math.min(1, chance(stars) * level(slot) * factor) : 0;
 }
 
@@ -239,12 +243,29 @@ export function buildObjective(input: ObjectiveInput): SearchObjective & {
     if (need === null || need === undefined) return 0;
     return need === 0 ? 1 : have / need;
   };
-  const maxFactor = pool ? parentFactorMax(runner, pool, affinity) : () => 1;
+  // 후보 풀을 모르면 상성이 얼마나 높을지 알 수 없다. 배율을 막지 않고 확률 상한(1)까지 본다
+  const maxFactor = pool ? parentFactorMax(runner, pool, affinity) : () => Infinity;
+  // 후보마다 줄 수 있는 목표만 모아 둔다(정밀 탐색은 같은 후보를 부모마다 다시 셈한다)
+  const sourceCache = new WeakMap<TopEntry, { value: number; chance: number }[]>();
+  const sourcesOf = (entry: TopEntry) => {
+    let list = sourceCache.get(entry);
+    if (!list) {
+      list = deliverable.flatMap((s) => {
+        const stars = sourceStars(entry, s);
+        return stars ? { value: s.value, chance: chance(stars) } : [];
+      });
+      sourceCache.set(entry, list);
+    }
+    return list;
+  };
   /** 칸 slot에서 후보 entry의 스킬 몫(0~100 척도, 상한 대비) */
   const skillAt = (entry: TopEntry, slot: number, factor: number) =>
     scale.ceiling
       ? (100 *
-          deliverable.reduce((n, s) => n + s.value * sourceChance(entry, slot, s, factor), 0)) /
+          sourcesOf(entry).reduce(
+            (n, s) => n + s.value * Math.min(1, s.chance * level(slot) * factor),
+            0,
+          )) /
         scale.ceiling
       : 0;
   /**

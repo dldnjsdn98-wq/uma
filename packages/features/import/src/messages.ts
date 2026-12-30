@@ -1,6 +1,8 @@
 /**
  * 가져오기 화면 문구(docs/05 6·10장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
+import type { ScreenKind } from '@uma/schema/capture';
+
 export const m = {
   title: '가져오기',
   entry: {
@@ -89,6 +91,18 @@ export const m = {
     pause: '일시정지',
     resume: '재개',
     reset: '목록 비우기',
+    snapshot: {
+      action: '지금 화면 저장',
+      name: '게임 화면',
+      /** exact가 아니면 그 뒤에 본 화면이 있을 수 있어, 얼마 안 된 것도 언제 것인지 알린다(D343) */
+      saved: (sec: number, exact: boolean) =>
+        exact && sec < 5
+          ? '보관함에 저장했어요'
+          : `${Math.max(1, sec)}초 전 화면을 보관함에 저장했어요`,
+      none: '저장할 게임 화면이 아직 없어요',
+      stale: '게임 화면이 한동안 오지 않아 저장하지 않았어요',
+      failed: '화면을 저장하지 못했어요',
+    },
     pickTitle: '캡처할 창',
     pickEmpty: '캡처할 수 있는 창이 없어요',
     remembered: '지난번',
@@ -96,7 +110,7 @@ export const m = {
     failed: '화면을 연결하지 못했어요',
     idle: '게임 창을 연결하거나 녹화 영상을 여세요',
     idleHelp:
-      '보유 목록·서포트 목록·인자 상세·재획득 인자선택 화면을 띄우고 천천히 스크롤하면 후보가 쌓여요. 화면은 저장하지 않아요',
+      '보유 목록·서포트 목록·인자 상세·재획득 인자선택 화면을 띄우고 천천히 스크롤하면 후보가 쌓여요. 화면은 [지금 화면 저장]을 누를 때만 이 기기에 남겨요',
     ended: '화면 연결이 끝났어요',
     endedError: '화면을 읽지 못했어요',
     videoDone: '영상을 끝까지 읽었어요',
@@ -109,8 +123,13 @@ export const m = {
       'factor-detail': '인자 상세',
       'factor-reroll': '재획득 인자 선택',
       'skill-purchase': '스킬 구입 · 여기서는 읽지 않아요',
+      'training-hud': '육성',
+      'training-event': '육성 이벤트',
+      'training-hint': '육성 힌트',
+      'training-skills': '육성 스킬',
+      'training-start': '육성 시작 확인',
       other: '인식할 화면 대기 중',
-    } as Record<string, string>,
+    } satisfies Record<ScreenKind, string>,
     waiting: '연결 중',
     area: '인식 영역',
     areaAuto: '자동',
@@ -134,7 +153,18 @@ export const m = {
     conflictHelp: '프레임마다 다르게 읽혔어요. 원본과 비교해 고르세요',
     unnamed: '이름 미인식',
     votes: (a: number, b: number) => `${a}/${b}표`,
-    individual: '다른 개체로 보여요. 지금 목록을 먼저 반영하고 새로 읽으세요',
+    people: {
+      self: '본인',
+      ancestor: '계승 근원',
+      unknown: '누구의 인자인지 몰라요',
+      unknownHelp:
+        '스크롤이 끊겨 본인의 목록과 이어지는지 알 수 없어요. 천천히 다시 내리면 저절로 이어져요',
+      count: (n: number) => `인자 ${n}`,
+      include: '따로 담기',
+      includeHelp: '본인과 다른 개체로 등록해요',
+      mine: '본인 것',
+      drop: '빼기',
+    },
     summary: (c: number, s: number, lb: number, f: number) =>
       [c ? `우마무스메 ${c}` : '', s ? `서포트 ${s}(돌파 ${lb})` : '', f ? `인자 ${f}종` : '']
         .filter(Boolean)
@@ -151,8 +181,12 @@ export const m = {
     apply: '반영',
     applyN: (n: number) => `${n}개 반영`,
     appliedOwnership: (added: number, changed: number) => `보유 +${added}, 돌파 변경 ${changed}`,
-    appliedFactors: (n: number) => `인자 ${n}종 보냄`,
-    stashedFactors: (n: number) => `인자 ${n}종 임시 보관`,
+    appliedFactors: (n: number, people: number) =>
+      people > 1 ? `개체 ${people} · 인자 ${n}종 보냄` : `인자 ${n}종 보냄`,
+    stashedFactors: (n: number, people: number) =>
+      people > 1 ? `개체 ${people} · 인자 ${n}종 임시 보관` : `인자 ${n}종 임시 보관`,
+    openFactors: '인자 확인',
+    factorsApart: '앞에 저장한 개체를 고치셔서 새로 읽은 줄은 따로 만들었어요',
     factorsFailed: '인자는 반영하지 못했어요. 다시 시도하세요',
     pending: '임시 보관한 인자',
     pendingHelp: '인자 평가 기능이 연결되면 보낼 수 있어요',

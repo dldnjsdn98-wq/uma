@@ -5,6 +5,12 @@ import { EMPTY_DECK } from '@uma/domain/training';
 
 /** 던질 경로(읽기 실패). 카드 '30002'는 파일 없음(null) */
 const broken = vi.hoisted(() => new Set<string>());
+const scenarioEvent = (id: string, scenarioId: string) => ({
+  id,
+  scenarioId,
+  nameKo: `${scenarioId} 이벤트`,
+  choices: [],
+});
 const file = { attribution: { text: '출처' }, items: [], commonEventIds: [] };
 vi.mock('@uma/data', async (orig) => ({
   ...(await orig<typeof DataNs>()),
@@ -15,9 +21,19 @@ vi.mock('@uma/data', async (orig) => ({
     };
     return {
       catalog: () => read('catalog', { card: () => undefined, support: () => undefined }),
-      load: (name: string) => read(name, { items: [] }),
+      load: (name: string) =>
+        read(name, {
+          items:
+            name === 'scenarios'
+              ? ['mujinto', 'uaf'].map((id) => ({ id, nameKo: id, aliases: [] }))
+              : [],
+        }),
       trainingEvents: (kind: string, id = '') =>
-        read(kind + id, id === '30002' ? null : { ...file, owner: { kind, id } }),
+        kind === 'scenario'
+          ? read(kind, {
+              items: [scenarioEvent('g0-1', 'mujinto'), scenarioEvent('g0-2', 'uaf')],
+            })
+          : read(kind + id, id === '30002' ? null : { ...file, owner: { kind, id } }),
     };
   },
 }));
@@ -72,5 +88,18 @@ describe('자료 불러오기 실패(D5)', () => {
     await D.retryLoad();
     expect(D.loadFailed.value.events).toBe(false);
     expect(D.deckEvents.value).not.toBe(partial);
+  });
+});
+
+describe('시나리오 이벤트(T28)', () => {
+  const ids = () => D.deckEvents.value!.index.all.map((e) => e.event.id);
+  it('지금 시나리오의 것만 넣고, 시나리오를 모르면 모두 넣는다. 시나리오가 바뀌면 다시 만든다', async () => {
+    await D.loadBase();
+    await D.loadDeckEvents(deck);
+    expect(ids()).toEqual(['g0-1', 'g0-2']);
+    await D.loadDeckEvents({ ...deck, scenario: 'mujinto' });
+    expect(ids()).toEqual(['g0-1']);
+    await D.loadDeckEvents({ ...deck, scenario: 'uaf' });
+    expect(ids()).toEqual(['g0-2']);
   });
 });

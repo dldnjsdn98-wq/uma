@@ -5,21 +5,25 @@ import {
   BrowserWindow,
   crashReporter,
   desktopCapturer,
+  dialog,
   Notification,
+  screen,
   session,
 } from 'electron';
 import electronUpdater from 'electron-updater';
 import { IPC } from '@uma/platform/bridge';
+import { registerAiIpc } from './ai/ipc.ts';
+import { AI_KEYS_FILE } from './ai/keys.ts';
 import { handleAppProtocol, registerAppScheme } from './app-protocol.ts';
 import { registerBackupFolderIpc } from './backup-folder.ts';
 import { createCaptureService } from './capture.ts';
 import { CONFIG_FILE, createConfigStore, loadConfig, saveConfig } from './config.ts';
 import { registerFileIpc } from './file-ipc.ts';
-import { createFolders } from './folders.ts';
+import { createFolders, moveFailedMessage } from './folders.ts';
 import { createIpcGuard } from './ipc-guard.ts';
 import { DATA_MARKER, startupDataDir } from './locations.ts';
 import { createLogger, describeError } from './log.ts';
-import { createOverlayService } from './overlay.ts';
+import { createOverlayService, fitBounds } from './overlay.ts';
 import { registerScreenshotWatchIpc } from './screenshot-watch.ts';
 import { createUpdateService } from './updates.ts';
 import { broadcast, createAppWindows } from './windows.ts';
@@ -85,18 +89,39 @@ app.on('child-process-gone', (_e, d) =>
 
 registerAppScheme();
 
+// Chromium은 세션이 생기자마자 Google(redirector.gvt1.com)에서 맞춤법 사전을 받는다. 창의 spellcheck: false로는
+// 막히지 않는다. 맞춤법 검사를 쓰지 않으므로 언어를 비워 받을 사전이 없게 한다(첫 세션보다 먼저 걸어야 한다).
+app.on('session-created', (s) => s.setSpellCheckerLanguages([]));
+
 // ── 부분 잇기 ───────────────────────────────────────────────────────────────
+/** 데이터 폴더를 옮기지 못했으면 메인 창이 처음 보일 때 한 번 알린다(예약은 지워져 다음 실행에는 없다) */
+let moveFailure = resolved.failed;
+
 const windows = createAppWindows({
   devUrl,
   packaged: app.isPackaged,
   preload: join(__dirname, '../preload/index.cjs'),
+  onMainShown: (win) => {
+    if (!moveFailure) return;
+    void dialog.showMessageBox(win, moveFailedMessage(moveFailure));
+    moveFailure = undefined;
+  },
   // 메인 창을 닫으면 오버레이도 닫는다. 클릭 통과 오버레이만 남으면 닫을 방법도, 앱으로 돌아갈 방법도 없다.
   onMainClosed: () => overlay.close(),
 });
 
 const overlay = createOverlayService({
   create: windows.createOverlay,
-  bounds: () => config.get().overlayBounds,
+  bounds: () => {
+    const saved = config.get().overlayBounds;
+    if (!saved) return undefined;
+    const main = screen.getPrimaryDisplay();
+    const others = screen.getAllDisplays().filter((s) => s.id !== main.id);
+    return fitBounds(
+      saved,
+      [main, ...others].map((s) => s.workArea),
+    );
+  },
   saveBounds: (b) => config.update((c) => ({ ...c, overlayBounds: b })),
   onState: (s) => broadcast(IPC.overlayChanged, s),
 });
@@ -158,6 +183,9 @@ function registerIpc(): void {
     setSince: (t) => config.update((c) => ({ ...c, screenshotsSince: t })),
     log: (level, msg) => log.write(level, msg),
   });
+
+  // AI에게 물어보기(T23): 키 파일은 데이터 폴더를 옮겨도 늘 기본 폴더에 있다
+  registerAiIpc(handle, join(baseDir, AI_KEYS_FILE));
 
   // 알림·창
   handle(IPC.notify, (_e, req: { title: string; body?: string }) => {

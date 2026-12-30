@@ -21,6 +21,8 @@ import { emitOffset } from './emit/offset';
 import { emitPerformance } from './emit/performance';
 import { emitScenarios, emitScenarioSkills } from './emit/scenarios';
 import { emitSkills } from './emit/skills';
+import { emitSupportSkillBonus } from './emit/support-skill-bonus';
+import { emitSupportSkillOptions } from './emit/support-skill-options';
 import { checkEventSkills, emitTrainingEvents, fillEventSkills } from './emit/training-events';
 import { OVERRIDES } from './paths';
 import { unreleasedCardSkills } from './steps/korean-name';
@@ -77,6 +79,7 @@ export function buildAll(today: string = todayKst()): {
   emitScenarios(ctx);
   emitScenarioSkills(ctx, sk.index);
   const perf = emitPerformance(ctx);
+  emitSupportSkillBonus(ctx, perf);
   emitFactors(ctx, unreleased);
   const courses = emitCourses(ctx, racetracks, tracksSrc, trackNames);
   emitRaces(ctx, courses);
@@ -90,11 +93,12 @@ export function buildAll(today: string = todayKst()): {
     skills: new Set(sk.index.map((x) => x.id)),
   });
   emitScenarioGimmicks(ctx);
-  emitFuture(ctx, cat, model, competitions);
+  emitFuture(ctx, cat, model, competitions, courses);
   const krEvents = emitTrainingEvents(ctx, cat, sk);
   // cat.supports를 고치므로 supports.json과 교차 검증보다 먼저
   const supportNotes = fillEventSkills(cat, sk, krEvents);
   emitSupports(ctx, cat, catMeta, supportNotes);
+  emitSupportSkillOptions(ctx, cat.supports, krEvents);
   crossCheck(cat, sk, perf, ctx.warnings);
   checkEventSkills(cat, sk, krEvents);
 

@@ -1,8 +1,8 @@
 /** 챙길 스킬로 카드 찾기(DECK-14)의 화면용 계산(순수 함수) */
 import { listedSupports } from '@uma/feature-collection/selectors';
 import type { CaseCard, DeckCase } from '@uma/domain/deck';
-import type { Design, DesignContext } from '../model.ts';
-import { EMPTY_SLOTS, RENTAL_SLOT, type DeckEventChoice, type DeckState } from '../store.ts';
+import { choicesOf, type Design, type DesignContext } from '../model.ts';
+import { EMPTY_SLOTS, RENTAL_SLOT, type DeckState } from '../store.ts';
 
 /** 후보 카드. 쓸 수 없는 카드도 이유와 함께 넣는다(못 얻는 스킬 설명용) */
 export function caseCards(ctx: DesignContext, design: Pick<Design, 'trainee'>): CaseCard[] {
@@ -44,16 +44,6 @@ export function applyCase(c: DeckCase): Pick<DeckState, 'locked' | 'eventChoices
   const locked = [...EMPTY_SLOTS];
   let next = 0;
   for (const s of c.slots) locked[s.rental ? RENTAL_SLOT : next++] = s.cardId;
-  const eventChoices = c.slots.flatMap((s) =>
-    s.option.picks
-      .filter((p) => p.kind === 'choice' || p.skills.length > 0)
-      .map((p): DeckEventChoice => ({
-        cardId: s.cardId,
-        eventId: p.eventId,
-        choiceIndex: p.choiceIndex,
-        skillIds: p.skills.map((x) => x.skillId),
-        ...(p.kind !== 'choice' && { auto: true }),
-      })),
-  );
+  const eventChoices = c.slots.flatMap((s) => choicesOf(s.cardId, s.option.picks));
   return { locked, eventChoices };
 }

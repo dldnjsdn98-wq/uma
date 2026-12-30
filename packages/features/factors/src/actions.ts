@@ -15,16 +15,31 @@ import {
   type FactorRaising,
 } from '@uma/schema/factors';
 import type { KeyedStore, MediaStore, SingleStore } from '@uma/storage';
-import { suggestFactorName, type FactorCatalog } from '@uma/domain/factors';
+import {
+  isValidStars,
+  normalizeFactorName,
+  suggestFactorName,
+  type FactorCatalog,
+} from '@uma/domain/factors';
 import {
   clearRaising,
+  fillCardIds,
+  inIndividualOrder,
   listRaisings,
   parseRaisings,
   restoreRaisings,
   type RaisingRecord,
 } from './raising.ts';
-import { restoreRerolls } from './reroll/queue.ts';
-import { DRAFT_ID, OWNER_PREFIX, factorPrefs, ownerOf, type FactorPrefs } from './store.ts';
+import { isIndividualInUse } from './in-use.ts';
+import { inOrder, restoreRerolls } from './reroll/queue.ts';
+import {
+  DRAFT_ID,
+  EDIT_OWNER,
+  OWNER_PREFIX,
+  factorPrefs,
+  ownerOf,
+  type FactorPrefs,
+} from './store.ts';
 
 const log = createLogger('factors');
 
@@ -83,31 +98,62 @@ async function swapRefs(
   for (const id of new Set(prev)) if (!keep.has(id)) await media.release(id, owner);
 }
 
-/** 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다 */
-export async function saveIndividual(
-  deps: FactorDeps,
-  ind: FactorIndividual,
-): Promise<FactorIndividual> {
-  const next = FactorIndividual.parse({ ...ind, updatedAt: nowIso(deps) });
-  const prev = await deps.individuals.get(next.id);
-  if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
-    throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
-  await swapRefs(deps.media, ownerOf(next.id), mediaIdsOf(prev), mediaIdsOf(next));
-  await deps.individuals.put(next.id, next);
-  return next;
+/**
+ * 사진은 잡았지만 레코드는 아직 쓰지 않았을 수 있는 소유자와 하는 일의 수. 시작 정리(`reconcileFactors`)가 고아로 보고
+ * 지우지 않게 표시한다(보관함의 D297과 같은 방식). 잠그지 않으므로 다른 작업이 기다리지 않는다.
+ */
+const holding = new Map<string, number>();
+
+export async function whileHolding<T>(owner: string, task: () => Promise<T>): Promise<T> {
+  holding.set(owner, (holding.get(owner) ?? 0) + 1);
+  try {
+    return await task();
+  } finally {
+    const left = holding.get(owner)! - 1;
+    if (left) holding.set(owner, left);
+    else holding.delete(owner);
+  }
+}
+
+/**
+ * 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다. 육성 카드가 비었는데 키운 정보로 육성마를 알면 채운다(D347):
+ * 편집하는 사이 연결된 카드를 화면의 옛 값이 지우지 않게.
+ */
+export function saveIndividual(deps: FactorDeps, ind: FactorIndividual): Promise<FactorIndividual> {
+  return inIndividualOrder(async () => {
+    const cardId = ind.cardId ?? (await deps.raisings.get(ind.id))?.trainee ?? null;
+    const next = FactorIndividual.parse({ ...ind, cardId, updatedAt: nowIso(deps) });
+    const prev = await deps.individuals.get(next.id);
+    if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
+      throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
+    return whileHolding(ownerOf(next.id), async () => {
+      await swapRefs(deps.media, ownerOf(next.id), mediaIdsOf(prev), mediaIdsOf(next));
+      await deps.individuals.put(next.id, next);
+      return next;
+    });
+  });
 }
 
 /** 개체를 지우고 사진 참조를 놓는다(다른 기능이 쓰지 않으면 사진도 지워진다) */
 export async function removeIndividual(deps: FactorDeps, id: string): Promise<boolean> {
-  const prev = await deps.individuals.get(id);
+  const prev = await inIndividualOrder(async () => {
+    const cur = await deps.individuals.get(id);
+    if (cur) await deps.individuals.delete(id);
+    return cur;
+  });
   if (!prev) return false;
-  await deps.individuals.delete(id);
   await clearRaising(deps, id);
+  await releaseRemoved(deps, prev);
+  return true;
+}
+
+/** 지운 개체의 사진 참조를 놓고 비교 목록에서 뺀다 */
+async function releaseRemoved(deps: FactorDeps, prev: FactorIndividual): Promise<void> {
+  const { id } = prev;
   for (const m of new Set(mediaIdsOf(prev))) await deps.media.release(m, ownerOf(id));
   const prefs = await deps.prefs.get();
   if (prefs.compare.includes(id))
     await deps.prefs.set({ ...prefs, compare: prefs.compare.filter((x) => x !== id) });
-  return true;
 }
 
 // ─── 임시 입력(FAC-07) ───────────────────────────────────
@@ -119,14 +165,16 @@ export async function saveDraft(
 ): Promise<void> {
   const cur = await deps.draft.get();
   const next = FactorIndividual.parse(ind);
-  await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(cur.individual), mediaIdsOf(next));
   // 영수증 표시는 보낼 때 새로 달고, 같은 개체를 다시 임시 저장할 때만 유지한다
   const receiptsFor = opts.receipts
     ? next.id
     : cur.receiptsFor === next.id
       ? cur.receiptsFor
       : undefined;
-  await deps.draft.set(receiptsFor ? { individual: next, receiptsFor } : { individual: next });
+  await whileHolding(ownerOf(DRAFT_ID), async () => {
+    await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(cur.individual), mediaIdsOf(next));
+    await deps.draft.set(receiptsFor ? { individual: next, receiptsFor } : { individual: next });
+  });
 }
 
 /**
@@ -159,11 +207,15 @@ export async function clearDraft(deps: FactorDeps): Promise<void> {
 
 // ─── 다른 기능에서 등록(intent) ─────────────────────────
 
-/** 넘겨받은 인자를 확인 전 행으로 바꾼다(이름은 사전 정식명 후보로만 보정) */
+/**
+ * 넘겨받은 인자를 확인 전 행으로 바꾼다(이름은 사전 정식명 후보로만 보정). `trust`면 보내는 쪽에서 사용자가 확인한 줄은
+ * 확인한 것으로 둔다. 별을 모르거나 이름이 고쳐져 사용자가 본 것과 달라지면 확인 전이다.
+ */
 export function entriesFromInput(
   input: readonly unknown[],
   source: string,
   catalog: FactorCatalog | null,
+  trust = false,
 ): FactorEntry[] {
   const out: FactorEntry[] = [];
   for (const raw of input.slice(0, FACTOR_LIMITS.factorsPerIndividual)) {
@@ -175,6 +227,7 @@ export function entriesFromInput(
         delete o.colorCategory;
       if (typeof o.confidence !== 'number' || o.confidence < 0 || o.confidence > 100)
         delete o.confidence;
+      if (typeof o.confirmed !== 'boolean') delete o.confirmed;
     }
     const p = FactorEntryInput.safeParse(r);
     if (!p.success || !p.data.name.trim()) continue;
@@ -190,15 +243,27 @@ export function entriesFromInput(
       ...(p.data.confidence != null ? { confidence: p.data.confidence } : {}),
       ...(p.data.position ? { position: p.data.position } : {}),
     };
-    out.push(catalog ? suggestFactorName(row, catalog) : row);
+    const named = catalog ? suggestFactorName(row, catalog) : row;
+    const seen = normalizeFactorName(named.name) === normalizeFactorName(row.name);
+    const reviewed = trust && !!p.data.confirmed && isValidStars(named.stars) && seen;
+    out.push({ ...named, reviewed });
   }
   return out;
 }
 
+/** 이미 있는 이름이면 뒤에 번호를 붙인다(같은 우마무스메의 개체가 여럿일 수 있다) */
+function numbered(name: string, taken: ReadonlySet<string>): string {
+  let out = name;
+  for (let n = 2; taken.has(out); n++) out = `${name} ${n}`;
+  return out;
+}
+
+/** `cardName`: payload.cardId의 카드 이름(모르면 null). 이름을 보내지 않았을 때 쓴다 */
 export async function addIndividualFromIntent(
   deps: FactorDeps,
   payload: IntentPayload<'factors.addIndividual'>,
   catalog: FactorCatalog | null,
+  cardName: string | null = null,
 ): Promise<{ individualId: string }> {
   const source = (payload.source || 'intent').slice(0, 40);
   const images = [...new Set(payload.images ?? [])];
@@ -206,27 +271,74 @@ export async function addIndividualFromIntent(
     throw new Error(`개체당 사진은 최대 ${FACTOR_LIMITS.imagesPerIndividual}장입니다`);
   for (const id of images)
     if (!(await deps.media.info(id))) throw new Error('넘겨받은 사진을 찾을 수 없습니다');
+  let name = payload.name?.trim().slice(0, FACTOR_LIMITS.name);
+  if (!name && cardName)
+    name = numbered(cardName, new Set((await deps.individuals.list()).map((e) => e.value.name)));
   const ind = newIndividual(deps, {
-    name: payload.name?.trim().slice(0, FACTOR_LIMITS.name) || '가져온 개체',
+    name: name || '가져온 개체',
+    cardId: payload.cardId && /^\d+$/.test(payload.cardId) ? payload.cardId : null,
     source,
     images,
-    factors: entriesFromInput(payload.factors ?? [], source, catalog),
+    factors: entriesFromInput(payload.factors ?? [], source, catalog, true),
   });
   const saved = await saveIndividual(deps, ind);
+  justAdded.set(saved.id, versionOf(saved));
   return { individualId: saved.id };
 }
 
-/** 레코드가 가리키지 않는 '인자 평가 소유' 참조를 정리한다(앱 시작 때 한 번) */
-export async function reconcileFactors(deps: FactorDeps): Promise<number> {
-  const live = new Set((await deps.individuals.list()).map((e) => ownerOf(e.id)));
+/**
+ * 이번 실행에서 `factors.addIndividual`로 만든 개체 → 만들 때의 모습. 저장하면 고친 시각이, 연결하면 육성 카드가 달라진다.
+ * 저장된 시각만으로는 직접 등록한 개체와 확실히 가를 수 없어 메모리에만 둔다: 앱을 다시 켜면 되돌리지 않는다.
+ */
+const justAdded = new Map<string, string>();
+const versionOf = (ind: FactorIndividual) => `${ind.updatedAt} ${ind.cardId}`;
+
+/**
+ * intent `factors.undoAddIndividual`. 방금 다른 기능이 등록했고 그 뒤로 손대지 않은 개체만 지운다. 이미 없으면 true.
+ * 연결(`inOrder`)과 저장(`inIndividualOrder`)이 사이에 끼지 못하게 두 줄을 모두 잡고 판단한다.
+ */
+export async function undoAddIndividual(deps: FactorDeps, id: string): Promise<boolean> {
+  const done = await inOrder(() =>
+    inIndividualOrder(async (): Promise<FactorIndividual | boolean> => {
+      const cur = await deps.individuals.get(id);
+      if (!cur) return true;
+      if (justAdded.get(id) !== versionOf(cur)) return false;
+      const linked = (await listRaisings(deps)).some(
+        (r) => r.individualId === id || r.raising.parents.includes(id),
+      );
+      if (linked || (await deps.draft.get()).individual?.id === id) return false;
+      if (await isIndividualInUse(id)) return false;
+      await deps.individuals.delete(id);
+      return cur;
+    }),
+  );
+  if (typeof done === 'boolean') return done;
+  justAdded.delete(id);
+  await releaseRemoved(deps, done);
+  return true;
+}
+
+/**
+ * 레코드가 가리키지 않는 '인자 평가 소유' 참조를 정리한다(앱 시작 때 한 번).
+ * 뒤에서 도는 사이 편집기에 넣은 사진(startedAt 뒤)은 아직 저장하지 않았을 뿐이라 건드리지 않는다.
+ */
+export async function reconcileFactors(
+  deps: FactorDeps,
+  startedAt = new Date().toISOString(),
+): Promise<number> {
+  // 순서가 중요하다: 사진 목록 → 저장 중인 것 → 레코드. 목록에 있는 사진은 레코드가 이미 있거나 저장 중이다
+  const infos = await deps.media.list();
+  const live = new Set(holding.keys());
+  for (const e of await deps.individuals.list()) live.add(ownerOf(e.id));
   if ((await deps.draft.get()).individual) live.add(ownerOf(DRAFT_ID));
   let released = 0;
-  for (const info of await deps.media.list())
-    for (const owner of info.owners)
-      if (owner.startsWith(OWNER_PREFIX) && !live.has(owner)) {
-        await deps.media.release(info.id, owner);
-        released++;
-      }
+  for (const info of infos)
+    for (const owner of info.owners) {
+      if (!owner.startsWith(OWNER_PREFIX) || live.has(owner)) continue;
+      if (owner === EDIT_OWNER && info.createdAt >= startedAt) continue;
+      await deps.media.release(info.id, owner);
+      released++;
+    }
   return released;
 }
 
@@ -325,28 +437,31 @@ export function factorsBackupSlice(getDeps: () => FactorDeps): BackupSlice {
       const deps = getDeps();
       const d = parseBackup(payload);
       const blobs = new Map((payload.media ?? []).map((m) => [m.path, m.blob]));
+      justAdded.clear();
       await deps.individuals.clear();
       await deps.media.releaseOwners(OWNER_PREFIX);
       await deps.draft.set({ individual: null });
-      for (const ind of d.individuals) {
-        const images: string[] = [];
-        let composite = ind.composite;
-        for (const id of mediaIdsOf(ind)) {
-          const blob = blobs.get(d.media[id] ?? '');
-          try {
-            if (!blob) throw new Error('없음');
-            const info = await deps.media.put(blob, { id, owner: ownerOf(ind.id) });
-            if (composite?.mediaId === id) composite = { ...composite, mediaId: info.id };
-            else images.push(info.id);
-          } catch (e) {
-            log.warn('백업 사진을 복원하지 못했습니다', (e as Error).message);
-            if (composite?.mediaId === id) composite = null;
+      for (const ind of d.individuals)
+        await whileHolding(ownerOf(ind.id), async () => {
+          const images: string[] = [];
+          let composite = ind.composite;
+          for (const id of mediaIdsOf(ind)) {
+            const blob = blobs.get(d.media[id] ?? '');
+            try {
+              if (!blob) throw new Error('없음');
+              const info = await deps.media.put(blob, { id, owner: ownerOf(ind.id) });
+              if (composite?.mediaId === id) composite = { ...composite, mediaId: info.id };
+              else images.push(info.id);
+            } catch (e) {
+              log.warn('백업 사진을 복원하지 못했습니다', (e as Error).message);
+              if (composite?.mediaId === id) composite = null;
+            }
           }
-        }
-        await deps.individuals.put(ind.id, { ...ind, images, composite });
-      }
+          await deps.individuals.put(ind.id, { ...ind, images, composite });
+        });
       await restoreRerolls(deps, d.rerolls ?? []);
       await restoreRaisings(deps, d.raisings ?? []);
+      await fillCardIds(deps);
       await deps.prefs.set(d.prefs);
     },
   };

@@ -32,15 +32,18 @@ import {
   type SeenEvent,
   type TrainingContext,
   type TrainingDeck,
+  type AptitudeEdits,
   type TrainingEntry,
   type TrainingState,
   type Unresolved,
 } from './session-types.ts';
 import { hasChoices, isChoiceText } from './choices.ts';
 import { isMyEventId } from './my-events.ts';
+import { cleanAptitudes } from './run-aptitudes.ts';
 import { matchScenario } from './scenario.ts';
 import { areSkillPlates, placeSkillLine, statusDiscounts, SURE_NAME } from './skill-line.ts';
 import { parseHintText, parseMood, similarity, textKey } from './text.ts';
+import { cleanEntries } from './race-entries.ts';
 import { turnTracker } from './turns.ts';
 
 /** 같은 힌트 결과를 다시 읽은 것으로 보는 간격(ms). 같은 턴·같은 스킬·같은 +n일 때만 */
@@ -111,10 +114,10 @@ function rejectedKeys(log: readonly TrainingEntry[]): Set<string> {
   return rejected;
 }
 
-/** 덱 합치기. fillOnly(자동 인식)면 빈 칸만 채운다 */
+/** 덱 합치기. fillOnly(자동 인식)면 빈 칸만 채운다: 못 읽은 빈 칸(null)은 지우지 않는다. 사용자의 null은 비운 것이다(D239) */
 function mergeDeck(deck: TrainingDeck, d: Partial<TrainingDeck>, fillOnly: boolean): void {
   const put = <T>(cur: T | null, v: T | null | undefined) =>
-    v === undefined ? cur : fillOnly && cur != null ? cur : (v ?? cur);
+    v === undefined ? cur : fillOnly ? (cur ?? v) : v;
   deck.scenario = put(deck.scenario, d.scenario);
   deck.trainee = put(deck.trainee, d.trainee);
   d.supports?.forEach((v, i) => {
@@ -139,14 +142,17 @@ function foldDeck(
     supports: [...EMPTY_DECK.supports],
     parents: [...EMPTY_DECK.parents],
   };
+  let guess: string | null = null;
   for (const e of log) {
     if (e.kind === 'deck') mergeDeck(deck, e.deck, false);
+    else if (e.kind === 'scenario-guess') guess = e.scenario;
     else if (e.kind === 'deck-seen' && !rejected.has(e.key)) {
       const { scenario, ...seen } = e.deck;
       const id = scenario ? matchScenario(scenario, scenarios ?? [])?.id : undefined;
       mergeDeck(deck, id ? { ...seen, scenario: id } : seen, true);
     }
   }
+  deck.scenario ??= guess;
   return deck;
 }
 
@@ -416,6 +422,9 @@ const isRepeat = (last: LastHint, now: LastHint): boolean =>
 /** 훈련(`hint:n4`)과 인자 계승(`hint:inherit1:3`)에서 읽은 힌트의 key. 옛 기록의 다른 key는 이벤트의 것일 수 있다 */
 const OUTSIDE_EVENT = /hint:(?:n|inherit)\d/;
 
+/** 스킬 이름과 전혀 닮지 않은 글자는 배경을 읽은 것이다: 확인할 줄로 만들지 않는다(D335). 사전이 없으면 모른다 */
+const mayBeSkill = (r: Replay, text: string): boolean => r.ctx.skills?.resembles?.(text) ?? true;
+
 function applyHint(r: Replay, e: EntryOf<'hint'>): void {
   const from = eventKeyOfHint(e.key);
   // 이벤트가 아닌 곳(훈련, 인자 계승)에서 나온 힌트는 앞서 읽은 이벤트의 것이 아니다(D206)
@@ -428,7 +437,8 @@ function applyHint(r: Replay, e: EntryOf<'hint'>): void {
     !assigned && parsed && r.ctx.skills ? matchHintSkill(r.ctx.skills, parsed.name) : null;
   const skillId = assigned ? r.hintAssign.get(e.key)! : (match?.skill.id ?? null);
   if (!skillId) {
-    if (e.text) r.unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });
+    if (e.text && (parsed || mayBeSkill(r, e.text)))
+      r.unresolved.push({ key: e.key, kind: 'hint', text: e.text, at: e.at });
     return;
   }
   const read = from ? r.reads.get(from) : undefined;
@@ -503,6 +513,7 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   }
   if (e.hintLv == null && line?.hintLv == null) return;
   if (!line) {
+    if (!mayBeSkill(r, e.name)) return;
     const group = textKey(e.name);
     r.unresolved.push({ key: e.key, kind: 'skill-seen', text: e.name, at: e.at, group });
     return;
@@ -515,8 +526,11 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   if (e.hintLv == null && known && known.hintLv > 0) return;
   // 사용자가 정했거나 스킬 화면에서 또렷이 읽은 힌트는 흐린 읽기로 되돌리지 않는다(D208).
   // 이벤트 결과로만 센 힌트는 놓친 것이 있을 수 있어, Lv이 다르면 읽은 값을 쓰고 확인을 받는다
-  if (!sure && known && !known.uncertain && known.hintLv > 0)
-    if (known.manual || r.rows.has(id) || known.hintLv === hintLv) return;
+  // 사용자가 0으로 지운 것도 정한 것이다(D246)
+  if (!sure && known && !known.uncertain) {
+    if (known.manual) return;
+    if (known.hintLv > 0 && (r.rows.has(id) || known.hintLv === hintLv)) return;
+  }
   // 앞서 비용 없이 ○로 읽은 줄이 사실은 ◎였다: 그 힌트는 없던 것이다
   if (sure && found?.instead && r.rows.get(found.instead) === false) {
     r.hints.delete(found.instead);
@@ -586,11 +600,19 @@ export function replay(
   const parentLinks: TrainingState['parentLinks'] = [null, null];
   const menus: TrainingState['menus'] = {};
   let planned: TrainingState['planned'] = [];
+  let raceEntries: TrainingState['entries'] = [];
+  let aptitudes: { trainee: string | null; edits: AptitudeEdits } | null = null;
+  let purpose: TrainingState['purpose'] = null;
   let ended = false;
+  let startSeen = false;
 
   for (const e of log) {
     if (isAuto(e) && rejected.has(e.key)) continue;
     switch (e.kind) {
+      case 'deck-seen':
+        // 턴을 읽은 뒤에 본 시작 화면은 다음 육성의 것이다
+        if (!e.fromEvent) startSeen ||= r.turns.lastTurn() === null;
+        break;
       case 'hud':
         r.turns.hud(e);
         break;
@@ -623,6 +645,15 @@ export function replay(
       case 'plan-choices':
         planned = e.choices;
         break;
+      case 'aptitudes':
+        aptitudes = { trainee: e.trainee, edits: cleanAptitudes(e.aptitudes) };
+        break;
+      case 'race-entries':
+        raceEntries = cleanEntries(e.entries);
+        break;
+      case 'set-purpose':
+        purpose = e.purpose === 'main' || e.purpose === 'factor' ? e.purpose : null;
+        break;
       case 'factor':
         factors.set(e.key, {
           key: e.key,
@@ -637,6 +668,9 @@ export function replay(
         break;
       case 'end':
         ended = true;
+        break;
+      case 'reopen':
+        ended = false;
         break;
       default:
         break;
@@ -660,5 +694,9 @@ export function replay(
     parentLinks,
     reads: readsByEvent(r),
     planned,
+    entries: raceEntries,
+    aptitudes: aptitudes && aptitudes.trainee === r.deck.trainee ? aptitudes.edits : {},
+    purpose,
+    ...(startSeen ? { startSeen } : {}),
   };
 }

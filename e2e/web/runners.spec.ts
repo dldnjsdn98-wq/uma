@@ -10,6 +10,7 @@ interface Stored {
     cardId: string | null;
     skillIds: string[];
     stats: Record<string, number | null>;
+    review: string[];
   }[];
 }
 const saved = async (page: Page) =>
@@ -30,12 +31,16 @@ async function pasteSkills(page: Page, text: string) {
   await expect(pasted).toBeVisible();
 }
 
-async function openWithGoal(page: Page) {
+async function openWithGoal(page: Page, runner?: string) {
   await page.goto('./#/goal');
   await page.getByRole('button', { name: '새 목표' }).first().click();
   const dialog = page.getByRole('dialog', { name: '새 목표' });
   await dialog.getByLabel('대회').selectOption('cm40');
   await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
+  if (runner) {
+    await dialog.getByTestId('runner-picker').getByRole('combobox').fill(runner);
+    await page.getByRole('listbox').getByRole('option').first().click();
+  }
   await dialog.getByRole('button', { name: '저장' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: '주자 점검' }).click();
@@ -267,4 +272,141 @@ test('두 명의 사진이 섞이면 넣지 않고, 카드를 안 고른 주자�
   await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill('젠틸돈나');
   await page.getByRole('option', { name: /젠틸돈나/ }).click();
   await expect(editor(page).getByLabel('스피드', { exact: true })).toHaveValue('1796');
+});
+
+test('모두 확인한 주자에 다른 주자의 사진을 읽으면 새 주자로 넣거나 덮어쓴다 @phone', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await openWithGoal(page);
+  await page.getByRole('button', { name: '주자 추가' }).first().click();
+  const pick = (file: string) =>
+    chooseFiles(
+      page,
+      () => editor(page).getByRole('button', { name: '사진에서 읽기' }).click(),
+      `fixtures/capture/${file}`,
+    );
+  const speed = editor(page).getByLabel('스피드', { exact: true });
+  const other = page.getByTestId('runner-other');
+  await pick('tablet/tablet_runner_skill_top.jpg');
+  await expect(speed).toHaveValue('1796', { timeout: 60_000 });
+  await page.getByRole('button', { name: '모두 확인' }).click();
+  await expect.poll(async () => (await saved(page))[0]?.review).toEqual([]);
+  const first = (await saved(page))[0]!;
+
+  // 같은 주자의 다음 사진은 묻지 않고 이어 붙인다
+  await pick('tablet/tablet_runner_skill_bottom.jpg');
+  await expect
+    .poll(async () => (await saved(page))[0]!.skillIds.length, { timeout: 60_000 })
+    .toBeGreaterThan(first.skillIds.length);
+  await expect(other).toBeHidden();
+  await page.getByRole('button', { name: '모두 확인' }).click();
+  await expect.poll(async () => (await saved(page))[0]?.review).toEqual([]);
+  const both = (await saved(page))[0]!;
+  expect(both.stats).toEqual(first.stats);
+
+  // 다른 주자: 새 주자로 넣으면 앞의 주자는 그대로다
+  await pick('fold/fold_factor_01.jpg');
+  await expect(other).toContainText('스피드 1796 → 1408', { timeout: 60_000 });
+  await expectAccessible(page);
+  await other.getByRole('button', { name: '새 주자로 추가' }).click();
+  await expect(speed).toHaveValue('1408');
+  await expect(other).toBeHidden();
+  const [old, made] = await saved(page);
+  expect(old).toEqual(both);
+  expect(made).toMatchObject({ cardId: null, stats: { speed: 1408, stamina: 861 }, skillIds: [] });
+  // 우마무스메는 이어서 제안한다
+  await page.getByRole('button', { name: '[Universe-Naut] 네오 유니버스 넣기' }).click();
+  await expect.poll(async () => (await saved(page))[1]?.cardId).toBe('110501');
+
+  // 덮어쓰면 앞의 값이 남지 않고, 되돌릴 수 있다
+  await page.getByRole('button', { name: '모두 확인' }).click();
+  await expect.poll(async () => (await saved(page))[1]?.review).toEqual([]);
+  const before = (await saved(page))[1]!;
+  await pick('tablet/tablet_factor_top.jpg');
+  await other.getByRole('button', { name: '이 주자에 덮어쓰기' }).click({ timeout: 60_000 });
+  await expect(speed).toHaveValue('1796');
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect.poll(async () => (await saved(page))[1]).toEqual(before);
+});
+
+test('목표의 주자와 다른 주자는 각질 공통 공략으로 핵심을 고르고, 비교표에 기준을 적는다 @phone', async ({
+  page,
+}) => {
+  await openWithGoal(page, '스틸 인 러브');
+  const basis = page.getByTestId('runner-basis');
+  const next = page.getByTestId('runner-next');
+  // 목표의 주자를 그대로 넣으면 목표의 공략을 쓴다
+  await page.getByRole('button', { name: '주자 추가' }).first().click();
+  await pasteSkills(page, '천부적인 재능');
+  await page.getByRole('button', { name: '닫기' }).last().click();
+  await expect(next).toContainText('충동');
+  await expect(basis).toBeHidden();
+
+  await page.getByRole('button', { name: '주자 추가' }).first().click();
+  await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill('스페셜 드리머');
+  // 저절로 채운 이름은 우마무스메를 따라 바뀐다
+  const name = editor(page).getByLabel('이름', { exact: true });
+  await expect(name).toHaveValue('스틸 인 러브');
+  await page.getByRole('option', { name: /스페셜 드리머/ }).click();
+  await expect(name).toHaveValue('스페셜 위크');
+  await pasteSkills(page, '천부적인 재능');
+  await page.getByRole('button', { name: '닫기' }).last().click();
+  await expect(basis).toContainText('핵심 기준: 선입 공통 공략');
+  await page.getByRole('button', { name: /^나머지 보기/ }).click();
+  await expect(next).toContainText('스칼렛 릴리의 고양');
+  await expect(next).not.toContainText('충동');
+  await expectAccessible(page);
+
+  await page.getByRole('radio', { name: '비교' }).click();
+  const row = page.getByRole('row', { name: /핵심 기준/ });
+  await expect(row).toContainText('목표의 공략');
+  await expect(row).toContainText('선입 공통 공략');
+  await expectAccessible(page);
+});
+
+test('공략을 목표로 설정해도 목표 주자만 배우는 스킬은 다른 주자의 필수가 아니다 @phone', async ({
+  page,
+}) => {
+  await page.goto('./#/guides');
+  await page
+    .getByRole('button', { name: /스틸 인 러브/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: '목표로 설정', exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await storedRecord<{ goals: { adjustments: { required: string[] } }[] }>(
+            page,
+            'goal.state',
+          )
+        )?.goals.at(-1)?.adjustments.required,
+    )
+    .toContain('203781');
+  await page.goto('./#/runners');
+  const next = page.getByTestId('runner-next');
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: '주자 추가' }).first().click();
+    if (name) {
+      await editor(page).getByRole('combobox', { name: '우마무스메 검색' }).fill(name);
+      await page.getByRole('option', { name: new RegExp(name.replace(/\W/g, '.')) }).click();
+    }
+    await pasteSkills(page, '집중력');
+    await page.getByRole('button', { name: '닫기' }).last().click();
+  };
+  await add('');
+  await expect(next).toContainText('충동');
+  await add('스타라이트 비트');
+  await expect(checks(page).filter({ hasText: '필수 스킬' })).toContainText('0/2');
+  await expect(next).toContainText('천부적인 재능');
+  await expect(next).not.toContainText('충동');
+  // 덱으로 넘기는 스킬도 같다
+  await page.getByRole('button', { name: /^덱에서 카드 찾기 \d+개$/ }).click();
+  await expect(page).toHaveURL(/#\/deck$/);
+  const wanted = async () =>
+    (await storedRecord<{ required: string[] }>(page, 'deck.state'))?.required;
+  await expect.poll(wanted).toContain('203831');
+  expect(await wanted()).not.toContain('203781');
 });

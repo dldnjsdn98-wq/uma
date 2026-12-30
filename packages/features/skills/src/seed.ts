@@ -15,17 +15,19 @@ const log = createLogger('skills.seed');
 export function startSeeding(): () => void {
   const prefs = persisted(prefsStore);
   const running = new Set<string>();
+  // 이번 실행에서 본 목표. 지운 목표는 앱을 끌 때까지 되돌릴 수 있으므로 그동안 값을 남긴다(D261)
+  const seen = new Set<string>();
   return effect(() => {
+    for (const g of goalList.value) seen.add(g.id);
     const goal = activeGoalMarks.value;
     if (!prefs.loaded.value || !goal || running.has(goal.goalId)) return;
-    const live = goalList.value.map((g) => g.id);
-    const plan = seedGoal(prefs.value.value, goal, live);
+    const plan = seedGoal(prefs.value.value, goal, seen);
     if (!plan) return;
     running.add(goal.goalId);
     void (async () => {
       try {
         // 시드 표시를 먼저 저장해 두 번 넣지 않는다
-        await prefs.update((cur) => seedGoal(cur, goal, live)?.next ?? cur);
+        await prefs.update((cur) => seedGoal(cur, goal, seen)?.next ?? cur);
         for (const skillId of plan.addRequired)
           await intents.send('goal.setSkillRequired', {
             goalId: goal.goalId,

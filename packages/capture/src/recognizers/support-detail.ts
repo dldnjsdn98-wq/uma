@@ -1,7 +1,7 @@
 /**
  * 서포트 상세 화면(CAP-04): 그림 대조 + 칭호·이름 판독 교차 확인 + 돌파. 멈춘 화면은 그림 칸 서명으로 건너뛴다.
  */
-import type { RecognitionEvent } from '@uma/schema/capture';
+import type { RecognitionEvent, ScreenLayout } from '@uma/schema/capture';
 import {
   normRect,
   overlaps,
@@ -21,6 +21,8 @@ const SIG_ROWS = 16;
 const DETAIL_SAME = 8;
 /** 카드를 못 정한 상세 그림을 다시 보는 최대 횟수 */
 const DETAIL_TRIES = 3;
+/** 돌파 마름모를 기대 자리 둘레에서 찾는 여유(그림 폭·높이 비율) */
+const LB_SLACK = 0.08;
 /**
  * 먼저 해 보는 가벼운 대조의 특징점 수. 대조 시간은 특징점 수에 비례하는데 기본값은 작은 조각에서도 6,000개까지 뽑는다
  * (실기기 1.1~1.3초, APK 118). 크고 또렷한 상세 그림은 이만큼으로도 대개 확실하다
@@ -42,6 +44,23 @@ function occludedCells(art: Rect, occ: readonly Rect[] | undefined): boolean[] {
       out[r * SIG_COLS + c] = occ.some((o) => overlaps(cell, o));
     }
   return out;
+}
+
+/** 우리 버블·패널이 돌파 마름모 줄을 가렸는가(찾는 여유 LB_SLACK까지). 가린 줄은 창 바탕을 '꺼짐'으로 읽는다 */
+function limitBreakHidden(
+  art: Rect,
+  spec: NonNullable<ScreenLayout['limitBreak']>,
+  occ: readonly Rect[] | undefined,
+): boolean {
+  const rx = (spec.radius + LB_SLACK) * art.width;
+  const ry = spec.radius * art.width + LB_SLACK * art.height;
+  const row = {
+    x: art.x + spec.first[0] * art.width - rx,
+    y: art.y + spec.first[1] * art.height - ry,
+    width: ((spec.count ?? 4) - 1) * spec.step * art.width + 2 * rx,
+    height: 2 * ry,
+  };
+  return !!occ?.some((o) => overlaps(row, o));
 }
 
 /** 가린 칸을 뺀 서명 최대 차이(길이가 다르면 255) */
@@ -66,6 +85,8 @@ export function createSupportDetailReader(store: CandidateStore): ScreenRecogniz
   /** 마지막 상세 그림에서 카드를 정했는지, 같은 그림으로 몇 번 보았는지 */
   let done = false;
   let tries = 0;
+  /** 카드는 정했지만 돌파 줄이 우리 창에 가려 읽지 못했다: 치우면 같은 그림이라도 다시 읽는다 */
+  let lbMissed = false;
 
   /**
    * 멈춘 상세 화면은 다시 대조·판독하지 않는다(그림 칸 서명이 같으면 건너뜀). 실기기 APK 107: 상세 화면에서
@@ -85,12 +106,15 @@ export function createSupportDetailReader(store: CandidateStore): ScreenRecogniz
     const diff = lastSig ? maskedMaxDiff(sig, lastSig, mask) : Infinity;
     // 같은 카드면(그림 칸 서명이 같으면) 화면이 잠깐 바뀌었다 돌아와도(넘김·오버레이 깜박임) 다시 하지 않는다
     // 실패한 화면(카드를 못 정함)도 같은 그림으로 최대 DETAIL_TRIES번까지는 다시 본다(전환 중 프레임·글자 흐림)
-    if (diff <= DETAIL_SAME && (done || tries >= DETAIL_TRIES)) return null;
+    const lb = info.layout?.limitBreak;
+    const lbShown = lbMissed && !!lb && !limitBreakHidden(art, lb, info.occlusions);
+    if (diff <= DETAIL_SAME && !lbShown && (done || tries >= DETAIL_TRIES)) return null;
     return { sig, diff, masked: mask.filter(Boolean).length };
   }
 
   /** 읽기가 끝난 화면을 기억한다. 대조나 글자 인식이 실패하면 부르지 않아 다음 프레임에서 다시 읽는다(D79) */
-  const settle = (seen: ArtView, decided: boolean) => {
+  const settle = (seen: ArtView, decided: boolean, lbHidden = false) => {
+    lbMissed = lbHidden;
     tries = seen.diff > DETAIL_SAME ? 1 : tries + 1;
     lastSig = seen.sig;
     done = decided;
@@ -146,15 +170,22 @@ export function createSupportDetailReader(store: CandidateStore): ScreenRecogniz
     else c.seen++;
     // 글자가 카드를 정했으면 확인된 것으로(만점), 캐릭터로 좁혔으면 그림 1위보다 하나 위로
     if (decided.source === 'both' || decided.source === 'text')
-      store.promote(c, decided.id, store.full);
+      // 그림 1위가 만점을 넘었어도 그보다 위로(D308)
+      store.promote(
+        c,
+        decided.id,
+        Math.max(store.full, ...[...c.hits].map(([id, n]) => (id === decided.id ? 0 : n + 1))),
+      );
     else if (decided.source === 'narrowed')
       store.promote(c, decided.id, Math.max(...c.hits.values()) + 1);
-    if (layout.limitBreak) {
-      const [read] = await ctx.analyzer.limitBreaks(info.id, [art], layout.limitBreak, 0.08);
+    const lb = layout.limitBreak;
+    const lbHidden = !!lb && limitBreakHidden(art, lb, info.occlusions);
+    if (lb && !lbHidden) {
+      const [read] = await ctx.analyzer.limitBreaks(info.id, [art], lb, LB_SLACK);
       // 상세 화면은 크고 또렷하므로 두 표
       if (read && read.value !== null) store.vote(c, read.value, 2);
     }
-    settle(seen, true);
+    settle(seen, true, lbHidden);
     const out: RecognitionEvent[] = [];
     store.emitIfChanged(c, frame.at, out);
     return out;

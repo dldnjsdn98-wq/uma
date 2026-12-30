@@ -136,6 +136,18 @@ describe('applyImport (intent skillBudget.importCandidates)', () => {
     ]);
   });
 
+  it('비용 자료가 없는 계승 스킬의 힌트도 받는다(고유는 unknown)', () => {
+    const inherited = { id: '14', name: '새 계승', cost: null, rarity: 6, inherited: true };
+    const find = (id: string) => (id === '14' ? inherited : lookup(id));
+    const hints = [
+      { skillId: '14', hintLv: 2 },
+      { skillId: '13', hintLv: 1 },
+    ];
+    const r = applyImport(empty(), { hints }, find);
+    expect(r.result).toEqual({ added: 1, updated: 0, unknown: ['13'] });
+    expect(r.state.rows[0]).toMatchObject({ skillId: '14', hintLv: 2, cost: null });
+  });
+
   it('merge: 기존 행 힌트를 올리고 owned를 표시, replace: 비우고 넣는다', () => {
     const base = applyImport(empty(), { hints: [{ skillId: '10', hintLv: 1 }] }, lookup).state;
     const merged = applyImport(

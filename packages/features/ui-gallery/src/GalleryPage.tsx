@@ -4,6 +4,7 @@ import type { FeaturePageProps } from '@uma/schema';
 import { applyColorMode, Badge, PageHeader, Segmented, ThemeProvider, type Density } from '@uma/ui';
 import { ControlSection, PickerSection } from './controls.tsx';
 import { DataSection } from './data.tsx';
+import { ComposeSection } from './compose.tsx';
 import { ColorSection, IconSection, TypeSection } from './foundation.tsx';
 import { FeedbackSection, Overlays, useOverlayState } from './overlays.tsx';
 import { CardSection, PedigreeSection, RailSection } from './signature.tsx';
@@ -61,6 +62,8 @@ export default function GalleryPage({ query }: FeaturePageProps) {
 
         <FeedbackSection open={overlays} />
       </div>
+
+      <ComposeSection />
 
       <IconSection />
 
