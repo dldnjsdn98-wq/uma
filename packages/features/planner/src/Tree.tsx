@@ -231,7 +231,9 @@ function TreeReset({ disabled, output }: { disabled: boolean; output: AptitudeKe
             variant="ghost"
             icon="chevron-left"
             disabled={disabled}
-            onClick={() => void resetToOriginal().then(() => toast.success(m.tree.resetDone))}
+            onClick={() =>
+              void resetToOriginal().then((ok) => ok && toast.success(m.tree.resetDone))
+            }
           >
             {m.tree.reset}
           </Button>
