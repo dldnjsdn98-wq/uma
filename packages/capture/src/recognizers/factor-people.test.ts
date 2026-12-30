@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePeople, type FactorSegment, type PersonStart } from './factor-people.ts';
+import {
+  resolvePeople,
+  type FactorSegment,
+  type PersonStart,
+  type SeenCard,
+} from './factor-people.ts';
 
 /** 본인 10줄, 부모 6줄 */
 const NAMES = (p: string, rows: number) =>
@@ -90,6 +95,32 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
     const [first, ...rest] = b.cards;
     const cards = [{ ...first!, name: '본인윈쪽 인자 3가', stars: 9 }, ...rest];
     expect(summary([seen(1, 0, 6), { ...b, cards }])).toEqual([['self', '111601', 8]]);
+  });
+
+  it('겹친 칸이 적어도 두 칸 넘게 뚜렷이 어긋나면 본인끼리 합치지 않는다(D429)', () => {
+    /** 겹치는 칸이 n개뿐인, 초상을 모르는 다른 구간. change로 그 칸들을 바꾼다 */
+    const few = (n: number, change: (c: SeenCard, i: number) => Partial<SeenCard>) => {
+      const s = seen(2, 0, 5, { owner: null });
+      return {
+        ...s,
+        cards: s.cards.map((c, i) => (i < n ? { ...c, ...change(c, i) } : { ...c, name: null })),
+      };
+    };
+    const count = (s: FactorSegment) => summary([seen(1, 0, 5), s]).length;
+    const other = (_: SeenCard, i: number) => ({ name: `전혀 딴판 ${'가나다'[i]}` });
+    expect(count(few(2, other))).toBe(2);
+    expect(count(few(3, (c, i) => (i ? other(c, i) : {})))).toBe(2);
+    const stars = (c: SeenCard) => ({ stars: (c.stars! % 3) + 1 });
+    expect(count(few(3, stars))).toBe(2);
+    // 한 칸의 이름이나 별을 잘못 읽은 것으로는 갈라지지 않는다
+    expect(count(few(1, other))).toBe(1);
+    expect(count(few(2, (c, i) => (i ? {} : other(c, i))))).toBe(1);
+    expect(count(few(2, (c, i) => (i ? {} : stars(c))))).toBe(1);
+    expect(
+      count(few(3, (c, i) => (i ? {} : { name: c.name!.replace('본', '분'), ...stars(c) }))),
+    ).toBe(1);
+    // 겹친 칸이 없으면 전처럼 같은 사람으로 본다
+    expect(count(few(0, other))).toBe(1);
   });
 
   it('위쪽의 첫 줄을 나중에 찾아도 앞에서 정한 사람의 id가 바뀌지 않는다', () => {
