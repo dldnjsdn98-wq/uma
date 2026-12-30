@@ -19,13 +19,7 @@ import {
 } from '@uma/domain/training';
 import { persisted } from '@uma/runtime';
 import { catalog } from './data.ts';
-import {
-  facesStore,
-  KNOWN_FACES_MAX,
-  runFacesStore,
-  type KnownFaces,
-  type RunFaces,
-} from './store.ts';
+import { facesStore, KNOWN_FACES_MAX, runFacesStore, type KnownFaces } from './store.ts';
 
 const log = createLogger('training');
 const known = persisted(facesStore);
@@ -33,13 +27,10 @@ const run = persisted(runFacesStore);
 const failed = (e: unknown) => log.warn('얼굴 저장 실패', e instanceof Error ? e.name : 'error');
 
 const types = signal<{ session: string; menus: readonly MenuFaces[] } | null>(null);
-/** 되돌려 앞 기록에 붙인 기록 → 앞 기록. 되돌리는 사이에 본 얼굴도 앞 기록의 것이다 */
-const joinedTo = new Map<string, string>();
-const owner = (session: string | null) => (session && joinedTo.get(session)) || session;
 export const typesOf = (session: string | null): readonly MenuFaces[] =>
-  types.value && types.value.session === owner(session) ? types.value.menus : [];
+  types.value && types.value.session === session ? types.value.menus : [];
 export const runFacesOf = (session: string | null): readonly RunFace[] =>
-  session && run.value.value.session === owner(session) ? run.value.value.faces : [];
+  session && run.value.value.session === session ? run.value.value.faces : [];
 
 export const supportType = (id: string) => catalog.value?.support(id)?.type ?? null;
 export const faceBook = computed<FaceBook>(() => ({
@@ -49,12 +40,11 @@ export const faceBook = computed<FaceBook>(() => ({
 }));
 
 export function noteFaces(
-  id: string | null,
+  session: string | null,
   read: Parameters<typeof withFaces>[2],
   turn: number | null,
   conn: string,
 ): void {
-  const session = owner(id);
   if (!session || turn == null) return;
   // 인식기의 key는 연결마다 처음부터 다시 시작한다
   const e = { ...read, key: `${conn}-${read.key}` };
@@ -156,36 +146,36 @@ export function wireFaces(now: {
 function clearRunFaces(): void {
   void run.set({ session: null, faces: [] }).catch(failed);
 }
-/** 갈라질 때 앞 기록에 두고 온 얼굴. 되돌리면 다시 붙인다 */
-let parked: RunFaces | null = null;
-/** 기록이 갈라졌다: 이 연결들에서 본 얼굴은 새 기록의 것이다 */
+/** 새 기록으로 넘어갈 때 앞 기록에 두고 온 것. 되돌리면 다시 붙인다 */
+let parked: { session: string; faces: readonly RunFace[]; menus: readonly MenuFaces[] } | null =
+  null;
+/** 새 기록으로 넘어갔다: 이 연결들에서 본 얼굴은 새 기록의 것이다 */
 export function splitFaces(from: string, to: string, conns: readonly string[]): void {
   const here = visitIn(conns);
-  if (types.peek()?.session === from)
-    types.value = { session: to, menus: typesOf(from).filter((x) => here(x.visit)) };
-  const saved = run.value.peek();
-  parked = null;
-  if (saved.session !== from) return;
-  parked = { session: from, faces: seenIn(saved.faces, (v) => !here(v)) };
-  void run.set({ session: to, faces: seenIn(saved.faces, here) }).catch(failed);
+  const [faces, menus] = [runFacesOf(from), typesOf(from)];
+  parked = {
+    session: from,
+    faces: seenIn(faces, (v) => !here(v)),
+    menus: menus.filter((x) => !here(x.visit)),
+  };
+  types.value = { session: to, menus: menus.filter((x) => here(x.visit)) };
+  if (faces.length) void run.set({ session: to, faces: seenIn(faces, here) }).catch(failed);
 }
-/** [되돌리기]: 갈라진 기록의 얼굴은 모두 앞 기록의 것이다. 기록을 바꾸기 전에 부른다 */
+/** [되돌리기]: 넘어온 기록의 얼굴은 모두 앞 기록의 것이다 */
 export function joinFaces(from: string, to: string): void {
-  if (types.peek()?.session === from) types.value = { session: to, menus: types.peek()!.menus };
-  const saved = run.value.peek();
-  joinedTo.set(from, to);
-  if (saved.session !== from) return;
-  const faces = (parked?.session === to ? parked.faces : []).map((x) => ({ ...x }));
-  for (const x of saved.faces) {
-    const had = faces.find((f) => sameFace(f.face, x.face));
-    if (had) had.seen = [...had.seen, ...x.seen];
-    else faces.push({ ...x });
+  const was = parked?.session === to ? parked : { faces: [], menus: [] };
+  const faces = [...was.faces];
+  for (const x of runFacesOf(from)) {
+    const k = faces.findIndex((f) => sameFace(f.face, x.face));
+    if (k < 0) faces.push(x);
+    else faces[k] = { ...faces[k]!, seen: [...faces[k]!.seen, ...x.seen] };
   }
+  types.value = { session: to, menus: [...was.menus, ...typesOf(from)] };
   parked = null;
-  void run.set({ session: to, faces }).catch(failed);
+  if (faces.length) void run.set({ session: to, faces }).catch(failed);
 }
 /** 기록을 지웠다 */
 export function forgetFaces(session: string): void {
-  // 되돌려 붙인 기록을 지우는 것이면 얼굴은 앞 기록의 것이다
+  if (parked?.session === session) parked = null;
   if (run.value.peek().session === session) clearRunFaces();
 }

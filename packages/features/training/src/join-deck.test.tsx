@@ -855,6 +855,64 @@ describe('얼굴 익히기(T29 D3)', () => {
     expect(S.activeId.value).toBe(first);
   });
 
+  it('다시 연결한 뒤에 저절로 넣은 덱이 어긋나면 가르지 않고 그 자리에서 되돌린다', async () => {
+    const c = await join();
+    const first = S.activeId.value!;
+    S.pauseLive(true);
+    S.pauseLive(false);
+    for (const id of ['m0', 'm1', 'm2', 'm3']) c.event(`support ${id} 1`);
+    c.turn(41);
+    c.menu(ALL);
+    c.turn(42);
+    c.menu(ALL);
+    expect(deck().supports).toEqual(MAIN);
+    for (const k of [1, 2]) c.event(`support z0 ${k}`);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(S.activeId.value).toBe(first);
+    expect(deck().supports).toEqual(Array(6).fill(null));
+  });
+
+  it('스탯이 줄어 넘어간 새 기록의 첫 턴 얼굴도 그 턴에 적고, 되돌리면 앞의 얼굴이 돌아온다', async () => {
+    await join();
+    press(facesOf(MAIN));
+    const first = S.activeId.value!;
+    S.stopLive();
+    const d = await connect();
+    press(facesOf(FACTOR));
+    const low = { stats: [100, 100, 100, 100, 100] };
+    d.turn(41, low);
+    d.turn(41, low);
+    await vi.waitFor(() => expect(S.rolledFrom.value).toBe(first));
+    const turns = () => runFaces().faces.map((x) => [x.face.slice(-2), x.seen[0]!.turn]);
+    expect(turns()).toEqual(FACTOR.map((id) => [id, 41]));
+    await S.undoRollover();
+    expect(turns()).toEqual([...MAIN.map((id) => [id, 40]), ...FACTOR.map((id) => [id, 41])]);
+  });
+
+  it('멈췄다 이은 뒤 턴을 읽기 전에 본 얼굴은 읽은 턴에 적는다', async () => {
+    const c = await join();
+    S.pauseLive(true);
+    S.pauseLive(false);
+    press(facesOf(MAIN));
+    expect(runFaces().faces).toEqual([]);
+    c.turn(55);
+    expect(runFaces().faces.flatMap((x) => x.seen.map((v) => v.turn))).toEqual(Array(6).fill(55));
+  });
+
+  it('지운 앞 기록으로는 되돌리지 못하고, 지금 기록의 얼굴도 그대로다', async () => {
+    const { first, d } = await other();
+    d.turn(55);
+    d.turn(56);
+    press(facesOf(FACTOR));
+    await vi.waitFor(() => expect(S.rolledFrom.value).toBe(first));
+    const cur = S.activeId.value!;
+    const before = runFaces();
+    await S.removeSession(first);
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(cur);
+    expect(runFaces()).toEqual(before);
+  });
+
   it('덱을 잘못 넣은 같은 육성은 끊기 전에 본 얼굴이 다시 보여도 가르지 않는다', async () => {
     await raise(FACTOR);
     S.stopLive();

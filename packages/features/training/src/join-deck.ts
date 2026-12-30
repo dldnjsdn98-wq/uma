@@ -294,6 +294,8 @@ function isOther({ before, late, links }: NonNullable<ReturnType<typeof sinceRec
   // 옷이 다른 같은 우마무스메는 잘못 읽은 것일 수 있다
   if (mine && ids.size === 1 && !ids.has(null) && !ids.has(mine)) return true;
   if (!supports.every(Boolean)) return false;
+  // 덱을 다시 연결한 뒤에 정했으면 어긋난 것은 덱이다
+  if (late.some((e) => e.kind === 'deck' && e.deck.supports)) return false;
   const faces = runFacesOf(activeId.value);
   const here = visitIn(links);
   const wrong = (events: SeenOwner[], seen: typeof faces) =>

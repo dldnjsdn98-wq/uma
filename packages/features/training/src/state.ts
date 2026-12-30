@@ -513,7 +513,8 @@ export async function startSession(
   return activeId.value === id;
 }
 
-export async function openSession(id: string): Promise<void> {
+/** opening = 기록을 찾아 바꾸기 바로 전에 할 것 */
+export async function openSession(id: string, opening?: () => unknown): Promise<void> {
   const turn = (asked = ++switches);
   leftover = null;
   rolledFrom.value = null;
@@ -531,6 +532,7 @@ export async function openSession(id: string): Promise<void> {
     return;
   }
   known(rec);
+  opening?.();
   switchTo(rec.id, rec.createdAt, compactLog(rec.log));
   await settings.update((s) => ({ ...s, activeId: rec.id })).catch(() => undefined);
 }
@@ -847,8 +849,7 @@ export async function undoRollover(): Promise<void> {
   rolledFrom.value = null;
   if (!prev) return;
   newRun?.dismiss(prev);
-  if (split) joinFaces(split.to, prev);
-  await openSession(prev);
+  await openSession(prev, () => cur && joinFaces(cur, prev));
   // 여는 사이에 읽은 것까지 붙인다
   if (split && activeId.value === prev && left.id === cur) {
     for (const e of left.log)
@@ -912,7 +913,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         leftTrainingMenu(seen, turn);
         // 들고 있는 것도 같다: 턴이 지났을 수 있다
         if (!seen.date || !seen.turns) menus = [];
-        if (!seen.date && early) early = [];
+        if (!seen.date) early = [];
         unwritten.left(seen.date && (seen.turns || (turn != null && turn >= DEBUT_TURN)));
       },
     }),
@@ -947,9 +948,20 @@ export async function startLive(source: FrameSource): Promise<void> {
   /** 아직 기록에 적지 않은 훈련(D240) */
   const unwritten = menuTurnQueue<{ menu: MenuRead; session: string | null }>();
   /**
-   * 이 연결에서 턴을 처음 읽기 전에 본 얼굴. 아는 턴은 끊기 전의 것이라, 그대로 적으면 한 메뉴를 두 턴에 본 것으로 센다. null = 턴을 읽었다
+   * 연결하거나 이은 뒤 턴을 처음 읽기 전에 본 얼굴. 아는 턴은 끊기 전의 것이라, 그대로 적으면 한 메뉴를 두 턴에 본 것으로 셀 수 있다.
+   * 이은 뒤 턴이 그대로면 다음 턴을 읽을 때 그 턴에 적힌다: 덜 세는 쪽이다
    */
-  let early: { menu: MenuRead; session: string | null }[] | null = [];
+  let early: { menu: MenuRead; session: string | null; link: string }[] = [];
+  /** 연결마다 처음 읽은 턴 */
+  let firstTurn: { link: string; turn: number } | null = null;
+  /** 어느 육성인지 정해졌다: 들고 있던 얼굴을 적는다. from = 그것을 받은 기록 */
+  const writeEarly = (from = activeId.value) => {
+    if (firstTurn?.link !== faceConn) return;
+    for (const { menu, session, link } of early)
+      if (session === from && link === faceConn)
+        noteFaces(activeId.value, menu, firstTurn.turn, faceConn);
+    early = [];
+  };
   /** 어느 육성인지 아직 모른다 */
   const undecided = () => !!rollover || watch.waiting();
   const writeMenus = (list: { menu: MenuRead; session: string | null }[]) => {
@@ -959,7 +971,8 @@ export async function startLive(source: FrameSource): Promise<void> {
       else if (!state.value.ended) {
         const turn = latestTurn(state.value)?.turn ?? null;
         recordMenu(menu, turn);
-        if (early) early.push({ menu, session });
+        if (firstTurn?.link !== faceConn || early.length)
+          early.push({ menu, session, link: faceConn });
         else noteFaces(session, menu, turn, faceConn);
       }
     }
@@ -1002,7 +1015,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     if (diagOn.value) debugLog('UmaCapture session new-run');
     const opened = () => {
       const moved = nextSeq(activeLog.value) - 1;
-      if (split) splitFaces(prev!, activeId.value!, resumed?.links ?? []);
+      if (prev) splitFaces(prev, activeId.value!, split ? (resumed?.links ?? []) : []);
       for (const x of xs) append(x.body, `${conn}:${x.key}`);
       splitOff = split ? { from: prev!, to: activeId.value!, moved } : null;
       resumed = null;
@@ -1015,8 +1028,12 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (kept) {
         rolledFrom.value = prev;
         settleMenus();
+        writeEarly(prev);
         menusIn = activeId.value;
-      } else menus = [];
+      } else {
+        menus = [];
+        early = [];
+      }
       return kept;
     });
   };
@@ -1039,6 +1056,8 @@ export async function startLive(source: FrameSource): Promise<void> {
       owner.left();
       hudAt = hudTurn(x.body);
       if (hudAt !== null && hudAt !== latestTurn(state.value)?.turn) unwritten.turnRead();
+      if (hudAt !== null && firstTurn?.link !== faceConn)
+        firstTurn = { link: faceConn, turn: hudAt };
     }
     if (x.body.kind === 'deck-seen') noteStart(`${conn}:${x.key}`, faceConn);
     // 새 세션을 여는 중이면 그 뒤에 이어 적는다
@@ -1109,11 +1128,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     }
     append(x.body, `${conn}:${x.key}`);
     if (isHud(x) && menus.length) settleMenus();
-    if (isHud(x) && early && hudAt !== null) {
-      for (const { menu, session } of early)
-        if (session === activeId.value) noteFaces(session, menu, hudAt, faceConn);
-      early = null;
-    }
+    if (isHud(x)) writeEarly();
     if (diagOn.value) {
       const line = matchDiag(x.body, {
         events: deckEvents.value?.index ?? null,
