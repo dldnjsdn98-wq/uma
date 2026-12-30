@@ -269,8 +269,11 @@ effect(() => {
 const sessions = () => keyedStore(sessionsStore);
 
 let listing = 0;
+/** 목록을 읽는 중인 수 */
+let reading = 0;
 export async function loadRecords(): Promise<void> {
   const turn = ++listing;
+  reading++;
   try {
     const list = await sessions().list();
     // 더 나중에 읽기 시작한 목록이 있으면 그것을 쓴다(늦게 온 옛 목록이 새 기록을 빼지 않게)
@@ -278,6 +281,8 @@ export async function loadRecords(): Promise<void> {
     records.value = list.map((x) => x.value).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   } catch (e) {
     log.warn('기록 읽기 실패', e instanceof Error ? e.name : 'error');
+  } finally {
+    reading--;
   }
 }
 
@@ -402,6 +407,8 @@ async function putOwn(rec: TrainingSessionRecord): Promise<void> {
   try {
     await sessions().put(rec.id, rec);
     saving.done++;
+    // 읽는 중인 목록에는 이 저장이 없을 수 있다: 다시 읽는다
+    if (reading) void loadRecords();
   } finally {
     if (--saving.running === 0) {
       const outside = saving.heard > saving.done;

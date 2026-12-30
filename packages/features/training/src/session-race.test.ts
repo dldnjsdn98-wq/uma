@@ -431,6 +431,23 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
     expect(shown()).toBe('100701');
   });
 
+  it('목록을 읽는 사이에 저장한 것을 옛 목록이 되돌리지 않는다(D425)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const id = S.activeId.value;
+    await settle();
+    for (let ms = 0; ms <= 50; ms += 5) {
+      delay = { ...d, entries: 25, put: 2 };
+      const trainee = `1002${ms + 10}`;
+      const reading = S.reloadFromStore();
+      await wait(ms);
+      S.editDeck({ trainee });
+      await S.persistNow();
+      await reading;
+      await wait(120);
+      expect(S.records.value.find((r) => r.id === id)!.summary.trainee).toBe(trainee);
+    }
+  });
+
   it('바깥에서 지운 세션은 닫고, 바뀐 세션은 저장소 값으로 바꾼다', async () => {
     await S.startSession({ trainee: '100101' });
     await settle();
