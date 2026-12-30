@@ -105,7 +105,7 @@ import {
   specialGains,
 } from './advice/menu-reads.ts';
 import type { SpecialGains, TrainingMenuRead } from '@uma/domain/training-advice';
-import { forgetFaces, noteFaces, wireFaces } from './join-faces.ts';
+import { forgetFaces, moveFaces, noteFaces, noteStart, wireFaces } from './join-faces.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
 import { clearSpots, onEventScreen, onSpots, watchLeft } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -713,6 +713,8 @@ const isTrainingKind = (k: string) => k.startsWith('training-') || k === 'skill-
 let generation = 0;
 /** 새 육성을 감지해 새 세션을 여는 중(그동안 들어온 기록은 그 뒤에) */
 let rollover: Promise<boolean> | null = null;
+/** 여는 중에는 지금 기록에 스스로 적지 않는다: 곧 앞 기록이 된다 */
+export const switching = (): boolean => rollover !== null;
 /** 지금 연결의 새 육성 판정([되돌리기]가 알린다) */
 let newRun: NewRunWatch<HudEntry> | null = null;
 /** 육성을 끝낸 뒤 마지막으로 읽은 HUD. 새 육성으로 보일 때만(끝낸 육성의 남은 화면은 담지 않는다, D101) */
@@ -732,6 +734,10 @@ let leftover: TrainingState | null = null;
  * checked = 같은 육성인지 스탯으로 견주었다
  */
 let resumed: { session: string; log: readonly TrainingEntry[]; checked: boolean } | null = null;
+/** 얼굴을 본 연결. 멈췄다 이으면 다른 연결로 친다: 그사이 다른 육성으로 바뀌었을 수 있다 */
+let faceConn = '';
+let links = 0;
+const newLink = (conn: string) => void (faceConn = `${conn}~${++links}`);
 const resumedHere = () => (resumed?.session === activeId.value ? resumed : null);
 function markResumed(): void {
   // 아직 견주지 못했으면 처음 다시 연결한 때부터 본다
@@ -774,7 +780,6 @@ export const wireRunFaces = (): (() => void) =>
     id: () => activeId.value,
     log: () => activeLog.value,
     state: () => state.value,
-    steady: () => !resumedHere(),
   });
 /** 다시 연결한 뒤에 하는 육성의 것을 지금 기록에서 꺼낸다 */
 function takeResumed(): TrainingEntry[] {
@@ -795,7 +800,7 @@ export function sinceReconnect(log = activeLog.value) {
   const from = resumedHere();
   if (!from || rollover) return null;
   const { mine } = sinceResumed(from, log);
-  return { before: from.log, late: mine };
+  return { before: from.log, late: mine, conn: faceConn };
 }
 /** 다시 연결한 때부터의 것을 옮겨 연 기록. moved = 앞 기록에서 옮겨 온 마지막 순번. [되돌리기]가 읽은 것을 모두 앞 기록에 붙인다 */
 let splitOff: { from: string; to: string; moved: number } | null = null;
@@ -829,6 +834,7 @@ export async function undoRollover(): Promise<void> {
   await openSession(prev);
   // 여는 사이에 읽은 것까지 붙인다
   if (split && activeId.value === prev && left.id === cur) {
+    moveFaces(split.to, prev, faceConn);
     for (const e of left.log)
       if (e.kind === 'menu') for (const r of e.reads) recordMenu(r, e.turn);
       else if (e.kind === 'deck-seen' ? e.fromEvent : e.seq <= split.moved || !PLANS.has(e.kind))
@@ -941,7 +947,12 @@ export async function startLive(source: FrameSource): Promise<void> {
         noteMenu(menu, turn);
         const { key, selected, partners } = menu;
         if (key)
-          noteFaces(activeId.value, { key, selected, ...(partners && { partners }) }, turn, conn);
+          noteFaces(
+            activeId.value,
+            { key, selected, ...(partners && { partners }) },
+            turn,
+            faceConn,
+          );
       } else noteSpecial(menu, turn);
   };
   /** 시작 화면 뒤 육성 메인이 이어지기 시작한 때 */
@@ -965,6 +976,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     if (diagOn.value) debugLog('UmaCapture session new-run');
     const opened = () => {
       const moved = nextSeq(activeLog.value) - 1;
+      if (split) moveFaces(prev!, activeId.value!, faceConn);
       for (const x of xs) append(x.body, `${conn}:${x.key}`);
       splitOff = split ? { from: prev!, to: activeId.value!, moved } : null;
       resumed = null;
@@ -1000,6 +1012,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       hudAt = hudTurn(x.body);
       if (hudAt !== null && hudAt !== latestTurn(state.value)?.turn) unwritten.turnRead();
     }
+    if (x.body.kind === 'deck-seen') noteStart(`${conn}:${x.key}`, faceConn);
     // 새 세션을 여는 중이면 그 뒤에 이어 적는다
     if (rollover) {
       void rollover.then((kept) => kept && append(x.body, `${conn}:${x.key}`));
@@ -1115,7 +1128,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         else if (!state.value.ended) {
           const turn = latestTurn(state.value)?.turn ?? null;
           noteTrainingMenu(e, turn);
-          noteFaces(activeId.value, e, turn, conn);
+          noteFaces(activeId.value, e, turn, faceConn);
           unwritten.add({ menu: e, session: activeId.value });
         } else
           menusAfterEnd = [...menusAfterEnd, { menu: e, turn: hudAt }].slice(-READ_AFTER_END_MAX);
@@ -1202,6 +1215,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     clearSpots();
   });
   markResumed();
+  newLink(conn);
   startFrameWatch();
   if (over) return onSourceEnd(source, over);
   void pipeline.run().then(
@@ -1234,6 +1248,7 @@ export function pauseLive(on: boolean): void {
   } else {
     s.pipeline.resume();
     markResumed();
+    newLink(s.conn);
     startFrameWatch(true);
   }
   batch(() => {

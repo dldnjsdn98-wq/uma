@@ -6,7 +6,6 @@
 import { computed, effect, signal, untracked } from '@preact/signals';
 import { createLogger, sameFace } from '@uma/core';
 import {
-  joinedAt,
   learnFaces,
   withFaces,
   withRunFaces,
@@ -60,18 +59,23 @@ export function noteFaces(
   if (more !== faces) void run.set({ session, faces: more }).catch(failed);
 }
 
-/** 그 기록의 시작 화면에서 읽은 6장. 다 읽지 못했거나 지금 덱이 그것과 다르면 null */
-export function deckRead(
-  entries: readonly TrainingEntry[],
-  supports: readonly (string | null)[],
-): readonly string[] | null {
-  const rejected = new Set(entries.flatMap((e) => (e.kind === 'reject' ? [e.target] : [])));
-  const slots: (string | null)[] = [null, null, null, null, null, null];
-  for (const e of entries)
-    if (e.kind === 'deck-seen' && !e.fromEvent && !rejected.has(e.key))
-      slots.forEach((id, i) => (slots[i] = id ?? e.deck.supports?.[i] ?? null));
-  const six = slots.filter((id) => id !== null);
-  return six.length === 6 && six.every((id, i) => id === supports[i]) ? six : null;
+/** 고른 연결에서 본 것만 */
+export const seenIn = (
+  faces: readonly RunFace[],
+  mine: (visit: string) => boolean,
+): readonly RunFace[] =>
+  faces.flatMap((x) => {
+    const seen = x.seen.filter((v) => mine(v.visit));
+    return seen.length ? [{ ...x, seen }] : [];
+  });
+/** 이 연결에서 본 자리인지 */
+export const visitOf = (conn: string) => (visit: string) => visit.startsWith(`${conn}-`);
+
+/** 마지막으로 읽은 시작 화면: 그 기록의 key와 그때의 연결. 앱을 다시 켜면 모른다 */
+const started = signal<{ key: string; conn: string } | null>(null);
+export function noteStart(key: string, conn: string): void {
+  const had = started.peek();
+  if (had?.key !== key || had.conn !== conn) started.value = { key, conn };
 }
 
 /** 앱 시작 때 한 번. 기록 모듈의 값은 받아서 쓴다: 서로 불러오지 않는다 */
@@ -79,26 +83,33 @@ export function wireFaces(now: {
   id: () => string | null;
   log: () => readonly TrainingEntry[];
   state: () => TrainingState;
-  /** 시작 화면을 본 연결이 그대로 이어지고 있음. 끊었다 이은 뒤의 얼굴은 다른 육성의 것일 수 있다 */
-  steady: () => boolean;
 }): () => void {
   const offs = [
+    /**
+     * 익히기: 시작 화면에서 6장을 모두 읽은 기록에서, **그 화면을 본 연결이 이어지는 동안** 본 얼굴만. 끊거나 멈췄다 이은 뒤의 것은
+     * 다른 육성의 얼굴일 수 있다. 저장에 실패해도 거듭 돌지 않게, 익힌 것은 여기서 지켜보지 않는다
+     */
     effect(() => {
-      const id = now.id();
-      const faces = runFacesOf(id);
-      if (!faces.length || !known.loaded.value) return;
-      const s = now.state();
-      if (!s.startSeen || joinedAt(s) != null || !now.steady()) return;
-      const deck = deckRead(now.log(), s.deck.supports);
-      if (!deck) return;
-      const was = known.value.value.known;
-      const next = learnFaces(faceBook.value, faces, deck, supportType);
-      if (next !== was)
-        untracked(() => void known.set({ known: next.slice(-KNOWN_FACES_MAX) }).catch(failed));
+      const start = started.value;
+      const entry = start && now.log().find((e) => e.key === start.key);
+      if (!known.loaded.value || !catalog.value || entry?.kind !== 'deck-seen') return;
+      const faces = seenIn(runFacesOf(now.id()), visitOf(start!.conn));
+      const read = entry.deck.supports ?? [];
+      if (!faces.length || read.length !== 6 || !read.every(Boolean)) return;
+      const was = known.value.peek().known;
+      const { supports } = now.state().deck;
+      const next = read.every((x, i) => x === supports[i])
+        ? learnFaces(faceBook.peek(), faces, read, supportType)
+        : // 사용자가 덱을 고쳤다: 잘못 읽은 덱으로 이미 익혔을 수 있다
+          was.filter((x) => !faces.some((f) => sameFace(x.face, f.face)));
+      if (next.length === was.length && next.every((x, i) => x === was[i])) return;
+      untracked(() => void known.set({ known: next.slice(-KNOWN_FACES_MAX) }).catch(failed));
     }),
     // 끝난 육성의 얼굴은 더 쓰지 않는다. 익힌 것은 남는다
     effect(() => {
-      if (now.state().ended && runFacesOf(now.id()).length) untracked(clearRunFaces);
+      if (!run.loaded.value || !now.state().ended) return;
+      const id = now.id();
+      untracked(() => void (id && forgetFaces(id)));
     }),
   ];
   return () => offs.forEach((off) => off());
@@ -106,6 +117,15 @@ export function wireFaces(now: {
 
 function clearRunFaces(): void {
   void run.set({ session: null, faces: [] }).catch(failed);
+}
+/** 기록이 갈라지거나 되돌려졌다: 이 연결에서 본 얼굴은 옮겨 간 기록의 것이다. 앞 기록의 것은 더 모으지 않으므로 두지 않는다 */
+export function moveFaces(from: string, to: string, conn: string): void {
+  const here = visitOf(conn);
+  const menus = typesOf(from).filter((x) => here(x.visit));
+  if (types.peek()?.session === from) types.value = { session: to, menus };
+  const saved = run.value.peek();
+  if (saved.session !== from) return;
+  void run.set({ session: to, faces: seenIn(saved.faces, here) }).catch(failed);
 }
 /** 기록을 지웠다 */
 export function forgetFaces(session: string): void {

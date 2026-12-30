@@ -8,6 +8,7 @@ import type * as CoreNs from '@uma/core';
 import type { SeenOwner } from '@uma/domain/training';
 import type { DeckSelection } from '@uma/feature-deck/selectors';
 import type { Platform } from '@uma/platform';
+import type * as ShellNs from '@uma/feature-shell/selectors';
 import type { FeatureModule } from '@uma/schema';
 import { initRuntime } from '@uma/runtime';
 import { collectBackup, createMemoryBackend, createStorage } from '@uma/storage';
@@ -93,6 +94,11 @@ vi.mock('@uma/feature-deck/selectors', async () => {
     factorExcluded: signal(null),
     skillsFromMain: signal(new Set()),
   };
+});
+vi.mock('@uma/feature-shell/selectors', async (orig) => {
+  const { signal } = await import('@preact/signals');
+  const real = await orig<typeof ShellNs>();
+  return { ...real, appSettings: signal({ ...real.appSettings.value, showPreview: false }) };
 });
 vi.mock('@uma/feature-guides/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -689,6 +695,94 @@ describe('얼굴 익히기(T29 D3)', () => {
     expect(knownFaces()).toEqual([]);
   });
 
+  it('다시 연결한 뒤에 본 얼굴은 앱을 다시 켜도 앞 덱의 것으로 익히지 않는다', async () => {
+    await S.startSession();
+    const a = await connect();
+    start(MAIN);
+    a.turn(13);
+    S.stopLive();
+    const c = await connect();
+    for (const turn of [14, 15]) {
+      c.turn(turn);
+      press(facesOf(FACTOR));
+    }
+    const id = S.activeId.value!;
+    S.stopLive();
+    await S.closeSession();
+    await S.openSession(id);
+    expect(runFaces().faces.length).toBeGreaterThan(0);
+    expect(knownFaces()).toEqual([]);
+    // 첫 턴을 읽기 전에 멈췄다 이은 것도 같다
+    await S.closeSession();
+    await S.startSession();
+    const d = await connect();
+    start(MAIN);
+    S.pauseLive(true);
+    S.pauseLive(false);
+    for (const turn of [1, 2]) {
+      d.turn(turn);
+      press(facesOf(FACTOR));
+    }
+    expect(knownFaces()).toEqual([]);
+  });
+
+  it('잘못 읽은 덱을 고치면 그 덱으로 익힌 것을 버린다. 다른 덱에서 익힌 것은 남는다', async () => {
+    await raise(FACTOR);
+    S.stopLive();
+    await S.closeSession();
+    await raise(MAIN);
+    expect(knownFaces().map((x) => x.face)).toContain(`${SIGN}m0`);
+    S.editDeck({ supports: ['z0', ...MAIN.slice(1)] });
+    expect(
+      knownFaces()
+        .map((x) => x.face)
+        .sort(),
+    ).toEqual(FACTOR.map((id) => SIGN + id).sort());
+  });
+
+  it('저장하지 못해도 거듭 시도하지 않는다', async () => {
+    const single = runtime.getStorage().single.bind(runtime.getStorage());
+    let tries = 0;
+    const spy = vi.spyOn(runtime.getStorage(), 'single').mockImplementation(((def: never) => {
+      const store1 = single(def);
+      return Object.assign(Object.create(store1), store1, {
+        set: () => (tries++, Promise.reject(new Error('full'))),
+      });
+    }) as never);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await raise(MAIN);
+    S.endSession();
+    await new Promise((r) => setTimeout(r, 50));
+    spy.mockRestore();
+    expect(tries).toBeGreaterThan(0);
+    expect(tries).toBeLessThan(10);
+  });
+
+  it('저절로 넣은 덱이 다시 연결한 뒤의 얼굴과 어긋나면 덱을 지우지 않고 새 기록으로 가른다', async () => {
+    for (const d of [FACTOR, MAIN]) {
+      await raise(d);
+      S.stopLive();
+      await S.closeSession();
+    }
+    const c = await join();
+    press(facesOf(MAIN));
+    c.turn(41);
+    press(facesOf(MAIN));
+    expect(deck().supports).toEqual(MAIN);
+    const first = S.activeId.value!;
+    S.stopLive();
+    const d = await connect();
+    for (const turn of [55, 56]) {
+      d.turn(turn);
+      press(facesOf(FACTOR));
+    }
+    await vi.waitFor(() => expect(S.rolledFrom.value).toBe(first));
+    expect(S.state.value.turns.map((t) => t.turn)).toEqual([55, 56]);
+    await S.openSession(first);
+    expect(deck().supports).toEqual(MAIN);
+    expect(S.state.value.turns.map((t) => t.turn)).toEqual([40, 41]);
+  });
+
   it('본 얼굴은 그때그때 저장해 앱이 꺼져도 남고, 바뀐 것이 없으면 다시 쓰지 않는다', async () => {
     await join();
     press(facesOf(MAIN));
@@ -715,7 +809,13 @@ describe('얼굴 익히기(T29 D3)', () => {
       vi.spyOn(console, k).mockImplementation((...a) => void logged.push(a)),
     );
     published.length = 0;
+    const shell = await import('@uma/feature-shell/selectors');
+    const settings = shell.appSettings as unknown as Signal<object>;
+    const was = settings.value;
+    settings.value = { ...was, showPreview: true };
     await raise(MAIN);
+    settings.value = was;
+    expect(logged.flat()).toContain('UmaCapture faces seen=6 known=6');
     await S.persistNow();
     expect(runFaces().faces).toHaveLength(6);
     expect(menuReads.value[0]!.partners).toHaveLength(6);
