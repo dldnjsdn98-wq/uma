@@ -18,7 +18,7 @@ import {
   type TurnAction,
   type TurnPlan,
 } from '../training-advice/index.ts';
-import { STAT_KEYS, type StatName } from '../training/index.ts';
+import { joinedAt, STAT_KEYS, type StatName } from '../training/index.ts';
 import { systemText, type Criterion } from './knowledge.ts';
 import { actionName, MOOD_NAMES, STAT_NAMES, turnName } from './words.ts';
 
@@ -150,7 +150,9 @@ function turnLines(i: AdviceInput): string[] {
     `스탯: ${statList(STAT_KEYS.map((s, k) => [s, t.stats[k] ?? null]))}`,
     `스킬 Pt: ${known(t.skillPt, String)}`,
     ...(hints.length
-      ? [`${i.factorRun ? '' : '필수·핵심 가운데 '}아직 못 받은 힌트: ${hints.join(', ')}`]
+      ? [
+          `${i.factorRun ? '' : '필수·핵심 가운데 '}아직 못 받은 힌트${joinedAt(i.state) == null ? '' : '(육성 중간부터 읽어 이미 받았을 수 있음)'}: ${hints.join(', ')}`,
+        ]
       : []),
     ...(next ? [`다음 출주표: ${turnName(next.turn)}`] : []),
     ...(i.gimmicks ?? []).map((g) => `이번 턴의 시나리오 공략: ${clean(g.name)}`),

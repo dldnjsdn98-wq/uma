@@ -116,13 +116,17 @@ const cards: Record<string, { hintSkills: string[]; eventSkills: string[] }> = {
   [B]: { hintSkills: [HI], eventSkills: [TANK, START] },
 };
 
-const state = (deck: (string | null)[], ...bodies: (TrainingEntryBody & { at?: number })[]) =>
-  replay(
-    [{ kind: 'deck' as const, deck: { supports: deck, trainee: UMA } }, ...bodies].map(
-      (b, i) => ({ key: `event:e${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry,
-    ),
-    { events: index, skills: dict },
+/** 시작 화면을 보았음: 처음부터 본 육성 */
+const START_SEEN: TrainingEntry = { kind: 'deck-seen', deck: {}, key: 'start', at: 0, seq: 0 };
+const entriesOf = (
+  deck: (string | null)[],
+  bodies: readonly (TrainingEntryBody & { at?: number })[],
+) =>
+  [{ kind: 'deck' as const, deck: { supports: deck, trainee: UMA } }, ...bodies].map(
+    (b, i) => ({ key: `event:e${i}`, at: i * 100, ...b, seq: i + 1 }) as TrainingEntry,
   );
+const state = (deck: (string | null)[], ...bodies: (TrainingEntryBody & { at?: number })[]) =>
+  replay([START_SEEN, ...entriesOf(deck, bodies)], { events: index, skills: dict });
 const list = (s: ReturnType<typeof state>, over: Partial<MissingHintInput> = {}) =>
   missingHints({
     state: s,
