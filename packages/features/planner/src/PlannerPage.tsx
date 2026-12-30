@@ -10,11 +10,11 @@ import { loadPlannerData } from './data.ts';
 import { headline } from './headline.ts';
 import { ImageDialog } from './ImageDialog.tsx';
 import { m } from './messages.ts';
-import { emptySlots, raceFromProfile, requestSignature } from './model.ts';
+import { conditionSignature, emptySlots, raceFromProfile, requestSignature } from './model.ts';
 import { NodeDrawer } from './NodeDrawer.tsx';
 import { RecommendDialog } from './RecommendDialog.tsx';
 import { RentalDialog } from './RentalDialog.tsx';
-import { designDeckAt, objectiveOf, planView, type PlanView } from './result-model.ts';
+import { designDeckAt, objectiveOf, planView, treeShows, type PlanView } from './result-model.ts';
 import { ResultDetail } from './ResultDetail.tsx';
 import { Results } from './Results.tsx';
 import { RunnerSummary } from './RunnerSummary.tsx';
@@ -90,9 +90,17 @@ export default function PlannerPage(_: FeaturePageProps) {
     );
 
   const runner = ctx.inputs.runner;
+  // 끝난 결과는 조건과 트리가 그대로일 때만 제목과 큰 버튼이 말한다
+  const current =
+    !!s &&
+    s.end !== 'changed' &&
+    (s.running ||
+      (s.conditions === conditionSignature(request) &&
+        (!s.alternatives.length ||
+          s.alternatives.some((a) => treeShows(ctx, ctx.state.draft, a)))));
   const title = headline({
     runner: runner?.display.name ?? null,
-    search: s,
+    search: current ? s : null,
     plan:
       alt && plan
         ? { targets: plan.coverage.length, covered: plan.covered, affinity: alt.score.base }
@@ -109,7 +117,7 @@ export default function PlannerPage(_: FeaturePageProps) {
           <MainAction
             ctx={ctx}
             request={request}
-            plan={s?.end === 'changed' ? null : plan}
+            plan={current ? plan : null}
             onPickRunner={goalStatus === 'none' ? null : () => setNode(0)}
           />
           {s && (

@@ -1,5 +1,5 @@
 /** 결과 안의 칸 키를 화면 값으로 바꾸기 */
-import { individualIdOf, type TopEntry } from '@uma/domain/lineage';
+import { depthOf, individualIdOf, nodeAt, type Draft, type TopEntry } from '@uma/domain/lineage';
 import {
   buildObjective,
   newTrainingSlots,
@@ -71,7 +71,10 @@ export function planView(ctx: PlannerCtx, objective: Objective, alt: Alternative
     coverage,
     /** 이어받을 수 있는 목표 스킬 수 */
     covered: coverage.filter((c) => c.slots.length > 0).length,
-    fresh: newTrainingSlots(alt.plan, top).map((slot) => ({ slot, cardId: top[slot]!.card.id })),
+    /** 육성할 순서: 부모가 이어받을 조부모(#3~#6)부터 */
+    fresh: newTrainingSlots(alt.plan, top)
+      .map((slot) => ({ slot, cardId: top[slot]!.card.id }))
+      .sort((a, b) => depthOf(b.slot) - depthOf(a.slot) || a.slot - b.slot),
   };
 }
 export type PlanView = ReturnType<typeof planView>;
@@ -82,3 +85,14 @@ export const designDeckAt = (ctx: PlannerCtx, cardId: string) =>
     cardId,
     ctx.inputs.targets.filter((t) => !t.cards).map((t) => t.id),
   );
+
+/** 트리의 부모·조부모 6칸이 이 안과 같은지. 결과를 반영한 뒤 칸을 고치거나 비우면 다르다 */
+export const treeShows = (ctx: PlannerCtx, draft: Draft, alt: Alternative) =>
+  alt.slots.slice(1, 7).every((key, k) => {
+    if (!key) return true;
+    const node = nodeAt(draft, k + 1);
+    const entry = slotEntry(ctx, key);
+    return (
+      node?.cardId === entry.cardId && (node.individualId || undefined) === entry.individual?.id
+    );
+  });

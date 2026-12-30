@@ -49,7 +49,7 @@ test('탭 전환: 각 기능 화면 첫 진입과 재진입', async ({ page }) =
     ['collection/cards', '보유'],
     ['deck', '덱'],
     ['skills', '스킬'],
-    ['planner', '가계도'],
+    ['planner', '최종 주자를 정하면'],
     ['factors', /인자 평가/],
     ['skill-budget', '스킬 구입'],
     ['future', /미래시/],

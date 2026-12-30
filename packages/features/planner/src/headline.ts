@@ -4,6 +4,7 @@ import { m } from './messages.ts';
 export interface HeadlineInput {
   /** 최종 주자 이름. 정하지 않았으면 null */
   runner: string | null;
+  /** 지금 조건과 트리에 맞는 탐색. 낡은 결과면 null */
   search: Pick<SearchView, 'running' | 'end'> | null;
   /** 보고 있는 안. 결과가 없으면 null */
   plan: { targets: number; covered: number; affinity: number } | null;
@@ -16,8 +17,7 @@ export function headline({ runner, search, plan, empty }: HeadlineInput): string
   const h = m.headline;
   if (!runner) return h.noRunner;
   if (search?.running) return plan ? h.improving : h.searching;
-  // 입력이 바뀌어 버린 결과는 말하지 않는다
-  if (search && search.end !== 'changed') {
+  if (search) {
     if (!plan) return search.end === 'error' || search.end === 'cancelled' ? h.stopped : h.notFound;
     return plan.covered ? h.covered(plan.targets, plan.covered) : h.affinity(plan.affinity);
   }

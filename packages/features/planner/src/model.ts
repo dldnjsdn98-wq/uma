@@ -155,6 +155,9 @@ export function buildRequest(
 
 /** 탐색 입력 서명(입력이 바뀌면 결과를 버린다) */
 export const requestSignature = (r: PlannerRequest | null) => (r ? JSON.stringify(r) : '');
+/** 트리를 뺀 설계 조건의 서명. 끝난 결과는 트리에 반영되므로 트리는 따로 견준다(`treeShows`) */
+export const conditionSignature = (r: PlannerRequest | null) =>
+  r ? JSON.stringify({ ...r, draft: [] }) : '';
 
 /** 부모·조부모 6칸 가운데 빈 칸 수. 실제 개체의 윗세대처럼 채우지 않는 칸은 세지 않는다 */
 export const emptySlots = (draft: PlannerState['draft'], hidden: ReadonlySet<number>) =>

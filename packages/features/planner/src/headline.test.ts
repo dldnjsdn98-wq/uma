@@ -32,10 +32,4 @@ describe('가계도의 문장 제목', () => {
     for (const end of ['cancelled', 'error'] as const)
       expect(say({ search: { running: false, end } })).toBe('결과가 나오기 전에 멈췄어요');
   });
-
-  it('입력이 바뀌어 버린 결과는 말하지 않는다', () => {
-    expect(say({ search: { running: false, end: 'changed' }, plan, empty: 0 })).toBe(
-      '크로노 제네시스의 가계도를 다 채웠어요',
-    );
-  });
 });
