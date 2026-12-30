@@ -392,6 +392,19 @@ describe('세션 상태(이벤트 소싱)', () => {
     expect(of(E('d', { kind: 'deck', deck: { scenario: 'mujinto' } }), guess)).toBe('mujinto');
   });
 
+  it('사용자가 시나리오를 비우면 그 앞의 짐작은 쓰지 않는다. 비운 뒤의 짐작은 쓴다(D422)', () => {
+    const of = (...log: TrainingEntry[]) => replay(log, ctx).deck.scenario;
+    const guess = E('g', { kind: 'scenario-guess', scenario: 'ura' });
+    const cleared = E('d', { kind: 'deck', deck: { scenario: null } });
+    // 새 육성은 빈 덱을 적은 뒤에 짐작을 적는다
+    const later = E('g2', { kind: 'scenario-guess', scenario: 'mujinto' });
+    expect(of(guess, cleared)).toBeNull();
+    expect(of(cleared, later)).toBe('mujinto');
+    expect(of(guess, cleared, later)).toBe('mujinto');
+    // 시나리오를 건드리지 않은 덱 기록은 짐작을 지우지 않는다
+    expect(of(guess, E('d2', { kind: 'deck', deck: { trainee: '100101' } }))).toBe('ura');
+  });
+
   it('덱: 사용자가 비운 칸은 비고, 읽지 못한 빈 칸은 덱을 지우지 않는다(D239)', () => {
     const full = {
       scenario: 'mujinto',
