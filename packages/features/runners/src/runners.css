@@ -4,6 +4,24 @@
   flex-direction: column;
   gap: var(--uma-space-4);
 }
+/* 폰·태블릿은 한 줄, 넓으면 왼쪽에 점검, 오른쪽에 챙길 것과 자세한 내용(덱 화면과 같다) */
+.runners-page {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: var(--uma-space-6) var(--uma-space-8);
+  align-items: start;
+}
+.runners-main,
+.runners-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-6);
+  min-width: 0;
+}
+/* 제목과 주자 고르기는 한 덩어리다 */
+.runners-head .uma-page-header {
+  margin-bottom: 0;
+}
 .runners-section {
   display: flex;
   flex-direction: column;
@@ -21,13 +39,6 @@
 }
 .runners-row--spread {
   justify-content: space-between;
-}
-/* 넓으면 점검과 다음에 챙길 것을 나란히 */
-.runners-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: var(--uma-space-6);
-  align-items: start;
 }
 .runners-chips {
   display: flex;
