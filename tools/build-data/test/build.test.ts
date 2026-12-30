@@ -127,8 +127,10 @@ describe('인벤 한국 목록 보충(DOM-08 확정/추정 구분)', () => {
     ] as const)
       for (const id of ids)
         expect(all.get(id), id).toMatchObject({ krDate: day, krEstimated: null });
-    // 스케줄에 이름이 없는 비코 페가수스는 확정하지 않는다(DOM-08). 예상일은 같은 날 일본에 나온 두 카드와 같다
-    expect(all.get('20090')).toMatchObject({ krDate: null, krEstimated: '2026-12-29' });
+    // 스케줄에 이름이 없던 비코 페가수스는 출시 뒤 GameTora 한국 출시일로 확정했다
+    expect(all.get('20090')).toMatchObject({ krDate: '2026-12-29', krEstimated: null });
+    // 정글 포켓은 사용자가 한국 미출시로 확인했다. 출처의 한국 날짜를 다시 받아도 확정하지 않는다
+    expect(all.get('30240')).toMatchObject({ krDate: null });
     const loh = items('competitions.json').find((c) => c.id === 'loh12')!;
     // 스케줄은 날짜만 알려 준다. 코스·날씨는 일본 회차 기준이라 대회 조건은 예상으로 남는다
     expect(loh).toMatchObject({ status: 'estimated', endKr: '2026-12-13' });
