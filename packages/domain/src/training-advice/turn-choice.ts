@@ -782,14 +782,18 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
     return { pick, alt: { ...alt, gimmick: ask.gimmick } };
   // 특훈권을 곧 잃는다는 것도 남는다
   const lost = (c: TurnChoice | null) => losing(c) && lined.rank === 'first';
+  // 평가회 전에 계획을 채울 마지막 훈련도 남는다(D418). 기믹이 바로 그 훈련을 권하면 기믹도 권한다고 알린다
+  const fills = !!alt && completes(alt) && !same(ask, alt);
   const late = isLate(ask);
   const kept =
-    lost(alt) || (!!lit && !!alt && same(lit, alt)) || (late && keepsFrom(i, lined, base));
+    lost(alt) || fills || (!!lit && !!alt && same(lit, alt)) || (late && keepsFrom(i, lined, base));
   if (pick && same(ask, pick)) {
     // 이미 추천이면 이유는 그대로 두고 기믹도 권한다고 알린다
     const next = second && !same(second, pick) && !kept ? second : alt;
     return { pick: { ...pick, gimmick: ask.gimmick }, alt: next };
   }
+  // 추천이 이미 눌러 보라고 한 훈련이면 나누어 다시 말하지 않는다. 다른 훈련도 함께 말하고 있어 기믹 표시는 붙이지 않는다(D418)
+  if (ask.kind === 'press' && pick?.kind === 'press' && !without(ask, pick)) return { pick, alt };
   // 때를 놓치면 안 되는 것과 체력은 기믹보다 앞선다. 추천할 것이 없는데 급하지 않은 기믹만 있으면 대안만 내지 않는다
   const must =
     !!pick &&
@@ -800,7 +804,7 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
       (lost(alt) && isBuild(lined, pick)));
   if (must || late || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
   const open = openPress(i, lined.trainings, ask);
-  const next = [lost(alt) ? alt : null, without(open, ask), second, pick, alt].find(
+  const next = [lost(alt) || fills ? alt : null, without(open, ask), second, pick, alt].find(
     (c) => c && !same(c, ask) && !tooRiskyAlt(c),
   );
   return { pick: ask, alt: next ?? null };
