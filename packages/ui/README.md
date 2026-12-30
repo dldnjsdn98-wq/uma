@@ -30,6 +30,7 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 - **카드는 이미지에만**(`ImageCard`) 쓴다. 나머지 목록은 `Table`이나 레일선 행으로 만든다.
 - **강조색은 하나**(`accent`, 지금 테마에서는 황동)다. 별, 현재 목표, 선택 상태, 핵심 숫자에만 쓴다. 인자 색(`factor-*`)은 정보를 나타낼 때만 쓴다.
 - 상태(통과·주의·미달)는 색만으로 구분하지 않는다. `Badge`에 아이콘을 함께 붙인다.
+- **줄바꿈**: `base.css`의 `body`가 어절에서 줄을 바꾼다(`word-break: keep-all`, 칸보다 긴 낱말만 끊는 `overflow-wrap: break-word`). 기능 CSS에 다시 적지 않는다. 폰 화면은 `e2e/web/line-breaks.spec.ts`가 잰다. 새 화면을 만들면 그 목록에 더한다. 수와 단위, 날짜처럼 갈라지면 안 되는 말은 그 말을 감싼 곳에 `white-space: nowrap`을 준다.
 - **링크**(외부 원문·출처)는 따로 색을 두지 않는다: 본문 글자 색 + 레일 색 밑줄(가리키면 글자 색 밑줄). `base.css`의 `a` 기본 모양이라 기능은 `<a>`만 쓰면 된다. 브라우저 기본 파란색은 쓰지 않는다.
 
 ## 토큰과 테마

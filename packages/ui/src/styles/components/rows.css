@@ -54,6 +54,7 @@
   white-space: nowrap;
 }
 .uma-row__desc {
+  text-wrap: pretty;
   color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
 }
@@ -83,7 +84,7 @@
 /* 이름이 잘리지 않게 줄을 바꾸는 본문(둘째 줄 설명이 있는 행) */
 .uma-row__main--wrap {
   white-space: normal;
-  word-break: keep-all;
+  /* 이 칸은 어차피 줄어든다(min-width: 0). anywhere로 두어 긴 이름이 목록을 담은 격자까지 넓히지 않게 한다 */
   overflow-wrap: anywhere;
 }
 .uma-row__meta--accent {
@@ -109,7 +110,6 @@
 .uma-rows--plain .uma-row__main {
   font-weight: var(--uma-weight-strong);
   white-space: normal;
-  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .uma-rows--plain .uma-row__desc {

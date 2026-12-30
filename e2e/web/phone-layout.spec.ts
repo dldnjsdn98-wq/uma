@@ -3,7 +3,8 @@ import { chooseCompetition, choosePace, saveNewGoal } from '../helpers.ts';
 
 /** 폰의 터치 크기·시트 여백과 표 머리글이 붙는 자리. jsdom은 크기를 재지 못한다 */
 
-const TOUCH = 44;
+/** 44px. 43.99999처럼 재질 때가 있어 소수점 오차만 봐준다 */
+const TOUCH = 44 - 0.01;
 const height = async (l: Locator) => (await l.boundingBox())!.height;
 
 for (const width of [360, 412])

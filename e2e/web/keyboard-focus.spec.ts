@@ -38,6 +38,8 @@ test.describe('배경을 눌러 닫으면 연 단추로 포커스가 돌아온�
   test('명령 팔레트', async ({ page }) => {
     await page.goto('./#/goal');
     const trigger = page.getByRole('button', { name: '새 목표' }).first();
+    // 자료를 읽는 동안은 꺼져 있어 초점을 받지 못한다
+    await expect(trigger).toBeEnabled();
     await trigger.focus();
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: '명령 팔레트' });

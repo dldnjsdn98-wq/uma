@@ -65,7 +65,6 @@
   display: block;
   font-size: var(--uma-text-sm);
   line-height: 1.4;
-  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .uma-tray__name {
