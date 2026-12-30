@@ -80,7 +80,6 @@
   font-weight: var(--uma-weight-bold);
   line-height: 1.3;
   white-space: normal;
-  word-break: keep-all;
 }
 .uma-btn--lg.uma-btn--secondary {
   background: var(--uma-surface-hover);

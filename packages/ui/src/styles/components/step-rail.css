@@ -54,7 +54,6 @@
   font-size: var(--uma-text-sm);
   line-height: 1.35;
   text-align: center;
-  word-break: keep-all;
 }
 .uma-step-rail__step--now .uma-step-rail__label {
   color: var(--uma-text);

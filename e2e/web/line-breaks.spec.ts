@@ -1,0 +1,101 @@
+import { expect, test, type Page } from '@playwright/test';
+import { runFullFlow } from '../flow.ts';
+import { chooseFiles, disableSavePicker, downloadedBytes } from '../helpers.ts';
+import { measureLines } from '../line-breaks.ts';
+
+/**
+ * 폰에서 낱말 가운데("스태/미나")나 수와 단위("12월/13일") 사이에서 줄이 바뀌지 않고, 가로로 넘치지 않는다(T30).
+ * 값을 채운 앱에서 화면을 한 번씩 열어 폭 390과 360을 잰다. 접힌 곳은 펴지 않는다. 새 화면을 만들면 ROUTES에 더한다.
+ */
+const ROUTES = [
+  'home',
+  'goal',
+  'collection/cards',
+  'collection/supports',
+  'import',
+  'import/photo',
+  'import/json',
+  'import/live',
+  'deck/factor',
+  'deck/main',
+  'deck/compare',
+  'skills',
+  'skills/factors',
+  'planner',
+  'factors',
+  'factors/new',
+  'skill-budget',
+  'stamina',
+  'future',
+  'future/events',
+  'future/income',
+  'screens',
+  'receipts',
+  'guides',
+  'guides/scenario',
+  'runners',
+  'settings',
+];
+const WIDTHS = [390, 360];
+
+test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+/** 앱에 보유·목표·덱·가계도·개체를 채운다 */
+async function fill(page: Page) {
+  await disableSavePicker(page);
+  await runFullFlow(page, {
+    go: async (route) => void (await page.goto(`./#${route}`)),
+    chooseFile: (open, file) => chooseFiles(page, open, file),
+    saveFile: (save) => downloadedBytes(page, save),
+    reload: async () => void (await page.reload()),
+  });
+}
+
+test('모든 화면: 폭 360·390에서 낱말과 수·단위가 갈라지지 않고 넘치지 않는다', async ({ page }) => {
+  test.setTimeout(150_000);
+  await fill(page);
+  const found: string[] = [];
+  for (const route of ROUTES) {
+    await page.goto(`./#/${route}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 844 });
+      const { broken, split, over } = await page.evaluate(measureLines);
+      for (const text of [...broken, ...split, ...over]) found.push(`${route} ${width}: ${text}`);
+    }
+  }
+  expect(found).toEqual([]);
+});
+
+test('줄바꿈을 재는 도구가 갈라진 곳과 넘친 곳을 찾고, 끊을 수밖에 없는 것은 넘긴다', async ({
+  page,
+}) => {
+  const measure = async (html: string) => {
+    await page.setContent(
+      `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:20px/1.5 sans-serif">${html}`,
+    );
+    return page.evaluate(measureLines);
+  };
+  const narrow = (style: string, text: string) => `<p style="width:90px;${style}">${text}</p>`;
+
+  expect((await measure(narrow('word-break:break-all', '<b>필요한</b>'))).broken).toEqual([]);
+  expect((await measure(narrow('', '모자란 스태미나'))).broken[0]).toMatch(/스?태?미?\/.*"$/);
+  expect(await measure(narrow('word-break:keep-all', '모자란 근성'))).toEqual({
+    broken: [],
+    split: [],
+    over: [],
+  });
+  expect((await measure(narrow('word-break:keep-all', '내년 12월 13일'))).split).toEqual([
+    'p "내년 12월 /13일"',
+  ]);
+  // 칸보다 긴 낱말 하나는 끊을 수밖에 없다
+  const long = '아그네스타키온아그네스디지털';
+  expect(
+    (await measure(narrow('width:150px;word-break:keep-all;overflow-wrap:break-word', long)))
+      .broken,
+  ).toEqual([]);
+  expect((await measure(narrow('white-space:nowrap', '모자란 스태미나와 근성'))).over).toHaveLength(
+    1,
+  );
+});

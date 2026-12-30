@@ -57,7 +57,6 @@
   /* 글자를 키워 한 줄에 다 안 들어가면 낱말을 쪼개지 않고 항목이 다음 줄로 간다 */
   flex-wrap: wrap;
   max-width: 100%;
-  word-break: keep-all;
   padding: 2px;
   border: 1px solid var(--uma-line);
   border-radius: calc(var(--uma-radius-sm) + 2px);
@@ -100,7 +99,6 @@
   justify-content: center;
   min-width: 0;
   padding: var(--uma-space-1);
-  word-break: keep-all;
 }
 /* 이름과 수를 두 줄로: 이름은 작게, 고르는 기준인 수는 크게 */
 .uma-segmented__pair {
