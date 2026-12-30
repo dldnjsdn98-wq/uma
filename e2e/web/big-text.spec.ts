@@ -80,3 +80,32 @@ test('긴 주자 이름의 칩이 화면 밖으로 나가지 않는다', async (
   const box = (await chip.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(360 - 15);
 });
+
+test('덱의 펼친 추가 후보와 하단 탭이 화면 밖으로 나가거나 잘리지 않는다', async ({ page }) => {
+  await page.goto('./#/goal');
+  await saveNewGoal(page, 'cm40');
+  await page.goto('./#/deck/factor');
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^추가 후보/ })
+    .click();
+  await expect(page.locator('.deck-line > .uma-btn').first()).toBeVisible();
+  const size = () =>
+    page.evaluate(() => {
+      const bar = document.querySelector('.uma-shell-tabs')!;
+      const main = document.querySelector('main')!;
+      return {
+        over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cut: bar.scrollHeight - bar.clientHeight,
+        bar: bar.getBoundingClientRect().height,
+        // 막대에 가리지 않게 본문 아래에 둔 여백
+        room: parseFloat(getComputedStyle(main).paddingBottom),
+      };
+    });
+  expect(await size()).toMatchObject({ over: 0, cut: 0, bar: 60 });
+  await enlarge(page);
+  const big = await size();
+  expect(big).toMatchObject({ over: 0, cut: 0 });
+  expect(big.bar).toBeGreaterThan(60);
+  expect(big.room).toBeGreaterThan(big.bar);
+});
