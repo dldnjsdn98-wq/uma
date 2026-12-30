@@ -1,8 +1,0 @@
-const http=require('http'),fs=require('fs'),path=require('path');const {chromium}=require('playwright');
-const jobs=JSON.parse(process.argv[2]);const root=__dirname;
-(async()=>{const s=http.createServer((q,r)=>{const u=q.url.split('?')[0];if(u==='/'){r.setHeader('content-type','text/html');return r.end('<script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script><script type=module src=/page.js></script>')}
- const f=u.startsWith('/three/')?path.join(root,'node_modules',u):path.join(root,path.basename(u));fs.readFile(f,(e,d)=>{if(e){r.statusCode=404;return r.end()}r.setHeader('content-type','text/javascript');r.end(d)})}).listen(0,'127.0.0.1');await new Promise(r=>s.on('listening',r));
-const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage();p.on('console',m=>/error|warn/i.test(m.type())&&console.log(m.text().slice(0,300)));p.on('pageerror',e=>console.log('ERR',e.message));p.setDefaultTimeout(0);
-await p.goto('http://127.0.0.1:'+s.address().port);await p.waitForFunction('window.ready',null,{timeout:20000});
-fs.mkdirSync(root+'/out',{recursive:true});for(const j of jobs){const t=Date.now();const d=await p.evaluate(([f,a])=>window[f](...a),[j.f,j.a]);fs.writeFileSync(root+'/out/'+j.o+'.png',Buffer.from(d.split(',')[1],'base64'));console.log(j.o,((Date.now()-t)/1000).toFixed(1)+'s')}
-await b.close();s.close()})();
