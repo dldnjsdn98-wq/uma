@@ -71,7 +71,7 @@ test('육성 도우미: 녹화 영상을 열어 화면을 인식한다', async (
   await expect(win.getByText('인식 준비 중')).toBeVisible();
   // 읽기 전에는 진행 탭이 비어 있고, 읽으면 머리에 지금 턴이 나온다
   await win.getByRole('tab', { name: '진행' }).click();
-  const noHud = win.getByText('아직 HUD를 읽지 못했어요');
+  const noHud = win.getByText('게임 화면을 아직 못 읽었어요');
   await expect(noHud).toBeVisible();
   await expect(win.getByText('인식 중')).toBeVisible({ timeout: 60_000 });
   await expect(win.locator('.training-head').first()).toContainText(

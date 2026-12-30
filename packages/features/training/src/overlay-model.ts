@@ -25,7 +25,7 @@ import type { BudgetSkills } from '@uma/domain/budget';
 import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
-import type { AdviceView } from './advice/view.ts';
+import type { AdviceView, AdviceWait } from './advice/view.ts';
 import type { AskView } from './ask/view.ts';
 import type { InheritView } from './inherit/view.ts';
 import type { ChoiceAdviceView } from './choice-advice-view.ts';
@@ -54,6 +54,8 @@ import {
 export interface OverlaySnapshot {
   v: 1;
   live: 'off' | 'on' | 'paused';
+  /** 읽지 않는 것이 맞는 때(다른 가져오기가 화면을 읽는 중, 끝난 육성): 연결하라고 하지 않는다 */
+  idle?: true;
   turn: {
     label: string | null;
     stats: (number | null)[];
@@ -113,6 +115,10 @@ export interface OverlaySnapshot {
   missed?: MissedView[];
   /** 지금 할 만한 일(TRN-13, 최대 2). 없으면 생략 */
   advice?: AdviceView[];
+  /** 추천한 훈련이나 섬 특훈으로 오르는 양(`STAT_KEYS` 순, 못 읽은 칸은 null). 없으면 생략 */
+  gains?: (number | null)[];
+  /** 아직 추천이 없는 까닭: 훈련을 눌러 봐야 함, 더 눌러 봐야 함, 다 눌렀지만 없음, 목표 레이스의 날. 없으면 생략 */
+  wait?: AdviceWait;
   /** 이번 턴에 눌러 본 훈련 비교(TRN-13 2단계). 두 개 이상 눌러 보기 전에는 생략 */
   compare?: TrainingComparison;
   /** 시나리오의 값(TRN-13 3단계). 읽지 않았으면 생략 */
@@ -183,6 +189,7 @@ export interface OverlayDeckSlot {
 interface SnapshotInput {
   state: TrainingState | null;
   live: OverlaySnapshot['live'];
+  idle?: boolean;
   eventOnScreen: boolean;
   events: EventIndex | null;
   skills: SkillDictionary | null;
@@ -200,6 +207,8 @@ interface SnapshotInput {
   cover?: TrainingCover;
   carried?: CarriedCells | null;
   advice?: readonly AdviceView[];
+  gains?: readonly (number | null)[] | null;
+  wait?: AdviceWait | null;
   compare?: TrainingComparison | null;
   scenario?: ScenarioPlan | null;
   missing?: readonly MissingHintView[];
@@ -222,6 +231,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   return {
     v: 1,
     live: i.live,
+    ...(i.idle ? { idle: true as const } : {}),
     turn: s ? overlayTurn(s, i.carried) : null,
     event: shown.event,
     hints: s ? overlayHints(s, i) : [],
@@ -240,6 +250,8 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.pastOffer ? { pastOffer: i.pastOffer } : {}),
     ...(i.result ? { result: i.result } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),
+    ...(i.gains ? { gains: [...i.gains] } : {}),
+    ...(i.wait ? { wait: i.wait } : {}),
     ...(i.compare ? { compare: i.compare } : {}),
     ...(i.scenario ? { scenario: i.scenario } : {}),
     ...(i.advice?.length ? { advice: [...i.advice] } : {}),

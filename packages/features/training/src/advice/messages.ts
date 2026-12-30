@@ -17,8 +17,8 @@ const BONUS_KIND = {
   skillPt: '스킬 Pt 보너스',
 } satisfies Record<SupportSkillBonus['bonus']['kind'], string>;
 
-/** 스탯 이름 + 이·가(근성·지능만 받침이 있다) */
-const subject = (stat: string) => stat + (/[성능]$/.test(stat) ? '이' : '가');
+/** 이름 + 이·가. 추천하는 행동과 스탯에 쓴다: 근성, 지능, 훈련, 휴식, 외출, 섬 특훈, 후보 1만 받침이 있다 */
+const subject = (name: string) => name + (/[성능련식출훈1]$/.test(name) ? '이' : '가');
 /** 스탯 이름 + 을·를 */
 const object = (stat: string) => stat + (/[성능탯]$/.test(stat) ? '을' : '를');
 const n = (v: number) => v.toLocaleString('ko-KR');
@@ -43,6 +43,26 @@ export const advice = {
     compare: '훈련 비교',
   },
   why: '추천 이유',
+  /** 버블의 문장(T30). 게임 위 한 줄에는 쓰지 않는다 */
+  say: {
+    training: (stat: string) => `${stat} 훈련`,
+    race: (name: string) => `${name} 레이스`,
+    pick: (what: string) => `${subject(what)} 좋아요`,
+    alt: (what: string) => `${what}도 괜찮아요`,
+    can: (what: string) => `${what}도 할 수 있어요`,
+    press: (stats: string, { again, too }: { again: boolean; too: boolean }) =>
+      `${stats} 훈련${too ? '도' : '을'} ${again ? '다시 ' : ''}눌러 보세요`,
+    seen: (n: number) =>
+      n > 1 ? `눌러 본 훈련 ${n}개 중에서 골랐어요` : '훈련을 하나만 눌러 봤어요',
+    more: (stat: string) => `${stat}도 눌러 보세요`,
+    /** 아직 추천이 없을 때 */
+    wait: {
+      press: '훈련을 눌러 보면 골라 드려요',
+      more: '훈련을 더 눌러 보면 골라 드려요',
+      none: '이번 턴은 뚜렷한 추천이 없어요',
+      race: '이번 턴은 목표 레이스예요',
+    },
+  },
   pick: '추천',
   alt: '대안',
   /** 다섯을 다 눌러 보지 않았을 때 */
@@ -262,14 +282,19 @@ export const advice = {
     },
   },
   statGap: {
-    title: (stat: string) => `${subject(stat)} 가장 모자람`,
-    reason: (gap: number) => `${n(gap)} 남음`,
-    next: (stat: string) => `, 다음은 ${stat}`,
+    title: (stat: string) => `${subject(stat)} 가장 모자라요`,
+    reason: (gap: number) => `${n(gap)} 남았어요`,
+    next: (stat: string) => `. 다음은 ${stat}`,
     help: (target: number, coming: number) =>
       `공략의 목표(${n(target)})와 견줬어요. 육성이 끝날 때의 값이에요${coming ? `. 평가회처럼 정해진 이벤트로 들어올 ${n(coming)} 이상은 뺐어요` : ''}`,
   },
   buySkills: {
     title: '스킬 구입 확인',
+    /** 버블의 행 */
+    row: '살 수 있는 스킬',
+    /** 파이널즈: 추천보다 위 */
+    ending: '살 수 있는 스킬이 남았어요',
+    count: (n: number, early: boolean) => (early ? '먼저 배우기' : `${n}개`),
     reason: (names: string, pt: number) => `${n(pt)} Pt로 ${names}`,
     help: '힌트를 받은 핵심 스킬 가운데 지금 Pt로 살 수 있는 것이에요',
     /** 배운 스킬의 수만큼 강해지는 카드가 덱에 있을 때 */
@@ -293,7 +318,7 @@ export const advice = {
     endingHelp: '파이널즈예요. 힌트를 받은 핵심 스킬을 살 Pt가 남아 있어요',
   },
   keyEvents: {
-    title: (card: string) => `${card} 이벤트 남음`,
+    title: (card: string) => `${card} 이벤트가 남았어요`,
     help: '남은 이벤트에서 얻을 수 있는 핵심 스킬이에요. 선택지에 따라 달라요',
   },
   /** 이번 턴의 기믹(공략)이 권하는 행동 */
@@ -353,8 +378,10 @@ export const advice = {
   },
   compare: {
     title: '눌러 본 훈련',
+    /** 버블의 행 */
+    row: '눌러 본 훈련 비교',
     most: (names: readonly string[]) => subject(names.join(', ')),
-    mostReason: '모자란 스탯을 가장 많이 채움',
+    mostReason: '모자란 스탯을 가장 많이 채워요',
     training: '훈련',
     fill: '목표',
     skillPt: 'Pt',
@@ -362,7 +389,7 @@ export const advice = {
     special: '섬 특훈',
     specialUnseen: '눌러 보면 나와요',
     /** 섬 특훈도 눌러 봤으면 훈련끼리의 말이라고 밝힌다 */
-    mostTraining: '훈련 가운데 모자란 스탯을 가장 많이 채움',
+    mostTraining: '훈련 가운데 모자란 스탯을 가장 많이 채워요',
     noFail: '실패율 없음',
     unseen: '안 봄',
     unread: '못 읽음',

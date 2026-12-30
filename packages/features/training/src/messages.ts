@@ -98,7 +98,7 @@ export const m = {
   turnsLeft: '남은 턴',
   skillPt: '스킬 Pt',
   energy: '체력',
-  noTurn: '아직 HUD를 읽지 못했어요',
+  noTurn: '게임 화면을 아직 못 읽었어요',
   years: ['주니어', '클래식', '시니어', '파이널즈'],
   timeline: {
     chart: '스탯 변화',
@@ -309,7 +309,7 @@ export const m = {
     },
   },
   missing: {
-    title: '못 받은 힌트',
+    title: '더 받을 힌트',
     ways: { training: '훈련 힌트', event: '이벤트 남음' },
     gone: '지나감',
     unknown: '남았는지 모름',
@@ -367,6 +367,17 @@ export const m = {
   carried: { label: '지난 턴', help: '괄호는 지난 턴 값이에요. 패널을 옮기면 다시 읽어요' },
   /** 남은 턴을 못 읽어 짐작한 턴(D373) */
   guessed: '괄호의 턴은 짐작이에요. 턴 칸이 보이면 다시 읽어요',
+  /** 버블(T30) */
+  panel: {
+    close: '닫기',
+    paused: '화면 읽기를 멈췄어요',
+    off: '게임 화면을 연결해 주세요',
+    count: (n: number) => `${n}개`,
+    /** 흐리게 읽은 힌트가 있음. 좁은 패널에서 이름과 겹치지 않게 개수 대신 쓴다 */
+    unsure: '확인 필요',
+    /** 스탯 칸을 읽는 말 */
+    gain: (n: number) => `+${n}`,
+  },
   /** 패널에서 화면을 읽지 못하는 까닭 */
   trouble: {
     away: '게임의 육성 화면을 열어 주세요',
