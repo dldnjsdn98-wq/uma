@@ -389,10 +389,10 @@ function createSpecialWatch() {
   /** 배지가 안 보인 것은 우정 테두리처럼 여러 번 본 뒤에 정한다 */
   let ring = newRing();
   return (now: SpecialRead | null, at: number): IslandSpecial | null => {
-    // 가려졌거나 바뀌는 중이면 앞서 정한 것과 센 것을 둔다
-    if (!now) return known;
     const before = last;
     last = now;
+    // 가려졌거나 바뀌는 중이면 앞서 정한 것을 둔다
+    if (!now) return known;
     const same = before?.state === now.state;
     if (!same) {
       badge = null;

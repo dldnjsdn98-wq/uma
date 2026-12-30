@@ -86,7 +86,7 @@ async function bottomEdgeShift(
       if (e !== null) seen++;
       n++;
     }
-    const score = Math.max(0, (edge(yb) ?? 0) - (2 * below) / Math.max(1, seen));
+    const score = Math.max(0, (edge(yb) ?? 0) - (2 * below) / Math.max(1, n));
     scores.push(score);
     verified.push(seen * 2 >= n ? score : 0);
   }

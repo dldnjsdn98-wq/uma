@@ -10,10 +10,12 @@ export interface SavedIndividual {
   /** FactorOwner.id. 사람을 나누지 못했으면 null */
   person: string | null;
   cardId: string | null;
+  /** 앞의 모습일 때의 이름(되돌릴 때 쓴다). 모르면 없음 */
+  name?: string;
   factors: FactorEntryOut[];
   /** 마지막 저장에서 넣은 줄 */
   rows: FactorRow[];
-  /** 마지막 저장이 앞 개체를 바꾼 것이면 앞의 것 */
+  /** 마지막 저장이 앞 개체에 더한 것이면 앞의 모습(id는 같다) */
   before?: SavedIndividual;
 }
 

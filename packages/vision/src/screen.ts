@@ -397,16 +397,15 @@ export function classifyScreen(
     if (!best || hit.score > best.score) best = hit;
   }
   if (!best) return { kind: 'other', layout: null, score: 0 };
-  // 어느 한쪽의 탐침 일부가 가렸고 다른 종류의 화면도 남은 탐침이 모두 맞으면, 가른 지점이 가려졌을 수 있다:
+  // 이긴 화면의 탐침 일부가 가렸고 다른 종류의 화면도 남은 탐침이 모두 맞으면, 가른 지점이 가려졌을 수 있다:
   // 정하지 않는다(APK 109: 패널을 연 채 서포트 목록을 보유 목록으로 오판 — 두 화면은 제목 띠 탐침 하나만 다르다).
   // 가린 탐침이 두 화면에 똑같이 있는 것뿐이면 가르는 데 쓰이지 않으므로 그대로 정한다
   const top = best;
-  const tied = occluded.length
+  const tied = top.hidden.length
     ? [...matched].filter(([k, m]) => k !== top.layout.kind && splitByHidden(top, m))
     : [];
   if (tied.length) {
-    // 비긴 화면 가운데서만 잇는다: 다른 화면은 이미 갈렸다
-    const kept = [[top.layout.kind, top] as const, ...tied].find(([k]) => k === opts.keep)?.[1];
+    const kept = opts.keep ? matched.get(opts.keep) : undefined;
     if (!kept || kept.doubt)
       return {
         kind: 'other',

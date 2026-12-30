@@ -349,6 +349,8 @@ function raced(state: TrainingState, turn: number): boolean | null {
   const at = (t: number) => state.turns.find((x) => x.turn === t);
   const prev = at(turn);
   const cur = at(turn + 1);
+  // 데뷔전 턴에는 레이스만 할 수 있어 읽은 기록이 없어도 안다(D441)
+  if (turn === DEBUT_TURN) return true;
   if (!prev || !cur) return prev?.raceDay ? true : null;
   const action = inferAction(prev, cur, state.menus[turn]);
   if (action.kind === 'race') return true;

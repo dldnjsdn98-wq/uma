@@ -241,7 +241,7 @@ class DevicePlugin : Plugin() {
         }
     }
 
-    /** 큰 파일 저장 3/3: 닫기. ok=false(중간 실패·취소)면 반쯤 쓴 파일을 지운다 */
+    /** 큰 파일 저장 3/3: 닫기. ok=false(중간 실패·취소)면 반쯤 쓴 파일을 지운다. 닫지 못하면 오류로 끝낸다(D414) */
     @PluginMethod
     fun endSave(call: PluginCall) {
         val token = call.getString("token")
@@ -249,9 +249,11 @@ class DevicePlugin : Plugin() {
             call.reject("token이 없어요")
             return
         }
-        val f = saves.finish(token, call.getBoolean("ok", true) == true)
-        if (f != null && !f.ok) deleteDocument(f.uri)
-        call.resolve(JSObject().put("saved", f?.ok == true))
+        when (saves.end(token, call.getBoolean("ok", true) == true, ::deleteDocument)) {
+            SaveSessions.End.FAILED -> call.reject("저장하지 못했어요")
+            SaveSessions.End.SAVED -> call.resolve(JSObject().put("saved", true))
+            SaveSessions.End.CANCELED -> call.resolve(JSObject().put("saved", false))
+        }
     }
 
     private fun deleteDocument(uri: String) {

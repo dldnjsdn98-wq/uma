@@ -170,6 +170,21 @@ describe('createAndroidPlatform', () => {
     expect(device.saveFile).toHaveBeenCalledTimes(1);
   });
 
+  it('files.save(조각): 마지막 닫기가 실패하면 취소가 아니라 오류로 알린다(D414)', async () => {
+    const b = fakeBridge();
+    const endSave = vi.fn(() => Promise.reject(new Error('저장하지 못했어요')));
+    Object.assign(b.device, {
+      beginSave: vi.fn(async () => ({ token: 't3' })),
+      writeChunk: vi.fn(async () => {}),
+      endSave,
+    });
+    const data = new Blob([new Uint8Array(SAVE_CHUNK + 1)]);
+    await expect(createAndroidPlatform(b).files.save({ suggestedName: 'x', data })).rejects.toThrow(
+      '저장하지 못했어요',
+    );
+    expect(endSave).toHaveBeenCalledTimes(1);
+  });
+
   it('files.save(조각): 취소면 saved=false, 중간 실패면 ok=false로 닫고(반쯤 쓴 파일 지움) 오류', async () => {
     const big = new Blob([new Uint8Array(SAVE_CHUNK + 1)]);
     const cancelled = fakeBridge();

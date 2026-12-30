@@ -687,6 +687,19 @@ const GOAL_KIND: Partial<Record<FutureEvent['kind'], Competition['kind']>> = {
   'league-of-heroes': 'loh',
 };
 
+/** 목표의 대회 목록에 있는 대회면 그 대회 목표. 코스 자료가 없어도 정할 수 있다 */
+export function listedCompetition(
+  e: Pick<FutureEvent, 'kind' | 'dates'>,
+  competitions: readonly Competition[],
+): GoalTarget | null {
+  const start = e.dates.krDate ?? e.dates.krEstimated;
+  const listed = competitions.find(
+    (c) =>
+      GOAL_KIND[e.kind] === c.kind && start && (c.dates.krDate ?? c.dates.krEstimated) === start,
+  );
+  return listed ? { kind: 'competition', competitionId: listed.id } : null;
+}
+
 /**
  * 미래 대회 → 목표 대상(GoalTarget, T06 goal.setActive). 목표의 대회 목록에 있으면 그 대회(날씨·계절까지 안다),
  * 아니면 경기장 이름·거리·마장으로 코스를 찾으면
@@ -697,12 +710,8 @@ export function goalTargetFor(
   courses: CoursesIndex,
   competitions: readonly Competition[] = [],
 ): GoalTarget | null {
-  const start = e.dates.krDate ?? e.dates.krEstimated;
-  const listed = competitions.find(
-    (c) =>
-      GOAL_KIND[e.kind] === c.kind && start && (c.dates.krDate ?? c.dates.krEstimated) === start,
-  );
-  if (listed) return { kind: 'competition', competitionId: listed.id };
+  const listed = listedCompetition(e, competitions);
+  if (listed) return listed;
   const c = e.course;
   if (!c || c.distance == null) return null;
   const ground = c.ground === 'dirt' ? 2 : 1;

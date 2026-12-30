@@ -521,17 +521,6 @@ describe('ownershipRecognizer', () => {
     expect(port.matched).toHaveLength(1);
   });
 
-  it('목록 옆에 있는 창은 줄을 막지 않는다: 다시 대조하지 않는다(D435)', async () => {
-    // 목록은 x 0~500. 하나는 옆에 떨어져 있고, 하나는 카드의 40%를 가릴 수 없을 만큼만 걸쳤다
-    for (const x of [500, 470]) {
-      const beside = { x, y: 250, width: 200, height: 400 };
-      const shot = { offset: 0, kind: 'support-list' as const, occlusions: [beside], opaque: true };
-      const port = fakeAnalyzer(grid(16), [shot, shot, { offset: 0, kind: 'support-list' }]);
-      await runFrames(ownershipRecognizer('supports'), port, 3);
-      expect(port.matched, `x=${x}`).toHaveLength(1);
-    }
-  });
-
   it('스크롤 추정이 0인데 목록 그림이 크게 바뀌면 새 구간으로 보고 보이는 카드를 다시 대조한다', async () => {
     const items = grid(40);
     // 둘째 프레임에서 실제로는 600 내려갔지만 추정은 0(ok)

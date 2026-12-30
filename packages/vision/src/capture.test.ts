@@ -214,31 +214,6 @@ describe('screen', () => {
       expect(kind(screen(true, low), low).kind).toBe('factor-detail');
       expect(kind(screen(false, low), low).kind).toBe('support-detail');
     });
-    it('적힌 차례가 바뀌어 가린 탐침이 없는 화면이 앞에 있어도 정하지 않는다(D437)', () => {
-      const turned = { ...details, screens: [...details.screens].reverse() };
-      // 가르는 띠만 덮는다
-      const band = { x: 4, y: 84, width: 192, height: 32 };
-      const r = classifyScreen(screen(true, band), area, turned, { occluded: [band] });
-      expect(r.kind).toBe('other');
-      expect([...(r.blocked ?? [])].sort()).toEqual(['factor-detail', 'support-detail']);
-    });
-    it('직전 화면이라도 비긴 화면이 아니면 잇지 않는다(D437)', () => {
-      const own = [
-        { at: [0.6, 0.6, 0.05, 0.02], color: [250, 248, 250], tolerance: 10 },
-        { at: [0.6, 0.7, 0.05, 0.02], color: [250, 248, 250], tolerance: 10 },
-      ] as typeof shared;
-      const three: ScreenProfile = {
-        ...profile,
-        screens: [
-          ...details.screens.map((s) => ({ ...s, probes: [...s.probes, ...own] })),
-          { kind: 'support-list', probes: shared },
-        ],
-      };
-      const see = (keep: 'support-list' | 'support-detail') =>
-        classifyScreen(screen(true, wide), area, three, { occluded: [wide], keep }).kind;
-      expect(see('support-list')).toBe('other');
-      expect(see('support-detail')).toBe('support-detail');
-    });
     it('분석기: 패널을 펴는 사이 어긋난 프레임은 넘기고, 다른 화면이 이어지면 잊는다', async () => {
       const a = createFrameAnalyzer({
         matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },

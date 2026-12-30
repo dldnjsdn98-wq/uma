@@ -5,6 +5,7 @@ import {
   addIndividualFromIntent,
   factorsBackupSlice,
   reconcileFactors,
+  replaceAddedIndividual,
   undoAddIndividual,
 } from './actions.ts';
 import { cardNameOf } from './cards.ts';
@@ -35,6 +36,13 @@ export default defineFeature({
   intents: {
     'factors.addIndividual': async (payload) =>
       addIndividualFromIntent(
+        deps(),
+        payload,
+        await ensureCatalog(),
+        payload.cardId && !payload.name?.trim() ? await cardNameOf(payload.cardId) : null,
+      ),
+    'factors.replaceAddedIndividual': async (payload) =>
+      replaceAddedIndividual(
         deps(),
         payload,
         await ensureCatalog(),
