@@ -69,7 +69,12 @@ export function restoreGoals(
   }
   // 모두 지운 뒤 쓰지 않던 목표만 돌아와도 쓰는 목표는 있어야 한다
   const back = removed.activeId ?? (state.activeId === null ? (goals[0]?.id ?? null) : null);
-  if (back === null || state.activeId !== log.fallback) return { state: { ...state, goals }, log };
+  if (back === null || state.activeId !== log.fallback) {
+    // 사용자가 쓰던 목표가 돌아왔으면 대신 고른 목표는 끝난 일이다. 남겨 두면 나중에 사용자가 그 목표를
+    // 직접 골라 지웠다 되돌릴 때 예전에 쓰던 목표로 바뀐다(D450)
+    const done = removed.goals.some((g) => g.id === log.chosen);
+    return { state: { ...state, goals }, log: done ? { ...log, fallback: undefined } : log };
+  }
   // 사용자가 쓰던 목표가 이번에 돌아왔으면 그것, 아니면 지울 때 앱이 골라 둔 목표
   const activeId = goals.some((g) => g.id === log.chosen) ? log.chosen : back;
   return {
