@@ -350,14 +350,28 @@ describe('모델 목록', () => {
           model('c', false, true),
           model('d', true, true, 'retired'),
           { ...model('e', true, true), capabilities: null },
+          // 능력 정보가 일부만 온 모델(D459)
+          { ...model('f', true, true), capabilities: { structured_outputs: { supported: true } } },
+          {
+            ...model('g', true, true),
+            capabilities: { structured_outputs: { supported: true }, effort: { supported: true } },
+          },
+          { ...model('h', true, true), capabilities: { effort: { low: { supported: true } } } },
+          model('i', true, true),
         ],
         has_more: false,
         first_id: 'a',
-        last_id: 'e',
+        last_id: 'i',
       }),
     ];
     const ai = await setup();
-    expect(await ai.models('claude')).toEqual({ ok: true, models: [{ id: 'a', name: '이름 a' }] });
+    expect(await ai.models('claude')).toEqual({
+      ok: true,
+      models: [
+        { id: 'a', name: '이름 a' },
+        { id: 'i', name: '이름 i' },
+      ],
+    });
     expect(seen[0]).toMatchObject({ host: 'api.anthropic.com', method: 'GET' });
   });
 
