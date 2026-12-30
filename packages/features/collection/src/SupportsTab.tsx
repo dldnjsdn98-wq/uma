@@ -17,7 +17,6 @@ import {
   Segmented,
   Select,
   Stat,
-  StatRow,
   Switch,
 } from '@uma/ui';
 import { isAssumedOwned } from './assumed.ts';
@@ -255,16 +254,28 @@ function SupportDrawer({
       titleExtra={<Badge>{m.types[support.type]}</Badge>}
     >
       <div class="collection-detail">
-        <ImageCard
-          src={assetUrl('supports', support.id, 112, ASSET_BASE)}
-          alt={support.display.label}
-          subtitle={support.display.title}
-          size={112}
-          ratio={0.75}
-          owned={!!status}
-          {...(status ? { limitBreak: status.limitBreak } : {})}
-        />
-        {note && <p class="uma-muted">{note}</p>}
+        <div class="collection-detail__head">
+          <ImageCard
+            src={assetUrl('supports', support.id, 112, ASSET_BASE)}
+            alt={support.display.label}
+            size={112}
+            ratio={0.75}
+            owned={!!status}
+            {...(status ? { limitBreak: status.limitBreak } : {})}
+          />
+          <div class="collection-detail__info">
+            <span>{support.display.title}</span>
+            {note && <span class="uma-muted">{note}</span>}
+            {status && (
+              <Stat
+                label={m.support.level}
+                value={levelOf(support.rarity, status.limitBreak, table) ?? '-'}
+                unit="Lv"
+                {...(status.limitBreak === null ? { help: m.support.levelUnsetHelp } : {})}
+              />
+            )}
+          </div>
+        </div>
         <Switch
           label={m.support.owned}
           checked={!!status}
@@ -281,16 +292,6 @@ function SupportDrawer({
             items={LB_ITEMS}
           />
         </div>
-        {status && (
-          <StatRow>
-            <Stat
-              label={m.support.level}
-              value={levelOf(support.rarity, status.limitBreak, table) ?? '-'}
-              unit="Lv"
-              {...(status.limitBreak === null ? { help: m.support.levelUnsetHelp } : {})}
-            />
-          </StatRow>
-        )}
       </div>
     </Drawer>
   );
