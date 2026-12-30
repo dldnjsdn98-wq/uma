@@ -158,38 +158,39 @@ describe('덱 화면 상태', () => {
     ready.value = false;
     loaded.value = false;
     await open();
-    expect(waiting()).toBe('서포트·스킬 데이터를 불러오는 중');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('덱');
+    expect(waiting()).toBe('카드와 스킬 자료를 불러오고 있어요');
     await step(() => finish(data));
-    expect(waiting()).toBe('목표를 계산하는 중');
+    expect(waiting()).toBe('목표에 맞는 스킬을 고르고 있어요');
     await step(() => void (goal.value = profile));
-    expect(waiting()).toBe('보유 목록을 불러오는 중');
+    expect(waiting()).toBe('보유한 카드를 불러오고 있어요');
     await step(() => void (ready.value = true));
-    expect(waiting()).toBe('덱을 설계하는 중');
+    expect(waiting()).toBe('덱을 짜고 있어요');
     await step(() => void (loaded.value = true));
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('덱');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('챙길 수 있어요');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
       '인자작 덱',
       '본육성 덱',
-      '인자 비교',
-      '성능 비교',
+      '비교',
     ]);
   });
 
   it('데이터를 못 읽으면 다시 시도로 다시 읽는다', async () => {
     load.mockRejectedValueOnce(new Error('끊김'));
     await open();
-    expect(screen.getByText('데이터를 불러오지 못했어요')).toBeTruthy();
+    expect(screen.getByText('카드와 스킬 자료를 불러오지 못했어요')).toBeTruthy();
     await click('다시 시도');
     expect(load).toHaveBeenCalledTimes(2);
-    expect(screen.getAllByRole('tab')).toHaveLength(4);
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
   });
 
   it('보유 데이터가 실패하면 보유 쪽을 다시 시도한다', async () => {
     ready.value = false;
     ownershipError.value = new Error('끊김');
     await open();
-    expect(screen.getByText('보유 데이터를 불러오지 못했어요')).toBeTruthy();
+    expect(screen.getByText('보유한 카드를 불러오지 못했어요')).toBeTruthy();
     await click('다시 시도');
     expect(retryOwnership).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledTimes(1);
@@ -198,7 +199,7 @@ describe('덱 화면 상태', () => {
   it('목표가 없거나 계산에 실패하면 목표 화면으로 보낸다', async () => {
     status.value = 'none';
     await open();
-    expect(screen.getByText('목표를 정하면 덱을 설계해요')).toBeTruthy();
+    expect(screen.getByText('목표를 정하면 덱을 골라 드려요')).toBeTruthy();
     await step(() => void (status.value = 'error'));
     expect(screen.getByText('목표를 계산하지 못했어요')).toBeTruthy();
     await click('목표 정하기');
@@ -208,7 +209,11 @@ describe('덱 화면 상태', () => {
   describe('본육성 덱을 연 채로 바뀌면 칸 선택기에 바로 나온다(D234)', () => {
     /** 칸 선택기를 열어 나온 카드 이름 */
     const options = async (slot: number) => {
-      const input = screen.getAllByRole('combobox')[slot]!;
+      await step(() => {
+        const tray = within(screen.getByRole('list', { name: '본육성 덱' }));
+        fireEvent.click(tray.getAllByRole('button')[slot]!);
+      });
+      const input = screen.getByRole('combobox');
       await step(() => input.focus());
       const names = screen.queryAllByRole('option').map((o) => o.textContent);
       await step(() => input.blur());
@@ -288,7 +293,7 @@ describe('덱 화면 상태', () => {
       ]);
     });
     const remembered = () => rememberShown.mock.lastCall![2] as Design;
-    const coverage = () => screen.getAllByText(/^\d+\/\d+$/)[0]!.textContent;
+    const coverage = () => screen.getByRole('heading', { level: 1 }).textContent;
 
     /** 덱을 찾고, 덱 카드의 선택지가 `n`개 정해질 때까지 */
     const openWith = async (n: number) => {
@@ -303,7 +308,8 @@ describe('덱 화면 상태', () => {
       await openWith(2);
       expect(loadEvents.mock.calls.map(([ids]) => ids)).toEqual([['30001', '30002']]);
       // 스킬 1과 4는 함께 얻지 못한다: 1·2·3
-      expect(coverage()).toBe('3/4');
+      expect(coverage()).toContain('핵심 스킬 4개 중\n3개를');
+      await click('고를 이벤트 선택지 1개');
       expect(screen.getAllByRole('button', { name: '선택지 1' })).toHaveLength(1);
       // 1과 4 중 목표 점수가 높은 1을 고른다
       expect(remembered().choices).toEqual([
@@ -311,7 +317,7 @@ describe('덱 화면 상태', () => {
         // 선택지가 하나뿐이라 고를 것이 없다
         { cardId: '30002', eventId: 's30002-1', choiceIndex: 0, skillIds: ['2'], auto: true },
       ]);
-      await click('못 얻는 목표 스킬 1');
+      await click('따로 챙길 스킬 1개');
       expect(screen.getAllByText('다른 선택지').length).toBeGreaterThan(0);
     });
 
@@ -330,7 +336,7 @@ describe('덱 화면 상태', () => {
     it('이벤트를 못 읽어도 덱은 그대로고, 다시 시도하면 선택지가 붙는다', async () => {
       loadEvents.mockRejectedValueOnce(new Error('끊김'));
       await openWith(0);
-      expect(coverage()).toBe('3/4');
+      expect(coverage()).toContain('핵심 스킬 4개 중\n3개를');
       expect(remembered().choices).toEqual([]);
       expect(screen.getByRole('alert').textContent).toContain('이벤트 선택지를 불러오지 못했어요');
       await click('다시 시도');
@@ -351,11 +357,11 @@ describe('덱 화면 상태', () => {
       (s) => new Promise((r) => (finish = () => r(bestDeck(s.candidates, s.skills, s.options)))),
     );
     await open();
-    expect(screen.getByRole('group', { name: /^추천 덱 0장/ })).toBeTruthy();
+    expect(screen.getByRole('list', { name: /^추천 덱 0장/ })).toBeTruthy();
     expect(best).toHaveBeenCalledTimes(1);
     expect(best.mock.calls[0]![0].options.budget).toBeUndefined();
     await step(() => finish());
-    expect(screen.getByRole('group', { name: /^추천 덱 [1-9]장/ })).toBeTruthy();
+    expect(screen.getByRole('list', { name: /^추천 덱 [1-9]장/ })).toBeTruthy();
   });
 
   describe('추천 덱 고르기', () => {
@@ -386,36 +392,52 @@ describe('덱 화면 상태', () => {
       await open();
       await vi.waitFor(async () => {
         await step(() => {});
-        screen.getByRole('heading', { name: '다른 추천 덱' });
+        screen.getByRole('radiogroup', { name: '덱 고르기' });
       });
     };
     const main = () =>
-      within(screen.getByRole('group', { name: /^추천 덱/ }))
-        .getAllByRole('img')
-        .map((el) => el.getAttribute('alt'))
-        .filter((alt) => alt?.startsWith('서포트'));
-    const other = () => within(screen.getByRole('group', { name: '추천 2' }));
+      within(screen.getByRole('list', { name: /^추천 덱/ }))
+        .getAllByRole('button', { name: /서포트/ })
+        .map((el) => /서포트\d+/.exec(el.getAttribute('aria-label')!)![0]);
+    const view = (name: RegExp) =>
+      step(() => void fireEvent.click(screen.getByRole('radio', { name })));
 
     it('차이와 스킬 목록을 보이고, 고르면 덱에 관한 것이 모두 그 덱 기준이 된다', async () => {
       await openAll();
       const rented = main().at(-1);
-      expect(other().getByText('더 얻음').parentElement!.textContent).toMatch(/스킬[34]/);
-      await step(() => void fireEvent.click(other().getByRole('button', { name: '스킬 보기' })));
-      expect(other().getAllByText('훈련 힌트').length).toBeGreaterThan(0);
-      expect(other().getByRole('region', { name: /^못 얻는 목표 스킬/ })).toBeTruthy();
-
-      await step(() => void fireEvent.click(other().getByRole('button', { name: '이 덱 쓰기' })));
+      expect(screen.queryByText(/^추천 1보다/)).toBeNull();
+      await view(/^추천 2 \d개$/);
+      expect(main().at(-1)).not.toBe(rented);
+      expect(screen.getByText(/^추천 1보다 스킬[34]/)).toBeTruthy();
+      await click(screen.getByRole('button', { name: /^추천 1과 다른 스킬/ }).textContent!);
+      expect(screen.getByText('더 얻어요').parentElement!.textContent).toMatch(/스킬[34]/);
+      await click(screen.getByRole('button', { name: /^챙기는 스킬/ }).textContent!);
+      expect(screen.getAllByText('훈련 힌트').length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: /^따로 챙길 스킬/ })).toBeTruthy();
+      // 보기만 해서는 저장하지 않는다
+      saveSpy.mockClear();
+      await view(/^추천 1 /);
+      expect(main().at(-1)).toBe(rented);
+      await view(/^추천 2 /);
+      expect(saveSpy).not.toHaveBeenCalled();
+      // 저장하지 못하면 보던 덱에 머문다
+      saveSpy.mockResolvedValueOnce(false);
+      await click('이 덱 쓰기');
+      expect(main().at(-1)).not.toBe(rented);
+      await click('이 덱 쓰기');
       const saved = saveSpy.mock.lastCall![0] as (s: DeckState) => Partial<DeckState>;
       await step(() => void (state.value = { ...state.value, ...saved(state.value) }));
       expect(state.value.chosen.g!.slots.filter(Boolean)).toHaveLength(3);
       expect(main().at(-1)).not.toBe(rented);
-      expect(screen.getByText('고른 덱')).toBeTruthy();
-      expect(screen.getByText('추천과 다름')).toBeTruthy();
-      // 추천은 '추천 1'로 내려간다. 육성 도우미에 남기는 추천은 그대로다
-      expect(screen.getByRole('group', { name: '추천 1' })).toBeTruthy();
+      expect(screen.getByText('직접 고른 덱을 쓰고 있어요')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: '이 덱 쓰기' })).toBeNull();
+      expect(screen.getByRole('radio', { checked: true }).textContent).toMatch(/^추천 2/);
+      expect(screen.getByText(/^추천 1보다/)).toBeTruthy();
+      // 첫 추천도 다시 볼 수 있다. 육성 도우미에 남기는 추천은 그대로다
+      expect(screen.getByRole('radio', { name: /^추천 1 \d+개$/ })).toBeTruthy();
       const best = rememberShown.mock.lastCall![2] as Design;
       expect(best.slots.at(-1)!.cardId).not.toBe(state.value.chosen.g!.slots.at(-1));
-      await click('추천으로 바꾸기');
+      await click('추천 덱으로 되돌리기');
       const back = saveSpy.mock.lastCall![0] as (s: DeckState) => Partial<DeckState>;
       expect(back(state.value).chosen).toEqual({});
     });
@@ -424,9 +446,9 @@ describe('덱 화면 상태', () => {
       const slots = ['30001', '30002', null, null, null, '30004'];
       state.value = { ...DEFAULT_DECK_STATE, chosen: { g: { slots, eventChoices: [] } } };
       await openAll();
-      expect(screen.queryByText(/쓸 수 없게 된 카드/)).toBeNull();
+      expect(screen.queryByText(/쓸 수 없는 카드/)).toBeNull();
       await step(() => void (ssr.value = new Map([['30001', 4]])));
-      expect(screen.getByText(/쓸 수 없게 된 카드가 있어요: 서포트30002/)).toBeTruthy();
+      expect(screen.getByText(/쓸 수 없는 카드가 있어요: 서포트30002/)).toBeTruthy();
       expect(main()).toHaveLength(2);
       expect(state.value.chosen.g!.slots).toEqual(slots);
     });
@@ -443,10 +465,10 @@ describe('덱 화면 상태', () => {
       state.value = { ...DEFAULT_DECK_STATE, chosen: { g: { slots, eventChoices: [] } } };
       upcoming.value = true;
       await open();
-      expect(screen.queryByText(/쓸 수 없게 된 카드/)).toBeNull();
+      expect(screen.queryByText(/쓸 수 없는 카드/)).toBeNull();
       expect(main()).toHaveLength(3);
       await step(() => void (upcoming.value = false));
-      expect(screen.getByText(/쓸 수 없게 된 카드가 있어요: 서포트30004/)).toBeTruthy();
+      expect(screen.getByText(/쓸 수 없는 카드가 있어요: 서포트30004/)).toBeTruthy();
       expect(state.value.chosen.g!.slots).toEqual(slots);
     });
 
@@ -459,17 +481,17 @@ describe('덱 화면 상태', () => {
         () => void (state.value = { ...DEFAULT_DECK_STATE, locked: Array(6).fill('30001') }),
       );
       expect(others).not.toHaveBeenCalled();
-      expect(screen.queryByRole('heading', { name: '다른 추천 덱' })).toBeNull();
+      expect(screen.queryByRole('radiogroup', { name: '덱 고르기' })).toBeNull();
     });
   });
 
   it('고른 탭은 화면을 나갔다 와도 남는다', async () => {
     await open();
-    await click('인자 비교', 'tab');
+    await click('비교', 'tab');
+    await step(() => void fireEvent.click(screen.getByRole('radio', { name: '카드 성능' })));
     cleanup();
     await open();
-    expect(screen.getByRole('tab', { name: '인자 비교' }).getAttribute('aria-selected')).toBe(
-      'true',
-    );
+    expect(screen.getByRole('tab', { name: '비교' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('radio', { checked: true }).textContent).toBe('카드 성능');
   });
 });

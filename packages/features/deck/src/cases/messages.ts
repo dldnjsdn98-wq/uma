@@ -2,7 +2,7 @@
 import type { CardBlock } from '@uma/domain/deck';
 
 export const cm = {
-  title: (n: number) => (n ? `챙길 스킬로 카드 찾기 ${n}` : '챙길 스킬로 카드 찾기'),
+  title: '챙길 스킬로 카드 찾기',
   pick: '챙길 스킬',
   pickPlaceholder: '스킬 이름',
   addGoal: (n: number) => `목표 핵심 담기 ${n}`,
@@ -14,8 +14,8 @@ export const cm = {
   scope: { label: '카드 범위', mine: '보유 + 대여', any: '출시된 모든 카드' },
   scopeHelp: '보유 5장과 대여 1장으로 찾아요. 모든 카드로 짜면 미보유 카드에 표시가 붙어요',
   empty: '챙길 스킬을 담으면 얻을 수 있는 경우를 보여 줘요',
-  loading: '이벤트 선택지를 불러오는 중',
-  searching: '경우를 찾는 중',
+  loading: '이벤트 선택지를 불러오고 있어요',
+  searching: '카드 조합을 찾고 있어요',
   failed: '이벤트 선택지를 불러오지 못했어요',
   searchFailed: '경우를 찾지 못했어요',
   retry: '다시 시도',
@@ -34,7 +34,7 @@ export const cm = {
   keep: '꼭 챙기기',
   drop: '포기',
   apply: '덱에 적용',
-  applied: '덱에 적용됨',
+  applied: '덱에 넣었어요',
   undo: '되돌리기',
   cannotApply: '미보유 2장 이상',
   cannotApplyHelp: '대여는 한 장뿐이라 덱에 적용할 수 없어요',

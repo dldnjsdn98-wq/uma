@@ -137,8 +137,8 @@ test('겹침 표에서 뺀 ○ 스킬은 같은 계열의 ◎까지 덱의 대�
   const main = page.locator('main');
   const openDeck = async () => {
     await page.goto('./#/deck');
-    await main.getByRole('button', { name: '카드별 목표 스킬' }).click();
-    await main.getByRole('button', { name: /^못 얻는 목표 스킬/ }).click();
+    await main.getByRole('button', { name: '카드별 스킬' }).click();
+    await main.getByRole('button', { name: /^따로 챙길 스킬/ }).click();
   };
   const target = main.getByText(upper, { exact: true });
   await openDeck();

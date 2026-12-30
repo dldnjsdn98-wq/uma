@@ -730,6 +730,15 @@ describe('공략 편성 적용(DECK-05)', () => {
     });
     expect(deckState.value.value.mainDeck).toEqual(before);
   });
+  it('덱이 비었으면 큰 단추로 첫 공략 편성을 넣는다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE });
+    render(<PresetHarness />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '공략 편성으로 채우기' }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(deckState.value.value.mainDeck).toEqual(['30001', null, null, null, null, '30003']);
+  });
   it('미보유 카드를 어떻게 넣는지 제목 아래에 한 번 적는다(D63)', () => {
     const { container } = render(<PresetHarness />);
     expect(screen.getAllByText(/나머지는 빈칸으로 둬요/)).toHaveLength(1);
