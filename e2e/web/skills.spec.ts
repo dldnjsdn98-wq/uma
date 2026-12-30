@@ -84,6 +84,8 @@ test.describe('스킬 도감', () => {
   test('폰: 금지 스킬 이름과 판정 이유를 눌러서 읽는다(D63) @phone', async ({ page, isMobile }) => {
     const press = (target: Locator) => (isMobile ? target.tap() : target.click());
     await page.goto('./#/skills');
+    // 목표가 없으면 대회와 각질은 접힌 줄 안에 있다
+    await press(page.getByRole('button', { name: /선행$/ }));
     await page.getByRole('combobox', { name: '대회' }).selectOption('cm39');
     const toggle = page.getByRole('button', { name: /^금지 스킬 \d+종$/ });
     const names = page.getByTestId('race-summary').getByText('앞지르기 금지');
@@ -175,5 +177,29 @@ test.describe('스킬 도감', () => {
     await go('/skills');
     await expect(required).not.toBeChecked();
     await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('폰: 첫 화면에서 스킬이 여러 줄 보이고, 별과 필수를 바로 누른다(T30) @phone', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, '폰 배치');
+    await page.goto('./#/skills');
+    const rows = page.locator('.uma-table tbody tr[data-row]');
+    await expect(rows.first()).toBeVisible();
+    // 목록이 화면 위쪽 2/3 안에서 시작하고, 줄 하나가 누르는 자리 하나 높이(44)에 여백만 더한 만큼이다
+    const height = page.viewportSize()!.height;
+    expect((await page.locator('.uma-table-wrap').boundingBox())!.y).toBeLessThan(height * 0.67);
+    expect((await rows.first().boundingBox())!.height).toBeLessThan(64);
+    // 이름, 판정, 분류, Pt가 모두 한 줄 안에 있다
+    await expect(rows.first()).toContainText(/(일반|레어|고유|진화|계승), Pt/);
+
+    const star = rows.first().getByRole('button', { name: /북마크$/ });
+    const required = rows.first().getByRole('checkbox', { name: /필수$/ });
+    await star.tap();
+    await required.tap();
+    await expect(star).toHaveAttribute('aria-pressed', 'true');
+    await expect(required).toBeChecked();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
