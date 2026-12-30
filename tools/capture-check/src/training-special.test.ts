@@ -200,4 +200,12 @@ describe('섬 특훈 단추: 이어서 볼 때', () => {
     expect(events[0]).not.toHaveProperty('islandSpecial');
     expect(events.at(-1)!.islandSpecial).toMatchObject({ state: 'ready' });
   });
+
+  it('한 프레임씩 가려도 앞에서 센 것을 잃지 않는다(D431)', async () => {
+    const image = await load('menu130_08');
+    // 0명은 여러 번 보아야 정한다: 가릴 때마다 처음부터 세면 끝내 모른다
+    const frames = Array.from({ length: 11 }, () => image);
+    const events = await menuOf(frames, (k) => (k % 3 === 2 ? COVERED : []));
+    expect(events.at(-1)!.islandSpecial).toEqual({ state: 'ready', friends: 0, hint: false });
+  });
 });
