@@ -1,6 +1,7 @@
 /**
  * 훈련 메뉴의 얼굴 익히기(TRN-18, T29 조각 D). 얼굴의 숫자 서명은 인물마다 하나이고 카드 그림과는 견줄 수 없어, 덱을 아는 육성에서 본 얼굴에
- * '이 인물들 가운데 하나'를 적어 둔다. 순수 계산이고, 두 서명이 같은 얼굴인지는 부르는 쪽이 준다(`sameFace`)
+ * '이 인물들 가운데 하나'를 적어 둔다. 순수 계산이고, 두 서명이 같은 얼굴인지는 부르는 쪽이 준다(`sameFace`).
+ * 같은지 모르는 얼굴은 어느 쪽으로도 쓰지 않는다: 익힌 얼굴도, 처음 보는 얼굴도 아니다
  */
 import type { FaceSign, MenuFaces, SupportType } from './menu-faces.ts';
 import { STAT_KEYS } from './text.ts';
@@ -14,13 +15,25 @@ export interface KnownFace {
 /** 얼굴을 쓰는 데 드는 것 */
 export interface FaceBook {
   known: readonly KnownFace[];
-  same: (a: FaceSign, b: FaceSign) => boolean;
+  /** 같은 얼굴이면 true, 다르면 false, 모르면 null */
+  same: (a: FaceSign, b: FaceSign) => boolean | null;
   /** 서포트 id → 인물. 모르면 null */
   personOf: (supportId: string) => string | null;
 }
 
 /** 이만큼 다른 턴에서 같은 유형으로 본 얼굴만 쓴다 */
 const SEEN_TURNS = 2;
+
+/** 목록에서 같은 얼굴. 모두 다르면 'new', 다르다고 할 수 없는 것이 있으면 null */
+function findFace<T extends { face: FaceSign }>(
+  list: readonly T[],
+  face: FaceSign,
+  same: FaceBook['same'],
+): T | 'new' | null {
+  const is = list.map((x) => same(x.face, face));
+  const at = is.indexOf(true);
+  return at >= 0 ? list[at]! : is.includes(null) ? null : 'new';
+}
 
 /** 이번 육성에서 거듭 본 얼굴 하나 */
 export interface SeenFace {
@@ -36,8 +49,9 @@ export function seenFaces(menus: readonly MenuFaces[], same: FaceBook['same']): 
       (faces[stat] ?? []).forEach((type, k) => {
         const face = signs?.[stat]?.[k];
         if (!face || !type || type === 'none') return;
-        let group = groups.find((g) => same(g.face, face));
-        if (!group) groups.push((group = { face, turns: new Map() }));
+        let group = findFace(groups, face, same);
+        if (!group) return;
+        if (group === 'new') groups.push((group = { face, turns: new Map() }));
         group.turns.set(type, (group.turns.get(type) ?? new Set()).add(turn));
       });
   return groups.flatMap(({ face, turns }) => {
@@ -66,10 +80,10 @@ export function pairs<T>(options: readonly (readonly T[])[]): number {
  * 고를 수 없음) 어느 것이 틀렸는지 몰라 아무것도 쓰지 않는다
  */
 export function knownPeople(book: FaceBook, menus: readonly MenuFaces[]) {
-  const seen = seenFaces(menus, book.same).map(({ face, type }) => ({
-    type,
-    people: book.known.find((x) => book.same(x.face, face))?.people,
-  }));
+  const seen = seenFaces(menus, book.same).flatMap(({ face, type }) => {
+    const found = findFace(book.known, face, book.same);
+    return found ? [{ type, people: found === 'new' ? null : found.people }] : [];
+  });
   const faces = seen.flatMap(({ type, people }) => (people ? [{ type, people }] : []));
   const unknown = seen.filter((f) => !f.people).map((f) => f.type);
   const fits = (without?: string) =>
@@ -113,9 +127,11 @@ export function learnFaces(
     const people = cards.flatMap((c) => (c.type === type ? c.person! : []));
     const all = seen
       .filter((f) => f.type === type)
-      .map(({ face }) => {
-        const old = known.find((x) => book.same(x.face, face));
-        return { face, old, people: people.filter((p) => old?.people.includes(p) ?? true) };
+      .flatMap(({ face }) => {
+        const found = findFace(known, face, book.same);
+        if (!found) return [];
+        const old = found === 'new' ? undefined : found;
+        return [{ face, old, people: people.filter((p) => old?.people.includes(p) ?? true) }];
       });
     // 그 유형의 카드보다 얼굴이 많으면 어느 것을 잘못 읽었는지 모른다
     if (all.length > people.length) continue;

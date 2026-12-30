@@ -8,7 +8,11 @@ import type { StatName } from './text.ts';
 /** 카드 id는 `유형-인물`이고, 같은 인물의 다른 버전은 `유형-인물-버전`이다 */
 const typeOf = (id: string) => id.split('-')[0] as SupportType;
 const personOf = (id: string) => id.split('-')[1] ?? null;
-const same = (a: FaceSign, b: FaceSign) => Math.abs(a[0]! - b[0]!) < 0.5;
+/** 0.5까지는 같고 0.7부터는 다르다. 그 사이는 모른다 */
+const same = (a: FaceSign, b: FaceSign) => {
+  const d = Math.abs(a[0]! - b[0]!);
+  return d < 0.5 ? true : d < 0.7 ? null : false;
+};
 const bookOf = (known: readonly KnownFace[] = []): FaceBook => ({ known, same, personOf });
 
 /** 턴마다 본 얼굴 `유형-인물`. 같은 인물도 읽을 때마다 조금 다르다 */
@@ -66,6 +70,17 @@ describe('익히기', () => {
     const dropped = learn(twice('wit-5'), DECK, wrong);
     expect(dropped).toEqual([]);
     expect(read(learn(twice('wit-5'), DECK, [...dropped]))).toEqual({ 5: ['5'] });
+  });
+  it('같은 얼굴인지 모르면 익히지도, 처음 보는 얼굴로 치지도 않는다', () => {
+    const between = (face: number) =>
+      twice('wit-5').map((m) => ({ ...m, signs: { speed: [[face]] } }));
+    const known = [{ face: [5], people: ['5'] }];
+    expect(learnFaces(bookOf(known), between(5.6), DECK, typeOf)).toBe(known);
+    expect(read(learn(between(5.6)))).toEqual({ 5: ['5'] });
+    const at = (face: number) => deckFit(deck('a'), evidence(between(face)), typeOf, bookOf(known));
+    expect(at(5.2)).toMatchObject({ confirmed: ['wit-5'], newFace: false });
+    expect(at(5.6)).toMatchObject({ confirmed: [], newFace: false });
+    expect(at(9)).toMatchObject({ confirmed: [], newFace: true });
   });
   it('덱에 모르는 칸이 있거나, 그 유형의 카드보다 얼굴이 많으면 익히지 않는다', () => {
     expect(learn(twice('wit-5'), swap('speed-2', null))).toEqual([]);
