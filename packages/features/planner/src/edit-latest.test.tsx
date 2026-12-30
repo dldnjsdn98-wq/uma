@@ -122,7 +122,7 @@ describe('최신 값에서 편집', () => {
     const moved = draftNow().filter((n) => n.index >= 1 && n.index <= 6);
     expect(moved.map((n) => n.cardId)).not.toEqual(cards.slice(1, 7).map((c) => c.id));
     expect(draftNow().some((n) => n.note === '다른 탭')).toBe(true);
-    expect(toast.visible.value.map((t) => t.message)).toEqual([expect.stringMatching(/이동함$/)]);
+    expect(toast.visible.value.map((t) => t.message)).toEqual([expect.stringMatching(/옮겼어요$/)]);
   });
 
   it('할 수 없는 편집은 이력을 남기지 않고 던진다', () => {

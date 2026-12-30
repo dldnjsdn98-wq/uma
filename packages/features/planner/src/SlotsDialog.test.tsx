@@ -55,7 +55,7 @@ it('슬롯을 저장하지 못하면 이름을 남기고 저장됐다고 하지 
   expect(name().value).toBe('내 슬롯');
   broken = false;
   await save();
-  expect(messages()).toContain('저장됨');
+  expect(messages()).toContain('가계도를 저장했어요');
   expect(name().value).toBe('');
   expect(plannerState.value.value.slots.map((s) => s.name)).toEqual(['내 슬롯']);
 });
@@ -124,7 +124,7 @@ describe('저장 슬롯 50개(D329)', () => {
     await typeName();
     await (await otherTab()).update((s) => ({ ...s, slots: slots(49) }));
     await save();
-    expect(messages()).toEqual(['저장됨']);
+    expect(messages()).toEqual(['가계도를 저장했어요']);
     expect((await stored()).slots.map((s) => s.name)).toEqual([
       '새 슬롯',
       ...slots(49).map((s) => s.name),
@@ -136,7 +136,7 @@ describe('저장 슬롯 50개(D329)', () => {
     render(<Page />);
     await typeName();
     await save();
-    expect(messages()).toEqual(['저장됨']);
+    expect(messages()).toEqual(['가계도를 저장했어요']);
     expect((await stored()).slots).toHaveLength(50);
   });
 });
