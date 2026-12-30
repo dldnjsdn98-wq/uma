@@ -127,6 +127,8 @@ describe('육성 도우미 FeatureModule', () => {
       'training.myEvents',
       'training.ai',
       'training.aiDevice',
+      'training.faces',
+      'training.runFaces',
     ]);
   });
 });
