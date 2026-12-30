@@ -37,6 +37,11 @@ vi.mock('@uma/feature-factors/selectors', () => ({
         return list.names !== null;
       },
     },
+    list: {
+      get value() {
+        return [...(list.names ?? [])];
+      },
+    },
     byId: (id: string) => (list.names?.has(id) ? { id, name: list.names.get(id) } : undefined),
   },
 }));
@@ -85,6 +90,8 @@ const pending = () => settings.value.value.pendingFactors.map((p) => p.id);
 beforeEach(async () => {
   handlers.clear();
   store.failUpdate = false;
+  // 앞 시험에서 저장한 개체의 기억도 비운다
+  resetLive();
   live.value = events.reduce(applyEvent, emptyLive());
   await settings.update((s) => ({
     ...s,
@@ -319,6 +326,14 @@ describe('이어서 저장하고 되돌리기', () => {
       list.names!.set(`i${n}`, (p as Sent).name ?? `개체 ${n}`);
       return { individualId: `i${n}` };
     });
+    handlers.set('factors.replaceAddedIndividual', async (p) => {
+      const { individualId: id, ...rest } = p as Sent & { individualId: string };
+      if (!store.has(id)) return { status: 'missing' };
+      if (edited.has(id)) return { status: 'kept' };
+      store.set(id, rest);
+      if (rest.name) list.names!.set(id, rest.name);
+      return { status: 'replaced' };
+    });
     handlers.set('factors.undoAddIndividual', async (p) => {
       const { individualId: id } = p as { individualId: string };
       if (edited.has(id)) return { removed: false };
@@ -332,11 +347,12 @@ describe('이어서 저장하고 되돌리기', () => {
   it('덜 보고 저장한 뒤 이어서 저장하면 한 개체로 합친다. 되돌리면 앞의 모습이 된다', async () => {
     expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i1'] });
     read('b', '파워', 1);
-    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i2'] });
-    expect([...store.keys()]).toEqual(['i2']);
+    expect(await applyOwnFactors()).toEqual({ saved: 1, individualIds: ['i1'] });
+    expect([...store.keys()]).toEqual(['i1']);
     expect(names()).toEqual([['스피드', '파워']]);
 
     expect(await undoOwnFactors()).toEqual({ removed: 1, kept: 0 });
+    expect([...store.keys()]).toEqual(['i1']);
     expect(names()).toEqual([['스피드']]);
     expect(listed()).toEqual(['b']);
     // 되살린 줄은 다시 저장할 수 있고, 여전히 한 개체다
@@ -383,16 +399,14 @@ describe('이어서 저장하고 되돌리기', () => {
   it('바꾸다 실패해도 인자가 사라지지 않는다', async () => {
     await applyOwnFactors();
     read('b', '파워', 1);
-    const add = handlers.get('factors.addIndividual')!;
-    handlers.set('factors.addIndividual', fail);
+    const replace = handlers.get('factors.replaceAddedIndividual')!;
+    handlers.set('factors.replaceAddedIndividual', fail);
     await expect(applyOwnFactors()).rejects.toThrow();
     expect(names()).toEqual([['스피드']]);
     expect(listed()).toEqual(['b']);
-    // 앞 개체를 지웠는지 모르면 새것을 남긴다
-    handlers.set('factors.addIndividual', add);
-    handlers.set('factors.undoAddIndividual', fail);
+    handlers.set('factors.replaceAddedIndividual', replace);
     await applyOwnFactors();
-    expect(names()).toContainEqual(['스피드', '파워']);
+    expect(names()).toEqual([['스피드', '파워']]);
   });
 
   it('저장을 기다리는 사이 고친 줄은 목록에 남고, 다시 저장하면 고친 값으로 바뀐다(D452)', async () => {
@@ -427,7 +441,8 @@ describe('이어서 저장하고 되돌리기', () => {
     expect(names()).toEqual([['파워']]);
     read('c', '근성', 2);
     await applyOwnFactors();
-    remove('i3');
+    expect([...store.keys()]).toEqual(['i2']);
+    remove('i2');
     await undoOwnFactors();
     expect(names()).toEqual([]);
     expect(listed()).toEqual(['c']);
@@ -437,14 +452,59 @@ describe('이어서 저장하고 되돌리기', () => {
     await applyOwnFactors();
     read('b', '파워', 1);
     await applyOwnFactors();
-    expect(store.get('i2')!.name).toBe('개체 1');
+    // 이름을 보내지 않으면 받는 쪽이 지금 이름을 둔다
+    expect(store.get('i1')).not.toHaveProperty('name');
 
     read('d', '근성', 0, '2.0', 'self', null);
     await applyOwnFactors();
     read('e', '지능', 1, '2.0');
     await applyOwnFactors();
-    expect(store.get('i4')).toMatchObject({ cardId: '111601' });
-    expect(store.get('i4')).not.toHaveProperty('name');
+    expect(store.get('i2')).toMatchObject({ cardId: '111601' });
+    expect(store.get('i2')).not.toHaveProperty('name');
+    // 되돌리면 앞의 이름과, 우마무스메를 모르던 때로 돌아간다
+    list.names!.set('i2', '골드 쉽');
+    await undoOwnFactors();
+    expect(store.get('i2')).toMatchObject({ name: '개체 2', factors: [{ name: '근성' }] });
+    expect(store.get('i2')).not.toHaveProperty('cardId');
+  });
+
+  it('이어서 저장한 뒤 사용자가 고쳤으면 되돌려도 덮지 않는다', async () => {
+    await applyOwnFactors();
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    edited.add('i1');
+    expect(await undoOwnFactors()).toEqual({ removed: 0, kept: 1 });
+    expect(names()).toEqual([['스피드', '파워']]);
+    expect(listed()).toEqual([]);
+  });
+
+  it('개체가 가득 차도 이어서 저장하고 되돌린다. 고친 개체라 따로 만들 수 없으면 까닭을 알리고 모두 남긴다(D453)', async () => {
+    await applyOwnFactors();
+    for (let i = 2; i <= 200; i++) list.names!.set(`x${i}`, `다른 개체 ${i}`);
+    const full = vi.fn(fail);
+    handlers.set('factors.addIndividual', full);
+    read('b', '파워', 1);
+    await applyOwnFactors();
+    expect(names()).toEqual([['스피드', '파워']]);
+    await undoOwnFactors();
+    expect(names()).toEqual([['스피드']]);
+    expect(full).not.toHaveBeenCalled();
+
+    edited.add('i1');
+    expect(await applyLive(['factors'])).toEqual({ ok: false, text: m.live.factorsFull });
+    expect(full).toHaveBeenCalledOnce();
+    expect(names()).toEqual([['스피드']]);
+    expect(listed()).toEqual(['b']);
+  });
+
+  it('버블에서 저장한 개체에 앱에서 더하면 버블에서 되돌리지 않는다', async () => {
+    await applyOwnFactors();
+    read('b', '파워', 1);
+    await applyLive(['factors']);
+    expect(names()).toEqual([['스피드', '파워']]);
+    expect(liveStatus.value.own).toBeUndefined();
+    expect(await undoOwnFactors()).toEqual({ removed: 0, kept: 0 });
+    expect(names()).toEqual([['스피드', '파워']]);
   });
 
   it('저장을 기다리는 사이 목록을 비우면 그 개체를 기억하지 않는다', async () => {

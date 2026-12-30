@@ -4,7 +4,7 @@
  * 개체에서 빠지거나 개체를 지우면 release한다(현행의 "삭제해도 사진 키가 남음" 수정).
  */
 import { createId, createLogger } from '@uma/core';
-import type { BackupPayload, BackupSlice, IntentPayload, MediaId } from '@uma/schema';
+import type { BackupPayload, BackupSlice, IntentPayload, IntentResult, MediaId } from '@uma/schema';
 import {
   FACTOR_LIMITS,
   FactorColor,
@@ -258,6 +258,8 @@ function numbered(name: string, taken: ReadonlySet<string>): string {
   return out;
 }
 
+const cardIdOf = (id: string | undefined) => (id && /^\d+$/.test(id) ? id : null);
+
 /** `cardName`: payload.cardId의 카드 이름(모르면 null). 이름을 보내지 않았을 때 쓴다 */
 export async function addIndividualFromIntent(
   deps: FactorDeps,
@@ -276,7 +278,7 @@ export async function addIndividualFromIntent(
     name = numbered(cardName, new Set((await deps.individuals.list()).map((e) => e.value.name)));
   const ind = newIndividual(deps, {
     name: name || '가져온 개체',
-    cardId: payload.cardId && /^\d+$/.test(payload.cardId) ? payload.cardId : null,
+    cardId: cardIdOf(payload.cardId),
     source,
     images,
     factors: entriesFromInput(payload.factors ?? [], source, catalog, true),
@@ -293,6 +295,54 @@ export async function addIndividualFromIntent(
 const justAdded = new Map<string, string>();
 const versionOf = (ind: FactorIndividual) => `${ind.updatedAt} ${ind.cardId}`;
 
+/** 이번 실행에서 다른 기능이 등록했고 그 뒤로 손대지도 쓰지도 않은 개체인지. 연결과 저장이 끼지 못하게 두 줄을 잡고 부른다 */
+async function isUntouched(deps: FactorDeps, cur: FactorIndividual): Promise<boolean> {
+  const { id } = cur;
+  if (justAdded.get(id) !== versionOf(cur)) return false;
+  const linked = (await listRaisings(deps)).some(
+    (r) => r.individualId === id || r.raising.parents.includes(id),
+  );
+  if (linked || (await deps.draft.get()).individual?.id === id) return false;
+  return !(await isIndividualInUse(id));
+}
+
+/**
+ * intent `factors.replaceAddedIndividual`. 손대지 않은 개체에 인자를 덮어쓴다(D453, D454). 한 번에 쓰므로 실패해도 앞의 것이
+ * 남고, 개체 수가 늘지 않으며, id가 그대로라 비교 목록에서 빠지지 않는다. `cardName`은 `addIndividualFromIntent`와 같다
+ */
+export function replaceAddedIndividual(
+  deps: FactorDeps,
+  payload: IntentPayload<'factors.replaceAddedIndividual'>,
+  catalog: FactorCatalog | null,
+  cardName: string | null = null,
+): Promise<IntentResult<'factors.replaceAddedIndividual'>> {
+  const source = (payload.source || 'intent').slice(0, 40);
+  const cardId = cardIdOf(payload.cardId);
+  return inOrder(() =>
+    inIndividualOrder(async () => {
+      const cur = await deps.individuals.get(payload.individualId);
+      if (!cur) return { status: 'missing' };
+      if (!(await isUntouched(deps, cur))) return { status: 'kept' };
+      let name = payload.name?.trim().slice(0, FACTOR_LIMITS.name) || cur.name;
+      if (!payload.name?.trim() && cardName && cardId !== cur.cardId) {
+        const others = (await deps.individuals.list()).filter((e) => e.id !== cur.id);
+        name = numbered(cardName, new Set(others.map((e) => e.value.name)));
+      }
+      const next = FactorIndividual.parse({
+        ...cur,
+        name,
+        cardId,
+        source,
+        factors: entriesFromInput(payload.factors, source, catalog, true),
+        updatedAt: nowIso(deps),
+      });
+      await deps.individuals.put(next.id, next);
+      justAdded.set(next.id, versionOf(next));
+      return { status: 'replaced' };
+    }),
+  );
+}
+
 /**
  * intent `factors.undoAddIndividual`. 방금 다른 기능이 등록했고 그 뒤로 손대지 않은 개체만 지운다. 이미 없으면 true.
  * 연결(`inOrder`)과 저장(`inIndividualOrder`)이 사이에 끼지 못하게 두 줄을 모두 잡고 판단한다.
@@ -302,12 +352,7 @@ export async function undoAddIndividual(deps: FactorDeps, id: string): Promise<b
     inIndividualOrder(async (): Promise<FactorIndividual | boolean> => {
       const cur = await deps.individuals.get(id);
       if (!cur) return true;
-      if (justAdded.get(id) !== versionOf(cur)) return false;
-      const linked = (await listRaisings(deps)).some(
-        (r) => r.individualId === id || r.raising.parents.includes(id),
-      );
-      if (linked || (await deps.draft.get()).individual?.id === id) return false;
-      if (await isIndividualInUse(id)) return false;
+      if (!(await isUntouched(deps, cur))) return false;
       await deps.individuals.delete(id);
       return cur;
     }),
