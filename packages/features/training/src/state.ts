@@ -788,8 +788,8 @@ export function sinceReconnect(log = activeLog.value) {
   const { mine } = sinceResumed(from, log);
   return { before: from.log, late: mine };
 }
-/** 다시 연결한 때부터의 것을 옮겨 연 기록. [되돌리기]가 읽은 것을 모두 앞 기록에 붙인다 */
-let splitOff: { from: string; to: string; at: number } | null = null;
+/** 다시 연결한 때부터의 것을 옮겨 연 기록. moved = 앞 기록에서 옮겨 온 마지막 순번. [되돌리기]가 읽은 것을 모두 앞 기록에 붙인다 */
+let splitOff: { from: string; to: string; moved: number } | null = null;
 /** 새 기록에서 정한 덱과 계획은 앞 기록의 것을 덮으므로 [되돌리기]로 옮기지 않는다 */
 const PLANS: ReadonlySet<string> = new Set([
   'deck',
@@ -822,7 +822,7 @@ export async function undoRollover(): Promise<void> {
   if (split && activeId.value === prev && left.id === cur) {
     for (const e of left.log)
       if (e.kind === 'menu') for (const r of e.reads) recordMenu(r, e.turn);
-      else if (e.kind === 'deck-seen' ? e.fromEvent : e.at < split.at || !PLANS.has(e.kind))
+      else if (e.kind === 'deck-seen' ? e.fromEvent : e.seq <= split.moved || !PLANS.has(e.kind))
         activeLog.value = compactLog([...activeLog.value, { ...e, seq: nextSeq(activeLog.value) }]);
     await persistNow();
   }
@@ -954,10 +954,10 @@ export async function startLive(source: FrameSource): Promise<void> {
     split &&= !state.value.ended && !startSeen();
     const prev = activeId.value;
     if (diagOn.value) debugLog('UmaCapture session new-run');
-    const at = Date.now();
     const opened = () => {
+      const moved = nextSeq(activeLog.value) - 1;
       for (const x of xs) append(x.body, `${conn}:${x.key}`);
-      splitOff = split ? { from: prev!, to: activeId.value!, at } : null;
+      splitOff = split ? { from: prev!, to: activeId.value!, moved } : null;
       resumed = null;
     };
     rollover = startSession(undefined, opened, split ? takeResumed : undefined).then((kept) => {
