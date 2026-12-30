@@ -2,7 +2,15 @@ import { defineFeature } from '@uma/schema';
 import { getStorage, lazyPage, navigate } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
 import { m } from './messages.ts';
-import { aiDeviceStore, aiStore, myEventsStore, sessionsStore, settingsStore } from './store.ts';
+import {
+  aiDeviceStore,
+  aiStore,
+  facesStore,
+  myEventsStore,
+  runFacesStore,
+  sessionsStore,
+  settingsStore,
+} from './store.ts';
 
 /**
  * 육성 도우미(TRN, T15): 육성 중 게임 화면을 보기만 하며 진행·스킬 힌트·남은 서포트 이벤트를 보여 준다.
@@ -19,11 +27,19 @@ export default defineFeature({
   // 데스크톱·안드로이드에서만 보인다(docs/05 3장, UI/UX #24). 웹판에는 오버레이 창이 없다
   requires: ['overlayWindow'],
   Page: lazyPage(() => import('./TrainingPage.tsx')),
-  storage: [sessionsStore, settingsStore, myEventsStore, aiStore, aiDeviceStore],
+  storage: [
+    sessionsStore,
+    settingsStore,
+    myEventsStore,
+    aiStore,
+    aiDeviceStore,
+    facesStore,
+    runFacesStore,
+  ],
   backup: storeBackupSlice(getStorage, {
     id: 'training',
     title: m.title,
-    // aiDeviceStore는 넣지 않는다: 동의는 이 기기의 키와 함께 있어야 한다
+    // aiDeviceStore는 넣지 않는다: 동의는 이 기기의 키와 함께 있어야 한다. 얼굴의 서명도 이 기기에만 둔다(TRN-18)
     stores: [sessionsStore, settingsStore, myEventsStore, aiStore],
   }),
   commands: () => [
@@ -67,7 +83,7 @@ export default defineFeature({
   },
   async setup() {
     const [
-      { initTraining, persistNow },
+      { initTraining, persistNow, wireRunFaces },
       { wireOverlay },
       { wireScreenMarks },
       { wireAsk },
@@ -90,6 +106,7 @@ export default defineFeature({
     const offMatch = wireDeckMatch();
     const offUse = wireParentUse();
     const offJoin = wireJoinDeck();
+    const offFaces = wireRunFaces();
     return () => {
       off?.();
       offMarks?.();
@@ -97,6 +114,7 @@ export default defineFeature({
       offMatch();
       offUse();
       offJoin();
+      offFaces();
       void persistNow();
     };
   },

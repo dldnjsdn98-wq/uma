@@ -72,6 +72,14 @@ export const deckSelection = computed<DeckSelection | null>(() =>
     : null,
 );
 
+/**
+ * 지금 목표에서 [이 덱 쓰기]로 인자작 덱을 골랐는지(T30 홈). `deckSelection.factorDeck`은 고르지 않아도 화면에 보인 추천을 주므로
+ * 이것으로 가린다. 지금 쓸 수 없는 카드가 있어도 고른 것이다. 저장소를 읽기 전에는 null
+ */
+export const factorDeckChosen = computed<boolean | null>(() =>
+  state.loaded.value ? chosenDeck.value !== null : null,
+);
+
 export interface FactorExcluded {
   /** 지금 목표. intent `deck.setFactorExcluded`에 그대로 넘긴다 */
   goalId: string;

@@ -666,6 +666,9 @@ importers:
       '@preact/signals':
         specifier: ^2.11.4
         version: 2.12.0(preact@10.29.8)
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
@@ -684,6 +687,9 @@ importers:
       '@uma/feature-planner':
         specifier: workspace:*
         version: link:../planner
+      '@uma/feature-training':
+        specifier: workspace:*
+        version: link:../training
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
