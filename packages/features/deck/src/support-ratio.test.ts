@@ -1,12 +1,18 @@
 /** 서포트 카드 그림은 3:4다. 비율을 주지 않으면 ImageCard가 정사각형으로 자른다(docs/05 5.3) */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 const FEATURES = join(import.meta.dirname, '../..');
-const files = readdirSync(FEATURES, { recursive: true, encoding: 'utf8' }).filter(
-  (f) => f.endsWith('.tsx') && !f.includes('node_modules') && !f.endsWith('.test.tsx'),
-);
+// 기능마다 src만 읽는다. 기능 폴더째 재귀로 읽으면 pnpm의 node_modules 연결을 따라 끝없이 들어간다
+const files = readdirSync(FEATURES).flatMap((feature) => {
+  const src = join(FEATURES, feature, 'src');
+  return existsSync(src)
+    ? readdirSync(src, { recursive: true, encoding: 'utf8' })
+        .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'))
+        .map((f) => join(feature, 'src', f))
+    : [];
+});
 
 it('서포트 그림을 쓰는 ImageCard에는 모두 3:4 비율이 있다', () => {
   let used = 0;
