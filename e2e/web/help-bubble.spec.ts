@@ -58,16 +58,16 @@ const VIEWS: Record<string, View> = {
     },
   },
   '온존 계산': { route: 'stamina', title: '온존 계산' },
-  미래시: { route: 'future', title: '미래시' },
+  미래시: { route: 'future', title: '다음 픽업에서' },
   '미래시 > 픽업': {
     route: 'future',
-    title: '미래시',
+    title: '다음 픽업에서',
     trigger: async (main) => main.getByTestId('future-banner-row').first(),
   },
-  '미래시 > 보유 재화': {
+  '미래시 > 계산 조건': {
     route: 'future',
-    title: '미래시',
-    trigger: async (main) => main.getByTestId('future-open-state'),
+    title: '다음 픽업에서',
+    trigger: async (main) => main.getByTestId('future-open-state').getByRole('button'),
   },
   보관함: { route: 'screens', title: '보관함' },
   영수증: { route: 'receipts', title: '영수증 합치기' },

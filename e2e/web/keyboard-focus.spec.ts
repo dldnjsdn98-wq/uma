@@ -45,7 +45,7 @@ test.describe('배경을 눌러 닫으면 연 단추로 포커스가 돌아온�
   test('폰의 서랍', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./#/future');
-    const trigger = page.getByTestId('future-open-state');
+    const trigger = page.getByTestId('future-open-state').getByRole('button');
     await trigger.click();
     const drawer = page.getByRole('dialog');
     await expect(drawer).toBeVisible();
@@ -68,7 +68,7 @@ test.describe('첫 단추가 접힌 아래에 있어도 본문은 맨 위에서 
       await page.setViewportSize({ width, height: 844 });
       await page.goto('./#/future');
       await pushDown(page, '.uma-drawer__body');
-      const trigger = page.getByTestId('future-open-state');
+      const trigger = page.getByTestId('future-open-state').getByRole('button');
       await trigger.focus();
       await page.keyboard.press('Enter');
       const drawer = page.getByRole('dialog');

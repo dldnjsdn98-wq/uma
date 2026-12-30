@@ -27,9 +27,11 @@ const pulls = () =>
   Number(
     screen
       .getByTestId('future-next')
-      .querySelector('.uma-stat__value')!
-      .textContent!.replace(/\D/g, ''),
+      .querySelector('.uma-page-header__title')!
+      .firstChild!.textContent!.replace(/\D/g, ''),
   );
+
+const openState = () => within(screen.getByTestId('future-open-state')).getByRole('button');
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', async (url: string) => {
@@ -46,9 +48,9 @@ beforeEach(() => plan.set(structuredClone(DEFAULT_PLAN)));
 afterEach(cleanup);
 afterAll(() => void vi.useRealTimers());
 
-describe('첫 줄', () => {
-  it('다음 픽업까지 몇 연인지 어느 탭에서나 보이고, 보유를 고치면 바로 바뀐다', async () => {
-    await open('calc');
+describe('계획 탭의 제목', () => {
+  it('다음 픽업에서 몇 연인지 말하고, 보유를 고치면 바로 바뀐다', async () => {
+    await open('plan');
     const before = pulls();
     await act(async () => {
       fireEvent.input(screen.getByTestId('future-hold-jewels'), { target: { value: '15000' } });
@@ -102,7 +104,7 @@ describe('구매 일정의 지우기(D20)', () => {
     });
     await plan.update((c) => ({ ...c, purchases: [buy('a'), buy('b')] }));
     await open('plan');
-    await act(async () => void fireEvent.click(screen.getByTestId('future-open-state')));
+    await act(async () => void fireEvent.click(openState()));
     const remove = screen.getAllByRole('button', { name: '구매 일정 지우기' })[0]!;
     // Enter를 표가 가로채면(preventDefault) 브라우저가 버튼을 누르지 않는다
     expect(fireEvent.keyDown(remove, { key: 'Enter' })).toBe(true);
@@ -110,6 +112,45 @@ describe('구매 일정의 지우기(D20)', () => {
     expect(plan.value.value.purchases.map((e) => e.id)).toEqual(['b']);
     expect(screen.getByTestId('purchase-add').textContent).toBe('추가');
     expect(screen.queryByTestId('purchase-cancel')).toBeNull();
+  });
+});
+
+describe('화면의 순서(T30)', () => {
+  const titles = () => screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent);
+
+  it('일정은 보유 입력 없이 제목 다음에 바로 나오고, 고르기는 지금 고른 것을 말한다', async () => {
+    await open('events');
+    expect(titles()).toEqual(['다가오는 일정']);
+    expect(screen.queryByTestId('future-hold-jewels')).toBeNull();
+    const filter = screen.getByRole('button', { name: '모든 종류' });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^픽업/ })));
+    await act(async () => void fireEvent.click(screen.getByRole('switch')));
+    expect(filter.textContent).toBe('종류 1개, 지난 일정 포함');
+    expect(titles()).toEqual(['지난 일정까지']);
+  });
+
+  it('폰에서는 고르기를 접어 둔다', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await open('events');
+    const filter = screen.getByRole('button', { name: '모든 종류' });
+    expect(filter.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('switch')).toBeNull();
+    await act(async () => void fireEvent.click(filter));
+    expect(screen.getByRole('switch', { name: '지난 일정 포함' })).toBeTruthy();
+    vi.stubGlobal('matchMedia', undefined);
+  });
+
+  it('계산 조건은 계획과 기간 수입에서 열린다', async () => {
+    for (const path of ['plan', 'income']) {
+      await open(path);
+      await act(async () => void fireEvent.click(openState()));
+      expect(screen.getByRole('dialog', { name: '계산 조건' })).toBeTruthy();
+      cleanup();
+    }
   });
 });
 
@@ -134,11 +175,11 @@ describe('탭', () => {
     expect(screen.getByRole('table', { name: '시나리오 비교' })).toBeTruthy();
   });
 
-  it('시나리오, 몬테카를로 확인, 두 픽업에 나누기는 더 보기 안에 있다', async () => {
-    const more = () => screen.getByRole('button', { name: '더 보기' });
+  it('시나리오, 몬테카를로 확인, 두 픽업에 나누기는 접혀 있다', async () => {
+    const more = (name = '더 보기') => screen.getByRole('button', { name });
     await open('plan');
     expect(screen.queryByRole('table', { name: '시나리오 비교' })).toBeNull();
-    await act(async () => void fireEvent.click(more()));
+    await act(async () => void fireEvent.click(more('시나리오 비교')));
     expect(screen.getByRole('table', { name: '시나리오 비교' })).toBeTruthy();
     cleanup();
     await open('odds');
