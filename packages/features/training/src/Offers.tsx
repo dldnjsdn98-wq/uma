@@ -142,10 +142,10 @@ function JoinCard({
   ...rest
 }: OfferProps<JoinOffer> & { onOpenApp?: (() => void) | undefined }) {
   const [more, setMore] = useState(false);
-  const pick = (label: string) => (
+  const pick = (label: string, variant: 'ghost' | 'secondary' = 'ghost') => (
     <Button
       size="sm"
-      variant="ghost"
+      variant={variant}
       onClick={() => {
         rest.onAction('join-pick');
         onOpenApp?.();
@@ -190,7 +190,7 @@ function JoinCard({
           {m.join.more}
         </Button>
       ) : (
-        pick(m.join.pick)
+        pick(m.join.pick, best ? 'ghost' : 'secondary')
       )}
     </Card>
   );
