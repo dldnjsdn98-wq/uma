@@ -31,15 +31,20 @@ async function settle(
 ): Promise<void> {
   if (working) return;
   working = true;
-  const id = (ownOutcome.value?.id ?? 0) + 1;
-  const skipped = did === 'apply' ? (liveStatus.value.own?.check ?? 0) : 0;
-  const done = await run().catch(() => ({ ok: false }));
-  ownOutcome.value = {
-    ...{ id, did, ok: true, count: 0, skipped, partial: false, edited: false, kept: 0 },
-    ...done,
-    left: liveStatus.value.own?.ready ?? 0,
-  };
-  working = false;
+  try {
+    const id = (ownOutcome.value?.id ?? 0) + 1;
+    const skipped = did === 'apply' ? (liveStatus.value.own?.check ?? 0) : 0;
+    const done = await run().catch(() => ({ ok: false }));
+    // 기다리는 사이 인식을 끝냈으면 결과를 보일 카드가 없다(D457)
+    if (!liveStatus.value.running) return;
+    ownOutcome.value = {
+      ...{ id, did, ok: true, count: 0, skipped, partial: false, edited: false, kept: 0 },
+      ...done,
+      left: liveStatus.value.own?.ready ?? 0,
+    };
+  } finally {
+    working = false;
+  }
 }
 
 const saveOwnFactors = () =>
