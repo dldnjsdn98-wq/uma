@@ -155,7 +155,7 @@ export function PerfTab({
             <span class="uma-muted">{m.perf.relative}</span>
             <HelpIcon>{m.perf.relativeHelp}</HelpIcon>
           </div>
-          <Table caption={m.tabs.perf} columns={columns} rows={METRICS} rowKey={(k) => k} />
+          <Table caption={m.compareWhat.perf} columns={columns} rows={METRICS} rowKey={(k) => k} />
         </>
       )}
     </div>

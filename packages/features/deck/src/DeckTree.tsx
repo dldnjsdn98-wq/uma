@@ -101,5 +101,9 @@ export function DeckTree({
     parents: design.slots.map(slotNode),
   };
 
-  return <PedigreeLines root={root} draw={draw} label={m.tree.title} />;
+  return (
+    <div class="deck-scroll">
+      <PedigreeLines root={root} draw={draw} label={m.tree.title} />
+    </div>
+  );
 }

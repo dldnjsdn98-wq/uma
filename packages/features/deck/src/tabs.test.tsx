@@ -18,7 +18,7 @@ import { MainTab } from './MainTab.tsx';
 import { computeDesign, type DesignContext } from './model.ts';
 import { PerfTab } from './PerfTab.tsx';
 import { SlotDrawer } from './SlotDrawer.tsx';
-import { openCases } from './view.ts';
+import { deckTab, openCases } from './view.ts';
 import { DEFAULT_DECK_STATE, setSlot } from './store.ts';
 
 const platform = { kind: 'web', has: () => false } as unknown as Parameters<
@@ -61,21 +61,27 @@ function Page({
 }
 
 describe('인자작 덱 탭', () => {
-  it('카드 6칸을 먼저 보이고, 카드별 스킬과 못 얻는 스킬은 펼쳐야 보인다(B3)', async () => {
+  it('몇 개를 챙기는지와 카드 6칸을 먼저 보이고, 카드별 스킬과 따로 챙길 스킬은 펼쳐야 보인다(B3)', async () => {
     render(<Page tab="factor" />);
-    const cards = screen.getByRole('group', { name: /^추천 덱/ });
+    const cards = screen.getByRole('list', { name: /^추천 덱/ });
     expect(within(cards).getAllByRole('listitem')).toHaveLength(6);
-    expect(within(cards).getAllByText('목표 스킬 1').length).toBeGreaterThan(0);
+    expect(within(cards).getAllByRole('button', { name: /스킬 1개/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(
+      '핵심 스킬 4개 중\n3개를 챙길 수 있어요',
+    );
     expect(screen.queryByText('스킬4')).toBeNull();
-    await click(button('못 얻는 목표 스킬 1'));
+    await click(button('따로 챙길 스킬 1개'));
     expect(screen.getByText('스킬4')).toBeTruthy();
-    await click(button('카드별 목표 스킬'));
-    expect(screen.getByRole('group', { name: '카드별 목표 스킬' })).toBeTruthy();
+    expect(screen.queryByText('훈련 힌트')).toBeNull();
+    await click(button('챙기는 스킬 3개'));
+    expect(screen.getAllByText('훈련 힌트').length).toBeGreaterThan(0);
+    await click(button('카드별 스킬'));
+    expect(screen.getByRole('group', { name: '카드별 스킬' })).toBeTruthy();
   });
 
   it('대상이 없으면 [대상 고르기]가 대상 검색 칸으로 초점을 옮긴다', async () => {
     render(<Page tab="factor" />);
-    await click(button('카드별 목표 스킬'));
+    await click(button('카드별 스킬'));
     await click(button('대상 고르기'));
     expect(document.activeElement).toBe(
       screen.getByLabelText('인자작 대상', { selector: 'input' }),
@@ -151,8 +157,10 @@ describe('인자작 덱 탭', () => {
     const required = screen.getByRole('region', { name: '필수 스킬' });
     expect(within(required).getByText('스킬4')).toBeTruthy();
     expect(within(required).getAllByText('경로 미확인').length).toBeGreaterThan(0);
-    expect(button('못 얻는 목표 스킬 0')).toBeTruthy();
-    expect(screen.getByText('0/1')).toBeTruthy();
+    await click(button('따로 챙길 스킬 0개'));
+    expect(screen.getByText('이 덱으로 모두 챙길 수 있어요')).toBeTruthy();
+    await click(button(/^덱 점수/));
+    expect(screen.getByText('필수로 정한 1개 중 0개를 챙겨요')).toBeTruthy();
   });
 
   it('계승 고유 스킬은 상위 스킬이 아니라 계승으로 보이고, 부모로 둘 카드를 알려 준다(D121)', async () => {
@@ -206,7 +214,7 @@ describe('인자작 덱 탭', () => {
     await deckState.set({ ...DEFAULT_DECK_STATE, required });
     render(<Page tab="factor" />);
     expect(screen.queryByRole('region', { name: '필수 스킬' })).toBeNull();
-    expect(button('필수 스킬 6').getAttribute('aria-expanded')).toBe('false');
+    expect(button('필수 스킬 6개').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('덱 카드를 누르면 상세가 열리고, 고정하면 그 칸에 저장하고 표시한다', async () => {
@@ -299,18 +307,16 @@ describe('추천 덱 그림의 돌파', () => {
         return { ...row, rental, step: rental || basis === 'max' ? 4 : 0 } as typeof row;
       });
       render(<FactorTab ctx={ctx} design={{ ...design, slots }} />);
-      await click(button('카드별 목표 스킬'));
-      return ['추천 덱', '카드별 목표 스킬'].map((name) =>
-        within(screen.getByRole('group', { name: new RegExp(`^${name}`) }))
-          .getAllByRole('img', { name: /^돌파 미입력$|^\d돌파$/ })
-          .map((x) => x.getAttribute('aria-label')),
-      );
+      await click(button('카드별 스킬'));
+      return within(screen.getByRole('group', { name: /^카드별 스킬/ }))
+        .getAllByRole('img', { name: /^돌파 미입력$|^\d돌파$/ })
+        .map((x) => x.getAttribute('aria-label'));
     };
     const mine = ['돌파 미입력', '돌파 미입력', '4돌파'];
-    expect(await draw('mine')).toEqual([mine, mine]);
+    expect(await draw('mine')).toEqual(mine);
     cleanup();
     const max = ['4돌파', '4돌파', '4돌파'];
-    expect(await draw('max')).toEqual([max, max]);
+    expect(await draw('max')).toEqual(max);
   });
 });
 
@@ -347,6 +353,7 @@ describe('카드 상세의 돌파', () => {
 describe('본육성 덱 탭', () => {
   /** 칸 선택기에 나오는 카드 */
   const optionsOf = async (label: string) => {
+    await click(button(new RegExp(`^${label[0]}번 `)));
     const input = screen.getByRole('combobox', { name: label });
     await act(() => void fireEvent.keyDown(input, { key: 'ArrowDown' }));
     const names = screen.queryAllByRole('option').map((o) => o.textContent);
@@ -370,12 +377,27 @@ describe('본육성 덱 탭', () => {
     await click(button('SSR'));
     expect(await optionsOf('6번 대여')).toHaveLength(3);
   });
+  it('큰 단추: 카드를 넣었으면 인자작 덱으로 보내고, 비었는데 공략 편성이 없으면 두지 않는다', async () => {
+    const view = render(<Page tab="main" />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('골라 주세요');
+    expect(screen.queryByRole('button', { name: '인자작 덱 고르기' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '공략 편성으로 채우기' })).toBeNull();
+    await deckState.set({
+      ...DEFAULT_DECK_STATE,
+      mainDeck: ['30001', null, null, null, null, null],
+    });
+    view.rerender(<Page tab="main" />);
+    deckTab.value = 'main';
+    await click(button('인자작 덱 고르기'));
+    expect(deckTab.value).toBe('factor');
+  });
   it('비우기는 그 칸만 비우고, 규칙에 어긋난 칸은 경고한다', async () => {
     const mainDeck = ['30001', '30003', null, null, null, null];
     await deckState.set({ ...DEFAULT_DECK_STATE, mainDeck });
     render(<Page tab="main" />);
     expect(screen.getByText(/^2번은 보유 카드만/)).toBeTruthy();
-    await click(screen.getAllByRole('button', { name: '비우기' })[1]!);
+    await click(button(/^2번 서포트30003.*미보유/));
+    await click(button('비우기'));
     expect(saved().mainDeck).toEqual(['30001', null, null, null, null, null]);
   });
 });
