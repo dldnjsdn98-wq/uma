@@ -62,6 +62,7 @@ export const m = {
     exportFailed: 'CSV를 저장하지 못했어요. 다시 시도해 주세요',
     setGoal: '목표로 정하기',
     goalSet: '목표로 정했어요',
+    goalFailed: '목표로 정하지 못했어요. 다시 시도해 주세요',
     hide: '숨기기',
     hidden: '숨겼어요',
     restore: '되돌리기',

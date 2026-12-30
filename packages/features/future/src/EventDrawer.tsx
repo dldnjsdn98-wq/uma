@@ -4,7 +4,7 @@ import { loadCompetitions, loadCoursesIndex } from './data.ts';
 import type { EventRow } from './event-rows.ts';
 import { keepDates } from './keep-dates.tsx';
 import { fmtDate, m } from './messages.ts';
-import { estimatedTip, goalTargetFor } from './model.ts';
+import { estimatedTip, goalTargetFor, listedCompetition } from './model.ts';
 import { Opinions, eventOpinionTarget } from './Opinions.tsx';
 import { RewardCell } from './rewards.tsx';
 
@@ -21,10 +21,17 @@ export function EventDrawer({
   const canSetGoal = intents.has('goal.setActive');
   const setGoal = async (r: EventRow) => {
     // goal.setActive는 GoalTarget을 받는다(T06 계약): 목표의 대회 목록, 없으면 경기장·거리·마장으로 찾는다
-    const race = goalTargetFor(r.e, await loadCoursesIndex(), await loadCompetitions());
-    if (!race) return;
-    await intents.send('goal.setActive', { race, name: r.e.name });
-    toast.success(m.actions.goalSet);
+    try {
+      // 대회 목록은 없어도 코스로 찾을 수 있다. 목록에 있으면 코스 자료가 없어도 된다
+      const competitions = await loadCompetitions().catch(() => []);
+      const race =
+        listedCompetition(r.e, competitions) ?? goalTargetFor(r.e, await loadCoursesIndex());
+      if (!race) throw new Error('코스 없음');
+      await intents.send('goal.setActive', { race, name: r.e.name });
+      toast.success(m.actions.goalSet);
+    } catch {
+      toast.error(m.actions.goalFailed);
+    }
   };
   return (
     <Drawer
