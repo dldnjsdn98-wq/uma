@@ -64,6 +64,8 @@ export const m = {
     scheduledNote: (date: string) => `한국 출시 ${date}(확정)`,
     estimated: (date: string) => `예상 ${date}`,
     releasedEstimated: '출시(추정)',
+    unreleased: '미출시',
+    unreleasedNote: '한국 미출시로 확인함',
     unknown: '출시일 모름',
     unknownNote: '한국 출시일 미확인, 예상할 자료 없음',
     estimatedNote: (date: string, user: boolean) =>

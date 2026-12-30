@@ -90,6 +90,7 @@ export interface ResolvedKrDate {
 /**
  * 항목의 한국 날짜를 정한다.
  * 1) krDate가 있으면 확정
+ *    한국 미출시로 확인한 항목(krUnreleased)은 예상하지 않는다
  * 2) jpDate와 모델이 있으면 모델(+사용자 보정)로 다시 계산
  * 3) 아니면 빌드 때 넣은 krEstimated
  */
@@ -99,6 +100,7 @@ export function resolveKrDate(
   options: EstimateOptions = {},
 ): ResolvedKrDate {
   if (dates.krDate) return { date: dates.krDate, estimated: false, source: 'kr' };
+  if (dates.krUnreleased) return { date: null, estimated: false, source: 'none' };
   if (dates.jpDate && model) {
     const estimate = typeof model === 'function' ? model : makeKrEstimator(model, options);
     return { date: estimate(dates.jpDate), estimated: true, source: 'model' };
