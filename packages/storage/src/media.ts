@@ -143,9 +143,14 @@ export function createMediaStore(storage: Storage, opts: MediaStoreOptions = {})
           owners: o.owner ? [o.owner] : [],
         };
         // Blob을 먼저, 정보를 마지막에 쓴다(정보가 있으면 Blob도 있다).
-        await blobs().put(id, blob);
-        await thumbs().put(id, thumb);
-        await infos().put(id, info);
+        const write = async () => {
+          await blobs().put(id, blob);
+          await thumbs().put(id, thumb);
+          await infos().put(id, info);
+        };
+        await write();
+        // 쓰는 사이에 백업 복원이 저장소를 되돌리면 앞서 쓴 Blob만 사라진다. 그때는 다시 쓴다(D458).
+        if (!(await blobs().get(id)) || !(await thumbs().get(id))) await write();
         return info;
       });
     },
