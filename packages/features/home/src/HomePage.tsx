@@ -10,152 +10,155 @@ import {
   goalProfileStatus,
 } from '@uma/feature-goal/selectors';
 import { plannerTrainings } from '@uma/feature-planner/selectors';
-import { todayKst } from '@uma/runtime';
-import { Badge, LinkList, LinkRow, PageHeader, Skeleton } from '@uma/ui';
-import { ongoingUntil, type EventDates } from './events.ts';
+import { currentRun } from '@uma/feature-training/selectors';
+import { navigate, todayKst, usePlatform } from '@uma/runtime';
+import type { GoalProfile } from '@uma/schema/goal';
+import { Button, LinkList, LinkRow, PageHeader, Skeleton, StepRail } from '@uma/ui';
+import { eventLine } from './events.ts';
 import { m } from './messages.ts';
-import { nextTodos, parentsLeft, TODO_ICON, todosReady, type TodoInput } from './todos.ts';
+import {
+  homePlan,
+  parentsLeft,
+  shortCompetition,
+  type GoalInfo,
+  type HomeInput,
+  type HomePlan,
+} from './plan.ts';
 import './home.css';
 
-const todos = computed(() => {
-  const own = ownership.ready.value
-    ? (() => {
-        const a = ownership.all();
-        return a.cards.size > 0 || a.ssr.size > 0;
-      })()
-    : null;
+function goalInfo(): HomeInput['goal'] {
   const status = goalProfileStatus.value;
+  if (status === 'none') return null;
+  const race = activeGoalProfile.value?.race;
+  const ended = activeGoalEnded.value;
+  // 목표를 계산하지 못했으면 날짜를 모른다. 끝나지 않은 것으로 보고 할 일을 그대로 보인다
+  if (!race || ended === null)
+    return status === 'error'
+      ? { short: null, start: null, estimated: false, ended: false }
+      : 'loading';
+  return {
+    short: race.competitionId ? shortCompetition(race.name) : null,
+    start: race.startKr,
+    estimated: race.status === 'estimated',
+    ended,
+  } satisfies GoalInfo;
+}
+
+const input = (canTrain: boolean): HomeInput => {
+  const own = ownership.ready.value ? ownership.all() : null;
   const deck = deckSelection.value;
   const steps = plannerTrainings.value;
-  const input: TodoInput = {
-    hasOwnership: own,
-    hasGoal: status === 'none' ? false : true,
-    // 목표를 계산하지 못했으면 끝났는지 알 수 없다. 끝나지 않은 것으로 보고 할 일을 그대로 보인다
-    goalEnded: status === 'error' ? false : activeGoalEnded.value,
-    deckStarted: deck ? deck.mainDeck.some(Boolean) : null,
+  const list = factorIndividuals.list.value;
+  return {
+    today: todayKst.value,
+    now: Date.now(),
+    goal: goalInfo(),
+    hasOwnership: own && (own.cards.size > 0 || own.ssr.size > 0),
+    mainDeck: deck && deck.mainDeck.some(Boolean),
+    factorDeck: deck && deck.factorDeck.length > 0 && deck.factorDeck.every(Boolean),
     planner: { steps: steps.length, parentsLeft: parentsLeft(steps) },
-    individuals: factorIndividuals.ready.value ? factorIndividuals.list.value.length : null,
+    individuals: factorIndividuals.ready.value ? list.length : null,
+    recent: list.slice(0, 3).map((i) => i.name),
+    run: canTrain ? currentRun.value : null,
+    canTrain,
   };
-  return { list: nextTodos(input), ready: todosReady(input) };
-});
+};
 
-/** 05.12 같은 짧은 날짜(한국 날짜 문자열 YYYY-MM-DD에서) */
-const shortDate = (iso: string) => `${iso.slice(5, 7)}.${iso.slice(8, 10)}`;
+const withTraining = computed(() => homePlan(input(true)));
+const withoutTraining = computed(() => homePlan(input(false)));
 
-/** 일정의 오른쪽: 시작일, 이미 시작했으면 '진행 중'과 종료일 */
-function EventMeta({ event }: { event: EventDates & { estimated: boolean } }) {
-  const until = ongoingUntil(event, todayKst.value);
+/** 목표의 코스와 각질: `교토 잔디 2000m, 선행`. 계산하지 못했으면 목표 이름 */
+function courseText(p: GoalProfile | null): string | undefined {
+  if (!p) return goalList.value.find((g) => g.active)?.name;
+  const { trackName, ground, distance } = p.course;
+  const course = [trackName, m.grounds[ground], `${distance}m`].filter(Boolean).join(' ');
+  // 단일 레이스는 이름이 제목에 없으므로 앞에 둔다
+  const race = p.race.competitionId || p.race.name.endsWith(`${distance}m`) ? null : p.race.name;
+  return [race, course, m.paces[p.goal.pace]].filter(Boolean).join(', ');
+}
+
+function Now({ plan }: { plan: HomePlan }) {
+  const note = plan.note ?? courseText(activeGoalProfile.value);
   return (
     <>
-      {event.estimated && <Badge>{m.events.estimated}</Badge>}
-      {until && <Badge tone="accent">{m.events.ongoing}</Badge>}
-      {until ? m.events.until(shortDate(until)) : shortDate(event.date)}
+      <PageHeader kind="sentence" title={plan.title} note={note || undefined} />
+      <div class="home-stack">
+        {plan.steps && <StepRail label={m.stepsLabel} steps={plan.steps} />}
+        <Button variant="primary" size="lg" block onClick={() => navigate(plan.action.to)}>
+          {plan.action.label}
+        </Button>
+        {plan.rows.length > 0 && (
+          <LinkList label={m.rowsLabel} plain>
+            {plan.rows.map((r) => (
+              <LinkRow key={r.id} href={`#${r.to}`} description={r.description} meta={r.meta}>
+                {r.label}
+              </LinkRow>
+            ))}
+          </LinkList>
+        )}
+      </div>
     </>
   );
 }
 
-function GoalCard() {
-  const status = goalProfileStatus.value;
-  if (status === 'none') {
-    return (
-      <LinkList label={m.goal.title}>
-        <LinkRow href="#/goal?new=1" icon="target" meta={m.goal.set}>
-          <span class="uma-muted">{m.goal.none}</span>
+function Events() {
+  const events = futureEvents.upcoming.value.slice(0, 3);
+  return (
+    <section aria-labelledby="home-events">
+      <h2 class="uma-heading home-heading" id="home-events">
+        {m.events.title}
+      </h2>
+      {events.length === 0 ? (
+        <p class="uma-muted">{m.events.none}</p>
+      ) : (
+        <LinkList label={m.events.title} plain>
+          {events.map((e) => {
+            const line = eventLine(e, todayKst.value);
+            return (
+              <LinkRow
+                key={e.event.id}
+                href="#/future/events"
+                description={line.description}
+                meta={line.meta}
+                metaTone={line.urgent ? 'accent' : undefined}
+              >
+                {e.event.name}
+              </LinkRow>
+            );
+          })}
+        </LinkList>
+      )}
+      <LinkList label={m.events.all} plain>
+        <LinkRow href="#/future/events">
+          <span class="uma-muted">{m.events.all}</span>
         </LinkRow>
       </LinkList>
-    );
-  }
-  const profile = activeGoalProfile.value;
-  const name = profile?.goal.name ?? goalList.value.find((g) => g.active)?.name ?? '';
-  return (
-    <LinkList label={m.goal.title}>
-      <LinkRow href="#/goal" icon="target" meta={profile ? m.paces[profile.goal.pace] : undefined}>
-        <span class="uma-strong">{name}</span>
-        {profile && <span class="uma-muted home-sub">{profile.race.name}</span>}
-      </LinkRow>
-    </LinkList>
+    </section>
   );
 }
 
 /**
- * 홈(docs/05 3장·8장): 현재 목표, 다음 할 일 3개, 다가오는 일정 5개, 최근 개체.
- * 다른 기능은 selector로만 읽는다. 나머지는 각 화면으로 가서 본다.
+ * 홈(docs/05 4장·8장, T30): 지금 할 일을 말하는 문장 하나와 큰 버튼 하나, 준비 단계, 나머지는 행.
+ * 다른 기능은 selector로만 읽는다. 무엇을 보일지는 `plan.ts`가 정한다.
  */
 export default function HomePage() {
-  const { list, ready } = todos.value;
-  const events = futureEvents.upcoming.value.slice(0, 5);
-  const recent = factorIndividuals.list.value.slice(0, 3);
+  const plan = (usePlatform().has('overlayWindow') ? withTraining : withoutTraining).value;
   return (
-    <>
-      <PageHeader title={m.title} />
-      <div class="home-grid">
-        <section class="home-section" aria-labelledby="home-goal">
-          <h2 class="uma-section-title" id="home-goal">
-            {m.goal.title}
-          </h2>
-          <GoalCard />
-        </section>
-
-        <section class="home-section" aria-labelledby="home-todo">
-          <h2 class="uma-section-title" id="home-todo">
-            {m.todo.title}
-          </h2>
-          {list.length === 0 ? (
-            ready ? (
-              <p class="uma-muted">{m.todo.none}</p>
-            ) : (
-              <div aria-busy="true">
-                <Skeleton lines={2} />
-              </div>
-            )
-          ) : (
-            <LinkList label={m.todo.title}>
-              {list.map((t) => (
-                <LinkRow key={t.id} href={`#${t.to}`} icon={TODO_ICON[t.id]}>
-                  {t.label}
-                </LinkRow>
-              ))}
-            </LinkList>
-          )}
-        </section>
-
-        <section class="home-section" aria-labelledby="home-events">
-          <h2 class="uma-section-title" id="home-events">
-            {m.events.title}
-          </h2>
-          {events.length === 0 ? (
-            <p class="uma-muted">{m.events.none}</p>
-          ) : (
-            <LinkList label={m.events.title}>
-              {events.map((e) => (
-                <LinkRow
-                  key={e.event.id}
-                  href="#/future"
-                  icon="calendar"
-                  meta={<EventMeta event={e} />}
-                >
-                  {e.event.name}
-                </LinkRow>
-              ))}
-            </LinkList>
-          )}
-        </section>
-
-        {recent.length > 0 && (
-          <section class="home-section" aria-labelledby="home-recent">
-            <h2 class="uma-section-title" id="home-recent">
-              {m.recent.title}
-            </h2>
-            <LinkList label={m.recent.title}>
-              {recent.map((i) => (
-                <LinkRow key={i.id} href="#/factors" icon="star">
-                  {i.name}
-                </LinkRow>
-              ))}
-            </LinkList>
-          </section>
+    <div class="home-grid">
+      <div>
+        {plan ? (
+          <Now plan={plan} />
+        ) : (
+          <div aria-busy="true">
+            <h1 class="uma-visually-hidden">{m.title}</h1>
+            <p class="uma-visually-hidden" role="status">
+              {m.loading}
+            </p>
+            <Skeleton lines={4} />
+          </div>
         )}
       </div>
-    </>
+      <Events />
+    </div>
   );
 }
