@@ -167,6 +167,10 @@ export const SCALE_TOKENS = [
   'duration',
   'ease',
   'icon-stroke',
+  /** 인자 칩의 색 표시: 왼쪽 막대의 굵기와 점의 지름(테마는 둘 중 하나를 쓴다) */
+  'factor-bar',
+  'factor-bar-mix',
+  'factor-dot',
   'rail-line-width',
   'pedigree-line-width',
   /** 유리의 뒤 흐림(backdrop-filter 값). 흐림이 없는 테마는 none */
@@ -174,6 +178,8 @@ export const SCALE_TOKENS = [
   /** 입체 버튼의 아래 턱. 누르면 이만큼 내려간다 */
   'key-depth',
   'control-h',
+  /** 칩·세그먼트 항목의 높이 */
+  'chip-h',
   /** 주요 버튼(lg) 높이 */
   'action-h',
   'row-h',
@@ -202,7 +208,7 @@ export const SCALE_TOKENS = [
 export type ScaleToken = (typeof SCALE_TOKENS)[number];
 
 /** 밀도 "조밀"에서 바뀌는 토큰 */
-export const DENSITY_TOKENS = ['control-h', 'row-h', 'row-pad', 'touch-min'] as const;
+export const DENSITY_TOKENS = ['control-h', 'chip-h', 'row-h', 'row-pad', 'touch-min'] as const;
 export type DensityToken = (typeof DENSITY_TOKENS)[number];
 
 export type Token = ColorToken | ScaleToken;

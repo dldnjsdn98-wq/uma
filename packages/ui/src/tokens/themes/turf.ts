@@ -177,9 +177,14 @@ export const turf = defineTheme({
     'radius-panel': '20px',
     'radius-glass': '24px',
     'icon-stroke': '1.9',
+    // 둥근 칩의 왼쪽 막대는 모서리를 따라 휘어서 점으로 바꾼다
+    'factor-bar': '1px',
+    'factor-bar-mix': '0%',
+    'factor-dot': '8px',
     'glass-filter': 'blur(20px) saturate(1.4)',
     'key-depth': '4px',
     'control-h': '48px',
+    'chip-h': '48px',
     'row-h': '56px',
     'row-pad': '14px',
     'touch-min': '48px',
@@ -191,5 +196,11 @@ export const turf = defineTheme({
     'switch-h': '32px',
     'check-size': '22px',
   },
-  compact: { 'control-h': '44px', 'row-h': '44px', 'row-pad': '8px', 'touch-min': '44px' },
+  compact: {
+    'control-h': '44px',
+    'chip-h': '44px',
+    'row-h': '44px',
+    'row-pad': '8px',
+    'touch-min': '44px',
+  },
 });

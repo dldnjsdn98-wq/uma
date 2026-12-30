@@ -68,8 +68,8 @@
   line-height: 1.2;
 }
 .uma-tray__slot > .uma-icon {
-  width: 20px;
-  height: 20px;
+  width: max(20px, 1.6em);
+  height: max(20px, 1.6em);
 }
 .uma-tray__caption {
   max-width: 100%;
@@ -95,6 +95,12 @@ button.uma-tray__slot {
 button.uma-tray__slot:active {
   translate: 0 min(3px, var(--uma-key-depth));
   box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  button.uma-tray__slot:active {
+    translate: none;
+    filter: brightness(0.92);
+  }
 }
 .uma-tray__slot[aria-pressed='true'] {
   outline: 3px solid var(--uma-accent-surface);

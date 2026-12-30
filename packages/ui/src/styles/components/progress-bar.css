@@ -4,7 +4,9 @@
 }
 .uma-progress__label {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 0 var(--uma-space-2);
   color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
   font-variant-numeric: tabular-nums;
