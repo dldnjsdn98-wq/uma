@@ -276,6 +276,16 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* 묻는 문장과 카드, 첫 단추까지 한 번에 보인다(T30) */
+  .training-join {
+    gap: var(--uma-space-2);
+  }
+  .training-join > p {
+    display: none;
+  }
+  .training-join :is(h2, .uma-page-header .uma-page-header__title) {
+    white-space: normal;
+  }
 }
 .training-overlay__body .uma-chip {
   max-width: 100%;

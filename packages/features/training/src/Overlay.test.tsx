@@ -389,6 +389,26 @@ describe('맨 위에는 급한 것 하나만 큰 제목으로 둔다(T30)', () =
     vi.useRealTimers();
   });
 
+  it('누르려는 사이에 권하던 덱이 빠져도 [묻지 않기]가 눌리지 않는다', () => {
+    vi.useFakeTimers();
+    const onAction = vi.fn();
+    const show = (decks: { id: string; name: string; cards: [] }[]) => (
+      <OverlayView
+        snap={{ ...snap, joinOffer: { kind: 'ask', decks } } as never}
+        clickThrough={false}
+        onAction={onAction}
+      />
+    );
+    const { rerender } = render(show([{ id: 'a', name: '덱', cards: [] }]));
+    rerender(show([]));
+    fireEvent.click(head(m.join.never));
+    expect(onAction).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(700));
+    fireEvent.click(head(m.join.never));
+    expect(onAction.mock.calls).toEqual([['join-close']]);
+    vi.useRealTimers();
+  });
+
   it('추천이 아직 없으면 다음에 할 일을, 읽은 값이 없으면 그 사실을 말한다', () => {
     const none: OverlaySnapshot = { ...snap, advice: undefined, gains: undefined } as never;
     const { rerender } = render(view({ ...none, wait: 'press' }));

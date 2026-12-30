@@ -214,10 +214,17 @@ function JoinAsk({
   onPick,
 }: JoinProps & { decks: readonly JoinDeckView[]; lead: boolean }) {
   const [more, setMore] = useState(false);
+  // 누르려는 사이에 권하는 덱이 바뀌면 단추가 하는 일도 바뀐다: 잠깐 받지 않는다(D382)
+  const asked = useRef({ id: best?.id, at: 0 });
+  if (asked.current.id !== best?.id) asked.current = { id: best?.id, at: Date.now() };
+  const steady = (run: () => void) => () => {
+    if (Date.now() - asked.current.at >= HOLD_MS) run();
+  };
   const title = best ? m.join.ask(best.name) : m.join.askNone;
-  const never = () => onAction('join-close');
+  const never = steady(() => onAction('join-close'));
+  const pick = steady(onPick);
   return (
-    <section class="training-overlay__group" aria-label={m.join.title}>
+    <section class="training-overlay__group training-join" aria-label={m.join.title}>
       {lead ? <Headline>{title}</Headline> : <h2 class="uma-heading">{title}</h2>}
       {best && (
         <SlotTray
@@ -236,12 +243,12 @@ function JoinAsk({
             size="lg"
             block
             loading={busy === JOIN_USE + best.id}
-            onClick={() => onAction(JOIN_USE + best.id)}
+            onClick={steady(() => onAction(JOIN_USE + best.id))}
           >
             {m.join.go}
           </Button>
         ) : (
-          <Button variant="primary" size="lg" block onClick={onPick}>
+          <Button variant="primary" size="lg" block onClick={pick}>
             {m.join.pick}
           </Button>
         )}
@@ -257,11 +264,11 @@ function JoinAsk({
         {best && more && (
           <LinkList label={m.join.others} plain>
             {others.map((d) => (
-              <ActionRow key={d.id} onClick={() => onAction(JOIN_USE + d.id)}>
+              <ActionRow key={d.id} onClick={steady(() => onAction(JOIN_USE + d.id))}>
                 {d.name}
               </ActionRow>
             ))}
-            <ActionRow onClick={onPick}>{m.join.inApp}</ActionRow>
+            <ActionRow onClick={pick}>{m.join.inApp}</ActionRow>
             <ActionRow onClick={never}>{m.join.never}</ActionRow>
           </LinkList>
         )}
