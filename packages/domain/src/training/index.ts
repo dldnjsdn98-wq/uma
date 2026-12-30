@@ -22,7 +22,16 @@ export * from './run-aptitudes.ts';
 export { EVENT_OVER_MS, eventStatus, type EventStatus } from './event-progress.ts';
 export * from './missing-hints.ts';
 export { joinedAt } from './joined.ts';
+export * from './menu-faces.ts';
 export * from './deck-evidence.ts';
+export {
+  learnFaces,
+  withRunFaces,
+  type FaceBook,
+  type KnownFace,
+  type RunFace,
+  type SameFace,
+} from './face-book.ts';
 export {
   BAD_STATUSES,
   choiceAdvice,
