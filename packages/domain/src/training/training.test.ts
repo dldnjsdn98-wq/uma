@@ -2710,6 +2710,18 @@ describe('이벤트가 떴을 때의 체력과 의욕(TRN-15)', () => {
     const next = replay([...log, event('event:e3', {}, '비 오는 날의 약속')], ctx).current!;
     expect([next.energy, next.mood]).toEqual([undefined, undefined]);
   });
+
+  it('의욕을 잘못 읽은 글자는 뒤에 맞게 읽은 것을 막지 않는다(D442)', () => {
+    const mood = (...texts: (string | null)[]) => {
+      const reads = texts.map((moodText, i) => event('event:e1', { energy: 30 + i, moodText }));
+      const h = hud('h', '클래식급 4월 후반', [300, 200, 250, 150, 220]);
+      const { energy, mood } = replay([h, ...reads], ctx).current!;
+      return [energy, mood];
+    };
+    expect(mood('|~ㅋ', '부조')).toEqual([30, 'bad']);
+    expect(mood('부조', '호조')).toEqual([30, 'bad']);
+    expect(mood('부조', '|~ㅋ', null)).toEqual([30, 'bad']);
+  });
 });
 
 describe('같은 화면을 다시 읽을 때 체력과 의욕(D367, 실기기 APK 148)', () => {

@@ -19,10 +19,10 @@ type EventEntry = Extract<TrainingEntry, { kind: 'event' }>;
 /** 이벤트 하나에 남길 앞선 제목 수 */
 const EARLIER_TITLES = 4;
 
-/** 이벤트의 체력과 의욕: 앞서 읽은 것이 먼저 */
+/** 이벤트의 체력과 의욕: 앞서 읽은 것이 먼저. 의욕으로 풀리지 않는 글자는 읽은 것이 아니다(D442) */
 function condition(before: EventEntry, now: EventEntry): Pick<EventEntry, 'energy' | 'moodText'> {
   const energy = before.energy ?? now.energy;
-  const moodText = before.moodText ?? now.moodText;
+  const moodText = parseMood(before.moodText) ? before.moodText : (now.moodText ?? before.moodText);
   return { ...(energy != null ? { energy } : {}), ...(moodText ? { moodText } : {}) };
 }
 
