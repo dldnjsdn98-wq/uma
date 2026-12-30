@@ -40,6 +40,11 @@ const SHREWD_DISCOUNT = Math.max(...STATUS_DISCOUNTS);
 
 /** 화면에서 바로 찾을 때 살펴볼 마디 수. 보통 목표는 천 안팎이고, 넘으면 Worker가 끝까지 찾는다(search.ts) */
 const SCREEN_BUDGET = 5000;
+/**
+ * Worker가 다른 추천 덱을 찾을 때 한 덱에 살펴볼 마디 수(D448). 보통은 끝까지 찾은 것과 같다.
+ * 스무 번 넘게 찾으므로 한도를 떼면 북마크가 아주 많을 때 PC에서도 10초를 넘는다
+ */
+const OTHERS_BUDGET = 50_000;
 
 /** 덱 화면 계산의 입력. 보유·날짜·일정 보정처럼 답을 바꾸는 것이 바뀌면 새 객체를 만든다(useMemo의 의존으로 쓴다) */
 export interface DesignContext {
@@ -197,6 +202,20 @@ export function computeDesign(ctx: DesignContext, found?: DeckSearchResult): Des
   const made = designInput(ctx);
   return toDesign(ctx, made, designFactorDeck(made.input, ctx.profile, found));
 }
+
+/** 다른 추천 덱을 찾는 Worker에 넘기는 것. 덱을 찾는 데 쓰지 않는 값은 넘기지 않는다 */
+export const othersInput = ({ search, ...d }: Design) => ({
+  search: { ...search, options: { ...search.options, budget: OTHERS_BUDGET } },
+  first: {
+    slots: d.slots,
+    covered: d.covered,
+    required: d.required,
+    requiredCovered: d.requiredCovered,
+    missingRequired: d.missingRequired,
+    total: d.total,
+    proven: d.proven,
+  },
+});
 
 /** 카드를 모두 정한 덱(다른 추천, 고른 덱). 빈칸은 채우지 않는다 */
 export interface FixedDeck {
