@@ -7,7 +7,7 @@ export const tourMessages = {
   steps: {
     collection: {
       title: '보유부터 등록해요',
-      body: '가진 말과 서포트를 등록하세요. 게임 화면이나 사진으로 한 번에 가져올 수 있어요.',
+      body: '가진 말과 서포트를 등록해 주세요. 게임 화면이나 사진으로 한 번에 가져올 수 있어요.',
     },
     goal: {
       title: '목표를 정해요',

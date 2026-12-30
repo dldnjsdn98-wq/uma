@@ -230,33 +230,34 @@ export default function RunnersPage(_: FeaturePageProps) {
     );
 
   const picker = (
-    <div class="runners-row runners-row--spread">
-      <div class="runners-row">
-        <ChipGroup label={m.runners.label}>
-          {s.runners.map((r) => (
-            <Chip
-              key={r.id}
-              selected={r.id === runner.id}
-              onClick={() => void save((cur) => ({ ...cur, activeId: r.id }))}
-            >
-              {r.name}
-            </Chip>
-          ))}
-        </ChipGroup>
+    <div class="runners-section">
+      <ChipGroup label={m.runners.label}>
+        {s.runners.map((r) => (
+          <Chip
+            key={r.id}
+            selected={r.id === runner.id}
+            onClick={() => void save((cur) => ({ ...cur, activeId: r.id }))}
+          >
+            {r.name}
+          </Chip>
+        ))}
+      </ChipGroup>
+      {/* 주자가 여럿이라 칩이 줄을 바꿔도 더하기·고치기·삭제는 한 줄에 남는다 */}
+      <div class="runners-row runners-row--spread">
         {addMore}
-      </div>
-      <div class="runners-row">
-        <Button size="sm" icon="sliders" onClick={() => setEditing(true)}>
-          {m.runners.edit}
-        </Button>
-        <IconButton
-          icon="trash"
-          label={m.runners.remove}
-          onClick={() => {
-            setEditing(false);
-            void remove(runner);
-          }}
-        />
+        <div class="runners-row">
+          <Button size="sm" icon="sliders" onClick={() => setEditing(true)}>
+            {m.runners.edit}
+          </Button>
+          <IconButton
+            icon="trash"
+            label={m.runners.remove}
+            onClick={() => {
+              setEditing(false);
+              void remove(runner);
+            }}
+          />
+        </div>
       </div>
     </div>
   );

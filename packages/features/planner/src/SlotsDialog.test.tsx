@@ -76,7 +76,7 @@ it('저장을 기다리는 동안 두 번 눌러도 한 번만 저장하고, 이
 });
 
 describe('저장 슬롯 50개(D329)', () => {
-  const FULL = '저장은 50개까지예요. 안 쓰는 것을 지우세요';
+  const FULL = '저장은 50개까지예요. 안 쓰는 것을 지워 주세요';
   const slots = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
       id: `s${i}`,

@@ -64,7 +64,7 @@ export const m = {
     title: '목표 값',
     stats: { speed: '스피드', stamina: '스태미나', power: '파워', guts: '근성', wit: '지능' },
     staminaCut: '온존 컷',
-    staminaCutHint: '모자라면 회복 스킬',
+    staminaCutHint: '모자라면 회복\u00a0스킬',
     accelMin: '종반 가속 최소',
     countUnit: '개',
     priority: '스킬 우선순위',

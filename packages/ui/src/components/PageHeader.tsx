@@ -28,6 +28,7 @@ export function PageHeader({
   extra,
 }: PageHeaderProps) {
   const sentence = kind === 'sentence';
+  const last = title.search(/\S+\s*$/);
   const cls = [
     'uma-page-header',
     sentence && 'uma-page-header--sentence',
@@ -38,8 +39,18 @@ export function PageHeader({
   return (
     <div class={cls}>
       <h1 class="uma-page-header__title">
-        {title}
-        {extra && <span style={{ marginLeft: '8px', verticalAlign: 'middle' }}>{extra}</span>}
+        {extra ? (
+          <>
+            {title.slice(0, last)}
+            {/* 마지막 낱말과 함께 줄을 바꾼다: ⓘ나 배지가 다음 줄에 혼자 남지 않게 */}
+            <span class="uma-page-header__last">
+              {title.slice(last)}
+              <span class="uma-page-header__extra">{extra}</span>
+            </span>
+          </>
+        ) : (
+          title
+        )}
       </h1>
       {note && <p class="uma-page-header__note">{note}</p>}
       {actions && <div class="uma-page-header__actions">{actions}</div>}

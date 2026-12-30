@@ -149,7 +149,7 @@ describe('Table 좁은 화면 열', () => {
     const tds = [...container.querySelectorAll('tbody td')];
     expect(tds[1]!.className).toBe('uma-table__col--phone-hide');
     const stack = tds[0]!.querySelector('.uma-table__stack')!;
-    expect(stack.textContent).toBe('발동 구간중반');
+    expect(stack.textContent).toBe('발동 구간 중반');
     expect(stack.querySelector('.uma-table__stack-label')!.textContent).toBe('발동 구간');
     // 접히지 않는 열(hide)은 둘째 줄을 만들지 않는다
     expect(tds[0]!.querySelectorAll('.uma-table__stack')).toHaveLength(1);

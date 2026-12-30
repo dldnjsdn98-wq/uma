@@ -35,7 +35,6 @@ export const m = {
     info: '정보',
     size: (w: number, h: number) => `${w}×${h}`,
     open: '크게 보기',
-    saved: '저장됨',
     saveFailed: '저장하지 못했어요. 다시 시도해 주세요',
   },
   send: {
@@ -53,7 +52,7 @@ export const m = {
     title: (n: number) => (n === 1 ? '사진을 삭제할까요?' : `${n}장을 삭제할까요?`),
     body: '되돌릴 수 없어요. 다른 기능에 보낸 사진은 그 기능에 남아요',
     confirm: '삭제',
-    cancel: '취소',
+    cancel: '닫기',
     done: (n: number) => `사진 ${n}장을 삭제했어요`,
     failed: '삭제하지 못했어요. 다시 시도해 주세요',
   },

@@ -163,8 +163,10 @@ function GimmickRow({
       <div class="guides-gimmick__head">
         <div class="guides-gimmick__name">
           <div class="guides-row">
-            <span class="uma-strong">{g.name}</span>
-            {g.reason && <HelpIcon label={m.scenario.reason}>{g.reason}</HelpIcon>}
+            <span class="guides-gimmick__title">
+              <span class="uma-strong">{g.name}</span>
+              {g.reason && <HelpIcon label={m.scenario.reason}>{g.reason}</HelpIcon>}
+            </span>
             {g.origin === 'edited' && <Badge>{m.edit.edited}</Badge>}
             {g.origin === 'user' && <Badge>{m.edit.mine}</Badge>}
             {g.defaultChanged && (

@@ -803,7 +803,7 @@ describe('목록', () => {
     await waitFor(() => expect(individuals.value).toHaveLength(2));
     await open('');
     expect(heads()).toEqual([
-      '',
+      '비교',
       '개체',
       '판정',
       '목표 점수',

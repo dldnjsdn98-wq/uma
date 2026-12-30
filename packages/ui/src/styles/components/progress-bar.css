@@ -39,9 +39,6 @@
 .uma-progress--marked .uma-progress__track {
   height: 8px;
 }
-.uma-progress--marked .uma-progress__rail {
-  padding-bottom: calc(var(--uma-text-xs) * 1.6);
-}
 .uma-progress__marker {
   position: absolute;
   top: -3px;
@@ -51,12 +48,10 @@
   background: var(--uma-text);
 }
 .uma-progress__marker-label {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  width: max-content;
   color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
+  line-height: 1.3;
   white-space: nowrap;
 }
 .uma-progress--indeterminate .uma-progress__bar {

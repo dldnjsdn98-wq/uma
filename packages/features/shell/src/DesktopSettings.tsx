@@ -22,7 +22,7 @@ export function updateStatusText(s: UpdateStatus): string {
     case 'downloading':
       return `${s.version} 내려받는 중`;
     case 'ready':
-      return `${s.version} 설치 준비됨`;
+      return `${s.version}을 설치할 수 있어요`;
     case 'error':
       return '확인하지 못했어요';
   }

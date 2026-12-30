@@ -21,7 +21,7 @@ export function listColumns(
   return [
     {
       key: 'pick',
-      header: '',
+      header: <span class="uma-visually-hidden">{m.compare}</span>,
       width: '2.5rem',
       cell: (r) => (
         <span onClick={(e) => e.stopPropagation()}>

@@ -36,10 +36,10 @@
   inset-block-start: var(--uma-space-1);
   inset-inline-start: var(--uma-space-1);
 }
-/* 목표 값은 폭이 같은 칸(docs/05 5.5). `.guides-detail section`의 세로 줄 세우기보다 뒤에 둔다. 폭이 em이라 글자를 키우면 줄을 바꾼다 */
+/* 목표 값은 폭이 같은 칸(docs/05 5.5). `.guides-detail section`의 세로 줄 세우기보다 뒤에 둔다. ch로 잰다: em은 기기의 글자 크기 설정을 따라가지 않아 숫자끼리 겹쳤다 */
 .guides-detail .guides-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5em, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9ch, 1fr));
   align-items: start;
   gap: var(--uma-space-4) var(--uma-space-2);
   word-break: keep-all;
@@ -104,6 +104,10 @@
 }
 .guides-gimmick__name {
   min-width: 0;
+}
+.guides-gimmick__title {
+  display: inline-flex;
+  align-items: center;
 }
 .guides-choices {
   margin: 0;

@@ -24,6 +24,16 @@ import { EventCalendar } from './EventCalendar.tsx';
 import { usePhone } from './use-phone.ts';
 import { EventDrawer } from './EventDrawer.tsx';
 
+/** 아직 한국어 이름이 없는 일정은 일본어 제목이다. 일본어는 낱말 사이에 빈칸이 없어 줄바꿈 규칙이 다르다 */
+const langOf = (text: string) =>
+  /[\u3041-\u30ff]/.test(text) && !/[가-힣]/.test(text) ? 'ja' : undefined;
+
+/** `12-24~12-27`이 붙임표에서 두 줄로 갈라지지 않게 */
+const keepDates = (text: string) =>
+  text
+    .split(/(\d[\d~-]*-\d+)/)
+    .map((part, i) => (i % 2 ? <span class="future-nowrap">{part}</span> : part));
+
 /** 이벤트 미래시(FUT-03b): 한국 서버에 올 일정 전체, 목록·달력 */
 export function EventsTab({
   data,
@@ -174,13 +184,13 @@ function EventTable({
               return (
                 <span class="future-cell">
                   <small>{EVENT_KIND_LABEL[r.e.kind]}</small>
-                  {r.e.name}
+                  <span lang={langOf(r.e.name)}>{r.e.name}</span>
                   {r.overlap && (
                     <Badge tone="accent" icon="star">
                       {m.events.overlap}
                     </Badge>
                   )}
-                  {detail && <small>{detail}</small>}
+                  {detail && <small lang={langOf(detail)}>{keepDates(detail)}</small>}
                 </span>
               );
             },

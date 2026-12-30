@@ -85,7 +85,7 @@ test('대용량 보유: 출시 카드 전부 보유 → 보유·덱 화면', asy
   });
   const t0 = Date.now();
   await page.getByRole('button', { name: '반영', exact: true }).click();
-  await expect(page.getByText(/\d+종 반영됨/)).toBeVisible();
+  await expect(page.getByText(/\d+종을 반영했어요/)).toBeVisible();
   record(`보유 반영(${cards.length + supports.length}종)`, Date.now() - t0);
 
   const col = await timeRoute(page, 'collection/supports', '보유');

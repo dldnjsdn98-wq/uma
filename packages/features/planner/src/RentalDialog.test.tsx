@@ -160,7 +160,7 @@ describe('대여 이력 저장 실패(D279)', () => {
     await start(Array.from({ length: 50 }, (_, i) => ({ ...structuredClone(saved), id: `r${i}` })));
     await save();
     kept();
-    expect(messages()).toEqual(['대여 이력은 50개까지예요. 안 쓰는 이력을 지우세요']);
+    expect(messages()).toEqual(['대여 이력은 50개까지예요. 안 쓰는 이력을 지워 주세요']);
     expect(plannerState.value.value.rentals).toHaveLength(50);
   });
 
@@ -219,7 +219,7 @@ describe('대여 이력 저장 실패(D279)', () => {
     await otherTab.update((s) => ({ ...s, rentals: many(50) }));
     await save();
     kept();
-    expect(messages()).toEqual(['대여 이력은 50개까지예요. 안 쓰는 이력을 지우세요']);
+    expect(messages()).toEqual(['대여 이력은 50개까지예요. 안 쓰는 이력을 지워 주세요']);
     expect((await otherTab.get()).rentals.map((r) => r.id)).toEqual(many(50).map((r) => r.id));
   });
 
@@ -288,7 +288,7 @@ describe('고른 의상 보기와 비우기', () => {
         .click(),
     );
     await save();
-    expect(toast.visible.value.map((t) => t.message)).toEqual(['대여 본체를 고르세요']);
+    expect(toast.visible.value.map((t) => t.message)).toEqual(['대여 본체를 골라 주세요']);
     expect(plannerState.value.value.rentals[0]!.record.cards[0]).toBe(card.id);
   });
 
