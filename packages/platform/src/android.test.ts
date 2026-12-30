@@ -179,9 +179,9 @@ describe('createAndroidPlatform', () => {
       endSave,
     });
     const data = new Blob([new Uint8Array(SAVE_CHUNK + 1)]);
-    await expect(
-      createAndroidPlatform(b).files.save({ suggestedName: 'x', data }),
-    ).rejects.toThrow('저장하지 못했어요');
+    await expect(createAndroidPlatform(b).files.save({ suggestedName: 'x', data })).rejects.toThrow(
+      '저장하지 못했어요',
+    );
     expect(endSave).toHaveBeenCalledTimes(1);
   });
 
