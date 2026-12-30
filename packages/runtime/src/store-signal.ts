@@ -12,7 +12,10 @@ export interface PersistedValue<T> {
   readonly value: ReadonlySignal<T>;
   /** 저장소에서 불러왔는지 */
   readonly loaded: ReadonlySignal<boolean>;
-  /** 값을 바꾸고 저장한다(화면은 즉시 바뀐다). 저장 실패 시 이전 값으로 되돌리고 예외 */
+  /**
+   * 값을 바꾸고 저장한다(화면은 즉시 바뀐다). 저장하지 못하면 마지막으로 저장된 값으로 되돌리고 예외를 던진다.
+   * 그 뒤 저장소를 다시 읽어 맞춘다
+   */
   set(next: T): Promise<void>;
   /**
    * 지금 값에서 고쳐 저장한다. 화면은 fn(화면의 값)으로 즉시 바뀐다. 저장된 값이 화면의 값과 다르면
@@ -35,6 +38,8 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
   if (hit) return hit as PersistedValue<T>;
 
   const value = signal<T>(def.defaults());
+  /** 저장소에 있다고 마지막으로 확인한 값. 화면의 값은 아직 저장되지 않았을 수 있다 */
+  let stored = value.value;
   const loaded = signal(false);
   let version = 0;
 
@@ -42,6 +47,7 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
     const v = ++version;
     const data = await getStorage().single(def).get();
     if (v !== version) return; // 더 나중 요청이 있었음
+    stored = data;
     batch(() => {
       value.value = data;
       loaded.value = true;
@@ -59,17 +65,18 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
 
   /** 화면을 next로 먼저 바꾸고 write로 저장한다. write는 실제로 저장한 값을 돌려준다 */
   const save = async (next: T, write: () => Promise<T>) => {
-    const prev = value.value;
     ++version;
     value.value = next;
     try {
       const written = await write();
+      stored = written;
       // 그사이 다른 저장이 값을 바꿨으면 그 값을 지우지 않는다(실패했을 때도 같다)
       if (value.value === next) value.value = written;
     } catch (e) {
-      if (value.value === next) value.value = prev;
-      // 위에서 처음 읽기를 무효로 했으므로 다시 읽는다. 아니면 기본값이 계속 보인다
-      if (!loaded.value) void safeReload();
+      // 저장 앞의 화면 값으로 되돌리지 않는다: 그 값도 저장하지 못한 것일 수 있다(D455)
+      if (value.value === next) value.value = stored;
+      // 다른 탭이 바꿨거나 위에서 처음 읽기를 무효로 했을 수 있어 다시 읽는다. 그사이 다음 저장이 시작되면 버린다
+      void safeReload();
       throw e;
     }
   };
@@ -88,7 +95,7 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
       await save(next, () =>
         getStorage()
           .single(def)
-          .update((stored) => (sameValue(stored, seen) ? next : fn(stored))),
+          .update((saved) => (sameValue(saved, seen) ? next : fn(saved))),
       );
     },
     reload,
