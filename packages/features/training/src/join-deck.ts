@@ -9,7 +9,6 @@ import {
   guessDeck,
   joinedAt,
   latestTurn,
-  replay,
   resolveScenario,
   type DeckEvidence,
   type SeenOwner,
@@ -32,6 +31,7 @@ import {
   records,
   setPlannedChoices,
   setPurpose,
+  purposeDecided,
   sinceReconnect,
   splitResumed,
   state,
@@ -39,8 +39,6 @@ import {
 
 /** 무인도. 발전 Pt는 이 시나리오에만 있다 */
 const ISLAND = 'mujinto';
-/** 덱·선택지·목적을 정하는 기록 */
-const DECIDES: ReadonlySet<string> = new Set(['deck', 'plan-choices', 'set-purpose']);
 type JoinMark = Extract<TrainingEntry, { kind: 'join-deck' }>;
 
 // ── 근거 ────────────────────────────────────────────────────────────────────
@@ -64,14 +62,20 @@ const typeOf = (id: string) => catalog.value?.support(id)?.type ?? null;
 
 // ── 덱 고르기 ───────────────────────────────────────────────────────────────
 
-/** 마지막으로 정한 것과 그 뒤에 사용자가 덱·선택지·목적을 고쳤는지 */
+/**
+ * 마지막으로 정한 것과 그 뒤에 사용자가 서포트를 고쳤는지. 덱 창은 늘 덱을 통째로 적으므로, 시나리오나 목적만 고친 것은
+ * 덱을 정한 것이 아니다
+ */
 const mark = computed(() => {
   const log = activeLog.value;
   const at = log.findLastIndex((e) => e.kind === 'join-deck');
   const last = at < 0 ? null : (log[at] as JoinMark);
-  const after = log.slice(at + 1).filter((e) => DECIDES.has(e.kind));
-  // 앱이 함께 적은 것은 표시와 같은 때에 적었다(`write`)
-  return { last, touched: after.some((e) => !last || e.at !== last.at) };
+  const decks = log
+    .slice(at + 1)
+    .flatMap((e) => (e.kind === 'deck' && e.deck.supports ? [e.deck.supports.join()] : []));
+  // 넣거나 되돌리며 함께 적은 것이 맨 앞이다(`write`)
+  const own = last && last.did !== 'close' ? decks[0] : EMPTY_DECK.supports.join();
+  return { last, touched: decks.some((x) => x !== own) };
 });
 const joined = computed(() => {
   const s = state.value;
@@ -153,7 +157,8 @@ function write(
     append({ kind: 'join-deck', ...mark }, undefined, at);
     editDeck(deck, at);
     setPlannedChoices(choices, at);
-    setPurpose(purpose, true, at);
+    // 사용자가 고른 목적은 그대로 둔다
+    if (!purposeDecided()) setPurpose(purpose, true, at);
     notice.value = { at, turn: turnNow() };
   });
 }
@@ -223,7 +228,9 @@ export function wireJoinDeck(): () => void {
       const ids = new Set(evidence.value.events.flatMap((e) => (e.kind === 'chara' ? [e.id] : [])));
       const [id] = ids;
       if (id && ids.size === 1)
-        untracked(() => append({ kind: 'deck-seen', deck: { trainee: id } }, TRAINEE_KEY));
+        untracked(() =>
+          append({ kind: 'deck-seen', deck: { trainee: id }, fromEvent: true }, TRAINEE_KEY),
+        );
     }),
     // 시나리오: 화면의 근거 → 지난번 것
     effect(() => {
@@ -252,17 +259,18 @@ function isOther({
   before: readonly TrainingEntry[];
   late: readonly TrainingEntry[];
 }) {
-  const was = replay(before, { scenarios: scenarios.value });
-  const [old, now] = [ownersOf(before), ownersOf(late)];
-  const { trainee, supports } = was.deck;
+  const old = ownersOf(before);
+  const known = new Set(old.map((e) => e.id));
+  // 끊기 전에도 보인 주인은 뺀다
+  const now = ownersOf(late).filter((e) => !known.has(e.id));
+  const { trainee, supports } = state.value.deck;
   const chara = (id: string | null) => (id && catalog.value?.card(id)?.characterId) || null;
   const mine = chara(trainee);
   const ids = new Set(now.flatMap((e) => (e.kind === 'chara' ? [chara(e.id)] : [])));
   // 옷이 다른 같은 우마무스메는 잘못 읽은 것일 수 있다
   if (mine && ids.size === 1 && !ids.has(null) && !ids.has(mine)) return true;
   if (!supports.every(Boolean)) return false;
-  const fit = (events: SeenOwner[]) =>
-    deckFit({ id: '', supports }, { menus: [], events, scenario: null }, typeOf);
-  const known = new Set(old.map((e) => e.id));
-  return !fit(old).strangers.length && fit(now.filter((e) => !known.has(e.id))).against === 'out';
+  const wrong = (events: SeenOwner[]) =>
+    deckFit({ id: '', supports }, { menus: [], events, scenario: null }, typeOf).against === 'out';
+  return !wrong(old) && wrong(now);
 }

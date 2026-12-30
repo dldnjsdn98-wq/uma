@@ -146,9 +146,11 @@ export function withoutUnread(hud: Hud, log: readonly TrainingEntry[] = []): Hud
 export function resumedAsOther(before: TrainingState, hud: Hud): 'yes' | 'unsure' | 'no' {
   const last = before.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
   if (!last) return 'no';
-  const seen = droppedTogether(last, hud, true);
+  // 가려진 칸(agree 0)은 앞에 낸 값 그대로다: 값이 줄지 않았으면 기다릴 까닭이 없다
+  const lower = last.stats.filter((v, i) => droppedStat(v, cleanStat(hud.stats[i]))).length;
+  if (lower < 2) return 'no';
   // 새 기록은 턴을 알 때 연다
-  return seen === 'yes' && hudTurn(hud) == null ? 'unsure' : seen;
+  return hudTurn(hud) == null ? 'unsure' : droppedTogether(last, hud, true);
 }
 
 /** 같은 육성으로 정해도 되는지: 턴을 알고, 아직 못 읽은 칸이 모두 줄었더라도 둘이 되지 않는다 */

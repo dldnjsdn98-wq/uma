@@ -274,6 +274,18 @@ describe('이어받을 덱을 고른다', () => {
     expect(J.joinLinked.value).toBeNull();
   });
 
+  it('시나리오나 목적만 고친 것은 덱을 정한 것이 아니다. 고른 목적은 덱을 넣어도 그대로다', async () => {
+    await join();
+    S.editDeck({ ...deck(), scenario: 'uaf' });
+    S.setPurpose('main');
+    expect(names()).toHaveLength(2);
+    act('join-use:factor');
+    expect(deck().supports).toEqual(FACTOR);
+    expect(S.state.value.purpose).toBe('main');
+    act('join-undo');
+    expect(S.state.value.purpose).toBe('main');
+  });
+
   it('유형이 어긋난 후보는 권하지 않는다', async () => {
     const c = await join();
     // 스피드가 셋: 본육성 덱에는 하나뿐이다
@@ -351,6 +363,22 @@ describe('저절로 채우는 것', () => {
     expect(deck().scenario).toBe('uaf');
   });
 
+  it('턴보다 먼저 읽은 이벤트로 안 육성마가 새 기록으로 옮겨가도 이어받은 육성이다', async () => {
+    const c = await join();
+    const first = S.activeId.value!;
+    S.stopLive();
+    const d = await connect();
+    d.event('chara 100501 1');
+    expect(deck().trainee).toBe('100501');
+    d.turn(60, {}, -200);
+    d.turn(61, {}, -199);
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(2));
+    expect(deck().trainee).toBe('100501');
+    expect(J.joinOffer.value?.kind).toBe('ask');
+    void c;
+  });
+
   it('멈춰 둔 옛 기록을 열어 보기만 하면 아무것도 적지 않는다', async () => {
     const c = await join();
     c.event('chara 100201 1');
@@ -394,6 +422,41 @@ describe('다시 연결한 뒤 근거가 어긋나면 새 기록으로', () => {
     expect(S.state.value.turns.map((t) => t.turn)).toEqual([40]);
     // 새 기록은 이어받은 육성이라 덱을 묻는다
     expect(J.joinOffer.value?.kind).toBe('ask');
+  });
+  it('육성마를 잘못 적어 둔 같은 육성은 가르지 않는다: 끊기 전에도 보였거나, 다시 연결한 뒤 고쳤다', async () => {
+    await S.startSession({ trainee: '100101', supports: MAIN });
+    const a = await connect();
+    a.turn(1);
+    a.turn(20);
+    a.event('chara 100501 1');
+    S.stopLive();
+    const first = S.activeId.value!;
+    const c = await connect();
+    c.turn(21);
+    c.event('chara 100501 2');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(S.activeId.value).toBe(first);
+
+    const again2 = await again();
+    again2.c.turn(21);
+    S.editDeck({ trainee: '100501' });
+    again2.c.event('chara 100501 3');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(S.activeId.value).toBe(again2.first);
+  });
+  it('갈라진 새 기록에서 덱을 넣은 뒤 되돌려도 앞 기록의 덱은 그대로다', async () => {
+    const { first, c } = await again();
+    S.setPurpose('factor');
+    c.turn(40);
+    c.event('chara 100501 1');
+    await vi.waitFor(() => expect(S.rolledFrom.value).toBe(first));
+    act('join-use:factor');
+    expect(deck().supports).toEqual(FACTOR);
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(deck()).toMatchObject({ trainee: '100101', supports: MAIN });
+    expect(S.state.value).toMatchObject({ purpose: 'factor', planned: [] });
+    expect(S.state.value.turns.at(-1)!.turn).toBe(40);
   });
   it('같은 육성의 이벤트, 옷만 다른 같은 우마무스메, 한 번뿐인 덱 밖 서포트는 그대로다', async () => {
     const { first, c } = await again();

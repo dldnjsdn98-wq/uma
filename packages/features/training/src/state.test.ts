@@ -34,6 +34,8 @@ vi.mock('./data.ts', async () => {
           : [],
     ),
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined },
   };
 });
@@ -2239,6 +2241,49 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
     await undone;
     expect(S.state.value.menus[20]!.map((r) => r.selected)).toEqual(['wit', 'speed']);
     expect(titles()).toEqual(['앞 육성의 이벤트', '되돌리는 사이의 이벤트']);
+    S.stopLive();
+  });
+
+  it('멈췄다 이은 뒤 패널이 칸을 가려도 같은 육성은 그대로 이어 적는다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    c.hud('h1', '주니어급 11월 전반', [440, 330, 389, 260, 300]);
+    S.pauseLive(true);
+    S.pauseLive(false);
+    // 가린 칸은 앞에 낸 값 그대로 온다
+    c.hud('h2', '주니어급 11월 후반', [450, 330, 389, 260, 300], [2, 3, 4]);
+    expect(turns()).toEqual([20, 21, 22]);
+    expect(S.activeId.value).toBe(first);
+    S.stopLive();
+  });
+
+  it('끝까지 견주지 못한 채 다음 육성이 시작되면, 이어 적은 턴은 앞 기록에 남는다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    c.hud('h1', APRIL, [610, 340, 520, null, null]);
+    c.hud('h2', '클래식급 8월 후반', [630, 345, 540, null, null]);
+    c.event('e1', '앞 육성의 마지막 이벤트');
+    c.hud('h3', '주니어급 데뷔 이전', [90, 80, 85, 70, 80]);
+    c.stay(3000);
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(turns()).toHaveLength(1));
+    expect(titles()).toEqual([]);
+    await S.openSession(first);
+    expect(turns()).toEqual([20, 39, 40]);
+    S.stopLive();
+  });
+
+  it('다시 연결한 뒤 앞 기록의 것을 고친 것은 앞 기록에 남는다', async () => {
+    const { first } = await begin();
+    const key = S.activeLog.value.find((e) => e.kind === 'event')!.key;
+    const c = await connect();
+    S.rejectEntry(key);
+    c.hud('h1', APRIL, OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(turns()).toEqual([39]));
+    expect(S.activeLog.value.some((e) => e.kind === 'reject')).toBe(false);
+    await S.openSession(first);
+    expect(S.activeLog.value.some((e) => e.kind === 'reject')).toBe(true);
     S.stopLive();
   });
 });

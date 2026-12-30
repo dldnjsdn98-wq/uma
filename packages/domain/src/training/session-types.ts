@@ -103,7 +103,8 @@ export type TrainingEntryBody =
       /** 습득 화면에서 '획득'으로 보였는지(모르면 생략) */
       acquired?: boolean | null;
     }
-  | { kind: 'deck-seen'; deck: Partial<TrainingDeck> }
+  /** fromEvent = 시작 화면이 아니라 이벤트의 주인으로 안 것(TRN-18) */
+  | { kind: 'deck-seen'; deck: Partial<TrainingDeck>; fromEvent?: true }
   | ({ kind: 'factor' } & FactorRead)
   /** 그 턴에 눌러 본 훈련 모두(추정 행동에 쓴다, D169). 턴마다 하나: key `menu:<턴>` */
   | { kind: 'menu'; turn: number; reads: readonly MenuGains[] }

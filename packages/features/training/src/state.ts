@@ -756,8 +756,12 @@ function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) 
     return reads.length ? [{ ...e, reads }] : [];
   });
   // 앞 기록을 끝냈거나 그 기록의 턴을 고친 것은 앞 기록의 것이다
+  const keys = new Set(from.log.map((e) => e.key));
   const stays = (e: TrainingEntry) =>
-    e.kind === 'end' || e.kind === 'reopen' || (e.kind === 'set-turn' && e.turn <= last);
+    e.kind === 'end' ||
+    e.kind === 'reopen' ||
+    (e.kind === 'set-turn' && e.turn <= last) ||
+    ('target' in e && keys.has(e.target));
   return { stay: late.filter(stays), mine: late.filter((e) => !stays(e)) };
 }
 /** 견줄 앞 기록의 상태. 다시 연결한 뒤에 고친 턴도 넣는다 */
@@ -785,7 +789,18 @@ export function sinceReconnect(log = activeLog.value) {
   return { before: from.log, late: mine };
 }
 /** 다시 연결한 때부터의 것을 옮겨 연 기록. [되돌리기]가 읽은 것을 모두 앞 기록에 붙인다 */
-let splitOff: { from: string; to: string } | null = null;
+let splitOff: { from: string; to: string; at: number } | null = null;
+/** 새 기록에서 정한 덱과 계획은 앞 기록의 것을 덮으므로 [되돌리기]로 옮기지 않는다 */
+const PLANS: ReadonlySet<string> = new Set([
+  'deck',
+  'plan-choices',
+  'set-purpose',
+  'join-deck',
+  'scenario-guess',
+  'race-entries',
+  'aptitudes',
+  'link-parent',
+]);
 /** 마지막으로 떠난 기록과 그때의 내용 */
 let left: { id: string | null; log: readonly TrainingEntry[] } = { id: null, log: [] };
 
@@ -798,7 +813,7 @@ export async function undoRollover(): Promise<void> {
   const cur = activeId.value;
   const moved = movedOut;
   // 다시 연결하며 갈라졌으면 그 뒤에 읽은 것도 앞 기록의 것이다. 시작 화면의 덱만 뺀다: 하던 육성에는 적지 않는다(D132)
-  const split = splitOff?.from === prev && splitOff.to === cur;
+  const split = splitOff?.from === prev && splitOff.to === cur ? splitOff : null;
   rolledFrom.value = null;
   if (!prev) return;
   newRun?.dismiss(prev);
@@ -807,7 +822,7 @@ export async function undoRollover(): Promise<void> {
   if (split && activeId.value === prev && left.id === cur) {
     for (const e of left.log)
       if (e.kind === 'menu') for (const r of e.reads) recordMenu(r, e.turn);
-      else if (e.kind !== 'deck-seen')
+      else if (e.kind === 'deck-seen' ? e.fromEvent : e.at < split.at || !PLANS.has(e.kind))
         activeLog.value = compactLog([...activeLog.value, { ...e, seq: nextSeq(activeLog.value) }]);
     await persistNow();
   }
@@ -922,20 +937,27 @@ export async function startLive(source: FrameSource): Promise<void> {
   };
   /** 시작 화면 뒤 육성 메인이 이어지기 시작한 때 */
   let backAt: number | null = null;
+  /** 다시 연결한 뒤에 적은 턴보다 되돌아갔다: 그 턴들은 앞 육성의 것이고 이제 새 육성이 시작됐다 */
+  const turnedBack = (xs: readonly { body: TrainingEntryBody }[]) => {
+    const turn = xs[0]?.body.kind === 'hud' ? hudTurn(xs[0].body) : null;
+    const read = sinceReconnect()?.late.some((e) => e.kind === 'hud');
+    return !!read && turn !== null && turn < (latestTurn(state.value)?.turn ?? 0);
+  };
   /** 새 세션으로 넘어간다(덱은 비운 채). 이전 세션은 지우지 않고 남겨 [되돌리기]로 돌아갈 수 있다 */
   const rollOver = (
     xs: { key: string; body: TrainingEntryBody }[],
     // 다시 연결한 뒤 처음 견준 것이면 그사이에 읽은 이벤트와 힌트도 새 육성의 것이다
-    split = resumedHere()?.checked === false,
+    split = resumedHere()?.checked === false && !turnedBack(xs),
   ) => {
     if (asked === switches) return;
     // 끝낸 기록의 것이 아니고, 시작 화면을 봤으면 그 뒤에 읽은 것만 옮긴다(`takeEarly`)
     split &&= !state.value.ended && !startSeen();
     const prev = activeId.value;
     if (diagOn.value) debugLog('UmaCapture session new-run');
+    const at = Date.now();
     const opened = () => {
       for (const x of xs) append(x.body, `${conn}:${x.key}`);
-      splitOff = split ? { from: prev!, to: activeId.value! } : null;
+      splitOff = split ? { from: prev!, to: activeId.value!, at } : null;
       resumed = null;
     };
     rollover = startSession(undefined, opened, split ? takeResumed : undefined).then((kept) => {
