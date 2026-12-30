@@ -153,8 +153,9 @@ export async function readRegion(
   // 연두 띠는 둘 다 획이 끊겨서 따로 읽는다(D165). 못 읽으면 다른 띠처럼 읽는다
   const green = opts.white ? inkOnGreenBand(img) : null;
   let best = green ? await read(green) : { text: '', conf: 0 };
-  if (!best.text) best = await read(binarizeForOcr(img));
-  if (opts.white && !(green && best.text)) {
+  const onGreen = !!best.text;
+  if (!onGreen) best = await read(binarizeForOcr(img));
+  if (opts.white && !onGreen) {
     const alt = await read(binarizeWhitish(img));
     if (alt.text && (!best.text || alt.conf > best.conf)) best = alt;
   }
