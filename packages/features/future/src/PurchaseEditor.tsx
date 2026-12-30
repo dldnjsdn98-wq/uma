@@ -37,7 +37,9 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
     count.value = e.count;
   };
   const pkgOf = (id: string): FuturePackage | undefined => packages.find((p) => p.id === id);
-  const save = (next: PurchaseEntryValue[]) => plan.update((c) => ({ ...c, purchases: next }));
+  /** 그려 둔 목록이 아니라 저장된 최신 목록을 고친다(잇달아 고칠 때 앞의 변경을 되돌리지 않게, D460) */
+  const save = (change: (cur: PurchaseEntryValue[]) => PurchaseEntryValue[]) =>
+    plan.update((c) => ({ ...c, purchases: change(c.purchases) }));
   const selected = pkgOf(pkgId);
   const periodic = selected?.effect.kind === 'dailyJewels';
   const invalid = !selected || (from.value !== null && to.value !== null && from.value > to.value);
@@ -50,13 +52,15 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
       to: to.value,
       count: periodic ? count.value : null,
     };
-    const next = editing.value
-      ? entries.map((e) => (e.id === editing.value ? row : e))
-      : [...entries, row];
     const msg = editing.value ? m.actions.saved : m.actions.added;
     // 저장이 끝나기 전에 다시 누르면 같은 줄이 두 번 들어간다
     saving.value = true;
-    const job = save(next).finally(() => (saving.value = false));
+    const job = save((cur) =>
+      // 고치는 사이 지워진 줄이면(다른 탭) 입력을 잃지 않게 다시 넣는다
+      cur.some((e) => e.id === row.id)
+        ? cur.map((e) => (e.id === row.id ? row : e))
+        : [...cur, row],
+    ).finally(() => (saving.value = false));
     const sent = { edit: editing.value, count: count.value };
     // 저장하는 동안 다른 줄을 열거나 값을 바꿨으면 그 입력은 지우지 않는다
     const done = () => {
@@ -79,7 +83,9 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
         onEdit={startEdit}
         onRemove={(id) => {
           if (editing.value === id) resetForm();
-          save(entries.filter((x) => x.id !== id)).catch(() => toast.error(m.actions.saveFailed));
+          save((cur) => cur.filter((x) => x.id !== id)).catch(() =>
+            toast.error(m.actions.saveFailed),
+          );
         }}
       />
       <FieldGrid>
