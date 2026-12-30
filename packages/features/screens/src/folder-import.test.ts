@@ -66,6 +66,38 @@ describe('저장 실패', () => {
     const r = await importFolderFiles(deps, settings, [shot('a.png')]);
     expect(r).toMatchObject({ added: [], failed: 1 });
   });
+
+  it('저장하지 못한 파일은 감시가 다시 알리면 넣고, 넣은 파일은 다시 넣지 않는다(D465)', async () => {
+    const { deps, settings } = await setup();
+    const full = new DOMException('가득 참', 'QuotaExceededError');
+    const put = vi.spyOn(deps.items, 'put').mockRejectedValueOnce(full);
+    const files = [shot('a.png'), shot('b.png')];
+    const r1 = await importFolderFiles(deps, settings, files);
+    expect(r1).toMatchObject({ failed: 1, duplicate: 0 });
+    expect(r1.added.map((e) => e.value.name)).toEqual(['b.png']);
+    put.mockRestore();
+    const r2 = await importFolderFiles(deps, settings, files);
+    expect(r2).toMatchObject({ failed: 0, duplicate: 1 });
+    expect(r2.added.map((e) => e.value.name)).toEqual(['a.png']);
+    expect(await deps.items.list()).toHaveLength(2);
+  });
+
+  it('이미지로 읽지 못한 파일은 다시 알려도 또 시도하지 않는다', async () => {
+    const { deps, settings } = await setup();
+    const broken = new File(['깨짐'], 'x.png', { type: 'image/png', lastModified: 1000 });
+    expect(await importFolderFiles(deps, settings, [broken])).toMatchObject({ rejected: 1 });
+    expect(await importFolderFiles(deps, settings, [broken])).toMatchObject({
+      rejected: 0,
+      duplicate: 1,
+    });
+  });
+
+  it('받은 표시를 못 남겨도 넣은 결과를 알린다', async () => {
+    const { deps, settings } = await setup();
+    vi.spyOn(settings, 'update').mockRejectedValue(new Error('실패'));
+    const r = await importFolderFiles(deps, settings, [shot('a.png')]);
+    expect(r.added).toHaveLength(1);
+  });
 });
 
 describe('폴더 파일 표시', () => {
