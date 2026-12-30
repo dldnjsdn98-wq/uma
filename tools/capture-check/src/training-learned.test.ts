@@ -112,6 +112,18 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     expect(last(events).map(brief)).toEqual(NAMES.map((n) => [n, 3, null, false]));
   }, 60_000);
 
+  it('배운 줄은 − 자리만 가려져도 배운 것이다. 처음부터 가려졌으면 배운 것으로 굳히지 않는다(D408)', async () => {
+    const after = await load('skill_buy_after');
+    const minus: NormRect[] = [[0.712, 0.33, 0.02, 0.5]];
+    const frames = Array.from({ length: 7 }, () => after);
+    const seen = await run(frames, (k) => (k >= 3 && k < 5 ? minus : []));
+    const learned = seen.filter((e) => e.acquired).map((e) => e.key);
+    expect(learned.length).toBeGreaterThan(0);
+    for (const e of last(seen)) if (learned.includes(e.key)) expect(e.acquired).toBe(true);
+    expect(seen.filter((e) => learned.includes(e.key))).toHaveLength(learned.length);
+    expect((await run(frames, () => minus)).some((e) => e.acquired)).toBe(false);
+  }, 60_000);
+
   it('확인 창을 보고 완료 창이 뜨면 배운 것으로 한 번 낸다. 스킬 화면의 줄과 key가 다르다', async () => {
     const [picked, confirm, done] = [
       await load('skill_buy_selected'),
