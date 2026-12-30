@@ -87,6 +87,18 @@ describe('목표 지우기와 되돌리기', () => {
     expect(restoreGoals(back.state, two.removed, back.log).state).toEqual(before);
   });
 
+  it('다른 목표를 고른 뒤 되돌리면, 그다음에 지운 쓰던 목표도 쓰던 상태로 돌아온다(D450)', () => {
+    // a를 지워 앱이 b를 골랐지만 사용자는 c를 골랐고, 그 뒤 a를 되돌렸다
+    const one = del(make('abc', 'a'), 'a');
+    expect(one.state.activeId).toBe('b');
+    const back = restoreGoals(activate(one.state, 'c'), one.removed, one.log);
+    expect(back.state.activeId).toBe('c');
+    // 이번에는 사용자가 직접 고른 b를 지웠다가 되돌린다. 예전에 쓰던 a가 아니라 b로 돌아와야 한다
+    const before = activate(back.state, 'b');
+    const two = del(before, 'b', back.log);
+    expect(undo(two.state, two)).toEqual(before);
+  });
+
   it('두 번 되돌려도 겹치지 않는다', () => {
     const r = del(make('ab', 'a'), 'a');
     const once = undo(r.state, r);

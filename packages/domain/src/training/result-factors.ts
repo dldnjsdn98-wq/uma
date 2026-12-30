@@ -87,6 +87,14 @@ function merge(into: ResultFactor[], rows: readonly ResultFactor[]): void {
   }
 }
 
+/** `person`이 `top`의 부모·조부모로 아래에 나왔는지(D423) */
+function isBelow(person: Group, top: Group): boolean {
+  // 집합은 도는 동안 더한 것도 이어서 돌고, 이미 본 사람은 다시 넣지 않는다
+  const seen = new Set(top.below);
+  for (const g of seen) for (const x of g.below) seen.add(x);
+  return seen.has(person);
+}
+
 export function resultFactors(
   factors: readonly ResultFactor[],
   log: readonly TrainingEntry[],
@@ -110,7 +118,7 @@ export function resultFactors(
       groups.push(g);
     } else dropped += b.rows.filter((f) => f.name).length;
     // 다른 사람 아래에 나왔으면 그 사람의 부모다. 읽은 순서라 거꾸로 올려 본 것일 수 있어, 이미 위에 있던 사람은 그대로 둔다
-    if (g && above && g !== above && !g.below.has(above)) {
+    if (g && above && g !== above && !isBelow(above, g)) {
       above.below.add(g);
       g.own = false;
     }

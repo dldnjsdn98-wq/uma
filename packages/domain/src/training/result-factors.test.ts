@@ -16,6 +16,12 @@ const PARENT: Row[] = [
   ['Never Say Never', 2, 'green'],
   ['직선 달인', 2],
 ];
+const GRAND: Row[] = [
+  ['파워', 1, 'blue'],
+  ['중거리', 3, 'red'],
+  ['정열의 바람', 1, 'green'],
+  ['터다지기', 1],
+];
 
 /** 스크롤 한 번씩 읽은 줄 → 기록과 상태의 인자 */
 function read(...parts: (Row[] | 'hud')[]) {
@@ -77,6 +83,15 @@ describe('결과 인자를 사람마다 나누기', () => {
     expect(read(OWN, [...whites, blue!, red!, green!]).people).toEqual([names(OWN)]);
     expect(read([...OWN, ...PARENT], [...PARENT, ...OWN]).people).toEqual([names(OWN)]);
     expect(read(PARENT, [...OWN, ...PARENT]).people).toEqual([names(OWN)]);
+  });
+
+  it('조부모까지 내려 읽은 뒤 본인으로 바로 올라가도 본인을 부모로 보지 않는다(D423)', () => {
+    const down = [...OWN, ...PARENT, ...GRAND];
+    expect(read(down, [...GRAND, ...OWN]).people).toEqual([names(OWN)]);
+    // 위아래로 여러 번 오가도 끝나고 본인만 남는다
+    expect(read(down, [...GRAND, ...PARENT, ...OWN], [...GRAND, ...OWN, ...GRAND]).people).toEqual([
+      names(OWN),
+    ]);
   });
 
   it('청·적이 같아도 녹이 다르면 다른 사람이다', () => {

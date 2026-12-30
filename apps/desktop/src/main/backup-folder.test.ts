@@ -71,4 +71,18 @@ describe('자동 백업 폴더', () => {
     await f.write({ name: 'a.zip', data: new TextEncoder().encode('new').buffer });
     expect(await readFile(join(dir, 'a.zip'), 'utf8')).toBe('new');
   });
+
+  it('같은 이름을 겹쳐 써도 오류 없이 온전한 파일 하나만 남는다(D427)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'uma-backup-'));
+    const f = createBackupFolder(() => dir);
+    const bodies = ['a', 'b', 'c'].map((c) => c.repeat(2_000_000));
+    const writes = bodies.map((b) =>
+      f.write({ name: 'a.zip', data: new TextEncoder().encode(b).buffer }),
+    );
+    // 쓰는 중의 임시 파일은 목록에 나오지 않는다
+    expect((await f.list()).every((x) => x.name === 'a.zip')).toBe(true);
+    await Promise.all(writes);
+    expect(await readdir(dir)).toEqual(['a.zip']);
+    expect(bodies.includes(await readFile(join(dir, 'a.zip'), 'utf8'))).toBe(true);
+  });
 });

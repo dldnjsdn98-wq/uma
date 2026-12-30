@@ -348,6 +348,44 @@ describe('확인한 값이 있는 주자에 이어 읽기(D351)', () => {
     expect(runner).toEqual(confirmed);
   });
 
+  /** 드로어를 연 채로 다음 사진을 이어 읽는다 */
+  async function readMore(read: PhotoRead) {
+    mocks.readFiles.mockResolvedValueOnce([read]);
+    fireEvent.click(button('사진에서 읽기'));
+    await settle();
+  }
+  const skills = (...exact: string[]) => ({ skills: { exact, guess: [], unknown: [] } });
+  /** 첫 장을 읽은 뒤 다른 우마무스메의 사진으로 덮어쓴다. 되돌리는 함수를 준다 */
+  async function overwrite(from = confirmed) {
+    toast.clear();
+    await readNext(from, next(skills('9')));
+    await readMore(next({ stats: OTHER, cardIds: ['2'], ...skills('11') }));
+    fireEvent.click(button('이 주자에 덮어쓰기'));
+    await settle();
+    return toast.visible.value.at(-1)!.action!.onClick;
+  }
+
+  it('덮어쓰기를 되돌린 뒤 같은 주자의 다음 장을 읽으면 첫 장의 확인 안 한 스킬이 남는다(D413)', async () => {
+    const undo = await overwrite();
+    undo();
+    await settle();
+    expect(runner).toMatchObject({ skillIds: ['7', '8', '9'], review: ['skill:9'] });
+    await readMore(next(skills('10')));
+    expect(runner).toMatchObject({
+      skillIds: ['7', '8', '9', '10'],
+      review: ['skill:9', 'skill:10'],
+    });
+  });
+
+  it('되돌리기의 저장이 실패하면 덮어쓴 주자의 다음 장을 이어 붙인다(D413)', async () => {
+    const undo = await overwrite({ ...confirmed, cardId: null });
+    mocks.saveRunner.mockResolvedValueOnce(false);
+    undo();
+    await settle();
+    await readMore(next({ stats: OTHER, cardIds: ['2'], ...skills('12') }));
+    expect(runner.skillIds).toEqual(['11', '12']);
+  });
+
   it('덮어쓰기의 저장이 실패하면 그대로 두고 다시 누를 수 있다', async () => {
     await readNext(confirmed, next({ stats: OTHER }));
     mocks.saveRunner.mockResolvedValueOnce(false);

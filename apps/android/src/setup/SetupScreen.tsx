@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import type { MutableRef } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
   ANDROID_CAPTURE_DEFAULTS,
   type AndroidBridge,
@@ -79,16 +80,22 @@ type CaptureState =
 /**
  * 캡처 점검(완료 기준 1): [시험하기]로 캡처를 켜고, 게임으로 가서 몇 초 뒤 돌아와 [결과 보기]를 누른다.
  * 네이티브가 본 프레임 수와 거의 검은 프레임 수만 센다(그림은 남기지 않음). 검은 프레임이 있으면 게임이 캡처를 막는 것.
+ * `trial`은 켜 달라고 한 때부터 끌 때까지 참이다. 그대로 나가면 SetupScreen이 끈다(D428).
  */
-function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
+function CaptureRow({ bridge, trial }: { bridge: AndroidBridge; trial: MutableRef<boolean> }) {
   const [r, setR] = useState<CaptureState>({ state: 'idle' });
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
+    trial.current = true;
     try {
       const { started } = await bridge.capture.start(ANDROID_CAPTURE_DEFAULTS);
+      // 기다리는 사이 나갔다: 늦게 켜진 것을 끈다
+      if (started && !trial.current) return void bridge.capture.stop().catch(() => undefined);
+      trial.current = started;
       setR({ state: started ? 'running' : 'canceled' });
     } catch {
+      trial.current = false;
       setR({ state: 'none' });
     } finally {
       setBusy(false);
@@ -99,6 +106,7 @@ function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
     try {
       const s = await bridge.capture.stats();
       await bridge.capture.stop();
+      trial.current = false;
       setR(s.frames === 0 ? { state: 'none' } : { state: 'done', ...s });
     } finally {
       setBusy(false);
@@ -158,6 +166,16 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [refresh]);
 
+  const trial = useRef(false);
+  /** 돌고 있는 시험 캡처를 끈다. 끄지 못해도 앱은 열려야 하므로 오류는 삼킨다 */
+  const stopTrial = useCallback(async () => {
+    if (!trial.current) return;
+    trial.current = false;
+    await bridge.capture.stop().catch(() => undefined);
+  }, [bridge]);
+  useEffect(() => () => void stopTrial(), [stopTrial]);
+  const openApp = () => (trial.current ? void stopTrial().then(props.onDone) : props.onDone());
+
   const act = (fn: () => Promise<unknown>) => () => void fn().finally(refresh);
   const next = perm && nextRequired(perm);
   const allow = {
@@ -200,7 +218,7 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
           </Row>
         </Group>
         <Group title={M.trial}>
-          <CaptureRow bridge={bridge} />
+          <CaptureRow bridge={bridge} trial={trial} />
           <Row label={M.bubble} use={M.bubbleUse} help={M.bubbleHelp}>
             <Button
               size="sm"
@@ -228,7 +246,7 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
             {M.next[next]}
           </Button>
         )}
-        <Button variant={next ? 'secondary' : 'primary'} size="lg" block onClick={props.onDone}>
+        <Button variant={next ? 'secondary' : 'primary'} size="lg" block onClick={openApp}>
           {M.openApp}
         </Button>
       </div>

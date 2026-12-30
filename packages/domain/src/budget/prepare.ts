@@ -133,11 +133,13 @@ export function purchaseLower(skills: BudgetSkills, id: string): string[] {
 
 /**
  * 행의 자동 비용(힌트 Lv + 아직 사지 않은 하위 단계). 구입장(T13)과 육성 도우미(T15) 힌트 표가 같이 쓴다.
- * rows는 하위 단계의 힌트 Lv·습득 여부를 찾는 데만 쓴다.
+ * rows는 하위 단계의 힌트 Lv·습득 여부를 찾는 데만 쓴다. 같은 스킬이 여러 줄이면 습득한 줄이 먼저고,
+ * 확인하지 않은(`reviewed: false`) 습득은 배운 것으로 치지 않는다(D424).
  */
 export function autoCost(
   row: Pick<BudgetRow, 'skillId' | 'hintLv'>,
-  rows: readonly Pick<BudgetRow, 'skillId' | 'hintLv' | 'owned'>[],
+  rows: readonly (Pick<BudgetRow, 'skillId' | 'hintLv' | 'owned'> &
+    Partial<Pick<BudgetRow, 'reviewed'>>)[],
   skills: BudgetSkills,
   discount = 0,
 ): number | null {
@@ -145,8 +147,12 @@ export function autoCost(
   const skill = skills.byId(row.skillId);
   if (!skill) return null;
   const lower = purchaseLower(skills, row.skillId).map((id) => {
-    const r = rows.find((x) => x.skillId === id);
-    return { base: skills.byId(id)?.cost ?? null, hintLv: r?.hintLv ?? null, owned: r?.owned };
+    const same = rows.filter((x) => x.skillId === id);
+    return {
+      base: skills.byId(id)?.cost ?? null,
+      hintLv: (same.find((x) => !x.owned) ?? same[0])?.hintLv ?? null,
+      owned: same.some((x) => x.owned && x.reviewed !== false),
+    };
   });
   return purchaseCost({ base: skill.cost, hintLv: row.hintLv }, lower, discount);
 }

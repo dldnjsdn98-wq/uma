@@ -30,27 +30,39 @@ export interface FolderImportResult extends AddResult {
   duplicate: number;
 }
 
-/** 폴더에서 온 파일을 넣는다. 이미 받은 파일은 건너뛰고, 받은 파일은 표시를 남긴다. */
+/**
+ * 폴더에서 온 파일을 넣는다. 이미 받은 파일은 건너뛰고, 받은 파일은 표시를 남긴다.
+ * 저장하지 못한 파일(공간 부족 등)은 표시하지 않는다: 감시는 앱을 다시 켤 때 같은 파일을 또 알릴 수 있고
+ * (더 이른 파일이 쓰는 중이라 기준 시각을 올리지 못한 때), 그때 다시 넣는다(D465).
+ */
 export async function importFolderFiles(
   deps: ScreensDeps,
   settings: SingleStore<FolderImportSettings>,
   files: readonly File[],
 ): Promise<FolderImportResult> {
   const seen = new Set((await settings.get()).seen);
-  const fresh: File[] = [];
   const keys: string[] = [];
-  let duplicate = 0;
+  const result: FolderImportResult = {
+    added: [],
+    rejected: 0,
+    tooLarge: 0,
+    failed: 0,
+    duplicate: 0,
+  };
   for (const f of files) {
     const key = folderFileKey(f);
     if (seen.has(key)) {
-      duplicate++;
+      result.duplicate++;
       continue;
     }
     seen.add(key);
-    keys.push(key);
-    fresh.push(f);
+    const r = await addScreens(deps, [f], 'folder');
+    if (!r.failed) keys.push(key);
+    result.added.push(...r.added);
+    result.rejected += r.rejected;
+    result.tooLarge += r.tooLarge;
+    result.failed += r.failed;
   }
-  const result = await addScreens(deps, fresh, 'folder');
   if (keys.length) {
     // 표시를 못 남겨도 사진을 넣은 결과(실패 포함)는 돌려준다
     await settings
@@ -60,7 +72,7 @@ export async function importFolderFiles(
       })
       .catch((e) => log.warn('받은 파일 표시를 저장하지 못했습니다', (e as Error).message));
   }
-  return { ...result, duplicate };
+  return result;
 }
 
 export interface AutoImportOptions {
