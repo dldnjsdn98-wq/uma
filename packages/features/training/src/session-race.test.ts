@@ -175,6 +175,24 @@ describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록
     await expectKept(2, [first]);
   });
 
+  it('[새 육성 시작]을 거듭 눌러도 새 기록은 하나다(D447)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const on = await connect();
+    on(hud('h1', 6, OLD));
+    S.endSession();
+    on(hud('h2', 11, NEW));
+    await S.persistNow();
+    const count = S.records.value.length;
+    const first = S.startNextRun();
+    expect(S.startingNext.value).toBe(true);
+    await wait(5);
+    await Promise.all([first, S.startNextRun(), S.startNextRun()]);
+    await settle();
+    expect(S.startingNext.value).toBe(false);
+    expect(S.records.value).toHaveLength(count + 1);
+    expect(turns()).toEqual([1]);
+  });
+
   it('끝낸 육성의 남은 턴은 [새 육성 시작]으로 옮기지 않는다: 기록은 둘뿐이고 또 넘어가지 않는다(D101)', async () => {
     await S.startSession({ trainee: '100101' });
     const first = S.activeId.value!;
