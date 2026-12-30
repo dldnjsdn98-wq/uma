@@ -1,10 +1,9 @@
-/** 추천 요약(사용·남는 Pt·균형)과 계산 근거 */
+/** 추천에 대해 알릴 것(오류, 확인할 우선 구매, 균형)과 계산 근거 */
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import type { ExcludeReason } from '@uma/domain/budget';
-import { Badge, Collapsible, Notice, Stat, StatRow } from '@uma/ui';
+import { Badge, Collapsible, HelpIcon, Notice } from '@uma/ui';
 import { m } from './messages.ts';
 import { budgetState, currentPlan, guideTargets } from './state.ts';
-import { fmtInt } from './view.ts';
+import { needsCheck } from './view.ts';
 
 /** 추천에 든 그 분야 스킬 수(회복량이 있는 스킬 / 종반 가속 스킬) */
 const pickedIn = (
@@ -12,35 +11,30 @@ const pickedIn = (
   kind: 'recovery' | 'acceleration',
 ) => items.filter((c) => (kind === 'recovery' ? c.recoveryPct > 0 : c.lateAccel)).length;
 
-/** 사람이 확인하면 풀리는 제외 사유 */
-const NEEDS_CHECK: ReadonlySet<ExcludeReason> = new Set(['unresolved', 'unreviewed', 'no-cost']);
-
 export function Summary() {
   const plan = currentPlan.value;
-  const s = budgetState.value.value;
   const r = plan?.result;
   if (!r) return null;
   // 확인하면 계산에 들어가는 것만 알린다(조건이 맞지 않는 스킬은 계산 제외 목록에 있다)
-  const held = plan.held.filter((c) => NEEDS_CHECK.has(c.reason!)).map((c) => c.name);
+  // 추천이 하나도 없으면 제목과 큰 버튼이 확인하라고 말한다
+  const held = r.ok && r.items.length ? plan.held.filter(needsCheck).map((c) => c.name) : [];
   if (!r.ok)
     return (
       <p class="uma-field__error" role="alert">
         {m.error(r.error)}
       </p>
     );
+  // 추천한 것이 없으면 균형을 말할 것도 없다
+  const balance = r.items.length ? r.balance : [];
+  if (!held.length && !balance.length) return null;
   return (
-    <div class="spb-stack">
-      <StatRow>
-        <Stat label={m.stats.used} value={fmtInt(r.cost)} unit={`/ ${fmtInt(s.points)} Pt`} />
-        <Stat label={m.stats.left} value={fmtInt(r.remaining)} unit="Pt" accent />
-        <Stat label={m.stats.picks} value={r.items.length} unit={m.stats.picksUnit} />
-      </StatRow>
+    <div class="spb-stack spb-stack--tight">
       {held.length > 0 && <Notice tone="warn">{m.held(held)}</Notice>}
-      {r.balance.length > 0 && (
+      {balance.length > 0 && (
         <div class="spb-stack spb-stack--tight" role="status" data-testid="spb-balance">
-          {r.balance.some((b) => b.met) && (
+          {balance.some((b) => b.met) && (
             <div class="spb-row">
-              {r.balance
+              {balance
                 .filter((b) => b.met)
                 .map((b) => (
                   <Badge key={b.kind} tone="ok" icon="check">
@@ -49,7 +43,7 @@ export function Summary() {
                 ))}
             </div>
           )}
-          {r.balance
+          {balance
             .filter((b) => !b.met)
             .map((b) => (
               <Notice key={b.kind} tone="warn">
@@ -68,9 +62,13 @@ export function Basis() {
   const s = budgetState.value.value;
   const guide = (guideTargets.value?.prioritizedSkillIds.length ?? 0) > 0;
   return (
-    <Collapsible title={m.basis.title}>
+    <Collapsible title={m.basis.title} look="row">
       <ul class="spb-list uma-muted">
-        <li>{profile ? m.basis.valuator(profile.valuator.measured) : m.basis.noGoal}</li>
+        {profile && <li>{m.basis.goal(profile.goal.name, m.paces[profile.goal.pace] ?? '')}</li>}
+        <li>
+          {profile ? m.basis.valuator(profile.valuator.measured) : m.basis.noGoal}{' '}
+          {profile && <HelpIcon>{m.goal.valueHelp}</HelpIcon>}
+        </li>
         <li>{m.basis.formula}</li>
         <li>{m.basis.order(s.balance && !!profile, guide)}</li>
         <li>{m.basis.reference}</li>
