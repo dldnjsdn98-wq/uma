@@ -114,8 +114,10 @@ function BubbleSample() {
       </div>
       <div>
         <p>
-          스피드 297 <strong class="uma-ok">+44</strong>
+          <span class="uma-caption uma-muted">스피드</span> <span class="uma-body">297</span>{' '}
+          <strong class="uma-ok">+44</strong>
         </p>
+        <h2 class="uma-heading">레이스도 괜찮아요</h2>
         <Collapsible look="row" title="눌러 본 훈련 비교" value="2개" plain defaultOpen>
           스피드 +44, 파워 +5
         </Collapsible>

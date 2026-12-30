@@ -105,8 +105,12 @@
   border-radius: var(--uma-radius-md);
   font-size: var(--uma-text-md);
 }
+/* 이름은 자르지 않고 어절에서 줄을 바꾼다(docs/05 4장) */
 .uma-rows--plain .uma-row__main {
   font-weight: var(--uma-weight-strong);
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .uma-rows--plain .uma-row__desc {
   margin-top: 2px;
