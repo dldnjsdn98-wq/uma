@@ -2,6 +2,7 @@ import { intents } from '@uma/runtime';
 import { Badge, Button, Drawer, toast } from '@uma/ui';
 import { loadCompetitions, loadCoursesIndex } from './data.ts';
 import type { EventRow } from './event-rows.ts';
+import { keepDates } from './keep-dates.tsx';
 import { fmtDate, m } from './messages.ts';
 import { estimatedTip, goalTargetFor } from './model.ts';
 import { Opinions, eventOpinionTarget } from './Opinions.tsx';
@@ -59,9 +60,9 @@ function EventDetail({ row: r, today }: { row: EventRow; today: string }) {
     <dl class="future-dl">
       <dt>{m.events.date}</dt>
       <dd>
-        {fmtDate(r.date, today)}
-        {r.end ? ` ~ ${fmtDate(r.end, today)}` : ''}
-        {r.estimated ? ` (${m.events.approx})` : ''}
+        {keepDates(
+          `${fmtDate(r.date, today)}${r.end ? ` ~ ${fmtDate(r.end, today)}` : ''}${r.estimated ? ` (${m.events.approx})` : ''}`,
+        )}
       </dd>
       {r.estimated && (
         <>
@@ -72,7 +73,7 @@ function EventDetail({ row: r, today }: { row: EventRow; today: string }) {
       {e.dates.jpDate && (
         <>
           <dt>{m.events.jpDate}</dt>
-          <dd>{fmtDate(e.dates.jpDate, today)}</dd>
+          <dd>{keepDates(fmtDate(e.dates.jpDate, today))}</dd>
         </>
       )}
       {e.nameJa && e.nameJa !== e.name && (

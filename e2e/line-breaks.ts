@@ -2,7 +2,7 @@
  * 지금 화면의 줄바꿈을 잰다(T30). `page.evaluate(measureLines)`로 브라우저 안에서 돌므로 바깥 값을 쓰지 않는다.
  *  - broken: 한글 낱말 가운데에서 줄이 바뀐 글(`스태/미나`). 칸보다 긴 낱말 하나는 끊을 수밖에 없어 뺀다.
  *    일본어는 띄어쓰기가 없어 글자 사이에서 끊는 것이 맞으므로 보지 않는다
- *  - split: 수와 단위, 월과 일이 갈라진 글(`12월/13일`)
+ *  - split: 수와 단위, 월과 일, 붙임표로 이은 날짜가 갈라진 글(`12월/13일`, `12-/27`)
  *  - over: 화면이나 자기 칸을 가로로 넘친 글과 상자
  */
 export function measureLines(): { broken: string[]; split: string[]; over: string[] } {
@@ -92,6 +92,8 @@ export function measureLines(): { broken: string[]; split: string[]; over: strin
           for (let k = from; k < to; k++) width += at(k).width;
           if (HANGUL.test(text.slice(from, to)) && (width <= room || width < LONG_PX))
             broken.add(around(i));
+        } else if (last.i === i - 1 && /\d[-~]$/.test(text.slice(0, i)) && /\d/.test(text[i]!)) {
+          split.add(around(i));
         } else if (last.i < i - 1) {
           const before = text.slice(0, last.i + 1);
           const after = text.slice(i);

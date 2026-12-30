@@ -12,7 +12,7 @@ import { measureLines } from '../line-breaks.ts';
 
 /**
  * 폰에서 낱말 가운데("스태/미나")나 수와 단위("12월/13일") 사이에서 줄이 바뀌지 않고, 가로로 넘치지 않는다(T30).
- * 값을 채운 앱에서 화면을 한 번씩 열어 폭 390과 360을 잰다. 접힌 곳은 펴지 않는다. 새 화면을 만들면 ROUTES에 더한다.
+ * 값을 채운 앱에서 화면을 한 번씩 열어 폭 390과 360을 잰다. 접힌 곳과 창은 아래의 몇 경우만 펴서 잰다. 새 화면을 만들면 ROUTES에 더한다.
  */
 const ROUTES = [
   'home',
@@ -105,6 +105,12 @@ test('모든 화면: 폭 360·390에서 낱말과 수·단위가 갈라지지 �
     await page.goto(`./#/${route}`);
     await settled(page);
     found.push(...(await check(page, route)));
+    if (route === 'deck/factor') {
+      for (const name of [/^따로 챙길 스킬/, /^추가 후보/])
+        await page.getByRole('main').getByRole('button', { name }).click();
+      await expect(page.locator('.deck-line').first()).toBeVisible();
+      found.push(...(await check(page, `${route} 펼침`)));
+    }
   }
   expect(found).toEqual([]);
 });
@@ -119,6 +125,14 @@ test('새 목표 창의 세 단계(대회, 각질, 우마무스메)도 같다', 
   await choosePace(dialog);
   found.push(...(await check(page, '새 목표 3')));
   expect(found).toEqual([]);
+});
+
+test('일정 상세 창도 같다', async ({ page }) => {
+  await page.goto('./#/future/events');
+  await settled(page);
+  await page.locator('.uma-table tbody tr').first().click();
+  await expect(page.getByRole('dialog').getByRole('definition').first()).toBeVisible();
+  expect(await check(page, '일정 상세')).toEqual([]);
 });
 
 test('자료가 늦게 와도 다 그린 뒤에 잰다', async ({ page }) => {
@@ -152,6 +166,7 @@ test('줄바꿈을 재는 도구가 갈라진 곳과 넘친 곳을 찾고, 끊�
   expect((await measure(narrow('word-break:keep-all', '내년 12월 13일'))).split).toEqual([
     'p "내년 12월 /13일"',
   ]);
+  expect((await measure(narrow('width:110px', '12-24~12-27'))).split).toEqual(['p "12-24~12-/27"']);
   // 칸보다 긴 낱말 하나는 끊을 수밖에 없다
   const long = '아그네스타키온아그네스디지털';
   expect(
