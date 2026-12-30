@@ -1,100 +1,92 @@
-import type { IconName } from '@uma/schema';
-import type { SupportType } from '@uma/schema/data';
+import type { ComponentChildren } from 'preact';
+import { Badge } from './Badge.tsx';
 import { Icon } from './Icon.tsx';
 
-/** 카드 유형. 그룹 카드는 친구와 같은 색을 쓰고 아이콘과 글자로 구분한다 */
-export type SlotType = SupportType;
-
-const TYPES: Record<SlotType, { label: string; icon: IconName; color: string }> = {
-  speed: { label: '스피드', icon: 'type-speed', color: 'speed' },
-  stamina: { label: '스태미나', icon: 'type-stamina', color: 'stamina' },
-  power: { label: '파워', icon: 'type-power', color: 'power' },
-  guts: { label: '근성', icon: 'type-guts', color: 'guts' },
-  wit: { label: '지능', icon: 'type-wit', color: 'wit' },
-  friend: { label: '친구', icon: 'type-friend', color: 'friend' },
-  group: { label: '그룹', icon: 'type-group', color: 'friend' },
-};
-
-export interface TypeMarkProps {
-  type: SlotType;
-  /** 지름(px). 기본 48 */
-  size?: number;
-  /** 옆에 유형 이름이 없을 때만 준다(스크린리더용) */
-  label?: string;
+export interface TraySlot {
+  /** 카드 이름. `row`에서는 보이지 않고 스크린리더와 title로만 쓴다 */
+  name: string;
+  /** 카드 그림 주소(3:4). `grid`는 112 단계, `row`는 48 단계 썸네일이면 또렷하다. 없으면 회색 자리 */
+  image?: string;
+  /** 이름 아래 한 줄(`스킬 11개`). `grid`에서만 보인다 */
+  note?: string;
+  /** 그림 위 배지(`대여`). `row`에서는 그림을 가려 보이지 않고 이름으로만 읽힌다 */
+  badge?: string;
 }
 
-/** 유형 아이콘을 넣은 원(추천 훈련 등). 누르는 것이 아니라서 평평하다 */
-export function TypeMark({ type, size = 48, label }: TypeMarkProps) {
-  const t = TYPES[type];
+export interface SlotTrayProps {
+  /** 스크린리더용 이름: '추천 덱' */
+  label: string;
+  /** 카드 칸. null은 빈칸. 보통 6칸 */
+  slots: readonly (TraySlot | null)[];
+  /**
+   * - `'grid'`(기본): 3칸씩 두 줄, 그림 96×128에 이름과 설명. 넓으면 여섯 칸이 한 줄
+   * - `'row'`: 한 줄에 여섯 칸, 그림 42×56만(버블 창)
+   */
+  layout?: 'grid' | 'row';
+  /** 주면 칸이 누르는 버튼이 된다(빈칸 포함) */
+  onSelect?: (index: number) => void;
+}
+
+function Picture({ slot, add, badge }: { slot: TraySlot | null; add: boolean; badge: boolean }) {
   return (
-    // 아이콘은 글자 크기를 따라가므로(1.15em) 원의 절반이 되게 맞춘다
-    <span
-      class={`uma-type-mark uma-type--${t.color}`}
-      style={{ width: size, height: size, fontSize: size * 0.42 }}
-    >
-      <Icon name={t.icon} label={label} />
+    <span class="uma-tray__picture">
+      {slot?.image ? (
+        // 카드 그림에는 테두리와 둥근 모서리가 있다. 자르거나 깎지 않고 전체를 보여 준다(docs/05 5.3)
+        <img class="uma-tray__image" src={slot.image} alt="" loading="lazy" />
+      ) : (
+        <span class="uma-tray__blank">
+          <Icon name={slot || !add ? 'image' : 'plus'} />
+        </span>
+      )}
+      {slot?.badge && badge && (
+        <span class="uma-tray__badge">
+          <Badge tone="accent">{slot.badge}</Badge>
+        </span>
+      )}
     </span>
   );
 }
 
-export interface TraySlot {
-  type: SlotType;
-  /** 카드 이름(스크린리더와 title). 없으면 유형 이름만 */
-  name?: string;
-  /** 카드 그림 주소. 있으면 아이콘 대신 보인다 */
-  image?: string;
-  /** 유형 이름 대신 칸에 보일 글자(`대여`, `Lv 45` 등 4자 이하) */
-  caption?: string;
-}
-
-export interface SlotTrayProps {
-  /** 받침의 이름(스크린리더): '본육성 덱' */
-  label: string;
-  /** 카드 칸. null은 빈칸. 보통 6칸 */
-  slots: readonly (TraySlot | null)[];
-  /** 주면 칸이 누르는 버튼이 된다(빈칸 포함) */
-  onSelect?: (index: number) => void;
-  /** 고른 칸 */
-  selected?: number | null;
-}
-
-/** 서포트 카드 6칸을 놓은 받침(홈). 폭이 좁거나 글자가 크면 3칸씩 두 줄이 된다 */
-export function SlotTray({ label, slots, onSelect, selected }: SlotTrayProps) {
+/** 서포트 카드 6칸. 덱을 보여 주거나(`onSelect` 없음) 칸을 골라 바꾼다 */
+export function SlotTray({ label, slots, layout = 'grid', onSelect }: SlotTrayProps) {
+  const grid = layout === 'grid';
   return (
-    <div class="uma-tray" role="group" aria-label={label}>
-      <ol class="uma-tray__slots">
-        {slots.map((s, i) => {
-          const t = s && TYPES[s.type];
-          const cls = `uma-tray__slot${t ? ` uma-type--${t.color}` : ' uma-tray__slot--empty'}`;
-          const name = t ? [s.name, t.label, s.caption].filter(Boolean).join(', ') : '빈칸';
-          const inner = t ? (
+    <div class="uma-tray-box">
+      <ol class={`uma-tray uma-tray--${layout}`} aria-label={label}>
+        {slots.map((slot, i) => {
+          const name = slot
+            ? [slot.name, slot.badge, slot.note].filter(Boolean).join(', ')
+            : '빈칸';
+          let text: ComponentChildren = null;
+          if (grid)
+            text = (
+              <>
+                <span class="uma-tray__name">{slot ? slot.name : '빈칸'}</span>{' '}
+                {slot?.note && <span class="uma-tray__note">{slot.note}</span>}
+              </>
+            );
+          const inner = (
             <>
-              {s.image ? (
-                <img class="uma-tray__image" src={s.image} alt="" loading="lazy" />
-              ) : (
-                <Icon name={t.icon} />
-              )}
-              <span class="uma-tray__caption">{s.caption ?? t.label}</span>
+              <Picture slot={slot} add={!!onSelect} badge={grid} /> {text}
             </>
-          ) : (
-            <Icon name="plus" />
           );
           return (
             <li key={i}>
               {onSelect ? (
                 <button
                   type="button"
-                  class={cls}
+                  class="uma-tray__slot"
                   aria-label={`${i + 1}번 ${name}`}
-                  aria-pressed={selected === undefined ? undefined : selected === i}
-                  title={s?.name}
+                  title={grid ? undefined : slot?.name}
                   onClick={() => onSelect(i)}
                 >
                   {inner}
                 </button>
+              ) : grid ? (
+                <span class="uma-tray__slot">{inner}</span>
               ) : (
-                <span class={cls} role="img" aria-label={name} title={s?.name}>
-                  {t && inner}
+                <span class="uma-tray__slot" role="img" aria-label={name} title={slot?.name}>
+                  {inner}
                 </span>
               )}
             </li>

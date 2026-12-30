@@ -78,7 +78,6 @@ export function ControlSection() {
             </Button>
           }
           label="보기 설정"
-          align="end"
         >
           {(close) => (
             <>

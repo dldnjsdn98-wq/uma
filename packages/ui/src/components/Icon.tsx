@@ -17,9 +17,10 @@ export function Icon({ name, label, size, class: cls, style }: IconProps) {
   return (
     <C
       class={`uma-icon${cls ? ` ${cls}` : ''}`}
+      strokeWidth={1.5}
+      absoluteStrokeWidth={size !== undefined}
       {...(size !== undefined ? { size } : {})}
-      // 굵기는 icon-stroke 토큰(icon.css). 크기를 정한 아이콘은 크기와 상관없이 같은 굵기로 보이게 24px 기준으로 맞춘다
-      style={size !== undefined ? { '--uma-icon-scale': 24 / size, ...style } : style}
+      style={style}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

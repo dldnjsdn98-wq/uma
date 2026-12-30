@@ -17,7 +17,7 @@
   z-index: var(--uma-z-popover);
   margin-top: 6px;
   padding: var(--uma-space-1);
-  background: var(--uma-glass-solid);
+  background: var(--uma-surface);
   border: 1px solid var(--uma-line);
   border-radius: var(--uma-radius-lg);
   box-shadow: var(--uma-shadow-float);

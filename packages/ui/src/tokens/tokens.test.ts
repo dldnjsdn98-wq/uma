@@ -18,9 +18,6 @@ const LOCAL_VARS = new Set([
   'rail-color',
   // 표 가로 넘침 그림자를 덮는 면 색(면 위 표에서 바꾼다)
   'table-cover',
-  // 크기를 정한 아이콘의 굵기 보정, 아래 붙은 버튼 띠의 높이(ActionBar가 잰다)
-  'icon-scale',
-  'action-bar-h',
   // 이미지 격자 칸 최소 폭
   'grid-col',
 ]);
@@ -66,23 +63,6 @@ describe('테마 토큰', () => {
       (f) => !f.includes('/tokens/') && raw.test(readFileSync(f, 'utf8')),
     );
     expect(offenders).toEqual([]);
-  });
-
-  it('흐림을 못 쓰는 세 경우에 유리가 glass-solid로 바뀌고, 색 모드 규칙보다 뒤에 온다', () => {
-    for (const t of THEMES) {
-      const css = themeToCss(t);
-      const solid = '--uma-glass:var(--uma-glass-solid)';
-      const dark = css.lastIndexOf(":root[data-theme='dark']");
-      for (const when of [
-        '@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)))',
-        '@media (prefers-reduced-transparency:reduce)',
-        ":root:root[data-glass='solid']",
-      ]) {
-        const at = css.indexOf(when);
-        expect(at, `${t.id} ${when}`).toBeGreaterThan(dark);
-        expect(css.slice(at, at + 260)).toContain(solid);
-      }
-    }
   });
 
   it('CSS로 바꾸면 라이트·다크·조밀이 모두 나온다', () => {

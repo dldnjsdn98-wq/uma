@@ -2,7 +2,7 @@
   display: block;
   width: 100%;
   overflow: visible;
-  font-size: var(--uma-text-2xs);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .uma-chart__grid {

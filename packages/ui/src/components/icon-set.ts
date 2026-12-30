@@ -56,18 +56,11 @@ import {
   Upload,
   Users,
   X,
-  Dumbbell,
-  Flame,
-  Heart,
-  Lightbulb,
-  TrendingUp,
-  UserRound,
-  UsersRound,
 } from 'lucide-preact';
 
 export type IconComponent = typeof House;
 
-/** 이름 → Lucide 아이콘. 선 굵기는 `icon-stroke` 토큰(docs/05 5.3). */
+/** 이름 → Lucide 아이콘. 선 굵기 1.5px(docs/05 5.3). */
 export const ICON_SET: Record<IconName, IconComponent> = {
   home: House,
   target: Target,
@@ -91,13 +84,6 @@ export const ICON_SET: Record<IconName, IconComponent> = {
   screen: MonitorSmartphone,
   gauge: Gauge,
   wallet: Wallet,
-  'type-speed': TrendingUp,
-  'type-stamina': Heart,
-  'type-power': Dumbbell,
-  'type-guts': Flame,
-  'type-wit': Lightbulb,
-  'type-friend': UserRound,
-  'type-group': UsersRound,
   settings: Settings,
   help: CircleHelp,
   info: Info,

@@ -15,7 +15,9 @@
   width: 100%;
   max-width: 440px;
   max-height: 76vh;
-  border-radius: var(--uma-radius-glass);
+  background: var(--uma-surface);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-lg);
   box-shadow: var(--uma-shadow-float);
   animation: uma-rise var(--uma-duration) var(--uma-ease);
 }
@@ -63,7 +65,9 @@
   display: flex;
   flex-direction: column;
   width: min(var(--uma-drawer-w), calc(100vw - 2 * var(--uma-space-2)));
-  border-radius: var(--uma-radius-glass);
+  background: var(--uma-surface);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-lg);
   box-shadow: var(--uma-shadow-float);
   animation: uma-slide-in var(--uma-duration) var(--uma-ease);
 }
@@ -79,7 +83,7 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--uma-text-heading);
+  font-size: var(--uma-text-md);
   font-weight: var(--uma-weight-heavy);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -121,16 +125,11 @@
   min-width: 220px;
   max-width: min(360px, calc(100vw - 32px));
   padding: var(--uma-space-2);
-  border-radius: var(--uma-radius-glass);
+  background: var(--uma-surface);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-lg);
   box-shadow: var(--uma-shadow-float);
   animation: uma-rise var(--uma-duration-fast) var(--uma-ease);
-}
-/* 유리 위의 유리는 없다: 유리 안에서 열리는 팝오버는 불투명에 가까운 면을 쓴다 */
-.uma-glass .uma-popover,
-.uma-shell-top .uma-popover {
-  background: var(--uma-glass-solid);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .uma-popover--end {
   left: auto;
@@ -181,13 +180,13 @@
     padding-top: env(safe-area-inset-top);
   }
   .uma-dialog-backdrop--top .uma-dialog {
-    border-radius: 0 0 var(--uma-radius-glass) var(--uma-radius-glass);
+    border-radius: 0 0 var(--uma-radius-lg) var(--uma-radius-lg);
     padding-bottom: 0;
   }
   .uma-dialog {
     max-width: none;
     max-height: 90dvh;
-    border-radius: var(--uma-radius-glass) var(--uma-radius-glass) 0 0;
+    border-radius: var(--uma-radius-lg) var(--uma-radius-lg) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
   .uma-drawer {
@@ -197,7 +196,7 @@
     bottom: 0;
     width: 100%;
     max-height: 88dvh;
-    border-radius: var(--uma-radius-glass) var(--uma-radius-glass) 0 0;
+    border-radius: var(--uma-radius-lg) var(--uma-radius-lg) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
     animation-name: uma-rise;
   }

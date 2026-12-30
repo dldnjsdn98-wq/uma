@@ -57,7 +57,7 @@ export function Popover({ trigger, children, align = 'start', label }: PopoverPr
           id={id}
           role="dialog"
           aria-label={label}
-          class={`uma-popover uma-glass${align === 'end' ? ' uma-popover--end' : ''}`}
+          class={`uma-popover${align === 'end' ? ' uma-popover--end' : ''}`}
         >
           {typeof children === 'function' ? children(close) : children}
         </div>

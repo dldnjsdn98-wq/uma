@@ -9,7 +9,7 @@
 .uma-page-header__title {
   flex: 1 0 auto;
   max-width: 100%;
-  font-size: var(--uma-text-title);
+  font-size: var(--uma-text-2xl);
   font-weight: var(--uma-weight-heavy);
   letter-spacing: var(--uma-tracking-tight);
 }
@@ -19,24 +19,26 @@
   gap: var(--uma-space-2);
   max-width: 100%;
 }
-/* 문장 제목: 한 줄에 넣으려 하지 않고 두 줄로 고르게 나눈다. 동작은 제목 아래 */
+/* 문장 제목: 지금 할 일이나 결과를 두 줄까지로 말한다 */
+.uma-page-header--sentence {
+  gap: var(--uma-space-2);
+}
 .uma-page-header--sentence .uma-page-header__title {
   flex: 1 1 100%;
-  line-height: var(--uma-leading-title);
+  font-size: var(--uma-text-sentence);
+  font-weight: var(--uma-weight-bold);
+  line-height: 1.36;
   text-wrap: balance;
   white-space: pre-line;
 }
-/* 유리 창 안: 닫기 단추가 제목 오른쪽 위에 온다 */
-.uma-page-header--glass {
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  margin-bottom: var(--uma-space-4);
+/* 버블 창: 아래 여백은 창의 배치가 정한다 */
+.uma-page-header--sm {
+  margin-bottom: 0;
 }
-.uma-page-header--glass .uma-page-header__title {
-  flex: 1 1 0;
-  min-width: 0;
-  font-size: var(--uma-text-title-glass);
+.uma-page-header--sm .uma-page-header__title {
+  font-size: var(--uma-text-sentence-sm);
 }
-.uma-page-header--glass .uma-page-header__actions {
-  flex: none;
+.uma-page-header__note {
+  flex: 1 1 100%;
+  color: var(--uma-text-muted);
 }

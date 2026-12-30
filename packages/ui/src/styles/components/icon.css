@@ -3,5 +3,4 @@
   height: 1.15em;
   flex: none;
   vertical-align: -0.2em;
-  stroke-width: calc(var(--uma-icon-stroke) * var(--uma-icon-scale, 1));
 }

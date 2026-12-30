@@ -2,10 +2,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: var(--uma-chip-h);
+  min-height: calc(var(--uma-control-h) - 6px);
   padding: 0 10px;
   border: 1px solid var(--uma-line-strong);
-  border-radius: var(--uma-radius-cell);
+  border-radius: var(--uma-radius-sm);
   background: var(--uma-surface);
   color: var(--uma-text);
   font-size: var(--uma-text-xs);
@@ -31,30 +31,19 @@
   border-color: var(--uma-line-strong);
 }
 .uma-chip--factor {
-  border-left: var(--uma-factor-bar) solid
-    color-mix(in srgb, var(--chip-factor) var(--uma-factor-bar-mix), var(--uma-line-strong));
-}
-.uma-chip--factor::before {
-  content: '';
-  width: var(--uma-factor-dot);
-  height: var(--uma-factor-dot);
-  flex: none;
-  /* 점이 없는 테마에서는 칩의 gap(6px)까지 없앤다 */
-  margin-right: min(0px, var(--uma-factor-dot) - 6px);
-  border-radius: var(--uma-radius-full);
-  background: var(--chip-factor);
+  border-left-width: 3px;
 }
 .uma-chip--blue {
-  --chip-factor: var(--uma-factor-stat);
+  border-left-color: var(--uma-factor-stat);
 }
 .uma-chip--red {
-  --chip-factor: var(--uma-factor-aptitude);
+  border-left-color: var(--uma-factor-aptitude);
 }
 .uma-chip--green {
-  --chip-factor: var(--uma-factor-unique);
+  border-left-color: var(--uma-factor-unique);
 }
 .uma-chip--white {
-  --chip-factor: var(--uma-line-strong);
+  border-left-color: var(--uma-line-strong);
 }
 .uma-chip-group {
   display: flex;
@@ -65,12 +54,12 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  min-height: 20px;
+  height: 20px;
   padding: 0 6px;
   border: 1px solid var(--uma-line);
   border-radius: var(--uma-radius-sm);
   color: var(--uma-text-muted);
-  font-size: var(--uma-text-2xs);
+  font-size: 11px;
   font-weight: var(--uma-weight-strong);
   line-height: 1;
   white-space: nowrap;

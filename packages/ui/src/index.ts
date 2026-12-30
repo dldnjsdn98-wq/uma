@@ -66,6 +66,7 @@ export {
 export {
   Tabs,
   Segmented,
+  type SegmentedItem,
   type TabItem,
   type TabsProps,
   type SegmentedProps,
@@ -77,17 +78,16 @@ export { ImageCard, LimitBreakMarks, type ImageCardProps } from './components/Im
 export { Stat, StatRow, type StatProps } from './components/Stat.tsx';
 export { Skeleton, type SkeletonProps } from './components/Skeleton.tsx';
 export { Collapsible, type CollapsibleProps } from './components/Collapsible.tsx';
-export { ActionBar, type ActionBarProps } from './components/ActionBar.tsx';
-export {
-  SlotTray,
-  TypeMark,
-  type SlotTrayProps,
-  type SlotType,
-  type TraySlot,
-  type TypeMarkProps,
-} from './components/SlotTray.tsx';
 export { PageHeader, type PageHeaderProps } from './components/PageHeader.tsx';
-export { LinkList, LinkRow, type LinkRowProps } from './components/LinkRow.tsx';
+export {
+  ActionRow,
+  LinkList,
+  LinkRow,
+  type ActionRowProps,
+  type LinkRowProps,
+} from './components/LinkRow.tsx';
+export { SlotTray, type SlotTrayProps, type TraySlot } from './components/SlotTray.tsx';
+export { StepRail, type RailStep, type StepRailProps } from './components/StepRail.tsx';
 export { Notice, type NoticeProps, type NoticeTone } from './components/Notice.tsx';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState.tsx';
 export { ProgressBar, type ProgressBarProps } from './components/ProgressBar.tsx';

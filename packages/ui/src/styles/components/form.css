@@ -4,10 +4,9 @@
   min-height: var(--uma-control-h);
   padding: 0 10px;
   border: 1px solid var(--uma-line-strong);
-  border-radius: var(--uma-radius-cell);
-  background: var(--uma-field);
-  box-shadow: var(--uma-shadow-groove);
-  font-size: var(--uma-text-body);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface);
+  font-size: var(--uma-text-sm);
   transition: border-color var(--uma-duration-fast) var(--uma-ease);
 }
 .uma-input::placeholder {
@@ -47,8 +46,7 @@
   pointer-events: none;
 }
 .uma-search .uma-input {
-  /* 글자를 키우면 돋보기도 커진다 */
-  padding-left: max(34px, calc(16px + 1.15em));
+  padding-left: 34px;
   padding-right: 34px;
 }
 .uma-search .uma-input::-webkit-search-cancel-button {
@@ -68,9 +66,8 @@
   appearance: none;
   display: inline-grid;
   place-content: center;
-  width: var(--uma-check-size);
-  height: var(--uma-check-size);
-  flex: none;
+  width: 16px;
+  height: 16px;
   margin: 0;
   border: 1px solid var(--uma-line-strong);
   border-radius: var(--uma-radius-sm);
@@ -79,17 +76,17 @@
 }
 .uma-check input::after {
   content: '';
-  width: calc(var(--uma-check-size) * 0.5625);
-  height: calc(var(--uma-check-size) * 0.3125);
-  border: 2px solid var(--uma-on-check);
+  width: 9px;
+  height: 5px;
+  border: 2px solid var(--uma-on-primary);
   border-top: 0;
   border-right: 0;
   transform: translateY(-1px) rotate(-45deg) scale(0);
   transition: transform var(--uma-duration-fast) var(--uma-ease);
 }
 .uma-check input:checked {
-  background: var(--uma-check);
-  border-color: var(--uma-check);
+  background: var(--uma-primary);
+  border-color: var(--uma-primary);
 }
 .uma-check input:checked::after {
   transform: translateY(-1px) rotate(-45deg) scale(1);

@@ -5,8 +5,8 @@
 }
 .uma-switch__track {
   position: relative;
-  width: var(--uma-switch-w);
-  height: var(--uma-switch-h);
+  width: 36px;
+  height: 20px;
   flex: none;
   padding: 0;
   border: 0;
@@ -20,15 +20,15 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: calc(var(--uma-switch-h) - 4px);
-  height: calc(var(--uma-switch-h) - 4px);
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--uma-surface);
   transition: transform var(--uma-duration-fast) var(--uma-ease);
 }
 .uma-switch__track[aria-checked='true'] {
-  background: var(--uma-check);
+  background: var(--uma-primary);
 }
 .uma-switch__track[aria-checked='true']::after {
-  transform: translateX(calc(var(--uma-switch-w) - var(--uma-switch-h)));
+  transform: translateX(16px);
 }

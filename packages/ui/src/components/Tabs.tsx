@@ -117,12 +117,17 @@ export function Tabs<V extends string>({ items, value, onChange, children, label
   );
 }
 
+export interface SegmentedItem<V extends string = string> extends TabItem<V> {
+  /** 이름 아래 둘째 줄: 고르는 데 쓰는 수(`17개`) */
+  detail?: ComponentChildren;
+}
+
 export interface SegmentedProps<V extends string> {
-  items: readonly TabItem<V>[];
+  items: readonly SegmentedItem<V>[];
   value: V;
   onChange: (value: V) => void;
   label: string;
-  /** 폭을 꽉 채우고 항목이 똑같이 나눠 갖는다(폰 화면의 고르기). 글자가 길면 줄을 바꾼다 */
+  /** 폭을 꽉 채우고 항목이 똑같이 나눠 갖는다(추천 1~4 바꿔 보기) */
   block?: boolean;
 }
 
@@ -146,7 +151,7 @@ export function Segmented<V extends string>({
     e.preventDefault();
     // 비활성 항목은 건너뛴다(모두 비활성이면 그대로)
     const n = items.length;
-    let next: TabItem<V> | undefined;
+    let next: SegmentedItem<V> | undefined;
     for (let step = 1; step <= n && !next; step++) {
       const c = items[(i + d * step + n * step) % n]!;
       if (!c.disabled) next = c;
@@ -178,7 +183,14 @@ export function Segmented<V extends string>({
           onClick={() => onChange(t.value)}
         >
           {t.icon && <Icon name={t.icon} />}
-          {t.label}
+          {t.detail === undefined ? (
+            t.label
+          ) : (
+            <span class="uma-segmented__pair">
+              {/* 공백: 스크린리더가 '추천 1'과 '17개'를 붙여 읽지 않게 */}
+              <span>{t.label}</span> <strong class="uma-segmented__detail">{t.detail}</strong>
+            </span>
+          )}
         </button>
       ))}
     </div>

@@ -1,0 +1,62 @@
+/* 준비 단계 레일(StepRail). 선은 단계마다 다음 단계까지 잇는다 */
+.uma-step-rail {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uma-step-rail__step {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  justify-items: center;
+  align-content: start;
+  gap: var(--uma-space-2);
+  min-width: 0;
+}
+.uma-step-rail__step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: calc(50% + 10px);
+  width: calc(100% - 20px);
+  height: 2px;
+  background: var(--uma-line);
+}
+.uma-step-rail__step--done:not(:last-child)::after {
+  background: var(--uma-ok);
+}
+.uma-step-rail__mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--uma-line-strong);
+  border-radius: 50%;
+  color: var(--uma-bg);
+}
+.uma-step-rail__mark > .uma-icon {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
+}
+.uma-step-rail__step--done .uma-step-rail__mark {
+  border-color: var(--uma-ok);
+  background: var(--uma-ok);
+}
+.uma-step-rail__step--now .uma-step-rail__mark {
+  border: 6px solid var(--uma-accent);
+}
+.uma-step-rail__label {
+  max-width: 100%;
+  padding: 0 2px;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-sm);
+  line-height: 1.35;
+  text-align: center;
+  word-break: keep-all;
+}
+.uma-step-rail__step--now .uma-step-rail__label {
+  color: var(--uma-text);
+  font-weight: var(--uma-weight-bold);
+}

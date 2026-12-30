@@ -65,7 +65,7 @@ button.uma-image-card {
   margin-top: -4px;
   overflow: hidden;
   color: var(--uma-text-muted);
-  font-size: var(--uma-text-2xs);
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

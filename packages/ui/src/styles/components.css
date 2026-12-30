@@ -13,7 +13,6 @@
 @import './components/switch.css';
 @import './components/chip-badge.css';
 @import './components/panel.css';
-@import './components/slot-tray.css';
 @import './components/page-header.css';
 @import './components/notice.css';
 @import './components/section-title.css';
@@ -38,5 +37,5 @@
 @import './components/pedigree-lines.css';
 @import './components/image-grid.css';
 @import './components/step-dialog.css';
-/* 본문·탭·토스트의 폰 자리를 바꾸므로 그 뒤에 둔다 */
-@import './components/action-bar.css';
+@import './components/slot-tray.css';
+@import './components/step-rail.css';

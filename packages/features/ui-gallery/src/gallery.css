@@ -6,7 +6,6 @@
 }
 .g-section {
   display: grid;
-  min-width: 0;
   align-content: start;
   gap: var(--uma-space-4);
   padding: var(--uma-space-6) 0 var(--uma-space-8);
@@ -18,6 +17,7 @@
 }
 .g-stack {
   display: grid;
+  align-content: start;
   gap: var(--uma-space-6);
 }
 .g-row {
@@ -80,7 +80,7 @@
 }
 .g-type__row {
   display: grid;
-  grid-template-columns: 5.5em 1fr;
+  grid-template-columns: 56px 1fr;
   align-items: baseline;
   gap: var(--uma-space-3);
   padding: 6px 0;
@@ -126,19 +126,10 @@
 .g-icon .uma-icon {
   color: var(--uma-text);
 }
-/* 유리 뒤에 두는 장면: 흰색·검은색·진한 색이 모두 있어 유리가 가장 읽기 어려운 자리다 */
-.g-scene {
-  padding: var(--uma-space-8) var(--uma-space-4) var(--uma-space-4);
-  border-radius: var(--uma-radius-panel);
-  background: repeating-linear-gradient(
-    115deg,
-    var(--uma-factor-unique) 0 48px,
-    white 48px 60px,
-    var(--uma-factor-stat) 60px 96px,
-    black 96px 120px,
-    var(--uma-factor-aptitude) 120px 150px
-  );
+/* 간격은 g-stack이 준다 */
+.g-stack > .uma-page-header {
+  margin-bottom: 0;
 }
 .g-stack--tight {
-  gap: var(--uma-space-4);
+  gap: var(--uma-space-2);
 }

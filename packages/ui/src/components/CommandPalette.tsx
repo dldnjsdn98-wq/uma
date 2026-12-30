@@ -187,7 +187,7 @@ function PaletteInner({
     >
       <div
         ref={panel}
-        class="uma-dialog uma-palette uma-glass"
+        class="uma-dialog uma-palette"
         role="dialog"
         aria-modal="true"
         aria-label="명령 팔레트"

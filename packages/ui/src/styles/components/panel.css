@@ -1,25 +1,8 @@
 .uma-panel {
   background: var(--uma-surface);
-  border: 1px solid var(--uma-panel-line);
-  border-radius: var(--uma-radius-panel);
+  border: 1px solid var(--uma-line);
+  border-radius: var(--uma-radius-md);
 }
 .uma-panel--pad {
-  padding: var(--uma-panel-pad);
-}
-/*
- * 유리(docs/05 5.1): 게임이나 본문 위에 떠 있는 것. 흐림을 못 쓰는 곳에서는 glass 값이 glass-solid로 바뀐다(theme.ts).
- * 안의 보조 글자는 유리 위에서 읽히는 색으로, 표의 넘침 그림자를 덮는 색은 유리와 비슷한 색으로 바꾼다.
- */
-.uma-glass {
-  --uma-text-muted: var(--uma-text-on-glass-muted);
-  --uma-text-subtle: var(--uma-text-on-glass-subtle);
-  --uma-table-cover: var(--uma-glass-solid);
-  border: 1px solid var(--uma-glass-line);
-  background: var(--uma-glass);
-  -webkit-backdrop-filter: var(--uma-glass-filter);
-  backdrop-filter: var(--uma-glass-filter);
-}
-.uma-panel--glass {
-  border-radius: var(--uma-radius-glass);
-  box-shadow: var(--uma-shadow-float);
+  padding: var(--uma-space-4);
 }

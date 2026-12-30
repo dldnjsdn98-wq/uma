@@ -2,14 +2,14 @@ import { ICON_NAMES } from '@uma/schema';
 import { Icon, Stat } from '@uma/ui';
 import { Section } from './Section.tsx';
 
-/** 의미 토큰 이름(코드에서 쓰는 이름) + 쓰임 */
+/** 의미 토큰 이름(코드에서 쓰는 이름) + 지금 테마의 원시 이름 */
 const COLORS: [string, string, string][] = [
-  ['bg', '바탕', '--uma-bg'],
-  ['surface', '면', '--uma-surface'],
-  ['text', '글자', '--uma-text'],
-  ['line', '선', '--uma-line'],
-  ['text-muted', '보조 글자', '--uma-text-muted'],
-  ['accent', '강조', '--uma-accent'],
+  ['bg', '바탕 (Paper)', '--uma-bg'],
+  ['surface', '면 (Surface)', '--uma-surface'],
+  ['text / primary', '글자, 주요 버튼 (Ink)', '--uma-text'],
+  ['line', '선 (Rail)', '--uma-line'],
+  ['text-muted', '흐림 (Muted)', '--uma-text-muted'],
+  ['accent', '강조 (Brass)', '--uma-accent'],
 ];
 const FACTORS: [string, string][] = [
   ['청 스탯', '--uma-factor-stat'],
@@ -22,15 +22,14 @@ const STATUS: [string, string][] = [
   ['주의', '--uma-warn'],
   ['미달', '--uma-danger'],
 ];
-/** 역할로 고르는 글자 크기. 값은 테마마다 다르다 */
 const TYPE: [string, string, number][] = [
-  ['title', '--uma-text-title', 800],
-  ['title-glass', '--uma-text-title-glass', 800],
-  ['lg', '--uma-text-lg', 600],
-  ['heading', '--uma-text-heading', 600],
-  ['body', '--uma-text-body', 400],
-  ['sm', '--uma-text-sm', 400],
-  ['xs', '--uma-text-xs', 400],
+  ['40', '--uma-text-3xl', 800],
+  ['28', '--uma-text-2xl', 800],
+  ['23', '--uma-text-xl', 600],
+  ['19', '--uma-text-lg', 600],
+  ['16', '--uma-text-md', 400],
+  ['14', '--uma-text-sm', 400],
+  ['12', '--uma-text-xs', 400],
 ];
 
 function Swatch({ name, sub, v }: { name: string; sub?: string; v: string }) {
@@ -71,7 +70,9 @@ export function TypeSection() {
       <div class="g-type">
         {TYPE.map(([size, v, w]) => (
           <div key={size} class="g-type__row">
-            <span class="g-type__meta uma-num">{size}</span>
+            <span class="g-type__meta uma-num">
+              {size}, {w}
+            </span>
             <span
               style={{
                 fontSize: `var(${v})`,
@@ -79,7 +80,7 @@ export function TypeSection() {
                 letterSpacing: w === 800 ? '-0.02em' : undefined,
               }}
             >
-              {w === 800 ? '12월 챔피언스 미팅' : '선행으로 코너를 돌아 직선에서 앞선다'}
+              {Number(size) >= 23 ? '12월 챔피언스 미팅' : '선행으로 코너를 돌아 직선에서 앞선다'}
             </span>
           </div>
         ))}
@@ -95,7 +96,7 @@ export function TypeSection() {
 /** 아이콘 이름표 */
 export function IconSection() {
   return (
-    <Section id="icons" title="아이콘 (Lucide)">
+    <Section id="icons" title="아이콘 (Lucide 1.5px)">
       <div class="g-icons">
         {ICON_NAMES.map((n) => (
           <span key={n} class="g-icon" title={n}>

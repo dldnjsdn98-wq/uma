@@ -1,5 +1,4 @@
 import type { ComponentChildren } from 'preact';
-import { useUniqueId } from './uid.ts';
 
 export interface ProgressBarProps {
   /** 0~max. 없으면 진행률을 모르는 상태(움직이는 막대) */
@@ -22,7 +21,6 @@ export function ProgressBar({
   tone = 'primary',
   markers,
 }: ProgressBarProps) {
-  const id = useUniqueId();
   const indeterminate = value === undefined;
   const at = (v: number) => (Math.min(max, Math.max(0, v)) / max) * 100;
   const pct = indeterminate ? 0 : Math.round(at(value));
@@ -39,7 +37,7 @@ export function ProgressBar({
     <div class={cls}>
       {(label || text) && (
         <div class="uma-progress__label">
-          <span id={id}>{label}</span>
+          <span>{label}</span>
           {text && <span>{text}</span>}
         </div>
       )}
@@ -51,7 +49,7 @@ export function ProgressBar({
           aria-valuemax={max}
           aria-valuenow={indeterminate ? undefined : value}
           aria-valuetext={text}
-          aria-labelledby={label ? id : undefined}
+          aria-label={typeof label === 'string' ? label : undefined}
         >
           <div class="uma-progress__bar" style={indeterminate ? undefined : { width: `${pct}%` }} />
         </div>

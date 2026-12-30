@@ -26,20 +26,6 @@ const block = (selector: string, vars: Record<string, string>) =>
     .join('')}}`;
 
 /**
- * 유리를 불투명에 가까운 `glass-solid`로 바꾸는 규칙(docs/05 5.1). 유리를 쓰는 곳은 `glass`와 `glass-filter`만
- * 쓰면 되고, 아래 셋 중 하나면 저절로 바뀐다: 흐림을 지원하지 않는 웹뷰, "투명도 줄이기" 설정,
- * `<html data-glass="solid">`(뒤의 게임을 흐리게 할 수 없는 안드로이드 버블 창).
- * 색 모드 선택자와 특정성을 맞추려고 `:root`를 겹쳐 쓴다.
- */
-const SOLID_GLASS =
-  '--uma-glass:var(--uma-glass-solid);--uma-toast:var(--uma-toast-solid);--uma-glass-filter:none;';
-const SOLID_GLASS_CSS = [
-  `@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root:root{${SOLID_GLASS}}}`,
-  `@media (prefers-reduced-transparency:reduce){:root:root{${SOLID_GLASS}}}`,
-  `:root:root[data-glass='solid']{${SOLID_GLASS}}`,
-];
-
-/**
  * 테마 → CSS 문자열. 색 모드(system/light/dark)는 <html data-theme>,
  * 밀도는 data-density="compact"로 고른다.
  */
@@ -50,7 +36,6 @@ export function themeToCss(t: ThemeDefinition): string {
     `@media (prefers-color-scheme: dark){${block(":root:not([data-theme='light'])", t.dark)}:root:not([data-theme='light']){color-scheme:dark}}`,
     block(":root[data-theme='dark']", t.dark),
     ":root[data-theme='dark']{color-scheme:dark}",
-    ...SOLID_GLASS_CSS,
     block("[data-density='compact']", t.compact),
   ].join('\n');
 }
