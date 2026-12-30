@@ -392,6 +392,19 @@ describe('세션 상태(이벤트 소싱)', () => {
     expect(of(E('d', { kind: 'deck', deck: { scenario: 'mujinto' } }), guess)).toBe('mujinto');
   });
 
+  it('사용자가 시나리오를 비우면 그 앞의 짐작은 쓰지 않는다. 비운 뒤의 짐작은 쓴다(D422)', () => {
+    const of = (...log: TrainingEntry[]) => replay(log, ctx).deck.scenario;
+    const guess = E('g', { kind: 'scenario-guess', scenario: 'ura' });
+    const cleared = E('d', { kind: 'deck', deck: { scenario: null } });
+    // 새 육성은 빈 덱을 적은 뒤에 짐작을 적는다
+    const later = E('g2', { kind: 'scenario-guess', scenario: 'mujinto' });
+    expect(of(guess, cleared)).toBeNull();
+    expect(of(cleared, later)).toBe('mujinto');
+    expect(of(guess, cleared, later)).toBe('mujinto');
+    // 시나리오를 건드리지 않은 덱 기록은 짐작을 지우지 않는다
+    expect(of(guess, E('d2', { kind: 'deck', deck: { trainee: '100101' } }))).toBe('ura');
+  });
+
   it('덱: 사용자가 비운 칸은 비고, 읽지 못한 빈 칸은 덱을 지우지 않는다(D239)', () => {
     const full = {
       scenario: 'mujinto',
@@ -2274,6 +2287,7 @@ describe('끝의 ○를 다르게 읽은 힌트(D187, 실기기 APK 129)', () =>
     { id: '200411', name: '악동', cost: 120 },
     { id: '900001', name: 'KEEP IT REAL.', cost: 200 },
     { id: '900002', name: '방패막이', cost: 100 },
+    { id: '900003', name: '나카야마 레이스장○', cost: 90 },
   ]);
   const hint = (key: string, text: string, at = 0) =>
     ({ ...E(key, { kind: 'hint', text }), at }) as TrainingEntry;
@@ -2311,6 +2325,20 @@ describe('끝의 ○를 다르게 읽은 힌트(D187, 실기기 APK 129)', () =>
       skill: { id: '900002' },
       ambiguous: false,
     });
+  });
+
+  it('앞의 낫표를 글자로 읽어 비슷하게만 맞아도, 떼고 똑같이 맞으면 확실하다(D440)', () => {
+    expect(run('r방패막이의 힌트 Lv이 2 올랐다').hints['900002']).toMatchObject({
+      hintLv: 2,
+      uncertain: false,
+    });
+    // 떼어도 똑같지 않으면 비슷하게 맞은 답 그대로다. ○로 보는 짐작(확인 필요)으로 넘어가지 않는다
+    for (const raw of ['나카야마 레이스장이', 'r나카야마 레이스장○ㅋ']) {
+      const found = dict.match(raw);
+      expect(found).toMatchObject({ skill: { id: '900003' }, ambiguous: false });
+      expect(found!.score).toBeLessThan(1);
+      expect(matchHintSkill(dict, raw)).toEqual(found);
+    }
   });
 
   it('끝에 붙은 문장 부호는 떼고 찾는다. 부호가 이름의 일부면 그대로 맞는다', () => {
@@ -2697,6 +2725,18 @@ describe('이벤트가 떴을 때의 체력과 의욕(TRN-15)', () => {
     const next = replay([...log, event('event:e3', {}, '비 오는 날의 약속')], ctx).current!;
     expect([next.energy, next.mood]).toEqual([undefined, undefined]);
   });
+
+  it('의욕을 잘못 읽은 글자는 뒤에 맞게 읽은 것을 막지 않는다(D442)', () => {
+    const mood = (...texts: (string | null)[]) => {
+      const reads = texts.map((moodText, i) => event('event:e1', { energy: 30 + i, moodText }));
+      const h = hud('h', '클래식급 4월 후반', [300, 200, 250, 150, 220]);
+      const { energy, mood } = replay([h, ...reads], ctx).current!;
+      return [energy, mood];
+    };
+    expect(mood('|~ㅋ', '부조')).toEqual([30, 'bad']);
+    expect(mood('부조', '호조')).toEqual([30, 'bad']);
+    expect(mood('부조', '|~ㅋ', null)).toEqual([30, 'bad']);
+  });
 });
 
 describe('같은 화면을 다시 읽을 때 체력과 의욕(D367, 실기기 APK 148)', () => {
@@ -2851,6 +2891,36 @@ describe('이은 레이스 수(T25)', () => {
       of(E('a', at({ turnsLeft: 1 })), E('b', at({ turnsLeft: 0, raceDay: true, dateText: null }))),
     ).toBeUndefined();
     expect(of(E('a', day))).toBe(true);
+  });
+  it('같은 화면 key라도 시기까지 바뀌었으면 그 턴의 실전이다(D438)', () => {
+    const at = (dateText: string | null, turnsLeft: number) =>
+      ({
+        kind: 'hud',
+        dateText,
+        turnsLeft,
+        stats: S,
+        skillPt: 100,
+        moodText: null,
+        energy: 80,
+        ...(turnsLeft ? {} : { raceDay: true }),
+      }) as unknown as TrainingEntryBody;
+    const last = (...rows: TrainingEntryBody[]) => {
+      const { turn, raceDay } = latestTurn(replay(compactLog(rows.map((b) => E('a', b))), {}))!;
+      return [turn, raceDay];
+    };
+    const left = at(`클래식급 ${DATES[0]}`, 1);
+    expect(last(left, at(`클래식급 ${DATES[1]}`, 0))).toEqual([32, true]);
+    // 시기를 못 읽었거나 글자만 다르게 읽은 것은 바뀐 것이 아니다
+    for (const same of [null, '클래식급4월 전반', '클래식급 4월'])
+      expect(last(left, at(same, 0))[1]).toBeUndefined();
+    // 데뷔 이전은 시기 글자가 그대로다
+    expect(last(at('주니어급 데뷔 이전', 1), at('주니어급 데뷔 이전', 0))[1]).toBeUndefined();
+  });
+  it('데뷔전 턴을 읽지 못했어도 그 턴은 레이스다(D441)', () => {
+    const at = (dateText: string) => ({ over: { dateText: `주니어급 ${dateText}` } });
+    const july = { ...start, ...at('7월 전반') };
+    expect(racesInRow(run([july, { ...race1, ...at('7월 후반') }]))).toBe(2);
+    expect(racesInRow(run([july, { ...train, ...at('7월 후반') }]))).toBe(0);
   });
   it('스킬을 샀거나, 가려졌거나, 턴을 건너뛰었으면 모른다', () => {
     expect(racesInRow(run([start, { ...race1, pt: 20 }]))).toBeNull();
