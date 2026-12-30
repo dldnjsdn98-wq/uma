@@ -466,4 +466,46 @@ describe('키 보관', () => {
     expect(await keys.get('claude')).toBeNull();
     expect(await keys.set('claude', KEY)).toEqual({ ok: true });
   });
+
+  /** 오래된 암호화라 새로 감싸야 하는 파일. `during`은 푸는 중·감싸는 중에 끼어드는 일 */
+  const staleWith = (during: { decrypt?: () => void; encrypt?: () => void }): KeyCipher => ({
+    ...cipher,
+    encrypt: async (t) => {
+      during.encrypt?.();
+      return Buffer.from(`re:${t}`);
+    },
+    decrypt: async (b) => {
+      const { text } = await cipher.decrypt(b);
+      during.decrypt?.();
+      return { text, stale: true };
+    },
+  });
+  const saved = () => JSON.parse(readFileSync(file(), 'utf8')) as Record<string, string>;
+
+  it.each(['decrypt', 'encrypt'] as const)(
+    '새로 감싸는 사이(%s) 키를 지우거나 바꾸면 옛 키를 되살리지 않는다(D456)',
+    async (when) => {
+      const keys = createKeyStore(file(), cipher);
+      await keys.set('claude', KEY);
+      const cleared = staleWith({ [when]: () => keys.clear('claude') });
+      await createKeyStore(file(), cleared).get('claude');
+      expect(saved()).toEqual({});
+
+      await keys.set('claude', KEY);
+      const other = Buffer.from('other').toString('base64');
+      const changed = staleWith({
+        [when]: () => writeFileSync(file(), JSON.stringify({ claude: other })),
+      });
+      await createKeyStore(file(), changed).get('claude');
+      expect(saved()).toEqual({ claude: other });
+    },
+  );
+
+  it('안전하게 암호화할 수 없으면 새로 감싸지 않고, 키는 그대로 쓴다(D456)', async () => {
+    await createKeyStore(file(), cipher).set('claude', KEY);
+    const before = saved();
+    const unavailable = { ...staleWith({}), available: async () => false };
+    expect(await createKeyStore(file(), unavailable).get('claude')).toBe(KEY);
+    expect(saved()).toEqual(before);
+  });
 });

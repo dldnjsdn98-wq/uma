@@ -44,8 +44,18 @@ export function createKeyStore(file: string, cipher: KeyCipher) {
     renameSync(tmp, file);
   }
 
-  const seal = async (p: AiProvider, key: string) =>
-    save(p, (await cipher.encrypt(key)).toString('base64'));
+  const seal = async (key: string) => (await cipher.encrypt(key)).toString('base64');
+
+  /** 오래된 암호화를 새로 감싼다. 그사이 키를 지우거나 바꿨으면(파일이 `from`과 다르면) 두고, 실패하면 옛것을 둔다 */
+  async function reseal(p: AiProvider, from: string, key: string): Promise<void> {
+    try {
+      if (!(await cipher.available())) return;
+      const next = await seal(key);
+      if (read()[p] === from) save(p, next);
+    } catch {
+      // 다음에 읽을 때 다시 해 본다
+    }
+  }
 
   return {
     async set(p: AiProvider, key: string): Promise<AiKeyResult> {
@@ -53,7 +63,7 @@ export function createKeyStore(file: string, cipher: KeyCipher) {
       if (!KEY.test(text)) return { ok: false, error: 'bad-format' };
       try {
         if (await cipher.available()) {
-          await seal(p, text);
+          save(p, await seal(text));
           return { ok: true };
         }
       } catch {
@@ -70,7 +80,7 @@ export function createKeyStore(file: string, cipher: KeyCipher) {
       if (typeof saved !== 'string') return null;
       try {
         const { text, stale } = await cipher.decrypt(Buffer.from(saved, 'base64'));
-        if (stale) await seal(p, text).catch(() => undefined);
+        if (stale) await reseal(p, saved, text);
         return text;
       } catch {
         return null;
