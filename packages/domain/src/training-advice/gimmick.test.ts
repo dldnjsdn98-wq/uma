@@ -156,6 +156,16 @@ describe('기믹이 권하는 행동', () => {
     const risky = press('power', 0, { failRate: 12 });
     expect(plan([train('power')], {}, [press('speed', 2), risky])).toBe('speed / -');
   });
+  it('권한 훈련의 실패율을 못 읽었으면 그 훈련만 다시 묻는다(D417)', () => {
+    const blind = (stat: StatName, friends = 0) => press(stat, friends, { failRate: null });
+    // 우정, 쌓기, 힌트가 없어도 묻는다
+    expect(plan([train('speed')], {}, [blind('speed')])).toMatch(/^\*press:speed /);
+    // 실패율을 못 읽은 다른 훈련은 우정 훈련이어도 묻지 않는다
+    expect(plan([train('speed')], {}, [blind('speed'), blind('power', 2)])).toMatch(
+      /^\*press:speed /,
+    );
+    expect(plan([train('speed')], {}, [press('speed'), blind('power', 2)])).toMatch(/^\*speed /);
+  });
   it('목표의 레이스가 이번뿐이면 기믹보다 먼저다', () => {
     const goal = { text: null, status: 'short' as const, fansLeft: 100 };
     expect(plan([OUTING], { goal })).toBe('race:goal / *outing:gimmick');

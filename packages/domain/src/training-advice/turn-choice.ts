@@ -607,7 +607,10 @@ function reread(
   const resting = pick?.kind === 'rest' || pick?.kind === 'outing';
   if (pick && pick.kind !== 'training' && !(resting && pick.why === 'energy')) return null;
   // 기믹이 권한 훈련은 순서로 고른 것이 아니라 그 훈련의 실패율만 묻는다
-  if (pick?.gimmick && !(pick.kind === 'training' && pick.facts.failRate == null)) return null;
+  if (pick?.gimmick)
+    return pick.kind === 'training' && pick.facts.failRate == null
+      ? { kind: 'press', why: 'reread', stats: [pick.facts.stat], names: [] }
+      : null;
   const order = orderBy(pointsOf(i));
   // 본육성에서 스킬 Pt만 이유인 훈련은 다른 이유가 있는 훈련과 휴식의 뒤다
   const points =
