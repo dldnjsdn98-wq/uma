@@ -209,6 +209,8 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await S.startSession({ trainee: '100101', supports: ['30001'] });
+  // 처음부터 본 육성
+  S.append({ kind: 'deck-seen', deck: {} }, 'start');
   S.append(hud('클래식급 4월 전반', [300, 200, 250, 150, 220], 340), 'h1');
   S.append(hud('클래식급 4월 후반', [1320, 210, 250, 150, 225], 1340), 'h2');
   S.append({ kind: 'event', title: '모퉁이에선 조심할게요!', choices: ['a', 'b'] }, 'e1');

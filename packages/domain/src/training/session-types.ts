@@ -279,6 +279,8 @@ export interface TrainingState {
   aptitudes: AptitudeEdits;
   /** 육성 목적. 사용자가 정하지 않았으면 null */
   purpose: TrainingPurpose | null;
+  /** 이 기록에서 첫 턴을 읽기 전에 시작 화면을 보았음(`joinedAt`) */
+  startSeen?: true;
 }
 
 export interface AcquiredState {
