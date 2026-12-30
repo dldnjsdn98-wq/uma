@@ -1,9 +1,10 @@
 /**
- * 스킬 구입(SPB): 보유 Pt·할인·균형 → 추천 구입 목록(왜 골랐는지)·남는 Pt·균형 경고.
- * 전체 후보 표와 계산 근거는 접어 둔다(docs/05 8장).
+ * 스킬 구입(SPB): 지금 Pt로 무엇을 사면 되는지를 제목이 말하고, 보유 Pt 아래에 살 스킬이 온다.
+ * 스킬 추가, 전체 후보, 할인과 균형, 계산 근거는 그 아래 행이다(docs/05 4·8장).
  */
 import { useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
+import { goalProfileStatus } from '@uma/feature-goal/selectors';
 import type { FeaturePageProps } from '@uma/schema';
 import { useLoad } from '@uma/runtime';
 import {
@@ -26,10 +27,10 @@ import { addSkill, isPurchasable, newRowKey, resetState, type SkillInfo } from '
 import { MoreMenu } from './MoreMenu.tsx';
 import { RowDrawer } from './RowDrawer.tsx';
 import { save } from './save.ts';
-import { Settings } from './Settings.tsx';
+import { Conditions, PointsField } from './Settings.tsx';
 import { budgetRows, budgetState, currentPlan, goalTriggers, guideTargets } from './state.ts';
 import { Basis, Summary } from './Summary.tsx';
-import { pickRows } from './view.ts';
+import { headline, needsCheck, pickRows } from './view.ts';
 import './skill-budget.css';
 
 /** 스킬 데이터를 읽는다. 지난번 공략 읽기가 실패했으면 화면을 열 때 공략도 다시 읽는다 */
@@ -86,7 +87,7 @@ function ResetDialog({
       title={m.reset}
       footer={
         <>
-          <Button onClick={onClose}>{m.cancel}</Button>
+          <Button onClick={onClose}>{m.close}</Button>
           <Button
             variant="danger"
             onClick={() => {
@@ -123,29 +124,10 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
     [data],
   );
 
-  const header = (
-    <PageHeader
-      title={m.title}
-      actions={
-        <>
-          <Button
-            variant="primary"
-            icon="import"
-            disabled={!data}
-            onClick={() => (importOpen.value = true)}
-          >
-            {m.import.open}
-          </Button>
-          {data && <MoreMenu data={data} onReset={() => (resetOpen.value = true)} />}
-        </>
-      }
-    />
-  );
-
   if (error)
     return (
       <div class="spb-page">
-        {header}
+        <PageHeader title={m.title} />
         <EmptyState
           icon="warning"
           title={m.loadFailed}
@@ -156,7 +138,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
   if (!data)
     return (
       <div class="spb-page">
-        {header}
+        <PageHeader title={m.title} />
         <Skeleton height="12rem" />
       </div>
     );
@@ -165,36 +147,65 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
   const selRow = rows.find((r) => r.key === selected.value) ?? null;
   const selCandidate = plan?.candidates.find((c) => c.key === selected.value) ?? null;
 
+  const toCheck = plan?.candidates.filter(needsCheck) ?? [];
+  const head = headline(plan, budgetState.value.value.points, {
+    rows: rows.length,
+    working: goalProfileStatus.value === 'loading',
+  });
+  const openImport = () => (importOpen.value = true);
+  // 큰 버튼은 지금 할 일 하나: 후보가 없으면 가져오기, 확인할 것이 있으면 확인. 둘 다 아니면 가져오기는 보통 크기다
+  const main = rows.length === 0 ? 'import' : toCheck.length ? 'check' : null;
+
   return (
     <div class="spb-page">
-      {header}
-      <GoalLine />
-      <Settings />
-      <AddSkill data={data} options={skillOptions} />
-      {rows.length === 0 ? (
-        <EmptyState
-          icon="coins"
-          title={m.result.emptyNoRows}
-          action={
-            <Button variant="primary" icon="import" onClick={() => (importOpen.value = true)}>
+      <PageHeader kind="sentence" title={head.title} note={head.note} />
+      <div class="spb-bar">
+        <PointsField />
+        <div class="spb-actions">
+          {main !== 'import' && (
+            <Button variant={main ? 'secondary' : 'primary'} icon="import" onClick={openImport}>
               {m.import.open}
             </Button>
-          }
-        />
-      ) : (
+          )}
+          <MoreMenu data={data} onReset={() => (resetOpen.value = true)} />
+        </div>
+      </div>
+      {main && (
+        <div class="spb-main">
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            icon={main === 'import' ? 'import' : undefined}
+            onClick={main === 'import' ? openImport : () => (selected.value = toCheck[0]!.key)}
+          >
+            {main === 'import' ? m.import.title : m.check(toCheck.length)}
+          </Button>
+        </div>
+      )}
+      <GoalLine />
+      {rows.length > 0 && (
         <>
           <Summary />
-          <PickTable rows={picks} onSelect={(k) => (selected.value = k)} />
-          <AllCandidates
-            data={data}
-            rows={rows}
-            plan={plan}
-            selected={selected.value}
-            onSelect={(k) => (selected.value = k)}
-          />
-          <Basis />
+          {picks.length > 0 && <PickTable rows={picks} onSelect={(k) => (selected.value = k)} />}
         </>
       )}
+      <div class="spb-more">
+        <AddSkill data={data} options={skillOptions} />
+        <div>
+          {rows.length > 0 && (
+            <AllCandidates
+              data={data}
+              rows={rows}
+              plan={plan}
+              selected={selected.value}
+              onSelect={(k) => (selected.value = k)}
+            />
+          )}
+          <Conditions />
+          {rows.length > 0 && <Basis />}
+        </div>
+      </div>
       <ImportDrawer
         open={importOpen.value}
         onClose={() => (importOpen.value = false)}

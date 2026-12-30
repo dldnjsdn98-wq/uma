@@ -111,7 +111,7 @@ async function addIndividual(page: Page, { go }: FlowEnv) {
 /** 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록 */
 async function planPurchase(page: Page, { go }: FlowEnv) {
   await go('/skill-budget');
-  // 보유 Pt는 쉼표 표기 입력칸(text), 스킬 추가는 설정 아래 검색 칸(UI 점검 #26·스킬 추가 위치)
+  // 보유 Pt는 쉼표 표기 입력칸(text), 스킬 추가는 추천 목록 아래 검색 칸(UI 점검 #26·스킬 추가 위치)
   await page.getByRole('textbox', { name: '보유 Pt' }).fill('1,200');
   await page.getByRole('combobox', { name: '추가할 스킬' }).fill('코너 회복○');
   await page.getByRole('option', { name: '코너 회복○', exact: true }).click();
@@ -119,7 +119,11 @@ async function planPurchase(page: Page, { go }: FlowEnv) {
   const picks = page.getByRole('table', { name: '추천 구입 목록' });
   await expect(picks.getByRole('cell', { name: '코너 회복○' })).toBeVisible();
   await expect(picks.getByRole('cell', { name: '균형: 회복' })).toBeVisible();
-  await expect(page.getByText('남는 Pt')).toBeVisible();
+  // 제목이 무엇을 사는지, 그 아래 줄이 남는 Pt를 말한다
+  await expect(
+    page.getByRole('heading', { level: 1, name: '1,200 Pt로 스킬 1개를 사면 돼요' }),
+  ).toBeVisible();
+  await expect(page.getByText(/^[\d,]+ Pt를 쓰고 [\d,]+ Pt가 남아요$/)).toBeVisible();
 }
 
 export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
