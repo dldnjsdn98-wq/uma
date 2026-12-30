@@ -52,11 +52,13 @@ export function Chart({
   const ticks = niceTicks(Math.min(0, ...values), Math.max(...values, 1));
   const yMin = ticks[0]!;
   const yMax = ticks[ticks.length - 1]!;
-  const innerW = W - PAD.left - PAD.right;
+  // 세로축의 긴 수(200,000)가 그래프 왼쪽 밖으로 나가지 않게 자리를 넓힌다(12px 숫자 하나 = 7.5px쯤)
+  const left = Math.max(PAD.left, 8 + 7.5 * Math.max(...ticks.map((t) => format(t).length)));
+  const innerW = W - left - PAD.right;
   const innerH = height - PAD.top - PAD.bottom;
   const n = Math.max(1, labels.length);
   const band = innerW / n;
-  const x = (i: number) => PAD.left + band * i + band / 2;
+  const x = (i: number) => left + band * i + band / 2;
   const y = (v: number) => PAD.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(innerW / 56))));
   const barW = Math.min(28, (band * 0.7) / series.length);
@@ -73,10 +75,10 @@ export function Chart({
       >
         {ticks.map((t) => (
           <g key={t}>
-            <line class="uma-chart__grid" x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} />
+            <line class="uma-chart__grid" x1={left} x2={W - PAD.right} y1={y(t)} y2={y(t)} />
             <text
               class="uma-chart__axis"
-              x={PAD.left - 8}
+              x={left - 8}
               y={y(t)}
               text-anchor="end"
               dominant-baseline="middle"
@@ -95,7 +97,7 @@ export function Chart({
         {baseline && (
           <g>
             <line
-              x1={PAD.left}
+              x1={left}
               x2={W - PAD.right}
               y1={y(baseline.value)}
               y2={y(baseline.value)}

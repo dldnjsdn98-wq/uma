@@ -165,6 +165,8 @@ const ready = async () => {
 };
 const btn = (name: string | RegExp) => screen.getByRole('button', { name });
 /** 본문 셀 글자. 첫 칸은 폰에서만 보이는 둘째 줄까지 들어 있어 이름만 비교한다 */
+/** 화면의 제목(줄바꿈은 빈칸으로) */
+const title = () => screen.getByRole('heading', { level: 1 }).textContent!.replace('\n', ' ');
 const cells = (table: HTMLElement, names: readonly string[]) =>
   within(table)
     .getAllByRole('row')
@@ -194,7 +196,9 @@ const pick = async (name: string) => {
   fireEvent.click(await screen.findByRole('option', { name }));
 };
 const openRow = (name: string) => {
-  fireEvent.click(btn(m.candidates.title(S.budgetState.value.value.rows.length)));
+  fireEvent.click(
+    btn(`${m.candidates.title} ${m.candidates.count(S.budgetState.value.value.rows.length)}`),
+  );
   const table = screen.getByRole('table', { name: m.candidates.caption });
   fireEvent.click(within(table).getByText(name, { exact: false }));
   return screen.getByRole('dialog');
@@ -251,25 +255,28 @@ describe('스킬 구입 화면', () => {
     expect(h.guides).toBeGreaterThanOrEqual(2);
   });
 
-  it('목표 줄: 이름·각질·실측, 목표가 없으면 안내, 계산 중이면 자리 표시', async () => {
-    const { container } = await ready();
-    const line = () => container.querySelector('.spb-page')!.children[1]!;
-    expect(line().textContent).toContain('시험 목표선입실측 마신차');
+  it('정한 목표는 계산 근거에 있고, 목표가 없으면 정하러 가는 행이 보인다. 계산 중이면 제목이 말한다', async () => {
+    await ready();
+    const goalRow = () => screen.queryByRole('link', { name: new RegExp(m.goal.set) });
+    expect(goalRow()).toBeNull();
+    fireEvent.click(btn(m.basis.title));
+    expect(screen.getByText('목표: 시험 목표, 선입')).toBeTruthy();
+    expect(screen.getByText(m.basis.valuator(true), { exact: false })).toBeTruthy();
     goal.status.value = 'loading';
-    await waitFor(() => expect(line().className).toContain('skeleton'));
+    await waitFor(() => expect(title()).toBe(m.headline.working));
     goal.status.value = 'none';
     goal.profile.value = null;
-    await waitFor(() =>
-      expect(line().textContent).toBe('목표 없음' + m.goal.noneHint + m.goal.set),
-    );
+    await waitFor(() => expect(goalRow()?.getAttribute('href')).toBe('#/goal'));
+    expect(goalRow()!.textContent).toContain(m.goal.noneHint);
   });
 
   it('요약과 추천 목록: 필수 → 균형 → 가치, 채운 균형은 배지·못 채운 균형은 알림', async () => {
-    const { container } = await ready();
-    expect(container.querySelector('.uma-stat-row, .spb-stack')!.textContent).toContain('663');
+    await ready();
+    expect(title()).toBe('700 Pt로 스킬 4개를 사면 돼요');
+    expect(screen.getByText('663 Pt를 쓰고 37 Pt가 남아요')).toBeTruthy();
     const balance = screen.getByTestId('spb-balance');
     // 실제값과 필요값은 글자로 보인다(폰에서는 title을 볼 수 없다)
-    expect(within(balance).getByText('종반 가속 충족 1/1개')).toBeTruthy();
+    expect(within(balance).getByText('종반 가속 충족 1개 (필요 1개)')).toBeTruthy();
     expect(balance.querySelector('[title]')).toBeNull();
     expect(within(balance).getByText(m.balance.short('recovery', 1))).toBeTruthy();
     expect(cells(screen.getByRole('table', { name: m.result.caption }), NAMES)).toEqual([
@@ -288,7 +295,7 @@ describe('스킬 구입 화면', () => {
     } as GoalProfile;
     await ready();
     const balance = screen.getByTestId('spb-balance');
-    expect(within(balance).getByText('회복 충족 3/2.5%')).toBeTruthy();
+    expect(within(balance).getByText('회복 충족 3% (필요 2.5%)')).toBeTruthy();
     expect(within(balance).queryByText(m.balance.short('recovery', 1))).toBeNull();
   });
 
@@ -317,6 +324,27 @@ describe('스킬 구입 화면', () => {
     );
   });
 
+  it('큰 버튼은 하나: 후보가 없으면 가져오기, 확인할 스킬이 있으면 차례로 연다', async () => {
+    await setState({ rows: [] });
+    const { container } = await ready();
+    const big = () => [...container.querySelectorAll('.uma-btn--lg')].map((b) => b.textContent);
+    expect(title()).toBe(m.headline.empty.replace('\n', ' '));
+    expect(big()).toEqual([m.import.title]);
+
+    const unread = (r: StoredRow): StoredRow => ({ ...r, reviewed: false });
+    await setState({ rows: [unread(ROWS[0]!), unread(ROWS[1]!)] });
+    await waitFor(() => expect(title()).toBe(m.headline.check.replace('\n', ' ')));
+    expect(big()).toEqual([m.check(2)]);
+    for (const name of ['코너 회복', '직선 가속']) {
+      fireEvent.click(container.querySelector('.uma-btn--lg')!);
+      const d = screen.getByRole('dialog', { name });
+      fireEvent.click(within(d).getByRole('checkbox', { name: m.detail.reviewed }));
+      await waitFor(() => expect(stored(name).reviewed).toBe(true));
+    }
+    await waitFor(() => expect(big()).toEqual([]));
+    expect(title()).toBe('700 Pt로 스킬 2개를 사면 돼요');
+  });
+
   it('설정: 보유 Pt·할인·균형을 저장한다', async () => {
     await ready();
     const points = screen.getByRole('textbox', { name: m.settings.points }) as HTMLInputElement;
@@ -326,10 +354,15 @@ describe('스킬 구입 화면', () => {
     fireEvent.input(points, { target: { value: '12x' } });
     fireEvent.focusOut(points);
     await waitFor(() => expect(points.value).toBe('1,200'));
+    const conditions = btn(`${m.settings.title} 할인 없음`);
+    fireEvent.click(conditions);
     fireEvent.click(screen.getByRole('radio', { name: '수완가 10%' }));
     await waitFor(() => expect(S.budgetState.value.value.discount).toBe(10));
     fireEvent.click(screen.getByRole('switch'));
     await waitFor(() => expect(S.budgetState.value.value.balance).toBe(false));
+    // 접어도 지금 조건이 보인다
+    fireEvent.click(conditions);
+    expect(conditions.textContent).toContain('할인 수완가 10%, 균형 끔');
   });
 
   it('보유 Pt를 비우면 0으로 계산하고, 비운 동안은 빈 칸·벗어나면 0(D140)', async () => {
@@ -341,7 +374,7 @@ describe('스킬 구입 화면', () => {
       await waitFor(() => expect(S.budgetState.value.value.points).toBe(Number(text)));
     }
     expect(points.value).toBe('');
-    expect(screen.getByText('/ 0 Pt')).toBeTruthy();
+    expect(title()).toBe(m.headline.points.replace('\n', ' '));
     // 이어서 적으면 앞에 0이 붙지 않는다
     fireEvent.input(points, { target: { value: '5' } });
     await waitFor(() => expect(S.budgetState.value.value.points).toBe(5));
@@ -353,7 +386,7 @@ describe('스킬 구입 화면', () => {
 
   it('전체 후보: 제외 목록과 표(효율 큰 순)', async () => {
     const { container } = await ready();
-    fireEvent.click(btn(m.candidates.title(7)));
+    fireEvent.click(btn(`${m.candidates.title} 7개`));
     expect(screen.getByText(m.candidates.excluded(2))).toBeTruthy();
     expect(
       [...container.querySelectorAll(`ul[aria-label="${m.basis.excluded}"] li`)].map(
@@ -429,10 +462,10 @@ describe('스킬 구입 화면', () => {
     fireEvent.input(box, { target: { value: '새 계승' } });
     fireEvent.click(await screen.findByRole('option', { name: '새 계승 스킬' }));
     await waitFor(() => expect(stored('새 계승 스킬')).toMatchObject({ cost: null }));
-    expect(await screen.findByText(m.held(['새 계승 스킬']))).toBeTruthy();
+    expect(await screen.findByRole('button', { name: m.check(1) })).toBeTruthy();
     const d = openRow('새 계승 스킬');
     fireEvent.input(within(d).getByRole('spinbutton'), { target: { value: '180' } });
-    await waitFor(() => expect(screen.queryByText(m.held(['새 계승 스킬']))).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: m.check(1) })).toBeNull());
   });
 
   it('초기화: 확인을 받고 후보와 Pt를 비운다', async () => {
@@ -444,7 +477,7 @@ describe('스킬 구입 화면', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: m.reset }));
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(m.resetDone));
     expect(S.budgetState.value.value).toMatchObject({ points: 0, rows: [] });
-    expect(screen.getByText(m.result.emptyNoRows)).toBeTruthy();
+    expect(title()).toBe(m.headline.empty.replace('\n', ' '));
   });
 
   it('백업 저장·불러오기', async () => {

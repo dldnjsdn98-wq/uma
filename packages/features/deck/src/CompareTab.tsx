@@ -162,7 +162,6 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
           value={scope}
           onChange={setScope}
         />
-        <HelpIcon label={m.compare.scope}>{m.compare.scopeHelp[scope]}</HelpIcon>
         <div class="deck-grow">
           <SearchInput
             value={query}
@@ -171,6 +170,7 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
             placeholder={m.compare.search}
           />
         </div>
+        <HelpIcon label={m.compare.scope}>{m.compare.scopeHelp[scope]}</HelpIcon>
       </div>
       <Legend items={conflictNotes(visible)} />
       <Table

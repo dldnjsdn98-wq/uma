@@ -51,7 +51,7 @@ describe('목표 삭제 창', () => {
     fireEvent.click(screen.getByRole('button', { name: '2개 삭제' }));
     await waitFor(() => expect(toast.visible.value).toHaveLength(1));
     expect(names()).toBe('b');
-    expect(toast.visible.value[0]!.message).toBe('목표 2개 삭제됨');
+    expect(toast.visible.value[0]!.message).toBe('목표 2개를 삭제했어요');
     undo();
     await waitFor(() => expect(names()).toBe('abc'));
     // 저장된 값도 같다

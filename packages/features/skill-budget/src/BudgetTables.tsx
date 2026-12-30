@@ -189,7 +189,7 @@ export function AllCandidates({
   const excludedList = excludedGroups(plan);
   const excluded = excludedList.reduce((n, g) => n + g.names.length, 0);
   return (
-    <Collapsible title={m.candidates.title(rows.length)}>
+    <Collapsible title={m.candidates.title} look="row" value={m.candidates.count(rows.length)}>
       <div class="spb-stack">
         <div class="spb-row spb-row--spread">
           <span class="uma-muted">{m.candidates.excluded(excluded)}</span>

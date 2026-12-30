@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PurchaseRead } from '@uma/domain/budget';
+import type { BudgetPlan, PurchaseRead } from '@uma/domain/budget';
 import {
   addSkill,
   applyImport,
@@ -11,6 +11,7 @@ import {
   type SkillInfo,
 } from './model.ts';
 import { budgetStore, type BudgetState } from './store.ts';
+import { headline } from './view.ts';
 
 const S: Record<string, SkillInfo> = {
   '10': { id: '10', name: '직선 가속', cost: 160, rarity: 1, inherited: false },
@@ -298,6 +299,59 @@ describe('분류·계산 제외 목록', () => {
       { reason: 'unsuitable', names: ['c'] },
     ]);
     expect(excludedGroups(null)).toEqual([]);
+  });
+});
+
+describe('제목(headline)', () => {
+  const candidate = (o: object) => ({ reason: null, value: 1, cost: 160, ...o });
+  const plan = (result: object, candidates: object[] = [candidate({})]) =>
+    ({ candidates, held: [], report: null, result }) as unknown as BudgetPlan;
+  const ok = (items: number, cost = 0, remaining = 0) => ({
+    ok: true,
+    items: Array.from({ length: items }),
+    cost,
+    remaining,
+  });
+  const say = (p: BudgetPlan | null, points: number, o = { rows: 1, working: false }) =>
+    headline(p, points, o);
+
+  it('살 것이 있으면 무엇을 얼마에 사는지 말한다', () => {
+    expect(say(plan(ok(3, 1160, 40)), 1200)).toEqual({
+      title: '1,200 Pt로 스킬 3개를 사면 돼요',
+      note: '1,160 Pt를 쓰고 40 Pt가 남아요',
+    });
+    expect(say(plan(ok(1, 160)), 160).note).toBe('160 Pt를 모두 써요');
+  });
+
+  it('아직 말할 수 없으면 다음에 할 일을 말한다', () => {
+    const none = { rows: 0, working: false };
+    expect(say(null, 0, none).title).toBe('구입 화면을 가져오면\n살 스킬을 골라 드려요');
+    expect(say(null, 500).title).toBe('살 스킬을 고르고 있어요');
+    expect(say(plan(ok(2)), 500, { rows: 1, working: true }).title).toBe('살 스킬을 고르고 있어요');
+    const unread = [candidate({ reason: 'unreviewed' }), candidate({})];
+    expect(say(plan(ok(0), unread), 100).title).toBe('읽은 스킬을 확인하면\n살 스킬을 골라 드려요');
+    expect(say(plan(ok(0)), 0).title).toBe('보유 Pt를 적으면\n살 스킬을 골라 드려요');
+  });
+
+  it('Pt가 모자라면 가장 가까운 스킬까지, 살 만한 것이 없으면 없다고 말한다', () => {
+    const list = [
+      candidate({ cost: 240 }),
+      candidate({ cost: 160 }),
+      candidate({ cost: 90, value: 0 }),
+    ];
+    expect(say(plan(ok(0), list), 100).title).toBe('60 Pt를 더 모으면\n첫 스킬을 살 수 있어요');
+    const no = [candidate({ reason: 'unsuitable' })];
+    expect(say(plan(ok(0), no), 100).title).toBe('지금은 살 스킬이 없어요');
+  });
+
+  it('우선 구매 때문에 고르지 못하면 고칠 것을 말한다', () => {
+    const fail = (error: object) => plan({ ok: false, error });
+    expect(
+      say(fail({ code: 'required-over', required: 240, points: 100, short: 140 }), 100).title,
+    ).toBe('우선 구매 스킬을 다 사려면\n140 Pt가 더 필요해요');
+    expect(say(fail({ code: 'required-same-family', group: 'g' }), 100).title).toBe(
+      '우선 구매 스킬을\n먼저 고쳐 주세요',
+    );
   });
 });
 

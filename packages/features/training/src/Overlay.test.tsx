@@ -293,7 +293,7 @@ describe('맨 위에는 급한 것 하나만 큰 제목으로 둔다(T30)', () =
     expect(titles()).toEqual(['스피드 훈련이 좋아요']);
     const text = container.textContent!;
     const order = [
-      '주니어 9월 전반, 232 Pt, 호조',
+      '주니어 9월 전반, 232\u00a0Pt, 호조',
       '스피드 훈련이 좋아요',
       pick.reason,
       '지능도 눌러 보세요',

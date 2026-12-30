@@ -32,7 +32,7 @@ export function DeleteDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            {m.editor.cancel}
+            {m.editor.close}
           </Button>
           <Button
             variant="danger"

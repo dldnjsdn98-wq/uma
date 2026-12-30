@@ -311,7 +311,7 @@ describe('개체 판정', () => {
     );
     expect(e.status).toBe('pass');
     expect(e.summary.stat).toEqual({ types: 1, stars: 3, unknownStars: 0 });
-    expect(e.reasons.map(describeReason)).toEqual(['저장한 기준 충족']);
+    expect(e.reasons.map(describeReason)).toEqual(['저장한 기준을 모두 채웠어요']);
   });
   it('미완료·확인 필요·예상 조건·목표 없음은 확인 필요', () => {
     const base = { id: 'a', name: 'A', factors: [f('스피드', 3), f('시계(우) 방향○', 2)] };
@@ -345,8 +345,8 @@ describe('개체 판정', () => {
     );
     expect(e.status).toBe('fail');
     expect(e.reasons.map(describeReason)).toEqual([
-      '유효 스킬 0/2종 · 미달',
-      '조건 인자 잔디 · 별 수 부족',
+      '유효 스킬 0종, 기준은 2종이에요',
+      '조건 인자 잔디: 별이 모자라요',
     ]);
     const missing = evaluateIndividual(
       { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3)] },
@@ -356,7 +356,7 @@ describe('개체 판정', () => {
         criteria: { minSkills: 0, minHidden: 0, required: [{ name: '연전연승', stars: 1 }] },
       },
     );
-    expect(describeReason(missing.reasons[0]!)).toBe('조건 인자 연전연승 1★ 이상 · 없음');
+    expect(describeReason(missing.reasons[0]!)).toBe('조건 인자 연전연승 1★ 이상이 없어요');
   });
   it('비교: 모두 공통 → 일부 → 단독', () => {
     const ev = (id: string, names: string[]) =>

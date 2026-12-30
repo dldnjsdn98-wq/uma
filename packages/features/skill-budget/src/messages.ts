@@ -23,7 +23,27 @@ export const m = {
   loadFailed: '스킬 데이터를 불러오지 못했어요',
   retry: '다시 시도',
   saveFailed: '저장하지 못했어요',
+  /** 제목(docs/05 4장): 지금 Pt로 무엇을 사면 되는지, 아직 말할 수 없으면 다음에 할 일 */
+  headline: {
+    empty: '구입 화면을 가져오면\n살 스킬을 골라 드려요',
+    working: '살 스킬을 고르고 있어요',
+    buy: (points: number, n: number) => `${pt(points)}로 스킬 ${n}개를 사면 돼요`,
+    spend: (cost: number, left: number) =>
+      left > 0 ? `${pt(cost)}를 쓰고 ${pt(left)}가 남아요` : `${pt(cost)}를 모두 써요`,
+    check: '읽은 스킬을 확인하면\n살 스킬을 골라 드려요',
+    points: '보유 Pt를 적으면\n살 스킬을 골라 드려요',
+    more: (short: number) => `${pt(short)}를 더 모으면\n첫 스킬을 살 수 있어요`,
+    none: '지금은 살 스킬이 없어요',
+    over: (short: number) => `우선 구매 스킬을 다 사려면\n${pt(short)}가 더 필요해요`,
+    fix: '우선 구매 스킬을\n먼저 고쳐 주세요',
+  },
+  /** 확인할 스킬을 차례로 연다 */
+  check: (n: number) => `스킬 ${n}개 확인하기`,
   settings: {
+    title: '할인과 균형 규칙',
+    /** 접은 행에 보이는 지금 값 */
+    value: (discount: 0 | 4 | 10, balance: boolean) =>
+      `할인 ${m.settings.discounts[discount]}${balance ? '' : ', 균형 끔'}`,
     points: '보유 Pt',
     pointsHelp: '육성 화면의 스킬 Pt. 0~20,000',
     discount: '상태 할인',
@@ -34,21 +54,10 @@ export const m = {
       '켜면 목표의 회복량과 종반 가속 개수를 먼저 채운 뒤 남은 Pt로 가치 합이 가장 큰 조합을 골라요',
   },
   goal: {
-    none: '목표 없음',
-    noneHint: '목표를 정하면 스킬 가치로 배분해요. 지금은 우선 구매 스킬만 계산해요',
+    noneHint: '지금은 우선 구매 스킬만 골라요. 목표를 정하면 스킬 가치까지 봐요',
     set: '목표 정하기',
-    loading: '목표 계산 중',
-    measured: '실측 마신차',
-    estimated: '추정 가치',
     valueHelp:
       '실측 마신차는 이 코스에서 잰 스킬별 마신차예요. 잰 값이 없는 스킬과 다른 코스는 효과로 추정해요',
-    guide: '공략 우선순위 적용',
-  },
-  stats: {
-    used: '사용',
-    left: '남는 Pt',
-    picks: '추천',
-    picksUnit: '개',
   },
   result: {
     caption: '추천 구입 목록',
@@ -79,8 +88,8 @@ export const m = {
     /** 충족: 짧은 배지. 실제값/필요값을 함께 적는다(폰에서는 title을 볼 수 없다) */
     met: (b: BalanceStatus) =>
       b.kind === 'recovery'
-        ? `회복 충족 ${b.actual}/${b.required}%`
-        : `종반 가속 충족 ${b.actual}/${b.required}개`,
+        ? `회복 충족 ${b.actual}% (필요 ${b.required}%)`
+        : `종반 가속 충족 ${b.actual}개 (필요 ${b.required}개)`,
     /**
      * 미충족: 줄바꿈되는 알림 줄(내부 수치 없이 할 일만). picked = 추천에 든 그 분야 스킬 수
      */
@@ -95,20 +104,20 @@ export const m = {
   error: (e: OptimizeError): string => {
     switch (e.code) {
       case 'invalid-points':
-        return '보유 Pt는 0~20,000 사이 정수로 입력하세요';
+        return '보유 Pt는 0~20,000 사이 정수로 입력해 주세요';
       case 'required-invalid':
-        return `우선 구매 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 우선 구매를 풀거나 고치세요`;
+        return `우선 구매 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 우선 구매를 풀거나 고쳐 주세요`;
       case 'required-over':
         return `우선 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요`;
       case 'required-same-family':
-        return '같은 계열은 최종 단계 하나만 우선 구매로 정하세요';
+        return '같은 계열은 최종 단계 하나만 우선 구매로 정해 주세요';
       case 'infeasible':
         return '우선 구매 스킬의 총비용이 보유 Pt를 넘어요';
     }
   },
   /** 자동 우선 구매인데 아직 계산할 수 없어 뺀 스킬(D191) */
   held: (names: readonly string[]) =>
-    `우선 구매 스킬이 추천에서 빠져 있어요. 이름과 비용을 확인하세요: ${names.join(', ')}`,
+    `우선 구매 스킬이 추천에서 빠져 있어요. 이름과 비용을 확인해 주세요: ${names.join(', ')}`,
   reasons: {
     unresolved: '스킬 선택 필요',
     unreviewed: '확인 필요',
@@ -132,7 +141,7 @@ export const m = {
     unknown: '비용 모름',
     'hint-only': '힌트로 계산',
     match: '화면 비용과 일치',
-    mismatch: '화면 비용과 다름, 힌트·할인·하위 단계를 확인하세요',
+    mismatch: '화면 비용과 다름, 힌트·할인·하위 단계를 확인해 주세요',
   } satisfies Record<CostStatus, string>,
   classes: {
     inherited: '계승 스킬',
@@ -143,6 +152,7 @@ export const m = {
   },
   basis: {
     title: '계산 근거',
+    goal: (name: string, pace: string) => `목표: ${name}${name.includes(pace) ? '' : `, ${pace}`}`,
     valuator: (measured: boolean) =>
       measured ? '가치: 코스별 실측 마신차(잰 값이 없는 스킬은 추정)' : '가치: 스킬 효과로 추정',
     noGoal: '가치: 목표가 없어 우선 구매 스킬 비용만 확보해요',
@@ -153,13 +163,14 @@ export const m = {
     excluded: '계산 제외',
   },
   candidates: {
-    title: (n: number) => `전체 후보 ${n}개`,
+    title: '전체 후보',
+    count: (n: number) => `${n}개`,
     caption: '구입 후보',
     add: '스킬 추가',
     addLabel: '추가할 스킬',
     addPlaceholder: '스킬 이름 검색',
     duplicate: '이미 들어 있는 스킬이에요',
-    added: (name: string) => `'${name}' 추가됨`,
+    added: (name: string) => `'${name}' 스킬을 후보에 넣었어요`,
     hint: '힌트',
     excluded: (n: number) => `계산 제외 ${n}개`,
     sources: { photo: '사진', text: '텍스트', manual: '직접', training: '육성' },
@@ -178,7 +189,7 @@ export const m = {
     required: '우선 구매',
     owned: '습득함',
     remove: '삭제',
-    removed: '삭제됨',
+    removed: '후보에서 지웠어요',
     choose: '스킬 선택',
     chooseLabel: '스킬 이름',
     raw: '인식 원문',
@@ -194,35 +205,35 @@ export const m = {
     reading: (i: number, n: number) => `사진 ${i}/${n} 읽는 중`,
     read: '사진 읽기',
     text: '구입 화면 글자',
-    textHelp: '인식한 글자를 고치거나 직접 붙여 넣으세요. 한 줄에 스킬 이름, 힌트 Lv, 비용',
+    textHelp: '인식한 글자를 고치거나 직접 붙여 넣어 주세요. 한 줄에 스킬 이름, 힌트 Lv, 비용',
     parse: '후보 추가',
-    added: (n: number) => `${n}개 후보 추가됨. 확인 표시 전까지 계산에서 빠져요`,
+    added: (n: number) => `후보 ${n}개를 넣었어요. 확인한 스킬부터 계산해요`,
     owned: (n: number) => `획득 완료인 스킬 ${n}개를 습득함으로 표시했어요`,
     conflicts: (n: number) => `${n}개 값이 서로 달라 비웠어요`,
-    none: '스킬 이름을 찾지 못했어요. 글자를 고치거나 직접 추가하세요',
+    none: '스킬 이름을 찾지 못했어요. 글자를 고치거나 직접 추가해 주세요',
     failed: '사진을 읽지 못했어요',
   },
   more: '더 보기',
   backup: {
     export: '백업 저장',
     import: '백업 불러오기',
-    exported: '저장됨',
-    restored: '불러옴',
+    exported: '백업을 저장했어요',
+    restored: '백업을 불러왔어요',
     errors: {
-      json: '이 파일은 읽을 수 없어요. 구입장 JSON 백업을 선택하세요',
+      json: '이 파일은 읽을 수 없어요. 구입장 JSON 백업을 골라 주세요',
       kind: '구입장 백업이 아니에요',
       invalid: '백업 내용이 올바르지 않아요',
-      'unknown-skill': '모르는 스킬이 들어 있어요. 앱을 업데이트한 뒤 다시 불러오세요',
+      'unknown-skill': '모르는 스킬이 들어 있어요. 앱을 업데이트한 뒤 다시 불러와 주세요',
     } satisfies Record<BackupError, string>,
   },
   reset: '초기화',
   resetConfirm: '후보와 보유 Pt를 비울까요? 할인과 균형 설정은 그대로 둬요',
-  resetDone: '초기화됨',
+  resetDone: '후보와 보유 Pt를 비웠어요',
   paces: { escape: '대도주', '1': '도주', '2': '선행', '3': '선입', '4': '추입' } as Record<
     string,
     string
   >,
-  cancel: '취소',
+  close: '닫기',
   command: {
     group: '스킬 구입',
     open: '스킬 구입 열기',

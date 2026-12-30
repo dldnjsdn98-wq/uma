@@ -105,7 +105,7 @@ describe('Picker', () => {
   it('결과가 없으면 안내', () => {
     render(<PickerHost />);
     fireEvent.input(screen.getByRole('combobox'), { target: { value: '없는이름' } });
-    expect(screen.getByText('찾는 항목이 없습니다')).toBeTruthy();
+    expect(screen.getByText('찾는 항목이 없어요')).toBeTruthy();
   });
 });
 

@@ -5,6 +5,7 @@ import { RESOURCE_KEYS } from '@uma/domain/income';
 import type { PlanBanner } from '@uma/domain/future-plan';
 import { Badge, ImageCard, Table, ThemeProvider } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
+import { keepDates } from './keep-dates.tsx';
 import { fmtDate, m } from './messages.ts';
 import { pickupNames } from './data.ts';
 import { EstimatedBadge, PhoneResources } from './rewards.tsx';
@@ -43,7 +44,7 @@ export function PlanTable({
             // 폰: 이름 아래 둘째 줄로(UI 점검 #05)
             phone: { under: 'name', label: true },
             sortValue: (p) => p.start,
-            cell: (p) => fmtDate(p.start, view.base),
+            cell: (p) => keepDates(fmtDate(p.start, view.base)),
           },
           ...RESOURCE_KEYS.map((k) => ({
             key: k,

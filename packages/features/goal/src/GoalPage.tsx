@@ -9,6 +9,8 @@ import {
   EmptyState,
   HelpIcon,
   IconButton,
+  LinkList,
+  LinkRow,
   PageHeader,
   Skeleton,
 } from '@uma/ui';
@@ -31,7 +33,7 @@ function GoalList({ goals, activeId }: { goals: readonly Goal[]; activeId: strin
           selected={g.id === activeId}
           onClick={() => g.id !== activeId && void setActive(g.id).catch(saveFailed)}
         >
-          {g.name}
+          <span class="goal-chip-name">{g.name}</span>
         </Chip>
       ))}
     </ChipGroup>
@@ -49,6 +51,8 @@ export default function GoalPage({ query }: FeaturePageProps) {
     goal: null,
   });
   const [confirm, setConfirm] = useState(false);
+  /** 다 읽었는데 목표가 없다 */
+  const empty = !error && base != null && goalState.loaded.value && !goal;
   const wantsNew = query.get('new') === '1';
 
   useEffect(() => {
@@ -58,26 +62,7 @@ export default function GoalPage({ query }: FeaturePageProps) {
     }
   }, [wantsNew, base]);
 
-  const actions = (
-    <>
-      {/* 공략 모음(T08)은 메뉴 대신 여기서 연다(docs/05 3장). 기능끼리는 경로로만 잇는다 */}
-      <Button icon="map" onClick={() => navigate('/guides')}>
-        {m.fromGuide}
-      </Button>
-      {/* 목표가 없으면 본문 빈 상태가 같은 주요 버튼을 가진다(주요 버튼은 한 화면에 하나) */}
-      {(goal || !base || !goalState.loaded.value) && (
-        <Button
-          variant="primary"
-          icon="plus"
-          disabled={!base}
-          onClick={() => setEditor({ open: true, goal: null })}
-        >
-          {m.create}
-        </Button>
-      )}
-    </>
-  );
-
+  const openNew = () => setEditor({ open: true, goal: null });
   let body;
   if (error) {
     body = (
@@ -95,19 +80,17 @@ export default function GoalPage({ query }: FeaturePageProps) {
     );
   } else if (!goal) {
     body = (
-      <EmptyState
-        icon="target"
-        title={m.none}
-        action={
-          <Button
-            variant="primary"
-            icon="plus"
-            onClick={() => setEditor({ open: true, goal: null })}
-          >
-            {m.create}
-          </Button>
-        }
-      />
+      <div class="goal-stack goal-stack--loose goal-narrow">
+        <Button variant="primary" size="lg" block onClick={openNew}>
+          {m.createFirst}
+        </Button>
+        <LinkList label={m.waysLabel} plain>
+          {/* 공략 모음(T08)은 메뉴 대신 여기서 연다(docs/05 3장). 기능끼리는 경로로만 잇는다 */}
+          <LinkRow href="#/guides" description={m.fromGuideNote}>
+            {m.fromGuide}
+          </LinkRow>
+        </LinkList>
+      </div>
     );
   } else {
     body = (
@@ -149,15 +132,19 @@ export default function GoalPage({ query }: FeaturePageProps) {
 
   return (
     <>
-      <PageHeader
-        title={m.title}
-        actions={
-          <>
-            {goal && profile && <HelpIcon label={m.title}>{m.noneHint}</HelpIcon>}
-            {actions}
-          </>
-        }
-      />
+      {empty ? (
+        <PageHeader kind="sentence" title={m.none} />
+      ) : (
+        <PageHeader
+          title={m.title}
+          extra={goal && profile && <HelpIcon label={m.title}>{m.noneHint}</HelpIcon>}
+          actions={
+            <Button icon="plus" disabled={!base} onClick={openNew}>
+              {m.create}
+            </Button>
+          }
+        />
+      )}
       {body}
       {base && (
         <GoalEditor
