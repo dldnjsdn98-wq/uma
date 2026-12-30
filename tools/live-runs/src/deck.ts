@@ -139,6 +139,7 @@ for (const [id, text] of videos) {
   samples.push({ deck, turns });
 }
 
+const say = (line: string) => process.stdout.write(`${line}\n`);
 /** 이벤트로 확인할 서포트의 수. 인자로 바꿔 견준다 */
 const SURE = Number(process.argv[2] ?? SURE_CARDS);
 
@@ -162,8 +163,8 @@ function follow(sample: Sample, candidate: string[], evidence: readonly DeckEvid
   return { sure, out, everOut: at.some((g) => g.kind === 'none') };
 }
 
-console.log(`확인할 서포트 ${SURE}장, 육성 ${samples.length}편`);
-console.log(
+say(`확인할 서포트 ${SURE}장, 육성 ${samples.length}편`);
+say(
   `덱 밖의 카드 ${strangers}장(이벤트를 둘 이상 본 것 ${twice}장), 2단계부터의 이벤트 덱 ${chained[0]}·덱 밖 ${chained[1]}, 육성마가 틀린 이벤트 ${wrongTrainee}개`,
 );
 for (const start of [1, 25, 40, 55]) {
@@ -206,7 +207,7 @@ for (const start of [1, 25, 40, 55]) {
     }
   }
   const n = samples.length;
-  console.log(
+  say(
     `${start}턴부터: 유형 구성 ${percent(typed.length, n)}(${median(typed)}턴) | 맞는 덱 sure ${percent(right.length, n)}(${median(right)}턴), 잘못 뺌 ${lost}편 | 한 장 바꾼 덱 sure ${percent(leak[1].sure, leak[1].n)}(그중 되돌림 ${leak[1].back}/${leak[1].sure}) | 두 장 ${percent(leak[2].sure, leak[2].n)}(${leak[2].back}/${leak[2].sure})`,
   );
 }
