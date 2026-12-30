@@ -31,8 +31,10 @@ import {
   adviceOff,
   adviceOn,
   compareNow,
+  pickGains,
   planNow,
   scenarioNow,
+  waitNow,
 } from './advice/advice-state.ts';
 import { menuReads } from './advice/menu-reads.ts';
 import { askAi, askNow } from './ask/ask-state.ts';
@@ -189,6 +191,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
     live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
+    idle: liveFound.value.running || state.value.ended,
     eventOnScreen: eventOnScreen.value,
     cover: cover.value,
     carried: carriedNow.value,
@@ -204,6 +207,8 @@ const snapshot = computed<OverlaySnapshot>(() =>
     myEvents: myEventIndex.value,
     eventSaved: currentEventSaved.value,
     advice: adviceNow.value,
+    gains: pickGains.value,
+    wait: waitNow.value,
     compare: compareNow.value,
     scenario: scenarioNow.value,
     missing: missingNow.value,
