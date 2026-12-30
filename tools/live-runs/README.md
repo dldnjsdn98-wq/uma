@@ -21,7 +21,10 @@ pnpm --filter @uma/tool-live-runs run compare 폴더       # 다른 폴더
 ```bash
 pnpm --filter @uma/tool-live-runs run deck      # 이벤트로 확인할 서포트 4장(앱의 기준)
 pnpm --filter @uma/tool-live-runs run deck 3    # 3장이면
+pnpm --filter @uma/tool-live-runs run deck 4 --faces=saved --from=40
 ```
+
+`--faces=saved`는 저장한 덱(후보)으로, `--faces=both`는 지금의 덱으로도 한 번씩 키워 얼굴을 익힌 뒤다. `--need=5`는 얼굴까지 넣어 확인할 서포트의 수(보통 6), `--from=40,55`는 이어받는 턴이다. 얼굴의 서명도 지어낸다: 인물마다 뚜렷이 다르고 열에 하나는 못 읽는다. `--bad=random`이나 `--bad=fixed`를 주면 열에 하나는 같은 인물도 다르게 나온다(그때마다 다르게, 또는 늘 같은 다른 서명으로).
 
 육성을 중간에 이어받았을 때 `guessDeck`이 맞는 덱을 몇 턴 만에 정하는지, 같은 유형의 다른 카드로 바꾼 덱을 얼마나 잘못 정하는지 낸다. 이벤트는 기록 그대로이고, 얼굴의 유형은 기록에 없어 게임의 확률로 지어낸다. 덱은 기록의 유형·등급에 이벤트의 주인을 맞춰 짐작한 것이다. 추천 규칙을 고치는 데 쓰지 않으므로 떼어 둔 육성까지 넣는다.
 
