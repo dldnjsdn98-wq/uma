@@ -440,7 +440,9 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
     card: () => ({ skills: { unique: [], innate: ['200012'], awakening: [], event: [] } }),
     support: () => ({ hintSkills: ['200012', '200762'], eventSkills: [] }),
     individual: (id) =>
-      id === 'ind-1' ? [{ name: '외장 탱크', stars: 3, category: 'skill' }] : undefined,
+      id === 'ind-1'
+        ? { factors: [{ name: '외장 탱크', stars: 3, category: 'skill' }] }
+        : undefined,
     skills: sk,
     profile,
   });
@@ -475,6 +477,33 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
       profile,
     });
     expect(gone[7]).toMatchObject({ rows: null, linked: null });
+  });
+
+  it('오버레이: 카드를 모르는 부모 칸도 개체를 연결했으면 나온다(D412)', () => {
+    const at = (parents: (string | null)[], name?: string) =>
+      overlayDeck(
+        deckSlotViews({
+          state: replay(
+            [
+              E('m:p', { kind: 'link-parent', slot: 0, individualId: 'ind-1' }),
+              E('d', { kind: 'deck', deck: { parents } as never }),
+            ],
+            { events: index, skills: sk },
+          ),
+          card: () => undefined,
+          support: () => undefined,
+          individual: () => ({
+            name,
+            factors: [{ name: '외장 탱크', stars: 3, category: 'skill' }],
+          }),
+          skills: sk,
+          profile,
+        }),
+        { card: (id) => `카드${id}`, support: () => undefined },
+      ).map((x) => [x.kind, x.label, x.skills?.map((k) => k.name)]);
+    expect(at([null, null], '내 개체')).toEqual([['parent', '내 개체', ['외장 탱크']]]);
+    expect(at([null, null])).toEqual([['parent', '부모 1번', ['외장 탱크']]]);
+    expect(at(['100201', null], '내 개체')).toEqual([['parent', '카드100201', ['외장 탱크']]]);
   });
 
   it('오버레이: 빈 칸은 빼고 이름·스킬만', () => {

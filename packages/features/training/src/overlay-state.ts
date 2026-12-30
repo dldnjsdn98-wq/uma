@@ -79,7 +79,7 @@ export const deckSlots = computed<DeckSlotView[]>(() =>
     state: state.value,
     card: (id) => catalog.value?.card(id),
     support: (id) => catalog.value?.support(id),
-    individual: (id) => factorIndividuals.byId(id)?.factors,
+    individual: (id) => factorIndividuals.byId(id),
     skills: skills.value,
     profile: activeGoalProfile.value,
   }),
