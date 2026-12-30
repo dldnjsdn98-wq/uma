@@ -77,6 +77,7 @@ export function SkillList({
   list,
   basis,
   ordered = false,
+  folded = false,
   testId,
 }: {
   label: string;
@@ -84,12 +85,11 @@ export function SkillList({
   basis: SkillBasis;
   /** 순서가 우선순위인 목록(번호를 붙인다) */
   ordered?: boolean;
+  /** 덜 보는 목록: 이름과 개수만 한 줄로 두고, 누르면 모두 펼친다 */
+  folded?: boolean;
   testId?: string;
 }) {
   if (!list.length) return null;
-  // 하나만 접히면 접는 줄이 더 길다
-  const head = list.length > HEAD + 1 ? list.slice(0, HEAD) : list;
-  const rest = list.slice(head.length);
   const rows = (skills: readonly GuideSkillRef[], start: number): ComponentChildren => {
     const items = skills.map((s, i) => (
       <SkillRow
@@ -107,17 +107,25 @@ export function SkillList({
       <ul class="uma-rows">{items}</ul>
     );
   };
+  /** 접힌 줄. 어긋나는 스킬이 숨지 않게 개수를 적는다 */
+  const fold = (title: string, skills: readonly GuideSkillRef[], start: number) => (
+    <Collapsible
+      look="row"
+      title={title}
+      value={m.skills.count(skills.length, skills.filter((s) => conflictOf(basis, s.id)).length)}
+    >
+      {rows(skills, start)}
+    </Collapsible>
+  );
+  if (folded) return <section aria-label={label}>{fold(label, list, 1)}</section>;
+  // 하나만 접히면 접는 줄이 더 길다
+  const head = list.length > HEAD + 1 ? list.slice(0, HEAD) : list;
+  const rest = list.slice(head.length);
   return (
     <section aria-label={label}>
       <h3>{label}</h3>
       {rows(head, 1)}
-      {rest.length > 0 && (
-        <Collapsible
-          title={m.skills.rest(rest.length, rest.filter((s) => conflictOf(basis, s.id)).length)}
-        >
-          {rows(rest, head.length + 1)}
-        </Collapsible>
-      )}
+      {rest.length > 0 && fold(m.skills.rest, rest, head.length + 1)}
     </section>
   );
 }

@@ -3,12 +3,14 @@ import { navigate, persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorReroll } from '@uma/schema/factors';
 import { compareReroll, type FactorCatalog, type RerollResult } from '@uma/domain/factors';
 import {
+  ActionRow,
   Badge,
   Button,
   Collapsible,
   Dialog,
   EmptyState,
   Input,
+  LinkList,
   Skeleton,
   Table,
   toast,
@@ -65,21 +67,17 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
     }
   };
   const opened = reroll.rounds.find((r) => r.round === openRound);
+  const full = reroll.rounds.length >= FACTOR_LIMITS.roundsPerReroll;
   const addButton = (
-    <Button
-      variant="primary"
-      icon="plus"
-      disabled={reroll.rounds.length >= FACTOR_LIMITS.roundsPerReroll}
-      onClick={add}
-    >
+    <Button variant="primary" icon="plus" disabled={full} onClick={add}>
       {rm.addRound(next)}
     </Button>
   );
 
   return (
     <div class="factors-page">
-      {/* 화면의 큰 글자 자리는 이름 칸이라 제목은 소리로만 읽는다 */}
-      <h1 class="uma-visually-hidden">{rm.title}</h1>
+      {/* 추천이 있으면 그 문장이 제목이다 */}
+      {!comparison.pick && <h1 class="uma-visually-hidden">{rm.title}</h1>}
       <div class="factors-row factors-row--spread">
         <div class="factors-row factors-grow">
           <Button variant="ghost" icon="chevron-left" onClick={() => navigate(REROLL_PATH)}>
@@ -87,23 +85,15 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
           </Button>
           <NameInput name={reroll.name} onSave={(name) => void update((r) => ({ ...r, name }))} />
         </div>
-        {reroll.rounds.length > 0 && addButton}
+        {!comparison.pick && reroll.rounds.length > 0 && addButton}
       </div>
       {comparison.pick && (
         <PickPanel
           pick={comparison.pick}
           onOpenRound={setOpenRound}
-          addRound={{ label: rm.addRound(next), run: () => void add() }}
+          addRound={{ label: rm.addRound(next), run: () => void add(), disabled: full }}
         />
       )}
-      <div class="factors-row">
-        <span class="uma-muted">
-          {required.length ? rm.required(required.length) : rm.noRequired}
-        </span>
-        <Button size="sm" variant="ghost" icon="sliders" onClick={() => setCriteriaOpen(true)}>
-          {rm.criteria}
-        </Button>
-      </div>
       {results && cat ? (
         <div class="factors-rounds">
           <Table
@@ -125,13 +115,24 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
       ) : (
         <Skeleton lines={4} />
       )}
-      {cat && reroll.rounds.length > 1 && (
-        <Collapsible title={rm.byFactor}>
-          <FactorMatrix reroll={reroll} catalog={cat} />
-        </Collapsible>
-      )}
       <div>
-        <Button variant="danger" size="sm" icon="trash" onClick={() => setConfirmRemove(true)}>
+        {cat && reroll.rounds.length > 1 && (
+          <Collapsible look="row" plain title={rm.byFactor}>
+            <FactorMatrix reroll={reroll} catalog={cat} />
+          </Collapsible>
+        )}
+        <LinkList label={rm.settings} plain>
+          <ActionRow
+            onClick={() => setCriteriaOpen(true)}
+            description={rm.criteriaNote}
+            meta={required.length ? rm.types(required.length) : rm.noRequired}
+          >
+            {rm.criteria}
+          </ActionRow>
+        </LinkList>
+      </div>
+      <div>
+        <Button variant="ghost" size="sm" icon="trash" onClick={() => setConfirmRemove(true)}>
           {rm.remove}
         </Button>
       </div>
@@ -154,7 +155,7 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
         size="sm"
         footer={
           <>
-            <Button onClick={() => setConfirmRemove(false)}>{rm.cancel}</Button>
+            <Button onClick={() => setConfirmRemove(false)}>{m.close}</Button>
             <Button variant="danger" onClick={remove}>
               {rm.remove}
             </Button>

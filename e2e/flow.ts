@@ -81,7 +81,7 @@ async function designLineage(page: Page, { go }: FlowEnv) {
   const design = page.getByRole('button', { name: '자동 설계' });
   await expect(design).toBeEnabled();
   await design.click();
-  await expect(page.getByText('빠른 추천 완료')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('빠르게 찾은 결과예요')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/최고 [\d,]+점/)).toBeVisible();
   await page.getByRole('button', { name: '트리에 표시' }).first().click();
   // 부모·조부모 6칸이 채워진다(채운 칸마다 [이동])
@@ -97,12 +97,12 @@ async function addIndividual(page: Page, { go }: FlowEnv) {
   await page.getByRole('button', { name: '텍스트로 추가' }).click();
   await page.getByRole('textbox').last().fill('스피드 3\n코너 회복○ 2');
   await page.getByRole('button', { name: '추가', exact: true }).last().click();
-  await expect(page.getByText(/\d+종 추가됨/)).toBeVisible();
+  await expect(page.getByText(/\d+종을 추가했어요/)).toBeVisible();
   // 목표(한신 2200)에 맞춘 목표 점수가 바로 붙는다
   await expect(page.getByRole('progressbar', { name: '목표 스킬' })).toBeVisible();
   await page.getByLabel('개체 이름').fill('E2E 개체');
   await page.getByRole('button', { name: '모두 맞아요, 저장' }).click();
-  await expect(page.getByText('저장됨', { exact: true })).toBeVisible();
+  await expect(page.getByText('저장했어요', { exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: '전체 목록 확인' })).toBeChecked();
   await page.getByRole('button', { name: '목록' }).click();
   await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();

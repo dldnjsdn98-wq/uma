@@ -5,14 +5,15 @@ import type { FeaturePageProps } from '@uma/schema';
 import type { GuideFile, GuidePace } from '@uma/schema/data';
 import { ASSET_BASE, navigate, todayKst, useLoad } from '@uma/runtime';
 import {
+  ActionRow,
   Badge,
+  Collapsible,
   EmptyState,
   ImageCard,
+  LinkList,
   SearchInput,
   Segmented,
   Select,
-  Table,
-  type Column,
 } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { loadGuidesData, type GuidesData } from './data.ts';
@@ -157,7 +158,7 @@ function GuidesView({
               />
             )}
             {commons.length > 0 && (
-              <CommonTable
+              <CommonList
                 items={commons}
                 catalog={data.catalog}
                 repeated={repeated}
@@ -235,63 +236,54 @@ function RunnerGrid({ items, catalog, repeated, openId, onToggle }: ListProps) {
   );
 }
 
-/** 필수 스킬이나 편성이 있는지. 둘 다 없는 공략(목표 값·우선순위만 있음)은 0과 '없음' 대신 이름만 보인다 */
-const hasCounts = (i: GuideItem) => i.group.required.length > 0 || i.presets.length > 0;
-
-/** 이미지가 없는 주자 공통 공략은 카드 대신 레일선 행(docs/05 5.3, UI/UX #09) */
-function CommonTable({ items, catalog, repeated, openId, onToggle }: ListProps) {
-  const columns: Column<GuideItem>[] = [
-    {
-      key: 'guide',
-      header: m.col.guide,
-      cell: (i) =>
-        repeated.has(i.id) ? `${itemTitle(catalog, i)} · ${i.guide.title}` : itemTitle(catalog, i),
-    },
-  ];
-  if (items.some(hasCounts))
-    columns.push(
-      {
-        key: 'required',
-        header: m.col.required,
-        numeric: true,
-        cell: (i) => hasCounts(i) && i.group.required.length,
-      },
-      {
-        key: 'presets',
-        header: m.col.presets,
-        cell: (i) => hasCounts(i) && m.presetCount(i.presets.length),
-      },
-    );
+/**
+ * 이미지가 없는 주자 공통 공략은 카드 대신 행(docs/05 5.3, UI/UX #09).
+ * 값은 있는 것만 적는다: 목표 값과 우선순위만 있는 공략은 이름만 보인다(C5)
+ */
+function CommonList({ items, catalog, repeated, onToggle }: ListProps) {
   return (
-    <Table
-      caption={m.commonList}
-      columns={columns}
-      rows={items}
-      rowKey={(i) => i.id}
-      selectedKey={openId}
-      onRowClick={(i) => onToggle(i.id)}
-    />
+    <LinkList label={m.commonList} plain>
+      {items.map((i) => {
+        const required = i.group.required.length;
+        const about = [
+          repeated.has(i.id) && i.guide.title,
+          i.presets.length > 0 && m.presetCount(i.presets.length),
+        ].filter(Boolean);
+        return (
+          <ActionRow
+            key={i.id}
+            description={about.length ? about.join(', ') : undefined}
+            meta={required ? m.requiredCount(required) : undefined}
+            onClick={() => onToggle(i.id)}
+          >
+            {itemTitle(catalog, i)}
+          </ActionRow>
+        );
+      })}
+    </LinkList>
   );
 }
 
+/** 참고 자료(출처): 화면 맨 아래 한 줄. 누르면 링크가 펼쳐진다(docs/05 2장) */
 function References({ guides }: { guides: readonly GuideFile[] }) {
   const { links, scenarios } = guideReferences(guides);
   if (!links.length && !scenarios.length) return null;
   return (
-    <section class="guides-links" aria-label={m.links}>
-      <h2 class="uma-muted">{m.links}</h2>
-      <div class="guides-row">
-        {links.map((l) => (
-          <ExternalLink key={l.url} href={l.url}>
-            {l.label}
-          </ExternalLink>
-        ))}
-        {scenarios.map((s) => (
-          <ExternalLink key={s.id} href={s.source}>
-            {m.scenarioLink(s.name)}
-          </ExternalLink>
-        ))}
-      </div>
+    <section aria-label={m.links}>
+      <Collapsible look="row" title={m.links} value={m.count(links.length + scenarios.length)}>
+        <div class="guides-links">
+          {links.map((l) => (
+            <ExternalLink key={l.url} href={l.url}>
+              {l.label}
+            </ExternalLink>
+          ))}
+          {scenarios.map((s) => (
+            <ExternalLink key={s.id} href={s.source}>
+              {m.scenarioLink(s.name)}
+            </ExternalLink>
+          ))}
+        </div>
+      </Collapsible>
     </section>
   );
 }

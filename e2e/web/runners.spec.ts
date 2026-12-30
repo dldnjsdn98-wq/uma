@@ -373,7 +373,7 @@ test('공략을 목표로 설정해도 목표 주자만 배우는 스킬은 다�
     .getByRole('button', { name: /스틸 인 러브/ })
     .first()
     .click();
-  await page.getByRole('button', { name: '목표로 설정', exact: true }).click();
+  await page.getByRole('button', { name: '이 공략으로 정하기', exact: true }).click();
   await expect
     .poll(
       async () =>

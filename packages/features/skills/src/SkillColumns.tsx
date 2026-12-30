@@ -54,6 +54,8 @@ export interface SkillColumnActions {
   onRequired: (id: string, on: boolean) => void;
 }
 
+const costText = (r: SkillRow) => (r.cost != null ? r.cost.toLocaleString('ko-KR') : m.none);
+
 /** 스킬 목록의 열 */
 export const skillColumns = ({
   onBookmark,
@@ -75,9 +77,8 @@ export const skillColumns = ({
   {
     key: 'required',
     header: m.col.required,
+    // 폰에서도 별 옆에 둔다. 별 아래로 접으면 누르는 자리 둘이 쌓여 한 줄이 100px이 넘는다(T30)
     width: '3rem',
-    // 폰: 별 아래 둘째 줄로 접는다(UIUX #05, 핵심 열 판정·Pt를 화면 안에 남긴다)
-    phone: { under: 'bookmark', label: true },
     cell: (r) => (
       <Mark
         checked={r.required}
@@ -103,7 +104,8 @@ export const skillColumns = ({
     key: 'kind',
     header: m.col.kind,
     width: '5rem',
-    phone: { under: 'name' },
+    // 폰: 분류와 Pt는 판정 줄 끝에 함께 적는다
+    phone: 'hide',
     cell: (r) => m.kinds[r.kind],
   },
   {
@@ -111,15 +113,21 @@ export const skillColumns = ({
     header: m.col.fit,
     // 남은 조건("최종 코너 이후 발동")이 한 줄에 들어가는 폭
     width: '11rem',
-    cell: (r) => <VerdictBadge row={r} />,
+    // 폰: 이름 아래 한 줄('종반 발동  레어, Pt 170')로 접는다. 이름이 남은 폭을 다 쓴다
+    phone: { under: 'name' },
+    cell: (r) => (
+      <span class="skills-fit">
+        <VerdictBadge row={r} />
+        <span class="skills-phone">{m.kindAndCost(m.kinds[r.kind], costText(r))}</span>
+      </span>
+    ),
   },
   {
     key: 'cost',
     header: m.col.cost,
     numeric: true,
     width: '4rem',
-    // 폰: 판정 아래 둘째 줄('Pt 170')로 접어 가로 스크롤 없이 보이게 한다
-    phone: { under: 'fit', label: true },
-    cell: (r) => (r.cost != null ? r.cost.toLocaleString('ko-KR') : m.none),
+    phone: 'hide',
+    cell: costText,
   },
 ];

@@ -63,6 +63,8 @@ export const m = {
     fit: '판정',
     cost: 'Pt',
   },
+  /** 폰에서 판정 옆에 적는 분류와 필요 Pt */
+  kindAndCost: (kind: string, cost: string) => `${kind}, Pt ${cost}`,
   bookmark: (name: string) => `${name} 북마크`,
   required: (name: string) => `${name} 필수`,
   verdict: {

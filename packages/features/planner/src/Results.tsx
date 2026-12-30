@@ -4,10 +4,9 @@ import type { LineageFailure } from '@uma/domain/lineage';
 import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, Chip, HelpIcon, ImageCard, ProgressBar } from '@uma/ui';
 import type { PlannerCtx } from './context.ts';
-import { m, n0 } from './messages.ts';
-import { objectiveOf, reasonOf, slotEntry } from './result-model.ts';
-import { ResultDetail } from './ResultDetail.tsx';
-import { search, selectedAlt, showAlternative, type SearchView } from './search.ts';
+import { m } from './messages.ts';
+import { reasonOf, slotEntry, type Objective } from './result-model.ts';
+import { selectedAlt, showAlternative, type SearchView } from './search.ts';
 
 function statusText(s: SearchView): string {
   if (s.end === 'changed') return m.search.changed;
@@ -31,26 +30,29 @@ function statusText(s: SearchView): string {
   }
 }
 
-/** 추천 가계도 목록(PLN-04 결과 + 리빌드: 근거·새로 육성할 개체 → 덱 설계) */
-export function Results({ ctx }: { ctx: PlannerCtx }) {
-  const s = search.value;
-  if (!s) return null;
-  const sel = Math.min(selectedAlt.value, Math.max(0, s.alternatives.length - 1));
+/** 추천 3안(PLN-04 결과). 고른 안의 자세한 것은 ResultDetail */
+export function Results({
+  ctx,
+  view: s,
+  selected,
+  objective,
+}: {
+  ctx: PlannerCtx;
+  view: SearchView;
+  selected: number;
+  /** 안이 없으면 null */
+  objective: Objective | null;
+}) {
   const best = s.alternatives[0];
   const gain = s.scope?.initialScore != null && best ? altScore(best) - s.scope.initialScore : null;
-  const objective = objectiveOf(ctx);
-  const selected = s.alternatives[sel];
-
   return (
-    <section class="pln-section" aria-live="polite">
-      <div class="pln-row">
-        <strong>{statusText(s)}</strong>
-        <span>{m.search.time(s.scope?.firstResultMs ?? null, s.elapsedMs)}</span>
-        {best && <Badge tone="accent">{m.search.best(altScore(best), gain)}</Badge>}
+    <section class="pln-section" aria-label={m.result.list}>
+      <div class="pln-row uma-muted" aria-live="polite">
+        <span>{statusText(s)}</span>
+        {best && <span>{m.search.best(altScore(best), gain)}</span>}
         <HelpIcon>{m.search.scopeHelp}</HelpIcon>
       </div>
       {s.running && <ProgressBar label={m.search.running} />}
-      {s.scope && <small>{m.search.stats(s.scope)}</small>}
       {!s.alternatives.length && s.error && !s.running && (
         <SearchFailure error={s.error} diagnostics={s.diagnostics} />
       )}
@@ -59,19 +61,20 @@ export function Results({ ctx }: { ctx: PlannerCtx }) {
           {m.search.runnerUnowned}
         </Badge>
       )}
-      <ul class="pln-lines">
-        {s.alternatives.map((alt, k) => (
-          <AlternativeRow
-            key={alt.slots.join()}
-            ctx={ctx}
-            alt={alt}
-            rank={k}
-            selected={k === sel}
-            reason={reasonOf(ctx, objective, alt)}
-          />
-        ))}
-      </ul>
-      {selected && <ResultDetail ctx={ctx} alt={selected} objective={objective} />}
+      {objective && s.alternatives.length > 0 && (
+        <ul class="pln-lines">
+          {s.alternatives.map((alt, k) => (
+            <AlternativeRow
+              key={alt.slots.join()}
+              ctx={ctx}
+              alt={alt}
+              rank={k}
+              selected={k === selected}
+              reason={reasonOf(ctx, objective, alt)}
+            />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -138,28 +141,18 @@ function AlternativeRow({
           );
         })}
       </div>
-      <div class="pln-line__end">
-        <Badge tone="accent">
-          {m.result.total} {n0(altScore(alt))}
-        </Badge>
-        {alt.objective && (
-          <Badge tone="neutral">
-            {m.result.skill} {Math.round(Math.min(100, alt.objective.parts.skill))}%
-          </Badge>
-        )}
-        <Badge tone="neutral">
-          {m.result.affinity} {alt.score.base}
-        </Badge>
-        {alt.objective && (
-          <Badge tone="neutral">
-            {m.result.newTrainings} {alt.objective.parts.newTrainings}
-          </Badge>
-        )}
-        <Button size="sm" variant="secondary" onClick={() => showAlternative(rank)}>
+      <strong class="pln-line__end">{m.result.points(altScore(alt))}</strong>
+      <div class="pln-reason">
+        <span class="uma-muted">{reason}</span>
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label={`${m.result.rank(rank)} ${m.actions.show}`}
+          onClick={() => showAlternative(rank)}
+        >
           {m.actions.show}
         </Button>
       </div>
-      <small class="pln-reason">{reason}</small>
     </li>
   );
 }

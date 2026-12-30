@@ -14,6 +14,7 @@ import {
   ImageCard,
   Input,
   Picker,
+  Segmented,
   Select,
   Switch,
   type PickerOption,
@@ -33,34 +34,52 @@ interface Props {
   onRentals: () => void;
 }
 
-/** 고급 설정(기본 닫힘): 목표에서 정한 자동값을 덮어쓴다(PLN-01·02·03·04) */
-export function Advanced({ ctx, hasGoal, goalRace, onRentals }: Props) {
+/** 설계 조건(기본 닫힘): 자주 바꾸는 것은 행 하나씩, 목표에서 정한 값을 덮어쓰는 것은 고급에 둔다(PLN-01~04) */
+export function Conditions({ ctx, hasGoal, goalRace, onRentals }: Props) {
   const s = ctx.state.settings;
+  const rental = ctx.state.rentals.find((r) => r.id === s.rentalId);
   return (
-    <Collapsible title={m.advanced.title}>
-      <div class="pln-stack">
-        <RaceFields ctx={ctx} goalRace={goalRace} />
-        {hasGoal && (s.race || s.runnerId) && (
-          <div>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                void commit((st) => ({
-                  settings: { ...st.settings, race: null, runnerId: null },
-                  draft: st.draft.map((n) => (n.index === 0 ? { ...n, cardId: '' } : n)),
-                }))
-              }
-            >
-              {m.advanced.fromGoal}
-            </Button>
-          </div>
-        )}
+    <section aria-labelledby="pln-conditions">
+      <h2 id="pln-conditions" class="uma-section-title">
+        {m.conditions}
+      </h2>
+      <Collapsible look="row" plain title={m.preset} value={m.presets[s.preset]}>
+        <PresetFields settings={s} />
+      </Collapsible>
+      <Collapsible
+        look="row"
+        plain
+        title={m.advanced.required}
+        value={s.required.length ? m.count(s.required.length) : undefined}
+      >
         <RequiredField ctx={ctx} />
-        <WeightFields settings={s} />
-        <SearchFields ctx={ctx} onRentals={onRentals} />
-      </div>
-    </Collapsible>
+      </Collapsible>
+      <Collapsible look="row" plain title={m.rental.title} value={rental?.name}>
+        <RentalFields ctx={ctx} onRentals={onRentals} />
+      </Collapsible>
+      <Collapsible look="row" plain title={m.advanced.title}>
+        <div class="pln-stack">
+          <RaceFields ctx={ctx} goalRace={goalRace} />
+          {hasGoal && (s.race || s.runnerId) && (
+            <div>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  void commit((st) => ({
+                    settings: { ...st.settings, race: null, runnerId: null },
+                    draft: st.draft.map((n) => (n.index === 0 ? { ...n, cardId: '' } : n)),
+                  }))
+                }
+              >
+                {m.advanced.fromGoal}
+              </Button>
+            </div>
+          )}
+          <SearchFields settings={s} />
+        </div>
+      </Collapsible>
+    </section>
   );
 }
 
@@ -241,7 +260,25 @@ function RequiredCostumes({ ctx, skillId }: { ctx: PlannerCtx; skillId: string }
   );
 }
 
-/** 목적 가중치. 하나라도 고치면 '직접' 프리셋이 된다 */
+/** 무엇을 앞세울지와 가중치. 가중치를 하나라도 고치면 '직접'이 된다 */
+function PresetFields({ settings }: { settings: PlannerSettings }) {
+  return (
+    <div class="pln-stack">
+      <Segmented
+        block
+        label={m.preset}
+        value={settings.preset}
+        onChange={(v) => void setSettings({ preset: v as PlannerSettings['preset'] })}
+        items={(['affinity', 'skill', 'balanced', 'custom'] as const).map((v) => ({
+          value: v,
+          label: m.presets[v],
+        }))}
+      />
+      <WeightFields settings={settings} />
+    </div>
+  );
+}
+
 function WeightFields({ settings }: { settings: PlannerSettings }) {
   const w = weightsOf(settings);
   const setWeight = (k: keyof typeof w, v: string) => {
@@ -273,9 +310,31 @@ function WeightFields({ settings }: { settings: PlannerSettings }) {
   );
 }
 
-/** 탐색 방식·시간, 대여 이력(PLN-03), 실제 개체 사용 */
-function SearchFields({ ctx, onRentals }: Pick<Props, 'ctx' | 'onRentals'>) {
+/** 대여 이력 고정과 이력 관리(PLN-03) */
+function RentalFields({ ctx, onRentals }: Pick<Props, 'ctx' | 'onRentals'>) {
   const s = ctx.state.settings;
+  return (
+    <div class="pln-stack">
+      <Field label={m.advanced.rental}>
+        {(id) => (
+          <Select
+            id={id}
+            value={s.rentalId ?? ''}
+            onChange={(v) => void setSettings({ rentalId: v || null })}
+            options={[
+              { value: '', label: m.advanced.rentalNone },
+              ...ctx.state.rentals.map((r) => ({ value: r.id, label: r.name })),
+            ]}
+          />
+        )}
+      </Field>
+      <Button onClick={onRentals}>{m.actions.rentals}</Button>
+    </div>
+  );
+}
+
+/** 탐색 방식·시간, 실제 개체 사용 */
+function SearchFields({ settings: s }: { settings: PlannerSettings }) {
   return (
     <div class="pln-grid">
       <Field label={m.advanced.mode}>
@@ -307,29 +366,11 @@ function SearchFields({ ctx, onRentals }: Pick<Props, 'ctx' | 'onRentals'>) {
           />
         )}
       </Field>
-      <Field label={m.advanced.rental}>
-        {(id) => (
-          <Select
-            id={id}
-            value={s.rentalId ?? ''}
-            onChange={(v) => void setSettings({ rentalId: v || null })}
-            options={[
-              { value: '', label: m.advanced.rentalNone },
-              ...ctx.state.rentals.map((r) => ({ value: r.id, label: r.name })),
-            ]}
-          />
-        )}
-      </Field>
-      <div class="pln-section">
-        <Switch
-          checked={s.useIndividuals}
-          onChange={(v) => void setSettings({ useIndividuals: v })}
-          label={m.advanced.individuals}
-        />
-        <Button size="sm" variant="ghost" onClick={onRentals}>
-          {m.actions.rentals}
-        </Button>
-      </div>
+      <Switch
+        checked={s.useIndividuals}
+        onChange={(v) => void setSettings({ useIndividuals: v })}
+        label={m.advanced.individuals}
+      />
     </div>
   );
 }

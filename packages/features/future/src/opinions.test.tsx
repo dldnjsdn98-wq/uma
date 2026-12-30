@@ -115,7 +115,7 @@ describe('유튜버 의견', () => {
     expect(text).toContain('러브즈 온리 유선입');
   });
 
-  it('끝난 대회에는 [목표로]가 없고, 앞으로의 대회는 대회 목표로 보낸다', async () => {
+  it('끝난 대회에는 [목표로 정하기]가 없고, 앞으로의 대회는 대회 목표로 보낸다', async () => {
     const sent: unknown[] = [];
     const off = intents.register('goal', {
       'goal.setActive': (p: unknown) => void sent.push(p),
@@ -126,9 +126,9 @@ describe('유튜버 의견', () => {
     const row = (date: string) =>
       screen.getAllByRole('row').find((r) => r.textContent!.startsWith(date))!;
     await click(row('10월 10일'));
-    expect(screen.queryByRole('button', { name: '목표로' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '목표로 정하기' })).toBeNull();
     await click(row('27년 1월 11일'));
-    await click(screen.getByRole('button', { name: '목표로' }));
+    await click(screen.getByRole('button', { name: '목표로 정하기' }));
     await vi.waitFor(() =>
       expect(sent).toMatchObject([{ race: { kind: 'competition', competitionId: 'cm40' } }]),
     );
