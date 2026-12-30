@@ -1942,6 +1942,21 @@ describe('다른 우마무스메의 스킬 화면(D375)', () => {
     expect(O.troubleNow.value).toBeNull();
     look('나의 고유 스킬', 2);
     expect(S.state.value.hints['200762']?.hintLv).toBe(3);
+    // 스킬을 사지 않고 돌아오면 값이 그대로라 HUD 사건이 오지 않는다(D406)
+    const main = () => o.onEvent({ type: 'screen', at: 0, kind: 'training-hud', profileId: 'p' });
+    const seen = () => S.activeLog.value.filter((e) => e.kind === 'skill-seen').length;
+    const mine = seen();
+    main();
+    look('남의 고유 스킬', 3);
+    expect(seen()).toBe(mine);
+    expect(O.troubleNow.value).toBe('other');
+    // 확인 창은 메인이 아니다: 아직 풀지 않는다
+    o.onEvent({ type: 'screen', at: 0, kind: 'other', profileId: null });
+    expect(O.troubleNow.value).toBe('other');
+    main();
+    expect(O.troubleNow.value).toBeNull();
+    look('나의 고유 스킬', 4);
+    expect(seen()).toBeGreaterThan(mine);
     S.stopLive();
     D['skills']!.value = null;
     D['catalog']!.value = null;

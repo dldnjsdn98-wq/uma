@@ -838,11 +838,13 @@ let left: { id: string | null; log: readonly TrainingEntry[] } = { id: null, log
 
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
 export const rolledFrom = signal<string | null>(null);
+/** 그때 만든 기록. [되돌리기]는 이것만 지운다(D407) */
+let rolledTo: string | null = null;
 
 /** 자동 새 육성 되돌리기: 이전 세션을 다시 열고 방금 만든 세션은 지운다 */
 export async function undoRollover(): Promise<void> {
   const prev = rolledFrom.value;
-  const cur = activeId.value;
+  const cur = activeId.value === rolledTo ? rolledTo : null;
   const moved = movedOut;
   // 다시 연결하며 갈라졌으면 그 뒤에 읽은 것도 앞 기록의 것이다. 시작 화면의 덱만 뺀다: 하던 육성에는 적지 않는다(D132)
   const split = splitOff?.from === prev && splitOff.to === cur ? splitOff : null;
@@ -1021,12 +1023,18 @@ export async function startLive(source: FrameSource): Promise<void> {
       resumed = null;
     };
     rolling.value = true;
-    rollover = startSession(undefined, opened, split ? takeResumed : undefined).then((kept) => {
+    const going = startSession(undefined, opened, split ? takeResumed : undefined);
+    const mine = switches;
+    rollover = going.then((kept) => {
       rollover = null;
       rolling.value = false;
       // 그사이 사용자가 다른 기록을 열었으면 새 육성의 것을 거기에 적지 않는다(D242)
       if (kept) {
-        rolledFrom.value = prev;
+        // 다른 기록을 여는 중이면 [되돌리기]를 켜지 않는다(D407)
+        if (mine === switches) {
+          rolledFrom.value = prev;
+          rolledTo = activeId.value;
+        }
         settleMenus();
         writeEarly(prev);
         menusIn = activeId.value;
@@ -1153,6 +1161,8 @@ export async function startLive(source: FrameSource): Promise<void> {
       followSession();
       if (e.type === 'screen') {
         batch(() => {
+          // 스킬을 사지 않고 돌아오면 값이 그대로라 HUD 사건은 오지 않는다(D406)
+          if (e.kind === 'training-hud') owner.left();
           screenKind.value = e.kind;
           onScreen(e.kind);
           if (e.kind === 'training-event') onEventScreen();
