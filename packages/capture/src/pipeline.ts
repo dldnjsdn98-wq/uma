@@ -199,6 +199,11 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
     } catch {
       /* 미리보기 실패는 무시 */
     }
+    // 미리보기를 만드는 사이 끊거나 멈췄을 수 있다. 녹화 영상·이미지는 꺼낸 프레임을 건너뛰지 않는다
+    if (controller.signal.aborted || (paused && !holdsWhilePaused)) {
+      closeFrame(frame);
+      return;
+    }
     let info: FrameInfo;
     try {
       info = await o.analyzer.ingest(frame, {
@@ -211,6 +216,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
       });
     } catch {
       stats.errors++;
+      closeFrame(frame);
       return;
     }
     lastAt = at;
