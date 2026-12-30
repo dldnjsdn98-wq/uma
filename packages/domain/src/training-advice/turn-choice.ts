@@ -143,17 +143,18 @@ function against(
   // 실패율이 다르면 그것부터 알린다
   const worse = (['fail', ...points] as const).find((p) => diff(p, pick, f) > 0);
   if (!better || !worse) return null;
-  const known =
-    better !== 'friendship' || (f.friends != null && (!pick.friendship || pick.friends != null));
-  // 쌓을 서포트는 2명부터 세지만 말할 때는 화면의 인원으로 견준다
-  const { bond } = f.shown;
+  // 인원의 차이는 화면의 표에 보이는 값으로, 두 쪽을 모두 읽었을 때만 말한다(D419). 쌓을 서포트는 2명부터 이유로 세지만 말할 때는
+  // 실제 인원이다. 우정 훈련이 아닌 것을 알면 0명이다
+  const gap = (a: number | null, b: number | null) => (a == null || b == null ? null : a - b);
   const by =
-    better === 'bond' && bond != null && pick.shown.bond != null
-      ? bond - pick.shown.bond
-      : diff(better, f, pick);
+    better === 'bond'
+      ? gap(f.shown.bond, pick.shown.bond)
+      : better === 'friendship'
+        ? gap(f.shown.friends, pick.shown.friends)
+        : diff(better, f, pick);
   return {
     ...asTraining(f, all, factor),
-    versus: { better, by: known ? by : null, worse },
+    versus: { better, by, worse },
   };
 }
 
