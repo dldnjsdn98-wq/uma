@@ -312,7 +312,7 @@ describe('대회와 각질 접기(T30)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '대회' }), {
       target: { value: competition.id },
     });
-    expect(await screen.findByRole('button', { name: '테스트 대회 추입' })).toBe(row);
+    expect(await screen.findByRole('button', { name: '테스트 대회 (2026-01-01) 추입' })).toBe(row);
   });
 
   it('직접 입력한 조건을 쓰면 접힌 줄에 직접 입력이라고 보인다', async () => {

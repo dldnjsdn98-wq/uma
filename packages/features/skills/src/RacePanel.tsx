@@ -116,7 +116,9 @@ export function RacePanel({ prefs, competitions, race, today, onChange }: RacePa
     if (next.success) onChange({ custom: next.data, useCustom: true });
   };
   // 고르는 칸은 접어 두고 지금 고른 대회와 각질만 한 줄로 보인다(T30: 첫 화면은 목록의 자리다)
-  const chosen = prefs.useCustom ? m.race.custom : prefs.raceId ? comp?.name : options[0]?.label;
+  // 이름이 같은 대회가 해마다 있어 고르는 칸의 글(날짜 포함)을 그대로 쓴다
+  const picked = options.find((o) => o.value === (prefs.raceId ?? AUTO));
+  const chosen = prefs.useCustom ? m.race.custom : picked?.label;
   return (
     <div class="skills-race">
       <Collapsible look="row" plain title={chosen ?? m.race.label} value={m.paces[prefs.pace]}>
