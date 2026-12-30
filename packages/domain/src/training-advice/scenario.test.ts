@@ -646,6 +646,8 @@ describe('무인도의 섬 특훈', () => {
     const none = { energy: null };
     const four = (failRate: number | null) => at({ ...isle(), failRate }, 4, none);
     expect(four(null)).toMatch(/^special:friendship /);
+    // 체력이 넉넉한 것을 알면 전과 같다: 못 읽은 훈련을 다시 눌러 보라고 한다
+    expect(at({ ...isle(), failRate: null }, 4)).toBe('press:speed / special:spare');
     // 실패율을 읽었으면 우정이 더 많은 훈련이 먼저다
     expect(four(0)).toBe('speed / special:spare');
     // 계획을 채울 마지막 훈련은 실패율을 못 읽었어도 섬 특훈에 밀리지 않고, 다시 눌러 보라고 한다
