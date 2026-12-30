@@ -611,8 +611,19 @@ export function reopenSession(): void {
   void persistNow();
 }
 
-/** 끝낸 뒤 기다리지 않고 바로 새 육성을 시작한다. 그사이 새 육성의 턴을 읽었으면 그것부터 적는다 */
-export async function startNextRun(): Promise<void> {
+/** [새 육성 시작]으로 여는 중 */
+export const startingNext = signal(false);
+let nextRun: Promise<void> | null = null;
+/** 끝낸 뒤 기다리지 않고 바로 새 육성을 시작한다. 거듭 눌러도 한 번만 연다(D447) */
+export function startNextRun(): Promise<void> {
+  startingNext.value = true;
+  return (nextRun ??= openNextRun().finally(() => {
+    nextRun = null;
+    startingNext.value = false;
+  }));
+}
+/** 그사이 새 육성의 턴을 읽었으면 그것부터 적는다 */
+async function openNextRun(): Promise<void> {
   // 새 육성을 알아보고 이미 여는 중이다. 또 열면 거기에 적을 첫 턴을 잃는다(D242)
   if (rollover) return void (await rollover);
   const hud = seenAfterEnd;
@@ -1277,7 +1288,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (diagOn.value && was !== otherRunner.value)
           debugLog(`UmaCapture session skills other=${otherRunner.value ? 1 : 0}`);
       }
-      frames.value = stats.processed;
+      if (live.value?.source === source) frames.value = stats.processed;
       keepWatching(source);
       followSession();
       if (live.value?.source === source && !paused.value && !rollover) {
@@ -1295,6 +1306,8 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (!paused.value) watchLeft(info.kind, !!on, latestTurn(state.value)?.turn ?? null);
         writeMenus(unwritten.frame(info.kind, on));
       }
+      // 바꾼 앞 소스의 늦은 프레임이다(D446)
+      if (live.value?.source !== source) return;
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {

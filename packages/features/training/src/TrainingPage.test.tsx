@@ -827,6 +827,12 @@ describe('육성 도우미 화면', () => {
     expect(await screen.findByText(m.live.nextRun)).toBeTruthy();
     expect(S.live.value).not.toBeNull();
     fireEvent.click(btn(m.live.startNext));
+    // 여는 동안에는 다시 누를 수 없다(D447)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole<HTMLButtonElement>('button', { name: m.live.startNext })?.disabled,
+      ).not.toBe(false),
+    );
     await waitFor(() => expect(S.activeId.value).not.toBe(before));
     await waitFor(() => expect(screen.queryByText(m.live.nextRun)).toBeNull());
     expect(S.live.value).not.toBeNull();

@@ -450,6 +450,15 @@ describe('화면', () => {
     expect(await screen.findByRole('checkbox', { name: m.ask.notice.agree })).toBeTruthy();
     await waitFor(() => expect(keys.size).toBe(0));
   });
+  it('제공자를 고른 적이 없으면 설정에 보이는 제공자가 추천 카드에서도 쓰는 제공자다(D443)', async () => {
+    await K.agreeAi('claude');
+    await K.saveAiKey('claude', KEY);
+    await K.aiSettings.set({ provider: null, models: {} });
+    await open();
+    expect(screen.getByRole('radio', { name: 'Claude', checked: true })).toBeTruthy();
+    expect(K.askNow.value).toEqual({ state: 'setup', text: m.ask.setup.model });
+  });
+
   it('설정을 여는 것만으로는 목록을 받지 않는다. 틀린 키면 알린다', async () => {
     await setUp();
     K.aiModels.value = {};

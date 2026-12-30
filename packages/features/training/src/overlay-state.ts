@@ -274,8 +274,8 @@ export function wireOverlay(): (() => void) | undefined {
     if (a.type === 'panel') runPanelAction(a.action);
   });
   const stop = effect(() => {
-    const snap = snapshot.value;
-    if (overlayState.value.open) overlay.publish('training', snap);
+    // 닫혀 있으면 만들지도 않는다(D445)
+    if (overlayState.value.open) overlay.publish('training', snapshot.value);
   });
   const offLogs = [planLine, choiceLine].map(logChanges);
   return () => {

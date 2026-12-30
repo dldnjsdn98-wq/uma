@@ -18,6 +18,7 @@ import {
   paused,
   rolledFrom,
   saveScreen,
+  startingNext,
   startNextRun,
   state,
   undoRollover,
@@ -43,7 +44,12 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
       {on && state.value.ended && (
         <span class="training-bar__switch" role="status">
           <span class="uma-muted">{m.live.nextRun}</span>
-          <Button size="sm" variant="ghost" onClick={() => void startNextRun()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={startingNext.value}
+            onClick={() => void startNextRun()}
+          >
             {m.live.startNext}
           </Button>
         </span>
