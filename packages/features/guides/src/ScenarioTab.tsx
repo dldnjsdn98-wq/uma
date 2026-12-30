@@ -200,7 +200,7 @@ function GimmickRow({
 
 /** 기믹마다의 원문과 확인한 날. 읽는 동안에는 필요 없어 맨 아래에 접는다(docs/05 2장) */
 function Sources({ list }: { list: readonly MergedGimmick[] }) {
-  const cited = list.filter((g) => g.source);
+  const cited = list.filter((g) => g.source || g.checkedAt);
   if (!cited.length) return null;
   return (
     <Collapsible look="row" title={m.scenario.sources} value={m.count(cited.length)}>
@@ -208,7 +208,7 @@ function Sources({ list }: { list: readonly MergedGimmick[] }) {
         {cited.map((g) => (
           <li key={g.key} class="uma-row">
             <span class="uma-row__main uma-row__main--wrap">
-              <ExternalLink href={g.source!}>{g.name}</ExternalLink>
+              {g.source ? <ExternalLink href={g.source}>{g.name}</ExternalLink> : g.name}
               {g.checkedAt && <span class="uma-row__desc uma-num">{m.checkedAt(g.checkedAt)}</span>}
             </span>
           </li>
