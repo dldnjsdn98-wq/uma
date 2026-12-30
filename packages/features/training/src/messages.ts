@@ -197,7 +197,7 @@ export const m = {
       ticketMaybe: '특훈권 주의',
       race: {
         entry: '출주표',
-        entryShort: '팬 수 확인 필요',
+        entryShort: '팬 부족 주의',
         goal: '목표 팬 부족',
         first: '성적 Pt',
         fans: '팬 수 기준',
