@@ -105,7 +105,14 @@ import {
   specialGains,
 } from './advice/menu-reads.ts';
 import type { SpecialGains, TrainingMenuRead } from '@uma/domain/training-advice';
-import { forgetFaces, moveFaces, noteFaces, noteStart, wireFaces } from './join-faces.ts';
+import {
+  forgetFaces,
+  joinFaces,
+  noteFaces,
+  noteStart,
+  splitFaces,
+  wireFaces,
+} from './join-faces.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
 import { clearSpots, onEventScreen, onSpots, watchLeft } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -714,7 +721,8 @@ let generation = 0;
 /** 새 육성을 감지해 새 세션을 여는 중(그동안 들어온 기록은 그 뒤에) */
 let rollover: Promise<boolean> | null = null;
 /** 여는 중에는 지금 기록에 스스로 적지 않는다: 곧 앞 기록이 된다 */
-export const switching = (): boolean => rollover !== null;
+const rolling = signal(false);
+export const switching = (): boolean => rolling.value;
 /** 지금 연결의 새 육성 판정([되돌리기]가 알린다) */
 let newRun: NewRunWatch<HudEntry> | null = null;
 /** 육성을 끝낸 뒤 마지막으로 읽은 HUD. 새 육성으로 보일 때만(끝낸 육성의 남은 화면은 담지 않는다, D101) */
@@ -733,11 +741,19 @@ let leftover: TrainingState | null = null;
  * 다시 연결한(멈췄다 이은) 때의 기록(TRN-18). 그 뒤에 다른 육성인 것을 알면 그때부터 읽은 것을 새 기록으로 옮긴다.
  * checked = 같은 육성인지 스탯으로 견주었다
  */
-let resumed: { session: string; log: readonly TrainingEntry[]; checked: boolean } | null = null;
+let resumed: {
+  session: string;
+  log: readonly TrainingEntry[];
+  checked: boolean;
+  links: string[];
+} | null = null;
 /** 얼굴을 본 연결. 멈췄다 이으면 다른 연결로 친다: 그사이 다른 육성으로 바뀌었을 수 있다 */
 let faceConn = '';
 let links = 0;
-const newLink = (conn: string) => void (faceConn = `${conn}~${++links}`);
+function newLink(conn: string): void {
+  faceConn = `${conn}~${++links}`;
+  resumedHere()?.links.push(faceConn);
+}
 const resumedHere = () => (resumed?.session === activeId.value ? resumed : null);
 function markResumed(): void {
   // 아직 견주지 못했으면 처음 다시 연결한 때부터 본다
@@ -745,7 +761,7 @@ function markResumed(): void {
   const s = state.value;
   resumed =
     activeId.value && s.turns.length && !s.ended
-      ? { session: activeId.value, log: activeLog.value, checked: false }
+      ? { session: activeId.value, log: activeLog.value, checked: false, links: [] }
       : null;
 }
 /** 다시 연결한 뒤에 적은 것: 앞 기록에 둘 것(stay)과 지금 하는 육성의 것(mine) */
@@ -800,7 +816,7 @@ export function sinceReconnect(log = activeLog.value) {
   const from = resumedHere();
   if (!from || rollover) return null;
   const { mine } = sinceResumed(from, log);
-  return { before: from.log, late: mine, conn: faceConn };
+  return { before: from.log, late: mine, links: from.links };
 }
 /** 다시 연결한 때부터의 것을 옮겨 연 기록. moved = 앞 기록에서 옮겨 온 마지막 순번. [되돌리기]가 읽은 것을 모두 앞 기록에 붙인다 */
 let splitOff: { from: string; to: string; moved: number } | null = null;
@@ -831,10 +847,10 @@ export async function undoRollover(): Promise<void> {
   rolledFrom.value = null;
   if (!prev) return;
   newRun?.dismiss(prev);
+  if (split) joinFaces(split.to, prev);
   await openSession(prev);
   // 여는 사이에 읽은 것까지 붙인다
   if (split && activeId.value === prev && left.id === cur) {
-    moveFaces(split.to, prev, faceConn);
     for (const e of left.log)
       if (e.kind === 'menu') for (const r of e.reads) recordMenu(r, e.turn);
       else if (e.kind === 'deck-seen' ? e.fromEvent : e.seq <= split.moved || !PLANS.has(e.kind))
@@ -896,6 +912,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         leftTrainingMenu(seen, turn);
         // 들고 있는 것도 같다: 턴이 지났을 수 있다
         if (!seen.date || !seen.turns) menus = [];
+        if (!seen.date && early) early = [];
         unwritten.left(seen.date && (seen.turns || (turn != null && turn >= DEBUT_TURN)));
       },
     }),
@@ -929,13 +946,22 @@ export async function startLive(source: FrameSource): Promise<void> {
   let hudAt: number | null = null;
   /** 아직 기록에 적지 않은 훈련(D240) */
   const unwritten = menuTurnQueue<{ menu: MenuRead; session: string | null }>();
+  /**
+   * 이 연결에서 턴을 처음 읽기 전에 본 얼굴. 아는 턴은 끊기 전의 것이라, 그대로 적으면 한 메뉴를 두 턴에 본 것으로 센다. null = 턴을 읽었다
+   */
+  let early: { menu: MenuRead; session: string | null }[] | null = [];
   /** 어느 육성인지 아직 모른다 */
   const undecided = () => !!rollover || watch.waiting();
   const writeMenus = (list: { menu: MenuRead; session: string | null }[]) => {
     for (const { menu, session } of list) {
       if (session !== activeId.value) continue;
       if (undecided()) menus.push({ menu, turn: hudAt });
-      else if (!state.value.ended) recordMenu(menu, latestTurn(state.value)?.turn ?? null);
+      else if (!state.value.ended) {
+        const turn = latestTurn(state.value)?.turn ?? null;
+        recordMenu(menu, turn);
+        if (early) early.push({ menu, session });
+        else noteFaces(session, menu, turn, faceConn);
+      }
     }
   };
   const settleMenus = () => {
@@ -976,13 +1002,15 @@ export async function startLive(source: FrameSource): Promise<void> {
     if (diagOn.value) debugLog('UmaCapture session new-run');
     const opened = () => {
       const moved = nextSeq(activeLog.value) - 1;
-      if (split) moveFaces(prev!, activeId.value!, faceConn);
+      if (split) splitFaces(prev!, activeId.value!, resumed?.links ?? []);
       for (const x of xs) append(x.body, `${conn}:${x.key}`);
       splitOff = split ? { from: prev!, to: activeId.value!, moved } : null;
       resumed = null;
     };
+    rolling.value = true;
     rollover = startSession(undefined, opened, split ? takeResumed : undefined).then((kept) => {
       rollover = null;
+      rolling.value = false;
       // 그사이 사용자가 다른 기록을 열었으면 새 육성의 것을 거기에 적지 않는다(D242)
       if (kept) {
         rolledFrom.value = prev;
@@ -1081,6 +1109,11 @@ export async function startLive(source: FrameSource): Promise<void> {
     }
     append(x.body, `${conn}:${x.key}`);
     if (isHud(x) && menus.length) settleMenus();
+    if (isHud(x) && early && hudAt !== null) {
+      for (const { menu, session } of early)
+        if (session === activeId.value) noteFaces(session, menu, hudAt, faceConn);
+      early = null;
+    }
     if (diagOn.value) {
       const line = matchDiag(x.body, {
         events: deckEvents.value?.index ?? null,
@@ -1128,7 +1161,6 @@ export async function startLive(source: FrameSource): Promise<void> {
         else if (!state.value.ended) {
           const turn = latestTurn(state.value)?.turn ?? null;
           noteTrainingMenu(e, turn);
-          noteFaces(activeId.value, e, turn, faceConn);
           unwritten.add({ menu: e, session: activeId.value });
         } else
           menusAfterEnd = [...menusAfterEnd, { menu: e, turn: hudAt }].slice(-READ_AFTER_END_MAX);

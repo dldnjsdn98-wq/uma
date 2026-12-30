@@ -143,13 +143,32 @@ export const aiDeviceStore = defineStore<AiDevice>({
 /** 익힌 얼굴의 수. 서포트의 인물은 백몇십이고, 서명 하나가 2KB쯤이다 */
 export const KNOWN_FACES_MAX = 200;
 const signature = z.string().min(1).max(8000);
+const knownFaceList = z
+  .array(z.object({ face: signature, people: z.array(z.string().max(40)).min(1).max(6) }))
+  .max(KNOWN_FACES_MAX);
 const knownFacesSchema = z.object({
-  known: z
-    .array(z.object({ face: signature, people: z.array(z.string().max(40)).min(1).max(6) }))
-    .max(KNOWN_FACES_MAX),
+  known: knownFaceList,
+  last: z
+    .object({
+      session: z.string().max(60),
+      deck: z.array(z.string().max(40)).length(6),
+      added: z.array(signature).max(KNOWN_FACES_MAX),
+      was: knownFaceList,
+    })
+    .nullish(),
 });
 export interface KnownFaces {
   known: readonly KnownFace[];
+  /** 마지막으로 익힌 육성이 바꾼 것: 새로 더한 얼굴과, 고치거나 버린 얼굴의 앞 모습. 그 덱을 잘못 읽었으면 되돌린다 */
+  last?:
+    | {
+        session: string;
+        deck: readonly string[];
+        added: readonly string[];
+        was: readonly KnownFace[];
+      }
+    | null
+    | undefined;
 }
 export const facesStore = defineStore<KnownFaces>({
   name: 'training.faces',

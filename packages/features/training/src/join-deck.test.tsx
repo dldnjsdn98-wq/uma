@@ -176,6 +176,18 @@ afterEach(async () => {
 });
 
 const STATS = [420, 330, 380, 260, 300];
+/** 프레임 하나를 다 처리했다: 들고 있던 훈련을 지금 턴에 적는다 */
+const frame = () =>
+  (pipelines.at(-1)!.onFrame as (i: unknown, s: unknown) => void)(
+    {
+      kind: 'training-hud',
+      score: 1,
+      width: 1080,
+      height: 2400,
+      area: { x: 0, y: 0, width: 1080, height: 2400 },
+    },
+    { processed: 1, lastMs: 1 },
+  );
 let n = 0;
 const connect = async () => {
   await S.startLive({
@@ -219,6 +231,7 @@ const connect = async () => {
           failRate: 0,
           partners: types.map((type) => ({ type, bond: null, band: null, hint: null })),
         });
+      frame();
     },
   };
 };
@@ -587,7 +600,7 @@ describe('얼굴 익히기(T29 D3)', () => {
     ids.map((id) => [TYPES[Number(id.at(-1))]!, id]);
   const knownFaces = () => runtime.persisted(store.facesStore).value.value.known;
   const runFaces = () => runtime.persisted(store.runFacesStore).value.value;
-  const press = (seen: Seen, selected = 'speed') => {
+  const press = (seen: Seen, { selected = 'speed', settle = true } = {}) => {
     n++;
     (pipelines.at(-1)!.onEvent as (e: unknown) => void)({
       type: 'training-menu',
@@ -605,6 +618,7 @@ describe('얼굴 익히기(T29 D3)', () => {
         face: SIGN + id,
       })),
     });
+    if (settle) frame();
   };
   const start = (supports: (string | null)[]) =>
     (pipelines.at(-1)!.onEvent as (e: unknown) => void)({
@@ -738,6 +752,135 @@ describe('얼굴 익히기(T29 D3)', () => {
         .map((x) => x.face)
         .sort(),
     ).toEqual(FACTOR.map((id) => SIGN + id).sort());
+  });
+
+  /** 익힌 얼굴 → 인물 */
+  const book = () => Object.fromEntries(knownFaces().map((x) => [x.face, x.people.join()]));
+
+  it('덱을 고쳐도 앞 육성에서 바르게 익힌 얼굴은 남고, 순서만 다른 같은 덱이면 버리지 않는다', async () => {
+    await raise(MAIN);
+    const first = book();
+    S.stopLive();
+    await S.closeSession();
+    // m1~m5는 앞에서 익혔고, 이번에 f0을 익힌다
+    await raise(['f0', ...MAIN.slice(1)]);
+    expect(book()).toEqual({ ...first, [`${SIGN}f0`]: '인물f0' });
+    S.editDeck({ supports: [...MAIN.slice(1), 'f0'] });
+    expect(Object.keys(book())).toHaveLength(7);
+    S.editDeck({ supports: ['z0', ...MAIN.slice(1)] });
+    expect(book()).toEqual(first);
+  });
+
+  it('끝낸 뒤나 다시 연 뒤에 덱을 고쳐도 잘못 익힌 것을 버린다', async () => {
+    await raise(MAIN);
+    const id = S.activeId.value!;
+    S.endSession();
+    S.stopLive();
+    await S.closeSession();
+    expect(knownFaces()).toHaveLength(6);
+    await S.openSession(id);
+    expect(knownFaces()).toHaveLength(6);
+    S.editDeck({ supports: ['z0', ...MAIN.slice(1)] });
+    expect(knownFaces()).toEqual([]);
+  });
+
+  it('취소한 시작 화면은 앞 시작 화면에서 익히던 것을 막지 않는다', async () => {
+    await S.startSession();
+    const c = await connect();
+    start(MAIN);
+    c.turn(13);
+    press(facesOf(MAIN));
+    start(FACTOR);
+    c.turn(14);
+    press(facesOf(MAIN));
+    expect(Object.keys(book()).sort()).toEqual(MAIN.map((id) => SIGN + id).sort());
+  });
+
+  it('새 턴의 글자보다 먼저 읽은 얼굴은 새 턴의 것으로 적는다', async () => {
+    const c = await join();
+    press(facesOf(MAIN), { settle: false });
+    c.turn(41);
+    frame();
+    expect(runFaces().faces.flatMap((x) => x.seen.map((v) => v.turn))).toEqual(Array(6).fill(41));
+  });
+
+  /** 덱을 아는 육성을 하다 끊고, 다시 연결한 뒤 다른 덱의 얼굴을 본다 */
+  const other = async (between: () => Promise<unknown> = async () => {}) => {
+    for (const d of [FACTOR, MAIN]) {
+      await raise(d);
+      S.stopLive();
+      await S.closeSession();
+    }
+    const c = await join();
+    act('join-use:main');
+    S.editDeck({ scenario: 'uaf' });
+    press(facesOf(MAIN));
+    c.turn(41);
+    press(facesOf(MAIN));
+    const first = S.activeId.value!;
+    S.stopLive();
+    const d = await connect();
+    press(facesOf(FACTOR));
+    await between();
+    return { first, d };
+  };
+
+  it('갈라진 것을 되돌리면 앞뒤에서 본 얼굴이 모두 앞 기록에 남는다', async () => {
+    const { first, d } = await other();
+    d.turn(55);
+    // 턴을 읽기 전에 본 얼굴도 55턴의 것이다: 끊기 전의 41턴과 합쳐 두 턴으로 세지 않는다
+    expect(
+      runFaces()
+        .faces.find((x) => x.face === `${SIGN}f0`)
+        ?.seen.map((v) => v.turn),
+    ).toEqual([55]);
+    d.turn(56);
+    press(facesOf(FACTOR));
+    await vi.waitFor(() => expect(S.rolledFrom.value).toBe(first));
+    // 새 기록이 열린 뒤 더 읽은 것이 없어도 시나리오를 채운다
+    expect(deck().scenario).toBe('uaf');
+    expect(runFaces().session).toBe(S.activeId.value);
+    expect(runFaces().faces.every((x) => x.face !== `${SIGN}m0`)).toBe(true);
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(runFaces().session).toBe(first);
+    const turns = (id: string) =>
+      runFaces()
+        .faces.find((x) => x.face === SIGN + id)
+        ?.seen.map((v) => v.turn);
+    expect(turns('m0')).toEqual([40, 41]);
+    expect(turns('f0')).toEqual([55, 56]);
+    // 되돌린 기록을 곧바로 다시 가르지 않는다
+    await new Promise((r) => setTimeout(r, 20));
+    expect(S.activeId.value).toBe(first);
+  });
+
+  it('덱을 잘못 넣은 같은 육성은 끊기 전에 본 얼굴이 다시 보여도 가르지 않는다', async () => {
+    await raise(FACTOR);
+    S.stopLive();
+    await S.closeSession();
+    await join();
+    S.editDeck({ supports: MAIN });
+    press(facesOf(FACTOR));
+    const first = S.activeId.value!;
+    S.stopLive();
+    const d = await connect();
+    for (const turn of [41, 42]) {
+      d.turn(turn);
+      press(facesOf(FACTOR));
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(S.activeId.value).toBe(first);
+  });
+
+  it('턴을 읽기 전에 거듭 끊겨도 처음 다시 연결한 때부터의 얼굴로 견준다', async () => {
+    const { first } = await other(async () => {
+      frame();
+      S.stopLive();
+      await connect();
+    });
+    expect(S.sinceReconnect()?.links).toHaveLength(2);
+    expect(first).toBe(S.activeId.value);
   });
 
   it('저장하지 못해도 거듭 시도하지 않는다', async () => {

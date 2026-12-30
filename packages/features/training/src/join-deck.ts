@@ -23,7 +23,7 @@ import {
   seenIn,
   supportType as typeOf,
   typesOf,
-  visitOf,
+  visitIn,
 } from './join-faces.ts';
 import { lastScenario } from './last-scenario.ts';
 import { m } from './messages.ts';
@@ -282,7 +282,7 @@ const diagLine = computed(() => {
 });
 
 /** 앞 기록에서도 보인 어긋남은 덱을 잘못 넣은 것이다: 새로 나온 것만 본다 */
-function isOther({ before, late, conn }: NonNullable<ReturnType<typeof sinceReconnect>>) {
+function isOther({ before, late, links }: NonNullable<ReturnType<typeof sinceReconnect>>) {
   const old = ownersOf(before);
   const known = new Set(old.map((e) => e.id));
   // 끊기 전에도 보인 주인은 뺀다
@@ -295,7 +295,7 @@ function isOther({ before, late, conn }: NonNullable<ReturnType<typeof sinceReco
   if (mine && ids.size === 1 && !ids.has(null) && !ids.has(mine)) return true;
   if (!supports.every(Boolean)) return false;
   const faces = runFacesOf(activeId.value);
-  const here = visitOf(conn);
+  const here = visitIn(links);
   const wrong = (events: SeenOwner[], seen: typeof faces) =>
     deckFit(
       { id: '', supports },
@@ -307,6 +307,11 @@ function isOther({ before, late, conn }: NonNullable<ReturnType<typeof sinceReco
     !wrong(
       old,
       seenIn(faces, (v) => !here(v)),
-    ) && wrong(now, seenIn(faces, here))
+    ) &&
+    wrong(
+      now,
+      // 끊기 전에도 본 얼굴은 뺀다: 덱을 잘못 넣은 것이다
+      faces.filter((x) => x.seen.every((v) => here(v.visit))),
+    )
   );
 }
