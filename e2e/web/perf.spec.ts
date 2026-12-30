@@ -52,7 +52,7 @@ test('탭 전환: 각 기능 화면 첫 진입과 재진입', async ({ page }) =
     ['planner', '최종 주자를 정하면'],
     ['factors', /인자 평가/],
     ['skill-budget', /살 스킬을 골라 드려요/],
-    ['future', /미래시/],
+    ['future', /다음 픽업에서/],
     ['screens', '보관함'],
   ];
   let worst = 0;

@@ -37,7 +37,7 @@ test.describe('미래시', () => {
 
   test('첫 줄에 다음 픽업까지 몇 연인지 보인다 @phone', async ({ page }) => {
     await page.goto('./#/future');
-    const next = page.getByTestId('future-next').locator('.uma-stat__value');
+    const next = page.getByTestId('future-next').locator('.uma-page-header__title');
     await expect(next).toBeInViewport();
     const pulls = async () => Number(((await next.textContent()) ?? '').replace(/\D/g, ''));
     const before = await pulls();
@@ -50,7 +50,7 @@ test.describe('미래시', () => {
     await expect(page.getByTestId('future-holdings')).toBeVisible();
     const before = await finalJewels(page);
 
-    await page.getByTestId('future-open-state').click();
+    await page.getByTestId('future-open-state').getByRole('button').click();
     const editor = page.getByTestId('future-purchases');
     await editor.getByRole('combobox', { name: '패키지' }).selectOption({ label: '데일리 쥬얼팩' });
     await page.getByTestId('purchase-add').click();
@@ -64,7 +64,7 @@ test.describe('미래시', () => {
   test('구매 계획: 줄을 눌러 고치면 같은 줄이 바뀐다', async ({ page }) => {
     await page.goto('./#/future/plan');
     await expect(page.getByTestId('future-holdings')).toBeVisible();
-    await page.getByTestId('future-open-state').click();
+    await page.getByTestId('future-open-state').getByRole('button').click();
     const editor = page.getByTestId('future-purchases');
     await editor.getByRole('combobox', { name: '패키지' }).selectOption({ label: '데일리 쥬얼팩' });
     await page.getByTestId('purchase-add').click();
@@ -112,7 +112,7 @@ test.describe('미래시', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => total.textContent()).not.toBe(before);
 
-    await page.getByTestId('future-open-state').click();
+    await page.getByTestId('future-open-state').getByRole('button').click();
     const panel = page.getByRole('button', { name: /내가 바꾼 항목 1/ });
     await panel.click();
     await page.getByRole('button', { name: '되돌리기' }).first().click();

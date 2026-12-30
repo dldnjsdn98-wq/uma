@@ -44,7 +44,7 @@ for (const width of [360, 412])
 
       await page.goto('./#/future');
       expect(await height(page.getByRole('tab').first())).toBeGreaterThanOrEqual(TOUCH);
-      await page.getByTestId('future-open-state').tap();
+      await page.getByTestId('future-open-state').getByRole('button').tap();
       const body = page.getByRole('dialog').locator('.uma-drawer__body');
       expect(await sidePadding(body)).toEqual(['16px', '16px']);
     });

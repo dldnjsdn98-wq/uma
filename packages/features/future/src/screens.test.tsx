@@ -30,6 +30,7 @@ const button = (root: HTMLElement, name: string | RegExp) =>
 const click = (el: HTMLElement) => act(async () => void fireEvent.click(el));
 const type = (el: HTMLElement, value: string) =>
   act(async () => void fireEvent.input(el, { target: { value } }));
+const openState = () => within(screen.getByTestId('future-open-state')).getByRole('button');
 const dialog = () => screen.getAllByRole('dialog').at(-1)!;
 const open = async (subpath: string) => {
   render(<FuturePage subpath={subpath} query={new URLSearchParams()} />);
@@ -277,7 +278,7 @@ describe('저장 실패(D22)', () => {
 
   it('구매 일정은 저장이 끝난 뒤에만 추가됨을 알리고 입력을 비운다', async () => {
     await open('plan');
-    await click(screen.getByTestId('future-open-state'));
+    await click(openState());
     await type(screen.getByTestId('purchase-from'), '2027-01-10');
     const t = spies();
     failWrites = true;
@@ -296,7 +297,7 @@ describe('저장 실패(D22)', () => {
 describe('구매 일정 저장이 느릴 때', () => {
   it('저장하는 동안 새로 넣은 값은 지우지 않는다', async () => {
     await open('plan');
-    await click(screen.getByTestId('future-open-state'));
+    await click(openState());
     await type(screen.getByTestId('purchase-from'), '2027-01-10');
     let release!: () => void;
     holdWrites = new Promise((r) => (release = r));
