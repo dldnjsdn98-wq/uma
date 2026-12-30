@@ -141,6 +141,7 @@ function Slots({ ctx, filter }: { ctx: DesignContext; filter: PickFilter }) {
               title={data.catalog.support(id)?.display.name}
               subtitle={m.main.slot(i)}
               size={72}
+              ratio={0.75}
               owned={i === RENTAL_SLOT || ctx.ownership.hasSupport(id)}
             />
           ) : null}
@@ -326,6 +327,7 @@ function Presets({ ctx, presets }: { ctx: DesignContext; presets: readonly Prese
                   src={assetUrl('supports', id, 48, ASSET_BASE)}
                   alt={supportLabel(ctx.data, id)}
                   size={48}
+                  ratio={0.75}
                   owned={ctx.ownership.hasSupport(id) || id === p.slots[RENTAL_SLOT]}
                 />
               ))}

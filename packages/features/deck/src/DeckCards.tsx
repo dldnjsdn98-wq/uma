@@ -44,6 +44,7 @@ export function DeckCards({
                 title={support?.display.name}
                 subtitle={m.slot.gains(row.gains.length)}
                 size={72}
+                ratio={0.75}
                 owned={row.owned || row.rental}
                 limitBreak={isUnsetInDeck(ctx, row) ? null : row.step}
                 selected={selected === row.cardId}
