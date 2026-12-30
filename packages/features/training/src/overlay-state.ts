@@ -31,8 +31,10 @@ import {
   adviceOff,
   adviceOn,
   compareNow,
+  pickGains,
   planNow,
   scenarioNow,
+  waitNow,
 } from './advice/advice-state.ts';
 import { menuReads } from './advice/menu-reads.ts';
 import { askAi, askNow } from './ask/ask-state.ts';
@@ -50,6 +52,7 @@ import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './mode
 import { listenOverlayActions } from './overlay-actions.ts';
 import { overlaySnapshot, type OverlaySnapshot, type OverlayTrouble } from './overlay-model.ts';
 import { pastOffer } from './past-plan.ts';
+import { hintsUnchecked, joinOffer } from './join-deck.ts';
 import { runPanelAction } from './panel-actions.ts';
 import { resultOffer } from './result-factors.ts';
 import { otherRunner } from './skill-owner.ts';
@@ -188,6 +191,7 @@ const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
     live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
+    idle: liveFound.value.running || state.value.ended,
     eventOnScreen: eventOnScreen.value,
     cover: cover.value,
     carried: carriedNow.value,
@@ -203,6 +207,8 @@ const snapshot = computed<OverlaySnapshot>(() =>
     myEvents: myEventIndex.value,
     eventSaved: currentEventSaved.value,
     advice: adviceNow.value,
+    gains: pickGains.value,
+    wait: waitNow.value,
     compare: compareNow.value,
     scenario: scenarioNow.value,
     missing: missingNow.value,
@@ -212,6 +218,8 @@ const snapshot = computed<OverlaySnapshot>(() =>
     ask: askNow.value,
     trouble: troubleNow.value,
     deckOffer: deckOffer.value,
+    joinOffer: joinOffer.value,
+    unchecked: hintsUnchecked.value,
     pastOffer: pastOffer.value,
     result: resultOffer.value,
   }),

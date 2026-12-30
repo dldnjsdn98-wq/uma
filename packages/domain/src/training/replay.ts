@@ -611,7 +611,7 @@ export function replay(
     switch (e.kind) {
       case 'deck-seen':
         // 턴을 읽은 뒤에 본 시작 화면은 다음 육성의 것이다
-        startSeen ||= r.turns.lastTurn() === null;
+        if (!e.fromEvent) startSeen ||= r.turns.lastTurn() === null;
         break;
       case 'hud':
         r.turns.hud(e);

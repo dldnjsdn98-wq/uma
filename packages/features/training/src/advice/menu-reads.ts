@@ -22,7 +22,8 @@ const valuesOf = (r: TrainingMenuRead): Values => ({
   gains: [...r.gains],
   skillPt: r.skillPt,
   failRate: r.failRate,
-  ...(r.partners ? { partners: r.partners } : {}),
+  // 얼굴의 서명은 추천에 쓰지 않는다. 여기서 빼면 기록·로그·AI에 보내는 내용까지 가지 않는다(TRN-18)
+  ...(r.partners ? { partners: r.partners.map(({ face: _, ...p }) => p) } : {}),
   ...(r.hintButtons ? { hintButtons: r.hintButtons } : {}),
   ...(r.friendshipButtons ? { friendshipButtons: r.friendshipButtons } : {}),
   ...(r.island ? { island: r.island } : {}),

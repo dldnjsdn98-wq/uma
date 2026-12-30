@@ -329,8 +329,11 @@ export function Table<R>({
                   {renderCell(c, r)}
                   {stacked.get(c.key)?.map((s) => (
                     <span key={s.key} class="uma-table__stack">
+                      {/* 공백: 이름과 값 사이에서 줄을 바꿀 수 있게 */}
                       {typeof s.phone === 'object' && s.phone.label && (
-                        <span class="uma-table__stack-label">{s.header}</span>
+                        <>
+                          <span class="uma-table__stack-label">{s.header}</span>{' '}
+                        </>
                       )}
                       {renderCell(s, r)}
                     </span>

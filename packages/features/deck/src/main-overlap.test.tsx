@@ -155,12 +155,12 @@ describe('화면', () => {
   it('뺀 스킬과 주는 카드를 접어 두고, [다시 넣기]는 직접 필수로 넣는다', async () => {
     await deckState.set({ ...DEFAULT_DECK_STATE, mainDeck: MAIN });
     render(<Page />);
-    await click(button('본육성에서 얻음 2개'));
+    await click(button('본육성에서 얻는 스킬 2개'));
     const line = screen.getByText('스킬1').closest('li')!;
     expect(within(line).getByText('서포트30001 힌트')).toBeTruthy();
     await click(button('스킬1 다시 넣기'));
     expect(deckState.value.value.required).toEqual(['1']);
-    expect(button('본육성에서 얻음 1개')).toBeTruthy();
+    expect(button('본육성에서 얻는 스킬 1개')).toBeTruthy();
   });
 
   it('스위치를 끄면 목록이 사라지고 저장한다', async () => {
@@ -168,7 +168,7 @@ describe('화면', () => {
     render(<Page />);
     await click(screen.getByLabelText('본육성에서 얻는 스킬 빼기'));
     expect(deckState.value.value.skipMain).toBe(false);
-    expect(screen.queryByRole('button', { name: /^본육성에서 얻음/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^본육성에서 얻는 스킬/ })).toBeNull();
   });
 
   it('본육성 덱이 비었으면 한 줄로 알리고 본육성 덱 탭을 연다', async () => {

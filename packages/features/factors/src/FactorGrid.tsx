@@ -69,9 +69,9 @@ export function FactorGrid({
   return (
     <div class="factors-stack">
       <div class="factors-row factors-row--spread">
-        <strong>
+        <h2 class="uma-heading factors-h">
           {m.factors.title} <span class="uma-muted">{rows.length}</span>
-        </strong>
+        </h2>
         <div class="factors-row">
           <SearchInput
             value={query}

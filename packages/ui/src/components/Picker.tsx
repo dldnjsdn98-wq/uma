@@ -47,7 +47,7 @@ export function Picker<V extends string>({
   placeholder = '검색',
   mode = 'inline',
   limit = 200,
-  emptyText = '찾는 항목이 없습니다',
+  emptyText = '찾는 항목이 없어요',
   autoFocus,
 }: PickerProps<V>) {
   const id = useUniqueId();

@@ -25,7 +25,7 @@ import type { BudgetSkills } from '@uma/domain/budget';
 import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
-import type { AdviceView } from './advice/view.ts';
+import type { AdviceView, AdviceWait } from './advice/view.ts';
 import type { AskView } from './ask/view.ts';
 import type { InheritView } from './inherit/view.ts';
 import type { ChoiceAdviceView } from './choice-advice-view.ts';
@@ -54,6 +54,8 @@ import {
 export interface OverlaySnapshot {
   v: 1;
   live: 'off' | 'on' | 'paused';
+  /** 읽지 않는 것이 맞는 때(다른 가져오기가 화면을 읽는 중, 끝난 육성): 연결하라고 하지 않는다 */
+  idle?: true;
   turn: {
     label: string | null;
     stats: (number | null)[];
@@ -92,7 +94,14 @@ export interface OverlaySnapshot {
   /** 못 받은 힌트(TRN-14). 없거나 덱을 모르거나 끝난 육성이면 생략 */
   missing?: MissingHintView[];
   /** 서포트 카드별 남은 이벤트 */
-  remaining: { label: string; remaining: number; total: number; important: number }[];
+  remaining: {
+    label: string;
+    remaining: number;
+    total: number;
+    important: number;
+    /** 이어받기 전에 지나갔는지 모르는 수(TRN-18) */
+    unknown?: number;
+  }[];
   attribution: string | null;
   /** 개발용 진단 한 줄(설정 '인식 진단'일 때만, 숫자·이름만). 없으면 생략 */
   diag?: string | null;
@@ -106,6 +115,10 @@ export interface OverlaySnapshot {
   missed?: MissedView[];
   /** 지금 할 만한 일(TRN-13, 최대 2). 없으면 생략 */
   advice?: AdviceView[];
+  /** 추천한 훈련이나 섬 특훈으로 오르는 양(`STAT_KEYS` 순, 못 읽은 칸은 null). 없으면 생략 */
+  gains?: (number | null)[];
+  /** 아직 추천이 없는 까닭: 훈련을 눌러 봐야 함, 더 눌러 봐야 함, 다 눌렀지만 없음, 목표 레이스의 날. 없으면 생략 */
+  wait?: AdviceWait;
   /** 이번 턴에 눌러 본 훈련 비교(TRN-13 2단계). 두 개 이상 눌러 보기 전에는 생략 */
   compare?: TrainingComparison;
   /** 시나리오의 값(TRN-13 3단계). 읽지 않았으면 생략 */
@@ -120,6 +133,10 @@ export interface OverlaySnapshot {
   trouble?: OverlayTrouble;
   /** 저장한 덱과 잇기(TRN-11). 없으면 생략 */
   deckOffer?: DeckOffer;
+  /** 진행 중인 육성을 이어받을 때의 덱(TRN-18). 없으면 생략 */
+  joinOffer?: JoinOffer;
+  /** 못 받은 힌트에 이미 받은 것이 섞여 있을 수 있음(TRN-18) */
+  unchecked?: true;
   /** 같은 육성마의 지난 출주표와 목적(T25). 없으면 생략 */
   pastOffer?: PastOffer;
   /** 끝난 육성의 인자 등록. 없으면 생략 */
@@ -131,6 +148,17 @@ export type OverlayTrouble = 'away' | 'stalled' | 'ended' | 'other';
 
 export type DeckOffer =
   { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
+
+/** linked = 이 덱을 넣었음, ask = 그럴듯한 것부터의 후보(없으면 빈 목록) */
+export type JoinOffer = { kind: 'linked'; name: string } | { kind: 'ask'; decks: JoinDeckView[] };
+export interface JoinDeckView {
+  id: string;
+  name: string;
+  /** 서포트 6칸. 모르는 칸은 null */
+  cards: ({ id: string; name: string } | null)[];
+}
+/** 이 후보를 넣는 동작 이름의 앞부분 */
+export const JOIN_USE = 'join-use:';
 
 /** ask = 넣을지 물음, used = 넣었고 되돌릴 수 있음. purpose가 null이면 목적은 바꾸지 않는다 */
 export interface PastOffer {
@@ -166,6 +194,7 @@ export interface OverlayDeckSlot {
 interface SnapshotInput {
   state: TrainingState | null;
   live: OverlaySnapshot['live'];
+  idle?: boolean;
   eventOnScreen: boolean;
   events: EventIndex | null;
   skills: SkillDictionary | null;
@@ -183,6 +212,8 @@ interface SnapshotInput {
   cover?: TrainingCover;
   carried?: CarriedCells | null;
   advice?: readonly AdviceView[];
+  gains?: readonly (number | null)[] | null;
+  wait?: AdviceWait | null;
   compare?: TrainingComparison | null;
   scenario?: ScenarioPlan | null;
   missing?: readonly MissingHintView[];
@@ -192,6 +223,8 @@ interface SnapshotInput {
   ask?: AskView | null;
   trouble?: OverlayTrouble | null;
   deckOffer?: DeckOffer | null;
+  joinOffer?: JoinOffer | null;
+  unchecked?: boolean;
   pastOffer?: PastOffer | null;
   result?: ResultOffer | null;
 }
@@ -203,6 +236,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   return {
     v: 1,
     live: i.live,
+    ...(i.idle ? { idle: true as const } : {}),
     turn: s ? overlayTurn(s, i.carried) : null,
     event: shown.event,
     hints: s ? overlayHints(s, i) : [],
@@ -216,9 +250,13 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.cover ? { cover: i.cover } : {}),
     ...(i.trouble ? { trouble: i.trouble } : {}),
     ...(i.deckOffer ? { deckOffer: i.deckOffer } : {}),
+    ...(i.joinOffer ? { joinOffer: i.joinOffer } : {}),
+    ...(i.unchecked ? { unchecked: true as const } : {}),
     ...(i.pastOffer ? { pastOffer: i.pastOffer } : {}),
     ...(i.result ? { result: i.result } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),
+    ...(i.gains ? { gains: [...i.gains] } : {}),
+    ...(i.wait ? { wait: i.wait } : {}),
     ...(i.compare ? { compare: i.compare } : {}),
     ...(i.scenario ? { scenario: i.scenario } : {}),
     ...(i.advice?.length ? { advice: [...i.advice] } : {}),
@@ -339,6 +377,7 @@ function overlayRemaining(
       remaining: o.remaining,
       total: o.total,
       important: importantLeft(i.profile, o),
+      ...(o.unknown ? { unknown: o.unknown } : {}),
     }));
 }
 

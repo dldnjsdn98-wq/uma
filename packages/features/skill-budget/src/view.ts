@@ -1,8 +1,15 @@
 /** 화면용 값 만들기(순수) */
-import { MAX_POINTS, type BudgetPlan, type Candidate, type PickReason } from '@uma/domain/budget';
+import {
+  MAX_POINTS,
+  type BudgetPlan,
+  type Candidate,
+  type ExcludeReason,
+  type PickReason,
+} from '@uma/domain/budget';
 import type { IconName } from '@uma/schema';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BadgeTone } from '@uma/ui';
+import { m } from './messages.ts';
 import type { RunnerTrigger } from './model.ts';
 import type { StoredRow } from './store.ts';
 
@@ -135,4 +142,39 @@ export function parseCost(text: string): number | null {
   const n = Number(text);
   if (text.trim() === '' || !Number.isInteger(n)) return null;
   return Math.min(MAX_POINTS, Math.max(0, n));
+}
+
+/** 사람이 확인하면 풀리는 제외 사유 */
+const NEEDS_CHECK: ReadonlySet<ExcludeReason> = new Set(['unresolved', 'unreviewed', 'no-cost']);
+export const needsCheck = (c: Pick<Candidate, 'reason'>): boolean =>
+  c.reason != null && NEEDS_CHECK.has(c.reason);
+
+/**
+ * 화면의 제목과 그 아래 한 줄. 지금 Pt로 무엇을 사면 되는지를 먼저 말하고,
+ * 아직 말할 수 없으면 다음에 할 일을 말한다.
+ */
+export function headline(
+  plan: BudgetPlan | null,
+  points: number,
+  { rows, working }: { rows: number; working: boolean },
+): { title: string; note?: string } {
+  if (rows === 0) return { title: m.headline.empty };
+  if (!plan || working) return { title: m.headline.working };
+  const r = plan.result;
+  if (!r.ok)
+    return {
+      title: r.error.code === 'required-over' ? m.headline.over(r.error.short) : m.headline.fix,
+    };
+  if (r.items.length)
+    return {
+      title: m.headline.buy(points, r.items.length),
+      note: m.headline.spend(r.cost, r.remaining),
+    };
+  if (plan.candidates.some(needsCheck)) return { title: m.headline.check };
+  if (points === 0) return { title: m.headline.points };
+  // 살 만한데 Pt가 모자란 스킬 가운데 가장 싼 것
+  const short = plan.candidates
+    .filter((c) => c.reason == null && (c.value ?? 0) > 0 && c.cost != null && c.cost > points)
+    .map((c) => c.cost! - points);
+  return { title: short.length ? m.headline.more(Math.min(...short)) : m.headline.none };
 }

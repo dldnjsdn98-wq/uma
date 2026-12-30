@@ -43,9 +43,10 @@ export const m = {
   calc: { label: '계산 종류', income: '기간 수입', odds: '기대값' },
   more: '더 보기',
   next: {
-    label: (dDay: string) => `다음 픽업까지 ${dDay}`,
+    /** 계획 탭의 문장 제목 */
+    title: (pulls: number) => `다음 픽업에서\n${n(pulls)}연을 뽑을 수 있어요`,
+    helpLabel: '뽑을 수 있는 횟수',
     help: '그때까지 모은 재화를 모두 쓸 때. 티켓은 픽업 종류에 맞는 것만 세요',
-    unit: '연 가능',
     parts: (jewels: number, tickets: number, free: number) =>
       [
         `쥬얼 ${n(jewels)}연`,
@@ -56,21 +57,20 @@ export const m = {
         .join(', '),
   },
   actions: {
-    state: '계산 조건',
     exportCsv: 'CSV 내보내기',
-    exported: 'CSV 저장됨',
-    exportFailed: 'CSV를 저장하지 못했어요. 다시 시도하세요',
-    setGoal: '목표로',
-    goalSet: '목표로 지정됨',
+    exported: 'CSV를 저장했어요',
+    exportFailed: 'CSV를 저장하지 못했어요. 다시 시도해 주세요',
+    setGoal: '목표로 정하기',
+    goalSet: '목표로 정했어요',
     hide: '숨기기',
-    hidden: '숨김',
+    hidden: '숨겼어요',
     restore: '되돌리기',
     add: '추가',
-    added: '추가됨',
+    added: '추가했어요',
     save: '저장',
-    saved: '저장됨',
+    saved: '저장했어요',
     cancel: '취소',
-    saveFailed: '저장하지 못했어요. 다시 시도하세요',
+    saveFailed: '저장하지 못했어요. 다시 시도해 주세요',
     retry: '다시 시도',
   },
   overrides: {
@@ -79,7 +79,7 @@ export const m = {
     kinds: { hidden: '숨김', edited: '고침', added: '추가' },
     none: '바꾼 항목이 없어요',
     remove: '지우기',
-    undone: '되돌림',
+    undone: '되돌렸어요',
     edit: '고치기',
     editHelp: '고친 값은 내 기기에만 저장돼요. 되돌리면 데이터 값으로 돌아가요',
     editRank: '랭크 보상은 고치면 고정 보상이 돼요',
@@ -103,7 +103,7 @@ export const m = {
         : `${from ? fmtDate(from) : '처음'} ~ ${to ? fmtDate(to) : '계속'}`,
     remove: '구매 일정 지우기',
     none: '구매 계획 없음',
-    summary: (n: number) => (n ? `구매 계획 ${n}건` : '구매 계획'),
+    summary: (n: number) => `구매 계획 ${n}건`,
   },
   reward: {
     rankBased: '랭크 기준',
@@ -129,6 +129,8 @@ export const m = {
   badge: { estimated: '예상', basis: '예상 근거', short: '부족', past: '종료' },
   state: {
     title: '계산 조건',
+    /** 계산 조건 행의 설명 */
+    contents: '랭크, 구매 계획, 내가 바꾼 항목',
     base: '기준일',
     baseHelp: '비우면 오늘(한국 시간)',
     holdings: '보유',
@@ -269,6 +271,10 @@ export const m = {
       `몬테카를로 기대 ${n(Math.round(mean))}회, 정확 계산과 차이 ${diff.toFixed(2)}회`,
   },
   events: {
+    title: (past: boolean) => (past ? '지난 일정까지' : '다가오는 일정'),
+    /** 접은 고르기 제목: 지금 보이는 것 */
+    filter: (kinds: number, past: boolean) =>
+      `${kinds ? `종류 ${kinds}개` : '모든 종류'}${past ? ', 지난 일정 포함' : ''}`,
     view: '보기',
     list: '목록',
     calendar: '달력',

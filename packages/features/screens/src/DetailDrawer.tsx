@@ -55,7 +55,7 @@ function DetailPanel({ entry, onClose, onZoom, onDelete }: DetailProps & { entry
         <div class="screens-actions">
           <SendButtons images={[v.mediaId]} />
           <span class="screens-actions__spacer" />
-          <Button variant="danger" size="sm" icon="trash" onClick={onDelete}>
+          <Button variant="ghost" size="sm" icon="trash" onClick={onDelete}>
             {m.remove.action}
           </Button>
         </div>

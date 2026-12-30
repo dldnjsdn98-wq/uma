@@ -6,6 +6,7 @@ import type { DeckCase, EventPick } from '@uma/domain/deck';
 import { CaseItem } from './cases/CaseItem.tsx';
 import { FactorTab } from './FactorTab.tsx';
 import { ctxOf, data } from './fixture.test-util.ts';
+import { m } from './messages.ts';
 import { computeDesign } from './model.ts';
 import { MissingSkills } from './SkillLines.tsx';
 import { DEFAULT_DECK_STATE } from './store.ts';
@@ -91,5 +92,21 @@ describe('폰에서도 읽는 설명(D63)', () => {
     expect(text.textContent).toContain('‘주자별 공략’의 필수·추천 순서');
     expect(text.textContent).toContain('나머지는 목표 점수가 높은 스킬');
     expect(document.body.innerHTML).not.toContain('cm39/campaign');
+  });
+});
+
+describe('추천 1과 다른 점 한 줄', () => {
+  it('받침에 맞는 조사를 쓰고, 한글이 아닌 기호는 건너뛴다', () => {
+    const { diff } = m.options;
+    expect(diff(['어그레시브'], ['등산가'])).toBe(
+      '추천 1보다 어그레시브를 더 얻고 등산가는 따로 챙겨요',
+    );
+    expect(diff(['터다지기', '투쟁심'], [])).toBe('추천 1보다 터다지기, 투쟁심을 더 얻어요');
+    expect(diff([], ['중거리 직선○'])).toBe('추천 1과 달리 중거리 직선○은 따로 챙겨요');
+  });
+  it('많으면 앞의 둘과 나머지 수만 적는다', () => {
+    expect(m.options.diff(['가', '나', '다', '라'], [])).toBe(
+      '추천 1보다 가, 나 외 2개를 더 얻어요',
+    );
   });
 });

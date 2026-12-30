@@ -36,6 +36,26 @@ export function defaultCompetition(
   );
 }
 
+/** 고른 대회를 뺀 진행 중·앞으로의 대회(가까운 것 먼저) */
+export const otherUpcoming = (
+  list: readonly Competition[],
+  today: string,
+  chosen: string | undefined,
+): Competition[] =>
+  list
+    .filter((c) => c.id !== chosen && endOf(c) >= today)
+    .sort((a, b) => startOf(a).localeCompare(startOf(b)));
+
+export type CompetitionDay = { kind: 'ended' } | { kind: 'until' | 'from'; date: string };
+
+/** 대회 날짜의 뜻: 끝났는지, 진행 중이면 끝나는 날, 앞으로면 시작하는 날 */
+export function competitionDay(c: Competition, today: string): CompetitionDay {
+  if (endOf(c) < today) return { kind: 'ended' };
+  return startOf(c) <= today
+    ? { kind: 'until', date: endOf(c) }
+    : { kind: 'from', date: startOf(c) };
+}
+
 /** 대회 목록(최근 시작 먼저) */
 export const sortedCompetitions = (list: readonly Competition[]) =>
   [...list].sort((a, b) => startOf(b).localeCompare(startOf(a)));

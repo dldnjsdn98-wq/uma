@@ -11,7 +11,17 @@ import {
 } from '@uma/domain/guides';
 import { navigate, todayKst, useLoad } from '@uma/runtime';
 import type { TrainingScenario } from '@uma/schema/data';
-import { Badge, Button, EmptyState, HelpIcon, IconButton, Select } from '@uma/ui';
+import {
+  ActionRow,
+  Badge,
+  Button,
+  Collapsible,
+  EmptyState,
+  HelpIcon,
+  IconButton,
+  LinkList,
+  Select,
+} from '@uma/ui';
 import { includeUnreleased, krDates } from '@uma/feature-shell/selectors';
 import { loadScenarioData, type ScenarioData } from './data.ts';
 import { ExternalLink } from './ExternalLink.tsx';
@@ -76,14 +86,7 @@ function ScenarioView({ data, scenarioId }: { data: ScenarioData; scenarioId: st
     );
 
   if (!current) return <EmptyState icon="map" title={m.scenario.none} />;
-  const addButton = (
-    <Button
-      icon="plus"
-      onClick={() => setEditing({ kind: 'user', gimmick: null, scenarioId: current.id })}
-    >
-      {m.edit.add}
-    </Button>
-  );
+  const add = () => setEditing({ kind: 'user', gimmick: null, scenarioId: current.id });
   return (
     <div class="guides-stack">
       <div class="guides-row guides-toolbar">
@@ -98,28 +101,45 @@ function ScenarioView({ data, scenarioId }: { data: ScenarioData; scenarioId: st
             onChange={(id) => navigate(`/guides/scenario/${id}`, { replace: true })}
           />
         </div>
-        {list.length > 0 && addButton}
       </div>
       {list.length === 0 ? (
-        <EmptyState icon="map" title={m.scenario.empty(current.nameKo)} action={addButton} />
+        <EmptyState
+          icon="map"
+          title={m.scenario.empty(current.nameKo)}
+          action={
+            <Button icon="plus" onClick={add}>
+              {m.edit.add}
+            </Button>
+          }
+        />
       ) : (
-        <ol
-          class="guides-gimmicks"
-          aria-label={m.scenario.list(current.nameKo)}
-          data-testid="gimmick-list"
-        >
-          {list.map((g) => (
-            <GimmickRow
-              key={g.key}
-              g={g}
-              today={today}
-              jpBasis={
-                !!g.checkedAt && isCheckedBeforeKrRelease(g.checkedAt, krDates(current.dates))
-              }
-              onEdit={() => openEdit(g)}
-            />
-          ))}
-        </ol>
+        <>
+          <ol
+            class="guides-gimmicks"
+            aria-label={m.scenario.list(current.nameKo)}
+            data-testid="gimmick-list"
+          >
+            {list.map((g) => (
+              <GimmickRow
+                key={g.key}
+                g={g}
+                today={today}
+                jpBasis={
+                  !!g.checkedAt && isCheckedBeforeKrRelease(g.checkedAt, krDates(current.dates))
+                }
+                onEdit={() => openEdit(g)}
+              />
+            ))}
+          </ol>
+          <div>
+            <LinkList label={m.edit.add} plain>
+              <ActionRow icon="plus" onClick={add}>
+                {m.edit.add}
+              </ActionRow>
+            </LinkList>
+            <Sources list={list} />
+          </div>
+        </>
       )}
       <GimmickEditor target={editing} onClose={() => setEditing(null)} />
     </div>
@@ -140,22 +160,30 @@ function GimmickRow({
   const when = timingLabel(g.timing) ?? m.scenario.screen;
   return (
     <li class="guides-gimmick">
-      <div class="guides-row">
-        <span class="uma-muted uma-num">{when}</span>
-        <span class="uma-strong">{g.name}</span>
-        {g.reason && <HelpIcon label={m.scenario.reason}>{g.reason}</HelpIcon>}
-        {g.origin === 'edited' && <Badge>{m.edit.edited}</Badge>}
-        {g.origin === 'user' && <Badge>{m.edit.mine}</Badge>}
-        {g.defaultChanged && (
-          <Badge tone="warn" icon="warning">
-            {m.edit.defaultChanged}
-          </Badge>
-        )}
-        {g.checkedAt && g.origin === 'default' && isGimmickStale(g.checkedAt, today) && (
-          <Badge tone="warn" icon="warning">
-            {m.scenario.stale}
-          </Badge>
-        )}
+      <div class="guides-gimmick__head">
+        <div class="guides-gimmick__name">
+          <div class="guides-row">
+            <span class="guides-gimmick__title">
+              <span class="uma-strong">{g.name}</span>
+              {g.reason && <HelpIcon label={m.scenario.reason}>{g.reason}</HelpIcon>}
+            </span>
+            {g.origin === 'edited' && <Badge>{m.edit.edited}</Badge>}
+            {g.origin === 'user' && <Badge>{m.edit.mine}</Badge>}
+            {g.defaultChanged && (
+              <Badge tone="warn" icon="warning">
+                {m.edit.defaultChanged}
+              </Badge>
+            )}
+            {g.checkedAt && g.origin === 'default' && isGimmickStale(g.checkedAt, today) && (
+              <Badge tone="warn" icon="warning">
+                {m.scenario.stale}
+              </Badge>
+            )}
+          </div>
+          <span class="uma-muted uma-num">
+            {jpBasis ? `${when}, ${m.evidence.server.jp}` : when}
+          </span>
+        </div>
         <IconButton icon="sliders" label={m.edit.open(g.name)} size="sm" onClick={onEdit} />
       </div>
       {g.choices.length > 0 ? (
@@ -168,13 +196,26 @@ function GimmickRow({
         <p class="guides-text uma-muted">{m.edit.noChoices}</p>
       )}
       {g.memo && <p class="guides-text uma-muted">{m.edit.memoLine(g.memo)}</p>}
-      {(g.checkedAt || g.source) && (
-        <div class="guides-row uma-muted">
-          {g.checkedAt && <span class="uma-num">{m.checkedAt(g.checkedAt)}</span>}
-          {jpBasis && <span>{m.evidence.server.jp}</span>}
-          {g.source && <ExternalLink href={g.source}>{m.detail.source}</ExternalLink>}
-        </div>
-      )}
     </li>
+  );
+}
+
+/** 기믹마다의 원문과 확인한 날. 읽는 동안에는 필요 없어 맨 아래에 접는다(docs/05 2장) */
+function Sources({ list }: { list: readonly MergedGimmick[] }) {
+  const cited = list.filter((g) => g.source || g.checkedAt);
+  if (!cited.length) return null;
+  return (
+    <Collapsible look="row" title={m.scenario.sources} value={m.count(cited.length)}>
+      <ul class="uma-rows" aria-label={m.scenario.sources}>
+        {cited.map((g) => (
+          <li key={g.key} class="uma-row">
+            <span class="uma-row__main uma-row__main--wrap">
+              {g.source ? <ExternalLink href={g.source}>{g.name}</ExternalLink> : g.name}
+              {g.checkedAt && <span class="uma-row__desc uma-num">{m.checkedAt(g.checkedAt)}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Collapsible>
   );
 }

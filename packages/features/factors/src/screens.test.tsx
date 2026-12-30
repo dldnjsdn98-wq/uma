@@ -401,7 +401,7 @@ describe('편집기: 사진·인식', () => {
         unsure: [],
       });
     });
-    await waitFor(() => expect(ok).toHaveBeenCalledWith('후보 1종. 별 수와 이름을 확인하세요'));
+    await waitFor(() => expect(ok).toHaveBeenCalledWith('후보 1종. 별 수와 이름을 확인해 주세요'));
     expect(photos()).toBe(1);
     expect(name.value).toBe('고친 이름');
     expect(screen.getByRole('button', { name: /파워/ })).toBeTruthy();
@@ -803,7 +803,7 @@ describe('목록', () => {
     await waitFor(() => expect(individuals.value).toHaveLength(2));
     await open('');
     expect(heads()).toEqual([
-      '',
+      '비교',
       '개체',
       '판정',
       '목표 점수',
@@ -840,19 +840,20 @@ describe('목록', () => {
     await waitFor(() => expect(individuals.value).toHaveLength(2));
     const { container } = await open('');
     await deps().prefs.set({ ...(await deps().prefs.get()), compare: [] });
-    const hint = await screen.findByText('개체를 2개 이상 고르세요');
+    const hint = await screen.findByText('개체를 2개 이상 골라 비교해요');
     expect(button(/^비교/).getAttribute('aria-describedby')).toBe(hint.id);
+    await click('마장 판정 뜻');
     expect(screen.getByText(/^마장 판정: 유효는 목표 대회와 각질에서 쓰이는 인자/)).toBeTruthy();
     // 걸러서 표가 비어도 이유는 남는다
     const passOnly = screen.getByRole('checkbox', { name: '통과만' });
     await act(async () => void fireEvent.click(passOnly));
     await screen.findByText('조건에 맞는 개체가 없어요');
-    expect(screen.getByText('개체를 2개 이상 고르세요')).toBeTruthy();
+    expect(screen.getByText('개체를 2개 이상 골라 비교해요')).toBeTruthy();
     await act(async () => void fireEvent.click(passOnly));
     await screen.findByRole('checkbox', { name: '가 비교' });
     for (const box of ['가 비교', '나 비교'])
       await act(async () => void fireEvent.click(screen.getByRole('checkbox', { name: box })));
-    await waitFor(() => expect(screen.queryByText('개체를 2개 이상 고르세요')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('개체를 2개 이상 골라 비교해요')).toBeNull());
     await click(/^비교/);
     // 유효는 표시가 없고, 확인 전이면 ?가 붙는다. 뜻은 범례에 있다
     expect(screen.getByText(/^표시 없음은 유효, ×는 불일치/)).toBeTruthy();

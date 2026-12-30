@@ -86,27 +86,27 @@ export function describeRowReason(r: FactorRowReason): string {
 export function describeReason(r: FactorReason): string {
   switch (r.code) {
     case 'min':
-      return `${r.kind === 'skills' ? '유효 스킬' : '확인한 히든'} ${r.actual}/${r.min}종${r.pending ? ' · 미확인 항목 검토 필요' : ' · 미달'}`;
+      return `${r.kind === 'skills' ? '유효 스킬' : '확인한 히든'} ${r.actual}종, 기준은 ${r.min}종이에요${r.pending ? '. 확인할 인자가 있어요' : ''}`;
     case 'required-missing':
-      return `조건 인자 ${r.name} ${r.stars}★ 이상 · 없음`;
+      return `조건 인자 ${r.name} ${r.stars}★ 이상이 없어요`;
     case 'required-unreviewed':
-      return `조건 인자 ${r.name} · 인식 확인 필요`;
+      return `조건 인자 ${r.name}: 확인이 필요해요`;
     case 'required-stars':
-      return `조건 인자 ${r.name} · 별 수 부족`;
+      return `조건 인자 ${r.name}: 별이 모자라요`;
     case 'required-row':
-      return `조건 인자 ${r.name} · ${describeRowReason(r.reason)}`;
+      return `조건 인자 ${r.name}: ${describeRowReason(r.reason)}`;
     case 'incomplete':
-      return '전체 목록·개체 소속 확인 전';
+      return '전체 목록을 아직 확인하지 않았어요';
     case 'uncertain':
-      return `인식·효과 확인 필요 ${r.count}종`;
+      return `확인할 인자가 ${r.count}종 있어요`;
     case 'empty':
-      return '등록된 인자 없음';
+      return '넣은 인자가 없어요';
     case 'estimated-race':
-      return '예상 대회 조건 · 확정 공지 확인 필요';
+      return '대회 조건이 아직 예상이에요';
     case 'no-goal':
-      return '목표를 정하면 대회 조건으로 판정합니다';
+      return '목표를 정하면 대회 조건으로 판정해요';
     case 'ok':
-      return '저장한 기준 충족';
+      return '저장한 기준을 모두 채웠어요';
   }
 }
 

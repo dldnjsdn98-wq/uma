@@ -5,6 +5,7 @@
 import { batch, computed, signal } from '@preact/signals';
 import { lastPlan, latestTurn, type PastPlan } from '@uma/domain/training';
 import { deckOffer } from './deck-match-state.ts';
+import { joinOffer } from './join-deck.ts';
 import type { PastOffer } from './overlay-model.ts';
 import { activeId, activeLog, live, records, setPurpose, setRaceEntries, state } from './state.ts';
 
@@ -49,8 +50,8 @@ const offer = ({ entries, purpose }: PastPlan, withPurpose: boolean) => ({
 export const pastOffer = computed<PastOffer | null>(() => {
   const u = usedNow.value;
   if (u) return { kind: 'used', ...offer(u.plan, u.purpose) };
-  // 거의 같은 덱의 제안이 먼저다: 그것이 목적도 정한다
-  if (!past.value || deckOffer.value?.kind === 'near') return null;
+  // 이어받을 덱과 거의 같은 덱의 제안이 먼저다: 그것이 목적도 정한다
+  if (!past.value || joinOffer.value || deckOffer.value?.kind === 'near') return null;
   return { kind: 'ask', ...offer(past.value, !state.value.purpose) };
 });
 

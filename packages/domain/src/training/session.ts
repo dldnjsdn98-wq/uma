@@ -11,7 +11,7 @@ import type {
   TurnSnapshot,
 } from './session-types.ts';
 import { DEBUT_TURN, isBeforeDebut, parseTrainingDate } from './text.ts';
-import { cleanStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
+import { cleanStat, droppedStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
 
 type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 
@@ -136,6 +136,32 @@ export function withoutUnread(hud: Hud, log: readonly TrainingEntry[] = []): Hud
       ? null
       : hud.skillPt,
   };
+}
+
+/**
+ * 다시 연결한 뒤의 HUD가 열어 둔 기록과 다른 육성의 것인지(TRN-18). 끊긴 사이는 보지 못해 턴이 뒤여도 다른 육성일 수 있다.
+ * 스탯 둘이 함께 줄었으면 다른 육성이다: 육성 기록 58편에서 같은 육성의 턴 쌍 3,716개 가운데 스탯이 하나라도 3% 넘게 준 것은
+ * 없다. 줄지 않은 다른 육성은 여기서 모르고, 뒤의 근거로 가른다. before = 연결하기 전의 상태
+ */
+export function resumedAsOther(before: TrainingState, hud: Hud): 'yes' | 'unsure' | 'no' {
+  const last = before.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last) return 'no';
+  // 가려진 칸(agree 0)은 앞에 낸 값 그대로다: 값이 줄지 않았으면 기다릴 까닭이 없다
+  const lower = last.stats.filter((v, i) => droppedStat(v, cleanStat(hud.stats[i]))).length;
+  if (lower < 2) return 'no';
+  // 새 기록은 턴을 알 때 연다
+  return hudTurn(hud) == null ? 'unsure' : droppedTogether(last, hud, true);
+}
+
+/** 같은 육성으로 정해도 되는지: 턴을 알고, 아직 못 읽은 칸이 모두 줄었더라도 둘이 되지 않는다 */
+export function settlesRun(before: TrainingState, hud: Hud): boolean {
+  const last = before.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last) return true;
+  if (hudTurn(hud) == null) return false;
+  const read = hud.stats.map((v, i) => (hud.agree?.stats[i] === 0 ? null : cleanStat(v)));
+  const unread = last.stats.filter((v, i) => v != null && read[i] == null).length;
+  const lower = last.stats.filter((v, i) => droppedStat(v, read[i] ?? null)).length;
+  return lower + unread < 2;
 }
 
 /** 이 육성의 마지막 턴이거나 그 뒤의 HUD인지(하던 육성이 이어짐). 시기를 못 읽었으면 아니라고 한다 */

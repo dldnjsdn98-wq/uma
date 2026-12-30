@@ -116,6 +116,9 @@ type SetTurn = Extract<TrainingEntry, { kind: 'set-turn' }>;
 
 /** 이 비율 아래로 내려가야 줄었다고 본다(끝자리 오독은 뺀다) */
 const DROPPED = 0.97;
+/** 잘못 읽은 끝자리가 아니라 정말 줄었는지. 모르는 값이면 아니다 */
+export const droppedStat = (was: number | null | undefined, now: number | null): boolean =>
+  was != null && now != null && now < was * DROPPED;
 /** 새 육성으로 보는 기준: 스탯 5종과 스킬 Pt 가운데 함께 줄어야 하는 수(그중 스탯은 둘 이상) */
 export const NEW_RUN_DROPS = 3;
 
@@ -130,7 +133,13 @@ export function droppedTogether(
   ended = false,
 ): 'yes' | 'unsure' | 'no' {
   const look = (was: number | null | undefined, now: number | null, agree: number | undefined) =>
-    was == null || now == null ? 'no' : agree === 0 ? 'unsure' : now < was * DROPPED ? 'yes' : 'no';
+    was == null || now == null
+      ? 'no'
+      : agree === 0
+        ? 'unsure'
+        : droppedStat(was, now)
+          ? 'yes'
+          : 'no';
   const stats = before.stats.map((v, i) => look(v, cleanStat(hud.stats[i]), hud.agree?.stats[i]));
   const pt = look(before.skillPt, hud.skillPt, hud.agree?.skillPt);
   const enough = (...as: string[]) => {

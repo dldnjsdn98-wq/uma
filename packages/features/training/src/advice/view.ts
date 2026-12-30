@@ -4,6 +4,7 @@ import type { Advice, TurnChoice, TurnPlan } from '@uma/domain/training-advice';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
 import { m } from '../messages.ts';
 import { choiceText, cutName } from './choice-text.ts';
+import { sayChoice, type AdviceSay } from './say.ts';
 
 export interface AdviceView {
   kind: Advice['kind'] | TurnChoice['kind'];
@@ -18,7 +19,12 @@ export interface AdviceView {
   reason: string;
   /** ⓘ */
   help: string;
+  /** 버블의 문장이나 행 */
+  say?: AdviceSay;
 }
+
+/** 추천이 없는 까닭: 훈련을 눌러 봐야 함, 더 눌러 봐야 함, 다 눌렀지만 없음, 목표 레이스의 날 */
+export type AdviceWait = 'press' | 'more' | 'none' | 'race';
 
 const statName = (s: StatName) => m.stats[STAT_KEYS.indexOf(s)]!;
 const list = (names: readonly string[]) => m.advice.more(names[0]!, names.length - 1);
@@ -56,7 +62,10 @@ export function adviceView(
       const cards = (a.bonusCards ?? []).map((c) =>
         b.card(c, support.short(c.supportId) ?? m.unknownCard),
       );
-      const base = { kind: a.kind, icon: 'coins' } as const;
+      const say = a.ending
+        ? { title: b.ending }
+        : { title: b.row, value: b.count(a.names.length, !!a.early) };
+      const base = { kind: a.kind, icon: 'coins', say } as const;
       if (!a.early)
         return {
           ...base,
@@ -114,6 +123,7 @@ export function planViews(
     role,
     icon: ICONS[c.kind],
     ...choiceText(c, support.short, factorRun),
+    say: sayChoice(c, role),
   });
   // 시나리오 추천을 껐으면 시나리오를 말하지 않는다
   const { common, line, styles } = m.advice.scenario;

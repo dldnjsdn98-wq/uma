@@ -17,6 +17,7 @@
 }
 .g-stack {
   display: grid;
+  align-content: start;
   gap: var(--uma-space-6);
 }
 .g-row {
@@ -124,4 +125,11 @@
 }
 .g-icon .uma-icon {
   color: var(--uma-text);
+}
+/* 간격은 g-stack이 준다 */
+.g-stack > .uma-page-header {
+  margin-bottom: 0;
+}
+.g-stack--tight {
+  gap: var(--uma-space-2);
 }

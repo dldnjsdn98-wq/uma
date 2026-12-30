@@ -6,6 +6,9 @@ export const inherit = {
   offer: (k: 0 | 1) => `후보 ${k + 1}`,
   same: '비슷함',
   unsure: '추천 없음',
+  /** 버블의 문장(T30) */
+  sameLine: '두 후보가 비슷해요',
+  unsureLine: '어느 쪽이 나은지 아직 몰라요',
   unknownSkill: '알 수 없는 스킬',
   reason: {
     aptitude: (names: string) => `목표에 쓰는 ${names} 적성이 더 올라요`,
@@ -18,7 +21,7 @@ export const inherit = {
     stat: (by: string) => `목표에 모자란 스탯을 모두 더해 ${by} 더 채워요`,
   },
   why: {
-    same: '견주는 기준이 모두 같아요. 마음에 드는 쪽을 고르세요',
+    same: '견주는 기준이 모두 같아요. 마음에 드는 쪽을 골라 주세요',
     unread: '못 읽은 줄이 있어 어느 쪽이 나은지 알 수 없어요',
     'no-stat': '목표 스탯과 견줄 수 없어요. 나머지 기준은 모두 같아요',
     'no-goal': '목표를 정하면 어느 쪽이 나은지 견줄 수 있어요',

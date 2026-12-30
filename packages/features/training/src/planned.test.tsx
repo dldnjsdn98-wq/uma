@@ -101,7 +101,7 @@ describe('덱에서 정한 선택지(TRN-11)', () => {
     expect(s.missed).toEqual([{ name: '외장 탱크', sure: true, left: [] }]);
     render(<OverlayView snap={s} clickThrough={false} />);
     const box = screen.getByRole('region', { name: m.planned.missed });
-    fireEvent.click(screen.getByRole('button', { name: `${m.planned.missed} 1` }));
+    fireEvent.click(screen.getByRole('button', { name: `${m.planned.missed} 1개` }));
     expect(box.textContent).toContain('외장 탱크');
     expect(box.textContent).toContain(m.planned.noneLeft);
   });

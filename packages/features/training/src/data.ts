@@ -7,10 +7,12 @@ import { createDataClient, fetchFromBaseUrl, type CatalogView, type DataClient }
 import {
   buildEventIndex,
   buildSkillDictionary,
+  buildOwnerLookup,
   buildTitleLookup,
   distinctEvents,
   resolveScenario,
   scenarioEventsOf,
+  type SeenOwner,
   type TitleOwner,
   type EventIndex,
   type SkillDictionary,
@@ -226,6 +228,34 @@ export function loadTitleLookup(): Promise<void> {
       titles = null;
     });
   return titles;
+}
+
+/** 이벤트 제목의 주인이 뚜렷한지(TRN-18). 이어받은 육성에서만 쓴다 */
+export const ownerLookup = signal<((raw: string | null) => SeenOwner | null) | null>(null);
+let owners: Promise<void> | null = null;
+export function loadOwnerLookup(): Promise<void> {
+  const c = dataClient();
+  owners ??= Promise.all([
+    c.load('eventTitles'),
+    c.trainingEvents('common'),
+    c.trainingEvents('scenario'),
+  ])
+    .then(([titles, common, scenario]) => {
+      const find = buildOwnerLookup(
+        titles.items,
+        [...common.items, ...scenario.items].map((e) => e.nameKo),
+      );
+      // 제목마다 색인 전체를 견준다: 육성 한 번의 제목은 수십 개다
+      const memo = new Map<string | null, SeenOwner | null>();
+      ownerLookup.value = (raw) => {
+        if (!memo.has(raw)) memo.set(raw, find(raw));
+        return memo.get(raw)!;
+      };
+    })
+    .catch(() => {
+      owners = null;
+    });
+  return owners;
 }
 
 /** 이름 찾기(오버레이·표 표시용) */

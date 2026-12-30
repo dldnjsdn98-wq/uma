@@ -65,6 +65,7 @@ export function DeckTree({
             title={support?.display.name}
             subtitle={support ? m.types[support.type] : undefined}
             size={72}
+            ratio={0.75}
             owned={row.owned || row.rental}
             limitBreak={isUnsetInDeck(ctx, row) ? null : row.step}
             selected={selected === row.cardId}
@@ -100,5 +101,9 @@ export function DeckTree({
     parents: design.slots.map(slotNode),
   };
 
-  return <PedigreeLines root={root} draw={draw} label={m.tree.title} />;
+  return (
+    <div class="deck-scroll">
+      <PedigreeLines root={root} draw={draw} label={m.tree.title} />
+    </div>
+  );
 }

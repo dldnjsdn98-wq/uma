@@ -149,8 +149,7 @@
   height: var(--uma-topbar-h);
   padding: 0 var(--uma-space-4) 0 var(--uma-space-6);
   border-bottom: 1px solid var(--uma-line);
-  background: color-mix(in srgb, var(--uma-bg) 90%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--uma-bg);
   z-index: var(--uma-z-nav);
 }
 .uma-shell-top__brand {
@@ -329,16 +328,15 @@
     border: 0;
     background: none;
     color: var(--uma-text-muted);
-    font-size: 11px;
+    font-size: var(--uma-text-xs);
     font-weight: var(--uma-weight-strong);
     text-decoration: none;
     cursor: pointer;
   }
   .uma-shell-tabs__item span {
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
+    text-align: center;
   }
   .uma-shell-tabs__item[aria-current='page'] {
     color: var(--uma-text);

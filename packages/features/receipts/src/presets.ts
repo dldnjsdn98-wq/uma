@@ -49,6 +49,10 @@ export function clampCrop(v: number): number {
   return Math.min(90, Math.max(0, Math.round(v * 100) / 100));
 }
 
+/** 영역을 정한 사진인지(자동 감지·프리셋·직접 입력) */
+export const isCropped = ({ crop: c }: { crop: Crop }) =>
+  c.top > 0 || c.bottom > 0 || c.left > 0 || c.right > 0;
+
 /** 남는 영역이 너무 작은지(위+아래 또는 좌+우가 95% 이상) */
 export function cropTooSmall(c: Crop): boolean {
   return c.top + c.bottom >= 95 || c.left + c.right >= 95;

@@ -165,3 +165,22 @@
   gap: var(--uma-space-2);
   white-space: nowrap;
 }
+
+/* 버블의 추천과 대안(T30): 제목, 까닭, 덧붙이는 말이 한 덩어리다 */
+.training-say {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--uma-space-1);
+}
+/* ⓘ가 혼자 다음 줄로 떨어지지 않게 까닭 오른쪽에 둔다 */
+.training-say__reason {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+.training-say__reason > p {
+  min-width: 0;
+}
+.training-say__reason > :not(p) {
+  flex: none;
+}

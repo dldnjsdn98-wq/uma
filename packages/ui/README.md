@@ -26,9 +26,12 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 - **상세 정보는 `Drawer`**로 보여 준다. `Dialog`는 확인(삭제 등)과 선택기에만 쓴다.
 - `Drawer`·`Dialog`의 본문은 맨 위에서 열린다. 첫 단추가 접힌 아래에 있으면 단추 대신 본문이 포커스를 받는다.
 - `Table`의 머리글은 페이지를 내려도 상단 바 아래에 남는다(가로로 넘치는 표는 제외). 표를 `overflow`가 있는 상자에 넣으면 붙는 자리가 어긋나니 넣지 않는다.
+- **할 일이 하나인 화면의 짜임**(T30, 갤러리 '화면의 짜임'): 문장 제목 `<PageHeader kind="sentence">` → 핵심 내용 하나 → `<Button variant="primary" size="lg" block>` 하나 → 나머지는 `<LinkList plain>`의 `LinkRow`(다른 화면)·`ActionRow`(창), 그 자리에서 펼치면 `<Collapsible look="row">`. 서포트 카드 6장은 `SlotTray`(그림은 3:4 전체, 버블 창은 `layout="row"`), 준비 단계는 `StepRail`.
 - **카드는 이미지에만**(`ImageCard`) 쓴다. 나머지 목록은 `Table`이나 레일선 행으로 만든다.
 - **강조색은 하나**(`accent`, 지금 테마에서는 황동)다. 별, 현재 목표, 선택 상태, 핵심 숫자에만 쓴다. 인자 색(`factor-*`)은 정보를 나타낼 때만 쓴다.
 - 상태(통과·주의·미달)는 색만으로 구분하지 않는다. `Badge`에 아이콘을 함께 붙인다.
+- **줄바꿈**: `base.css`의 `body`가 어절에서 줄을 바꾼다(`word-break: keep-all`, 칸보다 긴 낱말만 끊는 `overflow-wrap: break-word`). 기능 CSS에 다시 적지 않는다. 폰 화면은 `e2e/web/line-breaks.spec.ts`가 잰다. 새 화면을 만들면 그 목록에 더한다. 수와 단위, 날짜처럼 갈라지면 안 되는 말은 그 말을 감싼 곳에 `white-space: nowrap`을 준다.
+- **큰 글자**(기기 설정 200%): 칸의 최소 폭은 `em`·`rem`이 아니라 `ch`로 잰다(`max(5.5rem, 9ch)`). `em`은 기기의 글자 크기를 따라가지 않아 숫자끼리 겹친다. `e2e/web/big-text.spec.ts`가 겹쳤던 곳을 잰다. `ActionRow selected`는 옆에 연 것이 떠 있는 행을 강조한다.
 - **링크**(외부 원문·출처)는 따로 색을 두지 않는다: 본문 글자 색 + 레일 색 밑줄(가리키면 글자 색 밑줄). `base.css`의 `a` 기본 모양이라 기능은 `<a>`만 쓰면 된다. 브라우저 기본 파란색은 쓰지 않는다.
 
 ## 토큰과 테마
@@ -116,7 +119,7 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 | `Drawer`                                                        | 상세 패널(비모달). 오른쪽에 뜨고 폰에서는 아래 시트가 된다. ESC로 닫으면 포커스가 돌아간다. `docked`면 넓은 화면(1024px 이상)에서 본문 폭을 줄여 목록을 가리지 않는다                        |
 | `StepDialog`                                                    | 단계형 대화상자(첫 실행 둘러보기). `steps`(아이콘·제목·본문), `onClose('done'\|'skip')`, `labels`. Esc는 건너뛰기, ←·→로 이동, 단계 안내를 `aria-live`로 알림                                |
 | `CommandPalette`, `filterCommands`                              | Ctrl/⌘+K(셸이 연결). 소스(`CommandSource`)마다 결과를 받아 group으로 묶는다                                                                                                                  |
-| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종 반영됨"처럼 한 줄. 드로어·대화상자가 열려 있으면 그 패널을 피해 왼쪽(폰: 위)으로 비켜 뜬다                                           |
+| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종을 반영했어요"처럼 한 줄. 드로어·대화상자가 열려 있으면 그 패널을 피해 왼쪽(폰: 위)으로 비켜 뜬다                                     |
 | `PageHeader`, `Panel`                                           | 화면 머리 / 1px 레일 테두리 면                                                                                                                                                               |
 | `LinkList`, `LinkRow`                                           | 다른 화면으로 가는 레일선 행(`href`, `icon`, 오른쪽 `meta`, 끝에 ›). 홈의 할 일·일정 목록에 쓴다                                                                                             |
 | `Table`                                                         | 레일선 행, 정렬, `selectedKey`, `onRowClick`(Enter 포함). 행 높이는 밀도를 따른다. 폰에서 보조 열은 `phone: 'hide'`나 `phone: { under: 'name' }`(둘째 줄로 접기), 좁은 창은 `narrow: 'hide'` |
@@ -186,9 +189,9 @@ import {
 // 혈통서 괄호선: 자동 설계 결과가 나올 때 한 번 그린다
 <PedigreeLines label="추천 가계도" draw root={{ id: 'me', content: '주인공', parents: [...] }} />
 
-// 알림: 한 줄, 같은 동작은 같은 이름([반영] 버튼, "반영됨" 알림). 문구는 기능의 messages.ts에 둔다
-toast.success('12종 반영됨');
-toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선택하세요');
+// 알림: 한 줄, 같은 동작은 같은 이름([반영] 버튼, "반영했어요" 알림). 문구는 기능의 messages.ts에 둔다
+toast.success('12종을 반영했어요');
+toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 골라 주세요');
 ```
 
 ## 짧은 설명: Tooltip과 HelpIcon

@@ -100,7 +100,7 @@
   white-space: normal;
 }
 .uma-table__stack-label {
-  margin-right: var(--uma-space-1);
+  white-space: nowrap;
   color: var(--uma-text-subtle);
 }
 /*

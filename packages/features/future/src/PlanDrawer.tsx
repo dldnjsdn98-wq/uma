@@ -7,6 +7,7 @@ import type { BannerPlan, PlanBanner } from '@uma/domain/future-plan';
 import type { ServerDates } from '@uma/schema/data';
 import { Badge, Button, Collapsible, Drawer, ImageCard, Segmented, Switch, Table } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
+import { keepDates } from './keep-dates.tsx';
 import { fmtDate, m } from './messages.ts';
 import { pickupNames } from './data.ts';
 import { ResourceBadges } from './rewards.tsx';
@@ -197,7 +198,7 @@ function IncomeBefore({
           {
             key: 'date',
             header: m.income.date,
-            cell: (r) => (r.date ? fmtDate(r.date, start) : ''),
+            cell: (r) => (r.date ? keepDates(fmtDate(r.date, start)) : ''),
           },
           {
             key: 'name',

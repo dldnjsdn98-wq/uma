@@ -32,8 +32,18 @@ import './screens.css';
 
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif'];
 
-/** 검색과 정렬 */
-function Toolbar({ text, sort }: { text: Signal<string>; sort: Signal<ScreenSort> }) {
+/** 검색, 정렬, 여러 장 고르기 */
+function Toolbar({
+  text,
+  sort,
+  selecting,
+  onSelecting,
+}: {
+  text: Signal<string>;
+  sort: Signal<ScreenSort>;
+  selecting: boolean;
+  onSelecting: (on: boolean) => void;
+}) {
   return (
     <div class="screens-toolbar">
       <div class="screens-toolbar__search">
@@ -53,6 +63,15 @@ function Toolbar({ text, sort }: { text: Signal<string>; sort: Signal<ScreenSort
           { value: 'old', label: m.sort.old },
         ]}
       />
+      <span class="screens-toolbar__select">
+        <Button
+          variant="ghost"
+          icon={selecting ? 'check' : undefined}
+          onClick={() => onSelecting(!selecting)}
+        >
+          {selecting ? m.done : m.select}
+        </Button>
+      </span>
     </div>
   );
 }
@@ -65,18 +84,20 @@ function TagFilter({ tags }: { tags: Signal<readonly string[]> }) {
     tags.value = tags.value.includes(t) ? tags.value.filter((x) => x !== t) : [...tags.value, t];
   };
   return (
-    <ChipGroup label={m.tagsFilter}>
-      {tagList.value.slice(0, 20).map(({ tag, count }) => (
-        <Chip
-          key={tag}
-          selected={tags.value.includes(tag)}
-          count={count}
-          onClick={() => toggle(tag)}
-        >
-          {tag}
-        </Chip>
-      ))}
-    </ChipGroup>
+    <div class="screens-tagfilter">
+      <ChipGroup label={m.tagsFilter}>
+        {tagList.value.slice(0, 20).map(({ tag, count }) => (
+          <Chip
+            key={tag}
+            selected={tags.value.includes(tag)}
+            count={count}
+            onClick={() => toggle(tag)}
+          >
+            {tag}
+          </Chip>
+        ))}
+      </ChipGroup>
+    </div>
   );
 }
 
@@ -98,17 +119,18 @@ function SelectBar({
       <Button size="sm" variant="ghost" onClick={onSelectAll}>
         {m.selectAll}
       </Button>
-      <span class="screens-selectbar__spacer" />
-      <SendButtons images={picked.map((e) => e.value.mediaId)} onSent={onSent} />
-      <Button
-        size="sm"
-        variant="danger"
-        icon="trash"
-        disabled={picked.length === 0}
-        onClick={onDelete}
-      >
-        {m.remove.action}
-      </Button>
+      <div class="screens-selectbar__actions">
+        <SendButtons images={picked.map((e) => e.value.mediaId)} onSent={onSent} />
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="trash"
+          disabled={picked.length === 0}
+          onClick={onDelete}
+        >
+          {m.remove.action}
+        </Button>
+      </div>
     </Panel>
   );
 }
@@ -214,21 +236,6 @@ export default function ScreensPage() {
         }
         actions={
           <>
-            {all.length > 0 && (
-              <Button
-                variant="ghost"
-                icon={selecting.value ? 'check' : undefined}
-                onClick={() => {
-                  if (selecting.value) endSelect();
-                  else {
-                    openId.value = null;
-                    selecting.value = true;
-                  }
-                }}
-              >
-                {selecting.value ? m.done : m.select}
-              </Button>
-            )}
             {platform.has('folderWatch') && platform.folders && (
               <FolderMenu folders={platform.folders} />
             )}
@@ -248,7 +255,18 @@ export default function ScreensPage() {
         }
       />
 
-      {all.length > 0 && <Toolbar text={text} sort={sort} />}
+      {all.length > 0 && (
+        <Toolbar
+          text={text}
+          sort={sort}
+          selecting={selecting.value}
+          onSelecting={(on) => {
+            if (!on) return endSelect();
+            openId.value = null;
+            selecting.value = true;
+          }}
+        />
+      )}
       <TagFilter tags={tags} />
 
       {selecting.value && (

@@ -2,19 +2,20 @@ import { useSignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import type { Goal, GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { raceContext } from '@uma/domain/race';
-import { intents, navigate, todayKst } from '@uma/runtime';
+import { intents, todayKst } from '@uma/runtime';
 import {
   Badge,
-  Button,
+  ActionRow,
   Chip,
   ChipGroup,
   Collapsible,
   CourseRail,
   EmptyState,
   HelpIcon,
+  LinkList,
+  LinkRow,
   SearchInput,
   Stat,
-  StatRow,
   Switch,
   toast,
 } from '@uma/ui';
@@ -100,7 +101,7 @@ function StatsPanel({ profile }: { profile: GoalProfile }) {
   const w = profile.statProfile.weights;
   const rec = profile.recovery;
   return (
-    <StatRow>
+    <div class="goal-stats">
       {profile.statProfile.order.map((k) => (
         <Stat key={k} label={m.stats.names[k]} value={Math.round(w[k] * 100)} unit="%" />
       ))}
@@ -121,7 +122,7 @@ function StatsPanel({ profile }: { profile: GoalProfile }) {
         })}
         accent
       />
-    </StatRow>
+    </div>
   );
 }
 
@@ -161,7 +162,7 @@ function AllSkills({
   };
 
   return (
-    <Collapsible title={m.skills.all}>
+    <Collapsible title={m.skills.all} look="row" value={m.skills.count(ranks.size)} plain>
       <div class="goal-stack">
         <div class="goal-row">
           <div class="goal-grow">
@@ -207,7 +208,12 @@ function AllSkills({
 /** 균형 규칙(접이식)과 온존 극한 모드 */
 function BalanceSection({ goal, profile }: { goal: Goal; profile: GoalProfile }) {
   return (
-    <Collapsible title={m.balance.title}>
+    <Collapsible
+      title={m.balance.title}
+      look="row"
+      value={goal.balance ? m.balance.custom : m.balance.preset}
+      plain
+    >
       <div class="goal-stack">
         <div class="goal-row goal-row--spread">
           <HelpIcon label={m.balance.title}>{m.balance.help}</HelpIcon>
@@ -267,7 +273,7 @@ export function ProfileView({
   const select = (id: string) => (selected.value = id);
 
   return (
-    <div class="goal-stack">
+    <div class="goal-stack goal-stack--loose">
       <Summary goal={goal} profile={profile} today={today} />
       <div class="goal-section">
         <CourseRail
@@ -286,26 +292,10 @@ export function ProfileView({
         />
         <RailLegend slopes={rail.slopes} />
       </div>
-      <div class="goal-row goal-row--spread">
-        <StatsPanel profile={profile} />
-        <div class="goal-row">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon="flask"
-            onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(saveFailed)}
-          >
-            {m.stats.openStamina}
-          </Button>
-          {/* 완성 주자 분석(T20). 기능끼리는 경로로만 잇는다 */}
-          <Button variant="ghost" size="sm" icon="trophy" onClick={() => navigate('/runners')}>
-            {m.stats.checkRunner}
-          </Button>
-        </div>
-      </div>
+      <StatsPanel profile={profile} />
       <section class="goal-section" aria-labelledby="goal-top">
         <div class="goal-row goal-row--spread">
-          <h2 id="goal-top" class="uma-section-title">
+          <h2 id="goal-top" class="uma-heading">
             {m.skills.top}
           </h2>
           <span class="uma-muted">
@@ -325,14 +315,31 @@ export function ProfileView({
           />
         )}
       </section>
-      <AllSkills
-        rows={rows}
-        ranks={ranks}
-        profile={profile}
-        selected={selected.value}
-        onSelect={select}
-      />
-      <BalanceSection goal={goal} profile={profile} />
+      <div>
+        <AllSkills
+          rows={rows}
+          ranks={ranks}
+          profile={profile}
+          selected={selected.value}
+          onSelect={select}
+        />
+        <BalanceSection goal={goal} profile={profile} />
+        <LinkList label={m.waysLabel} plain>
+          <ActionRow
+            description={m.stats.openStaminaNote}
+            onClick={() => void intents.send('stamina.open', { fromGoal: true }).catch(saveFailed)}
+          >
+            {m.stats.openStamina}
+          </ActionRow>
+          {/* 완성 주자 분석(T20)과 공략 모음(T08). 기능끼리는 경로로만 잇는다 */}
+          <LinkRow href="#/runners" description={m.stats.checkRunnerNote}>
+            {m.stats.checkRunner}
+          </LinkRow>
+          <LinkRow href="#/guides" description={m.fromGuideNote}>
+            {m.fromGuide}
+          </LinkRow>
+        </LinkList>
+      </div>
       <WhyDrawer
         row={selRow}
         profile={profile}
