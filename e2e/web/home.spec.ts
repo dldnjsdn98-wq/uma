@@ -42,6 +42,34 @@ test('목표가 있으면 덱을 짤 차례라고 하고, 첫 화면에 제목�
   await expect(page).toHaveURL(/#\/deck/);
 });
 
+test('홈의 두 덱 버튼이 맞는 탭을 열고, 뒤로 가면 홈이다 @phone', async ({ page }) => {
+  await page.goto('./#/goal');
+  await saveNewGoal(page, 'cm43', '시험');
+  await page.goto('./#/home');
+  const button = (name: string) => page.getByRole('main').getByRole('button', { name });
+  const tab = (name: string) => page.getByRole('tab', { name, selected: true });
+
+  await button('본육성 덱 짜기').click();
+  await expect(tab('본육성 덱')).toBeVisible();
+  await page.getByPlaceholder('서포트 이름').first().fill('스페셜 위크');
+  await page.keyboard.press('Enter');
+  await expect(button('인자작 덱 고르기')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/home$/);
+
+  // 본육성 탭을 보던 뒤에도 인자작 탭이 열린다
+  await button('인자작 덱 고르기').click();
+  await expect(tab('인자작 덱')).toBeVisible();
+  // 탭을 옮기고 다른 화면을 다녀와도 처음 주소의 탭으로 되돌아가지 않는다
+  await page.getByRole('tab', { name: '본육성 덱' }).click();
+  await page.evaluate(() => (location.hash = '#/skills'));
+  await expect(page.getByRole('tab', { name: '본육성 덱' })).toHaveCount(0);
+  await page.goBack();
+  await expect(tab('본육성 덱')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/home$/);
+});
+
 test('목표 대회가 끝났으면 다음 목표가 먼저이고, 끝난 목표의 덱은 권하지 않는다 @phone', async ({
   page,
 }) => {

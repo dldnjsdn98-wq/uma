@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import { navigate, useLoad } from '@uma/runtime';
 import { Button, EmptyState, PageHeader, Segmented, Skeleton, Tabs } from '@uma/ui';
@@ -139,6 +139,16 @@ function DeckBody() {
   return <DeckTabs {...shown} />;
 }
 
-export default function DeckPage(_: FeaturePageProps) {
+/**
+ * 주소로 탭을 고른다: `/deck/main`은 본육성 덱, `/deck/factor`는 인자작 덱, `/deck/compare`는 비교.
+ * `/deck`은 마지막에 보던 탭 그대로다. 탭을 연 뒤에는 주소를 `/deck`으로 바꿔(기록은 늘리지 않는다),
+ * 사용자가 탭을 옮기고 다른 화면이나 앱을 다녀와도 처음 주소의 탭으로 되돌아가지 않게 한다
+ */
+export default function DeckPage({ subpath }: FeaturePageProps) {
+  useLayoutEffect(() => {
+    if (!Object.hasOwn(m.tabs, subpath)) return;
+    deckTab.value = subpath as TabId;
+    navigate('/deck', { replace: true });
+  }, [subpath]);
   return <DeckBody />;
 }

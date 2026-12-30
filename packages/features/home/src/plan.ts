@@ -105,7 +105,7 @@ function turnFor(id: StepId, i: HomeInput): Action & { sentence: string } {
       : { ...m.turn.factors, to: '/factors' };
   }
   if (id === 'main') return { ...m.turn.main, to: '/deck/main' };
-  if (id === 'factorDeck') return { ...m.turn.factorDeck, to: '/deck' };
+  if (id === 'factorDeck') return { ...m.turn.factorDeck, to: '/deck/factor' };
   return { ...m.turn.goal, to: '/goal?new=1' };
 }
 
