@@ -168,9 +168,16 @@ describe('주소로 탭 고르기', () => {
     expect(tab()).toBe('인자작 덱');
   });
 
-  it('주소로 들어온 뒤에도 탭을 옮길 수 있다', async () => {
+  it('탭을 연 뒤 주소는 `/deck`이 되어, 옮긴 탭이 화면을 다시 열어도 남는다', async () => {
+    location.hash = '#/deck/main';
+    const steps = history.length;
     await step(() => void render(at('main')));
+    expect(location.hash).toBe('#/deck');
+    expect(history.length).toBe(steps);
     await click('인자작 덱', 'tab');
+    expect(tab()).toBe('인자작 덱');
+    cleanup();
+    await step(() => void render(at('')));
     expect(tab()).toBe('인자작 덱');
   });
 });

@@ -52,7 +52,7 @@ describe('홈: 제목과 주요 버튼', () => {
     expect(at({ factorDeck: false })).toEqual([
       '1월 챔미까지 12일,\n인자작 덱을 고를 차례예요',
       '인자작 덱 고르기',
-      '/deck',
+      '/deck/factor',
       'done done now done',
     ]);
     expect(at({ planner: { steps: 2, parentsLeft: 2 } })).toEqual([
