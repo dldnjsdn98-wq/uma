@@ -67,9 +67,10 @@ export function EventsTab({
   );
 
   const counts = new Map<FutureEventKind, number>();
-  for (const r of rows) counts.set(r.e.kind, (counts.get(r.e.kind) ?? 0) + 1);
-  const shown = rows
-    .filter((r) => (includePast.value ? true : (r.end ?? r.date) >= today))
+  // 건수는 칩을 누르면 보일 수다: 지난 일정을 뺀 뒤에 센다(D463)
+  const visible = rows.filter((r) => includePast.value || (r.end ?? r.date) >= today);
+  for (const r of visible) counts.set(r.e.kind, (counts.get(r.e.kind) ?? 0) + 1);
+  const shown = visible
     .filter((r) => kinds.value.size === 0 || kinds.value.has(r.e.kind))
     .sort((a, b) => a.date.localeCompare(b.date));
   const sel = rows.find((r) => r.e.id === selected.value) ?? null;
@@ -107,11 +108,11 @@ export function EventsTab({
               onChange={(v) => (includePast.value = v)}
             />
             <ChipGroup label={m.events.kinds}>
-              {FUTURE_EVENT_KINDS.filter((k) => counts.get(k)).map((k) => (
+              {FUTURE_EVENT_KINDS.filter((k) => counts.has(k) || kinds.value.has(k)).map((k) => (
                 <Chip
                   key={k}
                   selected={kinds.value.has(k)}
-                  count={counts.get(k)}
+                  count={counts.get(k) ?? 0}
                   onClick={() => toggle(k)}
                 >
                   {EVENT_KIND_LABEL[k]}

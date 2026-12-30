@@ -360,6 +360,31 @@ describe('구매 일정 저장이 느릴 때', () => {
 });
 
 describe('일정', () => {
+  it('종류별 건수는 지금 보이는 일정만 센다(D463)', async () => {
+    await open('events');
+    const chip = (name: RegExp) => screen.queryByRole('button', { name });
+    const count = (el: HTMLElement | null) =>
+      Number(el!.querySelector('.uma-chip__count')!.textContent);
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').length - 1;
+    const cm = /^챔피언스 미팅/;
+    const upcoming = count(chip(cm));
+    await click(chip(cm)!);
+    expect(rows()).toBe(upcoming);
+    await click(screen.getByRole('switch', { name: '지난 일정 포함' }));
+    const all = count(chip(cm));
+    expect(all).toBeGreaterThan(upcoming);
+    expect(rows()).toBe(all);
+    await click(chip(cm)!);
+
+    // 지난 것뿐인 종류를 고른 채 지난 일정을 빼도 칩이 남아 고르기를 풀 수 있다
+    const monthly = /^먼슬리 매치/;
+    await click(chip(monthly)!);
+    await click(screen.getByRole('switch', { name: '지난 일정 포함' }));
+    expect(count(chip(monthly))).toBe(0);
+    await click(chip(monthly)!);
+    expect(chip(monthly)).toBeNull();
+  });
+
   it('종류로 거르고, 줄을 누르면 상세가 열린다', async () => {
     await open('events');
     const chip = screen.getByRole('button', { name: /^챔피언스 미팅/ });
