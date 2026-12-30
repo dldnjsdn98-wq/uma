@@ -11,7 +11,7 @@ import { computeDesign } from './model.ts';
 import { DEFAULT_DECK_STATE, setSlot } from './store.ts';
 
 /** 실제 데이터 + 실제 보유 selector: 아직 안 나온 R·SR이 내 카드로 덱에 들어가지 않는다 */
-const SR = '20090'; // 예상 2026-12-29
+const SR = '20090'; // 한국 출시 2026-12-29
 const today = todayKst as Signal<string>;
 const real = today.value;
 let data: DeckData;
