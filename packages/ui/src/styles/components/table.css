@@ -107,9 +107,7 @@
  * 가로로 넘치면 가장자리에 그림자(스크롤할 수 있다는 힌트). 끝까지 밀면 그 쪽 그림자가 사라진다.
  * 그림자를 덮는 색은 표가 놓인 면의 색이어야 한다(면 위 표는 --uma-table-cover를 면 색으로 바꾼다).
  */
-.uma-panel,
-.uma-drawer,
-.uma-dialog {
+.uma-panel {
   --uma-table-cover: var(--uma-surface);
 }
 .uma-table-wrap {

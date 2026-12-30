@@ -1,0 +1,43 @@
+/*
+ * 아래 붙은 버튼 띠(ActionBar). 폰은 화면 맨 아래에 붙고, 넓은 화면은 본문 끝에 떠 있다.
+ * 높이(action-bar-h)는 컴포넌트가 재서 html에 넣는다. 본문·토스트가 그만큼 비킨다.
+ */
+.uma-action-bar {
+  position: sticky;
+  bottom: var(--uma-space-4);
+  z-index: var(--uma-z-nav);
+  margin-top: var(--uma-space-6);
+  padding: var(--uma-space-4);
+  border-radius: var(--uma-radius-glass);
+  box-shadow: var(--uma-shadow-float);
+}
+.uma-action-bar__note {
+  margin-bottom: var(--uma-space-3);
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-sm);
+}
+.uma-action-bar__buttons {
+  display: grid;
+  gap: var(--uma-space-2);
+}
+@media (max-width: 640px) {
+  .uma-action-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin: 0;
+    padding-bottom: calc(var(--uma-space-4) + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--uma-radius-glass) var(--uma-radius-glass) 0 0;
+  }
+  html[data-action-bar] .uma-shell-tabs {
+    display: none;
+  }
+  html[data-action-bar] .uma-shell-main {
+    padding-bottom: calc(var(--uma-action-bar-h, 0px) + var(--uma-space-6));
+  }
+  html[data-action-bar] .uma-toaster {
+    bottom: calc(var(--uma-action-bar-h, 0px) + var(--uma-space-3));
+  }
+}

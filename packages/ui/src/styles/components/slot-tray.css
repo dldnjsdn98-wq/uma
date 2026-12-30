@@ -1,0 +1,107 @@
+/* 카드 유형 색: --type-fg(글자·아이콘)와 --type-bg(옅은 바탕) */
+.uma-type--speed {
+  --type-fg: var(--uma-type-speed);
+  --type-bg: var(--uma-type-speed-soft);
+}
+.uma-type--stamina {
+  --type-fg: var(--uma-type-stamina);
+  --type-bg: var(--uma-type-stamina-soft);
+}
+.uma-type--power {
+  --type-fg: var(--uma-type-power);
+  --type-bg: var(--uma-type-power-soft);
+}
+.uma-type--guts {
+  --type-fg: var(--uma-type-guts);
+  --type-bg: var(--uma-type-guts-soft);
+}
+.uma-type--wit {
+  --type-fg: var(--uma-type-wit);
+  --type-bg: var(--uma-type-wit-soft);
+}
+.uma-type--friend {
+  --type-fg: var(--uma-type-friend);
+  --type-bg: var(--uma-type-friend-soft);
+}
+.uma-type-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--uma-radius-full);
+  background: var(--type-fg);
+  color: var(--type-bg);
+}
+/* 카드 6칸의 받침 */
+.uma-tray {
+  container-type: inline-size;
+  padding: 10px;
+  border-radius: calc(var(--uma-radius-cell) + 6px);
+  background: var(--uma-tray);
+  box-shadow: var(--uma-shadow-groove);
+  /* 아래 @container의 em 기준: 글자를 키우면 줄이 나뉘는 폭도 함께 커진다 */
+  font-size: var(--uma-text-2xs);
+}
+.uma-tray__slots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uma-tray__slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 64px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: var(--uma-radius-cell);
+  background: var(--type-bg);
+  box-shadow: 0 min(3px, var(--uma-key-depth)) 0 var(--uma-cell-edge);
+  color: var(--type-fg);
+  font: inherit;
+  font-weight: var(--uma-weight-strong);
+  line-height: 1.2;
+}
+.uma-tray__slot > .uma-icon {
+  width: 20px;
+  height: 20px;
+}
+.uma-tray__caption {
+  max-width: 100%;
+  letter-spacing: -0.03em;
+  text-align: center;
+  word-break: keep-all;
+}
+.uma-tray__image {
+  width: 100%;
+  max-width: 44px;
+  aspect-ratio: 3 / 4;
+  border-radius: calc(var(--uma-radius-cell) - 4px);
+  object-fit: cover;
+}
+.uma-tray__slot--empty {
+  background: color-mix(in srgb, var(--uma-on-tray) 14%, transparent);
+  box-shadow: none;
+  color: var(--uma-on-tray);
+}
+button.uma-tray__slot {
+  cursor: pointer;
+}
+button.uma-tray__slot:active {
+  translate: 0 min(3px, var(--uma-key-depth));
+  box-shadow: none;
+}
+.uma-tray__slot[aria-pressed='true'] {
+  outline: 3px solid var(--uma-accent-surface);
+  outline-offset: 1px;
+}
+@container (max-width: 22.5em) {
+  .uma-tray__slots {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

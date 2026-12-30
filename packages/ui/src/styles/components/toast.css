@@ -17,9 +17,14 @@
   min-height: 44px;
   padding: 6px 6px 6px var(--uma-space-4);
   border-radius: var(--uma-radius-md);
-  background: var(--uma-inverse);
-  color: var(--uma-on-inverse);
-  box-shadow: var(--uma-shadow-float);
+  background: var(--uma-toast);
+  -webkit-backdrop-filter: var(--uma-glass-filter);
+  backdrop-filter: var(--uma-glass-filter);
+  color: var(--uma-on-toast);
+  /* 테두리는 상자 크기를 바꾸지 않게 그림자로 긋는다 */
+  box-shadow:
+    var(--uma-shadow-float),
+    inset 0 0 0 1px var(--uma-toast-line);
   font-size: var(--uma-text-sm);
   pointer-events: auto;
   animation: uma-rise var(--uma-duration) var(--uma-ease);
@@ -28,14 +33,14 @@
   flex: 1;
 }
 .uma-toast__icon {
-  color: var(--uma-accent);
+  color: var(--uma-toast-icon);
 }
 .uma-toast .uma-btn--ghost {
   color: inherit;
   opacity: 0.75;
 }
 .uma-toast .uma-btn--ghost:hover {
-  background: color-mix(in srgb, var(--uma-on-inverse) 16%, transparent);
+  background: color-mix(in srgb, var(--uma-on-toast) 16%, transparent);
   opacity: 1;
 }
 @media (max-width: 640px) {

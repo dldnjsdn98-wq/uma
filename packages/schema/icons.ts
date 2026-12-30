@@ -32,6 +32,14 @@ export const ICON_NAMES = [
   'gauge',
   /** 재화(보유 쥬얼·티켓 입력) */
   'wallet',
+  /** 카드 유형: 스피드·스태미나·파워·근성·지능·친구·그룹 */
+  'type-speed',
+  'type-stamina',
+  'type-power',
+  'type-guts',
+  'type-wit',
+  'type-friend',
+  'type-group',
   // 동작·상태
   'settings',
   'help',
