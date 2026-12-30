@@ -1,6 +1,6 @@
 import { useComputed, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { navigate, persisted } from '@uma/runtime';
+import { intents, navigate, persisted, usePlatform } from '@uma/runtime';
 import type { FeaturePageProps } from '@uma/schema';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
 import { imagesFromClipboard } from '@uma/workers/image-io';
@@ -9,7 +9,10 @@ import {
   Button,
   Checkbox,
   EmptyState,
+  HelpIcon,
   Icon,
+  LinkList,
+  LinkRow,
   Segmented,
   Select,
   Skeleton,
@@ -19,10 +22,10 @@ import { listColumns, type ListView } from './columns.tsx';
 import { CompareDrawer } from './CompareDrawer.tsx';
 import { CriteriaDialog } from './CriteriaDialog.tsx';
 import { FactorEditor } from './FactorEditor.tsx';
-import { ListHeader } from './ListHeader.tsx';
+import { AddButton, ListHeader, ReadButton } from './ListHeader.tsx';
 import { m } from './messages.ts';
 import { scoreAll, sortScored, type ScoredIndividual } from './model.ts';
-import { rerollIdOf } from './reroll/paths.ts';
+import { REROLL_PATH, rerollIdOf } from './reroll/paths.ts';
 import { RerollPage } from './reroll/RerollPage.tsx';
 import {
   catalog,
@@ -99,10 +102,12 @@ function FactorList() {
   // 개체가 하나도 없으면 표의 빈 안내가 대신한다
   const showHint = cannotCompare && !!scored.value?.length;
   const goal = activeGoalProfile.value;
+  const empty = scored.value?.length === 0;
+  const canRead = !!usePlatform().capture;
 
   return (
     <div class="factors-page">
-      <ListHeader onCriteria={() => (criteriaOpen.value = true)} />
+      <ListHeader empty={empty} onCriteria={() => (criteriaOpen.value = true)} />
       {goal && (
         <p class="factors-basis uma-muted">
           <Icon name="target" />
@@ -121,47 +126,53 @@ function FactorList() {
           </Button>
         </div>
       )}
-      <div class="factors-row factors-row--spread">
-        <div class="factors-row">
-          <Select<FactorSort>
-            label={m.sort.label}
-            value={p.sort}
-            onChange={(sort) => void prefs.update((v) => ({ ...v, sort }))}
-            options={SORTS.map((s) => ({ value: s, label: m.sort.options[s] }))}
-          />
-          <Checkbox
-            checked={p.passOnly}
-            onChange={(passOnly) => void prefs.update((v) => ({ ...v, passOnly }))}
-            label={m.passOnly}
-          />
-          <span class="uma-muted">{m.shown(rows.length, scored.value?.length ?? 0)}</span>
-          <Segmented<ListView>
-            label={m.view.label}
-            value={view.value}
-            onChange={(v) => (view.value = v)}
-            items={[
-              { value: 'summary', label: m.view.summary },
-              { value: 'categories', label: m.view.categories },
-            ]}
-          />
-        </div>
-        <div class="factors-row">
-          {showHint && (
-            <span id="factors-compare-hint" class="uma-muted">
-              {m.compareHint}
+      {!empty && (
+        <div class="factors-row factors-row--spread">
+          <div class="factors-row">
+            <Select<FactorSort>
+              label={m.sort.label}
+              value={p.sort}
+              onChange={(sort) => void prefs.update((v) => ({ ...v, sort }))}
+              options={SORTS.map((s) => ({ value: s, label: m.sort.options[s] }))}
+            />
+            <Checkbox
+              checked={p.passOnly}
+              onChange={(passOnly) => void prefs.update((v) => ({ ...v, passOnly }))}
+              label={m.passOnly}
+            />
+            <span class="uma-muted">{m.shown(rows.length, scored.value?.length ?? 0)}</span>
+            <HelpIcon label={m.courseHelp}>{m.courseLegend}</HelpIcon>
+            {/* 폰의 표는 두 보기가 같아 고를 것이 없다 */}
+            <span class="factors-wide">
+              <Segmented<ListView>
+                label={m.view.label}
+                value={view.value}
+                onChange={(v) => (view.value = v)}
+                items={[
+                  { value: 'summary', label: m.view.summary },
+                  { value: 'categories', label: m.view.categories },
+                ]}
+              />
             </span>
-          )}
-          <Button
-            size="sm"
-            icon="compare"
-            disabled={cannotCompare}
-            aria-describedby={showHint ? 'factors-compare-hint' : undefined}
-            onClick={() => (compareOpen.value = true)}
-          >
-            {m.compare} {compareRows.length > 0 ? compareRows.length : ''}
-          </Button>
+          </div>
+          <div class="factors-row">
+            {showHint && (
+              <span id="factors-compare-hint" class="uma-muted">
+                {m.compareHint}
+              </span>
+            )}
+            <Button
+              size="sm"
+              icon="compare"
+              disabled={cannotCompare}
+              aria-describedby={showHint ? 'factors-compare-hint' : undefined}
+              onClick={() => (compareOpen.value = true)}
+            >
+              {m.compare} {compareRows.length > 0 ? compareRows.length : ''}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       {catalogFailed.value ? (
         <EmptyState
           icon="error"
@@ -171,32 +182,40 @@ function FactorList() {
       ) : scored.value == null ? (
         <Skeleton lines={5} />
       ) : (
-        <>
-          <Table
-            columns={columns}
-            rows={rows}
-            rowKey={(r) => r.individual.id}
-            caption={m.title}
-            onRowClick={(r) => navigate(`/factors/${r.individual.id}`)}
-            empty={
-              individuals.value.length ? (
-                <EmptyState title={m.noMatch} />
-              ) : (
-                <EmptyState
-                  icon="star"
-                  title={m.empty}
-                  action={
-                    <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
-                      {m.add}
-                    </Button>
-                  }
-                />
-              )
-            }
-          />
-          {rows.length > 0 && <p class="uma-muted factors-legend">{m.courseLegend}</p>}
-        </>
+        <Table
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.individual.id}
+          caption={m.title}
+          onRowClick={(r) => navigate(`/factors/${r.individual.id}`)}
+          empty={
+            individuals.value.length ? (
+              <EmptyState title={m.noMatch} />
+            ) : (
+              <EmptyState
+                icon="star"
+                title={m.empty}
+                action={
+                  <div class="factors-row">
+                    {canRead && <ReadButton />}
+                    <AddButton />
+                  </div>
+                }
+              />
+            )
+          }
+        />
       )}
+      <LinkList label={m.tools} plain>
+        <LinkRow href={`#${REROLL_PATH}`} description={m.rerollNote}>
+          {m.reroll}
+        </LinkRow>
+        {intents.has('receipts.openWithImages') && (
+          <LinkRow href="#/receipts" description={m.receiptsNote}>
+            {m.openReceipts}
+          </LinkRow>
+        )}
+      </LinkList>
       <CriteriaDialog open={criteriaOpen.value} onClose={() => (criteriaOpen.value = false)} />
       <CompareDrawer
         open={compareOpen.value}

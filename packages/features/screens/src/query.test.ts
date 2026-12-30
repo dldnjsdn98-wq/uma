@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { addTags, cleanTag, columnsFor, filterScreens, gridWindow, tagCounts } from './query.ts';
+import {
+  addTags,
+  cleanTag,
+  columnsFor,
+  filterScreens,
+  gridWindow,
+  phoneCell,
+  tagCounts,
+} from './query.ts';
 import type { ScreenEntry } from './store.ts';
 
 const entry = (i: number, over: Partial<ScreenEntry['value']> = {}): ScreenEntry => ({
@@ -99,5 +107,11 @@ describe('gridWindow', () => {
   it('열 수', () => {
     expect(columnsFor(800, 112, 12)).toBe(6);
     expect(columnsFor(50, 112, 12)).toBe(1);
+  });
+  it('폰: 세 칸으로 채우고, 너무 좁으면 두 칸으로 둔다', () => {
+    const columns = (width: number) => columnsFor(width, phoneCell(width, 112, 12, 96), 12);
+    // 본문 폭은 화면 폭 - 좌우 여백 32: 390, 360, 340, 280
+    expect([358, 328, 308, 248].map(columns)).toEqual([3, 3, 2, 2]);
+    expect(columns(608)).toBe(5); // 큰 폰은 칸을 줄이지 않는다
   });
 });

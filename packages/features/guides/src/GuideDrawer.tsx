@@ -4,7 +4,7 @@ import type { CatalogView } from '@uma/data';
 import { guideEvidence, itemTargets, STAT_KEYS } from '@uma/domain/guides';
 import { ASSET_BASE, useLoad } from '@uma/runtime';
 import type { GuideDeckPreset } from '@uma/schema/data';
-import { Badge, Button, Chip, Drawer, HelpIcon, ImageCard, Stat, StatRow } from '@uma/ui';
+import { Badge, Button, Chip, Collapsible, Drawer, HelpIcon, SlotTray, Stat } from '@uma/ui';
 import { ownership } from '@uma/feature-collection/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { canDesignDeck, canSetGoal, designDeckFrom, setGoalFrom } from './actions.ts';
@@ -12,7 +12,7 @@ import { loadGuideProfile, type GuidesData } from './data.ts';
 import { ExternalLink } from './ExternalLink.tsx';
 import { deckRequest, type GuideItem } from './model.ts';
 import { m } from './messages.ts';
-import { skillBasis, SkillList, type SkillBasis } from './SkillList.tsx';
+import { skillBasis, SkillList } from './SkillList.tsx';
 
 export interface GuideDrawerProps {
   item: GuideItem | null;
@@ -24,41 +24,28 @@ export interface GuideDrawerProps {
   onClose: () => void;
 }
 
-/** 공략 목표 값(v3): 있을 때만 숫자 한 줄 + 우선순위 */
-function Targets({ item, basis }: { item: GuideItem; basis: SkillBasis }) {
+/** 공략 목표 값(v3): 있을 때만. 폭이 같은 칸에 놓는다(docs/05 5.5) */
+function Targets({ item }: { item: GuideItem }) {
   const t = itemTargets(item);
   const stats = STAT_KEYS.filter((k) => t.stats[k] != null);
-  const priority = item.runner?.priority.length ? item.runner.priority : item.group.priority;
+  if (!stats.length && t.staminaCut == null && t.accelMin == null) return null;
   return (
-    <>
-      {(stats.length > 0 || t.staminaCut != null || t.accelMin != null) && (
-        <section aria-label={m.targets.title}>
-          <StatRow>
-            {stats.map((k) => (
-              <Stat key={k} label={m.targets.stats[k]} value={t.stats[k]} />
-            ))}
-            {t.staminaCut != null && (
-              <Stat
-                label={m.targets.staminaCut}
-                value={t.staminaCut}
-                hint={m.targets.staminaCutHint}
-                accent
-              />
-            )}
-            {t.accelMin != null && (
-              <Stat label={m.targets.accelMin} value={t.accelMin} unit={m.targets.countUnit} />
-            )}
-          </StatRow>
-        </section>
+    <section class="guides-stats" aria-label={m.targets.title}>
+      {stats.map((k) => (
+        <Stat key={k} label={m.targets.stats[k]} value={t.stats[k]} />
+      ))}
+      {t.staminaCut != null && (
+        <Stat
+          label={m.targets.staminaCut}
+          value={t.staminaCut}
+          hint={m.targets.staminaCutHint}
+          accent
+        />
       )}
-      <SkillList
-        label={m.targets.priority}
-        list={priority}
-        basis={basis}
-        ordered
-        testId="guide-priority"
-      />
-    </>
+      {t.accelMin != null && (
+        <Stat label={m.targets.accelMin} value={t.accelMin} unit={m.targets.countUnit} />
+      )}
+    </section>
   );
 }
 
@@ -83,25 +70,23 @@ function Preset({
         <Badge>{m.detail.purpose[preset.purpose]}</Badge>
         <span class="uma-muted uma-num">{m.detail.owned(owned, preset.cards.length)}</span>
       </div>
-      <div class="guides-deck">
-        {preset.cards.map((id) => {
+      <SlotTray
+        label={m.detail.tray(preset.label)}
+        slots={preset.cards.map((id) => {
           const s = catalog.support(id);
-          const name = s?.display.name ?? id;
-          return (
-            <ImageCard
-              key={id}
-              src={assetUrl('supports', id, 72, ASSET_BASE)}
-              alt={s?.display.label ?? id}
-              title={name}
-              subtitle={id === preset.rental ? m.detail.rental : undefined}
-              size={72}
-              ratio={0.75}
-              owned={ownership.hasSupport(id)}
-              limitBreak={ownership.supportLB(id) ?? undefined}
-            />
-          );
+          const lb = ownership.supportLB(id);
+          return {
+            name: s?.display.name ?? id,
+            image: assetUrl('supports', id, 112, ASSET_BASE),
+            note: !ownership.hasSupport(id)
+              ? m.unowned
+              : lb != null
+                ? m.detail.limitBreak(lb)
+                : undefined,
+            badge: id === preset.rental ? m.detail.rental : undefined,
+          };
         })}
-      </div>
+      />
       {preset.targets.length > 0 && (
         <p class="guides-text">
           <span class="uma-muted">{m.detail.targets}</span>{' '}
@@ -114,7 +99,7 @@ function Preset({
   );
 }
 
-/** 상세 아래 버튼: 목표로 설정 · 덱 설계(주자를 모르면 막고 이유를 도움말로) */
+/** 상세 아래 버튼: 이 공략으로 정하기 · 덱 짜기(주자를 모르면 막고 이유를 도움말로) */
 function GuideActions({
   deckReady,
   busy,
@@ -127,28 +112,28 @@ function GuideActions({
   onDeck: () => void;
 }) {
   return (
-    <div class="guides-row">
+    <div class="guides-actions">
       {canSetGoal() && (
-        <>
-          <Button variant="primary" icon="target" loading={busy} onClick={onGoal}>
+        <div class="guides-action">
+          <Button variant="primary" size="lg" block loading={busy} onClick={onGoal}>
             {m.actions.goal}
           </Button>
           <HelpIcon label={m.actions.goalHelpLabel}>{m.actions.goalHelp}</HelpIcon>
-        </>
+        </div>
       )}
       {canDesignDeck() && (
-        <Button icon="deck" disabled={busy || !deckReady} onClick={onDeck}>
-          {m.actions.deck}
-        </Button>
-      )}
-      {canDesignDeck() && !deckReady && (
-        <HelpIcon label={m.actions.deck}>{m.actions.deckNoRunner}</HelpIcon>
+        <div class="guides-action">
+          <Button block disabled={busy || !deckReady} onClick={onDeck}>
+            {m.actions.deck}
+          </Button>
+          {!deckReady && <HelpIcon label={m.actions.deck}>{m.actions.deckNoRunner}</HelpIcon>}
+        </div>
       )}
     </div>
   );
 }
 
-/** 근거 한 줄: 참고한 글의 수, 기준 서버, 확인한 날짜 */
+/** 근거 한 줄: 참고한 자료의 수, 기준 서버, 확인한 날짜 */
 function Evidence({ item }: { item: GuideItem }) {
   const { articles, server, checkedAt } = guideEvidence(item.guide);
   const parts = [
@@ -164,7 +149,7 @@ function Evidence({ item }: { item: GuideItem }) {
   );
 }
 
-/** 상세 본문: 그룹 메모·주자 조건·목표 값·스킬 목록·편성·원문 */
+/** 상세 본문: 목표 값 → 요점·주자 조건 → 스킬 → 편성. 덜 보는 목록과 메모는 접는다 */
 function GuideBody({
   item,
   data,
@@ -180,12 +165,14 @@ function GuideBody({
   // 계산을 기다리지 않고 공략부터 보인다. 못 읽으면 이유는 공략 순위만 말한다
   const profile = useLoad(() => loadGuideProfile(item, data)).data ?? null;
   const basis = useMemo(() => skillBasis(item, profile), [item, profile]);
+  const priority = item.runner?.priority.length ? item.runner.priority : item.group.priority;
   return (
     <div class="guides-detail" data-testid="guide-detail">
       <div class="guides-row">
-        {item.runner && <span class="uma-strong">{item.guide.title}</span>}
+        <span class="uma-strong">{item.guide.title}</span>
         <Evidence item={item} />
       </div>
+      <Targets item={item} />
       {item.group.note && <p class="guides-text">{item.group.note}</p>}
       {item.runner?.condition && (
         <section>
@@ -196,11 +183,15 @@ function GuideBody({
           )}
         </section>
       )}
-      <Targets item={item} basis={basis} />
+      <SkillList
+        label={m.targets.priority}
+        list={priority}
+        basis={basis}
+        ordered
+        testId="guide-priority"
+      />
       <SkillList label={m.detail.required} list={item.group.required} basis={basis} />
       <SkillList label={m.detail.recommended} list={item.group.recommended} basis={basis} />
-      <SkillList label={m.detail.conditional} list={item.group.conditional} basis={basis} />
-      <SkillList label={m.detail.parentSkills} list={item.group.parentSkills} basis={basis} />
       {item.presets.length > 0 && (
         <section>
           <h3>{m.detail.presets}</h3>
@@ -215,16 +206,29 @@ function GuideBody({
           ))}
         </section>
       )}
-      {item.guide.notes.length > 0 && (
-        <section>
-          <h3>{m.detail.notes}</h3>
-          <ul class="guides-list">
-            {item.guide.notes.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <div>
+        <SkillList
+          label={m.detail.conditional}
+          list={item.group.conditional}
+          basis={basis}
+          folded
+        />
+        <SkillList
+          label={m.detail.parentSkills}
+          list={item.group.parentSkills}
+          basis={basis}
+          folded
+        />
+        {item.guide.notes.length > 0 && (
+          <Collapsible look="row" title={m.detail.notes} value={m.count(item.guide.notes.length)}>
+            <ul class="guides-list">
+              {item.guide.notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          </Collapsible>
+        )}
+      </div>
       {item.group.source && <ExternalLink href={item.group.source}>{m.detail.source}</ExternalLink>}
     </div>
   );
@@ -250,9 +254,7 @@ export function GuideDrawer({ item, data, eventName, title, onClose }: GuideDraw
       docked
       open={!!item}
       onClose={onClose}
-      title={
-        !item ? '' : item.runner ? `${title(item)} · ${m.paces[item.group.pace]}` : item.guide.title
-      }
+      title={!item ? '' : item.runner ? `${title(item)}, ${m.paces[item.group.pace]}` : title(item)}
       footer={
         item && (
           <GuideActions

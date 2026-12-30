@@ -99,7 +99,7 @@ const GROUP_LABEL = { ground: '마장', distance: '거리', style: '각질' } as
 /** 목표 점수 분야별 막대 */
 export function ScoreBreakdown({ score, compact }: { score: GoalScore; compact?: boolean }) {
   return (
-    <div class="factors-score">
+    <div class={`factors-score${compact ? ' factors-score--tip' : ''}`}>
       {PARTS.map((p) => (
         <ProgressBar
           key={p}

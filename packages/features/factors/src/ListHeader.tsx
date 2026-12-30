@@ -1,10 +1,9 @@
 import { useRef } from 'preact/hooks';
-import { backupSlices, intents, navigate, persisted, usePlatform } from '@uma/runtime';
+import { backupSlices, navigate, persisted, usePlatform } from '@uma/runtime';
 import { exportBackup } from '@uma/storage';
 import { Button, HelpIcon, IconButton, PageHeader, Popover, toast } from '@uma/ui';
 import { importLegacyFile } from './legacy-import.ts';
 import { m } from './messages.ts';
-import { REROLL_PATH } from './reroll/paths.ts';
 import { deps } from './state.ts';
 import { draftStore } from './store.ts';
 
@@ -17,8 +16,21 @@ export const ReadButton = () => (
   </Button>
 );
 
-/** 목록 머리말: 이어서 입력·영수증·추가, 더보기(기준·백업·현행 JSON 가져오기) */
-export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
+export const AddButton = () => (
+  <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
+    {m.add}
+  </Button>
+);
+
+/** 목록 머리말: 이어서 입력·읽기·추가, 더보기(기준·백업·예전 백업 가져오기) */
+export function ListHeader({
+  empty,
+  onCriteria,
+}: {
+  /** 개체가 없으면 넣는 단추는 가운데의 빈 안내에 있다 */
+  empty: boolean;
+  onCriteria: () => void;
+}) {
   const platform = usePlatform();
   const menu = useRef<HTMLSpanElement>(null);
   const doBackup = async () => {
@@ -69,15 +81,8 @@ export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
               {m.resumeDraft}
             </Button>
           )}
-          {intents.has('receipts.openWithImages') && (
-            <Button variant="ghost" icon="receipt" onClick={() => navigate('/receipts')}>
-              {m.openReceipts}
-            </Button>
-          )}
-          {platform.capture && <ReadButton />}
-          <Button variant="primary" icon="plus" onClick={() => navigate('/factors/new')}>
-            {m.add}
-          </Button>
+          {!empty && platform.capture && <ReadButton />}
+          {!empty && <AddButton />}
           <span ref={menu}>
             <Popover
               trigger={<IconButton icon="more" label="더보기" variant="ghost" />}
@@ -88,9 +93,6 @@ export function ListHeader({ onCriteria }: { onCriteria: () => void }) {
                 <div class="factors-menu">
                   <Button variant="ghost" icon="sliders" onClick={choose(close, onCriteria)}>
                     {m.criteria}
-                  </Button>
-                  <Button variant="ghost" icon="compare" onClick={() => navigate(REROLL_PATH)}>
-                    {m.reroll}
                   </Button>
                   <Button variant="ghost" icon="download" onClick={choose(close, doBackup)}>
                     {m.backup}

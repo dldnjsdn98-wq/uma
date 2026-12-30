@@ -6,7 +6,9 @@ import {
   Badge,
   Chip,
   ChipGroup,
+  Collapsible,
   EmptyState,
+  PageHeader,
   Segmented,
   Switch,
   Table,
@@ -19,6 +21,7 @@ import { loadPickupNames, pickupNames } from './data.ts';
 import { type FutureData, type PlanView } from './model.ts';
 import { eventRows, type EventRow } from './event-rows.ts';
 import { EventCalendar } from './EventCalendar.tsx';
+import { usePhone } from './use-phone.ts';
 import { EventDrawer } from './EventDrawer.tsx';
 
 /** 이벤트 미래시(FUT-03b): 한국 서버에 올 일정 전체, 목록·달력 */
@@ -37,6 +40,9 @@ export function EventsTab({
   const kinds = useSignal<Set<FutureEventKind>>(new Set());
   const includePast = useSignal(false);
   const selected = useSignal<string | null>(null);
+  // 폰은 고르는 칩이 다섯 줄이라 첫 일정이 화면 밖으로 밀린다. 접어 두고 지금 고른 것을 제목에 적는다
+  const phone = usePhone();
+  const filterOpen = useSignal(!phone);
   const today = todayKst.value;
   const month = useSignal(today.slice(0, 7));
 
@@ -64,54 +70,65 @@ export function EventsTab({
   };
 
   return (
-    <div class="future-stack">
-      <div class="future-inline">
-        <Segmented
-          label={m.events.view}
-          value={mode.value}
-          onChange={(v) => (mode.value = v)}
-          items={[
-            { value: 'list', label: m.events.list, icon: 'menu' },
-            { value: 'calendar', label: m.events.calendar, icon: 'calendar' },
-          ]}
-        />
-        <Switch
-          label={m.events.includePast}
-          checked={includePast.value}
-          onChange={(v) => (includePast.value = v)}
-        />
+    <>
+      <PageHeader title={m.events.title(includePast.value)} />
+      <div class="future-stack">
+        <div class="future-inline">
+          <Segmented
+            label={m.events.view}
+            value={mode.value}
+            onChange={(v) => (mode.value = v)}
+            items={[
+              { value: 'list', label: m.events.list, icon: 'menu' },
+              { value: 'calendar', label: m.events.calendar, icon: 'calendar' },
+            ]}
+          />
+        </div>
+        <Collapsible
+          title={m.events.filter(kinds.value.size, includePast.value)}
+          open={filterOpen.value}
+          onOpenChange={(v) => (filterOpen.value = v)}
+        >
+          <div class="future-stack">
+            <Switch
+              label={m.events.includePast}
+              checked={includePast.value}
+              onChange={(v) => (includePast.value = v)}
+            />
+            <ChipGroup label={m.events.kinds}>
+              {FUTURE_EVENT_KINDS.filter((k) => counts.get(k)).map((k) => (
+                <Chip
+                  key={k}
+                  selected={kinds.value.has(k)}
+                  count={counts.get(k)}
+                  onClick={() => toggle(k)}
+                >
+                  {EVENT_KIND_LABEL[k]}
+                </Chip>
+              ))}
+            </ChipGroup>
+          </div>
+        </Collapsible>
+        {mode.value === 'list' ? (
+          <EventTable
+            rows={shown}
+            today={today}
+            selected={selected.value}
+            onPick={(id) => (selected.value = id)}
+          />
+        ) : (
+          <EventCalendar
+            month={month.value}
+            onMonth={(v) => (month.value = v)}
+            pastHidden={!includePast.value}
+            rows={shown}
+            today={today}
+            onPick={(id) => (selected.value = id)}
+          />
+        )}
+        <EventDrawer row={sel} today={today} onClose={() => (selected.value = null)} />
       </div>
-      <ChipGroup label={m.events.kinds}>
-        {FUTURE_EVENT_KINDS.filter((k) => counts.get(k)).map((k) => (
-          <Chip
-            key={k}
-            selected={kinds.value.has(k)}
-            count={counts.get(k)}
-            onClick={() => toggle(k)}
-          >
-            {EVENT_KIND_LABEL[k]}
-          </Chip>
-        ))}
-      </ChipGroup>
-      {mode.value === 'list' ? (
-        <EventTable
-          rows={shown}
-          today={today}
-          selected={selected.value}
-          onPick={(id) => (selected.value = id)}
-        />
-      ) : (
-        <EventCalendar
-          month={month.value}
-          onMonth={(v) => (month.value = v)}
-          pastHidden={!includePast.value}
-          rows={shown}
-          today={today}
-          onPick={(id) => (selected.value = id)}
-        />
-      )}
-      <EventDrawer row={sel} today={today} onClose={() => (selected.value = null)} />
-    </div>
+    </>
   );
 }
 
@@ -142,7 +159,7 @@ function EventTable({
             sortValue: (r) => r.date,
             cell: (r) => (
               <span class="future-cell">
-                {fmtDate(r.date, today)}
+                <span class="future-date">{fmtDate(r.date, today)}</span>
                 {r.estimated && <EstimatedBadge dates={r.e.dates} />}
               </span>
             ),

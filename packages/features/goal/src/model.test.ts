@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import type { Competition } from '@uma/schema/data';
 import type { BalanceRule, Goal } from '@uma/schema/goal';
 import {
   addGoal,
   applySetActive,
+  competitionDay,
   createGoal,
   evictedGoals,
   MAX_GOALS,
+  otherUpcoming,
   runnerOptions,
   sameTarget,
   setBalanceRule,
@@ -253,5 +256,27 @@ describe('setSkillRequired(intent goal.setSkillRequired, SKL-03)', () => {
     const r = setSkillRequired(g, '1', false);
     expect(r.adjustments).toEqual({ required: [], excluded: ['2'], weights: { '2': 2 } });
     expect(setSkillRequired(g, '3', false)).toBe(g);
+  });
+});
+
+describe('새 목표에서 고를 대회', () => {
+  const cmp = (id: string, start: string, end: string) =>
+    ({ id, dates: { krDate: start, krEstimated: null, jpDate: null }, endKr: end }) as Competition;
+  const past = cmp('past', '2026-11-13', '2026-11-19');
+  const now = cmp('now', '2026-12-28', '2026-12-30');
+  const jan = cmp('jan', '2027-01-11', '2027-01-17');
+  const feb = cmp('feb', '2027-02-11', '2027-02-17');
+  const today = '2026-12-30';
+
+  it('고른 대회와 끝난 대회를 빼고 가까운 것부터 보인다. 마지막 날은 아직 진행 중이다', () => {
+    const list = [feb, past, jan, now];
+    expect(otherUpcoming(list, today, 'jan').map((c) => c.id)).toEqual(['now', 'feb']);
+    expect(otherUpcoming(list, '2026-12-31', undefined).map((c) => c.id)).toEqual(['jan', 'feb']);
+  });
+
+  it('날짜를 뜻으로 바꾼다', () => {
+    expect(competitionDay(past, today)).toEqual({ kind: 'ended' });
+    expect(competitionDay(now, today)).toEqual({ kind: 'until', date: '2026-12-30' });
+    expect(competitionDay(jan, today)).toEqual({ kind: 'from', date: '2027-01-11' });
   });
 });

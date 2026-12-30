@@ -2,17 +2,28 @@ import { useComputed, useSignal } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import { keyedStore, navigate, persisted, todayKst, usePlatform } from '@uma/runtime';
-import { Button, Collapsible, EmptyState, PageHeader, Skeleton, Tabs, toast } from '@uma/ui';
+import {
+  ActionRow,
+  Button,
+  Collapsible,
+  EmptyState,
+  LinkList,
+  PageHeader,
+  Skeleton,
+  Tabs,
+  toast,
+} from '@uma/ui';
 import { futureData, futureLoadError, loadFutureData, loadPickupNames } from './data.ts';
 import { m } from './messages.ts';
 import { buildPlanView } from './model.ts';
 import { futureOverridesStore, futurePlanStore, type FutureOverride } from './store.ts';
 import { planCsv } from './csv.ts';
 import { StateDrawer } from './StateDrawer.tsx';
+import { StateRow } from './StateRow.tsx';
 import { HoldingsBar } from './HoldingsBar.tsx';
 import { PlanTab } from './PlanTab.tsx';
 import { CalcTab } from './CalcTab.tsx';
-import { NextPickupLine } from './NextPickupLine.tsx';
+import { NextPickupTitle } from './NextPickupLine.tsx';
 import { EventsTab } from './EventsTab.tsx';
 import { ScenarioTab } from './ScenarioTab.tsx';
 import './future.css';
@@ -88,78 +99,90 @@ export default function FuturePage({ subpath }: FeaturePageProps) {
     [],
   );
 
+  const openState = () => (stateOpen.value = true);
+  const ready = data && view.value && { data, view: view.value };
   return (
     <>
-      <PageHeader
-        title={m.title}
-        actions={
-          <>
-            <Button icon="download" variant="secondary" onClick={exportCsv} disabled={!view.value}>
-              {m.actions.exportCsv}
-            </Button>
-            {/* 보유 재화는 위 보유 줄에서 바로 넣는다. 이 버튼은 랭크와 구매 일정 같은 계산 조건(UI 점검 #23) */}
-            <Button icon="wallet" variant="secondary" onClick={() => (stateOpen.value = true)}>
-              {m.actions.state}
-            </Button>
-          </>
-        }
-      />
       {futureLoadError.value ? (
-        <EmptyState
-          icon="warning"
-          title={m.loadFailed}
-          action={<Button onClick={() => void loadFutureData()}>{m.actions.retry}</Button>}
-        />
-      ) : !data || !view.value ? (
-        <div class="future-stack" aria-busy="true" aria-label={m.loading}>
-          <Skeleton height={96} />
-          <Skeleton height={240} />
-        </div>
-      ) : (
         <>
-          <div class="future-top">
-            <NextPickupLine view={view.value} />
-            <HoldingsBar plan={plan} onOpenState={() => (stateOpen.value = true)} />
+          <PageHeader title={m.title} />
+          <EmptyState
+            icon="warning"
+            title={m.loadFailed}
+            action={<Button onClick={() => void loadFutureData()}>{m.actions.retry}</Button>}
+          />
+        </>
+      ) : !ready ? (
+        <>
+          <PageHeader title={m.title} />
+          <div class="future-stack" aria-busy="true" aria-label={m.loading}>
+            <Skeleton height={96} />
+            <Skeleton height={240} />
           </div>
-          <Tabs<TabId>
-            label={m.tabs.label}
-            value={tab}
-            onChange={(t) => navigate(`/future/${t}`, { replace: true })}
-            items={tabs}
-          >
-            {tab === 'plan' && (
-              <div class="future-stack">
-                <PlanTab data={data} plan={plan} view={view.value} overrides={overrides.value} />
-                <Collapsible title={m.more} defaultOpen={subpath === 'scenarios'}>
-                  <h3 class="future-subhead">{m.scenarios.title}</h3>
-                  <ScenarioTab
-                    data={data}
-                    plan={plan.value.value}
-                    overrides={overrides.value}
-                    view={view.value}
-                  />
-                </Collapsible>
+        </>
+      ) : (
+        <Tabs<TabId>
+          label={m.tabs.label}
+          value={tab}
+          onChange={(t) => navigate(`/future/${t}`, { replace: true })}
+          items={tabs}
+        >
+          {tab === 'plan' && (
+            <>
+              <NextPickupTitle view={ready.view} />
+              <div class="future-sections">
+                <div>
+                  <HoldingsBar plan={plan} />
+                  <StateRow purchases={plan.value.value.purchases.length} onOpen={openState} />
+                </div>
+                <PlanTab
+                  data={ready.data}
+                  plan={plan}
+                  view={ready.view}
+                  overrides={overrides.value}
+                />
+                <div>
+                  <Collapsible
+                    look="row"
+                    title={m.scenarios.title}
+                    defaultOpen={subpath === 'scenarios'}
+                  >
+                    <ScenarioTab
+                      data={ready.data}
+                      plan={plan.value.value}
+                      overrides={overrides.value}
+                      view={ready.view}
+                    />
+                  </Collapsible>
+                  <LinkList label={m.actions.exportCsv} plain>
+                    <ActionRow onClick={() => void exportCsv()}>{m.actions.exportCsv}</ActionRow>
+                  </LinkList>
+                </div>
               </div>
-            )}
-            {tab === 'events' && (
-              <EventsTab
-                data={data}
-                view={view.value}
-                plan={plan.value.value}
-                overrides={overrides.value}
-              />
-            )}
-            {tab === 'calc' && (
+            </>
+          )}
+          {tab === 'events' && (
+            <EventsTab
+              data={ready.data}
+              view={ready.view}
+              plan={plan.value.value}
+              overrides={overrides.value}
+            />
+          )}
+          {tab === 'calc' && (
+            <>
+              <PageHeader title={m.tabs.calc} />
               <CalcTab
                 kind={subpath === 'odds' ? 'odds' : 'income'}
-                data={data}
+                data={ready.data}
                 plan={plan.value.value}
                 overrides={overrides.value}
-                base={view.value.base}
+                base={ready.view.base}
+                onOpenState={openState}
               />
-            )}
-          </Tabs>
-        </>
+            </>
+          )}
+        </Tabs>
       )}
       <StateDrawer
         open={stateOpen.value}

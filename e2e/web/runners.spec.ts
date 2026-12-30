@@ -1,6 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseFiles, storedRecord } from '../helpers.ts';
+import {
+  chooseCompetition,
+  chooseFiles,
+  choosePace,
+  openNewGoal,
+  storedRecord,
+} from '../helpers.ts';
 
 /** 완성 주자 분석(RUN, T20): 1월 챔피언스 미팅 CLASSIC 선입, 스틸 인 러브로 전 과정 */
 
@@ -37,17 +43,16 @@ async function pasteSkills(page: Page, text: string) {
 
 async function openWithGoal(page: Page, runner?: string) {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm40');
-  await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
+  const dialog = await openNewGoal(page);
+  await chooseCompetition(dialog, 'cm40');
+  await choosePace(dialog, '선입');
   if (runner) {
     await dialog.getByTestId('runner-picker').getByRole('combobox').fill(runner);
     await page.getByRole('listbox').getByRole('option').first().click();
   }
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: '주자 점검' }).click();
+  await page.getByRole('link', { name: '주자 점검' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^아직 점검할/ })).toBeVisible();
 }
 
@@ -76,19 +81,20 @@ async function fillNumbers(page: Page, values: Record<string, string>) {
  */
 async function settle(page: Page, colorScheme: 'light' | 'dark') {
   await page.emulateMedia({ colorScheme });
-  await page.waitForFunction(async (want) => {
-    // 방금 닫힌 자리에 뜰 알림이 그려질 때까지 두 프레임을 준다
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    for (const toast of document.querySelectorAll('.uma-toast'))
-      toast.dispatchEvent(new MouseEvent('mouseenter'));
-    return (
-      getComputedStyle(document.documentElement).colorScheme === want &&
-      !document
+  // waitForFunction은 async 함수가 돌려준 Promise를 참으로 보고 바로 끝나서 쓰지 않는다
+  await page.evaluate(async (want) => {
+    const moving = () =>
+      document
         .getAnimations()
         .some(
           (a) => a.playState !== 'finished' && a.effect?.getComputedTiming().endTime !== Infinity,
-        )
-    );
+        );
+    do {
+      // 방금 닫힌 자리에 뜰 알림이 그려질 때까지 두 프레임을 준다
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      for (const toast of document.querySelectorAll('.uma-toast'))
+        toast.dispatchEvent(new MouseEvent('mouseenter'));
+    } while (getComputedStyle(document.documentElement).colorScheme !== want || moving());
   }, colorScheme);
 }
 
@@ -384,7 +390,7 @@ test('공략을 목표로 설정해도 목표 주자만 배우는 스킬은 다�
     .getByRole('button', { name: /스틸 인 러브/ })
     .first()
     .click();
-  await page.getByRole('button', { name: '목표로 설정', exact: true }).click();
+  await page.getByRole('button', { name: '이 공략으로 정하기', exact: true }).click();
   await expect
     .poll(
       async () =>

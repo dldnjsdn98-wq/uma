@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { navigate, persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorIndividual } from '@uma/schema/factors';
-import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { FACTOR_STATUS_LABELS, describeReason } from '@uma/domain/factors';
-import { Badge, Button, Dialog, EmptyState, Input, Skeleton, toast } from '@uma/ui';
+import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
+import { Button, Dialog, EmptyState, Input, PageHeader, Skeleton, toast } from '@uma/ui';
 import {
   clearDraft,
   newIndividual,
@@ -23,7 +22,7 @@ import {
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { holdOpen } from './in-use.ts';
 import { m } from './messages.ts';
-import { scoreIndividual } from './model.ts';
+import { scoreIndividual, type ScoredIndividual } from './model.ts';
 import { OverlapPanel } from './origin/OverlapPanel.tsx';
 import { RaisingPanel } from './origin/RaisingPanel.tsx';
 import { useOrigins } from './origin/use-origins.ts';
@@ -35,7 +34,6 @@ import { prefsStore } from './store.ts';
 import { TraineePicker } from './TraineePicker.tsx';
 import { usePhotos } from './use-photos.ts';
 import { useRecognize } from './use-recognize.ts';
-import { STATUS_ICON, STATUS_TONE } from './view.tsx';
 
 const prefs = persisted(prefsStore);
 
@@ -54,6 +52,21 @@ async function load(target: string): Promise<Loaded> {
   }
   const ind = await d.individuals.get(target);
   return ind ? { kind: 'ready', ind, isNew: false } : { kind: 'missing' };
+}
+
+/** 개체의 결과를 한 문장으로(까닭은 바로 아래 점수 근거에 있다). 점수도 판정도 아직 없으면 다음에 할 일을 말한다 */
+function Headline({ scored, count }: { scored: ScoredIndividual | null; count: number }) {
+  const goal = goalProfileStatus.value;
+  if (!count) return <PageHeader kind="sentence" title={m.editor.headEmpty} />;
+  if (!scored || goal === 'loading')
+    return <PageHeader kind="sentence" title={m.editor.headBusy} />;
+  if (goal === 'none') return <PageHeader kind="sentence" title={m.editor.headNoGoal} />;
+  return (
+    <PageHeader
+      kind="sentence"
+      title={m.editor.head(scored.score?.score ?? null, scored.evaluation.status)}
+    />
+  );
 }
 
 export function FactorEditor({
@@ -218,36 +231,17 @@ function Editor({
 
   return (
     <div class="factors-page">
-      {/* 화면의 큰 글자 자리는 이름 칸이라 제목은 소리로만 읽는다 */}
-      <h1 class="uma-visually-hidden">{m.title}</h1>
       <div class="factors-row factors-row--spread">
-        <div class="factors-row factors-grow">
-          <Button variant="ghost" icon="chevron-left" onClick={() => leaveTo('/factors')}>
-            {m.editor.back}
-          </Button>
-          <Input
-            aria-label={m.editor.name}
-            class="factors-name"
-            value={ind.name}
-            maxLength={FACTOR_LIMITS.name}
-            onChange={(name) => change({ ...latest.current, name })}
-          />
-          {ev && (
-            <Badge
-              tone={STATUS_TONE[ev.status]}
-              icon={STATUS_ICON[ev.status]}
-              title={ev.reasons.map(describeReason).join('\n')}
-            >
-              {FACTOR_STATUS_LABELS[ev.status]}
-            </Badge>
-          )}
-        </div>
+        <Button variant="ghost" icon="chevron-left" onClick={() => leaveTo('/factors')}>
+          {m.editor.back}
+        </Button>
         <div class="factors-row">
           <Button variant="ghost" disabled={locked} onClick={keepDraft}>
             {m.editor.saveDraft}
           </Button>
           <Button
-            variant={confirming ? 'secondary' : 'primary'}
+            // 큰 버튼은 화면에 하나: 비었으면 [사진 추가], 확인이 남았으면 [모두 맞아요, 저장]
+            variant={confirming || !ind.factors.length ? 'secondary' : 'primary'}
             icon="check"
             disabled={locked}
             onClick={save}
@@ -257,14 +251,27 @@ function Editor({
         </div>
       </div>
 
-      <TraineePicker
-        cardId={ind.cardId}
-        known={origins.raising?.trainee ?? null}
-        onChange={(cardId) => change({ ...latest.current, cardId })}
-      />
+      <Headline scored={scored} count={ind.factors.length} />
+
+      <div class="factors-row">
+        <Input
+          aria-label={m.editor.name}
+          class="factors-name"
+          value={ind.name}
+          maxLength={FACTOR_LIMITS.name}
+          onChange={(name) => change({ ...latest.current, name })}
+        />
+        <TraineePicker
+          cardId={ind.cardId}
+          known={origins.raising?.trainee ?? null}
+          onChange={(cardId) => change({ ...latest.current, cardId })}
+        />
+      </div>
 
       <div class="factors-editor">
-        <div class="factors-stack">
+        <ScorePanel scored={scored} empty={!ind.factors.length} />
+
+        <div class="factors-parts factors-editor__main">
           <PhotoPanel editor={editor} photos={photos} recognition={recognition} />
           <FactorsPanel
             editor={editor}
@@ -288,8 +295,7 @@ function Editor({
           )}
         </div>
 
-        <div class="factors-stack">
-          <ScorePanel scored={scored} />
+        <div class="factors-parts">
           {!isNew && (
             <RaisingPanel
               individual={ind}
@@ -301,7 +307,7 @@ function Editor({
           {(!isNew || fromDraft) && (
             <div>
               <Button
-                variant="danger"
+                variant="ghost"
                 size="sm"
                 icon="trash"
                 disabled={locked}
@@ -331,7 +337,7 @@ function Editor({
         size="sm"
         footer={
           <>
-            <Button onClick={() => setConfirmRemove(false)}>{m.photos.cancel}</Button>
+            <Button onClick={() => setConfirmRemove(false)}>{m.close}</Button>
             <Button variant="danger" onClick={remove}>
               {m.editor.remove}
             </Button>

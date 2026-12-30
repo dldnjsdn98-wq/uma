@@ -81,7 +81,7 @@ async function designLineage(page: Page, { go }: FlowEnv) {
   const design = page.getByRole('button', { name: '자동 설계' });
   await expect(design).toBeEnabled();
   await design.click();
-  await expect(page.getByText('빠른 추천 완료')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('빠르게 찾은 결과예요')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/최고 [\d,]+점/)).toBeVisible();
   await page.getByRole('button', { name: '트리에 표시' }).first().click();
   // 부모·조부모 6칸이 채워진다(채운 칸마다 [이동])
@@ -97,12 +97,12 @@ async function addIndividual(page: Page, { go }: FlowEnv) {
   await page.getByRole('button', { name: '텍스트로 추가' }).click();
   await page.getByRole('textbox').last().fill('스피드 3\n코너 회복○ 2');
   await page.getByRole('button', { name: '추가', exact: true }).last().click();
-  await expect(page.getByText(/\d+종 추가됨/)).toBeVisible();
+  await expect(page.getByText(/\d+종을 추가했어요/)).toBeVisible();
   // 목표(한신 2200)에 맞춘 목표 점수가 바로 붙는다
   await expect(page.getByRole('progressbar', { name: '목표 스킬' })).toBeVisible();
   await page.getByLabel('개체 이름').fill('E2E 개체');
   await page.getByRole('button', { name: '모두 맞아요, 저장' }).click();
-  await expect(page.getByText('저장됨', { exact: true })).toBeVisible();
+  await expect(page.getByText('저장했어요', { exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: '전체 목록 확인' })).toBeChecked();
   await page.getByRole('button', { name: '목록' }).click();
   await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();
@@ -111,7 +111,7 @@ async function addIndividual(page: Page, { go }: FlowEnv) {
 /** 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록 */
 async function planPurchase(page: Page, { go }: FlowEnv) {
   await go('/skill-budget');
-  // 보유 Pt는 쉼표 표기 입력칸(text), 스킬 추가는 설정 아래 검색 칸(UI 점검 #26·스킬 추가 위치)
+  // 보유 Pt는 쉼표 표기 입력칸(text), 스킬 추가는 추천 목록 아래 검색 칸(UI 점검 #26·스킬 추가 위치)
   await page.getByRole('textbox', { name: '보유 Pt' }).fill('1,200');
   await page.getByRole('combobox', { name: '추가할 스킬' }).fill('코너 회복○');
   await page.getByRole('option', { name: '코너 회복○', exact: true }).click();
@@ -119,7 +119,11 @@ async function planPurchase(page: Page, { go }: FlowEnv) {
   const picks = page.getByRole('table', { name: '추천 구입 목록' });
   await expect(picks.getByRole('cell', { name: '코너 회복○' })).toBeVisible();
   await expect(picks.getByRole('cell', { name: '균형: 회복' })).toBeVisible();
-  await expect(page.getByText('남는 Pt')).toBeVisible();
+  // 제목이 무엇을 사는지, 그 아래 줄이 남는 Pt를 말한다
+  await expect(
+    page.getByRole('heading', { level: 1, name: '1,200 Pt로 스킬 1개를 사면 돼요' }),
+  ).toBeVisible();
+  await expect(page.getByText(/^[\d,]+ Pt를 쓰고 [\d,]+ Pt가 남아요$/)).toBeVisible();
 }
 
 export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
@@ -161,21 +165,21 @@ export async function backupRoundTrip(page: Page, env: FlowEnv): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: '보관함' })).toBeVisible();
   const data = new Uint8ClampedArray(64 * 64 * 4).fill(200);
   await env.chooseFile(
-    () => page.getByRole('button', { name: '추가', exact: true }).first().click(),
+    () => page.getByRole('button', { name: '사진 추가', exact: true }).first().click(),
     {
       name: 'flow-shot.png',
       mimeType: 'image/png',
       buffer: encodePng({ width: 64, height: 64, data }),
     },
   );
-  await expect(page.getByText(/1장 추가됨/)).toBeVisible();
+  await expect(page.getByText(/사진 1장을 추가했어요/)).toBeVisible();
   const shots = await page.getByTestId('screens-tile').count();
   expect(shots).toBeGreaterThan(0);
 
   await go('/settings');
   const zip = await env.saveFile(() => page.getByRole('button', { name: '내보내기' }).click());
   expect(zip.subarray(0, 2).toString()).toBe('PK');
-  await expect(page.getByRole('status').last()).toContainText(/영역/);
+  await expect(page.getByRole('status').last()).toContainText(/담았어요/);
 
   await clearAppData(page);
   await env.reload();
@@ -189,9 +193,9 @@ export async function backupRoundTrip(page: Page, env: FlowEnv): Promise<void> {
     mimeType: 'application/zip',
     buffer: zip,
   });
-  const confirm = page.getByRole('dialog', { name: '백업으로 교체' });
-  await confirm.getByRole('button', { name: '교체' }).click();
-  await expect(page.getByRole('status').last()).toContainText('영역 복원됨');
+  const confirm = page.getByRole('dialog', { name: '이 백업을 가져올까요?' });
+  await confirm.getByRole('button', { name: '백업으로 바꾸기' }).click();
+  await expect(page.getByRole('status').last()).toContainText('가지를 가져왔어요');
 
   await expect(page.getByTestId('goal-chip')).toContainText('한신');
   await go('/factors');
