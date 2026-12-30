@@ -67,6 +67,12 @@ function findFace<T extends { face: string }>(
 }
 
 /**
+ * 자기 자신과도 견줄 수 없는 것(옛 판이거나 깨진 서명)은 뺀다. 남겨 두면 어느 얼굴과 견줘도 모름이라, 새 얼굴을 영영 익히지 못한다
+ */
+const usable = <T extends { face: string }>(list: readonly T[], same: SameFace) =>
+  list.filter((x) => compare(same, x.face, x.face));
+
+/**
  * 훈련 메뉴에서 읽은 얼굴을 모은다. 새로 읽은 얼굴만 모은 얼굴들과 한 번씩 견준다. 서명은 같은 사건이 다시 올 때 늦게 붙기도 한다
  * @returns 바뀐 것이 없으면 받은 것 그대로
  */
@@ -84,7 +90,7 @@ export function withRunFaces(
   const visit = read.key.split(':')[0]!;
   const here = (s: RunFace['seen'][number]) => s.visit === visit && s.stat === stat;
   // 같은 메뉴에서 같은 훈련을 다시 읽었으면 나중 것이다
-  let next = list.map((x) => ({ ...x, seen: x.seen.filter((s) => !here(s)) }));
+  let next = usable(list, same).map((x) => ({ ...x, seen: x.seen.filter((s) => !here(s)) }));
   for (const { face, type } of now) {
     const found = findFace(next, face, same);
     if (!found) continue;
@@ -148,9 +154,6 @@ export function pairs<T>(options: readonly (readonly T[])[]): number {
   return options.filter((_, k) => seat(k, new Set())).length;
 }
 
-/** 서명의 판이 바뀌었거나 깨져 견줄 수 없는 것은 뺀다 */
-const usable = ({ known, same }: FaceBook) => known.filter((x) => compare(same, x.face, x.face));
-
 /**
  * 이번 육성에서 본 얼굴 가운데 익힌 것(faces)과 처음 보는 것(unknown), 익힌 것으로 덱에 있는 것이 확실한 인물(sure). 익힌 것끼리 맞지
  * 않으면(얼굴마다 다른 인물을 고를 수 없음) 어느 것이 틀렸는지 몰라 아무것도 쓰지 않는다
@@ -158,7 +161,7 @@ const usable = ({ known, same }: FaceBook) => known.filter((x) => compare(same, 
 export function knownPeople(book: FaceBook, run: readonly RunFace[]) {
   const seen = seenFaces(run).map((x) => ({
     x,
-    found: findFace(usable(book), x.face, book.same),
+    found: findFace(usable(book.known, book.same), x.face, book.same),
   }));
   // 자리가 어긋나 둘로 모인 얼굴도 익힌 얼굴이 같으면 한 인물이다
   const met = new Map<KnownFace, SeenFace>();
@@ -181,7 +184,7 @@ export function knownPeople(book: FaceBook, run: readonly RunFace[]) {
 /** 이 인물의 얼굴은 이미 익힌 것 가운데 하나다: 처음 보는 얼굴은 이 인물일 수 없다. 둘 가운데 누구인지 몰라도 된다 */
 export function hasFace(book: FaceBook, person: string): boolean {
   // 이 인물과 이어진 얼굴만 본다: 먼 곳에서 잘못 익힌 것이 모두를 못 쓰게 하지 않는다
-  const all = usable(book);
+  const all = usable(book.known, book.same);
   const near = new Set(all.filter((x) => x.people.includes(person)));
   for (let size = -1; size !== near.size;) {
     size = near.size;
@@ -209,7 +212,7 @@ export function learnFaces(
     person: id ? book.personOf(id) : null,
   }));
   if (!cards.length || cards.some((c) => !c.type || !c.person)) return book.known;
-  const good = usable(book);
+  const good = usable(book.known, book.same);
   let known = good.length < book.known.length ? good : book.known;
   const seen = distinct(seenFaces(run));
   for (const type of new Set(seen.map((f) => f.type))) {

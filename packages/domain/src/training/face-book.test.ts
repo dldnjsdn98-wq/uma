@@ -102,6 +102,15 @@ describe('익히기', () => {
   it('판이 달라 견줄 수 없는 옛 얼굴은 버리고 새로 익힌다', () => {
     const old = [{ face: '!', people: ['5'] }];
     expect(read(learn(twice('wit-5'), DECK, old))).toEqual({ 5: ['5'] });
+    // 근거로 쓸 때도 옛 얼굴이 새 얼굴을 막지 않는다
+    const mixed = bookOf([...old, ...BOOK.known]);
+    expect(deckFit(deck('a'), evidence(ALL), typeOf, mixed).confirmed).toEqual(DECK);
+    // 이 육성에서 모은 것도 같다: 육성 중에 앱을 올렸을 때
+    const run = [
+      { face: '!', seen: [{ turn: 1, visit: 'v', stat: 'speed', type: 'wit' }] },
+    ] as const;
+    const now = { key: 'm9:wit', selected: 'wit', partners: [{ type: 'wit', face: '5' }] } as const;
+    expect(withRunFaces(run, 40, now, same).map((x) => x.face)).toEqual(['5']);
   });
   it('자리가 어긋나 다른 얼굴로 나온 것은, 함께 본 적이 없어 다른 인물로 익히지 않는다', () => {
     const list = [['speed-1'], ['speed-1=7.9'], ['speed-1'], ['speed-1=7.9'], ['speed-1']];
