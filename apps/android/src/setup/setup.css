@@ -1,13 +1,27 @@
 /* 배치만(docs/05 10.2). 폰 세로 화면: 좌우 여백 + 안전 영역 */
 .android-setup {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
   gap: var(--uma-space-4);
-  padding: max(var(--uma-space-4), env(safe-area-inset-top)) var(--uma-space-4)
-    max(var(--uma-space-4), env(safe-area-inset-bottom));
+  padding: max(var(--uma-space-4), env(safe-area-inset-top)) var(--uma-space-4) 0;
 }
-.android-setup__foot {
+.android-setup__progress {
+  min-height: 1lh;
+  margin: 0;
+  color: var(--uma-text-muted);
+}
+.android-setup__more {
   display: flex;
   justify-content: flex-end;
+}
+/* 주 단추: 엄지가 닿는 아래쪽에 전체 폭으로 붙인다. 낮은 화면에서 내용이 밑으로 지나가므로 바탕을 채운다 */
+.android-setup__foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: var(--uma-space-3) 0 max(var(--uma-space-4), env(safe-area-inset-bottom));
+  background: var(--uma-bg);
 }
 /* 줄 안에서 다음 줄로 내려 전체 폭을 쓴다 */
 .android-setup__note {

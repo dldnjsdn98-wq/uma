@@ -50,7 +50,7 @@ export interface MissingHintInput {
 }
 
 /** 칸 순서와 관계없이 같은 6장인지. 빈 칸이 있으면 같다고 하지 않는다 */
-function sameSix(a: readonly (string | null)[], b: readonly (string | null)[]): boolean {
+export function sameSix(a: readonly (string | null)[], b: readonly (string | null)[]): boolean {
   const key = (xs: readonly (string | null)[]) =>
     xs.length === 6 && xs.every(Boolean) ? [...xs].sort().join('|') : null;
   return key(a) !== null && key(a) === key(b);
@@ -79,7 +79,10 @@ interface Source {
   events: EventStatus[];
 }
 
-/** 못 받은 힌트. 정한 선택지 → 필수·핵심 → 나머지 → 지나감, 같은 묶음 안에서는 덱 칸 순 */
+/**
+ * 못 받은 힌트. 정한 선택지 → 필수·핵심 → 나머지 → 지나감. 같은 묶음 안에서는 이벤트로만 받는 것이 먼저다: 지나가면 끝이고
+ * 훈련 힌트는 기회가 여러 번이다. 그것도 같으면 덱 칸 순
+ */
 export function missingHints(i: MissingHintInput): MissingHint[] {
   const { state, events, skills } = i;
   const { deck } = state;
@@ -158,5 +161,5 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
   }
   const rank = (r: MissingHint) =>
     r.gone ? 3 : r.planned ? 0 : r.grade === 'required' || r.grade === 'core' ? 1 : 2;
-  return rows.sort((a, b) => rank(a) - rank(b));
+  return rows.sort((a, b) => rank(a) - rank(b) || Number(a.training) - Number(b.training));
 }

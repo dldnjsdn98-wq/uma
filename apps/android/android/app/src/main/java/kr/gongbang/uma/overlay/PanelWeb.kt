@@ -12,6 +12,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
+import kr.gongbang.uma.WebNetworkBlock
 
 /**
  * 패널 안의 작은 WebView. APK 안 공용 번들(overlay.html)만 연다 — 다른 주소로의 이동·요청은 막는다.
@@ -32,6 +33,7 @@ internal class PanelWeb(app: Context, private val onMessage: (String) -> Unit, p
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(app))
             .build()
+        WebNetworkBlock.install()
         val w = WebView(app)
         w.settings.apply {
             javaScriptEnabled = true

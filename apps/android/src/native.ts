@@ -12,6 +12,7 @@ import type {
   AndroidBridge,
   AndroidEncodedFrame,
   AndroidOverlayState,
+  BubbleLine,
   OverlayOutline,
 } from '@uma/platform';
 import { captureEnd, type EndReason } from './capture-end.ts';
@@ -40,7 +41,9 @@ interface OverlayPlugin {
   setBadge(req: { text: string | null }): Promise<void>;
   setExpanded(req: { expanded: boolean }): Promise<void>;
   setOpacity(req: { opacity: number }): Promise<void>;
+  setColorMode(req: { mode: 'system' | 'light' | 'dark' }): Promise<void>;
   setOutlines(req: { outlines: readonly OverlayOutline[] }): Promise<{ drawn: boolean }>;
+  setBubbleLine(req: { line: BubbleLine | null }): Promise<{ shown: boolean }>;
   post(req: { message: string }): Promise<void>;
   addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
   addListener(ev: 'state', cb: (e: AndroidOverlayState) => void): Promise<PluginListenerHandle>;
@@ -64,6 +67,9 @@ interface DevicePlugin {
   notify(req: { title: string; body?: string }): Promise<{ shown: boolean }>;
   setSystemBars(req: { color: string; dark: boolean }): Promise<void>;
   vibrate(req: { ms: number }): Promise<void>;
+  leaveApp(): Promise<{ left: boolean }>;
+  takeQuickStart(): Promise<{ connect: boolean }>;
+  addListener(ev: 'quickStart', cb: () => void): Promise<PluginListenerHandle>;
 }
 
 /** 키를 돌려주는 메서드는 없다. 인자에 키와 물어본 내용이 들어 있으므로 여기서 로그를 남기지 않는다 */
@@ -135,9 +141,11 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       setBadge: (text) => Overlay.setBadge({ text }),
       setExpanded: (expanded) => Overlay.setExpanded({ expanded }),
       setOpacity: (opacity) => Overlay.setOpacity({ opacity }),
+      setColorMode: (mode) => Overlay.setColorMode({ mode }),
       setClickThrough: (on) => Overlay.setClickThrough({ on }),
       onState: (cb) => listen<AndroidOverlayState>((h) => Overlay.addListener('state', h), cb),
       setOutlines: async (outlines) => (await Overlay.setOutlines({ outlines })).drawn,
+      setBubbleLine: async (line) => (await Overlay.setBubbleLine({ line })).shown,
       onOutlinesLost: (cb) => listen<void>((h) => Overlay.addListener('outlinesLost', h), cb),
       post: (message) => Overlay.post({ message: JSON.stringify(message) }),
       onMessage: (cb) =>
@@ -172,6 +180,9 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       endSave: (req) => Device.endSave(req),
       notify: async (req) => (await Device.notify(req)).shown,
       vibrate: (ms = 200) => Device.vibrate({ ms }),
+      leaveApp: async () => (await Device.leaveApp()).left,
+      takeQuickStart: async () => (await Device.takeQuickStart()).connect,
+      onQuickStart: (cb) => listen<void>((h) => Device.addListener('quickStart', h), cb),
     },
   };
 }

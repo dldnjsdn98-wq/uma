@@ -6,6 +6,8 @@ def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+// 앱 버전은 저장소 루트 package.json 하나에서 정한다
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../../../package.json')).version
 
 android {
     namespace = "kr.gongbang.uma"
@@ -15,8 +17,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         // CI가 실행 번호로 versionCode를 올린다(설치본 위에 덮어 설치할 수 있게)
         versionCode Integer.parseInt(System.getenv("UMA_VERSION_CODE") ?: "1")
-        // 앱 버전은 저장소 루트 package.json 하나에서 정한다(CI는 UMA_VERSION_NAME으로 넘긴다)
-        versionName System.getenv("UMA_VERSION_NAME") ?: (new groovy.json.JsonSlurper().parse(rootProject.file('../../../package.json')).version + "-dev")
+        // 개발용의 이름(CI는 UMA_VERSION_NAME으로 넘긴다). 배포용은 아래 androidComponents에서 정한다
+        versionName System.getenv("UMA_VERSION_NAME") ?: (appVersion + "-dev")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         targetSdkVersion rootProject.ext.targetSdkVersion
         aaptOptions {
@@ -25,8 +27,8 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // 개발용 서명 키: CI는 캐시한 키(처음엔 그때 만든 키)의 경로를 UMA_DEBUG_KEYSTORE로 넘긴다.
-    // 값이 없으면(로컬) 안드로이드 기본 debug 키를 쓴다. 키 파일·비밀번호는 커밋하지 않는다(개발 키라 고정값).
+    // 서명 키(개발용·배포용 공통, 서로 덮어 설치하려고): CI는 비밀값이나 캐시에 둔 키의 경로를 UMA_DEBUG_KEYSTORE로 넘긴다.
+    // 값이 없으면(로컬) 개발용은 안드로이드 기본 debug 키를 쓰고, 배포용은 만들지 않는다(아래 whenReady). 키 파일은 커밋하지 않는다.
     def devKeystore = System.getenv("UMA_DEBUG_KEYSTORE")
     signingConfigs {
         if (devKeystore) {
@@ -43,10 +45,24 @@ android {
             if (devKeystore) signingConfig signingConfigs.dev
         }
         release {
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (devKeystore) signingConfig signingConfigs.dev
+            // 줄이기를 끈다: 줄어드는 크기가 작고(약 6%), 이름이 바뀌면 check-apk.sh가 통계 전송 코드를 찾지 못한다(T27)
+            minifyEnabled false
         }
     }
+}
+
+// 배포용(release, T27): 이름은 "<버전>+<versionCode>"라 개발용("-dev")과 구별된다. versionCode는 개발용과 이어 간다
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.each { it.versionName.set(it.versionCode.map { code -> "$appVersion+$code".toString() }) }
+    }
+}
+// 키나 번호가 없으면 배포용을 만들지 않는다: 다른 키나 낮은 번호로 만든 APK는 설치본 위에 덮어 설치되지 않는다
+gradle.taskGraph.whenReady { graph ->
+    if (!graph.hasTask(tasks.named("preReleaseBuild").get())) return
+    def missing = ["UMA_DEBUG_KEYSTORE", "UMA_VERSION_CODE"].findAll { !System.getenv(it) }
+    if (missing) throw new GradleException("배포용 APK를 만들려면 ${missing.join(', ')} 값이 필요해요(apps/android/README.md의 '배포용 빌드')")
 }
 
 dependencies {

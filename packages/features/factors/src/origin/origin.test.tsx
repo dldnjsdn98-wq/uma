@@ -142,6 +142,28 @@ const resetPrefs = async () => {
   const { showUnneeded: _, ...rest } = await deps().prefs.get();
   await deps().prefs.set(rest);
 };
+describe('육성마(D347)', () => {
+  it('편집기에서 고르고 저장한다. 키운 정보로 알면 비어 있을 때만 그 카드를 보인다', async () => {
+    await seed('a', '직선');
+    await open('a');
+    await click('육성마 고르기');
+    await act(async () => void fireEvent.click(screen.getByRole('option', { name: '주자' })));
+    expect(screen.getByRole('button', { name: '육성마: 주자' })).toBeTruthy();
+    await click('저장');
+    expect((await deps().individuals.get('a'))!.cardId).toBe('101');
+
+    await seed('b', '직선');
+    await act(() =>
+      intents.send('factors.linkRaising', { individualId: 'b', raising: emptyRaising('102') }),
+    );
+    cleanup();
+    await open('b');
+    expect(screen.getByRole('button', { name: '육성마: 육성말' })).toBeTruthy();
+    await click('육성마: 육성말');
+    expect(screen.queryByRole('button', { name: '비우기' })).toBeNull();
+  });
+});
+
 beforeEach(async () => {
   await resetPrefs();
   for (const i of await deps().individuals.list()) await removeIndividual(deps(), i.id);

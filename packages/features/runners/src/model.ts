@@ -3,6 +3,7 @@ import type { AptitudeKey } from '@uma/domain/grades';
 import type { MissingSkill, RunnerInput } from '@uma/domain/runner-analysis';
 import type { SkillIndex } from '@uma/domain/skills';
 import type { StatKeyName } from '@uma/schema/goal';
+import { m } from './messages.ts';
 import { MAX_RUNNERS, MAX_SKILLS, type Runner, type RunnersState } from './store.ts';
 
 export const statKey = (k: StatKeyName) => `stat:${k}`;
@@ -104,6 +105,21 @@ export function setCard(
   return { ...(own ? addSkills(cleared, [own]) : cleared), cardId };
 }
 
+/**
+ * 카드를 바꾼 주자의 이름. 저절로 채운 이름(지금 카드의 이름이나 '주자 1')이면 새 카드의 이름으로 바꾸고,
+ * 직접 쓴 이름은 그대로 둔다(D389)
+ */
+export function followName(
+  r: Runner,
+  cardId: string,
+  nameOf: (cardId: string) => string | undefined,
+): Runner {
+  const automatic =
+    (r.cardId != null && r.name === nameOf(r.cardId)) || m.runners.isDefaultName(r.name);
+  const name = nameOf(cardId);
+  return automatic && name ? { ...r, name } : r;
+}
+
 export const confirmAll = (r: Runner): Runner => ({ ...r, review: [] });
 export const confirmOne = (r: Runner, key: string): Runner => ({ ...r, review: reviewed(r, key) });
 
@@ -122,6 +138,12 @@ export function dropUnconfirmed(r: Runner): Runner {
     review: [],
   };
 }
+
+/** 이름과 카드만 남기고 넣은 값을 모두 비운다 */
+export const emptied = (r: Runner): Runner => ({
+  ...newRunner(r.id, r.name, null),
+  cardId: r.cardId,
+});
 
 /** 분석 입력. 확인하지 않은 값은 모르는 값으로 둔다 */
 export function toInput(r: Runner): RunnerInput {

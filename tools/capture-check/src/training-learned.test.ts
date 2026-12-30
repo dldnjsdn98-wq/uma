@@ -12,12 +12,15 @@ import {
   loadScreenProfiles,
   localAnalyzer,
   registerTrainingRecognizers,
+  trainingLearnedRecognizer,
   type RecognitionEvent,
 } from '@uma/capture';
-import type { NormRect } from '@uma/schema/capture';
+import type { FrameSource, NormRect } from '@uma/schema/capture';
+import type { OcrEngine } from '@uma/vision';
 import { createFrameAnalyzer, type RgbaImage } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
 
+type PickedRows = NonNullable<Parameters<typeof trainingLearnedRecognizer>[0]>;
 type Skill = Extract<RecognitionEvent, { type: 'training-skill' }>;
 
 async function load(name: string): Promise<RgbaImage> {
@@ -53,19 +56,35 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
   async function run(
     images: RgbaImage[],
     occlusionsAt: (frame: number) => NormRect[] = () => [],
+    /** 프레임마다의 시각(ms). 없으면 0.4초 간격 */
+    times?: readonly number[],
+    o: {
+      /** 다른 글자 인식 엔진 */
+      ocr?: OcrEngine;
+      /** 스킬 화면 인식기 대신, 고른 표시를 보았다고 할 줄 */
+      picked?: PickedRows;
+    } = {},
   ): Promise<Skill[]> {
     const registry = createRecognizerRegistry();
-    registerTrainingRecognizers(registry);
+    if (o.picked) registry.register('learned', () => trainingLearnedRecognizer(o.picked));
+    else registerTrainingRecognizers(registry);
     const events: RecognitionEvent[] = [];
     let index = -1;
+    const even = arraySource(
+      images.map((image, k) => async () => {
+        index = k;
+        return image;
+      }),
+      { intervalMs: 400 },
+    );
+    const source: FrameSource = {
+      ...even,
+      async *frames() {
+        for await (const f of even.frames()) yield { ...f, at: times?.[f.index] ?? f.at };
+      },
+    };
     await createCapturePipeline({
-      source: arraySource(
-        images.map((image, k) => async () => {
-          index = k;
-          return image;
-        }),
-        { intervalMs: 400 },
-      ),
+      source,
       analyzer: localAnalyzer(
         createFrameAnalyzer({
           matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
@@ -74,7 +93,7 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
       ),
       profiles: loadScreenProfiles(),
       registry,
-      ocr,
+      ocr: o.ocr ?? ocr,
       occlusions: () => occlusionsAt(index),
       sampler: { fps: 3, skipSimilar: false },
       onEvent: (e) => events.push(e),
@@ -116,11 +135,170 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     expect((await run([picked, confirm, confirm, picked, picked])).some((e) => e.acquired)).toBe(
       false,
     );
-    // 취소한 뒤 확인 창을 놓치고 완료 창만 보면 이름을 모른다
-    expect((await run([picked, confirm, picked, done, done])).some((e) => e.acquired)).toBe(false);
+    // 취소하고 한참 뒤에 확인 창을 놓치고 완료 창만 보면 이름을 모른다
+    const later = [picked, confirm, ...Array.from({ length: 6 }, () => picked), done, done];
+    expect((await run(later)).some((e) => e.acquired)).toBe(false);
     // 스킬 화면을 거치지 않은 창은 보지 않는다
     expect(await run([confirm, confirm, done, done])).toEqual([]);
   }, 60_000);
+
+  it('확인 창이 흐려진 프레임에서 같은 카드를 다르게 읽어도 카드 수만큼만 낸다(D391)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    // 카드들이 옅어지고 한 이름의 앞부분이 지워진 그림: 카드 수는 같고 글자만 달리 읽힌다
+    const { width } = confirm;
+    const faded = { ...confirm, data: new Uint8ClampedArray(confirm.data) };
+    for (let i = 100 * width * 4; i < 600 * width * 4; i++) if (i % 4 < 3) faded.data[i]! += 18;
+    for (let y = 280; y < 330; y++)
+      for (let x = 170; x < 215; x++)
+        faded.data.copyWithin((y * width + x) * 4, (y * width + 520) * 4, (y * width + 521) * 4);
+    for (const dialogs of [
+      [confirm, confirm, faded],
+      [faded, confirm, confirm],
+      // 한 장씩만 봤으면 스킬 화면에서 고른 이름과 닮은 쪽이다
+      [confirm, faded],
+      [faded, confirm],
+    ]) {
+      const learned = (await run([picked, picked, ...dialogs, done, done])).filter(
+        (e) => e.acquired,
+      );
+      expect(learned.map((e) => hangul(e.name))).toEqual(NAMES);
+    }
+  }, 120_000);
+
+  it('확인 창과 완료 창 사이에 스킬 화면이 잠깐 보여도 배운 것으로 낸다(D366)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    for (const n of [1, 2, 3]) {
+      const between = Array.from({ length: n }, () => picked);
+      const events = await run([picked, picked, confirm, confirm, ...between, done, done]);
+      expect(
+        events.filter((e) => e.acquired).map((e) => hangul(e.name)),
+        `${n}`,
+      ).toEqual(NAMES);
+    }
+  }, 120_000);
+
+  it('멈춘 확인 창은 2초에 한 장만 온다: 누르기 한참 전에 본 것이어도 배운 것으로 낸다(D366)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const learned = async (times: number[]) =>
+      (await run([picked, picked, confirm, picked, done], undefined, times))
+        .filter((e) => e.acquired)
+        .map((e) => hangul(e.name));
+    // 확인 창의 마지막 프레임 → 1.9초 뒤 스킬 화면 → 0.55초 뒤 완료
+    expect(await learned([0, 400, 1000, 2900, 3450])).toEqual(NAMES);
+    // 인식이 한참 멈춰 그 사이를 못 봤거나, 스킬 화면으로 돌아온 지 오래면 취소했을 수 있다
+    expect(await learned([0, 400, 1000, 9000, 9550])).toEqual([]);
+    expect(await learned([0, 400, 1000, 1500, 4000])).toEqual([]);
+  }, 120_000);
+
+  /** 이름이 짧으면 글자에 맞춰 자른 그림에서만 읽는 엔진(기기의 글자 인식). never = 아예 못 읽는 이름 */
+  const weak = (never: RegExp): OcrEngine => ({
+    ...ocr,
+    async recognize(img, options) {
+      const r = await ocr.recognize(img, options);
+      const text = hangul(r.text);
+      const lost =
+        never.test(text) ||
+        (text.length <= 3 && (img as RgbaImage).width > (img as RgbaImage).height * 8);
+      return lost ? { ...r, text: '', lines: [] } : r;
+    },
+  });
+
+  it('넓은 칸에서 놓친 짧은 이름은 글자에 맞춰 잘라 다시 읽는다(D398)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_top'),
+      await load('learn143_confirm'),
+      await load('learn143_done'),
+    ];
+    const events = await run([picked, picked, confirm, done], undefined, undefined, {
+      ocr: weak(/^$/),
+    });
+    expect(events.filter((e) => e.acquired).map((e) => hangul(e.name))).toEqual([
+      '한줄기질풍',
+      '투쟁심',
+    ]);
+  }, 60_000);
+
+  it('기기에서 놓친 "충동"을 네 장 가운데서 읽는다(D398, truth-153.json)', async () => {
+    const [skills, confirm, done] = [
+      await load('skill_top'),
+      await load('learn153_confirm'),
+      await load('learn143_done'),
+    ];
+    const events = await run([skills, confirm, done], undefined, undefined, { ocr: weak(/^$/) });
+    expect(events.filter((e) => e.acquired).map((e) => hangul(e.name))).toEqual([
+      '피어라피어라나',
+      '선입직선',
+      '충동',
+      '투쟁본능',
+    ]);
+  }, 60_000);
+
+  it('끝내 못 읽은 한 장은, 스크롤로 벗어난 고른 줄이 글자 수까지 맞을 때만 채운다(D398)', async () => {
+    const [skills, confirm, done] = [
+      await load('skill_top'),
+      await load('learn143_confirm'),
+      await load('learn143_done'),
+    ];
+    const learned = async (rows: [string, boolean][]) => {
+      const picked: PickedRows = new Map(
+        rows.map(([name, shown], i) => [`k1:${i}`, { name, shown }]),
+      );
+      const frames = [skills, confirm, confirm, done];
+      const events = await run(frames, undefined, undefined, { ocr: weak(/투쟁심/), picked });
+      return events.map((e) => hangul(e.name));
+    };
+    expect(await learned([['투쟁심', false]])).toEqual(['한줄기질풍', '투쟁심']);
+    expect(
+      await learned([
+        ['한줄기 질풍', false],
+        ['투쟁심', false],
+      ]),
+    ).toEqual(['한줄기질풍', '투쟁심']);
+    // 풀린 줄일 수 있다: 글자 수가 다르거나 둘 가운데 어느 것인지 모르면 비운다
+    expect(await learned([['충동', false]])).toEqual(['한줄기질풍']);
+    expect(
+      await learned([
+        ['투쟁심', false],
+        ['호전적', false],
+      ]),
+    ).toEqual(['한줄기질풍']);
+    expect(await learned([])).toEqual(['한줄기질풍']);
+  }, 60_000);
+
+  it('취소하고 다른 스킬을 골라 사면 새 확인 창의 것만 낸다(D366)', async () => {
+    const [picked, confirm, other, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('learn143_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const learned = async (images: RgbaImage[], at?: (frame: number) => NormRect[]) =>
+      (await run(images, at)).filter((e) => e.acquired).map((e) => hangul(e.name));
+    // 곧바로 새 확인 창이 떠도 앞의 이름과 섞지 않는다
+    expect(await learned([picked, picked, confirm, picked, other, other, done])).toEqual([
+      '한줄기질풍',
+      '투쟁심',
+    ]);
+    // 새 확인 창의 이름이 끝까지 덮였으면, 앞에서 읽은 이름을 대신 내지 않는다
+    const names: NormRect = [0.2, 95 / 1148, 0.58, 700 / 1148];
+    expect(
+      await learned([picked, picked, confirm, picked, other, other, done], (k) =>
+        k === 4 || k === 5 ? [names] : [],
+      ),
+    ).toEqual([]);
+  }, 120_000);
 
   it('완료 창을 놓쳐도 표시만 남은 줄을 보면 배운 것으로 낸다', async () => {
     const [picked, after] = [await load('skill_buy_selected'), await load('skill_buy_after')];
@@ -144,6 +322,51 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     const reset = await run([chosen, chosen, plain, plain, plain]);
     const seen = reset.filter((e) => hangul(e.name).startsWith('반짝이는'));
     expect(brief(seen.at(-1)!)).toEqual(['반짝이는별의보드빌', 3, 140, false]);
+  }, 60_000);
+
+  it('확인 창의 카드가 덮였다가 보이면 그림이 그대로여도 읽는다(D333)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const second: NormRect = [0.2, 280 / 1148, 0.5, 60 / 1148];
+    const learned = (
+      await run([picked, confirm, confirm, confirm, done], (k) => (k === 1 ? [second] : []))
+    ).filter((e) => e.acquired);
+    expect(learned.map((e) => hangul(e.name))).toEqual(NAMES);
+  }, 60_000);
+
+  it('확인 창의 이름이 끝까지 덮였으면, 카드 수가 맞을 때만 스킬 화면에서 고른 줄로 채운다(D333)', async () => {
+    const [picked, confirm, done] = [
+      await load('skill_buy_selected'),
+      await load('skill_buy_confirm'),
+      await load('skill_buy_done'),
+    ];
+    const cards: NormRect = [0.2, 95 / 1148, 0.58, 700 / 1148];
+    const learn = async (dialog: RgbaImage, over: NormRect) =>
+      (
+        await run([picked, picked, picked, dialog, dialog, done, done, done], (k) =>
+          k === 3 || k === 4 ? [over] : [],
+        )
+      ).filter((e) => e.acquired);
+    const both = await learn(confirm, cards);
+    expect(both.map(brief)).toEqual(NAMES.map((n) => [n, null, null, true]));
+    // 카드를 세는 자리까지 덮였으면 몇 장인지 모른다
+    expect(await learn(confirm, [0.1, 100 / 1148, 0.8, 600 / 1148])).toEqual([]);
+    // 확인 창에는 한 장뿐이다: 고른 표시 둘 가운데 하나는 풀렸다
+    const card = { x: 50, y: 273, width: 620, height: 152 };
+    const one = pasted(confirm, confirm, card, 300);
+    expect(await learn(one, cards)).toEqual([]);
+    // 이름이 하나 읽히면 그것만 낸다
+    const second: NormRect = [0.2, 280 / 1148, 0.5, 60 / 1148];
+    const three = pasted(confirm, confirm, { ...card, y: 435 }, 273 - 435);
+    expect(
+      (await learn(three, [0.2, 280 / 1148, 0.5, 260 / 1148])).map((e) => hangul(e.name)),
+    ).toEqual(['정신력']);
+    expect((await learn(confirm, second)).map((e) => hangul(e.name)).sort()).toEqual(
+      [...NAMES].sort(),
+    );
   }, 60_000);
 
   it('우리 창이 − 단추를 덮으면 배운 것으로 굳히지 않고, 덮인 이름은 내지 않는다', async () => {

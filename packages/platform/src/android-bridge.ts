@@ -7,7 +7,7 @@
  */
 import type { AndroidEncodedFrame, AndroidEndReason } from '@uma/capture/android';
 import type { AiAnswer, AiUsage, PlatformAi } from './ai.ts';
-import type { OverlayOutline } from './outlines.ts';
+import type { BubbleLine, OverlayOutline } from './outlines.ts';
 
 export interface AndroidCaptureStartOptions {
   /**
@@ -94,10 +94,14 @@ export interface AndroidOverlayBridge {
   onState(cb: (s: AndroidOverlayState) => void): () => void;
   /** 패널 투명도(0.3~1) */
   setOpacity(opacity: number): Promise<void>;
+  /** 버블·패널의 밝기(앱 설정의 색 모드). system이면 시스템을 따른다. 이전 앱에는 없다 */
+  setColorMode?(mode: 'system' | 'light' | 'dark'): Promise<void>;
   /** 게임 화면 위 테두리(TRN-12). 전체를 바꾸고 빈 목록이면 지운다. 그리지 못하면 false. 이전 앱에는 없다 */
   setOutlines?(outlines: readonly OverlayOutline[]): Promise<boolean>;
   /** 스스로 지웠거나 그리지 못한 테두리를 다시 그릴 수 있게 됐을 때. 이전 앱에는 없다 */
   onOutlinesLost?(cb: () => void): () => void;
+  /** 버블 옆 한 줄(T26). null이면 지운다. 버블이 없으면 false. 이전 앱에는 없다 */
+  setBubbleLine?(line: BubbleLine | null): Promise<boolean>;
   /** 앱 → 패널 메시지(JSON 직렬화 가능한 값) */
   post(message: unknown): Promise<void>;
   /** 패널 → 앱 메시지 */
@@ -152,6 +156,12 @@ export interface AndroidDeviceBridge {
   notify(req: { title: string; body?: string }): Promise<boolean>;
   /** 짧게 진동(ms, 20~1000). 진동기가 없으면 조용히 넘어간다 */
   vibrate(ms?: number): Promise<void>;
+  /** 게임을 연다(T19b). 게임을 찾지 못하면 앱을 뒤로 보내 바로 앞에 쓰던 앱이나 홈이 보인다. 둘 다 못 했으면 false */
+  leaveApp?(): Promise<boolean>;
+  /** 빠른 설정 타일·바로 가기로 연결을 부탁했는지. 한 번 가져가면 사라진다 */
+  takeQuickStart?(): Promise<boolean>;
+  /** 앱이 떠 있는 동안 타일·바로 가기로 다시 앞에 왔을 때 */
+  onQuickStart?(cb: () => void): () => void;
 }
 
 /**

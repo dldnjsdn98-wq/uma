@@ -23,7 +23,7 @@ const input = (x: Partial<InheritInput> = {}): InheritInput => ({
   aims: ['turf', 'middle', 'betweener'],
   gradeOf: (id) => GRADES[id[0]!] ?? null,
   guided: (id) => id.startsWith('g'),
-  gaps: [{ stat: 'speed', value: 1000, target: 1010, gap: 10 }],
+  gaps: [{ stat: 'speed', value: 1000, target: 1010, gap: 10, coming: 0 }],
   ...x,
 });
 const held = (id: string, hintLv: number) => ({

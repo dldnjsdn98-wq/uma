@@ -11,6 +11,7 @@ import type { GuideDeckPreset } from '@uma/schema/data';
 import {
   acquisition,
   deckPicks,
+  deckTargets,
   designFactorDeck,
   extraCandidates,
   factorBenefit,
@@ -31,6 +32,7 @@ import {
 } from '@uma/domain/deck';
 import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import type { DeckData, SupportEvents } from './data.ts';
+import { mainKin, mainRoutes, skippedByMain, skipsMain } from './main-skills.ts';
 import { RENTAL_SLOT, traineeId, type DeckEventChoice, type DeckState } from './store.ts';
 
 /** 수완가 스킬 Pt 할인(%): domain/budget의 상태 할인 중 가장 큰 값 */
@@ -65,21 +67,11 @@ export interface Design extends FactorDeckResult {
   /** 필수(도감 + 덮어쓰기 + 계획). 인자작에서 뺀 스킬은 없다 */
   mustSkills: ReadonlySet<string>;
   bookmarkSkills: ReadonlySet<string>;
-  /** 이 목표의 인자작에서 빠진 스킬(목표에서 제외한 스킬, 인자작에서 뺀 스킬과 그 계열) */
+  /** 이 목표의 인자작에서 빠진 스킬(목표에서 제외한 스킬, 인자작에서 뺀 스킬과 그 계열, 본육성에서 얻는 스킬) */
   excludedSkills: ReadonlySet<string>;
 }
 
 const union = (a: Iterable<string>, b: Iterable<string>) => new Set([...a, ...b]);
-
-/** 본육성(최종 주자 + 본육성 덱)에서 얻는 스킬 경로 */
-function mainRoutes(ctx: Pick<DesignContext, 'data' | 'profile' | 'state'>) {
-  const { catalog } = ctx.data;
-  const supports = ctx.state.mainDeck.flatMap((id) =>
-    id ? [catalog.support(id)!].filter(Boolean) : [],
-  );
-  const runner = ctx.profile.goal.runnerCardId ? catalog.card(ctx.profile.goal.runnerCardId) : null;
-  return acquisition(supports, runner);
-}
 
 /** 정해 둔 선택지가 주는 스킬: 카드 → 스킬 */
 const skillsByCard = (choices: readonly DeckEventChoice[]) => {
@@ -123,6 +115,7 @@ function designInput(ctx: DesignContext) {
     ...(state.factorExcluded[profile.goal.id] ?? []).flatMap((x) => kinOf(x, data.index)),
   ]);
   const targetSkills = state.plan && state.plan.cardId === id ? state.plan.targetSkills : [];
+  for (const x of skippedByMain(ctx) ?? []) excluded.add(x);
   const main = mainRoutes(ctx);
   // profile을 넘기면 공략의 분류(초반 가속·회복)를 실제 스킬로 펼친다
   const found = guideTargetsFor(data.guides, profile.goal, { profile });
@@ -164,6 +157,31 @@ function designInput(ctx: DesignContext) {
   return { input, guide, trainee, targetSkills, required, bookmarked, excluded };
 }
 
+export interface MainOverlap {
+  skillId: string;
+  /** 본육성에서 얻는 길(같은 계열 포함) */
+  routes: readonly AcquireRoute[];
+}
+
+/** 본육성에서 얻을 수 있어 뺀 스킬: 빼지 않았으면 덱 대상이나 필수였을 것만 */
+export function mainOverlap(ctx: DesignContext): MainOverlap[] {
+  if (!skipsMain(ctx.state)) return [];
+  const { input } = designInput({ ...ctx, state: { ...ctx.state, skipMain: false } });
+  const dropped = designInput(ctx).excluded;
+  const kin = mainKin(ctx);
+  const wanted = [
+    ...deckTargets(input, ctx.profile).flatMap((t) => (t.core ? [t.id] : [])),
+    ...input.required!,
+    ...ctx.profile.skills.flatMap((v) => (v.grade === 'required' ? [v.skillId] : [])),
+  ];
+  return [...new Set(wanted)].flatMap((skillId) => {
+    const routes = kin.get(skillId);
+    return routes && dropped.has(skillId) && !input.excluded!.has(skillId)
+      ? [{ skillId, routes }]
+      : [];
+  });
+}
+
 /** 덱에 든 카드 중 고를 이벤트 선택지가 있는 카드 */
 export const pickCards = (
   { data }: Pick<DesignContext, 'data'>,
@@ -189,9 +207,12 @@ export interface FixedDeck {
 
 export function designOf(ctx: DesignContext, { slots, skills }: FixedDeck): Design {
   const made = designInput(ctx);
+  // 고정한 카드에서 정해 둔 선택지는 추천을 찾을 때와 똑같이 지킨다(D341)
+  const chosenSkills = new Map(made.input.chosenSkills);
+  for (const [id, list] of skills) chosenSkills.set(id, [...(chosenSkills.get(id) ?? []), ...list]);
   const input: DesignInput = {
     ...made.input,
-    chosenSkills: skills,
+    chosenSkills,
     search: { ...made.input.search, fixed: fixedSlots(slots), fill: false },
   };
   const result = designFactorDeck(input, ctx.profile);

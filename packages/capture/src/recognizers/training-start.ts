@@ -1,5 +1,5 @@
 import type { CandidateAlternative, ScreenLayout } from '@uma/schema/capture';
-import { majorityVote } from '@uma/vision';
+import { majorityVote, type Rect, type TemplateKindName } from '@uma/vision';
 import type { ScreenRecognizer } from '../registry.ts';
 import { alternativesOf } from './ownership.ts';
 import { attempt, covered, readRegion, region, voteKey } from './training-region.ts';
@@ -13,6 +13,13 @@ const SUPPORT_WIDTH = 210;
  * 크기로 줄여 원본·압축·흐림으로 재면 2000개로도 모두 맞고 일치 수가 1% 안팎만 다르다(D138)
  */
 const SUPPORT_FEATURES = { min: 2000, max: 2000, pxPerFeature: 1 };
+
+/**
+ * SR·R과 대조한 것은 이만큼 맞아야 쓴다. 칸 크기로 줄인 그림에서 맞는 카드는 21개 이상이었고, SSR 316장을 SR·R과 대조하면
+ * 한 장만 9개로 걸렸다(D353)
+ */
+const LOW_MIN = 15;
+const isSure = (h: { count: number }) => h.count >= LOW_MIN;
 
 /**
  * 육성 시작 확인 화면(TRN-01): 육성마·서포트 6장·부모 2명 그림을 ORB로 대조한다.
@@ -62,14 +69,13 @@ export function trainingStartRecognizer(): ScreenRecognizer {
         looked.push(slot);
         return rect;
       };
-      const match = async (slot: string, kind: 'cards' | 'supports') => {
-        const rect = open(slot);
-        if (!rect) return;
+      /** 맞는 것이 없으면 false */
+      const matchAt = async (slot: string, rect: Rect, kind: TemplateKindName) => {
         const groups = await ctx.analyzer.match(
           frame.info.id,
           rect,
           kind,
-          kind === 'supports'
+          kind !== 'cards'
             ? { minWidth: SUPPORT_WIDTH, featureBudget: SUPPORT_FEATURES }
             : undefined,
         );
@@ -77,7 +83,14 @@ export function trainingStartRecognizer(): ScreenRecognizer {
         const g = groups
           .map((x) => ({ x, top: Math.max(0, ...x.hits.map((h) => h.count)) }))
           .sort((a, b) => b.top - a.top)[0];
-        if (g) found.push([slot, g.x.hits]);
+        const hits = g && (kind === 'low-supports' ? g.x.hits.filter(isSure) : g.x.hits);
+        if (!hits?.length) return false;
+        found.push([slot, hits]);
+        return true;
+      };
+      const match = async (slot: string, kind: 'cards' | 'supports') => {
+        const rect = open(slot);
+        return !rect || (await matchAt(slot, rect, kind)) ? null : rect;
       };
       // 대조기는 한 종류의 색인만 들고 있어 종류가 바뀔 때마다 새로 만든다: 종류끼리 묶고, 다음 프레임은 앞에서 끝난
       // 종류부터 한다(프레임마다 세 번 → 한 번, D138)
@@ -86,8 +99,16 @@ export function trainingStartRecognizer(): ScreenRecognizer {
           if (names.includes(slot)) await match(slot, 'cards');
       };
       const supports = async () => {
-        for (let i = 0; i < 6; i++)
-          if (names.includes(`support${i}`)) await match(`support${i}`, 'supports');
+        const empty: [slot: string, rect: Rect][] = [];
+        for (let i = 0; i < 6; i++) {
+          const slot = `support${i}`;
+          const rect = names.includes(slot) ? await match(slot, 'supports') : null;
+          if (rect) empty.push([slot, rect]);
+        }
+        // SSR로 찾은 칸은 SR·R과 견주지 않는다: SSR을 같은 우마무스메의 SR로 바꾸는 일이 없고, 느려지지도 않는다(D353).
+        // SR·R 자료를 읽지 못하면 그 칸만 빈다
+        for (const [slot, rect] of empty)
+          await attempt(ctx, 'low supports', () => matchAt(slot, rect, 'low-supports'));
       };
       for (const group of frames % 2 ? [supports, cards] : [cards, supports]) await group();
       const title = open('scenario');

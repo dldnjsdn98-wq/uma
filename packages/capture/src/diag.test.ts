@@ -58,7 +58,7 @@ describe('diagText', () => {
             total: 3,
             misses: [
               { index: 1, want: [110, 190, 70], got: [52, 60, 71] },
-              { index: 3, want: [240, 140, 40], got: [230, 230, 230] },
+              { index: 3, want: [240, 140, 40], got: [36, 46, 32], hidden: true },
             ],
           },
           {
@@ -72,7 +72,7 @@ describe('diagText', () => {
         ],
       }),
     ).toBe(
-      'other · portrait-tall+portrait-9x16 · 720×1640 · 영역 720×1640 · 후보 owned-cards(기준) 1/3 #1 (110,190,70)≠(52,60,71) #3 (240,140,40)≠(230,230,230) / training-hud(예외) 0/2 #1 (질감)≠(1,2,3)',
+      'other · portrait-tall+portrait-9x16 · 720×1640 · 영역 720×1640 · 후보 owned-cards(기준) 1/3 #1 (110,190,70)≠(52,60,71) #3 (240,140,40)≠(36,46,32)(가림) / training-hud(예외) 0/2 #1 (질감)≠(1,2,3)',
     );
   });
 

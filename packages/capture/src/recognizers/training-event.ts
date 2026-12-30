@@ -7,6 +7,7 @@ import {
   regionSignature,
   resultInk,
   signatureMaxDiff,
+  type OcrLine,
   type Rect,
   type RgbaImage,
 } from '@uma/vision';
@@ -25,12 +26,21 @@ import {
   covered,
   coveredBy,
   eraseCovered,
+  gameColumn,
   MAX_TEXT_READS,
   NEW_TEXT,
   readRegion,
   region,
   voteKey,
+  withLatin,
 } from './training-region.ts';
+import { eventOpened, noteEvent } from './training-spots.ts';
+
+/**
+ * 띠가 이만큼 덮였으면 단추가 아니라 우리 라이트 패널의 끝이 창에 걸친 것이다(D365). 단추가 조금이라도 비어져 나왔으면 이보다
+ * 덜 덮여 단추로 남고, 전처럼 읽기를 미룬다(D85)
+ */
+const PANEL_BAND = 0.9;
 
 /** 선택지 칸 두 개로 단추 간격(step)과 탐색 창을 정한다(게임 영역 안으로 자름) */
 function choiceGeometry(frame: AnalyzedFrame) {
@@ -50,34 +60,40 @@ function choiceGeometry(frame: AnalyzedFrame) {
 async function findChoices(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
-): Promise<{ bands: Rect[]; window: Rect | null }> {
+): Promise<{ bands: Rect[]; window: Rect | null; under: boolean }> {
   const g = choiceGeometry(frame);
-  if (!g) return { bands: [], window: null };
+  if (!g) return { bands: [], window: null, under: false };
   const top = g.clampY(g.c0.y - 2.5 * g.step);
   const bottom = g.clampY(g.c1.y + g.c1.height + 3 * g.step);
+  // 넓은 화면에서 양옆의 배경까지 넣으면 단추가 띠의 일부로만 보여, 글자가 긴 단추가 위아래로 나뉜다(D364)
+  const column = gameColumn(g.a);
   const window: Rect = {
-    x: g.a.x + g.a.width * 0.03,
+    x: column.x + column.width * 0.03,
     y: top,
-    width: g.a.width * 0.94,
+    width: column.width * 0.94,
     height: Math.max(1, bottom - top),
   };
-  const maxWidth = 400;
-  const img = await ctx.analyzer.crop(frame.info.id, window, maxWidth);
+  // 줄여서 찾으면 단추의 위아래가 1~2px 어긋나 글자가 달리 읽힌다('중간' → '증간', 접은 폴드)
+  const img = await ctx.analyzer.crop(frame.info.id, window, 4096);
   const k = img.width / window.width;
   const slotH = g.c0.height * k;
   const bands = findLightBands(img, { minHeight: Math.max(3, Math.round(slotH * 0.6)) }).filter(
     (b) => b.height <= slotH * 2.2,
   );
-  return {
-    window,
-    // 가로는 보정된 칸 범위(왼쪽 아이콘 제외)를 그대로 쓰고, 세로만 찾은 띠로 바꾼다
-    bands: bands.slice(0, 5).map((b) => ({
-      x: g.c0.x,
-      y: window.y + b.y / k,
-      width: g.c0.width,
-      height: b.height / k,
-    })),
-  };
+  // 가로는 보정된 칸 범위(왼쪽 아이콘 제외)를 그대로 쓰고, 세로만 찾은 띠로 바꾼다
+  const rects = bands.map((b) => ({
+    x: g.c0.x,
+    y: window.y + b.y / k,
+    width: g.c0.width,
+    height: b.height / k,
+  }));
+  // 창이 단추 하나를 가릴 만큼 걸쳤는지
+  const under = !!frame.info.occlusions?.some(
+    (o) =>
+      Math.min(g.c0.x + g.c0.width, o.x + o.width) - Math.max(g.c0.x, o.x) > g.c0.width / 2 &&
+      Math.min(bottom, o.y + o.height) - Math.max(top, o.y) > g.c0.height,
+  );
+  return { window, under, bands: rects.filter((r) => !covered(frame, r, PANEL_BAND)).slice(0, 5) };
 }
 
 /** 대화창(선택 결과·힌트 문구) 자리: 둘째 칸 아래 0.8간격부터 4간격 */
@@ -248,11 +264,15 @@ interface EventReads {
   /** 다 읽은 뒤 다르게 읽힌 제목과, 그것을 읽어 본 횟수 */
   other: { title: string | null; tries: number; view?: TitleView; at?: number };
   choices: string[];
+  /** 그 선택지를 읽은 단추의 그림. 단추마다 하나씩 읽지 못했으면 null */
+  choicesSeen: ChoiceSeen[] | null;
   choiceReads: number;
   /** 제목이 바뀐 듯해 선택지를 미룬 프레임 수(이어진 것만) */
   waits: number;
   /** 마지막으로 읽을 때 찾은 단추 수 */
   bands: number;
+  /** 선택지를 읽을 때 패널이 단추 하나를 숨길 수 있었으면 그때의 창 자리. 창이 움직이면 다시 읽어 본다(D365) */
+  under: string | null;
   dialogSig: Uint8Array | null;
   /** 마지막으로 읽은 결과 창의 글자 그림 */
   resultSig: Uint8Array | null;
@@ -272,9 +292,11 @@ const newReads = (): EventReads => ({
   tries: 0,
   other: { title: null, tries: 0 },
   choices: [],
+  choicesSeen: null,
   choiceReads: 0,
   waits: 0,
   bands: 0,
+  under: null,
   dialogSig: null,
   resultSig: null,
   resultAt: -Infinity,
@@ -294,21 +316,104 @@ async function readChoices(
   key: string,
   /** 다 읽은 뒤: 단추가 둘 이상 새로 나온 때만 다시 읽는다 */
   lateOnly: boolean,
-): Promise<{ read: string[]; bands: number } | null> {
+): Promise<{
+  read: string[];
+  seen: ChoiceSeen[] | null;
+  bands: number;
+  under: boolean;
+} | null> {
   const found = await findChoices(frame, ctx);
   if (lateOnly && found.bands.length < 2) return null;
   const slots = found.bands.length ? found.bands : fixedChoices(frame);
   // 단추 하나라도 패널에 덮이면 일부만 읽게 되니 다음 프레임으로 미룬다(D85)
   if (slots.some((s) => covered(frame, s, COVER_LINE))) return null;
   const read: string[] = [];
+  const seen: ChoiceSeen[] = [];
   for (const b of slots) {
     const r = await readRegion(frame, ctx, b);
+    if (found.bands.length) seen.push({ rect: b, sig: await choiceSig(frame, ctx, b) });
     if (r.text && r.text.length >= 2 && !/힌트/.test(r.text)) read.push(r.text);
   }
   ctx.debug?.(
     `UmaCapture choices key=${key} bands=${found.bands.length} read=${read.length} window=${found.window ? 1 : 0}`,
   );
-  return { read, bands: found.bands.length };
+  // 글자를 못 읽은 단추가 있으면 어느 글자가 어느 단추인지 모른다
+  const matched = found.bands.length > 0 && read.length === found.bands.length;
+  return { read, seen: matched ? seen : null, bands: found.bands.length, under: found.under };
+}
+
+/** 읽어 둔 선택지의 단추 하나: 읽은 자리와 그때의 그림 */
+interface ChoiceSeen {
+  rect: Rect;
+  sig: Uint8Array;
+}
+/**
+ * 단추의 그림을 견주는 칸과, 이보다 다르면 다른 글자다. 화면을 줄이는 자리가 1px 미만으로 밀려도 같은 단추는 37 이하, 다른
+ * 선택지끼리는 98 이상이었다. 글자 줄에 쓰는 32×6칸은 30과 47로 가깝다(D383)
+ */
+const CHOICE_GRID = [64, 10] as const;
+const CHOICE_CHANGED = 60;
+const choiceSig = async (frame: AnalyzedFrame, ctx: RecognizerContext, rect: Rect) =>
+  regionSignature(await ctx.analyzer.crop(frame.info.id, rect, 4096), ...CHOICE_GRID);
+/** 단추 하나의 그림만 달라졌을 때(반짝임) 이만큼은 그대로 둔다 */
+const CHOICE_HOLD_FRAMES = 1;
+
+/**
+ * 읽어 둔 선택지의 단추들이 지금도 있는지(같은 순서, T26). 누르면 단추만 사라지고 이벤트는 이어지므로 프레임마다 본다. 글자는
+ * 다시 읽지 않는다. **읽은 자리 그대로** 견준다: 새로 찾은 띠로 견주면, 우리 테두리를 메우며 단추 바로 바깥 줄이 밝아져 띠가
+ * 1px만 늘어도 다른 그림이 되어 테두리가 깜박였다(D383). 그 자리에 없으면 단추가 조금 움직였을 수 있어 찾은 띠에 맞춰 본다
+ */
+function createChoiceWatch() {
+  let held = 0;
+  let shown = false;
+  return async (
+    frame: AnalyzedFrame,
+    ctx: RecognizerContext,
+    key: string,
+    seen: readonly ChoiceSeen[] | null,
+  ): Promise<Rect[] | null> => {
+    if (!seen) {
+      shown = false;
+      return null;
+    }
+    const diffAt = async ({ rect, sig }: ChoiceSeen, dy: number) => {
+      const at = { ...rect, y: rect.y + dy };
+      // 버블이 걸친 단추는 그림이 달라도 같은 단추로 본다: 그 자리는 어차피 비운다
+      if (covered(frame, at, 0)) return 0;
+      return signatureMaxDiff(await choiceSig(frame, ctx, at), sig);
+    };
+    const rects = seen.map((c) => c.rect);
+    let diffs: number[] = [];
+    for (const c of seen) diffs.push(await diffAt(c, 0));
+    const fits = () => diffs.every((d) => d <= CHOICE_CHANGED);
+    let found: Rect[] | null = fits() ? rects : null;
+    let bands: number | null = null;
+    if (!found) {
+      const now = (await findChoices(frame, ctx)).bands;
+      bands = now.length;
+      const slide = bands === seen.length ? Math.round(now[0]!.y - rects[0]!.y) : 0;
+      for (const dy of slide ? [slide, slide - 1, slide + 1] : []) {
+        diffs = [];
+        for (const c of seen) diffs.push(await diffAt(c, dy));
+        if (!fits()) continue;
+        found = rects.map((r) => ({ ...r, y: r.y + dy }));
+        break;
+      }
+      // 단추가 모두 제자리에 있고 일부의 그림만 다르면 한 프레임은 기다린다. 모두 달라졌으면 다음 선택지다
+      const partly = bands === seen.length && diffs.some((d) => d <= CHOICE_CHANGED);
+      if (!found && shown && partly && held < CHOICE_HOLD_FRAMES) {
+        held++;
+        return rects;
+      }
+    }
+    if (!found && shown)
+      ctx.debug?.(
+        `UmaCapture choices gone key=${key} bands=${bands ?? 'n'}/${seen.length} diff=${diffs.join(',')} held=${held}`,
+      );
+    held = 0;
+    shown = !!found;
+    return found;
+  };
 }
 
 /** 프로필의 고정 선택지 칸(처음부터 이어진 것만) */
@@ -359,17 +464,45 @@ async function readDialogHints(
     const res = await ctx.ocr.recognize(result, { psm: 6, signal: ctx.signal });
     // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다(D68, D79)
     reads.resultSig = sig;
-    return hintsIn(frame, ctx, reads, key, res.lines, 'result');
+    return hintsIn(frame, ctx, reads, key, await hintLines(ctx, result, res.lines), 'result');
   }
   // 긴 이벤트는 대화가 여러 번 넘어간 뒤에 결과가 나온다: 횟수로 끊지 않고 뜸하게 읽는다(D178)
   if (reads.hintReads >= MAX_TEXT_READS && frame.at - reads.hintAt < DIALOG_AGAIN_MS) return [];
   const sig = regionSignature(img);
   if (reads.dialogSig && signatureMaxDiff(sig, reads.dialogSig) <= CHANGED) return [];
-  const res = await ctx.ocr.recognize(binarizeForOcr(img), { psm: 6, signal: ctx.signal });
+  const bin = binarizeForOcr(img);
+  const res = await ctx.ocr.recognize(bin, { psm: 6, signal: ctx.signal });
   reads.hintReads++;
   reads.hintAt = frame.at;
   reads.dialogSig = sig;
-  return hintsIn(frame, ctx, reads, key, res.lines, 'dialog');
+  return hintsIn(frame, ctx, reads, key, await hintLines(ctx, bin, res.lines), 'dialog');
+}
+
+/** 힌트 문구의 스킬 이름이 영문인 듯하면 그 줄만 영어까지 켜서 다시 읽는다(D354) */
+async function hintLines(
+  ctx: RecognizerContext,
+  img: RgbaImage,
+  lines: readonly OcrLine[],
+): Promise<{ text: string }[]> {
+  const again = async (lang: 'kor+eng', { bbox }: OcrLine) => {
+    const pad = Math.round((bbox.y1 - bbox.y0) / 4);
+    const x = Math.max(0, bbox.x0 - pad);
+    const y = Math.max(0, bbox.y0 - pad);
+    const rect: Rect = {
+      x,
+      y,
+      width: Math.min(img.width, bbox.x1 + pad) - x,
+      height: Math.min(img.height, bbox.y1 + pad) - y,
+    };
+    return (await ctx.ocr!.recognize(img, { psm: 7, lang, rect, signal: ctx.signal })).text;
+  };
+  const out: { text: string }[] = [];
+  for (const line of lines) {
+    const { text } = line;
+    const hint = HINT_RESULT.test(text);
+    out.push({ text: hint ? await withLatin(ctx, text, (lang) => again(lang, line)) : text });
+  }
+  return out;
 }
 
 /** 읽은 줄 가운데 새 힌트 문구 */
@@ -484,6 +617,8 @@ export function trainingEventRecognizer(): ScreenRecognizer {
   let unsure = false;
   /** 바로 앞 프레임이 이벤트로 잘못 보인 훈련 메뉴였다: 다음 이벤트는 화면이 새로 바뀐 것으로 본다 */
   let menu = false;
+  /** 이벤트에 들어온 첫 프레임의 결과 창에서 읽은 힌트. 나타나는 중일 수 있어 다음 프레임이 이벤트면 버리고 새로 읽는다 */
+  let first: { hints: RecognitionEvent[]; seen: Set<string> } | null = null;
   const reset = () => {
     segment++;
     reads = newReads();
@@ -498,7 +633,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
   };
   const inherit = inheritReader();
   const vote = () => majorityVote(reads.titles, voteKey);
-  return {
+  const recognizer: ScreenRecognizer = {
     id: 'training:event',
     // 인자 계승은 HUD가 없어 `other`로 보인다. 앞뒤 이벤트의 결과 창과 겹쳐 세지 않게 여기서 함께 본다
     kinds: ['training-event', 'training-hud', 'other'],
@@ -510,16 +645,24 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         !!input.info.occlusions?.length &&
         (await attempt(ctx, 'event menu', () => menuState(input, ctx))) === 'in';
       const frame = left && !menu ? { ...input, kindChanged: true } : input;
+      // 한 프레임만 보고 끝난 이벤트였다: 그 프레임의 힌트가 전부다(D352)
+      const only = menu || frame.info.kind !== 'training-event' ? first : null;
+      first = null;
+      for (const k of only?.seen ?? []) reads.hintSeen.add(k);
       if (frame.info.kind === 'other')
-        return (
-          (await attempt(ctx, 'inherit', () => inherit.read(frame, ctx, reads.hintSeen))) ?? []
-        );
-      const inherited = inherit.leave();
+        return [
+          ...(only?.hints ?? []),
+          ...((await attempt(ctx, 'inherit', () => inherit.read(frame, ctx, reads.hintSeen))) ??
+            []),
+        ];
+      const inherited = inherit.leave(frame.info);
       if (menu || frame.info.kind !== 'training-event') {
         // 육성 메인을 거쳤으면 앞 이벤트의 결과 창은 끝났다
         reads.hintSeen = new Set();
-        return [];
+        return only?.hints ?? [];
       }
+      // 육성 메인을 거치지 않았으면 앞 이벤트의 결과 창이 아직 떠 있을 수 있다
+      const before = reads.hintSeen;
       if (frame.kindChanged) reset();
       for (const text of inherited) reads.hintSeen.add(voteKey(text));
       const tr = region(frame, 'title');
@@ -579,7 +722,7 @@ export function trainingEventRecognizer(): ScreenRecognizer {
             : changed);
         if (next) {
           replace();
-          return this.recognize(frame, ctx);
+          return recognizer.recognize(frame, ctx);
         }
       }
       const key = `e${segment}`;
@@ -589,22 +732,37 @@ export function trainingEventRecognizer(): ScreenRecognizer {
       // 다음 이벤트의 선택지를 이 이벤트에 적지 않게 미룬다. 제목이 계속 안 읽히면 이 이벤트로 본다(D186)
       reads.waits = unsettled ? reads.waits + 1 : 0;
       const waiting = unsettled && reads.waits <= SETTLE_FRAMES;
+      if (frame.kindChanged)
+        first = await attempt(ctx, `first dialog key=${key}`, async () => {
+          const seen = await viewDialog(frame, ctx);
+          if (!seen?.result) return null;
+          const own = { ...newReads(), hintSeen: new Set([...before, ...reads.hintSeen]) };
+          const hints = await readDialogHints(frame, ctx, own, key, seen);
+          return hints.length ? { hints, seen: own.hintSeen } : null;
+        });
       const dialog = frame.kindChanged
         ? null
         : await attempt(ctx, `dialog key=${key}`, () => viewDialog(frame, ctx));
       // 결과 창과 함께 뜨는 '힌트 Lv UP'의 스킬 이름판은 단추처럼 생겼다(D209). 창이 막 닫힌 때에도 이름판은 남아 있다
       if (dialog?.result) reads.resultAt = frame.at;
       const showing = frame.at - reads.resultAt < RESULT_LINGER_MS;
-      if (!frame.kindChanged && !waiting && !showing && (!late || reads.bands < 2)) {
+      const place = JSON.stringify(occlusions);
+      // 막 움직인 프레임에는 창이 아직 앞의 자리에 찍혀 있을 수 있다(D131)
+      const moved = !swept.length && reads.under !== null && reads.under !== place;
+      if (!frame.kindChanged && !waiting && !showing && (!late || reads.bands < 2 || moved)) {
         const got = await attempt(ctx, `choices key=${key}`, () =>
           readChoices(frame, ctx, key, late),
         );
-        if (got) {
+        if (got) reads.under = got.under ? place : null;
+        // 창을 치운 뒤에는 단추가 더 보일 때만 바꾼다
+        if (got && (!late || reads.bands < 2 || got.bands > reads.bands)) {
           // 늦게 나온 단추는 등장 효과가 끝난 다음 프레임에 한 번 더 읽는다
           reads.choiceReads = late ? 1 : reads.choiceReads + 1;
           // 단추 없이 읽은 글자는 배경 그림일 수 있다: 단추를 찾으면 그쪽을 쓴다
-          if (got.read.length >= reads.choices.length || (got.bands >= 2 && reads.bands < 2))
+          if (got.read.length >= reads.choices.length || (got.bands >= 2 && reads.bands < 2)) {
             reads.choices = got.read;
+            reads.choicesSeen = got.seen;
+          }
           reads.bands = Math.max(reads.bands, got.bands);
         }
       }
@@ -650,6 +808,32 @@ export function trainingEventRecognizer(): ScreenRecognizer {
         `UmaCapture event key=${key} title_len=${v.value?.length ?? 0} votes=${v.votes}/${v.total} choices=${choices.length} hp=${reads.condition.energy ?? 'n'} mood_len=${reads.condition.moodText?.length ?? 'n'}`,
       );
       return [e, ...hints];
+    },
+  };
+  let opened = 0;
+  const watchChoices = createChoiceWatch();
+  return {
+    ...recognizer,
+    async recognize(frame, ctx) {
+      const events = await recognizer.recognize(frame, ctx);
+      if (frame.info.kind !== 'training-event' || menu) return events;
+      const choices = await attempt(ctx, 'choice spots', () =>
+        watchChoices(frame, ctx, `e${segment}`, reads.choicesSeen),
+      );
+      const dialog = dialogRect(frame);
+      const note = {
+        key: `e${segment}`,
+        choices,
+        avoid: [...(choices ?? []), ...(dialog ? [dialog] : [])],
+      };
+      if (segment === opened) {
+        noteEvent(frame, note);
+        return events;
+      }
+      opened = segment;
+      const clear = eventOpened(frame, note);
+      noteEvent(frame, { ...note, opened: clear });
+      return [clear, ...events];
     },
   };
 }

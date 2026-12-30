@@ -5,24 +5,30 @@
 export * from './text.ts';
 export * from './catalog.ts';
 export { placeSkillLine, type PlacedLine } from './skill-line.ts';
+export { isOwnSkillScreen, type ShownSkillLine } from './skill-owner.ts';
 export * from './session.ts';
 export * from './views.ts';
 export * from './events.ts';
 export * from './choices.ts';
 export * from './scenario.ts';
 export * from './raising.ts';
+export * from './result-factors.ts';
 export * from './deck-skills.ts';
 export * from './my-events.ts';
 export * from './skill-outlines.ts';
 export * from './planned-choices.ts';
 export * from './race-entries.ts';
+export * from './run-aptitudes.ts';
 export { EVENT_OVER_MS, eventStatus, type EventStatus } from './event-progress.ts';
 export * from './missing-hints.ts';
 export {
   BAD_STATUSES,
   choiceAdvice,
+  choiceOutcome,
   type ChoiceAdvice,
   type ChoiceAdviceInput,
+  type ChoiceOutcome,
   type ChoiceReason,
+  type NoChoice,
   type HintGrade,
 } from './choice-advice.ts';

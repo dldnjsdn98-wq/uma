@@ -23,6 +23,9 @@ const WHY: Record<string, string> = {
   first: '레이스 먼저',
   fans: '팬 수 기준',
   weak: '약한 훈련',
+  reread: '실패율을 못 읽음',
+  light: '우정과 스킬 Pt가 적음',
+  recover: '평가회가 체력을 채움',
   points: '스킬 Pt 모자람',
   entry: '출주표',
   friendship: '우정 훈련',
@@ -72,6 +75,8 @@ function reasonText(r: ChoiceAdvice['reason']): string {
   switch (r.kind) {
     case 'guide':
       return `공략 ${r.name}`;
+    case 'build':
+      return r.gain > 0 ? `발전 Pt ${r.gain}` : '특훈권 지키기';
     case 'hint':
       return `힌트 ${r.names.join('·')}`;
     case 'chain':
@@ -84,6 +89,8 @@ function reasonText(r: ChoiceAdvice['reason']): string {
       return `목표 스탯 ${r.fills.map((f) => `${statName(f.stat)} ${f.gain}`).join('·')}`;
     case 'skillPt':
       return `스킬 Pt ${r.gain}`;
+    case 'bond':
+      return `${r.names.join('·')}의 우정도 ${r.more}`;
   }
 }
 

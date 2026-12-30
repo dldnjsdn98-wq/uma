@@ -62,6 +62,10 @@ test('재획득 화면 녹화: 회차마다 읽은 줄을 보이고, 보내면 �
   await page.getByRole('button', { name: '비교 보기' }).click();
   await expect(page).toHaveURL(/#\/factors\/reroll\/rr/);
   const main = page.getByRole('main');
+  // 넘어오면 추천 자리가 바로 보인다. 끝까지 읽은 회차가 하나뿐이라 까닭과 단추만 있다
+  const pick = main.getByRole('region', { name: '회차 추천' });
+  await expect(pick).toBeInViewport({ ratio: 1 });
+  await expect(pick.getByRole('button', { name: '기존 인자 열기' })).toBeVisible();
   const round2 = main.getByRole('row').filter({ hasText: '재획득 2' });
   await expect(round2).toContainText('16종');
   await expect(round2).not.toContainText('덜 읽음');

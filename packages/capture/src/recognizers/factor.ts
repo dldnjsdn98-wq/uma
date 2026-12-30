@@ -4,12 +4,27 @@
  * 스크롤 추적이 크게 깨지면(탭 전환 등) "다른 개체로 보입니다" 사건만 내고 자동으로 나누지 않는다.
  */
 import { normalizeText } from '@uma/core';
-import type { FactorColor, RecognitionEvent, RgbaPixels } from '@uma/schema/capture';
-import { createTracker, majorityVote, type FactorCardHit, type Tracker } from '@uma/vision';
+import type { FactorColor, FactorOwner, RecognitionEvent, RgbaPixels } from '@uma/schema/capture';
+import {
+  createTracker,
+  majorityVote,
+  type FactorCardHit,
+  type Rect,
+  type Tracker,
+} from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
-import { cleanOcrText, covered } from './training-region.ts';
+import { editDistance } from './edit-distance.ts';
+import {
+  createOwnerWatch,
+  FACTOR_PITCH,
+  PORTRAIT_TRIES,
+  selfStart,
+  startPortrait,
+} from './factor-owner.ts';
+import { resolvePeople, type FactorSegment, type PersonStart } from './factor-people.ts';
+import { attempt, cleanOcrText, covered } from './training-region.ts';
 
-export { cleanOcrText };
+export { cleanOcrText, editDistance };
 
 /** 이름 표가 이만큼 모이면(그리고 충돌이 없으면) 더 읽지 않는다 */
 const NAME_READS = 3;
@@ -33,45 +48,31 @@ export interface FactorTrack {
   colors: FactorColor[];
   tries: number;
   thumb?: RgbaPixels;
+  /** 누구의 줄인지(사람을 나눌 때만) */
+  owner?: FactorOwner;
   lastEmitted: string;
   lastFrame: number;
 }
 
-/** 편집 거리 */
-export function editDistance(a: string, b: string): number {
-  if (a === b) return 0;
-  const m = a.length;
-  const n = b.length;
-  if (!m) return n;
-  if (!n) return m;
-  let prev = Array.from({ length: n + 1 }, (_, j) => j);
-  for (let i = 1; i <= m; i++) {
-    const cur = [i];
-    for (let j = 1; j <= n; j++)
-      cur[j] = Math.min(
-        prev[j]! + 1,
-        cur[j - 1]! + 1,
-        prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    prev = cur;
-  }
-  return prev[n]!;
-}
-
 /**
- * 인자 이름 키: 정규화(NFKC·공백·기호 제거)하되 등급 기호 ○·◎·×는 글자로 남긴다(코너○와 코너◎는 다른 스킬).
+ * 인자 이름 키: 정규화(NFKC·공백·기호 제거)하되 등급 기호 ○·◎·×는 **한 글자로** 남긴다(코너○와 코너◎는 다른 스킬). 여러
+ * 글자로 바꿔 두면 기호 하나를 잘못 읽은 것이 세 글자 틀린 것이 되어, '시계(우) 방향이'가 ○보다 '각성'에 가까워진다(D400)
  */
 export function factorKey(s: string): string {
   return normalizeText(
-    s.replace(/◎/g, ' qqd ').replace(/[○◯]/g, ' qqo ').replace(/[×✕]/g, ' qqx '),
-  );
+    s
+      .replace(/◎/g, ' qqd ')
+      .replace(/[○◯〇]/g, ' qqo ')
+      .replace(/[×✕]/g, ' qqx '),
+  ).replace(/qq[dox]/g, (m) => GRADES[m]!);
 }
+const GRADES: Readonly<Record<string, string>> = { qqd: '◎', qqo: '○', qqx: '×' };
 
-/** OCR이 흔히 틀리는 끝 기호를 고친다: "()"·"("·"0" → ○, "@"·"0@" → ◎, "x" → × (한글 뒤에서만) */
+/** OCR이 흔히 틀리는 끝 기호를 고친다: "()"·"("·"0"·"ㅇ" → ○, "@"·"0@" → ◎, "x" → × (한글 뒤에서만) */
 export function fixTrailingSymbol(s: string): string {
   return s
     .replace(/([가-힣])\s*(0?@|©|◎)[.\s]*$/, '$1◎')
-    .replace(/([가-힣])\s*(\(\)|\(|\)|[oO0]|◯|○)[.\s]*$/, '$1○')
+    .replace(/([가-힣])\s*(\(\)|\(|\)|[oO0ㅇ]|◯|○)[.\s]*$/, '$1○')
     .replace(/([가-힣])\s*[xX×]\s*$/, '$1×');
 }
 
@@ -112,12 +113,12 @@ export function createNameDictionary(
       // 비슷한 이름: 원문·보정본 중 더 가까운 쪽(같으면 원문)
       const fuzzy = (key: string): NameCorrection | null => {
         if (key.length < 2) return null;
-        // 끝의 등급 기호만 놓친 이름이 먼저다: 기호가 세 글자로 세어져 '가와사키 경기장'이 '가와사키 기념'에 더 가까웠다
-        const graded = ['qqo', 'qqd', 'qqx'].flatMap((g) => exact.get(key + g) ?? []);
+        // 끝의 등급 기호만 놓친 이름이 먼저다
+        const graded = ['○', '◎', '×'].flatMap((g) => exact.get(key + g) ?? []);
         if (graded.length)
           return {
             name: graded[0]!,
-            similarity: 1 - 3 / (key.length + 3),
+            similarity: 1 - 1 / (key.length + 1),
             ambiguous: graded.length > 1,
           };
         let best: NameCorrection | null = null;
@@ -180,7 +181,7 @@ export function toEvent(key: string, t: FactorTrack, at: number): FactorEvent {
     name: name.value,
     stars: stars.value,
     color: color.value,
-    votes: { name: name.votes, stars: stars.votes, total: Math.max(name.total, stars.total) },
+    votes: { name: name.votes, stars: stars.votes, total: name.total },
     // 다수 이름이 애매한 보정(○/◎ 등)에서만 나왔으면 확인 필요
     conflict:
       name.conflict ||
@@ -193,9 +194,19 @@ export function toEvent(key: string, t: FactorTrack, at: number): FactorEvent {
   };
 }
 
+/**
+ * 맨 위 화면에서는 첫 줄(파란·분홍 인자)의 이름 칸이 목록 자리 위로 몇 px 걸쳐 빠진다(태블릿 둘 다, 폴드 분홍).
+ * 목록이 그려지는 창은 폭의 0.1만큼 더 위에서 시작하므로 조금 올려 찾는다
+ */
+const ABOVE = 0.05;
+const widened = (list: Rect): Rect => {
+  const up = Math.min(list.y, Math.round(list.width * ABOVE));
+  return { ...list, y: list.y - up, height: list.height + up };
+};
+
 /** 다시 보낼지 정하는 값(썸네일·원문은 빼고) */
 const signature = (e: FactorEvent) =>
-  `${e.name}|${e.stars}|${e.color}|${e.votes.name}/${e.votes.stars}/${e.votes.total}|${e.conflict}`;
+  `${JSON.stringify(e.owner)}|${e.name}|${e.stars}|${e.color}|${e.votes.name}/${e.votes.stars}/${e.votes.total}|${e.conflict}`;
 
 /** 이름부터 별 줄 아래까지의 카드 썸네일. 자를 수 없으면 undefined */
 async function cropThumb(ctx: RecognizerContext, frameId: number, card: FactorCardHit) {
@@ -281,7 +292,106 @@ export async function readNames(
   }
 }
 
-export function factorRecognizer(): ScreenRecognizer {
+/**
+ * 사람 나누기: 구간마다 본 줄과 사람의 첫 줄을 모아 누구의 줄인지 정한다. 규칙은 `factor-people.ts`, 화면에서 읽는 것은
+ * `factor-owner.ts`
+ */
+function createPeopleReader() {
+  interface Start extends PersonStart {
+    tries: number;
+  }
+  interface Segment {
+    id: number;
+    owner: string | null;
+    pitch: number;
+    starts: Start[];
+    tracks: () => { key: string; x: number; y: number; data: FactorTrack }[];
+    /** 두 열을 가르는 x */
+    middle: number;
+  }
+  const segments: Segment[] = [];
+  const watch = createOwnerWatch();
+  let cur: Segment | null = null;
+  let last = '';
+  return {
+    /** 다른 개체를 열었으면 true */
+    changed: (frame: AnalyzedFrame, ctx: RecognizerContext, list: Rect) =>
+      watch.look(frame, ctx, list),
+    open(id: number, tracks: Segment['tracks']) {
+      // 줄을 하나도 못 본 구간은 남기지 않는다
+      if (cur && !cur.tracks().length) segments.pop();
+      cur = { id, owner: null, pitch: 1, starts: [], tracks, middle: 0 };
+      segments.push(cur);
+    },
+    /** 이 프레임에서 사람의 첫 줄을 찾는다. offset = 프레임 y를 구간의 y로 바꾸는 값 */
+    async look(
+      frame: AnalyzedFrame,
+      ctx: RecognizerContext,
+      list: Rect,
+      cards: readonly FactorCardHit[],
+      offset: number,
+    ) {
+      const seg = cur!;
+      seg.owner = watch.cardId;
+      seg.pitch = FACTOR_PITCH * list.width;
+      seg.middle = list.x + list.width / 2;
+      const add = (frameY: number, self: boolean) => {
+        const y = frameY + offset;
+        const old = seg.starts.find((s) => Math.abs(s.y - y) < seg.pitch / 2);
+        if (old) old.self ||= self;
+        else seg.starts.push({ id: seg.starts.length, y, self, cardId: null, tries: 0 });
+      };
+      for (const c of cards)
+        if (c.color === (c.column ? 'red' : 'blue') && !covered(frame, c.name))
+          add(c.center.y, false);
+      const self = await attempt(ctx, 'factor header', () => selfStart(frame, ctx, list));
+      if (self !== null) add(self, true);
+      for (const s of seg.starts) {
+        if (s.self || s.cardId || s.tries >= PORTRAIT_TRIES) continue;
+        const id = await startPortrait(frame, ctx, list, s.y - offset);
+        if (id === undefined) continue;
+        s.tries++;
+        s.cardId = id;
+      }
+    },
+    /** 지금까지 본 모든 줄의 주인. 앞에서 정한 뒤로 달라진 것이 없으면 null */
+    resolve(): { track: FactorTrack; key: string; owner: FactorOwner }[] | null {
+      const all = new Map<string, FactorTrack>();
+      const input: FactorSegment[] = segments.map((g) => ({
+        id: g.id,
+        owner: g.owner,
+        pitch: g.pitch,
+        starts: g.starts.map(({ id, y, self, cardId }) => ({ id, y, self, cardId })),
+        cards: g.tracks().map((t) => {
+          all.set(t.key, t.data);
+          return {
+            key: t.key,
+            y: Math.round(t.y),
+            column: t.x < g.middle ? (0 as const) : (1 as const),
+            name: majorityVote(t.data.names).value,
+            stars: majorityVote(t.data.stars).value,
+          };
+        }),
+      }));
+      const sig = JSON.stringify(input);
+      if (sig === last) return null;
+      last = sig;
+      return [...resolvePeople(input)].map(([key, { person, row, column }]) => ({
+        key,
+        track: all.get(key)!,
+        owner: { ...person, row, column },
+      }));
+    },
+  };
+}
+
+export interface FactorRecognizerOptions {
+  /** 본인·부모·조부모를 나눈다(가져오기). 초상 대조가 필요해 비싸다 */
+  people?: boolean;
+}
+
+export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenRecognizer {
+  const people = opts.people ? createPeopleReader() : null;
   let tracker: Tracker<FactorTrack> = createTracker<FactorTrack>(1, 'factor:');
   let segment = 0;
   let offset = 0;
@@ -291,7 +401,9 @@ export function factorRecognizer(): ScreenRecognizer {
   const newSegment = (radius: number) => {
     segment++;
     offset = 0;
-    tracker = createTracker<FactorTrack>(radius, `factor:s${segment}:`);
+    const mine = createTracker<FactorTrack>(radius, `factor:s${segment}:`);
+    tracker = mine;
+    people?.open(segment, () => mine.all());
   };
 
   /** 스크롤만큼 옮기거나 새 구간을 시작한다. 추적이 크게 깨졌으면(다른 개체·탭 전환일 수 있음) true */
@@ -321,9 +433,13 @@ export function factorRecognizer(): ScreenRecognizer {
       }
       // 줄 간격(열 폭의 약 0.3)보다 충분히 작게: 이웃 줄 카드와 섞이지 않게
       const radius = Math.max(8, (list.width / columns) * 0.12);
-      if (followScroll(frame, radius)) out.push({ type: 'individual-change', at: frame.at });
+      // 사람을 나누면 끊긴 구간도 이어 보거나 따로 묻는다: 다른 개체인지 알리지 않는다
+      const opened = (await people?.changed(frame, ctx, list)) ?? false;
+      if (opened) newSegment(radius);
+      else if (followScroll(frame, radius) && !people)
+        out.push({ type: 'individual-change', at: frame.at });
 
-      const cards = await ctx.analyzer.factorCards(info.id, list, columns);
+      const cards = await ctx.analyzer.factorCards(info.id, widened(list), columns);
       const touched = new Map<string, FactorTrack>();
       const ocrQueue: { card: FactorCardHit; track: FactorTrack }[] = [];
       for (const card of cards) {
@@ -342,13 +458,27 @@ export function factorRecognizer(): ScreenRecognizer {
         if (ctx.ocr && !hidden.name && needsOcr(t)) ocrQueue.push({ card, track: t });
       }
       await readNames(ocrQueue, info.id, ctx, dict);
-      for (const [key, t] of touched) {
-        const e = toEvent(key, t, frame.at);
+      const emit = (key: string, t: FactorTrack) => {
+        const e: FactorEvent = { ...toEvent(key, t, frame.at), ...(t.owner && { owner: t.owner }) };
         const sig = signature(e);
-        if (sig === t.lastEmitted) continue;
+        if (sig === t.lastEmitted) return;
         t.lastEmitted = sig;
         out.push(e);
+        // 글자를 못 읽었는지(text=0) 사전에 없었는지(name=0/0) 기기 로그로 가른다
+        ctx.debug?.(
+          `UmaCapture factor key=${key} color=${e.color} stars=${e.stars ?? 'n'} name=${e.votes.name}/${e.votes.total} text=${t.raw.length} tries=${t.tries} conflict=${+e.conflict}`,
+        );
+      };
+      if (people) {
+        await people.look(frame, ctx, list, cards, offset - list.y);
+        // 앞에서 본 줄도 주인이 정해지거나 바뀌면 다시 낸다
+        for (const { key, track, owner } of people.resolve() ?? []) {
+          const moved = JSON.stringify(track.owner) !== JSON.stringify(owner);
+          track.owner = owner;
+          if (moved && !touched.has(key)) emit(key, track);
+        }
       }
+      for (const [key, t] of touched) emit(key, t);
       return out;
     },
     finish(at) {

@@ -12,6 +12,7 @@ import { runnerStamina } from './stamina.ts';
 import type { RunnerAnalysis, RunnerContext, RunnerInput, StatRow } from './types.ts';
 
 export * from './types.ts';
+export { guideRequiredIds, runnerGuideOf } from './guide.ts';
 export { normalizeOwned } from './owned.ts';
 export { STAMINA_ASSUMPTIONS } from './stamina.ts';
 
@@ -43,13 +44,7 @@ export function analyzeRunner(runner: RunnerInput, ctx: RunnerContext): RunnerAn
   // 본체 고유는 카드를 고르면 들어온다. 그것만 있으면 아직 스킬을 넣지 않은 것이다
   const hasSkills = ownedIds.some((id) => !card?.skills.unique.includes(id));
   const needs = triggerNeeds(ctx, new Set(ownedIds));
-  const { missing, coverage } = missingSkills(
-    profile,
-    index,
-    card,
-    needs,
-    ownedLookup(ownedIds, card, index),
-  );
+  const { missing, coverage } = missingSkills(ctx, needs, ownedLookup(ownedIds, card, index));
   const stats = statRows(runner, profile, ctx.targets);
   const stamina = runnerStamina(runner, ctx, ownedIds);
   return {
@@ -65,6 +60,7 @@ export function analyzeRunner(runner: RunnerInput, ctx: RunnerContext): RunnerAn
     }),
     missing,
     coverage,
+    guideKind: ctx.guide?.kind ?? null,
     skills: composeSkills(ctx, ownedIds, needs),
     stats,
     stamina,

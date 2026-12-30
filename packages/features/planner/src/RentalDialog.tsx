@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { APTITUDE_KEYS, type AptitudeKey, type RedFactor } from '@uma/domain/grades';
+import type { CardView } from '@uma/data';
 import { asFailure, normalizeRental, type RentalRecord } from '@uma/domain/lineage';
 import {
   Button,
@@ -13,7 +14,7 @@ import {
   type PickerOption,
 } from '@uma/ui';
 import { store, withinLimit } from './actions.ts';
-import { cardOption } from './card-options.tsx';
+import { cardOption, ChosenCard } from './card-options.tsx';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
 import { RENTAL_MAX, type SavedRental } from './store.ts';
@@ -184,19 +185,22 @@ export function RentalDialog({
             label={m.rental.confirmed}
           />
         </div>
-        <div class="pln-rental">
-          {m.rental.rows.map((label, k) => (
-            <RentalRow
-              key={k}
-              label={label}
-              options={options}
-              card={rec.cards[k]!}
-              factor={rec.factors[k]!}
-              skills={skillTexts[k] ?? ''}
-              onChange={(patch) => setRec((r) => patchRow(r, k, patch))}
-              onSkills={(text) => setSkillTexts((t) => t.map((x, j) => (j === k ? text : x)))}
-            />
-          ))}
+        <div class="pln-rental-box">
+          <div class="pln-rental">
+            {m.rental.rows.map((label, k) => (
+              <RentalRow
+                key={k}
+                label={label}
+                options={options}
+                cardId={rec.cards[k]!}
+                card={ctx.card(rec.cards[k]!)}
+                factor={rec.factors[k]!}
+                skills={skillTexts[k] ?? ''}
+                onChange={(patch) => setRec((r) => patchRow(r, k, patch))}
+                onSkills={(text) => setSkillTexts((t) => t.map((x, j) => (j === k ? text : x)))}
+              />
+            ))}
+          </div>
         </div>
       </div>
     </Dialog>
@@ -207,6 +211,7 @@ export function RentalDialog({
 function RentalRow({
   label,
   options,
+  cardId,
   card,
   factor,
   skills,
@@ -215,7 +220,9 @@ function RentalRow({
 }: {
   label: string;
   options: PickerOption[];
-  card: string;
+  /** 고르지 않았으면 빈 글자 */
+  cardId: string;
+  card: CardView | undefined;
   factor: RedFactor;
   /** 쉼표로 이은 스킬 이름(친 글자 그대로) */
   skills: string;
@@ -223,15 +230,18 @@ function RentalRow({
   onSkills: (text: string) => void;
 }) {
   return (
-    <>
+    <div class="pln-rental__row" role="group" aria-label={label}>
       <span>{label}</span>
-      <Picker
-        options={options}
-        value={card || null}
-        onChange={(v) => onChange({ card: v })}
-        label={label}
-        mode="popover"
-      />
+      <div class="pln-section">
+        {cardId && <ChosenCard card={card} id={cardId} onRemove={() => onChange({ card: '' })} />}
+        <Picker
+          options={options}
+          value={cardId || null}
+          onChange={(v) => onChange({ card: v })}
+          label={label}
+          mode="popover"
+        />
+      </div>
       <Select
         label={m.node.factor}
         value={factor.type}
@@ -250,6 +260,6 @@ function RentalRow({
         value={skills}
         onChange={onSkills}
       />
-    </>
+    </div>
   );
 }

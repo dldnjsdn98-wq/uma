@@ -15,9 +15,11 @@ import {
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme } from '@uma/ui';
 import '@uma/ui/styles.css';
 import { createNativeBridge, isNativeAndroid, syncSystemBars } from './native.ts';
-import { SetupScreen, needsSetup } from './setup/SetupScreen.tsx';
+import { leaveOnConnect, wireQuickStart } from './quick-start.ts';
+import { needsSetup } from './setup/needs-setup.ts';
+import { SetupScreen } from './setup/SetupScreen.tsx';
 import { setOcrProvider } from '@uma/workers/ocr';
-import { wireBubble } from './bubble.ts';
+import { syncColorMode, wireBubble } from './bubble.ts';
 import { appSettings } from '@uma/feature-shell/selectors';
 
 const root = document.getElementById('app')!;
@@ -62,7 +64,12 @@ async function main() {
   }
   const bridge = await createNativeBridge();
   syncSystemBars();
-  const platform = wireBubble(bridge, createAndroidPlatform(bridge), () => ({
+  const android = leaveOnConnect(
+    bridge,
+    createAndroidPlatform(bridge),
+    () => appSettings.value.leaveOnConnect,
+  );
+  const platform = wireBubble(bridge, android, () => ({
     alert: appSettings.value.bubbleAlert,
     collapseSec: appSettings.value.bubbleCollapseSec,
   }));
@@ -77,6 +84,8 @@ async function main() {
   const perm = await bridge.device.permissions();
   if (location.hash === SETUP_HASH || !seen() || needsSetup(perm)) await showSetup(bridge);
   await bootstrap({ root, platform });
+  syncColorMode(bridge, () => appSettings.value.colorMode);
+  void wireQuickStart(bridge);
 }
 
 /** 시작 실패를 흰 화면 대신 보여 준다(네이티브 플러그인 이름 불일치 등) */

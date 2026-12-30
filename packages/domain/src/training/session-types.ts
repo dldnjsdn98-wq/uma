@@ -1,7 +1,8 @@
 /** 육성 세션의 기록(entry)과 상태 타입. 규칙은 `replay.ts` 맨 위 */
+import type { AptitudeKey } from '../grades/index.ts';
 import type { TrainingScenario } from '@uma/schema/data';
 import type { BudgetSkills } from '../budget/index.ts';
-import type { HudAgree, HudGoal } from '@uma/schema/capture';
+import type { HudAgree, HudGoal, IslandMain } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
 import type { Mood, StatName, StatValues } from './text.ts';
@@ -50,6 +51,9 @@ export interface RaceEntry {
   raceId: string;
 }
 
+/** 사용자가 고친 적성(1~8 = G~S) */
+export type AptitudeEdits = Readonly<Partial<Record<AptitudeKey, number>>>;
+
 /** 육성 목적: 본육성 / 인자작 */
 export type TrainingPurpose = 'main' | 'factor';
 
@@ -67,12 +71,16 @@ export type TrainingEntryBody =
       kind: 'hud';
       dateText: string | null;
       turnsLeft: number | null;
+      /** 남은 턴 0이 '실전'을 읽은 것이다. 옛 기록의 0에는 없다: 숫자를 잘못 읽은 것일 수 있다(D332) */
+      raceDay?: true;
       stats: StatValues;
       skillPt: number | null;
       moodText: string | null;
       energy: number | null;
       /** 목표 칸. 가려졌거나 못 읽었으면 없음 */
       goal?: HudGoal;
+      /** 무인도의 건설 Pt(D385). 메인에서만 읽는다. 못 읽었으면 없음 */
+      islandMain?: IslandMain;
       /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
       agree?: HudAgree;
     }
@@ -101,6 +109,8 @@ export type TrainingEntryBody =
   | { kind: 'menu'; turn: number; reads: readonly MenuGains[] }
   // ── 사용자 ──
   | { kind: 'deck'; deck: Partial<TrainingDeck> }
+  /** 지난 육성에서 미리 채운 시나리오. 정하지도 읽지도 않았을 때만 쓴다 */
+  | { kind: 'scenario-guess'; scenario: string }
   | { kind: 'reject'; target: string }
   | { kind: 'restore'; target: string }
   /** 힌트 Lv 지정(0 = 표에서 뺌) */
@@ -119,6 +129,8 @@ export type TrainingEntryBody =
   | { kind: 'plan-choices'; choices: readonly PlannedChoice[] }
   /** 사용자가 정한 출주표(고칠 때마다 통째로 바뀐다) */
   | { kind: 'race-entries'; entries: readonly RaceEntry[] }
+  /** 고친 적성을 통째로 바꾼다(빈 것 = 모두 되돌림). 다른 육성마로 바꾸면 쓰지 않는다 */
+  | { kind: 'aptitudes'; trainee: string | null; aptitudes: AptitudeEdits }
   /** 육성 목적(null = 정하지 않음으로 되돌림). fromDeck = 덱을 불러오며 함께 정함: 다른 덱을 불러오면 바뀐다 */
   | { kind: 'set-purpose'; purpose: TrainingPurpose | null; fromDeck?: boolean }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
@@ -129,7 +141,9 @@ export type TrainingEntryBody =
       skillPt?: number | null;
       mood?: Mood | null;
     }
-  | { kind: 'end' };
+  | { kind: 'end' }
+  /** 끝낸 것을 되돌려 이어서 한다(D340) */
+  | { kind: 'reopen' };
 
 export type TrainingEntry = TrainingEntryBody & {
   /** 기록 순번(세션 안에서 증가) */
@@ -139,6 +153,12 @@ export type TrainingEntry = TrainingEntryBody & {
   /** 시각(ms) */
   at: number;
 };
+
+/** 스탯 5칸과 스킬 Pt마다 앞 턴의 값인지 */
+export interface CarriedCells {
+  stats: boolean[];
+  skillPt: boolean;
+}
 
 export interface TurnSnapshot {
   turn: number;
@@ -151,7 +171,18 @@ export interface TurnSnapshot {
   energy: number | null;
   /** 이 턴에 읽은 목표 칸. 앞 턴의 것을 이어 쓰지 않는다(팬 수가 달라진다). 옛 기록이나 못 읽은 턴에는 없음 */
   goal?: HudGoal;
+  /** 이 턴의 메인에서 읽은 무인도의 건설 Pt. 앞 턴의 것을 이어 쓰지 않는다 */
+  islandMain?: IslandMain;
   at: number;
+  /**
+   * 이 턴에 읽지 못해(가려짐, 확인 전) 앞 턴의 값을 이어 온 칸(D350). 하나라도 있을 때만. 이 턴에 한 번 읽었으면 그 뒤에
+   * 가려져도 이 턴의 값이다
+   */
+  carried?: CarriedCells;
+  /** 남은 턴 자리에 '실전'이 적힌 턴: 레이스만 할 수 있다(D332) */
+  raceDay?: true;
+  /** 남은 턴을 못 읽어(가려짐, 오독) 값이 나아간 것만 보고 짐작한 턴이다. 읽으면 없어진다(D106, D373) */
+  guessed?: true;
   /** 사용자가 고친 칸이 있으면 true */
   edited: boolean;
   /**
@@ -244,6 +275,8 @@ export interface TrainingState {
   planned: readonly PlannedChoice[];
   /** 출주표: 턴마다 하나, 턴 순. 정하지 않았으면 빈 목록 */
   entries: readonly RaceEntry[];
+  /** 사용자가 고친 적성(T25). 없으면 빈 것 */
+  aptitudes: AptitudeEdits;
   /** 육성 목적. 사용자가 정하지 않았으면 null */
   purpose: TrainingPurpose | null;
 }

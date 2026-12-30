@@ -13,8 +13,8 @@ import { deckEvents, names } from './data.ts';
 import { m } from './messages.ts';
 import { describeChoice, gradeOf, isImportant, ownerLabel } from './model.ts';
 import { MyEventView } from './MyEvents.tsx';
-import { choiceNow } from './overlay-state.ts';
-import { ChoiceMark, PlannedMark } from './PlannedMarks.tsx';
+import { choiceNow, noChoiceNow } from './overlay-state.ts';
+import { ChoiceMark, NoChoice, PlannedMark } from './PlannedMarks.tsx';
 import { plannedFirst, plannedView } from './planned-view.ts';
 import { EventPickDialog } from './Review.tsx';
 import { assignEvent, myEventDraft, myEventIndex, requestSaveEvent, state } from './state.ts';
@@ -88,6 +88,7 @@ export function HelperTab() {
           {m.helper.pick}
         </Button>
       </div>
+      {noChoiceNow.value && <NoChoice text={noChoiceNow.value} />}
       <ul class="training-rows">
         {plannedFirst(ev.event.choices, (c) => c.index === planned?.choiceIndex).map((c) => {
           const sum = summarizeChoice(c);

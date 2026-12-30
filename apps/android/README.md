@@ -3,7 +3,7 @@
 폰에서 게임을 하는 동안 화면을 읽어 게임 위 버블·패널로 알려 주는 앱이다. 데스크톱·웹과 같은 공용 렌더러(`@uma/app`)를 Capacitor WebView에 띄우고, 안드로이드 전용 부분만 Kotlin 플러그인으로 만든다.
 
 - 화면은 **읽기만** 한다. 접근성 서비스·입력 주입·다른 앱 메모리 접근을 쓰지 않는다.
-- 프레임은 기기 메모리에서만 다루고 **저장·전송하지 않는다.** 인터넷(INTERNET)은 사용자가 자기 API 키를 넣고 [AI에게 물어보기]를 누를 때만 쓴다(TRN-17). ML Kit의 사용 통계 전송은 빌드에서 뺐고, CI가 빌드한 APK에서 권한 목록과 전송 코드가 없는지 확인한다(`scripts/check-apk.sh`).
+- 프레임은 기기 메모리에서만 다루고 **저장·전송하지 않는다.** 인터넷(INTERNET)은 사용자가 자기 API 키를 넣고 [AI에게 물어보기]를 누를 때만 쓴다(TRN-17). 시스템 WebView가 스스로 하는 연결도 막는다(`WebNetworkBlock`, D344). ML Kit의 사용 통계 전송은 빌드에서 뺐고, CI가 빌드한 APK에서 권한 목록과 전송 코드가 없는지 확인한다(`scripts/check-apk.sh`).
 - minSdk 29(Android 10), targetSdk 37.
 
 | 구성                  | 위치                                                 | 하는 일                                                                                                                   |
@@ -18,6 +18,7 @@
 | `OverlayPlugin`       | `…/overlay/`                                         | 버블(배지·끌어서 옮김·가장자리 붙음) + 접이식 패널(옮기기·크기·투명도). 위치·크기 기억, 회전 대응                         |
 | `NativeOcrPlugin`     | `…/ocr/`                                             | ML Kit 한국어 인식(모델은 APK에 포함) → `createAndroidOcr(bridge)`가 `OcrEngine`으로 감싼다                               |
 | `AiPlugin`            | `…/ai/`                                              | AI에게 물어보기(T23): 정해진 두 주소로만 요청, 키는 Android Keystore로 암호화. 로그를 남기지 않는다                       |
+| `QuickTileService` 등 | `…/quick/`                                           | 빠른 설정 타일과 앱 아이콘 바로 가기: 연결 중이면 패널을 펴고, 아니면 앱을 열어 연결을 시작한다(T19b)                     |
 | `DevicePlugin`        | `…/device/`                                          | 권한 상태, 설정 화면 열기, 파일 저장(시스템 문서 창), 알림                                                                |
 
 ## 빌드
@@ -41,6 +42,28 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
   base64 -w0 dev.keystore   # → 저장소 Settings > Secrets and variables > Actions > ANDROID_DEV_KEYSTORE_B64
   ```
 
+### 배포용 빌드(T27)
+
+나눠 줄 수 있는 빌드(debuggable 아님)다. 웹 번들과 `cap sync`까지는 개발용과 같고, 마지막에 `apps/android/android`에서 아래 한 줄을 부른다. 공개로 올리는 일은 따로 정한다.
+
+```bash
+UMA_DEBUG_KEYSTORE=<공용 키 파일> UMA_VERSION_CODE=<번호> ./gradlew assembleRelease && ../scripts/check-apk.sh app/build/outputs/apk/release/app-release.apk release
+# → app/build/outputs/apk/release/app-release.apk (검사에 ANDROID_HOME이 필요하다)
+```
+
+|             | 개발용(debug)                                | 배포용(release)               |
+| ----------- | -------------------------------------------- | ----------------------------- |
+| 버전 이름   | `0.1.0-dev`, CI는 `0.1.0-dev.<번호>`         | `0.1.0+<번호>`                |
+| 번호        | `UMA_VERSION_CODE`. 둘이 이어 쓴다           | 같다. 없으면 빌드가 멈춘다    |
+| 서명        | 공용 키. 없으면 그 PC의 debug 키             | 공용 키. 없으면 빌드가 멈춘다 |
+| logcat      | `UmaCapture` 진단 줄이 나온다(실기기 점검용) | 진단 줄이 나오지 않는다       |
+| PC에서 보기 | `chrome://inspect`, `run-as`                 | 안 된다                       |
+
+- 서명 키와 앱 id가 같아 서로 덮어 설치할 수 있고 자료가 남는다. 번호는 설치한 것보다 낮으면 안 된다.
+- 이름 바꾸기(난독화)와 줄이기를 하지 않는다. `check-apk.sh`가 통계 전송 코드를 클래스 이름으로 찾고, 줄여도 크기가 6%만 준다.
+- 검사는 서명 지문이 공용 키와 같은지도 본다. 자기 키로 시험할 때만 `UMA_EXPECT_CERT=<지문>`을 앞에 붙인다.
+- CI는 main push와 수동 실행에서만 만들어 검사하고, 파일은 올리지 않는다. **CI의 키(캐시)는 총괄이 로컬에서 쓰는 공용 키와 달라서** CI의 APK와 총괄이 준 APK는 서로 덮어 설치되지 않는다. 같게 하려면 공용 키를 비밀값 `ANDROID_DEV_KEYSTORE_B64`로 등록한다.
+
 ## 폰에 설치하기
 
 1. PR(또는 Actions 실행) 페이지의 **Artifacts**에서 `uma-android-debug-<번호>`를 받는다(GitHub 로그인 필요). 압축을 풀면 `uma-android-debug-<번호>.apk`가 있다.
@@ -48,7 +71,7 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
    - (선택) PC에 USB 디버깅으로 연결했다면 `adb install -r uma-android-debug-<번호>.apk`.
 2. 폰에서 APK를 열면 "출처를 알 수 없는 앱" 허용을 묻는다 → 그 앱(파일 관리자·브라우저)에 **이 출처 허용** → 설치.
    - Play 프로텍트 경고가 뜨면 **세부정보 > 무시하고 설치**(개발 키로 서명했기 때문).
-3. 앱을 처음 열면 **폰 준비** 화면이 뜬다. 위에서부터 차례로 허용한다.
+3. 앱을 처음 열면 **폰 준비** 화면이 뜬다. 필수(1, 2)와 권장(3)을 허용하고 시험(4, 5)을 해 본 뒤 아래 [앱 열기]를 누른다.
 
 | 순서 | 항목                      | 누르면                                         | 허용 방법                                                                                                               |
 | ---- | ------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -57,6 +80,61 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
 | 3    | 배터리 최적화 예외        | "배터리 최적화를 중지할까요?" 창               | **허용**. 삼성은 추가로 설정 > 배터리 > 백그라운드 사용 한도 > **사용 안 함 앱**에 "인자 공방"을 넣고, 절전 모드를 끈다 |
 | 4    | 화면 캡처 [시험] → [확인] | "화면을 녹화/전송하도록 허용할까요?" 시스템 창 | **전체 화면**을 고르고 시작(Android 14+는 매번 묻는다). 게임으로 가서 몇 초 있다가 돌아와 [확인]                        |
 | 5    | 버블 [띄우기]             | 화면 가장자리에 버블                           | 버블을 누르면 패널이 펼쳐진다                                                                                           |
+
+## 타일과 바로 가기(T19b)
+
+- **타일**: 빠른 설정을 펴고 연필(편집)에서 "인자 공방"을 끌어 넣는다. **바로 가기**: 앱 아이콘을 길게 누르면 [게임 화면 연결]이 나온다.
+- 누르면 화면 공유 허락을 묻고 육성 도우미로 연결한다. 이미 연결 중이면 게임 위에 패널만 편다.
+- 연결되면 버블을 띄우고 앱을 뒤로 보낸다(설정 > 폰 > [연결하면 게임으로 가기]). 게임 앱을 앞으로 부르고, 못 찾으면 바로 앞에 쓰던 앱이 보인다(D349). 게임의 패키지 이름은 기기에서 확인한 적이 없다. 게임을 앞에 두고 아래를 부르면 이름을 볼 수 있다.
+
+  ```bash
+  adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"
+  ```
+
+- 다른 앱이 부를 수 있는 구성 요소는 앱 화면과 타일뿐이고, 타일에는 시스템만 붙을 수 있다. CI가 APK에서 확인한다(`scripts/check-apk.sh`).
+
+## 인터넷 연결 확인(D344)
+
+키가 없으면 앱은 인터넷에 아무것도 주고받지 않아야 한다. 주소 이름과 바이트 수만 적고, 기록 파일은 본 뒤 지운다.
+
+**언제 느는지**: 키를 지우고(설정에서 [지우기]) 시작한다. `now`는 지금까지의 합계와 살아 있는 연결을 보인다. 저장 파일이나 메모리는 보지 않는다.
+
+```bash
+adb shell dumpsys webviewupdate | grep -i "current webview"      # WebView 버전: ____
+U=$(adb shell dumpsys package kr.gongbang.uma | grep -m1 -oE '(userId|appId)=[0-9]+' | cut -d= -f2)
+now() {
+  adb shell dumpsys netstats --poll > /dev/null
+  adb shell dumpsys netstats detail | grep -A 6 "uid=$U "         # rb = 받음, tb = 보냄(바이트)
+  adb shell "cat /proc/net/tcp /proc/net/tcp6" | awk -v u="$U" '$8 == u && $4 == "01" { print "연결:", $3 }'  # 끝이 :01BB면 443
+}
+```
+
+아래를 순서대로 하고, 단계마다 30초 기다렸다가 `now`를 부른다. 앞 단계보다 는 만큼만 적는다. **기대값은 모두 0이고 연결이 없다.** 0이 아닌 첫 단계가 실마리다.
+
+| 단계                                                  | 받음 | 보냄 | 연결 |
+| ----------------------------------------------------- | ---- | ---- | ---- |
+| 0. `adb shell am force-stop kr.gongbang.uma` 뒤(기준) |      |      |      |
+| 1. 앱을 켜고 홈 화면에 그대로 둔다                    |      |      |      |
+| 2. 홈으로 나갔다가 앱을 다시 앞으로 가져온다          |      |      |      |
+| 3. 스킬처럼 검색 칸이 있는 화면을 연다(누르지 않는다) |      |      |      |
+| 4. 검색 칸을 누르고 한 글자 쓴다                      |      |      |      |
+| 5. 화면 공유를 시작하고 게임으로 가서 1분 있는다      |      |      |      |
+| 6. 앱을 다시 앞으로 가져온다                          |      |      |      |
+
+막는 것이 다른 것을 건드리지 않았는지도 본다: 앱 화면과 그림이 다 나오는지, 미래시의 유튜브 링크가 유튜브나 브라우저로 열리는지, 키를 넣고 [AI에게 물어보기]가 되는지(이때는 바이트가 는다).
+
+**어디로 가는지**(WebView 128 이상): WebView의 연결 기록을 켠다.
+
+1. `adb shell am start -a com.android.webview.SHOW_DEV_UI` → Flags → `net-log`를 Enabled로.
+2. `adb shell am force-stop kr.gongbang.uma` 뒤 앱을 열고, 다른 앱으로 갔다가 돌아오기를 두 번 한다. 앱을 닫는다.
+3. WebView DevTools의 Net logs에서 파일을 PC로 공유하고 이름만 뽑는다. 다 보면 파일을 지우고 Flags를 되돌린다.
+
+   ```bash
+   python3 -c "import re,sys; print(sorted(set(re.findall(r'https?://([\w.-]+)', open(sys.argv[1], encoding='utf-8').read()))))" 기록.json
+   ```
+
+- `localhost`와 `appassets.androidplatform.net`은 APK 안의 화면이다. 다른 이름이 WebView가 스스로 연결하려 한 곳이다. 막는 설정이 있으면 이름은 남아도 `ERR_PROXY_CONNECTION_FAILED`로 끝난다.
+- 바이트는 느는데 기록에 다른 이름이 없으면 WebView가 아니다. 총괄에 알린다.
 
 ## 확인 체크리스트(docs/07 "폰에서 할 일")
 

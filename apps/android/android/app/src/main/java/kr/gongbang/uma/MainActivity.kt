@@ -1,5 +1,6 @@
 package kr.gongbang.uma
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.OnBackPressedCallback
@@ -10,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
 import kr.gongbang.uma.ai.AiPlugin
@@ -19,6 +21,7 @@ import kr.gongbang.uma.capture.ScreenCaptureService
 import kr.gongbang.uma.device.DevicePlugin
 import kr.gongbang.uma.ocr.NativeOcrPlugin
 import kr.gongbang.uma.overlay.OutlineOverlay
+import kr.gongbang.uma.overlay.OverlayController
 import kr.gongbang.uma.overlay.OverlayKeepAliveService
 import kr.gongbang.uma.overlay.OverlayPlugin
 
@@ -33,6 +36,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(NativeOcrPlugin::class.java)
         registerPlugin(DevicePlugin::class.java)
         registerPlugin(AiPlugin::class.java)
+        WebNetworkBlock.install()
         super.onCreate(savedInstanceState)
         current = this
         enableEdgeToEdge()
@@ -79,6 +83,35 @@ class MainActivity : BridgeActivity() {
         web.keepVisible = CaptureSession.running
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        bridge?.webView?.let { WebText.follow(it, newConfig) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        CaptureSession.appFront.resumed(split = isInMultiWindowMode)
+        OverlayController.appFrontChanged()
+    }
+
+    override fun onPause() {
+        CaptureSession.appFront.paused(SystemClock.elapsedRealtime(), split = isInMultiWindowMode)
+        OverlayController.appFrontChanged()
+        super.onPause()
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        CaptureSession.appFront.resumed(split = isInMultiWindowMode)
+        OverlayController.appFrontChanged()
+    }
+
+    override fun onStop() {
+        if (current === this) CaptureSession.appFront.stopped(SystemClock.elapsedRealtime())
+        super.onStop()
+    }
+
     override fun onDestroy() {
         onCaptureRunning?.let { CaptureSession.removeRunningListener(it) }
         onCaptureRunning = null
@@ -86,6 +119,7 @@ class MainActivity : BridgeActivity() {
         if (current === this) {
             current = null
             OutlineOverlay.clear()
+            OverlayController.clearLine()
         }
         super.onDestroy()
     }

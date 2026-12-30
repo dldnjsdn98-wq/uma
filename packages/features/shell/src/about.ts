@@ -22,7 +22,7 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     name: 'GameTora',
     use: '한국어 명칭·출시일, 스킬·인자, 상성, 코스·레이스 목록, 챔피언스 미팅 일정',
     url: 'https://gametora.com/ko/umamusume',
-    checkedAt: '2026-12-25',
+    checkedAt: '2026-12-29',
     match: /gametora/i,
   },
   {
@@ -38,6 +38,12 @@ export const DATA_SOURCES: readonly DataSourceGroup[] = [
     url: 'https://uma.inven.co.kr/dataninfo/deckbuilder/',
     checkedAt: '2026-12-24',
     match: /인벤|inven\.co\.kr/,
+  },
+  {
+    name: '한국 서버 육성 기록',
+    use: '시나리오 이벤트의 결과',
+    checkedAt: '2026-12-29',
+    match: /^한국 서버 육성 기록$/,
   },
   {
     name: '우마무스메 일본 공식 공지',

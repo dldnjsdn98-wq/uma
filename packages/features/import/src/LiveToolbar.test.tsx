@@ -169,7 +169,7 @@ describe('지금 화면 저장', () => {
 
     const image = new Blob(['png'], { type: 'image/png' });
     const keeper = session.value!.keeper;
-    keeper.save = async (put) => (await put(image), { status: 'saved', ageMs: 0 });
+    keeper.save = async (put) => (await put(image), { status: 'saved', ageMs: 0, exact: true });
     await press();
     expect(added.mock.calls).toEqual([[{ image, name: m.live.snapshot.name }]]);
     const close = vi.spyOn(keeper, 'close');

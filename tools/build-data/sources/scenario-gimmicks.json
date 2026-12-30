@@ -363,19 +363,19 @@
     {
       "id": "senior-link-skill",
       "scenarioId": "mujinto",
-      "name": "시니어 전반 링크 스킬 이벤트",
+      "name": "트레센섬 인증마크",
       "timing": {
         "kind": "turns",
-        "from": 49,
-        "to": 60
+        "from": 65,
+        "to": 65
       },
       "choices": [
-        "육성·편성한 링크 캐릭터 선택지",
+        "육성·편성한 링크 캐릭터 이름",
         "링크가 없으면 주행에 맞는 스킬"
       ],
-      "reason": "「トレセンのススメ」(한국명 미확인). 링크 캐릭터면 상위 스킬",
+      "reason": "링크 캐릭터면 금색, 아니면 하위 스킬. 때는 한국 서버 육성 기록",
       "source": "https://gametora.com/umamusume/design-your-island",
-      "checkedAt": "2026-12-14"
+      "checkedAt": "2026-12-29"
     },
     {
       "id": "unique-lv-feb",
@@ -383,7 +383,7 @@
       "name": "고유 스킬 Lv업: 팬 6만",
       "timing": {
         "kind": "turns",
-        "from": 51,
+        "from": 45,
         "to": 51
       },
       "choices": [
@@ -391,7 +391,8 @@
       ],
       "reason": "시니어 2월 전반까지 팬 6만이면 고유 스킬 레벨업(더트 특화는 4만)",
       "source": "https://gametora.com/umamusume/design-your-island",
-      "checkedAt": "2026-12-14"
+      "checkedAt": "2026-12-29",
+      "deadline": true
     },
     {
       "id": "unique-lv-apr",
@@ -399,16 +400,17 @@
       "name": "고유 스킬 Lv업: 팬 7만·이사장 우정",
       "timing": {
         "kind": "turns",
-        "from": 55,
+        "from": 49,
         "to": 55
       },
       "choices": [
         "팬 7만 이상",
         "아키카와 이사장 우정 게이지 초록"
       ],
-      "reason": "시니어 4월 전반까지 두 조건을 채우면 레벨업(더트 특화는 팬 6만)",
+      "reason": "4월 전반까지 팬 7만(더트 특화 6만), 이사장 우정 게이지 초록",
       "source": "https://gametora.com/umamusume/design-your-island",
-      "checkedAt": "2026-12-14"
+      "checkedAt": "2026-12-29",
+      "deadline": true
     },
     {
       "id": "unique-lv-dec",
@@ -416,7 +418,7 @@
       "name": "고유 스킬 Lv업: 팬 12만",
       "timing": {
         "kind": "turns",
-        "from": 72,
+        "from": 65,
         "to": 72
       },
       "choices": [
@@ -424,7 +426,8 @@
       ],
       "reason": "시니어 12월 후반까지 팬 12만이면 레벨업(더트 특화는 8만)",
       "source": "https://gametora.com/umamusume/design-your-island",
-      "checkedAt": "2026-12-14"
+      "checkedAt": "2026-12-29",
+      "deadline": true
     },
     {
       "id": "senior-link-skill",

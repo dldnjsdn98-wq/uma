@@ -9,7 +9,7 @@ import {
   saveIndividual,
   type FactorDeps,
 } from './actions.ts';
-import { linkRaising, saveRaising } from './raising.ts';
+import { fillCardIds, linkRaising, saveRaising } from './raising.ts';
 import { rerollsStore } from './reroll/store.ts';
 import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
 
@@ -40,7 +40,7 @@ const raising = (over: Partial<FactorRaisingInput> = {}): FactorRaisingInput => 
 });
 
 describe('factors.linkRaising', () => {
-  it('개체는 그대로 두고 키운 정보만 저장하며, 화면에서 고치면 통째로 바꾼다', async () => {
+  it('개체의 비어 있던 육성 카드만 채우고 키운 정보를 저장하며, 화면에서 고치면 통째로 바꾼다', async () => {
     const { deps, add } = await setup();
     const kid = await add('kid');
     await add('mom');
@@ -60,10 +60,47 @@ describe('factors.linkRaising', () => {
       hintSkillIds: ['200011'],
       updatedAt: '2026-12-23T00:00:00.000Z',
     });
-    expect(await deps.individuals.get('kid')).toEqual(kid);
+    expect(await deps.individuals.get('kid')).toEqual({ ...kid, cardId: '100101' });
 
     await saveRaising(deps, { individualId: 'kid', raising: raising({ source: 'manual' }) });
     expect(await deps.raisings.get('kid')).toMatchObject({ trainee: null, source: 'manual' });
+  });
+
+  it('이미 정한 육성 카드는 바꾸지 않고, 육성마를 모르면 채우지 않는다(D347)', async () => {
+    const { deps, add } = await setup();
+    const kid = await add('kid');
+    await linkRaising(deps, { individualId: 'kid', raising: raising({ scenario: 'mujinto' }) });
+    expect((await deps.individuals.get('kid'))!.cardId).toBeNull();
+    await saveIndividual(deps, { ...kid, cardId: '107702' });
+    await linkRaising(deps, { individualId: 'kid', raising: raising({ trainee: '100101' }) });
+    expect((await deps.individuals.get('kid'))!.cardId).toBe('107702');
+  });
+
+  it('편집 중이던 옛 값을 저장해도 채운 육성 카드를 잃지 않는다', async () => {
+    const { deps, add } = await setup();
+    const kid = await add('kid');
+    await Promise.all([
+      linkRaising(deps, { individualId: 'kid', raising: raising({ trainee: '100101' }) }),
+      saveIndividual(deps, { ...kid, name: '고친 이름' }),
+    ]);
+    expect(await deps.individuals.get('kid')).toMatchObject({
+      name: '고친 이름',
+      cardId: '100101',
+    });
+    expect((await saveIndividual(deps, kid)).cardId).toBe('100101');
+  });
+
+  it('고치기 전에 연결한 개체도 시작할 때 채운다. 지운 개체는 되살리지 않는다', async () => {
+    const { deps, add } = await setup();
+    const kid = await add('kid');
+    await add('gone');
+    for (const id of ['kid', 'gone'])
+      await deps.raisings.put(id, { ...raising({ trainee: '100101' }), updatedAt: '' });
+    await deps.individuals.delete('gone');
+    await fillCardIds(deps);
+    expect(await deps.individuals.list()).toEqual([
+      { id: 'kid', value: { ...kid, cardId: '100101' } },
+    ]);
   });
 
   it('연결할 때 기록에 없는 칸은 앞서 넣은 값을 남긴다(D170). 지워진 부모는 남기지 않는다', async () => {

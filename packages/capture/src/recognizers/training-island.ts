@@ -2,7 +2,7 @@
  * 시나리오 '무인도'의 훈련 메뉴 칸(TRN-13 3단계): 건설 Pt 상승량, 다음 건설까지 남은 Pt, 평가회까지 남은 턴.
  * 건설 계획 표는 화면 왼쪽 끝에, 평가회 칸은 게임 열에 붙는다. 단위는 게임 열 폭(태블릿·펼친 폴드 실측)
  */
-import type { IslandSpecial, TrainingIsland } from '@uma/schema/capture';
+import type { IslandMain, IslandSpecial, TrainingIsland } from '@uma/schema/capture';
 import {
   binarizeForOcr,
   colorDistance,
@@ -10,6 +10,7 @@ import {
   readGains,
   readWhiteDigit,
   type Rect,
+  type RgbaImage,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
 import { hasMark, near, Patch, type Color } from './training-partners.ts';
@@ -41,14 +42,48 @@ const COLOR_MIN = 0.4;
 const GAIN: Box = [0.2, 0.922, 0.14, 0.062];
 const GAIN_DIGIT = 0.028;
 const LEFT: Box = [0.106, 0.9825, 0.0665, 0.0275];
+/** 위의 '앞으로 n pt' 줄 전체 */
+const PLAN_LINE: Box = [0.04, 0.981, 0.14, 0.029];
 /** '평가회까지' 아래의 숫자. 게임 열 왼쪽에서 */
 const EVAL: Box = [0.042, 0.2135, 0.08, 0.034];
 
-/** 무인도의 칸. 건설 계획 표가 없거나 가려졌으면 null */
-export async function readIsland(
-  frame: AnalyzedFrame,
-  ctx: RecognizerContext,
-): Promise<TrainingIsland | null> {
+/** 무인도의 메뉴에서 읽는 자리. 건설 계획 표의 머리글, 아래쪽의 건설 Pt 줄, 평가회까지, 합숙이 아니면 [섬 특훈] 단추와 배지 */
+export function islandAreas({ info: { area } }: AnalyzedFrame, camp: boolean): Rect[] {
+  const unit = Math.min(area.width, (area.height * 9) / 16);
+  const column = area.x + (area.width - unit) / 2;
+  const at = ([x, y, width, height]: Box, left = area.x): Rect => ({
+    x: left + x * unit,
+    y: area.y + y * unit,
+    width: width * unit,
+    height: height * unit,
+  });
+  const { x, up, half } = SPECIAL;
+  const special: Rect = {
+    x: column + (x - half) * unit,
+    y: area.y + area.height - (up - FRIENDS.digit.y) * unit,
+    width: 2 * half * unit,
+    height: (half - FRIENDS.digit.y) * unit,
+  };
+  return [
+    at(HEADER),
+    at([PLAN_LINE[0], GAIN[1], GAIN[0] + GAIN[2] - PLAN_LINE[0], LEFT[1] + LEFT[3] - GAIN[1]]),
+    at(EVAL, column),
+    ...(camp ? [] : [special]),
+  ];
+}
+
+/**
+ * 글자가 칸의 위나 아래 끝에 닿았는지(둘레의 흰 여백 8px은 뺀다). 다른 것에 걸쳐 잘린 숫자는 빠지고 나머지만 또렷하게 읽힌다
+ * (178 → 17)
+ */
+function touchesEdge({ data, width, height }: RgbaImage): boolean {
+  for (const y of [8, height - 9])
+    for (let x = 8; x < width - 8; x++) if (data[(y * width + x) * 4]! < 128) return true;
+  return false;
+}
+
+/** 화면 위에서 잰 칸을 읽는 도우미 */
+function islandCells(frame: AnalyzedFrame, ctx: RecognizerContext) {
   const { area, id } = frame.info;
   const unit = Math.min(area.width, (area.height * 9) / 16);
   const at = ([x, y, width, height]: Box, left = area.x): Rect => ({
@@ -69,6 +104,28 @@ export async function readIsland(
     for (let i = 0; i < data.length; i += 4) if (test(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
     return n * 4 > data.length * min;
   };
+  const digits = async (r: Rect) => {
+    const img = await crop(r);
+    if (!img) return null;
+    const bin = binarizeForOcr(img);
+    const read = readDigits(bin);
+    if (!read.sure || touchesEdge(bin)) return null;
+    // 흐린 글자 하나가 칸 끝에 닿으면 그 글자만 빠지고 나머지가 또렷할 수 있다(91 → 1). 조금 다르게 잘라도 같아야 한다
+    const pad = unit * 0.002;
+    const wider = await crop({ ...r, y: r.y - pad, height: r.height + 2 * pad });
+    const again = wider && readDigits(binarizeForOcr(wider));
+    return again?.sure && again.text === read.text ? Number(read.text) : null;
+  };
+  return { unit, at, crop, share, digits };
+}
+
+/** 건설 계획 표 아래의 '앞으로 n pt' 또는 '계획 달성!'. 표가 없거나 가려졌으면 null */
+async function readPlan(
+  frame: AnalyzedFrame,
+  { at, share, digits }: ReturnType<typeof islandCells>,
+): Promise<
+  (Pick<TrainingIsland, 'left'> & Required<Pick<TrainingIsland, 'goal' | 'done'>>) | null
+> {
   const isColor = (box: Box, color: readonly number[]) =>
     share(box, (...c) => colorDistance(c, color) <= 30);
   /** 버블은 왼쪽 가장자리에 붙어 머리글의 앞부분을 자주 덮는다(D202): 보이는 조각으로만 본다 */
@@ -87,34 +144,120 @@ export async function readIsland(
   };
   let goal: TrainingIsland['goal'] = null;
   for (const g of GOAL_COLORS) if (!goal && (await isColor(LEFT_BAR, g.color))) goal = g.goal;
-  const gold = !goal && (await share(DONE, isGold, DONE_MIN));
+  if (goal) return { left: await digits(at(LEFT)), goal, done: false };
+  if (!(await hasHeader())) return null;
+  const done = (await share(DONE, isGold, DONE_MIN)) || null;
+  return { left: done ? null : await digits(at(LEFT)), goal: null, done };
+}
+
+/** 훈련 메뉴의 무인도 칸. 건설 계획 표가 없거나 가려졌으면 null */
+export async function readIsland(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<TrainingIsland | null> {
+  const cells = islandCells(frame, ctx);
+  const plan = await readPlan(frame, cells);
+  if (!plan) return null;
+  const { unit, at, crop, digits } = cells;
+  const { area } = frame.info;
   const gainImg = await crop(at(GAIN));
   const gains = gainImg ? readGains(gainImg, GAIN_DIGIT * unit) : [];
-  const gain = gains.length === 1 ? gains[0]!.value : null;
-  if (!goal && !(await hasHeader())) return null;
-  const done = goal ? false : gold || null;
-  const digits = async (r: Rect) => {
-    const img = await crop(r);
-    if (!img) return null;
-    const read = readDigits(binarizeForOcr(img));
-    if (!read.sure) return null;
-    // 흐린 글자 하나가 칸 끝에 닿으면 그 글자만 빠지고 나머지가 또렷할 수 있다(91 → 1). 조금 다르게 잘라도 같아야 한다
-    const pad = unit * 0.002;
-    const wider = await crop({ ...r, y: r.y - pad, height: r.height + 2 * pad });
-    const again = wider && readDigits(binarizeForOcr(wider));
-    return again?.sure && again.text === read.text ? Number(read.text) : null;
-  };
   return {
-    gain,
-    left: done ? null : await digits(at(LEFT)),
-    goal,
-    done,
+    ...plan,
+    gain: gains.length === 1 ? gains[0]!.value : null,
     evalTurns: await digits(at(EVAL, area.x + (area.width - unit) / 2)),
   };
 }
 
+/**
+ * 육성 메인의 [레이스] 단추 왼쪽 위에 뜨는 건설 Pt("+21"). x는 숫자의 가운데(열 왼쪽에서), up은 화면 아래 끝에서. 레이스만 할 수
+ * 있는 날에는 단추가 가운데로 온다(태블릿 실측)
+ */
+const RACE_GAIN = [
+  { x: 0.7595, up: 0.234 },
+  { x: 0.333, up: 0.2555 },
+] as const;
+/**
+ * 숫자를 찾는 칸과 숫자의 높이. 오른쪽에는 단추 그림의 노란 표지판이 바로 붙어 있다. 숫자는 아이콘의 가운데에 맞춰 놓이므로,
+ * 가운데에서 slack보다 벗어났으면 한 자리가 잘린 것이다
+ */
+const RACE_CELL = { left: 0.0475, right: 0.0345, height: 0.036, digit: 0.021, slack: 0.006 };
+
+const raceCells = ({ info: { area } }: AnalyzedFrame) => {
+  const unit = Math.min(area.width, (area.height * 9) / 16);
+  const { left, right, height } = RACE_CELL;
+  return RACE_GAIN.map(({ x, up }) => {
+    const centre = area.x + (area.width - unit) / 2 + x * unit;
+    const rect: Rect = {
+      x: centre - left * unit,
+      y: area.y + area.height - (up + height / 2) * unit,
+      width: (left + right) * unit,
+      height: height * unit,
+    };
+    return { centre, rect, unit };
+  });
+};
+
+/** 육성 메인에서 읽는 무인도의 자리: '앞으로 n pt' 줄과 [레이스] 단추의 숫자 */
+export function islandMainAreas(frame: AnalyzedFrame): Rect[] {
+  const { area } = frame.info;
+  const unit = Math.min(area.width, (area.height * 9) / 16);
+  const [x, y, width, height] = PLAN_LINE;
+  return [
+    { x: area.x + x * unit, y: area.y + y * unit, width: width * unit, height: height * unit },
+    ...raceCells(frame).map((c) => c.rect),
+  ];
+}
+
+/** 육성 메인의 건설 Pt(D385). 무인도가 아니거나 계획 줄이 가려졌으면 null */
+export async function readIslandMain(
+  frame: AnalyzedFrame,
+  ctx: RecognizerContext,
+): Promise<IslandMain | null> {
+  const cells = islandCells(frame, ctx);
+  const plan = await readPlan(frame, cells);
+  if (!plan || plan.done === null) return null;
+  let raceGain: number | null = null;
+  for (const { centre, rect, unit } of raceCells(frame)) {
+    const img = await cells.crop(rect);
+    const found = img ? readGains(img, RACE_CELL.digit * unit) : [];
+    const off = found.length === 1 ? rect.x + found[0]!.x - centre : Infinity;
+    if (Math.abs(off) <= RACE_CELL.slack * unit) raceGain ??= found[0]!.value;
+  }
+  return { left: plan.left, goal: plan.goal, done: plan.done, raceGain };
+}
+
+/** 메인의 건설 Pt를 이어서 본다. 이어진 두 번이 같아야 내고, 이번 턴에 읽은 것은 가려져도 둔다 */
+export function createIslandMainReader() {
+  let turn = '';
+  let last: IslandMain | null = null;
+  let known: IslandMain | null = null;
+  return async (
+    frame: AnalyzedFrame,
+    ctx: RecognizerContext,
+    /** 턴마다 다른 값 */
+    now: string,
+  ): Promise<IslandMain | null> => {
+    if (now !== turn) {
+      turn = now;
+      last = known = null;
+    }
+    const read = await readIslandMain(frame, ctx);
+    if (!read) return known;
+    const same = (a: IslandMain | null) => a?.goal === read.goal && a.done === read.done;
+    if (last && same(last)) {
+      const keep = same(known) ? known : null;
+      const agreed = (k: 'left' | 'raceGain') =>
+        read[k] !== null && read[k] === last![k] ? read[k] : (keep?.[k] ?? null);
+      known = { ...read, left: agreed('left'), raceGain: agreed('raceGain') };
+    }
+    last = read;
+    return known;
+  };
+}
+
 /** [섬 특훈] 단추의 가운데(열 왼쪽에서, 화면 아래 끝에서)와 단추의 반 폭. 훈련 단추 다섯의 다음 자리다 */
-const SPECIAL = { x: 0.9055, up: 0.285, half: 0.075 };
+export const SPECIAL = { x: 0.9055, up: 0.285, half: 0.075 };
 /** 단추 안에서 그림의 색이 고른 자리 */
 const SPECIAL_AT = [
   [-0.045, 0.015],

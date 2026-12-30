@@ -5,4 +5,6 @@
     <color name="overlay_panel">#1A1E1B</color>
     <color name="overlay_grip">#6B706A</color>
     <color name="overlay_clickthrough">#D9AE5F</color>
+    <color name="overlay_outline_advice">#8F57C9</color>
+    <color name="overlay_line_text">#E8ECE8</color>
 </resources>

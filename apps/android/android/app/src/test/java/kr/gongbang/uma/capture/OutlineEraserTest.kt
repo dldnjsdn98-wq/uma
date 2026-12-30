@@ -124,4 +124,35 @@ class OutlineEraserTest {
             assertEquals(0, OutlineEraser.erase(img, shapes, a, 1440, 3360))
         }
     }
+
+    /** T26: 표시 칸이 선의 어느 쪽에 닿든, 걸치든, 떨어져 있든 보라색이 남지 않는다 */
+    @Test
+    fun `추천 테두리와 표시 자리를 바탕색으로 메운다`() {
+        val purple = 0xFF7B3FB2.toInt()
+        val clean = BufferedImage(1080, 1080, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until 1080) for (x in 0 until 1080) clean.setRGB(x, y, Color(90 + x / 12, 160 - y / 12, 100 + (x + y) / 40).rgb)
+        val target = Box(400, 400, 260, 240)
+        val rooms = mapOf(
+            "위" to Box(450, 340, 120, 54),
+            "위에 걸침" to Box(450, 376, 120, 42),
+            "안쪽 위" to Box(450, 400, 120, 42),
+            "안쪽 아래" to Box(450, 598, 120, 42),
+            "아래" to Box(450, 646, 120, 42),
+            "왼쪽" to Box(274, 480, 120, 42),
+            "오른쪽" to Box(666, 480, 120, 42),
+            "떨어짐" to Box(800, 700, 120, 42),
+            "모서리" to Box(380, 352, 120, 42),
+        )
+        for ((name, room) in rooms) for (a in listOf(0.8f, 0.55f)) {
+            val shape = listOf(OutlineShape.of(target, purple, "추천", 6, 90, 42, room))
+            val screen = scaled(clean, 1080, 1080)
+            draw(screen, shape, a)
+            val want = Img(scaled(clean, 720, 720)).all()
+            val shot = Img(scaled(screen, 720, 720))
+            assertEquals(name, 1, OutlineEraser.erase(shot, shape, a, 1080, 1080))
+            val got = shot.all()
+            val worst = got.indices.maxOf { k -> (0..16 step 8).maxOf { c -> kotlin.math.abs((got[k] shr c and 0xff) - (want[k] shr c and 0xff)) } }
+            assertTrue("$name $a: $worst", worst <= 6)
+        }
+    }
 }

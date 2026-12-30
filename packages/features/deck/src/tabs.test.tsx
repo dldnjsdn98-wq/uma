@@ -385,6 +385,7 @@ describe('인자 비교 탭', () => {
     await deckState.set({
       ...DEFAULT_DECK_STATE,
       mainDeck: ['30002', null, null, null, null, null],
+      skipMain: false,
     });
     render(<Page tab="compare" />);
     expect(screen.getAllByText('서포트30001 힌트').length).toBeGreaterThan(0);

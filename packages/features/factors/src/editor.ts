@@ -22,7 +22,7 @@ const touched = (ind: FactorIndividual, factors: FactorEntry[]): FactorIndividua
   complete: false,
 });
 
-const isOcr = (f: FactorEntry) =>
+export const isOcr = (f: FactorEntry) =>
   f.origin === 'ocr' || f.sources.some((s) => s.startsWith('사진 '));
 
 /** 사용자가 확인했거나 직접 넣고 고친 줄. 다시 읽은 값으로 바꾸지 않는다(D271, 재획득과 같은 규칙) */
@@ -72,9 +72,11 @@ export function addText(
   text: string,
   catalog: FactorCatalog,
 ): { individual: FactorIndividual; added: number } {
-  const rows = parseFactorText(text, { source: '텍스트', makeId: () => createId('r') }).map((r) =>
-    suggestFactorName(r, catalog),
-  );
+  const rows = parseFactorText(text, {
+    source: '텍스트',
+    makeId: () => createId('r'),
+    catalog,
+  }).map((r) => suggestFactorName(r, catalog));
   if (!rows.length) return { individual: ind, added: 0 };
   return {
     individual: touched(ind, mergeFactors([...ind.factors, ...rows], catalog).factors),
@@ -164,6 +166,20 @@ export function confirmAll(ind: FactorIndividual): { individual: FactorIndividua
   });
   return { individual: count ? { ...ind, factors } : ind, count };
 }
+
+/** 이대로는 확인할 수 없는 줄: 이름이 비었거나 별을 모르거나 별 수가 엇갈린다 */
+export const unsettledRows = (ind: FactorIndividual): FactorEntry[] =>
+  ind.factors.filter((f) => !f.name.trim() || !isValidStars(f.stars) || f.conflict);
+
+/** 모든 줄과 전체 목록을 확인했는지 */
+export const isAllConfirmed = (ind: FactorIndividual): boolean =>
+  ind.complete && ind.factors.every((f) => f.reviewed);
+
+/** 사용자가 전부 보고 맞다고 했다: 모든 줄과 '전체 목록 확인'을 함께 켠다. 확인할 수 없는 줄이 있으면 null */
+export const confirmWhole = (ind: FactorIndividual): FactorIndividual | null =>
+  ind.factors.length && !unsettledRows(ind).length
+    ? { ...confirmAll(ind).individual, complete: true }
+    : null;
 
 /** 사진이 바뀌면 합성본을 버리고 "전체 목록 확인"을 푼다 */
 const withImages = (ind: FactorIndividual, images: string[]): FactorIndividual => ({

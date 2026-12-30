@@ -10,10 +10,14 @@ import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 
 export { isKey, pointGap, shortfalls, usesTargets } from './rules.ts';
 export * from './actions.ts';
+export * from './choice-bond.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
+export { hasOutingChoice, outingChoice } from './outing-choice.ts';
 export { litTrainings, markComparison, pressedFacts } from './trainings.ts';
-export { scenarioPlan, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
+export { comingPt } from './fixed.ts';
+export { goalFans, knownFans, type KnownFans } from './fans.ts';
+export { scenarioPlan, specialReady, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
 export {
   BOND_LAST_TURN,
   BOND_MIN,
@@ -22,9 +26,11 @@ export {
   FAN_MILESTONES,
   LOW_TRAINING_PT,
   OUTING_FROM_TURN,
+  LAST_CAMP_FAIL,
   SAFE_FAIL,
   SPECIAL_FRIENDS,
 } from './limits.ts';
+export type { SkillBonusInput } from './skill-bonus.ts';
 export { ADVICE_GROUPS, FACTOR_POINTS, TRAINING_POINTS } from './types.ts';
 export type {
   Advice,
@@ -38,6 +44,7 @@ export type {
   EntryChoice,
   StatGap,
   TrainingMenuRead,
+  SpecialGains,
   TrainingFacts,
   TrainingPoint,
   TurnChoice,
@@ -69,11 +76,12 @@ export function trainingAdvice(
   // 이번에 채우는 훈련을 말했으면 되풀이하지 않는다
   const plan = [pick, alt].some((c) => c?.kind === 'training' && c.facts.plan != null);
   // 비교 표가 목표 칸을 보이면 모자란 스탯은 그것이 대신한다
-  const filled =
-    !off.has('compare') &&
-    !!compareTrainings(input.menus ?? [], shortfalls(input))?.rows.some(
-      (r) => r.status === 'read' && r.fill != null,
-    );
+  const table = off.has('compare')
+    ? null
+    : compareTrainings(input.menus ?? [], shortfalls(input), input.specialGains);
+  const filled = [...(table?.rows ?? []), ...(table?.special ? [table.special] : [])].some(
+    (r) => r.status === 'read' && r.fill != null,
+  );
   return {
     ...(off.has('scenario')
       ? {}

@@ -27,6 +27,8 @@ const DONE_WIDTH = [0.09, 0.116] as const;
 const ENTRY_WIDTH = [0.14, 0.17] as const;
 /** 사람 그림(분홍)의 최소 넓이(열 폭의 제곱 대비) */
 const ICON_MIN = 0.00015;
+/** 사람 그림의 열이면 줄 높이의 이만큼은 분홍이다 */
+const ICON_COLUMN = 0.2;
 /** 숫자 뒤 '명'의 폭. 숫자 하나와 쉼표가 차지하는 폭 */
 const UNIT_WIDTH = [0.015, 0.023] as const;
 const DIGIT_PITCH = 0.0137;
@@ -38,11 +40,18 @@ const UNIT_ERROR = 0.2;
 const MAX_TRIES = 3;
 
 type Color = [number, number, number];
-const isInk = ([r, g, b]: Color) => Math.min(r, g, b) < 170;
-const isOrange = ([r, g, b]: Color) =>
-  r >= 215 && g <= 175 && b <= 130 && r - g >= 70 && g - b >= 15;
-const isPink = ([r, g, b]: Color) =>
-  r >= 230 && g >= 95 && g <= 165 && b >= 95 && b <= 165 && Math.abs(g - b) <= 25;
+/**
+ * 앱의 프레임은 JPEG 90이라 색이 2×2로 뭉쳐 번진다. 작은 글자의 획은 밝기로 가르고, 색은 주황·분홍·갈색을 구별하는 데만
+ * 쓴다(D331)
+ */
+const luma = ([r, g, b]: Color) => r * 0.299 + g * 0.587 + b * 0.114;
+const isInk = (c: Color) => luma(c) < 190;
+/** 초록이 빨강과 파랑 사이의 어디쯤인지: 주황 0.37, 분홍 0 */
+const hue = ([r, g, b]: Color) => (g - b) / Math.max(1, r - b);
+const isOrange = (c: Color) =>
+  c[0] >= 200 && luma(c) < 195 && c[0] - c[2] >= 90 && c[0] - c[1] >= 45 && hue(c) >= 0.17;
+const isPink = (c: Color) =>
+  c[0] >= 215 && luma(c) < 195 && c[0] - c[2] >= 60 && c[0] - c[1] >= 60 && hue(c) < 0.17;
 
 /** 그림의 행 범위(칸 높이 대비) 안에서 test에 맞는 점의 수와 왼쪽·오른쪽 끝(열) */
 function find(img: RgbaImage, [from, to]: readonly [number, number], test: (c: Color) => boolean) {
@@ -60,12 +69,34 @@ function find(img: RgbaImage, [from, to]: readonly [number, number], test: (c: C
   return { count, left, right };
 }
 
+/** 사람 그림: 분홍이 이어진 열 가운데 가장 넓은 것. 주황 글자의 가장자리도 군데군데 분홍으로 번진다. 없으면 null */
+function findIcon(img: RgbaImage, unit: number): { left: number; right: number } | null {
+  const [top, bottom] = LINES.lower.map((v) => Math.round(v * img.height)) as [number, number];
+  const counts = Array.from({ length: img.width }, (_, x) => {
+    let n = 0;
+    for (let y = top; y < bottom; y++) {
+      const i = (y * img.width + x) * 4;
+      if (isPink([img.data[i]!, img.data[i + 1]!, img.data[i + 2]!])) n++;
+    }
+    return n;
+  });
+  let best = { left: 0, right: -1, count: 0 };
+  let run = { ...best };
+  counts.forEach((n, x) => {
+    if (n < (bottom - top) * ICON_COLUMN) return void (run = { left: x + 1, right: x, count: 0 });
+    run = { left: run.left, right: x, count: run.count + n };
+    if (run.count > best.count) best = run;
+  });
+  return best.count >= ICON_MIN * unit * unit ? best : null;
+}
+
 /** 열 left~right의 주황 글자가 '명'인지. 다른 단위(성적 Pt 등)면 팬 수가 아니다 */
 function isPeople(img: RgbaImage, left: number, right: number): boolean {
   const ink = (x: number, y: number) => {
     const i = (y * img.width + x) * 4;
-    // 줄어들며 옅어진 획도 조금 센다: 파랑 채널이 흰 바탕(255)과 주황(40) 사이에서 어디인지
-    return Math.min(1, Math.max(0, (255 - img.data[i + 2]!) / 200));
+    // 줄어들며 옅어진 획도 조금 센다: 밝기가 흰 바탕(255)과 주황(131) 사이에서 어디인지
+    const l = luma([img.data[i]!, img.data[i + 1]!, img.data[i + 2]!]);
+    return Math.min(1, Math.max(0, (255 - l) / 116));
   };
   const rows: number[] = [];
   for (let y = Math.round(LINES.lower[0] * img.height); y < LINES.lower[1] * img.height; y++)
@@ -106,7 +137,13 @@ function readFans(img: RgbaImage, iconRight: number, unit: number): number | nul
   });
   // 맨 끝에 이어진 열이 '명'이다. 앞의 숫자와 붙어 보이면 폭이 넘는다
   const end = inked.lastIndexOf(true);
-  const last = inked.lastIndexOf(false, end) + 1;
+  let last = inked.lastIndexOf(false, end) + 1;
+  // 흐리면 'ㅁ'의 세로획 사이가 끊긴다: 폭이 모자라면 앞의 열까지 합쳐 본다. '명'인지는 모양으로 확인한다
+  while (end >= 0 && last > 0 && (end + 1 - last) / unit < UNIT_WIDTH[0]) {
+    const before = inked.lastIndexOf(true, last - 1);
+    if (before < 0) break;
+    last = inked.lastIndexOf(false, before) + 1;
+  }
   const width = (end + 1 - last) / unit;
   const first = inked.indexOf(true);
   if (end < 0 || first >= last || width < UNIT_WIDTH[0] || width > UNIT_WIDTH[1]) return null;
@@ -116,7 +153,9 @@ function readFans(img: RgbaImage, iconRight: number, unit: number): number | nul
     const at = ((top + y) * img.width + from) * 4;
     data.set(img.data.subarray(at, at + last * 4), y * inked.length * 4);
   }
-  const { text, sure } = readDigits(binarizeForOcr({ width: inked.length, height, data }));
+  const { text, sure } = readDigits(binarizeForOcr({ width: inked.length, height, data }), {
+    small: true,
+  });
   if (!sure) return null;
   // 흐린 숫자 하나가 통째로 빠져도 나머지는 또렷할 수 있다(3,752 → 752)
   const span = inked.lastIndexOf(true, last - 1) + 1 - first;
@@ -129,9 +168,9 @@ type Line = Pick<HudGoal, 'status' | 'fansLeft'>;
 const UNKNOWN: Line = { status: null, fansLeft: null };
 
 function readLower(img: RgbaImage, unit: number): Line {
-  const icon = find(img, LINES.lower, isPink);
+  const icon = findIcon(img, unit);
   const orange = find(img, LINES.lower, isOrange);
-  if (icon.count >= ICON_MIN * unit * unit)
+  if (icon)
     return orange.right > icon.right
       ? { status: 'short', fansLeft: readFans(img, icon.right, unit) }
       : UNKNOWN;

@@ -3,7 +3,7 @@ import type { IconName } from '@uma/schema';
 import type { Advice, TurnChoice, TurnPlan } from '@uma/domain/training-advice';
 import { STAT_KEYS, type StatName } from '@uma/domain/training';
 import { m } from '../messages.ts';
-import { choiceText } from './choice-text.ts';
+import { choiceText, cutName } from './choice-text.ts';
 
 export interface AdviceView {
   kind: Advice['kind'] | TurnChoice['kind'];
@@ -26,7 +26,10 @@ const list = (names: readonly string[]) => m.advice.more(names[0]!, names.length
 type SupportName = (id: string) => string | undefined;
 
 /** 턴을 쓰지 않는 알림 */
-export function adviceView(a: Advice, supportName: SupportName): AdviceView {
+export function adviceView(
+  a: Advice,
+  support: { full: SupportName; short: SupportName },
+): AdviceView {
   const t = m.advice;
   switch (a.kind) {
     case 'island-plan':
@@ -46,21 +49,45 @@ export function adviceView(a: Advice, supportName: SupportName): AdviceView {
         title: t.statGap.title(statName(a.first.stat)),
         reason:
           t.statGap.reason(a.first.gap) + (a.second ? t.statGap.next(statName(a.second.stat)) : ''),
-        help: t.statGap.help(a.first.target),
+        help: t.statGap.help(a.first.target, a.first.coming),
       };
-    case 'buy-skills':
+    case 'buy-skills': {
+      const b = t.buySkills;
+      const cards = (a.bonusCards ?? []).map((c) =>
+        b.card(c, support.short(c.supportId) ?? m.unknownCard),
+      );
+      const base = { kind: a.kind, icon: 'coins' } as const;
+      if (!a.early)
+        return {
+          ...base,
+          title: b.title,
+          reason: b.reason(list(a.names), a.skillPt),
+          help: a.ending ? b.endingHelp : [b.help, ...cards].join('. '),
+        };
+      const { card, names, learned } = a.early;
+      const short = support.short(card.supportId) ?? m.unknownCard;
+      const count =
+        learned && (learned.count || !learned.more)
+          ? b.learned(learned.count, learned.more, card.maxSkills)
+          : '';
       return {
-        kind: a.kind,
-        icon: 'coins',
-        title: t.buySkills.title,
-        reason: t.buySkills.reason(list(a.names), a.skillPt),
-        help: a.ending ? t.buySkills.endingHelp : t.buySkills.help,
+        ...base,
+        title: b.early(m.advice.more(cutName(names[0]!), names.length - 1)),
+        reason: b.earlyReason(card, cutName(short), count),
+        help: [
+          b.earlyHelp,
+          ...cards,
+          ...(count ? [b.counted] : []),
+          ...(learned?.more ? [b.unsure] : []),
+          b.all(a.names.join(', '), a.skillPt),
+        ].join('. '),
       };
+    }
     case 'key-events':
       return {
         kind: a.kind,
         icon: 'star',
-        title: t.keyEvents.title(supportName(a.supportId) ?? m.unknownCard),
+        title: t.keyEvents.title(support.full(a.supportId) ?? m.unknownCard),
         reason: list(a.names),
         help: t.keyEvents.help,
       };
@@ -97,9 +124,9 @@ export function planViews(
   ];
   const top = pick && choice(pick, 'pick');
   return [
-    ...(first ? [{ ...adviceView(first, support.full), first: true as const }] : []),
+    ...(first ? [{ ...adviceView(first, support), first: true as const }] : []),
     ...(top ? [{ ...top, help: [top.help, ...note].join('. ') }] : []),
     ...(alt ? [choice(alt, 'alt')] : []),
-    ...notes.map((a) => adviceView(a, support.full)),
+    ...notes.map((a) => adviceView(a, support)),
   ];
 }

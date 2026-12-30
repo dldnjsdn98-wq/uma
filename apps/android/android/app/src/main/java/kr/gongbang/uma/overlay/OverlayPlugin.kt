@@ -95,12 +95,18 @@ class OverlayPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun setColorMode(call: PluginCall) = ui(call) {
+        OverlayController.setColorMode(context, call.getString("mode") ?: "system")
+        call.resolve()
+    }
+
+    @PluginMethod
     fun setClickThrough(call: PluginCall) = ui(call) {
         OverlayController.setClickThrough(call.getBoolean("on", false) == true)
         call.resolve()
     }
 
-    /** 게임 화면 위 테두리(TRN-12): outlines [{ rect: { x, y, w, h }, tone, label }], 빈 목록이면 지운다 → { drawn } */
+    /** 게임 화면 위 테두리(TRN-12): outlines [{ rect: { x, y, w, h }, tone, label, tag? }], 빈 목록이면 지운다 → { drawn } */
     @PluginMethod
     fun setOutlines(call: PluginCall) = ui(call) {
         val list = call.getArray("outlines")?.toList<org.json.JSONObject>().orEmpty().map { o ->
@@ -110,11 +116,24 @@ class OverlayPlugin : Plugin() {
                 r.getDouble("y"),
                 r.getDouble("w"),
                 r.getDouble("h"),
-                required = o.optString("tone") == "required",
-                label = o.optString("label").take(LABEL_MAX),
+                OutlineTone.of(o.optString("tone")),
+                o.optString("label").take(LABEL_MAX),
+                o.optJSONObject("tag")?.let { t -> doubleArrayOf(t.getDouble("x"), t.getDouble("y"), t.getDouble("w"), t.getDouble("h")) },
             )
         }
         call.resolve(JSObject().put("drawn", OutlineOverlay.set(context, list)))
+    }
+
+    /** 버블 옆 한 줄(T26): line { text, detail?, avoid: [[x, y, w, h]], soft: [[…]] }, 없으면 지운다 → { shown } */
+    @PluginMethod
+    fun setBubbleLine(call: PluginCall) = ui(call) {
+        val line = call.getObject("line")
+        fun boxes(name: String): List<DoubleArray> {
+            val list = line?.optJSONArray(name) ?: return emptyList()
+            return (0 until list.length()).map { i -> list.getJSONArray(i).let { a -> DoubleArray(4, a::getDouble) } }
+        }
+        val text = line?.optString("text")?.ifBlank { null }
+        call.resolve(JSObject().put("shown", OverlayController.setLine(text, boxes("avoid"), boxes("soft"), line?.optString("detail")?.ifBlank { null })))
     }
 
     private companion object {

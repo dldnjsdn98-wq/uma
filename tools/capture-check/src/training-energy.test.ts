@@ -112,3 +112,25 @@ it('회복하는 훈련을 골라도 메인에서 읽은 체력을 지키고, �
   expect(new Set(await energies([main, wisdom, wisdom, main]))).toEqual(new Set([before]));
   expect(await energies([wisdom])).toEqual([null]);
 });
+
+/** main의 체력 막대만 from의 것으로 바꾼 화면 */
+function withBar(main: RgbaImage, from: RgbaImage): RgbaImage {
+  const data = new Uint8ClampedArray(main.data);
+  for (let y = BAR.top; y < BAR.top + BAR.height; y++) {
+    const a = (y * main.width + BAR.left) * 4;
+    data.set(from.data.subarray(a, a + BAR.width * 4), a);
+  }
+  return { ...main, data };
+}
+
+it('메뉴가 뜨는 첫 프레임의 예상 체력은 내지 않고, 이어진 두 프레임이 같으면 받는다(D396)', async () => {
+  const [main, other] = [await load('hud_left05'), await load('hud_left09')];
+  const [[now], [next]] = [await energies([main]), await energies([other])];
+  expect(Math.abs(next! - now!)).toBeGreaterThan(6);
+  // 메뉴가 뜨는 중: [돌아간다]는 아직 없고 막대만 훈련 뒤의 값이다
+  const opening = withBar(main, other);
+  const menu = withBar(await load('training_menu'), other);
+  expect(new Set(await energies([main, main, opening, menu, menu, main]))).toEqual(new Set([now]));
+  // 이벤트로 정말 바뀌었으면 받는다
+  expect((await energies([main, main, opening, opening])).at(-1)).toBe(next);
+});

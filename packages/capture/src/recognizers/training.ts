@@ -13,5 +13,6 @@ export { trainingEventRecognizer } from './training-event.ts';
 export { trainingHintRecognizer } from './training-hint.ts';
 export { trainingSkillsRecognizer } from './training-skills.ts';
 export { trainingLearnedRecognizer } from './training-learned.ts';
+export { trainingSpotsRecognizer } from './training-spots.ts';
 export { trainingStartRecognizer } from './training-start.ts';
 export { trainingCover, type TrainingCover } from './training-cover.ts';

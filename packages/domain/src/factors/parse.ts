@@ -10,11 +10,29 @@ export const isValidStars = (n: unknown): n is FactorStars =>
 /** 줄 끝 별 표기: ★2, 2성, 2★, ★★★ / ***, 공백 2 */
 const STAR_SUFFIX = /(?:[★☆*]\s*([1-3])|([1-3])\s*(?:성|[★☆])|([★*]{1,3})|\s+([1-3]))\s*$/;
 
-/** 한 줄의 이름과 별 수 */
-export function splitStars(line: string): { name: string; stars: FactorStars | null } {
+/** 이름에 바로 붙은 별 수('풀 스로틀2'). 앞이 숫자면 이름의 일부다('S2000', '… 204262') */
+const ATTACHED_STARS = /(?<=[^\d\s])([1-3])$/;
+
+/**
+ * 한 줄의 이름과 별 수. isName(사전에 있는 이름인지)을 주면 이름에 바로 붙은 별 수도 읽고, 숫자로 끝나는 진짜 이름
+ * ('U=ma2')은 나누지 않는다. 사진에서 읽은 글자는 끝의 숫자가 잡음일 수 있어 주지 않는다
+ */
+export function splitStars(
+  line: string,
+  isName?: (name: string) => boolean,
+): { name: string; stars: FactorStars | null } {
   const raw = line.trim();
+  if (isName?.(raw)) return { name: raw, stars: null };
+  // 끝의 숫자를 떼면 아는 이름이면 그 숫자가 별이다('S2000 2', 'Do!sirak-magic☆2')
+  const digit = isName && raw.match(/\s*([1-3])$/);
+  if (digit && isName!(raw.slice(0, digit.index)))
+    return { name: raw.slice(0, digit.index), stars: Number(digit[1]) as FactorStars };
   const m = raw.match(STAR_SUFFIX);
-  if (!m) return { name: raw, stars: null };
+  if (!m) {
+    const attached = isName ? raw.match(ATTACHED_STARS) : null;
+    if (!attached) return { name: raw, stars: null };
+    return { name: raw.slice(0, attached.index), stars: Number(attached[1]) as FactorStars };
+  }
   const stars = Number(m[1] || m[2] || m[4] || m[3]!.length) as FactorStars;
   return { name: raw.slice(0, m.index).trim(), stars };
 }
@@ -25,6 +43,8 @@ export interface ParseOptions {
   /** 줄마다 id를 만든다(기본: `${source}:${i}`) */
   makeId?: (i: number) => string;
   origin?: FactorEntry['origin'];
+  /** 인자 사전. 주면 '풀 스로틀2'처럼 빈칸 없는 별 수도 읽는다 */
+  catalog?: Pick<FactorCatalog, 'get'>;
 }
 
 /**
@@ -39,7 +59,7 @@ export function parseFactorText(text: string, opts: ParseOptions = {}): FactorEn
     .map((s) => s.trim())
     .filter(Boolean)
     .forEach((raw, i) => {
-      const { name, stars } = splitStars(raw);
+      const { name, stars } = splitStars(raw, opts.catalog && ((n) => !!opts.catalog!.get(n)));
       if (!name) return;
       out.push({
         id: opts.makeId ? opts.makeId(i) : `${source}:${i}`,

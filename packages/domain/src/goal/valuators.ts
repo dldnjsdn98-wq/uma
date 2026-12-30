@@ -102,6 +102,8 @@ export interface EffectSummary {
   healPct: number;
   /** 레인 이동·시야·출발 */
   position: number;
+  /** 회복이 주된 효과인지(다른 효과가 함께 있을 때, isHealMain) */
+  healMain?: boolean;
 }
 
 const EMPTY_EFFECTS: EffectSummary = {
@@ -165,6 +167,24 @@ function groupEffects(g: SkillDetail['groups'][number], distance: number): Effec
   return s;
 }
 
+/**
+ * 회복에 다른 효과가 붙은 스킬에서 회복이 주된 효과인지(D361). 둘 다 맞아야 한다:
+ * - 효과 목록에서 회복이 먼저다. 순서가 게임 설명문과 같다("지구력을 회복하고 속도가 상승한다")
+ * - 회복의 세기가 속도·가속의 세기보다 약하지 않다. 설명문의 단계(약간·다소·표시 없음·많이)는
+ *   회복 1.5·3.5·5.5·7.5%, 속도 0.15·0.25·0.35·0.45m/s라, 속도 0.1m/s를 회복 1%와 견준다
+ * 다른 주자를 느리게 하는 효과는 견주지 않는다(혜안: "힘이 덜 들게 되고 앞의 속도를 다소 떨어트린다").
+ * 지속시간은 보지 않는다. 거리에 비례해서 같은 스킬의 분야가 코스마다 달라진다.
+ */
+function isHealMain({ effects }: SkillDetail['groups'][number]): boolean {
+  const [first] = effects;
+  if (first?.type !== E.heal || !isSelf(first.target)) return false;
+  const moves = effects
+    .filter((e) => isSelf(e.target) && MOVE_TYPES.has(e.type))
+    .map((e) => e.value / 1000);
+  return first.value / 100 >= Math.max(0, ...moves);
+}
+const MOVE_TYPES: ReadonlySet<number> = new Set([E.currentSpeed, E.targetSpeed, E.accel]);
+
 const magnitude = (s: EffectSummary) =>
   HEURISTIC.speed * s.speed +
   HEURISTIC.current * s.current +
@@ -181,16 +201,18 @@ export function analyzeEffects(
 ): EffectSummary {
   if (!detail || detail.groups.length === 0) return EMPTY_EFFECTS;
   let best = EMPTY_EFFECTS;
+  let main: SkillDetail['groups'][number] | null = null;
   for (const g of detail.groups) {
     const s = groupEffects(g, distance);
-    if (magnitude(s) > magnitude(best)) best = s;
+    if (magnitude(s) > magnitude(best)) [best, main] = [s, g];
   }
-  return best;
+  return main && isHealMain(main) ? { ...best, healMain: true } : best;
 }
 
 /** 분야(균형 규칙 단위) */
 export function skillCategory(effects: EffectSummary, harm?: SkillHarm | null): SkillCategory {
-  if (harm === 'debuff') return 'debuff';
+  // 회복하면서 다른 주자도 느리게 하는 스킬(혜안)은 회복이다. 디버프 금지 판정은 harm으로 따로 한다
+  if (harm === 'debuff' && !effects.healMain) return 'debuff';
   const parts: [SkillCategory, number][] = [
     ['speed', HEURISTIC.speed * effects.speed + HEURISTIC.current * effects.current],
     ['acceleration', HEURISTIC.accel * effects.accel],
@@ -198,7 +220,7 @@ export function skillCategory(effects: EffectSummary, harm?: SkillHarm | null): 
     ['position', effects.position * 0.5],
   ];
   const [cat, v] = parts.reduce((a, b) => (b[1] > a[1] ? b : a));
-  if (effects.healPct > 0 && v < 0.2) return 'recovery';
+  if (effects.healPct > 0 && (v < 0.2 || effects.healMain)) return 'recovery';
   return v > 0 ? cat : effects.healPct > 0 ? 'recovery' : 'other';
 }
 

@@ -1,8 +1,8 @@
 /** 출주표(사용자가 정한 턴별 레이스). 추천에 쓰는 것은 `training-advice`가 한다 */
 import type { Race } from '@uma/schema/data';
 import { distanceType, type DistanceType } from '../race/index.ts';
-import type { RaceEntry, TrainingEntry } from './session-types.ts';
-import { DEBUT_TURN } from './text.ts';
+import type { RaceEntry, TrainingEntry, TrainingPurpose } from './session-types.ts';
+import { DEBUT_TURN, textKey } from './text.ts';
 import { UNKNOWN_TURN } from './turns.ts';
 
 /** 턴마다 하나(뒤의 것), 턴 순. 기록은 느슨하게 저장하므로 모양이 다른 줄은 버린다 */
@@ -19,7 +19,7 @@ export function cleanEntries(entries: readonly RaceEntry[]): RaceEntry[] {
 }
 
 /** 파이널즈 앞 마지막 턴(시니어급 12월 후반) */
-const LAST_TURN = 72;
+export const LAST_TURN = 72;
 /** 맞는 적성으로 보는 기준: 마장과 거리가 모두 A(추천 행동의 레이스와 같다) */
 const FIT_APTITUDE = 7;
 const GRADES: readonly Race['grade'][] = ['G1', 'G2', 'G3', 'OP', 'Pre-OP'];
@@ -42,6 +42,22 @@ export interface TurnRaces {
   picked: string | null;
 }
 
+/** 레이스가 열리는 턴들 */
+const turnsOf = (r: Race): number[] =>
+  r.schedule.map((s) => (s.year - 1) * 24 + (s.month - 1) * 2 + s.half);
+
+/**
+ * 이름(다른 표기 포함)과 턴으로 레이스를 찾는다. 다른 표기가 다른 레이스의 이름과 같을 수 있어 그 턴에 열리는 것이 먼저고,
+ * 없으면 이름이 같은 것이다
+ */
+export function findRace(races: readonly Race[], name: string, turn: number): Race | null {
+  const key = textKey(name);
+  if (!key) return null;
+  const named = races.filter((r) => textKey(r.nameKo) === key);
+  const same = [...named, ...races.filter((r) => r.aliases?.some((a) => textKey(a) === key))];
+  return same.find((r) => turnsOf(r).includes(turn)) ?? named[0] ?? null;
+}
+
 /** 출주표를 고칠 목록: 데뷔 뒤부터 파이널즈 앞까지, 고를 것이 있는 턴만. 이미 고른 레이스는 거르지 않는다 */
 export function raceTable(
   races: readonly Race[],
@@ -55,8 +71,7 @@ export function raceTable(
       (minor || isGraded(r)) &&
       (!aptitudes ||
         Math.min(aptitudes[r.terrain], aptitudes[distanceType(r.distance)]) >= FIT_APTITUDE);
-    for (const s of r.schedule) {
-      const turn = (s.year - 1) * 24 + (s.month - 1) * 2 + s.half;
+    for (const turn of turnsOf(r)) {
       if (turn <= DEBUT_TURN || turn > LAST_TURN) continue;
       if (shown || picked.get(turn) === r.id) byTurn.set(turn, [...(byTurn.get(turn) ?? []), r]);
     }
@@ -88,8 +103,14 @@ export interface PastRun {
   log: readonly TrainingEntry[];
 }
 
-/** 같은 육성마의 가장 최근 출주표. 비어 있는 것은 건너뛴다. 없으면 null */
-export function lastEntries(runs: readonly PastRun[], trainee: string | null): RaceEntry[] | null {
+/** 지난 육성의 출주표와 그때의 목적 */
+export interface PastPlan {
+  entries: RaceEntry[];
+  purpose: TrainingPurpose | null;
+}
+
+/** 같은 육성마의 가장 최근 출주표와 그 육성의 목적. 출주표가 비어 있는 것은 건너뛴다. 없으면 null */
+export function lastPlan(runs: readonly PastRun[], trainee: string | null): PastPlan | null {
   if (!trainee) return null;
   const mine = runs
     .filter((r) => r.trainee === trainee)
@@ -97,7 +118,13 @@ export function lastEntries(runs: readonly PastRun[], trainee: string | null): R
   for (const { log } of mine) {
     const last = log.findLast((e) => e.kind === 'race-entries');
     const entries = last ? cleanEntries(last.entries) : [];
-    if (entries.length) return entries;
+    if (!entries.length) continue;
+    const purpose = log.findLast((e) => e.kind === 'set-purpose')?.purpose;
+    return { entries, purpose: purpose === 'main' || purpose === 'factor' ? purpose : null };
   }
   return null;
 }
+
+/** 그 가운데 출주표만 */
+export const lastEntries = (runs: readonly PastRun[], trainee: string | null): RaceEntry[] | null =>
+  lastPlan(runs, trainee)?.entries ?? null;
