@@ -295,6 +295,53 @@ describe('저장 실패(D22)', () => {
 });
 
 describe('구매 일정 저장이 느릴 때', () => {
+  afterEach(() => persisted(futurePlanStore).update((c) => ({ ...c, purchases: [] })));
+
+  it('화면이 바뀌기 전에 잇달아 고쳐도 앞의 변경을 되살리거나 잃지 않는다(D460)', async () => {
+    const plan = persisted(futurePlanStore);
+    const buy = (id: string) => ({
+      id,
+      packageId: 'daily-jewel-pack',
+      from: null,
+      to: null,
+      count: null,
+    });
+    const ids = () => plan.value.value.purchases.map((e) => e.id);
+    await plan.update((c) => ({ ...c, purchases: ['a', 'b', 'c'].map(buy) }));
+    await open('plan');
+    await click(openState());
+    const remove = () => screen.getAllByRole('button', { name: '구매 일정 지우기' });
+    const [first, second] = remove();
+    await act(async () => {
+      fireEvent.click(first!);
+      fireEvent.click(second!);
+    });
+    await waitFor(() => expect(ids()).toEqual(['c']));
+
+    // 지우자마자 추가: 지운 줄이 돌아오지 않는다
+    await act(async () => {
+      fireEvent.click(remove()[0]!);
+      fireEvent.click(screen.getByTestId('purchase-add'));
+    });
+    await waitFor(() => expect(ids()).toHaveLength(1));
+    expect(ids()).not.toContain('c');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('purchase-add')).toHaveProperty('disabled', false),
+    );
+
+    // 다른 곳에서 바뀐 뒤 화면이 따라오기 전에 고쳐도 그 변경을 지킨다
+    const [mine] = ids();
+    await click(within(dialog()).getAllByRole('row')[1]!);
+    await type(screen.getByTestId('purchase-from'), '2027-01-10');
+    await act(async () => {
+      void plan.update((c) => ({ ...c, purchases: [...c.purchases, buy('other')] }));
+      fireEvent.click(screen.getByTestId('purchase-add'));
+    });
+    await waitFor(() => expect(ids()).toEqual([mine, 'other']));
+    expect(plan.value.value.purchases[0]!.from).toBe('2027-01-10');
+  });
+
   it('저장하는 동안 새로 넣은 값은 지우지 않는다', async () => {
     await open('plan');
     await click(openState());
