@@ -117,6 +117,7 @@ function Option({
                 src={assetUrl('supports', row.cardId, 48, ASSET_BASE)}
                 alt={supportLabel(data, row.cardId)}
                 size={48}
+                ratio={0.75}
                 owned={row.owned || row.rental}
                 onClick={() => onPick(row.cardId)}
                 overlay={
