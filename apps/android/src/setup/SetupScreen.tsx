@@ -7,16 +7,19 @@ import {
 } from '@uma/platform';
 import { Badge, Button, HelpIcon, PageHeader } from '@uma/ui';
 import { M } from './messages.ts';
-import { requiredOf } from './needs-setup.ts';
+import { nextRequired, requiredOf } from './needs-setup.ts';
 import './setup.css';
 
 /**
  * 권한·배터리 최적화 예외 안내와 첫 캡처 점검(T19). 처음 실행할 때와 권한이 빠졌을 때 앱 대신 먼저 뜬다.
+ * 제목과 큰 버튼은 지금 할 일 하나를 말한다(docs/05 6장): 남은 필수가 있으면 그것을 허용하기, 다 했으면 [앱 열기].
  * 필수(알림, 다른 앱 위에 표시) → 권장(배터리 최적화 예외) → 시험(화면 캡처, 버블). 무엇이 남았든 [앱 열기]로 넘어갈 수 있다.
  */
 
 function Row(props: {
   label: string;
+  /** 이름 아래 한 줄: 왜 필요한지 */
+  use: string;
   help: string;
   /** 줄 아래에 바로 보이는 설명(문제가 생겼을 때) */
   note?: string | undefined;
@@ -24,9 +27,12 @@ function Row(props: {
 }) {
   return (
     <div class="uma-shell-settings__row">
-      <span class="uma-shell-settings__label">
-        {props.label}
-        <HelpIcon label={`${props.label} 도움말`}>{props.help}</HelpIcon>
+      <span class="android-setup__name">
+        <span class="uma-shell-settings__label">
+          {props.label}
+          <HelpIcon label={`${props.label} 도움말`}>{props.help}</HelpIcon>
+        </span>
+        <span class="uma-row__desc">{props.use}</span>
       </span>
       <span class="uma-shell-settings__actions">{props.children}</span>
       {props.note && (
@@ -47,13 +53,13 @@ function Group(props: { title: string; children: ComponentChildren }) {
   );
 }
 
-function Allow(props: { ok: boolean; optional?: boolean; onAllow: () => void }) {
+function Allow(props: { ok: boolean; onAllow: () => void }) {
   return props.ok ? (
     <Badge tone="ok" icon="check">
       {M.allowed}
     </Badge>
   ) : (
-    <Button size="sm" variant={props.optional ? 'secondary' : 'primary'} onClick={props.onAllow}>
+    <Button size="sm" onClick={props.onAllow}>
       {M.allow}
     </Button>
   );
@@ -71,7 +77,7 @@ type CaptureState =
     };
 
 /**
- * 캡처 점검(완료 기준 1): [시험]으로 캡처를 켜고, 게임으로 가서 몇 초 뒤 돌아와 [확인]을 누른다.
+ * 캡처 점검(완료 기준 1): [시험하기]로 캡처를 켜고, 게임으로 가서 몇 초 뒤 돌아와 [결과 보기]를 누른다.
  * 네이티브가 본 프레임 수와 거의 검은 프레임 수만 센다(그림은 남기지 않음). 검은 프레임이 있으면 게임이 캡처를 막는 것.
  */
 function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
@@ -98,24 +104,31 @@ function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
       setBusy(false);
     }
   };
-  const blocked = r.state === 'done' && r.black > 0;
+  const note =
+    r.state === 'none'
+      ? M.captureNoneNote
+      : r.state !== 'done'
+        ? undefined
+        : r.black > 0
+          ? M.captureBlackNote(r.black, r.frames)
+          : M.captureOkNote(r.width, r.height, r.frames, r.area);
   return (
-    <Row label={M.capture} help={M.captureHelp} note={blocked ? M.captureBlackHelp : undefined}>
+    <Row label={M.capture} use={M.captureUse} help={M.captureHelp} note={note}>
       {r.state === 'done' && r.black === 0 && (
         <Badge tone="ok" icon="check">
-          {M.captureOk(r.width, r.height, r.frames, r.area)}
+          {M.captureOk}
         </Badge>
       )}
       {r.state === 'done' && r.black > 0 && (
         <Badge tone="danger" icon="warning">
-          {M.captureBlack(r.black, r.frames)}
+          {M.captureBlack}
         </Badge>
       )}
       {r.state === 'running' && <Badge tone="accent">{M.captureRunning}</Badge>}
       {r.state === 'none' && <Badge tone="warn">{M.captureNone}</Badge>}
       {r.state === 'canceled' && <Badge>{M.captureCanceled}</Badge>}
       {r.state === 'running' ? (
-        <Button size="sm" variant="primary" loading={busy} onClick={finish}>
+        <Button size="sm" loading={busy} onClick={finish}>
           {M.check}
         </Button>
       ) : (
@@ -146,36 +159,41 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
   }, [refresh]);
 
   const act = (fn: () => Promise<unknown>) => () => void fn().finally(refresh);
+  const next = perm && nextRequired(perm);
+  const allow = {
+    notifications: act(() => bridge.device.requestNotifications()),
+    overlay: act(() => bridge.overlay.requestPermission()),
+  };
   const required = perm ? requiredOf(perm) : [];
   const samsung = perm?.manufacturer.toLowerCase().includes('samsung') ?? false;
 
   return (
     <main class="android-setup">
-      <div>
-        <PageHeader title={M.title} />
-        <p class="android-setup__progress" role="status">
-          {perm && M.progress(required.filter(Boolean).length, required.length)}
-        </p>
-      </div>
+      <PageHeader
+        kind="sentence"
+        title={M.title[!perm ? 'loading' : (next ?? 'done')]}
+        note={
+          <span class="android-setup__progress" role="status">
+            {perm && M.progress(required.filter(Boolean).length, required.length)}
+          </span>
+        }
+      />
       <div class="uma-shell-settings">
         <Group title={M.required}>
-          <Row label={M.notifications} help={M.notificationsHelp}>
-            <Allow
-              ok={!!perm?.notifications}
-              onAllow={act(() => bridge.device.requestNotifications())}
-            />
+          <Row label={M.notifications} use={M.notificationsUse} help={M.notificationsHelp}>
+            <Allow ok={!!perm?.notifications} onAllow={allow.notifications} />
           </Row>
-          <Row label={M.overlay} help={M.overlayHelp}>
-            <Allow ok={!!perm?.overlay} onAllow={act(() => bridge.overlay.requestPermission())} />
+          <Row label={M.overlay} use={M.overlayUse} help={M.overlayHelp}>
+            <Allow ok={!!perm?.overlay} onAllow={allow.overlay} />
           </Row>
         </Group>
         <Group title={M.recommended}>
           <Row
             label={M.battery}
-            help={samsung ? `${M.batteryHelp} ${M.batterySamsung}` : M.batteryHelp}
+            use={M.batteryUse}
+            help={samsung ? `${M.batteryHelp}. ${M.batterySamsung}` : M.batteryHelp}
           >
             <Allow
-              optional
               ok={!!perm?.batteryUnrestricted}
               onAllow={act(() => bridge.device.requestBatteryUnrestricted())}
             />
@@ -183,7 +201,7 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
         </Group>
         <Group title={M.trial}>
           <CaptureRow bridge={bridge} />
-          <Row label={M.bubble} help={M.bubbleHelp}>
+          <Row label={M.bubble} use={M.bubbleUse} help={M.bubbleHelp}>
             <Button
               size="sm"
               disabled={!perm?.overlay}
@@ -205,7 +223,12 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
         </div>
       </div>
       <div class="android-setup__foot">
-        <Button variant="primary" block onClick={props.onDone}>
+        {next && (
+          <Button variant="primary" size="lg" block onClick={allow[next]}>
+            {M.next[next]}
+          </Button>
+        )}
+        <Button variant={next ? 'secondary' : 'primary'} size="lg" block onClick={props.onDone}>
           {M.openApp}
         </Button>
       </div>
