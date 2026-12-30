@@ -55,4 +55,30 @@ describe('자동 백업', () => {
       '인자공방-자동백업-2026-12-10.zip',
     ]);
   });
+
+  it('겹쳐 불러도 하나씩 돌고, 앞의 것이 실패해도 다음 것은 돈다(D427)', async () => {
+    let writing = 0;
+    let most = 0;
+    let fail = true;
+    const files = new Set<string>();
+    const folder: PlatformBackupFolder = {
+      write: async (name) => {
+        most = Math.max(most, ++writing);
+        await new Promise((r) => setTimeout(r, 5));
+        writing--;
+        if (fail) {
+          fail = false;
+          throw new Error('디스크 오류');
+        }
+        files.add(name);
+      },
+      list: async () => [...files].map((name) => ({ name, modifiedAt: 1 })),
+      remove: async (name) => void files.delete(name),
+    };
+    const run = () => runAutoBackup(folder, [], 2, new Date('2026-12-10T00:00:00Z'));
+    const results = await Promise.allSettled([run(), run(), run()]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
+    expect(most).toBe(1);
+    expect([...files]).toEqual(['인자공방-자동백업-2026-12-10.zip']);
+  });
 });
