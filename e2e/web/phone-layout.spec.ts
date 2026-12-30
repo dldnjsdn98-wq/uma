@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { saveNewGoal } from '../helpers.ts';
+import { chooseCompetition, choosePace, saveNewGoal } from '../helpers.ts';
 
 /** 폰의 터치 크기·시트 여백과 표 머리글이 붙는 자리. jsdom은 크기를 재지 못한다 */
 
@@ -34,7 +34,9 @@ for (const width of [360, 412])
       await page.getByRole('button', { name: '새 목표' }).first().tap();
       const dialog = page.getByRole('dialog', { name: '새 목표' });
       expect(await sidePadding(dialog.locator('.uma-dialog__body'))).toEqual(['16px', '16px']);
-      const fold = dialog.locator('.uma-collapsible__trigger').first();
+      await chooseCompetition(dialog, 'cm40');
+      await choosePace(dialog);
+      const fold = dialog.getByRole('button', { name: '이름과 가치 기준' });
       expect(await height(fold)).toBeGreaterThanOrEqual(TOUCH);
       await page.keyboard.press('Escape');
 
