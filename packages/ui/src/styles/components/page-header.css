@@ -9,7 +9,7 @@
 .uma-page-header__title {
   flex: 1 0 auto;
   max-width: 100%;
-  font-size: var(--uma-text-2xl);
+  font-size: var(--uma-text-title);
   font-weight: var(--uma-weight-heavy);
   letter-spacing: var(--uma-tracking-tight);
 }
@@ -18,4 +18,25 @@
   flex-wrap: wrap;
   gap: var(--uma-space-2);
   max-width: 100%;
+}
+/* 문장 제목: 한 줄에 넣으려 하지 않고 두 줄로 고르게 나눈다. 동작은 제목 아래 */
+.uma-page-header--sentence .uma-page-header__title {
+  flex: 1 1 100%;
+  line-height: var(--uma-leading-title);
+  text-wrap: balance;
+  white-space: pre-line;
+}
+/* 유리 창 안: 닫기 단추가 제목 오른쪽 위에 온다 */
+.uma-page-header--glass {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  margin-bottom: var(--uma-space-4);
+}
+.uma-page-header--glass .uma-page-header__title {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--uma-text-title-glass);
+}
+.uma-page-header--glass .uma-page-header__actions {
+  flex: none;
 }

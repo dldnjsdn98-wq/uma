@@ -11,15 +11,17 @@
 }
 .uma-progress__track {
   position: relative;
-  height: 4px;
+  height: var(--uma-gauge-h);
+  padding: var(--uma-gauge-pad);
   overflow: hidden;
   border-radius: var(--uma-radius-full);
-  background: var(--uma-line);
+  background: var(--uma-gauge-track);
+  box-shadow: var(--uma-shadow-groove);
 }
 .uma-progress__bar {
   height: 100%;
   border-radius: inherit;
-  background: var(--uma-primary);
+  background: var(--uma-gauge);
   transition: width var(--uma-duration) var(--uma-ease);
 }
 .uma-progress--ok .uma-progress__bar {
@@ -35,7 +37,7 @@
   position: relative;
 }
 .uma-progress--marked .uma-progress__track {
-  height: 8px;
+  height: max(8px, var(--uma-gauge-h));
 }
 .uma-progress--marked .uma-progress__rail {
   padding-bottom: calc(var(--uma-text-xs) * 1.6);
@@ -44,13 +46,13 @@
   position: absolute;
   top: -3px;
   width: 2px;
-  height: 14px;
+  height: calc(max(8px, var(--uma-gauge-h)) + 6px);
   transform: translateX(-1px);
   background: var(--uma-text);
 }
 .uma-progress__marker-label {
   position: absolute;
-  top: 16px;
+  top: calc(max(8px, var(--uma-gauge-h)) + 8px);
   left: 50%;
   transform: translateX(-50%);
   color: var(--uma-text-muted);
@@ -59,6 +61,7 @@
 }
 .uma-progress--indeterminate .uma-progress__bar {
   position: absolute;
+  height: calc(100% - 2 * var(--uma-gauge-pad));
   width: 30%;
   animation: uma-indeterminate 1.2s var(--uma-ease) infinite;
 }

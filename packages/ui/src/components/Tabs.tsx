@@ -122,10 +122,18 @@ export interface SegmentedProps<V extends string> {
   value: V;
   onChange: (value: V) => void;
   label: string;
+  /** 폭을 꽉 채우고 항목이 똑같이 나눠 갖는다(폰 화면의 고르기). 글자가 길면 줄을 바꾼다 */
+  block?: boolean;
 }
 
 /** 몇 개 중 하나 고르기(라디오 그룹). 테마 선택 같은 작은 설정에 쓴다. */
-export function Segmented<V extends string>({ items, value, onChange, label }: SegmentedProps<V>) {
+export function Segmented<V extends string>({
+  items,
+  value,
+  onChange,
+  label,
+  block,
+}: SegmentedProps<V>) {
   const onKeyDown = (e: KeyboardEvent) => {
     const i = items.findIndex((t) => t.value === value);
     const d =
@@ -151,7 +159,12 @@ export function Segmented<V extends string>({ items, value, onChange, label }: S
     el?.focus();
   };
   return (
-    <div class="uma-segmented" role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
+    <div
+      class={`uma-segmented${block ? ' uma-segmented--block' : ''}`}
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+    >
       {items.map((t) => (
         <button
           key={t.value}

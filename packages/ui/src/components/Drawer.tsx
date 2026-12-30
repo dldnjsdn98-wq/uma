@@ -66,7 +66,7 @@ function DrawerInner({ onClose, title, children, footer, titleExtra, docked }: D
       {/* role=dialog는 <aside>(complementary)에 붙일 수 없다(axe aria-allowed-role) */}
       <div
         ref={panel}
-        class={`uma-drawer${docked ? ' uma-drawer--docked' : ''}`}
+        class={`uma-drawer uma-glass${docked ? ' uma-drawer--docked' : ''}`}
         role="dialog"
         aria-labelledby={`${id}-title`}
         tabIndex={-1}

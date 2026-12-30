@@ -91,7 +91,7 @@ function DialogInner({
     >
       <div
         ref={panel}
-        class={`uma-dialog uma-dialog--${size}`}
+        class={`uma-dialog uma-dialog--${size} uma-glass`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}

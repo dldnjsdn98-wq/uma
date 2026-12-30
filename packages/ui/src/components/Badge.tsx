@@ -24,16 +24,35 @@ export function Badge({ tone = 'neutral', icon, children, title }: BadgeProps) {
 
 export interface PanelProps {
   children: ComponentChildren;
-  /** 안쪽 여백(16px). 표·목록을 넣을 때는 끈다 */
+  /**
+   * - `'flat'`(기본): 본문 패널. 그림자가 없다
+   * - `'glass'`: 게임이나 본문 위에 떠 있는 창(버블 창, 한 줄 추천). 유리 안에 유리를 넣지 않는다
+   */
+  material?: 'flat' | 'glass';
+  /** 안쪽 여백(`panel-pad`). 표·목록을 넣을 때는 끈다 */
   padded?: boolean;
   class?: string;
   style?: JSX.CSSProperties;
 }
 
-/** 면(Surface) 영역: 1px 레일 테두리. 목록을 카드로 쪼개지 않고 이 안에 레일선 행으로 둔다. */
-export function Panel({ children, padded = true, class: cls, style }: PanelProps) {
+/** 면(Surface) 영역. 패널 안에 패널을 넣지 않는다. 목록을 카드로 쪼개지 않고 이 안에 레일선 행으로 둔다. */
+export function Panel({
+  children,
+  material = 'flat',
+  padded = true,
+  class: cls,
+  style,
+}: PanelProps) {
+  const classes = [
+    'uma-panel',
+    material === 'glass' && 'uma-panel--glass uma-glass',
+    padded && 'uma-panel--pad',
+    cls,
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <div class={`uma-panel${padded ? ' uma-panel--pad' : ''}${cls ? ` ${cls}` : ''}`} style={style}>
+    <div class={classes} style={style}>
       {children}
     </div>
   );

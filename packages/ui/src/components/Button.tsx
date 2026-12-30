@@ -6,7 +6,8 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 export interface ButtonProps extends Omit<JSX.HTMLAttributes<HTMLButtonElement>, 'icon' | 'size'> {
   variant?: ButtonVariant;
-  size?: 'sm' | 'md';
+  /** lg: 화면의 주요 버튼(높이 56). 보통 `block`과 함께 쓴다 */
+  size?: 'sm' | 'md' | 'lg';
   icon?: IconName;
   /** 아이콘 뒤에 붙는 아이콘 */
   iconEnd?: IconName;
@@ -33,7 +34,7 @@ export function Button({
   const classes = [
     'uma-btn',
     `uma-btn--${variant}`,
-    size === 'sm' && 'uma-btn--sm',
+    size !== 'md' && `uma-btn--${size}`,
     block && 'uma-btn--block',
     cls,
   ]
@@ -62,6 +63,8 @@ export interface IconButtonProps extends Omit<ButtonProps, 'icon' | 'iconEnd' | 
   icon: IconName;
   /** 필수: 스크린리더·툴팁에 쓰는 이름 */
   label: string;
+  /** 둥근 단추(유리 창의 닫기). 면이 보이는 variant(secondary)와 함께 쓴다 */
+  round?: boolean;
 }
 
 /** 아이콘만 있는 버튼. label이 aria-label과 title이 된다. */
@@ -69,13 +72,14 @@ export function IconButton({
   icon,
   label,
   variant = 'ghost',
+  round,
   class: cls,
   ...rest
 }: IconButtonProps) {
   return (
     <Button
       variant={variant}
-      class={`uma-btn--icon${cls ? ` ${cls}` : ''}`}
+      class={`uma-btn--icon${round ? ' uma-btn--round' : ''}${cls ? ` ${cls}` : ''}`}
       aria-label={label}
       title={label}
       {...rest}
