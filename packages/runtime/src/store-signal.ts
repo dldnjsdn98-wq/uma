@@ -76,6 +76,7 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
       // 저장 앞의 화면 값으로 되돌리지 않는다: 그 값도 저장하지 못한 것일 수 있다(D455)
       if (value.value === next) value.value = stored;
       // 다른 탭이 바꿨거나 위에서 처음 읽기를 무효로 했을 수 있어 다시 읽는다. 그사이 다음 저장이 시작되면 버린다
+      // 이미 줄 선 다음 저장이 있으면 get이 그것이 끝난 뒤에 읽으므로, 그 값을 옛 값으로 덮지 않는다
       void safeReload();
       throw e;
     }

@@ -175,6 +175,65 @@ describe('persisted: 저장이 실패했을 때(D455)', () => {
     expect((await saved()).size).toBe(3);
   });
 
+  /** 다음 저장은 실패시키고, 그다음 저장은 release를 부를 때까지 붙잡는다 */
+  const failThenHold = () => {
+    const put = backend.put.bind(backend);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const puts = vi
+      .spyOn(backend, 'put')
+      .mockRejectedValueOnce(full())
+      .mockImplementationOnce(async (...a) => {
+        await gate;
+        await put(...a);
+      });
+    return { puts, release };
+  };
+
+  it.each([
+    ['set', (s: Store, size: number) => s.set({ mode: 'system', size })],
+    ['update', (s: Store, size: number) => s.update((c) => ({ ...c, size }))],
+  ])('앞의 저장이 실패해도 뒤의 저장이 끝날 때까지 화면은 뒤의 값이다(%s)', async (_, save) => {
+    const store = await loaded();
+    const { puts, release } = failThenHold();
+    const first = save(store, 2);
+    const second = save(store, 3);
+    const shown: number[] = [];
+    const off = store.value.subscribe((v) => shown.push(v.size));
+    await expect(first).rejects.toThrow('가득 참');
+    await vi.waitFor(() => expect(puts).toHaveBeenCalledTimes(2));
+    await quiet();
+    expect(new Set(shown)).toEqual(new Set([3])); // 붙잡힌 동안
+    release();
+    await second;
+    await quiet();
+    off();
+    expect(new Set(shown)).toEqual(new Set([3])); // 끝난 뒤까지
+    expect((await saved()).size).toBe(3);
+  });
+
+  it('처음 읽기 전에 앞의 저장이 실패하고 뒤의 저장이 되면, 뒤의 값으로 불러오기가 끝난다', async () => {
+    await (await otherTab()).set({ mode: 'dark', size: 5 });
+    const { store, release: releaseRead } = await startSlowly();
+    const { puts, release } = failThenHold();
+    const first = store.update((s) => ({ ...s, size: 2 }));
+    const second = store.update((s) => ({ ...s, size: 3 }));
+    const shown: number[] = [];
+    const off = store.value.subscribe((v) => shown.push(v.size));
+    await expect(first).rejects.toThrow('가득 참');
+    await vi.waitFor(() => expect(puts).toHaveBeenCalledTimes(2));
+    releaseRead();
+    await quiet();
+    expect(new Set(shown)).toEqual(new Set([3]));
+    release();
+    await second;
+    await vi.waitFor(() => expect(store.loaded.value).toBe(true));
+    off();
+    expect(new Set(shown)).toEqual(new Set([3]));
+    expect(store.value.value).toEqual({ mode: 'dark', size: 3 });
+    expect(await saved()).toEqual({ mode: 'dark', size: 3 });
+  });
+
   it('다른 탭이 바꾼 값이 있으면 이전 값이 아니라 저장된 값을 보인다', async () => {
     const store = await loaded();
     await (await otherTab()).set({ mode: 'dark', size: 5 });
