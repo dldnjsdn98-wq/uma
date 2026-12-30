@@ -15,6 +15,7 @@
     "@tesseract.js-data/kor": "1.0.0",
     "@types/node": "^22.20.7",
     "@uma/capture": "workspace:*",
+    "@uma/core": "workspace:*",
     "@uma/domain": "workspace:*",
     "@uma/schema": "workspace:*",
     "@uma/vision": "workspace:*",

@@ -2,6 +2,7 @@
  * 훈련 메뉴에서 고른 훈련의 서포트 얼굴과 다섯 단추의 `!` 읽기(TRN-13 3단계). 색과 자리로만 본다.
  * 단위는 게임 열 폭(9:16). 얼굴은 화면 오른쪽 끝·위에서, 단추는 열 왼쪽·아래에서 잰다(태블릿·접은 폴드 실측)
  */
+import { encodeFace, FACE_CELLS } from '@uma/core';
 import { TRAINING_STATS, type TrainingPartner } from '@uma/schema/capture';
 import { colorDistance, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
@@ -130,6 +131,27 @@ export class Patch {
     const { data } = this.img;
     const i = this.at(x, y);
     return [data[i]!, data[i + 1]!, data[i + 2]!];
+  }
+  /** 네모 안의 평균 색 */
+  mean({ x, y, width, height }: Rect): Color {
+    const { img, rect } = this;
+    const [kx, ky] = [img.width / rect.width, img.height / rect.height];
+    const range = (from: number, to: number, n: number): [number, number] => {
+      const a = Math.min(n - 1, Math.max(0, Math.floor(from)));
+      return [a, Math.min(n, Math.max(a + 1, Math.floor(to)))];
+    };
+    const [x0, x1] = range((x - rect.x) * kx, (x + width - rect.x) * kx, img.width);
+    const [y0, y1] = range((y - rect.y) * ky, (y + height - rect.y) * ky, img.height);
+    let [r, g, b] = [0, 0, 0];
+    for (let py = y0; py < y1; py++)
+      for (let px = x0; px < x1; px++) {
+        const i = (py * img.width + px) * 4;
+        r += img.data[i]!;
+        g += img.data[i + 1]!;
+        b += img.data[i + 2]!;
+      }
+    const n = (x1 - x0) * (y1 - y0);
+    return [r / n, g / n, b / n];
   }
   /** 가운데 (x, y), 반 폭 half인 네모에서 `!`의 분홍이 차지하는 비율 */
   pink(x: number, y: number, half: number): number {
@@ -302,6 +324,28 @@ function readBadge(p: Patch, x: number, y: number, unit: number): TrainingPartne
   return plain ? null : 'none';
 }
 
+/** 얼굴 그림의 서명(T29). 우리 창에 덮인 칸은 비우고, 많이 덮였으면 null */
+function signFace(
+  frame: AnalyzedFrame,
+  p: Patch,
+  x: number,
+  y: number,
+  unit: number,
+): string | null {
+  return encodeFace(
+    FACE_CELLS.map((c) => {
+      const size = c.size * unit;
+      const cell: Rect = {
+        x: x + c.x * unit - size / 2,
+        y: y + c.y * unit - size / 2,
+        width: size,
+        height: size,
+      };
+      return covered(frame, cell, 0) ? null : p.mean(cell);
+    }),
+  );
+}
+
 /** 얼굴이 놓이는 줄: 가운데 x, 얼굴마다의 가운데 y, 다섯 칸을 모두 담는 자리 */
 export function faceColumn({ info: { area } }: AnalyzedFrame) {
   const unit = Math.min(area.width, (area.height * 9) / 16);
@@ -361,11 +405,14 @@ export async function readPartners(
     const read = readGauge(patch, x, y, unit);
     if (read === 'absent') break;
     if (!read) return null;
+    const type = readBadge(patch, x, y, unit);
+    const sign = type && type !== 'none' ? signFace(frame, patch, x, y, unit) : null;
     out.push({
-      type: readBadge(patch, x, y, unit),
+      type,
       ...read,
       hint: hasMark(frame, patch, x + FACE_MARK.x * unit, y + FACE_MARK.y * unit, unit),
       friendship: hasRainbow(frame, patch, x, y, unit, FACE_RING, RAINBOW_FACE),
+      ...(sign && { face: sign }),
     });
   }
   return out;
