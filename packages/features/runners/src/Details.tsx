@@ -14,7 +14,7 @@ function Skills({ skills, names }: { skills: SkillComposition; names: SkillNames
   const groups = SKILL_GROUPS.filter((g) => skills.groups[g].length > 0);
   const total = SKILL_GROUPS.reduce((n, g) => n + skills.groups[g].length, 0);
   return (
-    <Collapsible title={m.detail.skills(total)}>
+    <Collapsible look="row" plain title={m.detail.skills} value={m.many(total)}>
       <div class="runners-stack">
         {groups.length === 0 && <span class="uma-muted">{m.detail.noSkills}</span>}
         {groups.map((g) => (
@@ -45,8 +45,8 @@ function Unusable({ skills, names }: { skills: SkillComposition; names: SkillNam
   const count = skills.unusable.length + skills.unknown.length;
   if (count === 0) return null;
   return (
-    <Collapsible title={m.detail.unusable(count)}>
-      <ul class="uma-rows">
+    <Collapsible look="row" plain title={m.detail.unusable} value={m.many(count)}>
+      <ul class="uma-rows uma-rows--plain">
         {skills.unusable.map((s) => (
           <li key={s.skillId} class="uma-row">
             <span class="uma-row__main">{names(s.skillId)}</span>
@@ -90,7 +90,7 @@ function Stats({ rows }: { rows: readonly StatLine[] }) {
     },
   ];
   return (
-    <Collapsible title={m.detail.stats}>
+    <Collapsible look="row" plain title={m.detail.stats}>
       <Table columns={columns} rows={rows} rowKey={(r) => r.key} caption={m.detail.stats} />
     </Collapsible>
   );
@@ -113,7 +113,7 @@ function StaminaBasis({ stamina, names }: { stamina: RunnerStamina; names: Skill
     [m.detail.assumed, m.detail.assumedValue],
   ];
   return (
-    <Collapsible title={m.detail.stamina}>
+    <Collapsible look="row" plain title={m.detail.stamina}>
       <dl class="runners-facts">
         {lines.map(([label, value]) => (
           <div key={label}>
