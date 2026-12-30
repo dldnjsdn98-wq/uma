@@ -1398,6 +1398,9 @@ importers:
       '@uma/capture':
         specifier: workspace:*
         version: link:../../packages/capture
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@uma/domain':
         specifier: workspace:*
         version: link:../../packages/domain
