@@ -4,11 +4,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import type * as CaptureNs from '@uma/capture';
+import type * as CoreNs from '@uma/core';
 import type { SeenOwner } from '@uma/domain/training';
 import type { DeckSelection } from '@uma/feature-deck/selectors';
 import type { Platform } from '@uma/platform';
+import type { FeatureModule } from '@uma/schema';
 import { initRuntime } from '@uma/runtime';
-import { createMemoryBackend, createStorage } from '@uma/storage';
+import { collectBackup, createMemoryBackend, createStorage } from '@uma/storage';
 import { joinCandidates } from './join-candidates.ts';
 import type * as JoinNs from './join-deck.ts';
 import type * as OverlayNs from './overlay-state.ts';
@@ -18,6 +20,8 @@ import { m } from './messages.ts';
 import { Offers } from './Offers.tsx';
 import type * as PastNs from './past-plan.ts';
 import type * as StateNs from './state.ts';
+import type * as StoreNs from './store.ts';
+import type * as RuntimeNs from '@uma/runtime';
 
 const pipelines = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock('./data.ts', async () => {
@@ -32,6 +36,7 @@ vi.mock('./data.ts', async () => {
         type: TYPES[Number(id.at(-1))],
         hintSkills: [],
         eventSkills: [],
+        characterId: `인물${id}`,
       }),
       card: (id: string) => ({
         characterId: id.slice(0, 4),
@@ -64,6 +69,11 @@ vi.mock('./data.ts', async () => {
     },
   };
 });
+// 서명은 지어낸 글자다: 같은 글자면 같은 얼굴
+vi.mock('@uma/core', async (orig) => ({
+  ...(await orig<typeof CoreNs>()),
+  sameFace: (a: string, b: string) => a === b,
+}));
 vi.mock('@uma/workers/vision', () => ({
   absoluteAssetBase: (b: string) => b,
   frameAnalyzerClient: () => ({}),
@@ -109,11 +119,14 @@ const saved: DeckSelection = {
   eventChoices: [choice],
 };
 
+let feature: FeatureModule;
 let S: typeof StateNs;
 let J: typeof JoinNs;
 let P: typeof PastNs;
 let O: typeof OverlayNs;
 let act: typeof ActionsNs.runPanelAction;
+let store: typeof StoreNs;
+let runtime: typeof RuntimeNs;
 let selection: Signal<DeckSelection | null>;
 const published: OverlaySnapshot[] = [];
 
@@ -132,10 +145,14 @@ beforeAll(async () => {
       },
     } as unknown as Platform,
   });
-  await storage.register((await import('./index.ts')).default.storage!);
+  feature = (await import('./index.ts')).default;
+  await storage.register(feature.storage!);
   S = await import('./state.ts');
   J = await import('./join-deck.ts');
   P = await import('./past-plan.ts');
+  store = await import('./store.ts');
+  runtime = await import('@uma/runtime');
+  S.wireRunFaces();
   O = await import('./overlay-state.ts');
   act = (await import('./panel-actions.ts')).runPanelAction;
   selection = (await import('@uma/feature-deck/selectors')).deckSelection as typeof selection;
@@ -554,4 +571,169 @@ it('제안은 하나씩: 이어받을 덱을 정하기 전에는 지난 출주�
   expect(J.joinOffer.value).toBeNull();
   expect(P.pastOffer.value?.kind).toBe('ask');
   expect(published.at(-1)?.joinOffer).toBeUndefined();
+});
+
+describe('얼굴 익히기(T29 D3)', () => {
+  type Seen = [type: string, id: string][];
+  const TYPES = ['speed', 'stamina', 'power', 'guts', 'wit', 'friend'];
+  const SIGN = '서명-';
+  const facesOf = (ids: readonly string[]): Seen =>
+    ids.map((id) => [TYPES[Number(id.at(-1))]!, id]);
+  const knownFaces = () => runtime.persisted(store.facesStore).value.value.known;
+  const runFaces = () => runtime.persisted(store.runFacesStore).value.value;
+  const press = (seen: Seen, selected = 'speed') => {
+    n++;
+    (pipelines.at(-1)!.onEvent as (e: unknown) => void)({
+      type: 'training-menu',
+      at: 0,
+      key: `v${n}:${selected}`,
+      selected,
+      gains: [9, 0, 0, 0, 0],
+      skillPt: 3,
+      failRate: 0,
+      partners: seen.map(([type, id]) => ({
+        type,
+        bond: 50,
+        band: null,
+        hint: null,
+        face: SIGN + id,
+      })),
+    });
+  };
+  const start = (supports: (string | null)[]) =>
+    (pipelines.at(-1)!.onEvent as (e: unknown) => void)({
+      type: 'training-start',
+      at: 0,
+      key: `s${++n}`,
+      trainee: [{ id: '100101', score: 1, count: 40 }],
+      supports: supports.map((id) => (id ? [{ id, score: 1, count: 40 }] : [])),
+      parents: [[], []],
+    });
+  /** 시작 화면부터 본 육성에서 두 턴 동안 여섯 얼굴을 모두 봄 */
+  const raise = async (supports: (string | null)[], fix?: () => void) => {
+    await S.startSession();
+    const c = await connect();
+    start(supports);
+    fix?.();
+    for (const turn of [13, 14]) {
+      c.turn(turn);
+      press(facesOf(supports.map((id) => id ?? 'm0')));
+    }
+    return c;
+  };
+  beforeEach(async () => {
+    await runtime.persisted(store.facesStore).set({ known: [] });
+    await runtime.persisted(store.runFacesStore).set({ session: null, faces: [] });
+  });
+
+  it('시작 화면에서 읽은 덱이면 익히고, 다음에 이어받을 때 이벤트 없이도 덱을 안다', async () => {
+    await raise(MAIN);
+    expect(knownFaces()).toHaveLength(6);
+    expect(knownFaces()[0]).toEqual({ face: `${SIGN}m0`, people: ['인물m0'] });
+    S.endSession();
+    // 끝나면 이번 육성의 것은 비운다. 익힌 것은 남는다
+    await vi.waitFor(() => expect(runFaces()).toEqual({ session: null, faces: [] }));
+    expect(knownFaces()).toHaveLength(6);
+    S.stopLive();
+    await S.closeSession();
+
+    const c = await join();
+    press(facesOf(MAIN));
+    expect(J.joinOffer.value?.kind).toBe('ask');
+    c.turn(41);
+    press(facesOf(MAIN));
+    expect(deck().supports).toEqual(MAIN);
+    expect(J.joinOffer.value).toEqual({ kind: 'linked', name: '본육성 덱' });
+    // 저절로 넣었어도 한 번에 되돌린다
+    act('join-undo');
+    expect(deck().supports).toEqual(Array(6).fill(null));
+    // 이어받은 육성에서는 익히지 않는다
+    expect(knownFaces()).toHaveLength(6);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      '한 번 눌러 고른 덱',
+      async () => {
+        const c = await join();
+        act('join-use:main');
+        for (const turn of [41, 42]) {
+          c.turn(turn);
+          press(facesOf(MAIN));
+        }
+      },
+    ],
+    ['한 칸을 못 읽은 덱', () => raise([null, ...MAIN.slice(1)])],
+    [
+      '읽은 뒤 사용자가 고친 덱',
+      () => raise(MAIN, () => S.editDeck({ supports: ['f0', ...MAIN.slice(1)] })),
+    ],
+    [
+      '끊었다 다시 연결한 뒤의 얼굴',
+      async () => {
+        await S.startSession();
+        const a = await connect();
+        start(MAIN);
+        a.turn(13);
+        S.stopLive();
+        const c = await connect();
+        for (const turn of [14, 15]) {
+          c.turn(turn);
+          press(facesOf(MAIN));
+        }
+      },
+    ],
+  ])('익히지 않는다: %s', async (_, play) => {
+    await play();
+    expect(runFaces().faces.length).toBeGreaterThan(0);
+    expect(knownFaces()).toEqual([]);
+  });
+
+  it('본 얼굴은 그때그때 저장해 앱이 꺼져도 남고, 바뀐 것이 없으면 다시 쓰지 않는다', async () => {
+    await join();
+    press(facesOf(MAIN));
+    const saved = runFaces();
+    expect(saved).toMatchObject({ session: S.activeId.value });
+    expect(saved.faces).toHaveLength(6);
+    await vi.waitFor(async () =>
+      expect(await runtime.getStorage().single(store.runFacesStore).get()).toEqual(saved),
+    );
+    const put = vi.spyOn(runtime.persisted(store.runFacesStore), 'set');
+    n--;
+    press(facesOf(MAIN));
+    expect(put).not.toHaveBeenCalled();
+    put.mockRestore();
+    // 기록을 지우면 함께 지운다
+    await S.removeSession(S.activeId.value!);
+    expect(runFaces().faces).toEqual([]);
+  });
+
+  it('서명은 육성 기록·백업·로그·오버레이·추천의 입력에 들어가지 않는다', async () => {
+    const { menuReads } = await import('./advice/menu-reads.ts');
+    const logged: unknown[] = [];
+    const spies = (['info', 'log', 'warn', 'error', 'debug'] as const).map((k) =>
+      vi.spyOn(console, k).mockImplementation((...a) => void logged.push(a)),
+    );
+    published.length = 0;
+    await raise(MAIN);
+    await S.persistNow();
+    expect(runFaces().faces).toHaveLength(6);
+    expect(menuReads.value[0]!.partners).toHaveLength(6);
+    const { payloads } = await collectBackup([feature.backup!]);
+    const { data } = payloads.get('training') as { data: Record<string, unknown> };
+    expect(Object.keys(data)).not.toContain('training.faces');
+    expect(Object.keys(data)).not.toContain('training.runFaces');
+    const out = {
+      log: S.activeLog.value,
+      records: S.records.value,
+      data,
+      published,
+      logged,
+      menus: menuReads.value,
+    };
+    for (const [k, v] of Object.entries(out))
+      expect([k, JSON.stringify(v).includes(SIGN)]).toEqual([k, false]);
+    expect(published.length).toBeGreaterThan(0);
+    spies.forEach((x) => x.mockRestore());
+  });
 });

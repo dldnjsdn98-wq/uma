@@ -17,7 +17,7 @@ import {
 import { deckSelection } from '@uma/feature-deck/selectors';
 import { catalog, deckEvents, loadOwnerLookup, names, ownerLookup, scenarios } from './data.ts';
 import { joinCandidates, type JoinCandidate } from './join-candidates.ts';
-import { facesOf } from './join-faces.ts';
+import { faceBook, runFacesOf, supportType as typeOf, typesOf } from './join-faces.ts';
 import { lastScenario } from './last-scenario.ts';
 import { m } from './messages.ts';
 import type { JoinOffer } from './overlay-model.ts';
@@ -57,8 +57,6 @@ function ownersOf(log: readonly TrainingEntry[]): SeenOwner[] {
 }
 const scenarioOf = (s: { turns: readonly { islandMain?: unknown }[] }) =>
   s.turns.some((t) => t.islandMain) ? ISLAND : null;
-
-const typeOf = (id: string) => catalog.value?.support(id)?.type ?? null;
 
 // ── 덱 고르기 ───────────────────────────────────────────────────────────────
 
@@ -104,12 +102,13 @@ const candidates = computed<JoinCandidate[]>(() => {
   return joinCandidates(deckSelection.value, others).filter((c) => !undone.has(c.id));
 });
 const evidence = computed<DeckEvidence>(() => ({
-  menus: facesOf(activeId.value),
+  menus: typesOf(activeId.value),
+  faces: runFacesOf(activeId.value),
   events: ownersOf(activeLog.value),
   scenario: scenarioOf(state.value),
 }));
 const guess = computed(() =>
-  asking.value ? guessDeck(candidates.value, evidence.value, typeOf) : null,
+  asking.value ? guessDeck(candidates.value, evidence.value, typeOf, faceBook.value) : null,
 );
 
 const nameOf = (c: JoinCandidate): string =>
@@ -219,7 +218,8 @@ export function wireJoinDeck(): () => void {
       const { last, touched } = mark.value;
       if (!reading.value || touched || last?.did !== 'auto') return;
       const deck = { id: last.id, supports: state.value.deck.supports };
-      if (deckFit(deck, evidence.value, typeOf).against === 'out') untracked(undoJoinDeck);
+      if (deckFit(deck, evidence.value, typeOf, faceBook.value).against === 'out')
+        untracked(undoJoinDeck);
     }),
     // 이벤트로 안 육성마. 빈 칸만 채운다(읽은 것과 같이)
     effect(() => {

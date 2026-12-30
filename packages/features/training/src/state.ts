@@ -105,7 +105,7 @@ import {
   specialGains,
 } from './advice/menu-reads.ts';
 import type { SpecialGains, TrainingMenuRead } from '@uma/domain/training-advice';
-import { noteFaces } from './join-faces.ts';
+import { forgetFaces, noteFaces, wireFaces } from './join-faces.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
 import { clearSpots, onEventScreen, onSpots, watchLeft } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -542,6 +542,7 @@ export async function closeSession(): Promise<void> {
 export async function removeSession(id: string): Promise<void> {
   if (activeId.value === id) await closeSession();
   await sessions().delete(id);
+  forgetFaces(id);
   records.value = records.value.filter((r) => r.id !== id);
 }
 
@@ -767,6 +768,14 @@ function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) 
 /** 견줄 앞 기록의 상태. 다시 연결한 뒤에 고친 턴도 넣는다 */
 const resumedState = (from: NonNullable<typeof resumed>) =>
   replay([...from.log, ...sinceResumed(from).stay], {});
+/** 얼굴을 모으고 익힌다(TRN-18) */
+export const wireRunFaces = (): (() => void) =>
+  wireFaces({
+    id: () => activeId.value,
+    log: () => activeLog.value,
+    state: () => state.value,
+    steady: () => !resumedHere(),
+  });
 /** 다시 연결한 뒤에 하는 육성의 것을 지금 기록에서 꺼낸다 */
 function takeResumed(): TrainingEntry[] {
   const from = resumedHere();
