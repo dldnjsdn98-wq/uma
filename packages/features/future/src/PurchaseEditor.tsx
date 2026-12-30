@@ -52,12 +52,14 @@ export function PurchaseEditor({ plan }: { plan: PersistedValue<FuturePlan> }) {
       to: to.value,
       count: periodic ? count.value : null,
     };
-    const edited = editing.value !== null;
     const msg = editing.value ? m.actions.saved : m.actions.added;
     // 저장이 끝나기 전에 다시 누르면 같은 줄이 두 번 들어간다
     saving.value = true;
     const job = save((cur) =>
-      edited ? cur.map((e) => (e.id === row.id ? row : e)) : [...cur, row],
+      // 고치는 사이 지워진 줄이면(다른 탭) 입력을 잃지 않게 다시 넣는다
+      cur.some((e) => e.id === row.id)
+        ? cur.map((e) => (e.id === row.id ? row : e))
+        : [...cur, row],
     ).finally(() => (saving.value = false));
     const sent = { edit: editing.value, count: count.value };
     // 저장하는 동안 다른 줄을 열거나 값을 바꿨으면 그 입력은 지우지 않는다

@@ -342,6 +342,21 @@ describe('구매 일정 저장이 느릴 때', () => {
     expect(plan.value.value.purchases[0]!.from).toBe('2027-01-10');
   });
 
+  it('고치는 사이 그 줄이 지워졌으면(다른 탭) 입력을 버리지 않고 다시 넣는다', async () => {
+    const plan = persisted(futurePlanStore);
+    const row = { id: 'a', packageId: 'daily-jewel-pack', from: null, to: null, count: null };
+    await plan.update((c) => ({ ...c, purchases: [row] }));
+    await open('plan');
+    await click(openState());
+    await click(within(dialog()).getAllByRole('row')[1]!);
+    await type(screen.getByTestId('purchase-from'), '2027-01-10');
+    await act(async () => plan.update((c) => ({ ...c, purchases: [] })));
+    await click(screen.getByTestId('purchase-add'));
+    await waitFor(() =>
+      expect(plan.value.value.purchases).toEqual([{ ...row, from: '2027-01-10' }]),
+    );
+  });
+
   it('저장하는 동안 새로 넣은 값은 지우지 않는다', async () => {
     await open('plan');
     await click(openState());
