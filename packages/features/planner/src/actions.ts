@@ -59,11 +59,47 @@ async function write(fn: (s: PlannerState) => PlannerState, retry = true): Promi
   }
 }
 
-/** 이력에 남기는 편집 */
-export function commit(fn: (s: PlannerState) => Partial<PlannerState>) {
-  history.push(snapshot(plannerState.value.value));
-  return write((s) => ({ ...s, ...fn(s) }));
+/** 저장하고, 됐으면 고치기 직전의 상태를, 안 됐으면 null을 돌려준다 */
+async function replace(fn: (s: PlannerState) => PlannerState): Promise<Snapshot | null> {
+  let before: Snapshot | null = null;
+  // fn이 저장된 최신 값에서 다시 불리면 그 값이 직전 상태다(앞의 편집이 저장되지 않은 때 등)
+  const saved = await write((s) => {
+    before = snapshot(s);
+    return fn(s);
+  });
+  return saved ? before : null;
 }
+
+type Kind = 'edit' | 'undo' | 'redo';
+/** 앞서 시작한 편집과 되돌리기가 모두 끝나는 때 */
+let settled: Promise<unknown> = Promise.resolve();
+/** 차례를 기다리는 것이 있는 줄의 길이. 0이 아니면 새 편집도 줄을 선다 */
+let queued = 0;
+/** 아직 끝나지 않은 마지막 것. 다 끝났으면 null */
+let last: { kind: Kind; done: Promise<boolean> } | null = null;
+
+/** 누른 순서대로 한다. wait가 아니면 기다리지 않고 바로 시작한다. 저장됐는지를 돌려준다 */
+function inOrder(kind: Kind, wait: boolean, run: () => Promise<boolean>): Promise<boolean> {
+  if (wait) queued++;
+  const done: Promise<boolean> = (wait ? settled.then(run) : run()).finally(() => {
+    if (wait) queued--;
+    if (last?.done === done) last = null;
+  });
+  last = { kind, done };
+  settled = Promise.allSettled([settled, done]);
+  return done;
+}
+
+/**
+ * 이력에 남기는 편집. 저장된 뒤에만 이력에 넣는다. 화면은 바로 바뀌지만,
+ * 되돌리기가 차례를 기다리는 동안에는 누른 순서를 지키려고 그 뒤에 한다
+ */
+export const commit = (fn: (s: PlannerState) => Partial<PlannerState>): Promise<boolean> =>
+  inOrder('edit', queued > 0, async () => {
+    const before = await replace((s) => ({ ...s, ...fn(s) }));
+    if (before) history.push(before);
+    return !!before;
+  });
 
 /** 이력에 남기지 않는 저장(대여 이력·슬롯 목록 등 편집 대상이 아닌 값) */
 export const store = (fn: (s: PlannerState) => Partial<PlannerState>) =>
@@ -102,14 +138,22 @@ export function resetToOriginal() {
   return commit(() => ({ draft: [...o.draft], base: o.base, settings: { ...o.settings } }));
 }
 
-export function undo() {
-  const prev = history.undo(snapshot(plannerState.value.value));
-  if (prev) void write((s) => ({ ...s, ...prev, draft: [...prev.draft] }));
+/**
+ * 이력에서 한 칸 옮긴다. 앞의 것이 모두 끝난 뒤에 하고, 저장된 뒤에만 이력을 옮긴다.
+ * 바로 앞의 것을 물리려고 눌렀는데 그것이 저장되지 않았으면 물릴 것이 없다(더 앞의 편집을 건드리지 않는다)
+ */
+function step(kind: 'undo' | 'redo') {
+  const target = last && last.kind !== kind ? last.done : null;
+  void inOrder(kind, true, async () => {
+    if (target && !(await target)) return false;
+    const to = history.peek(kind);
+    const before = to && (await replace((s) => ({ ...s, ...to, draft: [...to.draft] })));
+    if (before) history[kind](before);
+    return !!before;
+  });
 }
-export function redo() {
-  const next = history.redo(snapshot(plannerState.value.value));
-  if (next) void write((s) => ({ ...s, ...next, draft: [...next.draft] }));
-}
+export const undo = () => step('undo');
+export const redo = () => step('redo');
 
 /** 자동 설계 결과 반영(이력 한 칸) */
 export function applyPlan(plan: LineagePlan, output: AptitudeKey) {
