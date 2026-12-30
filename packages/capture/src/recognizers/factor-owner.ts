@@ -92,12 +92,22 @@ export function createOwnerWatch() {
   let sig: Uint8Array | null = null;
   let tries = 0;
   let cardId: string | null = null;
+  /** 이 프레임에서 초상을 봤는지 */
+  let seen = false;
   return {
-    get cardId() {
-      return cardId;
+    /** 이 프레임의 초상으로 아는 카드(모르면 null). 가려서 초상을 못 봤으면 undefined: 앞 개체의 것일 수 있다(D405) */
+    get cardId(): string | null | undefined {
+      return seen ? cardId : undefined;
     },
     /** 다른 개체를 열었으면 true */
     async look(frame: AnalyzedFrame, ctx: RecognizerContext, list: Rect): Promise<boolean> {
+      seen = false;
+      // 다른 화면에 다녀왔으면 다른 개체일 수 있다
+      if (frame.kindChanged) {
+        sig = null;
+        tries = 0;
+        cardId = null;
+      }
       const r = place(list, OWNER);
       if (r.y < 0 || covered(frame, r)) return false;
       // 여기서 난 오류로 스크롤 추적까지 놓치지 않는다
@@ -105,6 +115,7 @@ export function createOwnerWatch() {
         ctx.analyzer.crop(frame.info.id, r, 200),
       );
       if (!img) return false;
+      seen = true;
       const now = regionSignature(img);
       const changed = !!sig && signatureDiff(now, sig) > OWNER_CHANGED;
       if (!sig || changed) {
