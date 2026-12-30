@@ -1,6 +1,7 @@
 import { todayKst } from '@uma/runtime';
 import { HelpIcon, PageHeader } from '@uma/ui';
 import { pickupNames } from './data.ts';
+import { keepDates } from './keep-dates.tsx';
 import { fmtDate, m } from './messages.ts';
 import { pickupTitle, type PlanView } from './model.ts';
 import { nextPickup } from './next-pickup.ts';
@@ -20,7 +21,11 @@ export function NextPickupTitle({ view }: { view: PlanView }) {
         extra={<HelpIcon label={m.next.helpLabel}>{m.next.help}</HelpIcon>}
         note={
           <>
-            {[pickupTitle(banner, pickupNames.value), start, m.plan.dDay(next.daysLeft)].join(', ')}
+            {keepDates(
+              [pickupTitle(banner, pickupNames.value), start, m.plan.dDay(next.daysLeft)].join(
+                ', ',
+              ),
+            )}
             <br />
             {m.next.parts(next.fromJewels, next.fromTickets, next.freePulls)}
           </>
