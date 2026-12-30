@@ -64,7 +64,13 @@ async function menuOf(
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => events.push(e),
   }).run();
-  return events.flatMap((e) => (e.type === 'training-menu' ? [e] : []));
+  // 얼굴의 서명은 training-faces.test.ts가 본다
+  const bare = ({ face: _face, ...p }: Partner): Partner => p;
+  return events.flatMap((e) =>
+    e.type === 'training-menu'
+      ? [{ ...e, ...(e.partners && { partners: e.partners.map(bare) }) }]
+      : [],
+  );
 }
 
 /** 큰 숫자와 그 위의 작은 추가분(D371)을 더한 상승량 */

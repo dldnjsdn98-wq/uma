@@ -6,13 +6,11 @@ import {
   buildOwnerLookup,
   deckFit,
   guessDeck,
-  withFaces,
   type DeckCandidate,
   type DeckEvidence,
-  type MenuFaces,
   type SeenOwner,
-  type SupportType,
 } from './deck-evidence.ts';
+import { withFaces, type MenuFaces, type SupportType } from './menu-faces.ts';
 import type { StatName } from './text.ts';
 
 /** id의 글자가 유형이다: `speed-1` */
