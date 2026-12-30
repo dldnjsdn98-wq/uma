@@ -408,7 +408,10 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   // 섬 특훈을 막지 않는다
   const fit = (f: TrainingFacts) =>
     energy == null ? (f.failRate ?? 0) <= f.safeFail : worthRisk({ facts: f });
-  const friends = facts.filter(fit).map((f) => f.friends ?? 0);
+  // 체력도 실패율도 모르는 훈련의 우정은 섬 특훈과 견주지 않는다(D416). `fit`은 마감 훈련에도 쓰여 그대로 둔다
+  const friends = facts
+    .filter((f) => (energy == null ? isSafe(f) : worthRisk({ facts: f })))
+    .map((f) => f.friends ?? 0);
   const ranked = off.has('scenario')
     ? null
     : scenarioSpecial(i, off.has('bond') ? null : Math.max(0, ...friends));
