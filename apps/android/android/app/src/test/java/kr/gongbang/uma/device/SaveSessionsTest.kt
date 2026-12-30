@@ -1,6 +1,7 @@
 package kr.gongbang.uma.device
 
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,5 +60,38 @@ class SaveSessionsTest {
         assertEquals("content://doc/a", dropped)
         assertTrue(first.closed)
         assertEquals(2, s.openCount)
+    }
+
+    /** 저장 공간이 없으면 마지막 조각은 닫을 때 실패한다 */
+    private class FailsOnClose : ByteArrayOutputStream() {
+        override fun close() = throw IOException("no space")
+    }
+
+    @Test
+    fun failedCloseIsAFailureNotACancelAndDeletesTheFile() {
+        val s = sessions()
+        val deleted = mutableListOf<String>()
+        val (t, _) = s.start(FailsOnClose(), "content://doc/full")
+        s.write(t, byteArrayOf(1))
+        assertEquals(SaveSessions.End.FAILED, s.end(t, ok = true) { deleted += it })
+        assertEquals(listOf("content://doc/full"), deleted)
+        assertEquals(0, s.openCount)
+    }
+
+    @Test
+    fun savingALostSessionIsAFailure() {
+        assertEquals(SaveSessions.End.FAILED, sessions().end("nope", ok = true) { error("nothing to delete") })
+    }
+
+    @Test
+    fun endKeepsSavedFilesAndCleansUpCanceledOnes() {
+        val s = sessions()
+        val deleted = mutableListOf<String>()
+        val (saved, _) = s.start(Closing(), "content://doc/saved")
+        assertEquals(SaveSessions.End.SAVED, s.end(saved, ok = true) { deleted += it })
+        val (canceled, _) = s.start(FailsOnClose(), "content://doc/canceled")
+        assertEquals(SaveSessions.End.CANCELED, s.end(canceled, ok = false) { deleted += it })
+        assertEquals(SaveSessions.End.CANCELED, s.end(canceled, ok = false) { deleted += it })
+        assertEquals(listOf("content://doc/canceled"), deleted)
     }
 }

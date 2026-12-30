@@ -48,6 +48,16 @@ class SaveSessions(private val newToken: () -> String, private val maxOpen: Int 
         return Finished(s.uri, s.bytes, ok && closed)
     }
 
+    /** 끝낸 결과. CANCELED는 부른 쪽이 그만둔 것, FAILED는 저장하려 했는데 파일이 되지 않은 것 */
+    enum class End { SAVED, CANCELED, FAILED }
+
+    /** 끝내고, 파일이 되지 않았으면 반쯤 쓴 파일을 [delete]로 지운다 */
+    fun end(token: String, ok: Boolean, delete: (String) -> Unit): End {
+        val f = finish(token, ok)
+        if (f != null && !f.ok) delete(f.uri)
+        return if (!ok) End.CANCELED else if (f?.ok == true) End.SAVED else End.FAILED
+    }
+
     @get:Synchronized
     val openCount: Int get() = open.size
 }
