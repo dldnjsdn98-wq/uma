@@ -2889,6 +2889,12 @@ describe('이은 레이스 수(T25)', () => {
     // 데뷔 이전은 시기 글자가 그대로다
     expect(last(at('주니어급 데뷔 이전', 1), at('주니어급 데뷔 이전', 0))[1]).toBeUndefined();
   });
+  it('데뷔전 턴을 읽지 못했어도 그 턴은 레이스다(D441)', () => {
+    const at = (dateText: string) => ({ over: { dateText: `주니어급 ${dateText}` } });
+    const july = { ...start, ...at('7월 전반') };
+    expect(racesInRow(run([july, { ...race1, ...at('7월 후반') }]))).toBe(2);
+    expect(racesInRow(run([july, { ...train, ...at('7월 후반') }]))).toBe(0);
+  });
   it('스킬을 샀거나, 가려졌거나, 턴을 건너뛰었으면 모른다', () => {
     expect(racesInRow(run([start, { ...race1, pt: 20 }]))).toBeNull();
     const hidden = { over: { agree: { stats: [0, 0, 0, 0, 0], skillPt: 0 } } };
