@@ -11,7 +11,7 @@ import type {
   TurnSnapshot,
 } from './session-types.ts';
 import { DEBUT_TURN, isBeforeDebut, parseTrainingDate } from './text.ts';
-import { cleanStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
+import { cleanStat, droppedStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
 
 type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 
@@ -151,11 +151,16 @@ export function resumedAsOther(before: TrainingState, hud: Hud): 'yes' | 'unsure
   return seen === 'yes' && hudTurn(hud) == null ? 'unsure' : seen;
 }
 
-/** 이 화면에서 같은 육성인지 가릴 만큼 읽었는지: 턴과 스탯 셋 */
-export const settlesRun = (hud: Hud): boolean =>
-  hudTurn(hud) != null &&
-  hud.stats.filter((v, i) => cleanStat(v) != null && hud.agree?.stats[i] !== 0).length >=
-    SAME_STATS;
+/** 같은 육성으로 정해도 되는지: 턴을 알고, 아직 못 읽은 칸이 모두 줄었더라도 둘이 되지 않는다 */
+export function settlesRun(before: TrainingState, hud: Hud): boolean {
+  const last = before.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last) return true;
+  if (hudTurn(hud) == null) return false;
+  const read = hud.stats.map((v, i) => (hud.agree?.stats[i] === 0 ? null : cleanStat(v)));
+  const unread = last.stats.filter((v, i) => v != null && read[i] == null).length;
+  const lower = last.stats.filter((v, i) => droppedStat(v, read[i] ?? null)).length;
+  return lower + unread < 2;
+}
 
 /** 이 육성의 마지막 턴이거나 그 뒤의 HUD인지(하던 육성이 이어짐). 시기를 못 읽었으면 아니라고 한다 */
 export function isLaterTurn(state: TrainingState, hud: Hud): boolean {

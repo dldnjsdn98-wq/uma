@@ -104,7 +104,7 @@ import {
   noteTrainingMenu,
   specialGains,
 } from './advice/menu-reads.ts';
-import type { TrainingMenuRead } from '@uma/domain/training-advice';
+import type { SpecialGains, TrainingMenuRead } from '@uma/domain/training-advice';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
 import { clearSpots, onEventScreen, onSpots, watchLeft } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
@@ -341,6 +341,7 @@ let asked: number | null = null;
 function switchTo(id: string | null, createdAt = '', entries: TrainingEntry[] = []): void {
   if (persistTimer) void persistNow();
   dropAfterEnd();
+  left = { id: activeId.value, log: activeLog.value };
   batch(() => {
     activeId.value = id;
     activeCreatedAt = createdAt;
@@ -373,6 +374,7 @@ export async function reloadFromStore(): Promise<void> {
   }
   if (rec) {
     known(rec);
+    resumed = null;
     switchTo(id, rec.createdAt, compactLog(rec.log));
     return;
   }
@@ -726,37 +728,57 @@ let leftover: TrainingState | null = null;
  * 다시 연결한(멈췄다 이은) 때의 기록(TRN-18). 그 뒤에 다른 육성인 것을 알면 그때부터 읽은 것을 새 기록으로 옮긴다.
  * checked = 같은 육성인지 스탯으로 견주었다
  */
-let resumed: {
-  session: string;
-  log: readonly TrainingEntry[];
-  state: TrainingState;
-  checked: boolean;
-} | null = null;
+let resumed: { session: string; log: readonly TrainingEntry[]; checked: boolean } | null = null;
+const resumedHere = () => (resumed?.session === activeId.value ? resumed : null);
 function markResumed(): void {
+  // 아직 견주지 못했으면 처음 다시 연결한 때부터 본다
+  if (resumedHere()?.checked === false) return;
   const s = state.value;
   resumed =
     activeId.value && s.turns.length && !s.ended
-      ? { session: activeId.value, log: activeLog.value, state: s, checked: false }
+      ? { session: activeId.value, log: activeLog.value, checked: false }
       : null;
 }
-const resumedHere = () => (resumed?.session === activeId.value ? resumed : null);
-/** 다시 연결한 뒤에 적은 것을 지금 기록에서 꺼낸다 */
+/** 다시 연결한 뒤에 적은 것: 앞 기록에 둘 것(stay)과 지금 하는 육성의 것(mine) */
+function sinceResumed(from: NonNullable<typeof resumed>) {
+  const id = (e: TrainingEntry) => `${e.seq}|${e.key}`;
+  const before = new Set(from.log.map(id));
+  const last = replay(from.log, {}).turns.at(-1)?.turn ?? 0;
+  const late = activeLog.value.flatMap((e) => {
+    if (!before.has(id(e))) return [e];
+    // 턴마다 하나뿐인 훈련 기록은 앞의 것에 더해진다: 더해진 것만 고른다
+    const was = e.kind === 'menu' && from.log.find((x) => x.key === e.key);
+    if (e.kind !== 'menu' || !was || was.kind !== 'menu') return [];
+    const old = new Set(was.reads.map((x) => JSON.stringify(x)));
+    const reads = e.reads.filter((x) => !old.has(JSON.stringify(x)));
+    return reads.length ? [{ ...e, reads }] : [];
+  });
+  // 앞 기록을 끝냈거나 그 기록의 턴을 고친 것은 앞 기록의 것이다
+  const stays = (e: TrainingEntry) =>
+    e.kind === 'end' || e.kind === 'reopen' || (e.kind === 'set-turn' && e.turn <= last);
+  return { stay: late.filter(stays), mine: late.filter((e) => !stays(e)) };
+}
+/** 견줄 앞 기록의 상태. 다시 연결한 뒤에 고친 턴도 넣는다 */
+const resumedState = (from: NonNullable<typeof resumed>) =>
+  replay([...from.log, ...sinceResumed(from).stay], {});
+/** 다시 연결한 뒤에 하는 육성의 것을 지금 기록에서 꺼낸다 */
 function takeResumed(): TrainingEntry[] {
   const from = resumedHere();
   if (!from) return [];
-  const before = new Set(from.log);
-  const entries = activeLog.value.filter((e) => !before.has(e));
-  // 턴을 읽기 전의 훈련은 앞 기록의 턴에 적혔다. 메뉴의 것(`menus`)으로 다시 적는다
-  const turnRead = entries.some((e) => e.kind === 'hud');
-  activeLog.value = [...from.log];
+  const { stay, mine } = sinceResumed(from);
+  activeLog.value = [...from.log, ...stay];
   schedulePersist();
-  return entries.filter((e) => turnRead || e.kind !== 'menu');
+  // 턴을 읽기 전의 훈련은 앞 기록의 턴에 적혔다. 메뉴의 것(`menus`)으로 다시 적는다
+  const turnRead = mine.some((e) => e.kind === 'hud');
+  return mine.filter((e) => turnRead || e.kind !== 'menu');
 }
 let moveResumed: (() => void) | null = null;
 /** 이어 적은 뒤에 다른 육성인 근거가 나왔다: 다시 연결한 때부터의 것을 새 기록으로 옮긴다 */
 export const splitResumed = (): void => moveResumed?.();
 /** 다시 연결한 때부터의 것을 옮겨 연 기록. [되돌리기]가 읽은 것을 모두 앞 기록에 붙인다 */
 let splitOff: { from: string; to: string } | null = null;
+/** 마지막으로 떠난 기록과 그때의 내용 */
+let left: { id: string | null; log: readonly TrainingEntry[] } = { id: null, log: [] };
 
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
 export const rolledFrom = signal<string | null>(null);
@@ -768,15 +790,16 @@ export async function undoRollover(): Promise<void> {
   const moved = movedOut;
   // 다시 연결하며 갈라졌으면 그 뒤에 읽은 것도 앞 기록의 것이다. 시작 화면의 덱만 뺀다: 하던 육성에는 적지 않는다(D132)
   const split = splitOff?.from === prev && splitOff.to === cur;
-  const rest = split ? activeLog.value.filter((e) => e.kind !== 'deck-seen') : [];
   rolledFrom.value = null;
   if (!prev) return;
   newRun?.dismiss(prev);
   await openSession(prev);
-  if (activeId.value === prev && rest.length) {
-    for (const e of rest)
-      activeLog.value = [...activeLog.value, { ...e, seq: nextSeq(activeLog.value) }];
-    activeLog.value = compactLog(activeLog.value);
+  // 여는 사이에 읽은 것까지 붙인다
+  if (split && activeId.value === prev && left.id === cur) {
+    for (const e of left.log)
+      if (e.kind === 'menu') for (const r of e.reads) recordMenu(r, e.turn);
+      else if (e.kind !== 'deck-seen')
+        activeLog.value = compactLog([...activeLog.value, { ...e, seq: nextSeq(activeLog.value) }]);
     await persistNow();
   }
   if (activeId.value === prev && moved?.from === prev) {
@@ -796,7 +819,6 @@ function dropAfterEnd(): void {
 }
 
 type MenuRead = Extract<RecognitionEvent, { type: 'training-menu' }>;
-type SpecialRead = Extract<RecognitionEvent, { type: 'training-special' }>;
 type HudEntry = { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> };
 const isHud = (x: { key: string; body: TrainingEntryBody }): x is HudEntry => x.body.kind === 'hud';
 
@@ -843,7 +865,9 @@ export async function startLive(source: FrameSource): Promise<void> {
     (hud) => {
       const seen = newRunEvidence(state.value, hud, startSeen());
       const from = resumedHere();
-      return seen === 'yes' || !from || from.checked ? seen : resumedAsOther(from.state, hud);
+      return seen !== 'no' || !from || from.checked
+        ? seen
+        : resumedAsOther(resumedState(from), hud);
     },
     () => activeId.value,
   );
@@ -852,10 +876,9 @@ export async function startLive(source: FrameSource): Promise<void> {
    * 그동안 읽은 훈련 메뉴와 그때 화면의 턴. 인식기는 같은 값을 다시 보내지 않으므로 버리지 않고 들고 있다가, 어느 기록의
    * 턴인지 정해지면 넣는다(D146)
    */
-  let menus: {
-    menu: ({ type: 'training-menu' } & TrainingMenuRead) | SpecialRead;
-    turn: number | null;
-  }[] = [];
+  type Pressed =
+    ({ type: 'training-menu' } & TrainingMenuRead) | ({ type: 'training-special' } & SpecialGains);
+  let menus: { menu: Pressed; turn: number | null }[] = [];
   /** 그것을 받은 기록. 사용자가 다른 기록을 열면 버린다: 턴이 우연히 같으면 거기에 섞인다(2-B3) */
   let menusIn = activeId.value;
   const followSession = () => {
@@ -892,6 +915,8 @@ export async function startLive(source: FrameSource): Promise<void> {
     split = resumedHere()?.checked === false,
   ) => {
     if (asked === switches) return;
+    // 끝낸 기록의 것이 아니고, 시작 화면을 봤으면 그 뒤에 읽은 것만 옮긴다(`takeEarly`)
+    split &&= !state.value.ended && !startSeen();
     const prev = activeId.value;
     if (diagOn.value) debugLog('UmaCapture session new-run');
     const opened = () => {
@@ -978,9 +1003,15 @@ export async function startLive(source: FrameSource): Promise<void> {
       const to = watch.hud(x, Date.now());
       if (to === 'hold') {
         // 다시 연결하고 턴보다 먼저 받은 훈련이다: 앞 기록의 턴으로 알고 있다
-        if (resumedHere()?.checked === false)
+        const from = resumedHere();
+        if (from?.checked === false && !sinceResumed(from).mine.some((e) => e.kind === 'hud')) {
           for (const r of menuReads.peek())
             menus.push({ menu: { ...r, type: 'training-menu' }, turn: hudAt });
+          const special = specialGains.peek();
+          if (special) menus.push({ menu: { ...special, type: 'training-special' }, turn: hudAt });
+          // 시기를 늦게 읽었다. 그사이 메뉴를 나갔으면 이미 비워졌다
+          menus = menus.map((x) => ({ ...x, turn: x.turn ?? hudAt }));
+        }
         clearTrainingMenu();
         if (diagOn.value) debugLog('UmaCapture session new-run?');
       }
@@ -988,7 +1019,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (waiting || to !== 'append') return;
       if (nextDeck && isLaterTurn(state.value, x.body)) holdDeck(null);
       const from = resumedHere();
-      if (from && settlesRun(x.body)) from.checked = true;
+      if (from && !from.checked) from.checked = settlesRun(resumedState(from), x.body);
     }
     append(x.body, `${conn}:${x.key}`);
     if (isHud(x) && menus.length) settleMenus();
