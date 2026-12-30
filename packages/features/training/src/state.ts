@@ -1277,7 +1277,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (diagOn.value && was !== otherRunner.value)
           debugLog(`UmaCapture session skills other=${otherRunner.value ? 1 : 0}`);
       }
-      frames.value = stats.processed;
+      if (live.value?.source === source) frames.value = stats.processed;
       keepWatching(source);
       followSession();
       if (live.value?.source === source && !paused.value && !rollover) {
@@ -1295,6 +1295,8 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (!paused.value) watchLeft(info.kind, !!on, latestTurn(state.value)?.turn ?? null);
         writeMenus(unwritten.frame(info.kind, on));
       }
+      // 바꾼 앞 소스의 늦은 프레임이다(D446)
+      if (live.value?.source !== source) return;
       lastFrame.value = toFrameDiag(info);
       // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
       if (diagOn.value) {

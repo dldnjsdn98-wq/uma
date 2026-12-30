@@ -3,6 +3,8 @@ import type { Platform } from '@uma/platform';
 import { getPlatform, initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
 import type { FeatureModule } from '@uma/schema';
+import type * as ShellNs from '@uma/feature-shell/selectors';
+import type * as OverlayModelNs from './overlay-model.ts';
 import type * as StateNs from './state.ts';
 import type * as CaptureNs from '@uma/capture';
 import { timeline } from '@uma/domain/training';
@@ -38,6 +40,16 @@ vi.mock('./data.ts', async () => {
     loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined },
   };
+});
+// 진단을 켜고 끌 수 있게
+vi.mock('@uma/feature-shell/selectors', async (orig) => {
+  const { signal } = await import('@preact/signals');
+  const real = await orig<typeof ShellNs>();
+  return { ...real, appSettings: signal(real.appSettings.value) };
+});
+vi.mock('./overlay-model.ts', async (orig) => {
+  const real = await orig<typeof OverlayModelNs>();
+  return { ...real, overlaySnapshot: vi.fn(real.overlaySnapshot) };
 });
 vi.mock('@uma/workers/vision', () => ({
   absoluteAssetBase: (b: string) => b,
@@ -281,6 +293,16 @@ describe('오버레이 상태 동기화', () => {
       expect(overlay.publish).toHaveBeenCalledWith('training', expect.anything());
       push({ open: false, clickThrough: false });
       expect(O.overlayState.value.open).toBe(false);
+      // 닫혀 있으면 보낼 것을 만들지도 않고, 다시 열면 그때의 값을 보낸다(D445)
+      const { overlaySnapshot } = await import('./overlay-model.ts');
+      vi.mocked(overlaySnapshot).mockClear();
+      overlay.publish.mockClear();
+      await S.startSession({ trainee: '100101' });
+      S.append({ kind: 'end' });
+      expect(overlaySnapshot).not.toHaveBeenCalled();
+      push({ open: true, clickThrough: false });
+      expect(overlay.publish).toHaveBeenCalledTimes(1);
+      push({ open: false, clickThrough: false });
       off();
     } finally {
       delete p.overlay;
@@ -420,6 +442,40 @@ describe('새 육성 자동 감지(실기기 APK 108·109)', () => {
   });
 });
 
+it('바꾼 앞 소스의 늦은 프레임은 지금 연결의 프레임 수와 진단을 바꾸지 않는다(D446)', async () => {
+  const connect = async () => {
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const o = pipelineOpts.at(-1)!;
+    return (kind: string, processed: number) =>
+      (o.onFrame as (i: unknown, s: unknown) => void)(
+        { id: 1, kind, width: 1, height: 1, area: { x: 0, y: 0, width: 1, height: 1 } },
+        { processed, lastMs: 1 },
+      );
+  };
+  const shell = (await import('@uma/feature-shell/selectors')).appSettings as unknown as {
+    value: object;
+  };
+  const was = shell.value;
+  shell.value = { ...was, showPreview: true };
+  await S.startSession({});
+  const old = await connect();
+  old('training-hud', 40);
+  const now = await connect();
+  expect(S.frames.value).toBe(0);
+  old('other', 41);
+  expect([S.frames.value, S.liveDiag.value]).toEqual([0, null]);
+  now('training-hud', 1);
+  expect(S.frames.value).toBe(1);
+  expect(S.liveDiag.value).toContain('training-hud');
+  shell.value = was;
+  S.stopLive();
+});
+
 describe('연결이 끝나거나 겹칠 때(실기기 APK 118 D87)', () => {
   const source = (over: object = {}) =>
     ({
@@ -544,6 +600,15 @@ describe('부모로 이은 개체는 쓰는 것으로 알린다(TRN-09, T19b)', 
       ['ind-now', 'ind-old', 'ind-dropped', 'ind-other'].map(usedAsParent),
     );
     expect(used).toEqual([true, true, false, false]);
+  });
+
+  it('지금 기록에서 푼 연결은 저장하기 전이라도 쓰는 것이 아니다(D444)', async () => {
+    const { usedAsParent } = await import('./parent-use.ts');
+    await S.startSession({});
+    S.linkParent(0, 'ind-freed');
+    await S.persistNow();
+    S.linkParent(0, null);
+    expect(await usedAsParent('ind-freed')).toBe(false);
   });
 });
 
