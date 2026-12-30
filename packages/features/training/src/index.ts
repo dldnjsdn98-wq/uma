@@ -73,6 +73,7 @@ export default defineFeature({
       { wireAsk },
       { wireDeckMatch },
       { wireParentUse },
+      { wireJoinDeck },
     ] = await Promise.all([
       import('./state.ts'),
       import('./overlay-state.ts'),
@@ -80,6 +81,7 @@ export default defineFeature({
       import('./ask/ask-state.ts'),
       import('./deck-match-state.ts'),
       import('./parent-use.ts'),
+      import('./join-deck.ts'),
     ]);
     void initTraining();
     const off = wireOverlay();
@@ -87,12 +89,14 @@ export default defineFeature({
     const offAsk = wireAsk();
     const offMatch = wireDeckMatch();
     const offUse = wireParentUse();
+    const offJoin = wireJoinDeck();
     return () => {
       off?.();
       offMarks?.();
       offAsk?.();
       offMatch();
       offUse();
+      offJoin();
       void persistNow();
     };
   },

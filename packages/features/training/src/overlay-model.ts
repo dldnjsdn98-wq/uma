@@ -92,7 +92,14 @@ export interface OverlaySnapshot {
   /** 못 받은 힌트(TRN-14). 없거나 덱을 모르거나 끝난 육성이면 생략 */
   missing?: MissingHintView[];
   /** 서포트 카드별 남은 이벤트 */
-  remaining: { label: string; remaining: number; total: number; important: number }[];
+  remaining: {
+    label: string;
+    remaining: number;
+    total: number;
+    important: number;
+    /** 이어받기 전에 지나갔는지 모르는 수(TRN-18) */
+    unknown?: number;
+  }[];
   attribution: string | null;
   /** 개발용 진단 한 줄(설정 '인식 진단'일 때만, 숫자·이름만). 없으면 생략 */
   diag?: string | null;
@@ -120,6 +127,10 @@ export interface OverlaySnapshot {
   trouble?: OverlayTrouble;
   /** 저장한 덱과 잇기(TRN-11). 없으면 생략 */
   deckOffer?: DeckOffer;
+  /** 진행 중인 육성을 이어받을 때의 덱(TRN-18). 없으면 생략 */
+  joinOffer?: JoinOffer;
+  /** 못 받은 힌트에 이미 받은 것이 섞여 있을 수 있음(TRN-18) */
+  unchecked?: true;
   /** 같은 육성마의 지난 출주표와 목적(T25). 없으면 생략 */
   pastOffer?: PastOffer;
   /** 끝난 육성의 인자 등록. 없으면 생략 */
@@ -131,6 +142,12 @@ export type OverlayTrouble = 'away' | 'stalled' | 'ended' | 'other';
 
 export type DeckOffer =
   { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
+
+/** linked = 이 덱을 넣었음, ask = 그럴듯한 것부터의 후보(없으면 빈 목록) */
+export type JoinOffer =
+  { kind: 'linked'; name: string } | { kind: 'ask'; decks: { id: string; name: string }[] };
+/** 이 후보를 넣는 동작 이름의 앞부분 */
+export const JOIN_USE = 'join-use:';
 
 /** ask = 넣을지 물음, used = 넣었고 되돌릴 수 있음. purpose가 null이면 목적은 바꾸지 않는다 */
 export interface PastOffer {
@@ -192,6 +209,8 @@ interface SnapshotInput {
   ask?: AskView | null;
   trouble?: OverlayTrouble | null;
   deckOffer?: DeckOffer | null;
+  joinOffer?: JoinOffer | null;
+  unchecked?: boolean;
   pastOffer?: PastOffer | null;
   result?: ResultOffer | null;
 }
@@ -216,6 +235,8 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.cover ? { cover: i.cover } : {}),
     ...(i.trouble ? { trouble: i.trouble } : {}),
     ...(i.deckOffer ? { deckOffer: i.deckOffer } : {}),
+    ...(i.joinOffer ? { joinOffer: i.joinOffer } : {}),
+    ...(i.unchecked ? { unchecked: true as const } : {}),
     ...(i.pastOffer ? { pastOffer: i.pastOffer } : {}),
     ...(i.result ? { result: i.result } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),
@@ -339,6 +360,7 @@ function overlayRemaining(
       remaining: o.remaining,
       total: o.total,
       important: importantLeft(i.profile, o),
+      ...(o.unknown ? { unknown: o.unknown } : {}),
     }));
 }
 

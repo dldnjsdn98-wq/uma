@@ -32,6 +32,8 @@ vi.mock('./data.ts', async () => {
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined },
   };
 });

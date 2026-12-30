@@ -198,7 +198,7 @@ export function OverlayView({
           ) : (
             !snap.trouble && <p class="uma-muted">{m.noTurn}</p>
           )}
-          {onAction && <Offers snap={snap} onAction={onAction} />}
+          {onAction && <Offers snap={snap} onAction={onAction} onOpenApp={onOpenApp} />}
           {!!snap.missed?.length && (
             <Fold title={missedTitle(snap.missed)} count={snap.missed.length} {...fold('missed')}>
               <MissedList missed={snap.missed} />
@@ -216,7 +216,7 @@ export function OverlayView({
               count={snap.missing.filter((x) => !isLater(x)).length}
               {...fold('missing')}
             >
-              <MissingHints rows={snap.missing} />
+              <MissingHints rows={snap.missing} unchecked={!!snap.unchecked} />
             </Fold>
           )}
           {snap.remaining.length > 0 && (
@@ -452,7 +452,7 @@ function RemainingList({ rows }: { rows: Snap['remaining'] }) {
               {r.important}
             </Badge>
           )}
-          <span class="uma-muted">{m.events.remaining(r.remaining, r.total)}</span>
+          <span class="uma-muted">{m.events.remaining(r.remaining, r.total, r.unknown)}</span>
         </li>
       ))}
     </ul>
