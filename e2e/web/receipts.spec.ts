@@ -4,7 +4,7 @@ import { receiptScreens } from '../../fixtures/vision/synth.mjs';
 import { encodePng } from '../png.ts';
 
 const fx = receiptScreens();
-const photos = (page: Page) => page.getByRole('listbox', { name: '사진' }).getByRole('option');
+const photos = (page: Page) => page.getByRole('list', { name: '사진' }).getByRole('listitem');
 const top = ((fx.header / (fx.header + fx.windowHeight + fx.footer)) * 100).toFixed(2);
 const bottom = ((fx.footer / (fx.header + fx.windowHeight + fx.footer)) * 100).toFixed(2);
 
@@ -32,7 +32,10 @@ async function finished(page: Page) {
 
 async function cropAll(page: Page) {
   for (let i = 0; i < 3; i++) {
-    await photos(page).nth(i).click();
+    await photos(page)
+      .nth(i)
+      .getByRole('button', { name: /^scroll-/ })
+      .click();
     // 한 글자씩 쳐도("17." 같은 중간 값) 그대로 입력된다
     await page.getByLabel('위 (%)').fill('');
     await page.getByLabel('위 (%)').pressSequentially(top);
@@ -43,13 +46,13 @@ async function cropAll(page: Page) {
 test('영수증: 순서 상관없이 합치고, 새로고침해도 작업과 결과가 남는다', async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto('./#/receipts');
-  await expect(page.getByRole('heading', { name: '영수증 합치기' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /스크롤한 사진을/ })).toBeVisible();
   await addShuffled(page);
   await cropAll(page);
   await page.getByRole('button', { name: '합치기', exact: true }).click();
   const status = await finished(page);
   await expect(status).toContainText('자동 순서: 2 → 3 → 1');
-  await expect(status).toContainText('1,000px 중복 제거');
+  await expect(status).toContainText('겹친 1,000px를 빼고');
   await expect(status).toContainText(`1080×${fx.expectedHeight}px`);
   await expect(page.getByRole('img', { name: '합친 영수증' })).toBeVisible();
 
@@ -57,7 +60,10 @@ test('영수증: 순서 상관없이 합치고, 새로고침해도 작업과 결
   await expect(photos(page)).toHaveCount(3);
   await expect(page.locator('.receipts-status')).toContainText('자동 순서: 2 → 3 → 1');
   await expect(page.getByRole('img', { name: '합친 영수증' })).toBeVisible();
-  await photos(page).nth(1).click();
+  await photos(page)
+    .nth(1)
+    .getByRole('button', { name: /^scroll-/ })
+    .click();
   await expect(page.getByLabel('위 (%)')).toHaveValue(top);
 
   // 독립 작업: 인자 평가로 보내면 새 개체가 생기고 그 화면으로 간다(RCP-04)
@@ -95,7 +101,7 @@ test('보관함에서 영수증 합치기로 바로 가고, 빈 화면의 주요
   await expect(page.getByRole('button', { name: '추가', exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: '영수증 합치기' }).click();
   await expect(page).toHaveURL(/#\/receipts$/);
-  await expect(page.getByRole('heading', { name: '영수증 합치기' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /스크롤한 사진을/ })).toBeVisible();
   // 빈 작업: 본문의 [사진 추가]만 있고, 아직 쓸 수 없는 순서 선택·[합치기]는 없다
   await expect(page.getByRole('button', { name: '사진 추가' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: '합치기', exact: true })).toHaveCount(0);

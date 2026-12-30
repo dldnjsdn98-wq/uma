@@ -26,7 +26,7 @@ const platform = { kind: 'web', has: () => false } as unknown as Parameters<
 const step = (fn: () => unknown) => act(async () => void (await fn()));
 const button = (name: string) => screen.getByRole('button', { name });
 const status = () => document.querySelector('.receipts-status')!.textContent;
-const FAILED = '충분한 공통 내용을 찾지 못했습니다.';
+const FAILED = '겹치는 내용을 충분히 찾지 못했어요.';
 
 /** 다른 기능이 사진 두 장을 넘겨 새 작업을 연다 */
 async function openShots(name: string): Promise<string> {
@@ -105,6 +105,50 @@ describe('합치기 실패 표시', () => {
     await waitFor(() => expect(activeWork.value!.value.entries[0]!.crop.top).toBe(5));
     await step(() => render(<ReceiptsPage />));
     expect(status()).not.toContain(FAILED);
+  });
+});
+
+describe('영역과 결과의 자리(T30)', () => {
+  const crop = () => screen.getByRole('button', { name: /^목록 영역/ });
+  const isOpen = () => crop().getAttribute('aria-expanded') === 'true';
+
+  it('영역은 정해야 할 때 펼치고, 합치면 접고, 사진을 고르면 다시 펼친다', async () => {
+    const id = await openShots('crop');
+    await step(() => render(<ReceiptsPage />));
+    expect(isOpen()).toBe(true);
+    const d = deps();
+    const ids = activeWork.value!.value.entries.map((e) => e.mediaId);
+    vi.spyOn(d, 'encode').mockResolvedValue(new Blob(['out'], { type: 'image/png' }));
+    stitch.mockResolvedValue({
+      ok: true,
+      image: { width: 1, height: 1, data: new Uint8ClampedArray(4) },
+      order: [0, 1],
+      seams: [{ cut: 10 }],
+      duplicates: [],
+      width: 540,
+      height: 2000,
+      resultCrop: { top: 0, bottom: 0, left: 0, right: 0 },
+      preserve: false,
+    });
+    await step(() => fireEvent.click(button('합치기')));
+    await waitFor(() => expect(status()).toContain('자동 순서: 1 → 2'));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('한 장으로 합쳤어요');
+    expect(isOpen()).toBe(false);
+    await step(() => fireEvent.click(screen.getAllByRole('button', { pressed: false })[1]!));
+    expect(isOpen()).toBe(true);
+
+    // 고치면 결과는 무효지만, 무엇이 바뀌었는지와 결과 자리는 남는다
+    await setCrop(d, id, ids[0]!, { top: 5 });
+    await waitFor(() => expect(status()).toBe('영역이나 순서를 바꿨어요.'));
+    expect(screen.getByText('다시 합치면 여기에 나와요')).toBeTruthy();
+    expect(button('합치기')).toBeTruthy();
+  });
+
+  it('받은 작업은 결과가 없어도 돌아갈 수 있다', async () => {
+    await openShots('linked');
+    await step(() => render(<ReceiptsPage />));
+    expect(button('돌아가기')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '합친 사진 보내기' })).toBeNull();
   });
 });
 
