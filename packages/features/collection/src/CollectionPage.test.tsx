@@ -152,7 +152,7 @@ describe('육성 우마무스메', () => {
   it('캐릭터별: 보이는 의상만 세고, 드로어에서 한꺼번에 바꾼다', async () => {
     await open('cards', { ownedCards: ['100101'], ownedSupports: [] });
     await click(screen.getByRole('radio', { name: '캐릭터별' }));
-    expect(tiles()).toEqual(['스페셜 위크/1/2/o', '사일런스 스즈카/0/1/x']);
+    expect(tiles()).toEqual(['스페셜 위크/2벌 중 1벌/o', '사일런스 스즈카/1벌 중 0벌/x']);
 
     await click(screen.getByRole('button', { name: /스페셜 위크/ }));
     const drawer = screen.getByRole('dialog', { name: '스페셜 위크' });
@@ -463,7 +463,7 @@ it('저장에 실패하면 알린다', async () => {
   await click(screen.getAllByRole('button', { name: /스페셜 위크/ })[0]!);
   await waitFor(() =>
     expect(toast.visible.value.map((t) => t.message)).toEqual([
-      '저장하지 못했어요. 다시 시도하세요',
+      '저장하지 못했어요. 다시 시도해 주세요',
     ]),
   );
   toast.clear();

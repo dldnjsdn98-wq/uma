@@ -36,23 +36,23 @@ afterAll(() => stop());
 
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const click = (el: HTMLElement) => act(async () => void fireEvent.click(el));
-const dialog = () => screen.queryByRole('dialog', { name: '백업으로 교체' });
+const dialog = () => screen.queryByRole('dialog', { name: '이 백업을 가져올까요?' });
 
 async function startRestore() {
   render(<BackupSection />);
   await click(button('가져오기'));
   await waitFor(() => expect(dialog()).toBeTruthy());
-  await click(button('교체'));
+  expect(button('닫기')).toBeTruthy();
+  await click(button('백업으로 바꾸기'));
   expect(restore.finish).toHaveLength(1);
 }
 
-it('복원하는 동안에는 취소·Esc·다시 누르기가 듣지 않고, 끝나면 닫힌다', async () => {
+it('복원하는 동안에는 닫기·Esc·다시 누르기가 듣지 않고, 끝나면 닫힌다', async () => {
   await startRestore();
-  await click(button('교체'));
-  await click(button('취소'));
+  await click(button('백업으로 바꾸기'));
   await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
   expect(dialog()).toBeTruthy();
-  expect(button('취소').disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
   expect(restore.finish).toHaveLength(1);
   await act(async () => restore.finish[0]!());
   await waitFor(() => expect(dialog()).toBeNull());
@@ -63,8 +63,8 @@ it('복원 중에 다른 화면에 다녀와도 다시 시작할 수 없다', as
   cleanup();
   render(<BackupSection />);
   await waitFor(() => expect(dialog()).toBeTruthy());
-  expect(button('교체').disabled).toBe(true);
-  await click(button('교체'));
+  expect(button('백업으로 바꾸기').disabled).toBe(true);
+  await click(button('백업으로 바꾸기'));
   expect(restore.finish).toHaveLength(1);
   await act(async () => restore.finish[0]!());
   await waitFor(() => expect(dialog()).toBeNull());

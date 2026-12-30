@@ -134,7 +134,7 @@ describe('대여 이력 저장 실패(D279)', () => {
   const kept = () => {
     expect(name().value).toBe('새 이력');
     expect(skills(1).value).toBe('가속');
-    expect(messages()).not.toContain('대여 이력 저장됨');
+    expect(messages()).not.toContain('대여 이력을 저장했어요');
   };
   const start = async (rentals: SavedRental[]) => {
     await plannerState.set({ ...plannerState.value.value, rentals });
@@ -151,7 +151,7 @@ describe('대여 이력 저장 실패(D279)', () => {
     // 다시 누르면 같은 입력이 저장된다
     broken = false;
     await save();
-    expect(messages()).toContain('대여 이력 저장됨');
+    expect(messages()).toContain('대여 이력을 저장했어요');
     expect(plannerState.value.value.rentals.map((r) => r.name)).toEqual(['새 이력']);
     expect(name().value).toBe('새 이력');
   });
