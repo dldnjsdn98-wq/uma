@@ -51,16 +51,37 @@ async function fill(page: Page) {
   });
 }
 
+/** 화면이 바뀌고 자료를 다 그릴 때까지: 불러오는 자리가 없고 글이 0.3초 동안 그대로다 */
+const settled = (page: Page, route: string) =>
+  page.waitForFunction(
+    async (hash) => {
+      const text = () => document.querySelector('main')?.innerText ?? '';
+      if (location.hash !== hash) return false;
+      const before = text();
+      await new Promise((done) => setTimeout(done, 300));
+      return (
+        !!before &&
+        before === text() &&
+        !document.querySelector('main :is(.uma-skeleton, [aria-busy="true"])')
+      );
+    },
+    `#/${route}`,
+    { timeout: 15_000 },
+  );
+
 test('모든 화면: 폭 360·390에서 낱말과 수·단위가 갈라지지 않고 넘치지 않는다', async ({ page }) => {
   test.setTimeout(150_000);
   await fill(page);
   const found: string[] = [];
   for (const route of ROUTES) {
+    // 주소의 # 뒤만 바뀌면 앞 화면이 잠깐 남으므로 처음부터 연다
+    await page.goto('about:blank');
     await page.goto(`./#/${route}`);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.waitForLoadState('networkidle');
+    await settled(page, route);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 844 });
+      // 표는 폭이 바뀐 뒤 스스로 재서 넘치면 스크롤 상자로 바꾼다(ResizeObserver와 다시 그리기)
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
       const { broken, split, over } = await page.evaluate(measureLines);
       for (const text of [...broken, ...split, ...over]) found.push(`${route} ${width}: ${text}`);
     }
