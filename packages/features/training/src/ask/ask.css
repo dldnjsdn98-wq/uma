@@ -1,20 +1,22 @@
 /* 배치만(색·글꼴·모서리는 @uma/ui 토큰과 컴포넌트) */
 .training-ask,
-.training-ask__answer,
+.training-ask__title,
 .training-ask__row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--uma-space-2);
 }
-.training-ask {
-  margin-top: var(--uma-space-2);
-}
 .training-ask__answer {
-  flex: 1;
+  display: grid;
+  flex: 1 1 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--uma-space-1);
+}
+.training-ask__title {
   flex-wrap: nowrap;
 }
-.training-ask__answer > .uma-badge {
+.training-ask__title > :not(strong) {
   flex: none;
 }
 .training-ask__row > .uma-input {

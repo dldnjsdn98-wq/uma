@@ -116,6 +116,11 @@ const setGoal = (runner: string | null) => {
   profile.value = { goal: goal(runner), index: {}, skills: [] } as unknown as GoalProfile;
   targets.value = targetsOf(runner);
 };
+/** 비교 표는 행을 누르면 나온다(T30) */
+const openCompare = () => {
+  const row = screen.queryByRole('button', { name: new RegExp(`^${m.advice.compare.row}`) });
+  if (row) fireEvent.click(row);
+};
 /** HUD를 읽어 적음 */
 const readHud = (x: object = {}, n = 1) =>
   S.append(
@@ -155,8 +160,8 @@ describe('1월 챔피언스 미팅 CLASSIC 선입, 스틸 인 러브', () => {
     expect(A.adviceNow.value).toEqual([
       expect.objectContaining({
         kind: 'stat-gap',
-        title: '스피드가 가장 모자람',
-        reason: '1,250 남음, 다음은 파워',
+        title: '스피드가 가장 모자라요',
+        reason: '1,250 남았어요. 다음은 파워',
       }),
     ]);
   });
@@ -679,8 +684,10 @@ describe('오버레이·버블', () => {
     const { container } = render(<OverlayView snap={snap} clickThrough={false} />);
     const card = screen.getByRole('region', { name: m.advice.title });
     expect(container.querySelector('.training-overlay__body')!.firstElementChild).toBe(card);
-    expect(card.textContent).toMatch(/^추천/);
-    expect(card.textContent).toContain('스피드가 가장 모자람');
+    // 아직 눌러 본 훈련이 없다: 다음에 할 일이 맨 위의 제목이다(T30)
+    expect(snap.wait).toBe('press');
+    expect(card.querySelector('h1')!.textContent).toBe(m.advice.say.wait.press);
+    expect(card.textContent).toContain('스피드가 가장 모자라요');
   });
   it('추천이 없으면 칸도 자리도 없다(옛 값도 그대로 그린다)', () => {
     S.endSession();
@@ -847,6 +854,28 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     await A.setAdviceOn(false);
     expect(A.compareNow.value).toBeNull();
   });
+  it('버블: 추천한 훈련의 오르는 양을 싣고, 추천이 없으면 다음에 할 일을 싣는다(T30)', async () => {
+    readHud({ energy: 100 }, 2);
+    expect(published.at(-1)).toMatchObject({ wait: 'press' });
+    expect('gains' in published.at(-1)!).toBe(false);
+    // 훈련을 권하는 종류를 모두 끄면 눌러 보라고 하지 않는다
+    for (const g of ['stats', 'bond', 'hints', 'scenario', 'skills'] as const)
+      await A.setAdviceGroup(g, false);
+    expect('wait' in published.at(-1)!).toBe(false);
+    for (const g of ['stats', 'bond', 'hints', 'scenario', 'skills'] as const)
+      await A.setAdviceGroup(g, true);
+    press('b', 'speed', 'guts');
+    const snap = published.at(-1)!;
+    const pick = A.planNow.value!.pick!;
+    expect(pick.kind).toBe('training');
+    const stat = pick.kind === 'training' ? pick.facts.stat : '';
+    expect(snap.gains).toEqual(menu('b', stat).gains);
+    expect('wait' in snap).toBe(false);
+    // 목표 레이스의 날에는 훈련을 눌러 보라고 하지 않는다
+    readHud({ dateText: '클래식급 4월 후반', turnsLeft: 0, energy: 100 }, 4);
+    watchFrame('training-hud', null);
+    expect(published.at(-1)!.wait).toBe('race');
+  });
   it('비교 표만 끄면 추천은 그대로고 모자란 스탯이 돌아오며, 읽은 값은 계속 기록한다(D169)', async () => {
     press('b', 'speed', 'guts');
     expect(kinds()).toEqual(['rest', 'training']);
@@ -868,6 +897,7 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     expect(isOverlaySnapshot(snap)).toBe(true);
     expect(snap.event).toBeNull();
     render(<OverlayView snap={snap} clickThrough={false} />);
+    openCompare();
     const rows = screen.getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
     expect(rows).toEqual([
       ['훈련', '스피', '스태', '파워', '근성', '지능', 'Pt', '목표', '실패'],
@@ -898,6 +928,7 @@ describe('비교 표의 섬 특훈 줄(무인도)', () => {
   const table = () => {
     cleanup();
     render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+    openCompare();
     return screen.queryAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
   };
   const last = () => table().at(-1);
@@ -996,6 +1027,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap);
     expect(isOverlaySnapshot(snap)).toBe(true);
     render(<OverlayView snap={snap} clickThrough={false} />);
+    openCompare();
     expect(rowNames()).toEqual([
       '스피, 힌트!',
       '스태',
@@ -1004,7 +1036,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
       '지능, 우정 모름?',
     ]);
     expect(screen.getAllByRole('columnheader')).toHaveLength(9);
-    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0), 평가회까지 3턴')).toBeTruthy();
   });
   it('종류마다 따로 끈다', async () => {
     note(menu('guts', full));
@@ -1026,7 +1058,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     const snap = published.at(-1)!;
     expect('compare' in snap || 'advice' in snap).toBe(false);
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0), 평가회까지 3턴')).toBeTruthy();
   });
   it('[섬 특훈] 단추는 훈련마다가 아니라 이번 턴에 마지막으로 읽은 것을 쓴다', () => {
     const special = () => M.menuReads.value.at(-1)!.islandSpecial;
@@ -1076,7 +1108,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     expect(A.adviceNow.value.map((a) => a.title)).toEqual([
       '근성',
       '스피드 눌러 보기',
-      '스피드가 가장 모자람',
+      '스피드가 가장 모자라요',
     ]);
     watchFrame('training-hud', null);
     readHud({ dateText: '클래식급 4월 후반' }, 2);
@@ -1191,6 +1223,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
       '모자란 스탯을 29만큼 채우지만 실패 4%예요',
     ]);
     const { container } = render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+    openCompare();
     expect(rowNames()).toEqual(['스피', '스태', '파워', '근성', '지능']);
     expect(container.querySelector('.training-compare--marked')).toBeNull();
   });

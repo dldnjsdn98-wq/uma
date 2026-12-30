@@ -18,16 +18,19 @@ describe('알림 문구', () => {
         first: { stat: 'wit', value: 1200, target: 1300, gap: 100, coming: 0 },
         second: null,
       },
-      ['지능이 가장 모자람', '100 남음'],
+      ['지능이 가장 모자라요', '100 남았어요'],
     ],
     [
       { kind: 'buy-skills', skillPt: 1340, names: ['달려 내려가기', '충동'], ending: false },
       ['스킬 구입 확인', '1,340 Pt로 달려 내려가기 외 1개'],
     ],
-    [{ kind: 'key-events', supportId: 's1', names: ['충동'] }, ['키타산 블랙 이벤트 남음', '충동']],
+    [
+      { kind: 'key-events', supportId: 's1', names: ['충동'] },
+      ['키타산 블랙 이벤트가 남았어요', '충동'],
+    ],
     [
       { kind: 'key-events', supportId: 'x', names: ['충동'] },
-      ['알 수 없는 카드 이벤트 남음', '충동'],
+      ['알 수 없는 카드 이벤트가 남았어요', '충동'],
     ],
     ...(
       [

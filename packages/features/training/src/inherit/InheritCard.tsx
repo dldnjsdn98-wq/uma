@@ -8,7 +8,7 @@ import './inherit.css';
 const t = m.inherit;
 
 export function InheritCard({ view }: { view: InheritView }) {
-  const { pick, title, reason, help, rows } = view;
+  const { pick, title, reason, help } = view;
   return (
     <>
       <div class="training-inherit__head">
@@ -19,36 +19,42 @@ export function InheritCard({ view }: { view: InheritView }) {
         </span>
         <HelpIcon label={`${title}: ${m.advice.why}`}>{help}</HelpIcon>
       </div>
-      {rows.length > 0 && (
-        <Collapsible title={t.diff(rows.length)}>
-          <table class="training-inherit uma-num" aria-label={t.diff(rows.length)}>
-            <thead class="uma-muted">
-              <tr>
-                <th scope="col">{t.what}</th>
-                {([0, 1] as const).map((k) => (
-                  <th key={k} scope="col">
-                    {t.offer(k)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>
-                  <th scope="row">
-                    {r.label} {r.mark && <span class="uma-muted">{t[r.mark]}</span>}
-                  </th>
-                  {r.values.map((v, k) => (
-                    <td key={k} class={v === t.none ? 'uma-muted' : undefined}>
-                      {v}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Collapsible>
-      )}
+      <InheritDiff rows={view.rows} />
     </>
+  );
+}
+
+/** 두 후보에서 서로 다른 것 */
+export function InheritDiff({ rows }: Pick<InheritView, 'rows'>) {
+  if (!rows.length) return null;
+  return (
+    <Collapsible title={t.diff(rows.length)}>
+      <table class="training-inherit uma-num" aria-label={t.diff(rows.length)}>
+        <thead class="uma-muted">
+          <tr>
+            <th scope="col">{t.what}</th>
+            {([0, 1] as const).map((k) => (
+              <th key={k} scope="col">
+                {t.offer(k)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <th scope="row">
+                {r.label} {r.mark && <span class="uma-muted">{t[r.mark]}</span>}
+              </th>
+              {r.values.map((v, k) => (
+                <td key={k} class={v === t.none ? 'uma-muted' : undefined}>
+                  {v}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Collapsible>
   );
 }

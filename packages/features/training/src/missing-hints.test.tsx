@@ -257,7 +257,7 @@ describe('오버레이 칸', () => {
   const shown = () => screen.queryAllByText(/^스킬 \d+$/).length;
 
   const unfold = (n: number) =>
-    fireEvent.click(screen.getByRole('button', { name: `${m.missing.title} ${n}` }));
+    fireEvent.click(screen.getByRole('button', { name: `${m.missing.title} ${n}개` }));
 
   it('접힌 채 개수만 보이고, 펼치면 세 줄, [모두 보기]면 전부다. 턴이 바뀌어도 펼친 채로 둔다', () => {
     const { rerender } = render(view(snap(rows(5))));

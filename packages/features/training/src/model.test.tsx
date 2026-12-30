@@ -289,8 +289,9 @@ describe('오버레이 화면', () => {
       attribution: '이벤트 데이터: 인벤 우마무스메 DB',
     });
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('클래식 4월 후반')).toBeTruthy();
+    expect(screen.getByText(/^클래식 4월 후반/)).toBeTruthy();
     expect(screen.getByText('지금 힘을 다 안 쓰는 게 좋아')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: `${m.now.hints} 1개` }));
     expect(screen.getByText('외장 탱크 Lv1')).toBeTruthy();
     expect(screen.getByText('이벤트 데이터: 인벤 우마무스메 DB')).toBeTruthy();
   });
@@ -504,7 +505,7 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
       />,
     );
     // 덱은 접힌 채 시작한다
-    fireEvent.click(screen.getByRole('button', { name: `${m.deckSkills.row} 4` }));
+    fireEvent.click(screen.getByRole('button', { name: `${m.deckSkills.row} 4개` }));
     fireEvent.click(screen.getByRole('button', { name: '서포트30001' }));
     expect(screen.getByText('좋은 출발')).toBeTruthy();
     expect(screen.getByText(m.deckSkills.acquired)).toBeTruthy();
@@ -747,10 +748,13 @@ describe('오버레이 UI 점검(#10·#21·#26)', () => {
   it('스탯·Pt 쉼표, 불확실 힌트는 ? 대신 확인 필요, 일시 정지면 [다시 시작]', () => {
     const onResume = vi.fn();
     render(<OverlayView snap={snap} clickThrough={false} onResume={onResume} />);
-    expect(screen.getByText('1,320 Pt')).toBeTruthy();
+    expect(screen.getByText('클래식 7월 전반, 1,320 Pt')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: m.panel.paused })).toBeTruthy();
     expect(screen.getByText('1,205')).toBeTruthy();
+    // 접은 행에서도 확인할 힌트가 있는지 안다
+    fireEvent.click(screen.getByRole('button', { name: `${m.now.hints} ${m.panel.unsure}` }));
     expect(screen.queryByText(/\?$/)).toBeNull();
-    expect(screen.getByText(/확인 필요/)).toBeTruthy();
+    expect(screen.getByText(/직선 가속/).textContent).toContain(m.hints.check);
     fireEvent.click(screen.getByRole('button', { name: m.resume }));
     expect(onResume).toHaveBeenCalled();
   });
