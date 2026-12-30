@@ -7,21 +7,10 @@
  * - 이벤트의 주인: 제목이 그 카드에만 있을 때만 쓴다. **덱에 없는 카드의 첫 이벤트도 나온다**: 육성 기록 56편에서 81장(한 편에 1.4장)이고 모두
  *   그 카드의 이벤트 하나뿐이었다. 그래서 한 번 본 덱 밖의 카드는 어긋남으로 치지 않는다
  */
-import type { TrainingPartner } from '@uma/schema/capture';
 import type { TrainingEventTitle } from '@uma/schema/data';
-import { similarity, STAT_KEYS, textKey, type StatName } from './text.ts';
-
-type FaceType = TrainingPartner['type'];
-/** 서포트 카드의 유형 */
-export type SupportType = Exclude<FaceType, 'none' | null>;
-
-/** 훈련 메뉴 한 번(들어와서 나갈 때까지)에 눌러 본 훈련마다의 얼굴 유형. 저장할 수 있는 모양이다 */
-export interface MenuFaces {
-  turn: number;
-  /** 인식 사건 key의 `:` 앞. 턴을 늦게 읽어도 두 턴의 얼굴이 섞이지 않는다 */
-  visit: string;
-  faces: Partial<Record<StatName, readonly FaceType[]>>;
-}
+import { hasFace, knownPeople, pairs, type FaceBook } from './face-book.ts';
+import type { MenuFaces, SupportType } from './menu-faces.ts';
+import { similarity, STAT_KEYS, textKey } from './text.ts';
 
 /** 확실히 읽은 이벤트 하나의 주인 */
 export interface SeenOwner {
@@ -49,16 +38,24 @@ export interface DeckCandidate {
 /** 후보 하나를 근거와 견준 것 */
 export interface DeckFit {
   id: string;
-  /** 이벤트로 덱에 있는 것을 본 서포트 */
+  /** 이벤트나 익힌 얼굴로 덱에 있는 것을 본 서포트 */
   confirmed: string[];
-  /** 아직 이벤트로 보지 못한 서포트. 같은 유형의 다른 카드일 수 있다 */
+  /** 아직 보지 못한 서포트. 같은 유형의 다른 카드일 수 있다 */
   unconfirmed: string[];
+  /** confirmed 가운데 얼굴로만 안 것. 인물과 유형은 맞지만 그 인물의 같은 유형 카드(등급이나 버전이 다른 것)와는 가리지 못한다 */
+  byFace: string[];
   /** 화면의 유형 구성이 이 덱과 똑같은 것까지 확인함 */
   typesKnown: boolean;
   /**
+   * 아직 익히지 않았고 이 덱의 카드일 수도 없는 얼굴을 봄(그 유형인 카드의 얼굴을 모두 앎). 모르는 얼굴이라 어긋남으로 치지는 않고, 저절로
+   * 넣지만 않는다
+   */
+  newFace: boolean;
+  /**
    * 어긋남. out = 이 덱이 아님: 유형이 덱보다 많은 턴이 둘 이상이거나, 덱에 없는 서포트의 이벤트를 둘 이상 봄. doubt = 그럴 수 있음:
    * 유형이 많은 턴이 한 번(잘못 읽었을 수 있음)이거나, 덱에 없는 서포트의 이어진 이벤트(2단계부터)를 하나 봄. 유형 구성을 모두
-   * 확인한 뒤에는 유형의 어긋남을 한 단계 낮춘다
+   * 확인한 뒤에는 유형의 어긋남을 한 단계 낮춘다. 익힌 얼굴은 덱의 카드에 겹치지 않게 짝지어, 짝이 없는 얼굴이 둘이면 out, 하나면
+   * doubt이다. 하나여도 덱에 없는 그 인물의 이벤트를 함께 봤으면 out이다
    */
   against: 'out' | 'doubt' | null;
   /** 이 덱에 없는데 덱에 있는 것으로 보이는 서포트 */
@@ -90,22 +87,6 @@ const FIRM_TURNS = 2;
  * 40턴에서 이어받았을 때(`tools/live-runs`의 `deck`) 맞는 덱이 정해지는 비율 / 한 장이 다른 덱이 새는 비율: 2장 71%/48%, 3장 39%/21%, **4장 18%/6%**, 5장 5%/1%
  */
 export const SURE_CARDS = 4;
-
-/** 훈련 메뉴에서 읽은 얼굴을 더한다. 같은 메뉴에서 같은 훈련을 다시 읽었으면 나중 것이다. 얼굴 자리를 못 읽었으면 그대로다 */
-export function withFaces(
-  menus: readonly MenuFaces[],
-  turn: number,
-  read: { key: string; selected: StatName; partners?: readonly TrainingPartner[] },
-): readonly MenuFaces[] {
-  if (turn <= 0 || !read.partners) return menus;
-  const visit = read.key.split(':')[0]!;
-  const types = read.partners.map((p) => p.type);
-  const at = menus.findIndex((m) => m.visit === visit);
-  if (at < 0) return [...menus, { turn, visit, faces: { [read.selected]: types } }];
-  return menus.map((m, k) =>
-    k === at ? { ...m, faces: { ...m.faces, [read.selected]: types } } : m,
-  );
-}
 
 const SURE_TITLE = 0.85;
 /** 다른 주인의 제목이 이만큼 가까우면 누구의 것인지 모른다 */
@@ -179,13 +160,59 @@ function traineeOf(events: readonly SeenOwner[]): string | null {
 }
 
 /**
+ * 익힌 얼굴을 덱의 카드와 짝지은 것. cards = 덱에 있는 것이 확실한 인물의 카드, lost = 짝이 없는 얼굴의 수, told = 짝이 없는 얼굴이 있고
+ * 덱에 없는 그 인물의 이벤트도 봤으면 1(하나뿐인 얼굴로는 덱을 빼지 않으므로 다른 근거와 함께 센다), fresh = `DeckFit.newFace`
+ */
+function faceFit(
+  cards: readonly string[],
+  { menus, events }: DeckEvidence,
+  typeOf: (supportId: string) => SupportType | null,
+  /** 유형을 모르는 칸의 수 */
+  open: number,
+  book: FaceBook | undefined,
+): { cards: string[]; lost: number; told: number; fresh: boolean } {
+  if (!book) return { cards: [], lost: 0, told: 0, fresh: false };
+  const { faces, unknown, sure } = knownPeople(book, menus);
+  const seats = ({ type, people }: (typeof faces)[number]) =>
+    cards.filter((id) => typeOf(id) === type && people.includes(book.personOf(id) ?? ''));
+  const lost = Math.max(0, faces.length - pairs(faces.map(seats)) - open);
+  const free = (type: SupportType) =>
+    cards.filter((id) => typeOf(id) === type && !hasFace(book, book.personOf(id) ?? ''));
+  const homeless = faces.filter((f) => !seats(f).length);
+  /** 덱에 없는데 이벤트를 본 서포트 */
+  const others = events.filter((e) => e.kind === 'support' && !cards.includes(e.id));
+  const told =
+    lost > 0 &&
+    others.some((e) =>
+      homeless.some((f) => f.type === typeOf(e.id) && f.people.includes(book.personOf(e.id)!)),
+    );
+  /** 그 인물의 같은 유형인 다른 카드의 이벤트를 봤음: 얼굴이 그 카드일 수 있다 */
+  const otherVersion = (id: string) =>
+    others.some((e) => typeOf(e.id) === typeOf(id) && book.personOf(e.id) === book.personOf(id));
+  return {
+    cards: cards.filter(
+      (id) =>
+        !otherVersion(id) &&
+        sure.some((s) => s.type === typeOf(id) && s.person === book.personOf(id)),
+    ),
+    lost,
+    told: Number(told),
+    fresh:
+      faces.length + unknown.length - pairs([...faces.map(seats), ...unknown.map(free)]) - open >
+      lost,
+  };
+}
+
+/**
  * 덱 하나가 근거와 맞는지. 저절로 넣은 덱을 되돌릴 때는 `against`가 'out'인지 본다: 한 번 본 것으로는 되돌리지 않는다
  * @param typeOf 서포트 id → 유형. 모르면 null
+ * @param book 익힌 얼굴. 없으면 얼굴의 서명을 쓰지 않는다
  */
 export function deckFit(
   deck: DeckCandidate,
   evidence: DeckEvidence,
   typeOf: (supportId: string) => SupportType | null,
+  book?: FaceBook,
 ): DeckFit {
   const cards = deck.supports.flatMap((id) => id ?? []);
   const types = cards.map((id) => typeOf(id));
@@ -202,16 +229,20 @@ export function deckFit(
   const typesKnown =
     open === 0 && types.every((t) => t != null && atLeast(t, has(t)) >= FIRM_TURNS);
   // 구성을 다 봤는데도 넘친 턴이 있으면 어느 한쪽을 잘못 읽은 것이다: 한 단계 낮춰, 잘못 읽은 턴이 맞는 덱을 끝까지 막지 않게 한다
+  const face = faceFit(cards, evidence, typeOf, open, book);
   const excess = Math.max(0, ...over) - (typesKnown ? 1 : 0);
-  const out = (excess >= FIRM_TURNS && !typesKnown) || members > room;
-  const doubt = excess > 0 || strange.length > room;
-  const confirmed = cards.filter((id) => seen.some((s) => s.id === id));
+  const out = (excess >= FIRM_TURNS && !typesKnown) || members > room || face.lost + face.told >= 2;
+  const doubt = excess > 0 || strange.length > room || face.lost > 0;
+  const byEvent = cards.filter((id) => seen.some((s) => s.id === id));
+  const confirmed = cards.filter((id) => byEvent.includes(id) || face.cards.includes(id));
   const trainee = traineeOf(evidence.events);
   return {
     id: deck.id,
     confirmed,
     unconfirmed: cards.filter((id) => !confirmed.includes(id)),
+    byFace: confirmed.filter((id) => !byEvent.includes(id)),
     typesKnown,
+    newFace: face.fresh,
     against: out ? 'out' : doubt ? 'doubt' : null,
     strangers: strange.map((s) => s.id),
     trainee: trainee && deck.trainee ? trainee === deck.trainee : null,
@@ -237,10 +268,11 @@ export function guessDeck(
   candidates: readonly DeckCandidate[],
   evidence: DeckEvidence,
   typeOf: (supportId: string) => SupportType | null,
+  book?: FaceBook,
   /** 기준을 잴 때만 바꾼다 */
-  sureCards = SURE_CARDS,
+  { cards: sureCards, faces: sureFaces } = { cards: SURE_CARDS, faces: SLOTS },
 ): DeckGuess {
-  const all = candidates.map((deck) => ({ deck, fit: deckFit(deck, evidence, typeOf) }));
+  const all = candidates.map((deck) => ({ deck, fit: deckFit(deck, evidence, typeOf, book) }));
   const rank = ({ fit }: (typeof all)[number]) => [
     Number(fit.against == null),
     fit.confirmed.length,
@@ -260,11 +292,16 @@ export function guessDeck(
   /** a에서 확인했는데 b에는 없는 카드가 있음 */
   const ahead = (a: (typeof all)[number], b: (typeof all)[number]) =>
     a.fit.confirmed.some((id) => !b.deck.supports.includes(id));
+  const confirmedEnough = ({ confirmed, byFace, typesKnown, newFace }: DeckFit) =>
+    // 여섯을 모두 봤으면 유형 구성은 저절로 맞는다
+    confirmed.length >= SLOTS ||
+    (typesKnown &&
+      !newFace &&
+      (confirmed.length - byFace.length >= sureCards || confirmed.length >= sureFaces));
   const sure =
     !!best &&
     best.fit.against == null &&
-    best.fit.typesKnown &&
-    best.fit.confirmed.length >= sureCards &&
+    confirmedEnough(best.fit) &&
     rivals.every((r) => ahead(best, r) && !ahead(r, best));
   return {
     kind: sure ? 'sure' : best ? 'likely' : 'none',
