@@ -715,6 +715,26 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
     S.stopLive();
   });
 
+  it('얼굴의 서명은 육성 기록에 적지 않는다(T29)', async () => {
+    const { onEvent } = await begin();
+    const partner = { type: 'speed', bond: 40, band: 'blue', hint: false, face: '1:SECRET' };
+    onEvent({
+      type: 'training-menu',
+      selected: 'speed',
+      gains: [9, 0, 3, 0, 0],
+      skillPt: 2,
+      failRate: 0,
+      partners: [partner],
+    });
+    S.recordMenu(
+      { selected: 'power', gains: [0, 5, 9, 0, 0], skillPt: 2, partners: [partner] } as never,
+      8,
+    );
+    expect(S.activeLog.value.some((e) => e.kind === 'menu')).toBe(true);
+    expect(JSON.stringify(S.activeLog.value)).not.toContain('SECRET');
+    S.stopLive();
+  });
+
   it('[이어서 하기]: 끝낸 뒤 새 육성을 읽기 시작했으면 그 값은 적지 않는다', async () => {
     const { onEvent, first } = await begin();
     const before = S.state.value.turns;
