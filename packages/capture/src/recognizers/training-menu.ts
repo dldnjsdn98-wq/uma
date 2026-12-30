@@ -495,19 +495,18 @@ function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
 }
 
 /** 모르는 칸이 남았는지. 가려져 아예 없는 칸은 창을 치우면 읽을 수 있다 */
-function unsure({
-  partners,
-  hintButtons,
-  friendshipButtons,
-  island,
-  islandSpecial,
-}: MenuExtras): boolean {
+function unsure(
+  { partners, hintButtons, friendshipButtons, island, islandSpecial }: MenuExtras,
+  /** 섬 합숙에는 [섬 특훈] 단추가 없다 */
+  camp: boolean,
+): boolean {
   const { left: _left, goal: _goal, ...rest } = island ?? {};
   return (
     !partners ||
     partners.some((p) => Object.values(p).includes(null)) ||
     [...(hintButtons ?? [null]), ...(friendshipButtons ?? [null])].includes(null) ||
     Object.values(rest).includes(null) ||
+    (!!island && !camp && !islandSpecial) ||
     (islandSpecial?.state === 'ready' &&
       (islandSpecial.friends === null || islandSpecial.hint === null)) ||
     (island?.done === false && (island.left === null || island.goal === null))
@@ -682,7 +681,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       const late = reads >= MAX_READS;
       if (done || reads >= LATE_READS || (late && frame.at - readAt < LATE_MS)) {
         // 더 읽지 않아도, 값을 내지 못한 프레임에서 정해진 칸이 남아 있을 수 있다(D232)
-        if (event && extraReads < MAX_EXTRA_READS && unsure(known))
+        if (event && extraReads < MAX_EXTRA_READS && unsure(known, at.layout.camp))
           await readExtras(frame, ctx, at);
         return update(frame, ctx);
       }
