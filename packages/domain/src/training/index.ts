@@ -21,6 +21,7 @@ export * from './race-entries.ts';
 export * from './run-aptitudes.ts';
 export { EVENT_OVER_MS, eventStatus, type EventStatus } from './event-progress.ts';
 export * from './missing-hints.ts';
+export * from './deck-evidence.ts';
 export {
   BAD_STATUSES,
   choiceAdvice,
