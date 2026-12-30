@@ -1,6 +1,7 @@
-import { computed } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
 import { ownership } from '@uma/feature-collection/selectors';
-import { deckSelection } from '@uma/feature-deck/selectors';
+import { deckSelection, factorDeckChosen } from '@uma/feature-deck/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { futureEvents } from '@uma/feature-future/selectors';
 import {
@@ -44,6 +45,10 @@ function goalInfo(): HomeInput['goal'] {
   } satisfies GoalInfo;
 }
 
+/** 이만큼 기다려도 읽지 못한 값은 없는 것으로 본다 */
+const WAIT_MS = 3000;
+const waited = signal(false);
+
 const input = (canTrain: boolean): HomeInput => {
   const own = ownership.ready.value ? ownership.all() : null;
   const deck = deckSelection.value;
@@ -55,12 +60,13 @@ const input = (canTrain: boolean): HomeInput => {
     goal: goalInfo(),
     hasOwnership: own && (own.cards.size > 0 || own.ssr.size > 0),
     mainDeck: deck && deck.mainDeck.some(Boolean),
-    factorDeck: deck && deck.factorDeck.length > 0 && deck.factorDeck.every(Boolean),
+    factorDeck: factorDeckChosen.value,
     planner: { steps: steps.length, parentsLeft: parentsLeft(steps) },
     individuals: factorIndividuals.ready.value ? list.length : null,
     recent: list.slice(0, 3).map((i) => i.name),
     run: canTrain ? currentRun.value : null,
     canTrain,
+    waited: waited.value,
   };
 };
 
@@ -143,6 +149,12 @@ function Events() {
  */
 export default function HomePage() {
   const plan = (usePlatform().has('overlayWindow') ? withTraining : withoutTraining).value;
+  const loading = plan === null;
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => (waited.value = true), WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
   return (
     <div class="home-grid">
       <div>

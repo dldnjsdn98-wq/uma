@@ -26,7 +26,7 @@ export interface HomeInput {
   hasOwnership: boolean | null;
   /** 본육성 덱에 카드가 한 장이라도 있는지 */
   mainDeck: boolean | null;
-  /** 지금 목표에 맞는 인자작 덱 6장이 정해져 있는지 */
+  /** 지금 목표의 인자작 덱을 [이 덱 쓰기]로 골랐는지 */
   factorDeck: boolean | null;
   /** 가계도 육성 단계 수와, 부모 칸 중 아직 인자 평가 개체를 잇지 않은 수 */
   planner: { steps: number; parentsLeft: number };
@@ -38,6 +38,8 @@ export interface HomeInput {
   run: { turn: number; updatedAt: number } | null | undefined;
   /** 육성 도우미를 쓸 수 있는 기기인지 */
   canTrain: boolean;
+  /** 충분히 기다렸는지. 읽지 못한 저장소 하나 때문에 홈이 계속 불러오는 중으로 남지 않게 한다 */
+  waited: boolean;
 }
 
 export interface Action {
@@ -107,17 +109,17 @@ function turnFor(id: StepId, i: HomeInput): Action & { sentence: string } {
   return { ...m.turn.goal, to: '/goal?new=1' };
 }
 
-/** 홈에 보일 것. 제목을 정할 만큼 읽지 못했으면 null(불러오는 중) */
+/** 홈에 보일 것. 제목을 정할 만큼 읽지 못했으면 null(불러오는 중). 목표를 모르는 동안은 끝까지 기다린다 */
 export function homePlan(i: HomeInput): HomePlan | null {
   const { goal } = i;
   if (goal === 'loading') return null;
-  if (i.canTrain && i.run === undefined) return null;
+  if (i.canTrain && i.run === undefined && !i.waited) return null;
 
   const active = goal && !goal.ended ? goal : null;
   const done = progress(i, active !== null);
-  // 지금 할 차례: 앞에서부터 처음으로 마치지 않은 단계. 모르는 단계를 만나면 정하지 않는다
+  // 지금 할 차례: 앞에서부터 처음으로 마치지 않은 단계. 모르는 단계를 만나면 기다리고, 기다려도 모르면 '아직'으로 본다
   const now = ORDER.find((id) => done[id] !== true) ?? null;
-  if (now && done[now] === null) return null;
+  if (now && done[now] === null && !i.waited) return null;
 
   const before = active ? lead(active, i.today) : '';
   const rows: HomeRow[] = [];

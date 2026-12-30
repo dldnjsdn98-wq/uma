@@ -15,6 +15,7 @@ const known: HomeInput = {
   recent: ['스페셜 위크', '사일런스 스즈카'],
   run: null,
   canTrain: false,
+  waited: false,
 };
 const plan = (over: Partial<HomeInput>) => homePlan({ ...known, ...over })!;
 const states = (over: Partial<HomeInput>) => plan(over).steps?.map((s) => s.state);
@@ -111,6 +112,17 @@ describe('홈: 아직 모르는 값', () => {
       homePlan({ ...known, planner: { steps: 0, parentsLeft: 0 }, individuals: null }),
     ).toBeNull();
     expect(homePlan({ ...known, canTrain: true, run: undefined })).toBeNull();
+  });
+
+  it('오래 기다려도 읽지 못한 값은 없는 것과 아직으로 보고, 목표는 끝까지 기다린다', () => {
+    const waited = { ...known, waited: true };
+    expect(homePlan({ ...waited, canTrain: true, run: undefined })).toEqual(
+      homePlan({ ...known, canTrain: true, run: null }),
+    );
+    expect(homePlan({ ...waited, mainDeck: null })).toEqual(
+      homePlan({ ...known, mainDeck: false }),
+    );
+    expect(homePlan({ ...waited, goal: 'loading' })).toBeNull();
   });
 
   it('지금 할 차례보다 뒤의 값을 모르면 마쳤다고 하지 않고 "아직"으로 둔다', () => {
