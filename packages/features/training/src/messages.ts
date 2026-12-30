@@ -144,7 +144,9 @@ export const m = {
     string
   >,
   events: {
-    remaining: (n: number, t: number) => `${n}/${t} 남음`,
+    remaining: (n: number, t: number, unknown = 0) =>
+      unknown ? (n ? `${n}개 남음 · 모름 ${unknown}` : `모름 ${unknown}`) : `${n}/${t} 남음`,
+    unknown: '모름',
     seen: '발생',
     notSeen: '미발생',
     chara: '육성마',
@@ -310,6 +312,7 @@ export const m = {
     title: '못 받은 힌트',
     ways: { training: '훈련 힌트', event: '이벤트 남음' },
     gone: '지나감',
+    unknown: '남았는지 모름',
     fromMain: '본육성에서 얻음',
     fromMainHelp: '본육성에서 얻는 스킬은 아래에 두고 제목의 개수에서 뺐어요',
     more: '모두 보기',
@@ -380,6 +383,22 @@ export const m = {
     used: (what: string) => `${what}를 넣었어요`,
   },
   /** 저장한 덱과 잇기(TRN-11) */
+  /** 진행 중인 육성 이어받기(TRN-18) */
+  join: {
+    title: '진행 중인 육성',
+    saved: { main: '본육성 덱', factor: '인자작 덱' },
+    past: (trainee: string | null) => (trainee ? `지난 육성 덱(${trainee})` : '지난 육성 덱'),
+    other: '고른 덱',
+    use: (deck: string) => `${deck}으로 이어 가기`,
+    linked: (deck: string) => `${deck}으로 이어 가요`,
+    more: '다른 덱',
+    pick: '덱 고르기',
+    change: '바꾸기',
+    none: '덱을 고르면 힌트와 기믹도 알려 드려요',
+    unchecked: '확인 전',
+    uncheckedHelp:
+      '이어받기 전에 받은 힌트가 섞여 있을 수 있어요. 스킬 습득 화면을 끝까지 내리면 채워져요',
+  },
   match: {
     title: '저장한 덱',
     linked: {

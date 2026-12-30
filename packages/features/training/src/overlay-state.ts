@@ -50,6 +50,7 @@ import { gimmickCards, gimmickScreenOf, gradeOf, type GimmickCard } from './mode
 import { listenOverlayActions } from './overlay-actions.ts';
 import { overlaySnapshot, type OverlaySnapshot, type OverlayTrouble } from './overlay-model.ts';
 import { pastOffer } from './past-plan.ts';
+import { hintsUnchecked, joinOffer } from './join-deck.ts';
 import { runPanelAction } from './panel-actions.ts';
 import { resultOffer } from './result-factors.ts';
 import { otherRunner } from './skill-owner.ts';
@@ -212,6 +213,8 @@ const snapshot = computed<OverlaySnapshot>(() =>
     ask: askNow.value,
     trouble: troubleNow.value,
     deckOffer: deckOffer.value,
+    joinOffer: joinOffer.value,
+    unchecked: hintsUnchecked.value,
     pastOffer: pastOffer.value,
     result: resultOffer.value,
   }),

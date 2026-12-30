@@ -62,8 +62,8 @@ function OwnerBlock({ o }: { o: OwnerEvents }) {
             {m.events.important} {important}
           </Badge>
         )}
-        <Badge tone={o.remaining ? 'neutral' : 'ok'}>
-          {m.events.remaining(o.remaining, o.total)}
+        <Badge tone={o.remaining || o.unknown ? 'neutral' : 'ok'}>
+          {m.events.remaining(o.remaining, o.total, o.unknown)}
         </Badge>
       </button>
       {open && (
@@ -76,6 +76,7 @@ function OwnerBlock({ o }: { o: OwnerEvents }) {
                 label={<span class={e.seen || e.gone ? 'uma-muted' : ''}>{eventName(e)}</span>}
               />
               {e.gone && <Badge tone="neutral">{m.missing.gone}</Badge>}
+              {e.unknown && <Badge tone="neutral">{m.events.unknown}</Badge>}
               <span class="training-spacer" />
               {e.hints.map((h) => {
                 const g = gradeOf(profile, h.skillId);
