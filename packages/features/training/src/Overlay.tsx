@@ -248,7 +248,7 @@ function OverlayHead({
   const turn = snap?.turn;
   const now = turn && [
     ...(turn.label ? [turn.label] : []),
-    ...(turn.skillPt != null ? [`${cell(turn.skillPt, turn.carried?.skillPt)} Pt`] : []),
+    ...(turn.skillPt != null ? [`${cell(turn.skillPt, turn.carried?.skillPt)}\u00a0Pt`] : []),
     ...(turn.mood ? [turn.mood] : []),
   ];
   return (

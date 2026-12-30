@@ -2,6 +2,8 @@
 .training-page,
 .training-stack {
   display: grid;
+  /* 긴 이름과 칩이 화면을 넓히지 않는다 */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--uma-space-4);
 }
 .training-bar,
@@ -21,7 +23,8 @@
   gap: var(--uma-space-2);
 }
 /* 조건이 붙은 결과는 길다: 좁은 화면에서는 줄을 바꾼다 */
-.training-choice .uma-chip {
+.training-choice .uma-chip,
+.training-row .uma-chip {
   white-space: normal;
 }
 /* 단추와 숫자는 좁아도 한 줄(D184) */
@@ -58,6 +61,7 @@
 }
 .training-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--uma-space-1);
   margin: 0;
   padding: 0;
@@ -206,6 +210,7 @@
 }
 .training-overlay__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--uma-space-2);
   /* 단추의 아이콘이 본문의 오른쪽 선에 가깝게 온다 */
@@ -216,15 +221,16 @@
 .training-overlay__head button {
   -webkit-app-region: no-drag;
 }
-/* 턴과 Pt: 좁거나 글자가 크면 어절에서 줄을 바꾼다 */
+/* 턴과 Pt: 좁거나 글자가 크면 어절에서 줄을 바꾼다. '1,320 Pt'보다 좁아지면 단추가 다음 줄로 간다 */
 .training-overlay__now {
-  flex: 1;
+  flex: 1 1 7.5ch;
   min-width: 0;
   word-break: keep-all;
 }
 .training-overlay__tools {
   display: flex;
   flex: none;
+  margin-left: auto;
 }
 .training-overlay__body {
   flex: 1;
@@ -239,6 +245,16 @@
   overflow-y: auto;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+/* 접는 행: 이름이 낱말보다 좁아지면(좁은 패널의 큰 글자) 값을 다음 줄로 보낸다 */
+.training-overlay__body .uma-rows--plain .uma-row {
+  flex-wrap: wrap;
+}
+.training-overlay__body .uma-rows--plain .uma-row__main {
+  flex-basis: 9ch;
+}
+.training-overlay__body .uma-row__meta {
+  margin-left: auto;
 }
 .training-overlay__body > section,
 .training-overlay__chunk,
