@@ -332,7 +332,8 @@ function createPeopleReader() {
       offset: number,
     ) {
       const seg = cur!;
-      seg.owner = watch.cardId;
+      // 초상을 못 봤으면 이 구간에서 앞서 안 것을 둔다(새 구간이면 모름)
+      if (watch.cardId !== undefined) seg.owner = watch.cardId;
       seg.pitch = FACTOR_PITCH * list.width;
       seg.middle = list.x + list.width / 2;
       const add = (frameY: number, self: boolean) => {
