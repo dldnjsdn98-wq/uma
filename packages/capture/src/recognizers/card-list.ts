@@ -52,10 +52,12 @@ function overlapFraction(a: Rect, b: Rect): number {
 
 /**
  * 오버레이가 카드를 40% 넘게 가리는 카드 중심의 화면 세로 범위(가로는 가장 많이 겹치는 자리로 본다).
- * 카드를 그만큼 가릴 수 없는 작은 버블이면 null
+ * 카드를 그만큼 가릴 수 없는 작은 버블이거나 목록 옆에 있으면 null
  */
-function hiddenCenters(o: Rect, tw: number, th: number): Range | null {
-  const need = (HIDDEN_SHARE * tw * th) / Math.max(1, Math.min(o.width, tw));
+function hiddenCenters(o: Rect, list: Rect, tw: number, th: number): Range | null {
+  const width = Math.min(o.x + o.width, list.x + list.width) - Math.max(o.x, list.x);
+  if (width <= 0) return null;
+  const need = (HIDDEN_SHARE * tw * th) / Math.max(1, Math.min(width, tw));
   if (need > Math.min(o.height, th)) return null;
   return [o.y + need - th / 2, o.y + o.height - need + th / 2];
 }
@@ -216,7 +218,7 @@ export function createCardListReader(store: CandidateStore): ScreenRecognizer['r
     const { info, list, tw, th, half } = v;
     // 불투명한 창에 통째로 가린 줄은 대조 결과가 아예 없어 아래 skipped로는 알 수 없다: 자리로 계산한다(D313)
     const hidden = (info.occlusions ?? [])
-      .map((o) => hiddenCenters(o, tw, th))
+      .map((o) => hiddenCenters(o, list, tw, th))
       .filter((r) => r !== null)
       .map(([a, b]): Range => [a - list.y + offset, b - list.y + offset]);
     const tried = veiled.flatMap((r) =>
