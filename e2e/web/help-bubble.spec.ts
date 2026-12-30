@@ -20,6 +20,11 @@ const VIEWS: Record<string, View> = {
     title: '목표',
     trigger: async (main) => main.getByRole('button', { name: '새 목표' }).first(),
   },
+  '목표 > 수정': {
+    route: 'goal',
+    title: '목표',
+    trigger: async (main) => main.getByRole('button', { name: '수정', exact: true }),
+  },
   '목표 > 등급 이유': {
     route: 'goal',
     title: '목표',

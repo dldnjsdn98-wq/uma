@@ -1,6 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseFiles, storedRecord } from '../helpers.ts';
+import {
+  chooseCompetition,
+  chooseFiles,
+  choosePace,
+  openNewGoal,
+  storedRecord,
+} from '../helpers.ts';
 
 /** 완성 주자 분석(RUN, T20): 1월 챔피언스 미팅 CLASSIC 선입, 스틸 인 러브로 전 과정 */
 
@@ -33,17 +39,16 @@ async function pasteSkills(page: Page, text: string) {
 
 async function openWithGoal(page: Page, runner?: string) {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm40');
-  await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
+  const dialog = await openNewGoal(page);
+  await chooseCompetition(dialog, 'cm40');
+  await choosePace(dialog, '선입');
   if (runner) {
     await dialog.getByTestId('runner-picker').getByRole('combobox').fill(runner);
     await page.getByRole('listbox').getByRole('option').first().click();
   }
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: '주자 점검' }).click();
+  await page.getByRole('link', { name: '주자 점검' }).click();
   await expect(page.getByRole('heading', { level: 1, name: '주자 점검' })).toBeVisible();
 }
 

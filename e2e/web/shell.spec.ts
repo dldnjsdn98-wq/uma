@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { storedRecord } from '../helpers.ts';
+import { saveNewGoal, storedRecord } from '../helpers.ts';
 
 /** 저장된 앱 설정 */
 const storedSettings = (page: Page) => storedRecord(page, 'shell.settings');
@@ -145,11 +145,7 @@ test.describe('웹판 셸', () => {
     await page.goto('./#/goal');
     const none = page.locator('.uma-shell-top').getByRole('button', { name: '목표 정하기' });
     await expect(none.locator('.uma-shell-goal__text')).toBeVisible();
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const dialog = page.getByRole('dialog', { name: '새 목표' });
-    await dialog.getByLabel('대회').selectOption('cm39');
-    await dialog.getByLabel('이름').fill('12월 챔피언스 미팅 한신 2200m 선행 연습');
-    await dialog.getByRole('button', { name: '저장' }).click();
+    await saveNewGoal(page, 'cm39', '12월 챔피언스 미팅 한신 2200m 선행 연습');
     const chip = page.getByTestId('goal-chip');
     const text = chip.locator('.uma-shell-goal__text');
     await expect(text).toBeVisible();
