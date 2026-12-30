@@ -612,6 +612,26 @@ export function canLinkPlanned(id: string, card: string | null | undefined): boo
   return !!ind && !(ind.cardId && card && ind.cardId !== card);
 }
 /**
+ * 부모 칸의 카드를 before에서 after로 바꿔도 연결한 개체를 그대로 둘지(D411). 개체의 카드가 새 카드와 다른 것이 확실할 때만 아니다:
+ * 인자 평가를 아직 못 불러왔거나 카드를 모르면 그대로 둔다. 카드를 바꾸지 않았으면 다른 카드의 개체라도 사용자가 직접 연결한 것이다
+ */
+export function keepsLink(id: string, before: string | null, after: string | null): boolean {
+  const card = factorIndividuals.byId(id)?.cardId;
+  return before === after || !card || !after || card === after;
+}
+/** [덱 고치기]의 덱을 적고, 카드를 바꾼 부모 칸의 맞지 않는 연결을 푼다 */
+export function reviseDeck(deck: Partial<TrainingDeck>): void {
+  const before = state.value.deck.parents;
+  batch(() => {
+    editDeck(deck);
+    const { deck: now, parentLinks } = state.value;
+    for (const i of [0, 1] as const) {
+      const id = parentLinks[i];
+      if (id && !keepsLink(id, before[i] ?? null, now.parents[i] ?? null)) linkParent(i, null);
+    }
+  });
+}
+/**
  * 가계도에서 불러온 연결(있는 칸만). 가계도 초안에는 지운 개체 id가 남을 수 있고, 칸 카드를 바꾼 직후면 개체 카드와 다를 수 있다:
  * 인자 평가에 없는 개체, 개체 카드와 부모 칸 카드가 다르면 연결하지 않는다
  */

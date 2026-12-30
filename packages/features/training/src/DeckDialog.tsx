@@ -24,7 +24,7 @@ import { slotLabel } from './model.ts';
 import { lastScenario } from './last-scenario.ts';
 import { AptitudeField, EntriesField, PurposePick } from './RunPlan.tsx';
 import { aptitudesFor } from './run-aptitudes.ts';
-import { canLinkPlanned, records, state } from './state.ts';
+import { canLinkPlanned, keepsLink, records, state } from './state.ts';
 import {
   applySource,
   planParentLinks,
@@ -232,17 +232,13 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
   };
 
   // 저장할 때와 같은 연결로 셈한다: 가계도에서 불러온 것 가운데 쓸 수 있는 것, 없으면 지금 육성의 연결
-  const auto = aptitudesFor(
-    deck.trainee,
-    links.map((id, i) =>
-      id && canLinkPlanned(id, deck.parents[i])
-        ? id
-        : initial
-          ? (state.value.parentLinks[i] ?? null)
-          : null,
-    ),
-    {},
-  );
+  const linkOf = (id: string | null, i: number) => {
+    if (id && canLinkPlanned(id, deck.parents[i])) return id;
+    const now = initial && state.value.parentLinks[i];
+    const card = deck.parents[i] ?? null;
+    return now && keepsLink(now, initial.parents[i] ?? null, card) ? now : null;
+  };
+  const auto = aptitudesFor(deck.trainee, links.map(linkOf), {});
   const scenario = scenarioSelect(deck.scenario);
   const guessed = !initial && !!opened.scenario && deck.scenario === opened.scenario;
 
