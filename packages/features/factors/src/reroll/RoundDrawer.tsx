@@ -237,7 +237,7 @@ export function RoundDrawer({
             </Button>
             <Button
               size="sm"
-              variant="danger"
+              variant="ghost"
               icon="trash"
               disabled={locked}
               onClick={() => setConfirmRemove(true)}
@@ -268,7 +268,7 @@ export function RoundDrawer({
         size="sm"
         footer={
           <>
-            <Button onClick={() => setConfirmRemove(false)}>{rm.cancel}</Button>
+            <Button onClick={() => setConfirmRemove(false)}>{m.close}</Button>
             <Button
               variant="danger"
               onClick={() => {
