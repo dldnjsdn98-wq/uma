@@ -113,7 +113,7 @@ afterEach(async () => {
 });
 
 describe('추가', () => {
-  it('빈 보관함에서는 [추가] 하나만 두고, 고른 파일을 넣는다', async () => {
+  it('빈 보관함에서는 [사진 추가] 하나만 두고, 고른 파일을 넣는다', async () => {
     await open();
     expect(screen.getByText('보관한 사진이 없어요')).toBeTruthy();
     expect(screen.queryByRole('searchbox')).toBeNull();
@@ -121,9 +121,9 @@ describe('추가', () => {
       png('a.png'),
       new File(['x'], 'b.txt', { type: 'text/plain' }),
     ]);
-    await click(button('추가'));
+    await click(button('사진 추가'));
     await waitFor(() => expect(tiles()).toHaveLength(1));
-    expect(toast.success).toHaveBeenCalledWith('1장 추가됨');
+    expect(toast.success).toHaveBeenCalledWith('사진 1장을 추가했어요');
     expect(toast.error).toHaveBeenCalledWith('1장은 이미지가 아니라서 건너뛰었어요');
     expect(await values()).toMatchObject([{ name: 'a.png', source: 'file' }]);
     expect(openFiles).toHaveBeenCalledWith({
@@ -158,14 +158,14 @@ describe('추가', () => {
         page.dispatchEvent(e);
       });
     await drag('dragover', ['text/plain']);
-    expect(screen.queryByText('놓아서 추가')).toBeNull();
+    expect(screen.queryByText('여기에 놓으면 추가해요')).toBeNull();
     await drag('dragover', ['Files']);
-    expect(screen.getByText('놓아서 추가')).toBeTruthy();
+    expect(screen.getByText('여기에 놓으면 추가해요')).toBeTruthy();
     await drag('dragleave', ['Files']);
-    expect(screen.queryByText('놓아서 추가')).toBeNull();
+    expect(screen.queryByText('여기에 놓으면 추가해요')).toBeNull();
     await drag('dragover', ['Files']);
     await drag('drop', ['Files'], [png('c.png')]);
-    expect(screen.queryByText('놓아서 추가')).toBeNull();
+    expect(screen.queryByText('여기에 놓으면 추가해요')).toBeNull();
     await waitFor(() => expect(tiles()).toHaveLength(1));
     expect(await values()).toMatchObject([{ name: 'c.png', source: 'drop' }]);
   });
@@ -178,9 +178,11 @@ describe('실패 알림', () => {
       new DOMException('가득 참', 'QuotaExceededError'),
     );
     openFiles.mockResolvedValueOnce([png('a.png')]);
-    await click(button('추가'));
+    await click(button('사진 추가'));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('사진을 저장하지 못했어요. 저장 공간을 확인하세요'),
+      expect(toast.error).toHaveBeenCalledWith(
+        '사진을 저장하지 못했어요. 저장 공간을 확인해 주세요',
+      ),
     );
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
@@ -193,7 +195,7 @@ describe('실패 알림', () => {
     vi.spyOn(backend, 'delete').mockRejectedValueOnce(new Error('실패'));
     await click(button('삭제', screen.getByRole('dialog', { name: '사진을 삭제할까요?' })));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('삭제하지 못했어요. 다시 시도하세요'),
+      expect(toast.error).toHaveBeenCalledWith('삭제하지 못했어요. 다시 시도해 주세요'),
     );
     expect(tiles()).toHaveLength(3);
   });
@@ -223,7 +225,7 @@ describe('목록', () => {
     expect(tiles()).toEqual([expect.stringMatching(/2026/), '둘째', '첫째']);
     expect(screen.getByText('3장')).toBeTruthy();
 
-    await click(screen.getByText('오래된'));
+    await click(screen.getByText('오래된순'));
     expect(tiles()[0]).toBe('첫째');
 
     const group = screen.getByRole('group', { name: '태그' });
@@ -353,7 +355,7 @@ describe('상세', () => {
     expect(await values()).toHaveLength(3);
     await click(button('삭제', screen.getByRole('dialog')));
     await click(button('삭제', screen.getByRole('dialog', { name: '사진을 삭제할까요?' })));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('1장 삭제됨'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('사진 1장을 삭제했어요'));
     expect(tiles()).toHaveLength(2);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -380,17 +382,17 @@ describe('선택', () => {
     await click(tile(0));
     await click(tile(1));
     await click(tile(1)); // 다시 누르면 뺀다
-    expect(screen.getByText('2장 선택')).toBeTruthy();
+    expect(screen.getByText('2장 골랐어요')).toBeTruthy();
     await click(button('보유 등록'));
     expect(sent).toEqual([{ images: [ids[2], ids[0]] }]);
-    expect(toast.success).toHaveBeenCalledWith('보냄');
-    await waitFor(() => expect(screen.queryByText('2장 선택')).toBeNull());
+    expect(toast.success).toHaveBeenCalledWith('사진을 보냈어요');
+    await waitFor(() => expect(screen.queryByText('2장 골랐어요')).toBeNull());
 
     await click(button('선택'));
     await click(button('모두 선택'));
     await click(button('영수증'));
     expect(sent[1]).toEqual({ images: [ids[2], ids[1], ids[0]], returnTo: '/screens' });
-    expect(toast.success).toHaveBeenCalledWith('영수증으로 보냈습니다');
+    expect(toast.success).toHaveBeenCalledWith('영수증으로 보냈어요');
     await waitFor(() => expect(button('선택')).toBeTruthy());
     off();
   });
@@ -406,8 +408,8 @@ describe('선택', () => {
     await click(button('선택'));
     await click(button('모두 선택'));
     await click(button('인자 등록'));
-    expect(toast.error).toHaveBeenCalledWith('보내지 못했어요. 다시 시도하세요');
-    expect(screen.getByText('3장 선택')).toBeTruthy();
+    expect(toast.error).toHaveBeenCalledWith('보내지 못했어요. 다시 시도해 주세요');
+    expect(screen.getByText('3장 골랐어요')).toBeTruthy();
     off();
   });
 
@@ -417,7 +419,7 @@ describe('선택', () => {
     await click(button('선택'));
     await click(button('모두 선택'));
     await click(button(/비교/, screen.getByRole('group', { name: '태그' })));
-    expect(screen.getByText('1장 선택')).toBeTruthy();
+    expect(screen.getByText('1장 골랐어요')).toBeTruthy();
     await click(button(/비교/, screen.getByRole('group', { name: '태그' })));
     await click(button('삭제'));
     await click(button('삭제', screen.getByRole('dialog', { name: '3장을 삭제할까요?' })));
@@ -440,7 +442,7 @@ describe('스크린샷 폴더', () => {
     await click(screen.getByTestId('screens-folder-menu'));
     expect(screen.queryByRole('button', { name: '열기' })).toBeNull();
     await click(screen.getByRole('switch'));
-    expect(toast.error).toHaveBeenCalledWith('폴더를 먼저 지정하세요');
+    expect(toast.error).toHaveBeenCalledWith('폴더를 먼저 지정해 주세요');
 
     await click(button('폴더 지정'));
     expect(folders.choose).toHaveBeenCalledWith('screenshots');
@@ -456,7 +458,7 @@ describe('스크린샷 폴더', () => {
     vi.spyOn(backend, 'put').mockRejectedValueOnce(new Error('실패'));
     await click(screen.getByRole('switch'));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('설정을 저장하지 못했어요. 다시 시도하세요'),
+      expect(toast.error).toHaveBeenCalledWith('설정을 저장하지 못했어요. 다시 시도해 주세요'),
     );
     expect(screen.getByRole('switch')).toHaveProperty('ariaChecked', 'true');
   });

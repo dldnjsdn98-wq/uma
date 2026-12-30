@@ -1,9 +1,9 @@
 import { signal } from '@preact/signals';
-import { Badge, Button, Dialog, HelpIcon, IconButton, Segmented, Select } from '@uma/ui';
-import { newWork, openWork, setMode } from './actions.ts';
+import { Button, Dialog, HelpIcon, Select } from '@uma/ui';
+import { newWork, openWork } from './actions.ts';
 import { m } from './messages.ts';
 import { deps, ensureWork, removeWork, works } from './state.ts';
-import type { Work, WorkEntry } from './store.ts';
+import type { WorkEntry } from './store.ts';
 import { running, save } from './view-state.ts';
 
 const KST = new Intl.DateTimeFormat('ko-KR', {
@@ -16,15 +16,23 @@ const KST = new Intl.DateTimeFormat('ko-KR', {
 
 const confirmDelete = signal(false);
 
-/** 하는 일이 있는 조작만 보인다: 작업이 하나뿐이고 비었으면 목록·새 작업·삭제·순서를 숨긴다 */
+/**
+ * 작업 고르기·새 작업·지우기. 자주 쓰지 않아 맨 아래에 둔다.
+ * 하는 일이 있는 조작만 보인다: 작업이 하나뿐이고 비었으면 보이지 않는다
+ */
 export function WorkBar({ work }: { work: WorkEntry }) {
   const list = works.value;
   const busy = !!running.value;
-  const empty = work.value.entries.length === 0;
   const many = list.length > 1;
-  if (!many && empty && !work.value.link) return null;
+  if (!many && work.value.entries.length === 0) return null;
   return (
-    <div class="receipts-bar">
+    <section class="receipts-section" aria-labelledby="receipts-works">
+      <div class="receipts-head">
+        <h2 class="uma-heading" id="receipts-works">
+          {m.works.label}
+        </h2>
+        {work.value.link && <HelpIcon>{m.works.linkedHelp}</HelpIcon>}
+      </div>
       {many && (
         <Select
           label={m.works.label}
@@ -42,45 +50,19 @@ export function WorkBar({ work }: { work: WorkEntry }) {
           }))}
         />
       )}
-      {work.value.link && (
-        <span class="receipts-bar__badge">
-          <Badge tone="accent">
-            {work.value.link.individualName
-              ? m.works.individual(work.value.link.individualName)
-              : m.works.linked}
-          </Badge>
-          <HelpIcon>{m.works.linkedHelp}</HelpIcon>
-        </span>
-      )}
-      {(!empty || many) && (
-        <>
-          <Button size="sm" icon="plus" disabled={busy} onClick={() => save(newWork(deps()))}>
-            {m.works.new}
-          </Button>
-          <IconButton
-            icon="trash"
-            size="sm"
-            label={m.works.delete}
-            disabled={busy}
-            onClick={() => (confirmDelete.value = true)}
-          />
-        </>
-      )}
-      <span class="receipts-spacer" />
-      {!empty && (
-        <>
-          <Segmented<Work['mode']>
-            label={m.mode.label}
-            value={work.value.mode}
-            onChange={(mode) => save(setMode(deps(), work.id, mode))}
-            items={[
-              { value: 'auto', label: m.mode.auto, disabled: busy },
-              { value: 'manual', label: m.mode.manual, disabled: busy },
-            ]}
-          />
-          <HelpIcon>{m.modeHelp}</HelpIcon>
-        </>
-      )}
+      <div class="receipts-line">
+        <Button icon="plus" disabled={busy} onClick={() => save(newWork(deps()))}>
+          {m.works.new}
+        </Button>
+        <Button
+          variant="ghost"
+          icon="trash"
+          disabled={busy}
+          onClick={() => (confirmDelete.value = true)}
+        >
+          {m.works.delete}
+        </Button>
+      </div>
       <Dialog
         open={confirmDelete.value}
         onClose={() => (confirmDelete.value = false)}
@@ -103,6 +85,6 @@ export function WorkBar({ work }: { work: WorkEntry }) {
       >
         {m.works.deleteBody(work.value.entries.length)}
       </Dialog>
-    </div>
+    </section>
   );
 }

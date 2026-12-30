@@ -70,7 +70,7 @@ const VIEWS: Record<string, View> = {
     trigger: async (main) => main.getByTestId('future-open-state'),
   },
   보관함: { route: 'screens', title: '보관함' },
-  영수증: { route: 'receipts', title: '영수증 합치기' },
+  영수증: { route: 'receipts', title: '스크롤한 사진을' },
   설정: { route: 'settings', title: '설정' },
 };
 
