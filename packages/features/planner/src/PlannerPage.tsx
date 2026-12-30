@@ -3,18 +3,29 @@ import type { FeaturePageProps } from '@uma/schema';
 import { navigate, useLoad } from '@uma/runtime';
 import { Button, EmptyState, PageHeader, Skeleton } from '@uma/ui';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
-import { forgetOriginal, plannerState, rememberOriginal } from './actions.ts';
-import { Advanced } from './Advanced.tsx';
+import { canDesignDeck, forgetOriginal, plannerState, rememberOriginal } from './actions.ts';
+import { Conditions } from './Conditions.tsx';
+import type { PlannerCtx } from './context.ts';
 import { loadPlannerData } from './data.ts';
+import { headline } from './headline.ts';
 import { ImageDialog } from './ImageDialog.tsx';
 import { m } from './messages.ts';
-import { raceFromProfile, requestSignature } from './model.ts';
+import { emptySlots, raceFromProfile, requestSignature } from './model.ts';
 import { NodeDrawer } from './NodeDrawer.tsx';
 import { RecommendDialog } from './RecommendDialog.tsx';
 import { RentalDialog } from './RentalDialog.tsx';
+import { designDeckAt, objectiveOf, planView, type PlanView } from './result-model.ts';
+import { ResultDetail } from './ResultDetail.tsx';
 import { Results } from './Results.tsx';
 import { RunnerSummary } from './RunnerSummary.tsx';
-import { abandonSearch, cancelSearch, search, startSearch, watchSignature } from './search.ts';
+import {
+  abandonSearch,
+  cancelSearch,
+  search,
+  selectedAlt,
+  startSearch,
+  watchSignature,
+} from './search.ts';
 import { SlotsDialog } from './SlotsDialog.tsx';
 import { TreeWorkspace } from './Tree.tsx';
 import { usePlannerCtx, usePlannerRequest } from './use-planner.ts';
@@ -49,13 +60,18 @@ export default function PlannerPage(_: FeaturePageProps) {
   }, [loaded]);
   useEffect(() => forgetOriginal, []);
 
-  const header = (actions?: preact.ComponentChildren) => (
-    <PageHeader title={m.title} actions={actions} />
+  const s = search.value;
+  const alt = s?.alternatives[Math.min(selectedAlt.value, s.alternatives.length - 1)];
+  const objective = useMemo(() => (ctx && alt ? objectiveOf(ctx) : null), [ctx, alt]);
+  const plan = useMemo(
+    () => (ctx && alt && objective ? planView(ctx, objective, alt) : null),
+    [ctx, alt, objective],
   );
+
   if (error)
     return (
       <>
-        {header()}
+        <PageHeader title={m.title} />
         <EmptyState
           icon="warning"
           title={m.loadFailed}
@@ -63,77 +79,66 @@ export default function PlannerPage(_: FeaturePageProps) {
         />
       </>
     );
-  if (!ctx || !plannerState.loaded.value || goalStatus === 'loading')
+  if (!ctx || !loaded || goalStatus === 'loading')
     return (
       <>
-        {header()}
+        <PageHeader title={m.title} />
         <div aria-busy="true" aria-label={m.loading}>
           <Skeleton lines={8} />
         </div>
       </>
     );
 
-  const s = search.value;
-  const running = !!s?.running;
   const runner = ctx.inputs.runner;
-  const start = () =>
-    request &&
-    void startSearch(ctx.data, request, {
-      mode: ctx.state.settings.mode,
-      budgetMs: ctx.state.settings.budgetMs,
-      worker: ctx.worker,
-    });
+  const title = headline({
+    runner: runner?.display.name ?? null,
+    search: s,
+    plan:
+      alt && plan
+        ? { targets: plan.coverage.length, covered: plan.covered, affinity: alt.score.base }
+        : null,
+    empty: emptySlots(ctx.draft, ctx.evaluation.hidden),
+  });
 
   return (
     <>
-      {header(
-        running ? (
-          <Button icon="close" onClick={cancelSearch}>
-            {m.actions.cancel}
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            icon="tree"
-            disabled={!request || !!ctx.inputs.requiredError}
-            onClick={start}
-          >
-            {m.actions.design}
-          </Button>
-        ),
-      )}
-      <div class="pln-stack">
-        {!runner ? (
-          <EmptyState
-            icon="target"
-            title={m.noRunner}
-            action={
-              goalStatus === 'none' ? (
-                <Button variant="primary" onClick={() => navigate('/goal')}>
-                  {m.setGoal}
-                </Button>
-              ) : (
-                <Button onClick={() => setNode(0)}>{m.pickRunner}</Button>
-              )
-            }
+      <div class="pln-page">
+        <div class="pln-main">
+          <PageHeader kind="sentence" title={title} />
+          {runner && <RunnerSummary ctx={ctx} runner={runner} profile={profile} />}
+          <MainAction
+            ctx={ctx}
+            request={request}
+            plan={s?.end === 'changed' ? null : plan}
+            onPickRunner={goalStatus === 'none' ? null : () => setNode(0)}
           />
-        ) : (
-          <RunnerSummary ctx={ctx} runner={runner} profile={profile} />
-        )}
-        <Advanced
-          ctx={ctx}
-          hasGoal={!!profile}
-          goalRace={raceFromProfile(profile)}
-          onRentals={() => setDialog('rentals')}
-        />
-        <Results ctx={ctx} />
-        <TreeWorkspace
-          ctx={ctx}
-          onOpen={setNode}
-          onImage={() => setDialog('image')}
-          onSlots={() => setDialog('slots')}
-        />
+          {s && (
+            <Results
+              ctx={ctx}
+              view={s}
+              selected={alt ? s.alternatives.indexOf(alt) : -1}
+              objective={objective}
+            />
+          )}
+        </div>
+        <div class="pln-side">
+          {s && alt && plan && objective && (
+            <ResultDetail ctx={ctx} alt={alt} view={plan} objective={objective} search={s} />
+          )}
+          <Conditions
+            ctx={ctx}
+            hasGoal={!!profile}
+            goalRace={raceFromProfile(profile)}
+            onRentals={() => setDialog('rentals')}
+          />
+        </div>
       </div>
+      <TreeWorkspace
+        ctx={ctx}
+        onOpen={setNode}
+        onImage={() => setDialog('image')}
+        onSlots={() => setDialog('slots')}
+      />
       <NodeDrawer
         ctx={ctx}
         index={node}
@@ -150,5 +155,60 @@ export default function PlannerPage(_: FeaturePageProps) {
       <SlotsDialog ctx={ctx} open={dialog === 'slots'} onClose={() => setDialog(null)} />
       <RentalDialog ctx={ctx} open={dialog === 'rentals'} onClose={() => setDialog(null)} />
     </>
+  );
+}
+
+/**
+ * 지금 할 일 하나를 큰 버튼으로 둔다: 주자 정하기 → 자동 설계 → 새로 육성할 개체의 덱 짜기.
+ * 결과가 나온 뒤의 [자동 설계]는 그 아래 보조 버튼이다
+ */
+function MainAction({
+  ctx,
+  request,
+  plan,
+  onPickRunner,
+}: {
+  ctx: PlannerCtx;
+  request: ReturnType<typeof usePlannerRequest>;
+  /** 보고 있는 안. 없으면 null */
+  plan: PlanView | null;
+  /** 주자 고르기. 목표부터 정해야 하면 null */
+  onPickRunner: (() => void) | null;
+}) {
+  if (!ctx.inputs.runner)
+    return (
+      <Button variant="primary" size="lg" block onClick={onPickRunner ?? (() => navigate('/goal'))}>
+        {onPickRunner ? m.pickRunner : m.setGoal}
+      </Button>
+    );
+  if (search.value?.running)
+    return (
+      <Button size="lg" block onClick={cancelSearch}>
+        {m.actions.cancel}
+      </Button>
+    );
+  const { mode, budgetMs } = ctx.state.settings;
+  const design = (primary: boolean) => (
+    <Button
+      {...(primary ? { variant: 'primary', size: 'lg' } : {})}
+      icon="tree"
+      block
+      disabled={!request || !!ctx.inputs.requiredError}
+      onClick={() =>
+        request && void startSearch(ctx.data, request, { mode, budgetMs, worker: ctx.worker })
+      }
+    >
+      {m.actions.design}
+    </Button>
+  );
+  const next = canDesignDeck() ? plan?.fresh[0] : undefined;
+  if (!next) return design(true);
+  return (
+    <div class="pln-section">
+      <Button variant="primary" size="lg" block onClick={() => designDeckAt(ctx, next.cardId)}>
+        {m.actions.deckFor(ctx.card(next.cardId)?.display.name ?? next.cardId)}
+      </Button>
+      {design(false)}
+    </div>
   );
 }

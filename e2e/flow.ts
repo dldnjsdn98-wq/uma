@@ -81,7 +81,7 @@ async function designLineage(page: Page, { go }: FlowEnv) {
   const design = page.getByRole('button', { name: '자동 설계' });
   await expect(design).toBeEnabled();
   await design.click();
-  await expect(page.getByText('빠른 추천 완료')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('빠르게 찾은 결과예요')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/최고 [\d,]+점/)).toBeVisible();
   await page.getByRole('button', { name: '트리에 표시' }).first().click();
   // 부모·조부모 6칸이 채워진다(채운 칸마다 [이동])

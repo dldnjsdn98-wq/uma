@@ -6,6 +6,7 @@ import {
   objectivePool,
   type Alternative,
 } from '@uma/domain/lineage-search';
+import { sendToDeck } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { m } from './messages.ts';
 import { weightsOf } from './model.ts';
@@ -61,3 +62,23 @@ export function reasonOf(ctx: PlannerCtx, objective: Objective, alt: Alternative
     : [];
   return m.result.reason(skills, newTrainingSlots(alt.plan, top).length, alt.score.base);
 }
+
+/** 보고 있는 안에서 화면이 말하는 것: 목표 스킬 확보와 새로 육성할 개체 */
+export function planView(ctx: PlannerCtx, objective: Objective, alt: Alternative) {
+  const top = topOf(ctx, alt);
+  const coverage = objective.coverage(top);
+  return {
+    coverage,
+    /** 이어받을 수 있는 목표 스킬 수 */
+    covered: coverage.filter((c) => c.slots.length > 0).length,
+    fresh: newTrainingSlots(alt.plan, top).map((slot) => ({ slot, cardId: top[slot]!.card.id })),
+  };
+}
+export type PlanView = ReturnType<typeof planView>;
+
+/** 새로 육성할 개체의 인자작 덱을 짠다(흰인자로 남길 목표 스킬을 함께 보낸다) */
+export const designDeckAt = (ctx: PlannerCtx, cardId: string) =>
+  void sendToDeck(
+    cardId,
+    ctx.inputs.targets.filter((t) => !t.cards).map((t) => t.id),
+  );

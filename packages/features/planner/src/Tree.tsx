@@ -3,12 +3,14 @@ import { treeAffinity, type AffinityBreakdown } from '@uma/domain/affinity';
 import type { AptitudeKey } from '@uma/domain/grades';
 import { asFailure, depthOf, moveNode, nodeAt, parentsOf } from '@uma/domain/lineage';
 import {
+  ActionRow,
   Badge,
   Button,
   Collapsible,
   HelpIcon,
   Icon,
   IconButton,
+  LinkList,
   PedigreeLines,
   Segmented,
   Switch,
@@ -105,6 +107,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
     ...(depthOf(i) < depth && !ended(i) ? { parents: parentsOf(i).map(build) } : {}),
   });
 
+  const slots = ctx.state.slots.length;
   const score = treeAffinity(characterAt(ctx, draft), ctx.affinity);
   const errors = [...evaluation.warnings.entries()].flatMap(([i, ws]) =>
     ws.filter((w) => w.code !== 'shortage').map((w) => `#${i} ${m.warning(w)}`),
@@ -113,7 +116,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
   return (
     <section class="pln-section" aria-label={m.tree.label}>
       <div class="pln-row">
-        <h2 class="pln-h">{m.tree.label}</h2>
+        <h2 class="pln-h uma-heading">{m.tree.label}</h2>
         <Badge tone={score.complete ? 'accent' : 'neutral'}>
           {m.tree.score(score.base, score.complete, score.knownTerms)}
         </Badge>
@@ -123,16 +126,8 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
             {m.search.running}
           </Badge>
         )}
-        <TreeToolbar
-          full={full}
-          onFull={setFull}
-          disabled={previewing}
-          output={output}
-          onImage={onImage}
-          onSlots={onSlots}
-        />
+        <TreeToolbar full={full} onFull={setFull} disabled={previewing} />
       </div>
-      <AffinityBasis score={score} ctx={ctx} />
       {moving !== null && <p role="status">{m.tree.moveHint(moving)}</p>}
       {errors.length > 0 && (
         <p role="status" class="pln-row">
@@ -144,6 +139,7 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
       )}
       {phone && (
         <Segmented
+          block
           label={m.tree.view}
           value={phoneView}
           onChange={setPhoneView}
@@ -157,6 +153,18 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
           <PedigreeLines root={build(0)} label={m.tree.label} draw={previewing} />
         </TreeZoom>
       )}
+      <TreeReset disabled={previewing} output={output} />
+      <div class="pln-tools">
+        <div>
+          <AffinityBasis score={score} ctx={ctx} />
+          <LinkList label={m.tree.tools} plain>
+            <ActionRow onClick={onSlots} meta={slots ? m.count(slots) : undefined}>
+              {m.slots.title}
+            </ActionRow>
+            <ActionRow onClick={onImage}>{m.image.title}</ActionRow>
+          </LinkList>
+        </div>
+      </div>
     </section>
   );
 }
@@ -182,25 +190,20 @@ function useHistoryKeys() {
   }, []);
 }
 
-/** 트리 도구: 되돌리기·다시 실행, 윗세대 보기, 처음으로, 비우기, 슬롯, 그림 */
+/** 트리 도구: 되돌리기·다시 실행, 윗세대 보기 */
 function TreeToolbar({
   full,
   onFull,
   disabled,
-  output,
-  onImage,
-  onSlots,
 }: {
   full: boolean;
   onFull: (full: boolean) => void;
   /** 탐색 결과를 미리 보는 동안은 고칠 수 없다 */
   disabled: boolean;
-  output: AptitudeKey;
-  onImage: () => void;
-  onSlots: () => void;
 }) {
   return (
     <div class="pln-row pln-row--end">
+      <Switch checked={full} onChange={onFull} label={m.actions.full} />
       <IconButton
         icon="chevron-left"
         label={m.actions.undo}
@@ -213,7 +216,14 @@ function TreeToolbar({
         disabled={!history.canRedo.value || disabled}
         onClick={redo}
       />
-      <Switch checked={full} onChange={onFull} label={m.actions.full} />
+    </div>
+  );
+}
+
+/** 트리를 한꺼번에 바꾸는 버튼: 처음으로, 비우기. 둘 다 되돌리기로 다시 온다 */
+function TreeReset({ disabled, output }: { disabled: boolean; output: AptitudeKey }) {
+  return (
+    <div class="pln-row">
       {hasOriginal() && (
         <Tooltip content={m.tree.resetHelp}>
           <Button
@@ -236,12 +246,6 @@ function TreeToolbar({
       >
         {m.actions.clear}
       </Button>
-      <Button size="sm" variant="ghost" icon="archive" onClick={onSlots}>
-        {m.actions.slots}
-      </Button>
-      <Button size="sm" variant="ghost" icon="download" onClick={onImage}>
-        {m.actions.image}
-      </Button>
     </div>
   );
 }
@@ -250,7 +254,7 @@ function TreeToolbar({
 function AffinityBasis({ score, ctx }: { score: AffinityBreakdown; ctx: PlannerCtx }) {
   const source = ctx.data.affinityFile.meta.sources[0];
   return (
-    <Collapsible title={m.tree.why}>
+    <Collapsible look="row" plain title={m.tree.why}>
       <div class="pln-section">
         <ul class="pln-lines">
           {score.terms.map((t) => (
