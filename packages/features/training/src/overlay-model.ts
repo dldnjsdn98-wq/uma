@@ -150,8 +150,13 @@ export type DeckOffer =
   { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
 
 /** linked = 이 덱을 넣었음, ask = 그럴듯한 것부터의 후보(없으면 빈 목록) */
-export type JoinOffer =
-  { kind: 'linked'; name: string } | { kind: 'ask'; decks: { id: string; name: string }[] };
+export type JoinOffer = { kind: 'linked'; name: string } | { kind: 'ask'; decks: JoinDeckView[] };
+export interface JoinDeckView {
+  id: string;
+  name: string;
+  /** 서포트 6칸. 모르는 칸은 null */
+  cards: ({ id: string; name: string } | null)[];
+}
 /** 이 후보를 넣는 동작 이름의 앞부분 */
 export const JOIN_USE = 'join-use:';
 

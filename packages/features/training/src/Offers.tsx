@@ -1,12 +1,15 @@
-import { Badge, Button, Chip, ChipGroup, IconButton } from '@uma/ui';
+import { assetUrl } from '@uma/assets';
+import { ASSET_BASE } from '@uma/runtime';
+import { ActionRow, Badge, Button, Chip, ChipGroup, IconButton, LinkList, SlotTray } from '@uma/ui';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Headline } from './Headline.tsx';
 import { m } from './messages.ts';
 import {
   JOIN_USE,
   RESULT_SEND,
   type DeckOffer,
-  type JoinOffer,
+  type JoinDeckView,
   type OverlaySnapshot,
   type PastOffer,
   type ResultOffer,
@@ -34,13 +37,29 @@ type Hold = ReturnType<typeof useOffers>;
 /** 어느 덱으로 이어 가는지. 패널이 묻는 카드만 위에 따로 둔다(T30) */
 export function JoinOfferCard({
   hold: { shown, busy, press },
+  lead = false,
   onOpenApp,
 }: {
   hold: Hold;
+  /** 묻는 문장이 패널의 큰 제목 */
+  lead?: boolean;
   onOpenApp?: (() => void) | undefined;
 }) {
   if (!shown?.joinOffer) return null;
-  return <JoinCard offer={shown.joinOffer} busy={busy} onAction={press} onOpenApp={onOpenApp} />;
+  const { joinOffer: offer } = shown;
+  const rest = {
+    busy,
+    onAction: press,
+    onPick: () => {
+      press('join-pick');
+      onOpenApp?.();
+    },
+  };
+  return offer.kind === 'ask' ? (
+    <JoinAsk decks={offer.decks} lead={lead} {...rest} />
+  ) : (
+    <JoinLinked name={offer.name} {...rest} />
+  );
 }
 
 /** 이어받기 말고 나머지 제안 */
@@ -161,64 +180,93 @@ function DeckCard({ offer, ...rest }: OfferProps<DeckOffer>) {
   );
 }
 
-/** 이어받을 덱(TRN-18): 넣었으면 한 줄과 [바꾸기], 아니면 가장 그럴듯한 덱 하나를 큰 단추로 */
-function JoinCard({
-  offer,
-  onOpenApp,
-  ...rest
-}: OfferProps<JoinOffer> & { onOpenApp?: (() => void) | undefined }) {
-  const [more, setMore] = useState(false);
-  const pick = (label: string, variant: 'ghost' | 'secondary' = 'ghost') => (
-    <Button
-      size="sm"
-      variant={variant}
-      onClick={() => {
-        rest.onAction('join-pick');
-        onOpenApp?.();
-      }}
-    >
-      {label}
-    </Button>
-  );
-  if (offer.kind === 'linked')
-    return (
-      <Card
-        title={m.join.title}
-        undo={
-          <OfferButton type="join-undo" variant="ghost" {...rest}>
-            {m.match.undo}
-          </OfferButton>
-        }
-        onClose={() => rest.onAction('join-close')}
-      >
-        <span role="status">{m.join.linked(offer.name)}</span>
-        {pick(m.join.change)}
-      </Card>
-    );
-  const [best, ...others] = offer.decks;
+interface JoinProps extends Omit<OfferProps<never>, 'offer'> {
+  /** 앱의 덱 창을 연다 */
+  onPick: () => void;
+}
+
+/** 이어받을 덱을 넣었음(TRN-18): 한 줄과 [바꾸기]·[되돌리기] */
+function JoinLinked({ name, onPick, ...rest }: JoinProps & { name: string }) {
   return (
-    <Card title={m.join.title} onClose={() => rest.onAction('join-close')}>
-      {best ? (
-        <OfferButton type={JOIN_USE + best.id} variant="primary" icon="deck" {...rest}>
-          {m.join.use(best.name)}
+    <Card
+      title={m.join.title}
+      undo={
+        <OfferButton type="join-undo" variant="ghost" {...rest}>
+          {m.match.undo}
         </OfferButton>
-      ) : (
-        <span>{m.join.none}</span>
-      )}
-      {more &&
-        others.map((d) => (
-          <OfferButton key={d.id} type={JOIN_USE + d.id} variant="ghost" {...rest}>
-            {d.name}
-          </OfferButton>
-        ))}
-      {best && !more ? (
-        <Button size="sm" variant="ghost" onClick={() => setMore(true)}>
-          {m.join.more}
-        </Button>
-      ) : (
-        pick(m.join.pick, best ? 'ghost' : 'secondary')
-      )}
+      }
+      onClose={() => rest.onAction('join-close')}
+    >
+      <span role="status">{m.join.linked(name)}</span>
+      <Button size="sm" variant="ghost" onClick={onPick}>
+        {m.join.change}
+      </Button>
     </Card>
+  );
+}
+
+/** 어느 덱인지 묻기(TRN-18, T30): 물음 한 문장, 가장 그럴듯한 덱의 카드 6장, 큰 단추. 나머지는 [다른 덱 고르기] 뒤에 */
+function JoinAsk({
+  decks: [best, ...others],
+  lead,
+  busy,
+  onAction,
+  onPick,
+}: JoinProps & { decks: readonly JoinDeckView[]; lead: boolean }) {
+  const [more, setMore] = useState(false);
+  const title = best ? m.join.ask(best.name) : m.join.askNone;
+  const never = () => onAction('join-close');
+  return (
+    <section class="training-overlay__group" aria-label={m.join.title}>
+      {lead ? <Headline>{title}</Headline> : <h2 class="uma-heading">{title}</h2>}
+      {best && (
+        <SlotTray
+          layout="row"
+          label={best.name}
+          slots={best.cards.map(
+            (c) => c && { name: c.name, image: assetUrl('supports', c.id, 48, ASSET_BASE) },
+          )}
+        />
+      )}
+      <p class="uma-muted">{m.join.why}</p>
+      <div class="training-overlay__chunk">
+        {best ? (
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            loading={busy === JOIN_USE + best.id}
+            onClick={() => onAction(JOIN_USE + best.id)}
+          >
+            {m.join.go}
+          </Button>
+        ) : (
+          <Button variant="primary" size="lg" block onClick={onPick}>
+            {m.join.pick}
+          </Button>
+        )}
+        {best ? (
+          <Button size="lg" block aria-expanded={more} onClick={() => setMore(!more)}>
+            {m.join.others}
+          </Button>
+        ) : (
+          <Button size="lg" block onClick={never}>
+            {m.join.never}
+          </Button>
+        )}
+        {best && more && (
+          <LinkList label={m.join.others} plain>
+            {others.map((d) => (
+              <ActionRow key={d.id} onClick={() => onAction(JOIN_USE + d.id)}>
+                {d.name}
+              </ActionRow>
+            ))}
+            <ActionRow onClick={onPick}>{m.join.inApp}</ActionRow>
+            <ActionRow onClick={never}>{m.join.never}</ActionRow>
+          </LinkList>
+        )}
+      </div>
+    </section>
   );
 }
 
