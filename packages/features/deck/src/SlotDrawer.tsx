@@ -92,6 +92,7 @@ function CardSummary({
         src={assetUrl('supports', support.id, 112, ASSET_BASE)}
         alt={support.display.label}
         size={112}
+        ratio={0.75}
         owned={!!candidate?.owned || !!row?.rental}
         limitBreak={unset ? null : (step ?? null)}
       />

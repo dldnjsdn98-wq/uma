@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import type { CardView } from '@uma/data';
 import { listedSupports } from '@uma/feature-collection/selectors';
@@ -15,8 +15,11 @@ import {
   EmptyState,
   HelpIcon,
   ImageCard,
+  Notice,
+  PageHeader,
   Picker,
   SearchInput,
+  SlotTray,
   Switch,
   toast,
   type PickerOption,
@@ -32,6 +35,7 @@ import {
 } from './model.ts';
 import { MainSkillBonus } from './SkillBonus.tsx';
 import { RENTAL_SLOT, setSlot } from './store.ts';
+import { deckTab } from './view.ts';
 
 const TYPES: readonly SupportType[] = [
   'speed',
@@ -125,47 +129,79 @@ function FilterBar({
   );
 }
 
-/** 본육성 덱 6칸 */
-function Slots({ ctx, filter }: { ctx: DesignContext; filter: PickFilter }) {
+/** 고른 칸의 카드 바꾸기 */
+function SlotEditor({
+  ctx,
+  filter,
+  slot: i,
+  onFilter,
+}: {
+  ctx: DesignContext;
+  filter: PickFilter;
+  slot: number;
+  onFilter: (update: (f: PickFilter) => PickFilter) => void;
+}) {
   const { data, state } = ctx;
   const { owned, all } = useSlotOptions(ctx, filter);
+  const id = state.mainDeck[i] ?? null;
   return (
-    <div class="deck-main">
-      {state.mainDeck.map((id, i) => (
-        <div key={i} class="deck-main__slot">
-          <span class="uma-muted">{m.main.slot(i)}</span>
-          {id ? (
-            <ImageCard
-              src={assetUrl('supports', id, 72, ASSET_BASE)}
-              alt={supportLabel(data, id)}
-              title={data.catalog.support(id)?.display.name}
-              subtitle={m.main.slot(i)}
-              size={72}
-              owned={i === RENTAL_SLOT || ctx.ownership.hasSupport(id)}
-            />
-          ) : null}
-          <Picker
-            label={m.main.slot(i)}
-            placeholder={m.drawer.replacePlaceholder}
-            mode="popover"
-            limit={30}
-            options={i === RENTAL_SLOT ? all : owned}
-            value={id}
-            onChange={(v) => void save((s) => ({ mainDeck: setSlot(s.mainDeck, i, v) }))}
+    <section class="deck-stack" aria-labelledby="deck-main-slot">
+      <h2 id="deck-main-slot" class="uma-section-title deck-h">
+        {m.main.slotTitle(i)}
+      </h2>
+      {id && (
+        <div class="deck-line">
+          <ImageCard
+            src={assetUrl('supports', id, 48, ASSET_BASE)}
+            alt=""
+            size={48}
+            ratio={0.75}
+            owned={i === RENTAL_SLOT || ctx.ownership.hasSupport(id)}
           />
-          {id && <MainSkillBonus ctx={ctx} cardId={id} />}
-          {id && (
+          <span class="uma-strong">{supportLabel(data, id)}</span>
+          <span class="deck-line__end">
             <Button
               size="sm"
-              variant="ghost"
               onClick={() => void save((s) => ({ mainDeck: setSlot(s.mainDeck, i, null) }))}
             >
               {m.main.clear}
             </Button>
-          )}
+          </span>
         </div>
-      ))}
-    </div>
+      )}
+      <Picker
+        key={i}
+        label={m.main.slot(i)}
+        placeholder={m.drawer.replacePlaceholder}
+        mode="popover"
+        limit={30}
+        options={i === RENTAL_SLOT ? all : owned}
+        value={id}
+        onChange={(v) => void save((s) => ({ mainDeck: setSlot(s.mainDeck, i, v) }))}
+      />
+      <FilterBar filter={filter} onChange={onFilter} />
+    </section>
+  );
+}
+
+/** 가진 스킬의 수만큼 강해지는 카드. 없으면 자리도 없다 */
+function BonusPanel({ ctx }: { ctx: DesignContext }) {
+  const ids = ctx.state.mainDeck.filter((id) => id !== null && ctx.data.skillBonus.has(id));
+  if (!ids.length) return null;
+  return (
+    <section class="deck-section" aria-labelledby="deck-bonus">
+      <h2 id="deck-bonus" class="uma-section-title deck-h">
+        {m.skillBonus.title}
+      </h2>
+      <ul class="deck-lines">
+        {ids.map((id) => (
+          <li key={id} class="deck-bonus-line">
+            <span class="uma-strong">{supportLabel(ctx.data, id!)}</span>
+            <MainSkillBonus ctx={ctx} cardId={id!} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -178,12 +214,10 @@ function Warnings({ ctx, runner }: { ctx: DesignContext; runner: CardView | unde
   }).filter((w) => w.code !== 'empty');
   if (warnings.length === 0) return null;
   return (
-    <ul class="deck-lines" aria-live="polite">
+    <ul class="deck-lines deck-notices" aria-live="polite">
       {warnings.map((w) => (
-        <li key={`${w.code}-${w.slot}`} class="deck-line">
-          <Badge tone="warn" icon="warning">
-            {m.warningText(w)}
-          </Badge>
+        <li key={`${w.code}-${w.slot}`}>
+          <Notice tone="warn">{m.warningText(w)}</Notice>
         </li>
       ))}
     </ul>
@@ -192,44 +226,96 @@ function Warnings({ ctx, runner }: { ctx: DesignContext; runner: CardView | unde
 
 /**
  * 본육성 덱(DECK-05): 1~5번 보유, 6번 대여. 여기서 얻는 스킬은 인자작 추천에서 뺀다.
- * 획득 가능 스킬 목록(드로어), 공략 편성 비교·적용(되돌리기), 선택기 유형·등급·보유 필터.
+ * 칸을 고르면 그 칸의 카드를 아래에서 바꾼다. 얻는 스킬 목록(드로어), 공략 편성 비교·적용(되돌리기).
  */
 export function MainTab({ ctx }: { ctx: DesignContext }) {
-  const runnerId = ctx.profile.goal.runnerCardId;
-  const runner = runnerId ? ctx.data.catalog.card(runnerId) : undefined;
+  const { data, state, profile } = ctx;
+  const runnerId = profile.goal.runnerCardId;
+  const runner = runnerId ? data.catalog.card(runnerId) : undefined;
   const [filter, setFilter] = useState<PickFilter>({
     types: new Set(),
     rarities: new Set(),
     ownedOnly: false,
   });
+  // 처음에는 채울 칸을 고른다
+  const [slot, setSlotIndex] = useState(() => Math.max(0, state.mainDeck.indexOf(null)));
+  const editor = useRef<HTMLDivElement>(null);
+  /** 폰에서는 바꾸는 자리가 칸 아래로 밀려 있어 보이게 옮긴다 */
+  const pick = (i: number) => {
+    setSlotIndex(i);
+    editor.current?.scrollIntoView?.({ block: 'nearest' });
+  };
   const [skillsOpen, setSkillsOpen] = useState(false);
   const rows = useMemo(() => obtainableRows(ctx), [ctx]);
+  const core = rows.filter(
+    ({ valuation: v }) => v?.suitable && (v.grade === 'required' || v.grade === 'core'),
+  ).length;
   const presets = useMemo(() => comparePresets(ctx), [ctx]);
+  const filled = state.mainDeck.some(Boolean);
 
   return (
-    <div class="deck-stack">
-      <div class="deck-row">
-        {runner ? (
-          <ImageCard
-            src={assetUrl('cards', runner.id, 48, ASSET_BASE)}
-            alt={runner.display.label}
-            title={runner.display.label}
-            subtitle={m.main.runner}
-            size={48}
-          />
+    <div class="deck-page">
+      <div class="deck-main">
+        <PageHeader
+          kind="sentence"
+          title={!filled ? m.main.empty : core ? m.main.headline(core) : m.main.headlineNone}
+          extra={<HelpIcon label={m.main.tray}>{m.main.help}</HelpIcon>}
+        />
+        <SlotTray
+          label={m.main.tray}
+          slots={state.mainDeck.map((id, i) => {
+            const support = id ? data.catalog.support(id) : undefined;
+            if (!support) return null;
+            const unowned = i !== RENTAL_SLOT && !ctx.ownership.hasSupport(support.id);
+            return {
+              name: support.display.name,
+              image: assetUrl('supports', support.id, 112, ASSET_BASE),
+              note: m.types[support.type],
+              ...(i === RENTAL_SLOT
+                ? { badge: m.slot.rental }
+                : unowned && { badge: m.slot.unowned }),
+            };
+          })}
+          onSelect={pick}
+        />
+        <Warnings ctx={ctx} runner={runner} />
+        {filled ? (
+          <Button variant="primary" size="lg" block onClick={() => (deckTab.value = 'factor')}>
+            {m.main.next}
+          </Button>
         ) : (
-          <span class="uma-muted">{m.main.noRunner}</span>
+          presets[0] && (
+            <Button variant="primary" size="lg" block onClick={() => void applyPreset(presets[0]!)}>
+              {m.main.fill}
+            </Button>
+          )
         )}
-        <Button size="sm" icon="book" onClick={() => setSkillsOpen(true)}>
-          {m.main.obtainable(rows.length)}
-        </Button>
-        <HelpIcon>{m.main.help}</HelpIcon>
+        <div ref={editor}>
+          <SlotEditor ctx={ctx} filter={filter} slot={slot} onFilter={setFilter} />
+        </div>
       </div>
-
-      <FilterBar filter={filter} onChange={setFilter} />
-      <Slots ctx={ctx} filter={filter} />
-      <Warnings ctx={ctx} runner={runner} />
-      {presets.length > 0 && <Presets ctx={ctx} presets={presets} />}
+      <div class="deck-side">
+        <div class="deck-section">
+          {runner ? (
+            <div class="deck-line">
+              <ImageCard
+                src={assetUrl('cards', runner.id, 48, ASSET_BASE)}
+                alt={runner.display.label}
+                size={48}
+              />
+              <span class="uma-strong">{runner.display.label}</span>
+              <span class="deck-line__end uma-muted">{m.main.runner}</span>
+            </div>
+          ) : (
+            <p class="deck-bonus uma-muted">{m.main.noRunner}</p>
+          )}
+          <Button icon="book" onClick={() => setSkillsOpen(true)}>
+            {m.main.obtainable(rows.length)}
+          </Button>
+        </div>
+        <BonusPanel ctx={ctx} />
+        {presets.length > 0 && <Presets ctx={ctx} presets={presets} />}
+      </div>
       <SkillsDrawer open={skillsOpen} onClose={() => setSkillsOpen(false)} ctx={ctx} rows={rows} />
     </div>
   );
@@ -285,25 +371,24 @@ function SkillsDrawer({
   );
 }
 
+/** 공략 편성을 본육성 덱에 넣고 되돌리기를 띄운다 */
+async function applyPreset(p: PresetComparison) {
+  const before = [...deckState.value.value.mainDeck];
+  if (!(await save({ mainDeck: p.slots }))) return;
+  toast.success(m.main.presetApplied(p.preset.label), {
+    duration: 8000,
+    action: { label: m.main.undo, onClick: () => void save({ mainDeck: before }) },
+  });
+}
+
 /** 공략 본육성 편성 비교·적용(DECK-05). 적용하면 되돌리기 토스트를 한 번 띄운다 */
 function Presets({ ctx, presets }: { ctx: DesignContext; presets: readonly PresetComparison[] }) {
   const name = (id: string) => skillName(ctx.data, id);
-  const apply = async (p: PresetComparison) => {
-    const before = [...deckState.value.value.mainDeck];
-    if (!(await save({ mainDeck: p.slots }))) return;
-    toast.success(m.main.presetApplied(p.preset.label), {
-      duration: 8000,
-      action: {
-        label: m.main.undo,
-        onClick: () => void save({ mainDeck: before }),
-      },
-    });
-  };
   return (
     <section class="deck-section" aria-labelledby="deck-presets">
-      <h3 id="deck-presets" class="deck-h">
+      <h2 id="deck-presets" class="uma-section-title deck-h">
         {m.main.presetsTitle}
-      </h3>
+      </h2>
       {presets.some((p) => p.missing.length > 0) && <p class="uma-muted">{m.main.missingHelp}</p>}
       <ul class="deck-lines">
         {presets.map((p) => (
@@ -315,7 +400,7 @@ function Presets({ ctx, presets }: { ctx: DesignContext; presets: readonly Prese
                   {m.main.missing(p.missing.length)}
                 </Badge>
               )}
-              <Button size="sm" icon="check" onClick={() => void apply(p)}>
+              <Button size="sm" icon="check" onClick={() => void applyPreset(p)}>
                 {m.main.applyPreset}
               </Button>
             </div>
@@ -326,6 +411,7 @@ function Presets({ ctx, presets }: { ctx: DesignContext; presets: readonly Prese
                   src={assetUrl('supports', id, 48, ASSET_BASE)}
                   alt={supportLabel(ctx.data, id)}
                   size={48}
+                  ratio={0.75}
                   owned={ctx.ownership.hasSupport(id) || id === p.slots[RENTAL_SLOT]}
                 />
               ))}
