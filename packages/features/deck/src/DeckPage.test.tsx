@@ -150,6 +150,31 @@ const click = (name: string, role = 'button') =>
   step(() => void fireEvent.click(screen.getByRole(role, { name })));
 const waiting = () => screen.getByRole('status').textContent;
 
+describe('주소로 탭 고르기', () => {
+  const at = (subpath: string) => <DeckPage {...({ subpath } as Parameters<typeof DeckPage>[0])} />;
+  const tab = () => screen.getByRole('tab', { selected: true }).textContent;
+  afterEach(() => void (deckTab.value = 'factor'));
+
+  it('`/deck/main`은 본육성 덱, `/deck/factor`는 인자작 덱을 열고, `/deck`은 보던 탭 그대로다', async () => {
+    deckTab.value = 'factor';
+    let view!: ReturnType<typeof render>;
+    await step(() => void (view = render(at('main'))));
+    expect(tab()).toBe('본육성 덱');
+    await step(() => view.rerender(at('')));
+    expect(tab()).toBe('본육성 덱');
+    await step(() => view.rerender(at('factor')));
+    expect(tab()).toBe('인자작 덱');
+    await step(() => view.rerender(at('toString')));
+    expect(tab()).toBe('인자작 덱');
+  });
+
+  it('주소로 들어온 뒤에도 탭을 옮길 수 있다', async () => {
+    await step(() => void render(at('main')));
+    await click('인자작 덱', 'tab');
+    expect(tab()).toBe('인자작 덱');
+  });
+});
+
 describe('덱 화면 상태', () => {
   it('데이터 → 목표 → 보유 → 설계 순으로 기다리는 것을 알리고, 다 되면 탭을 보여 준다', async () => {
     let finish = (_: unknown) => {};
