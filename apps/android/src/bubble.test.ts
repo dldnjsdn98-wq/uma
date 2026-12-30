@@ -254,6 +254,22 @@ describe('버블에서 본인 인자 저장·되돌리기(T19b)', () => {
     sel.__set({ running: false, count: 0 });
     expect(ownOutcome.value).toBeNull();
   });
+
+  it('기다리는 사이 인식을 끝내면 늦은 결과를 남기지 않고, 다음에는 다시 누를 수 있다(D457)', async () => {
+    own(7);
+    ownOutcome.value = null;
+    let done: (v: unknown) => void = () => {};
+    answer.next = () => new Promise((r) => (done = r));
+    const late = press('imports-apply');
+    sel.__status({ running: false });
+    done({ saved: 7, individualIds: ['a'] });
+    await late;
+    expect(ownOutcome.value).toBeNull();
+    own(3);
+    answer.next = async () => ({ saved: 3, individualIds: ['b'] });
+    await press('imports-apply');
+    expect(ownOutcome.value).toMatchObject({ did: 'apply', count: 3 });
+  });
 });
 
 describe('이벤트 알림 방식(TRN-07)', () => {
