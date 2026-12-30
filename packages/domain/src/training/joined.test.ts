@@ -65,6 +65,7 @@ const event = (
   step: number | null,
   skillId: string | null,
   condition: string[] | null = null,
+  label: string | null = null,
 ) =>
   ({
     id,
@@ -75,7 +76,7 @@ const event = (
     choices: [
       {
         index: 0,
-        label: null,
+        label,
         kind: 'choice',
         outcomes: [
           {
@@ -98,6 +99,8 @@ const index = buildEventIndex({
         event('a3', '새벽 연습의 약속', 3, RAIN),
         event('a9', '창고에서 찾은 악보', null, null),
         event('past', '오늘은 편하게 파티', null, null, ['클래식급 1월 전반에 발생']),
+        event('end', '작별의 인사', null, null, null, '(육성 종료 시, 외출 이벤트 모두 완료)'),
+        event('may', '축하의 자리', null, null, null, '(외출 가능 시 클래식급 5월 전반에 발생)'),
         event('late', '모두의 목소리', null, null, ['G1 7승 이상 시 시니어급 12월 후반에 발생']),
       ]),
     },
@@ -157,10 +160,15 @@ describe('이어받은 육성의 이벤트', () => {
       a3: 'unknown',
       a9: 'unknown',
       past: 'unknown',
+      may: 'left',
       late: 'left',
+      end: 'left',
       c0: 'unknown',
     });
-    expect(statusOf(state(hud('시니어급 12월 후반'))).late).toBe('unknown');
+    // 그 턴이 지나기 전까지는 남은 것이다. 이어받은 바로 그 턴의 것은 이미 나왔을 수 있다
+    const last = hud('시니어급 12월 후반');
+    expect(statusOf(state(hud(APRIL), last))).toMatchObject({ late: 'left', may: 'unknown' });
+    expect(statusOf(state(last)).late).toBe('unknown');
   });
   it('화면에서 확실히 읽은 단계 뒤의 연속 이벤트는 남은 것이고, 앞은 지나갔다', () => {
     const s = state(
@@ -173,6 +181,28 @@ describe('이어받은 육성의 이벤트', () => {
   it('사용자가 체크한 것은 지나갔다. 그 뒤 단계는 아직 모른다', () => {
     const s = state(hud(APRIL), mark('a2'));
     expect(statusOf(s)).toMatchObject({ a1: 'gone', a2: 'gone', a3: 'unknown' });
+    // 화면에서도 읽은 단계를 다시 체크해도 아는 것을 잃지 않는다
+    const both = state(hud(APRIL), read('비 오는 날의 산책길'), mark('a2'));
+    expect(statusOf(both)).toMatchObject({ a2: 'gone', a3: 'left' });
+  });
+  it('덱이 몇 턴 뒤에 정해지거나 바뀌어도 앞서 읽은 이벤트와 힌트를 다시 맞춘다', () => {
+    const seen = [
+      hud(APRIL),
+      read('비 오는 날의 산책길'),
+      { kind: 'hint', text: '외장 탱크의 힌트 Lv이 1 올랐다!' } as Body,
+      hud('클래식급 5월 후반', { at: EVENT_OVER_MS * 3 } as never),
+    ];
+    const deck = (supports: (string | null)[]): Body => ({ kind: 'deck', deck: { supports } });
+    const early = state(...seen);
+    const late = state(deck([null]), ...seen, deck([A]));
+    const swapped = state(deck(['30009']), ...seen, deck([A]));
+    for (const s of [late, swapped]) {
+      expect(statusOf(s)).toEqual(statusOf(early));
+      expect(s.hints).toEqual(early.hints);
+      expect(joinedAt(s)).toBe(32);
+    }
+    expect(statusOf(late)).toMatchObject({ a1: 'gone', a2: 'gone', a3: 'left' });
+    expect(late.hints[TANK]).toMatchObject({ hintLv: 1, sources: ['a2'] });
   });
   it('처음부터 본 육성은 전처럼 남은 것이다', () => {
     for (const s of [state(START, hud(APRIL)), state(early(11), hud(APRIL)), state()])
@@ -180,10 +210,10 @@ describe('이어받은 육성의 이벤트', () => {
   });
   it('남은 수에서 빼고 따로 센다', () => {
     const [mine] = remainingEvents(state(hud(APRIL)), index);
-    expect(mine).toMatchObject({ total: 6, remaining: 1, unknown: 5, remainingHintSkills: [] });
+    expect(mine).toMatchObject({ total: 8, remaining: 3, unknown: 5, remainingHintSkills: [] });
     expect(mine!.events[0]).toMatchObject({ id: 'a1', gone: false, unknown: true });
     const [whole] = remainingEvents(state(START, hud(APRIL)), index);
-    expect(whole).toMatchObject({ remaining: 6 });
+    expect(whole).toMatchObject({ remaining: 8 });
     expect(whole).not.toHaveProperty('unknown');
     expect(whole!.events[0]).not.toHaveProperty('unknown');
   });

@@ -225,8 +225,8 @@ describe('스킬 구입', () => {
       early: { card, names: ['핵심'], learned: null },
     });
     // 이어받은 육성이면 그 전에 배운 스킬이 더 있을 수 있다(T29)
-    const acquired = { 3: { acquired: true, manual: false } };
-    const learned = { ...buy.state, acquired };
+    const got = { 3: { acquired: true, manual: false } };
+    const learned = { ...buy.state, acquired: got };
     const april = { turn: 32, dateText: '클래식급 4월 후반' } as never;
     expect(at(30, { state: learned })).toMatchObject({ early: { learned: { more: false } } });
     expect(at(30, { state: { ...learned, turns: [april] } })).toMatchObject({

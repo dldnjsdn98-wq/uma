@@ -91,31 +91,40 @@ export function chainProgress(
 
 export type EventStatus = 'left' | 'gone' | 'unknown';
 
-/** 자료에 정해진 턴("시니어급 12월 후반에 발생"). 없으면 null */
-function fixedTurn(ev: IndexedEvent): number | null {
-  for (const text of ev.event.condition ?? []) {
-    const date = /[가-힣]+급 \d+월 [전후]반(?=에 발생)/.exec(text);
-    if (date) return parseTrainingDate(date[0])?.turn ?? null;
-  }
-  return null;
+/**
+ * 자료에 정해진 턴("시니어급 12월 후반에 발생", "육성 종료 시" = Infinity). 조건 칸에 없으면 선택지 문구에 적혀 있기도 하다. 없거나 여럿으로
+ * 갈리면 null
+ */
+function fixedTurn({ event }: IndexedEvent): number | null {
+  const texts = [...(event.condition ?? []), ...event.choices.map((c) => c.label ?? '')];
+  const turns = texts.flatMap((text) => {
+    if (text.includes('육성 종료 시')) return [Infinity];
+    const date = /[가-힣]+급 \d+월 [전후]반(?=에 발[생동])/.exec(text);
+    return (date && parseTrainingDate(date[0])?.turn) ?? [];
+  });
+  return new Set(turns).size === 1 ? turns[0]! : null;
 }
 
 /**
- * 이어받은 육성에서, 본 적 없는 이벤트가 앞으로만 나올 수 있는 것이 확실한지: 아직 오지 않은 턴에 정해져 있거나, 화면에서 확실히 읽은 단계보다
- * 뒤의 연속 이벤트다. 사용자가 체크한 단계는 그 뒤를 어디까지 보았는지 몰라 근거로 쓰지 않는다
+ * 이어받은 육성에서, 본 적 없는 이벤트가 앞으로만 나올 수 있는 것이 확실한지: 이어받은 뒤의 정해진 턴이 아직 지나지 않았거나, 화면에서 확실히
+ * 읽은 단계보다 뒤의 연속 이벤트다. 사용자가 체크하기만 한 단계는 그 뒤를 어디까지 보았는지 몰라 근거로 쓰지 않는다
  */
-function aheadOf(state: TrainingState, index: EventIndex): (ev: IndexedEvent) => boolean {
+function aheadOf(
+  state: TrainingState,
+  index: EventIndex,
+  joined: number,
+): (ev: IndexedEvent) => boolean {
   const now = Math.max(...state.turns.map((t) => t.turn), 0);
   const reached = new Map<string, number>();
   for (const e of index.all) {
     const [card, at, id] = [cardOf(e), orderOf(e), e.event.id];
-    if (!card || at == null || at === Infinity) continue;
-    if (!state.seen[id]?.key || !state.reads[id]?.sure) continue;
+    if (!card || at == null || at === Infinity || !state.reads[id]?.sure) continue;
     reached.set(card, Math.max(at, reached.get(card) ?? 0));
   }
   return (ev) => {
     const turn = fixedTurn(ev);
-    if (turn != null) return turn > now;
+    // 이어받은 턴의 것은 이어받기 전에 이미 나왔을 수 있다. 레이스 뒤에 나오는 것도 있어 그 턴이 지나기 전에는 남은 것이다
+    if (turn != null) return !state.ended && turn > joined && turn >= now;
     const at = orderOf(ev);
     const last = reached.get(cardOf(ev) ?? '');
     return at != null && at !== Infinity && last != null && at > last;
@@ -138,7 +147,8 @@ export function eventStatus(
   const maybe = chainProgress(state, index);
   const lastHud = Math.max(...state.turns.map((t) => t.at), 0);
   const lastSeen = Math.max(...Object.values(state.seen).map((x) => x.at), 0);
-  const ahead = joinedAt(state) == null ? null : aheadOf(state, index);
+  const joined = joinedAt(state);
+  const ahead = joined == null ? null : aheadOf(state, index, joined);
   return (ev) => {
     const id = ev.event.id;
     const seen = state.seen[id];
