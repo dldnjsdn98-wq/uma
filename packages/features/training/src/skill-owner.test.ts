@@ -120,3 +120,14 @@ it('육성마를 모르거나 이름이 흐리면 막지 않고, 기록을 바�
   frame([['동경은 벚꽃을 넘는다!', 'done'], ...HINTS]);
   expect(otherRunner.value).toBe(false);
 });
+
+it('다른 화면에서 기록을 바꾸면 스킬 화면을 다시 보기 전에도 풀린다(D406)', () => {
+  frame([['동경은 벚꽃을 넘는다!', 'done'], ...HINTS]);
+  expect(otherRunner.value).toBe(true);
+  // 스킬 화면을 나가며 줄이 하나도 안 잡힌 프레임
+  frame([]);
+  expect(otherRunner.value).toBe(true);
+  now = { session: 'b', trainee: STILL };
+  watch.frame();
+  expect(otherRunner.value).toBe(false);
+});

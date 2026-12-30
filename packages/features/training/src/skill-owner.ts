@@ -65,8 +65,8 @@ export function skillOwnerWatch<T>(o: {
     },
     /** 프레임 하나를 다 읽었다 */
     frame() {
-      if (!waiting.length && !order.length) return;
       follow();
+      if (!waiting.length && !order.length) return;
       judge();
       const list = waiting;
       waiting = [];
@@ -78,7 +78,7 @@ export function skillOwnerWatch<T>(o: {
       for (const x of list) o.write(x);
       if (!own) written.push(...list);
     },
-    /** 육성 메인을 읽었다: 다음 스킬 화면은 처음부터 다시 본다 */
+    /** 육성 메인으로 돌아왔다: 다음 스킬 화면은 처음부터 다시 본다 */
     left: reset,
   };
 }

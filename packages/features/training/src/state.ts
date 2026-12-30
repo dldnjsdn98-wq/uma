@@ -1153,6 +1153,8 @@ export async function startLive(source: FrameSource): Promise<void> {
       followSession();
       if (e.type === 'screen') {
         batch(() => {
+          // 스킬을 사지 않고 돌아오면 값이 그대로라 HUD 사건은 오지 않는다(D406)
+          if (e.kind === 'training-hud') owner.left();
           screenKind.value = e.kind;
           onScreen(e.kind);
           if (e.kind === 'training-event') onEventScreen();
