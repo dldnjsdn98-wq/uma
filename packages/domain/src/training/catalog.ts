@@ -322,14 +322,16 @@ export function matchHintSkill(
   raw: string,
 ): ReturnType<SkillDictionary['match']> {
   const found = skills.match(raw);
-  if ((found && !found.ambiguous) || /[◎×]\s*$/.test(raw)) return found;
+  if (found?.score === 1 && !found.ambiguous) return found;
   const names = nameStems(raw);
   const bare = names[0]!.replace(/^[a-zA-Z0-9]\s*(?=[가-힣])/, '');
   if (bare !== names[0]) {
+    // 비슷하게 맞은 것보다 떼고 똑같이 맞은 것이 먼저다(D440)
     const same = skills.match(bare);
     if (same?.score === 1 && !same.ambiguous) return same;
     names.push(...nameStems(bare));
   }
+  if ((found && !found.ambiguous) || /[◎×]\s*$/.test(raw)) return found;
   for (const name of names) {
     const circle = name && skills.match(`${name}○`);
     if (circle && circle.score === 1) return { ...circle, ambiguous: true };

@@ -2287,6 +2287,7 @@ describe('끝의 ○를 다르게 읽은 힌트(D187, 실기기 APK 129)', () =>
     { id: '200411', name: '악동', cost: 120 },
     { id: '900001', name: 'KEEP IT REAL.', cost: 200 },
     { id: '900002', name: '방패막이', cost: 100 },
+    { id: '900003', name: '나카야마 레이스장○', cost: 90 },
   ]);
   const hint = (key: string, text: string, at = 0) =>
     ({ ...E(key, { kind: 'hint', text }), at }) as TrainingEntry;
@@ -2324,6 +2325,20 @@ describe('끝의 ○를 다르게 읽은 힌트(D187, 실기기 APK 129)', () =>
       skill: { id: '900002' },
       ambiguous: false,
     });
+  });
+
+  it('앞의 낫표를 글자로 읽어 비슷하게만 맞아도, 떼고 똑같이 맞으면 확실하다(D440)', () => {
+    expect(run('r방패막이의 힌트 Lv이 2 올랐다').hints['900002']).toMatchObject({
+      hintLv: 2,
+      uncertain: false,
+    });
+    // 떼어도 똑같지 않으면 비슷하게 맞은 답 그대로다. ○로 보는 짐작(확인 필요)으로 넘어가지 않는다
+    for (const raw of ['나카야마 레이스장이', 'r나카야마 레이스장○ㅋ']) {
+      const found = dict.match(raw);
+      expect(found).toMatchObject({ skill: { id: '900003' }, ambiguous: false });
+      expect(found!.score).toBeLessThan(1);
+      expect(matchHintSkill(dict, raw)).toEqual(found);
+    }
   });
 
   it('끝에 붙은 문장 부호는 떼고 찾는다. 부호가 이름의 일부면 그대로 맞는다', () => {
