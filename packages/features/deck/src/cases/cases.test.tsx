@@ -259,7 +259,7 @@ describe('찾는 동안(D74)', () => {
     const calls = hold();
     await want('1');
     await open();
-    expect(screen.getByRole('status').textContent).toBe('경우를 찾는 중');
+    expect(screen.getByRole('status').textContent).toBe('카드 조합을 찾고 있어요');
     await act(() => want('1', '2'));
     await settle();
     expect(calls.map((c) => [c.input.wanted, c.signal.aborted])).toEqual([
@@ -364,6 +364,7 @@ describe('정한 선택지를 덱에서 보기(D93)', () => {
 
   it('카드에 고를 선택지 수를 보이고, 누르면 이벤트와 문구를 보여 준다. 자동 단계는 세지 않는다', async () => {
     await show([choice(event.id, ['1']), choice(auto.id, ['4'], { auto: true })]);
+    await click(button('고를 이벤트 선택지 1개'));
     await click(button('선택지 1'));
     const chosen = within(screen.getByRole('region', { name: '고를 이벤트 선택지' }));
     expect(chosen.getByText('갈림길')).toBeTruthy();
@@ -372,10 +373,11 @@ describe('정한 선택지를 덱에서 보기(D93)', () => {
   });
   it('자동 단계만 있거나 정한 것이 없으면 카드에 표시하지 않는다', async () => {
     await show([choice(auto.id, ['4'], { auto: true })]);
-    expect(screen.queryByRole('button', { name: /^선택지/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /선택지/ })).toBeNull();
   });
   it('자료가 바뀌어 맞지 않으면 다시 적용하라고 알린다', async () => {
     await show([choice('없어진 이벤트', ['1'])]);
+    await click(button('고를 이벤트 선택지 1개'));
     await click(button('선택지 1'));
     expect(screen.getByText(/이벤트 자료가 바뀌었어요/)).toBeTruthy();
   });

@@ -15,7 +15,13 @@ import {
   type AdviceInput,
 } from '@uma/domain/training-advice';
 import { activeGimmicks } from '@uma/domain/guides';
-import { latestTurn, racesInRow, resolveScenario } from '@uma/domain/training';
+import {
+  DEBUT_TURN,
+  latestTurn,
+  racesInRow,
+  resolveScenario,
+  STAT_KEYS,
+} from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
@@ -35,7 +41,7 @@ import {
   state,
 } from '../state.ts';
 import { menuReads, settleTrainingMenu, specialGains, specialReading } from './menu-reads.ts';
-import { planViews, type AdviceView } from './view.ts';
+import { planViews, type AdviceView, type AdviceWait } from './view.ts';
 
 /** 사용자가 끈 추천 종류 */
 export const adviceOff = computed<ReadonlySet<AdviceGroup>>(() => {
@@ -185,3 +191,24 @@ export const adviceNow = computed<AdviceView[]>(() =>
       })
     : [],
 );
+
+/** 추천한 훈련이나 섬 특훈으로 오르는 양. 눌러 보며 읽은 그대로다 */
+export const pickGains = computed<readonly (number | null)[] | null>(() => {
+  const pick = planNow.value?.pick;
+  if (pick?.kind === 'training')
+    return menuReads.value.find((r) => r.selected === pick.facts.stat)?.gains ?? null;
+  return pick?.kind === 'special' ? (specialGains.value?.gains ?? null) : null;
+});
+
+/** 훈련을 권하는 종류. 모두 끄면 눌러 봐도 추천이 없다 */
+const PICKS_TRAINING: readonly AdviceGroup[] = ['stats', 'bond', 'hints', 'scenario', 'skills'];
+
+/** 추천이 없는 까닭. 추천을 껐거나 지금 화면을 읽지 못하면 말하지 않는다 */
+export const waitNow = computed<AdviceWait | null>(() => {
+  const turn = adviceInput.value?.turn;
+  if (PICKS_TRAINING.every((g) => adviceOff.value.has(g))) return null;
+  if (!turn || turn.turn <= 0 || !planNow.value || planNow.value.pick) return null;
+  const seen = new Set(menuReads.value.map((r) => r.selected)).size;
+  if (turn.turnsLeft === 0 || (turn.turn === DEBUT_TURN && !seen)) return 'race';
+  return !seen ? 'press' : seen < STAT_KEYS.length ? 'more' : 'none';
+});

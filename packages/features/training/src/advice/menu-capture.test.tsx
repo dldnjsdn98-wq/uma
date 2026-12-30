@@ -5,7 +5,7 @@
  */
 import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import sharp from 'sharp';
 import type * as CaptureNs from '@uma/capture';
@@ -216,6 +216,8 @@ const set = (k: 'a' | 'b') => TRAININGS.map((t) => `tablet_train_${k}_${t}.jpg`)
 const table = () => {
   cleanup();
   render(<OverlayView snap={snap} clickThrough={false} />);
+  const row = screen.queryByRole('button', { name: new RegExp(`^${m.advice.compare.row}`) });
+  if (row) fireEvent.click(row);
   return screen
     .queryAllByRole('row')
     .slice(1)

@@ -26,8 +26,8 @@ export function GimmickCards({ cards }: { cards: readonly GimmickCard[] }) {
                 {m.gimmick.title}
               </Badge>
               <strong>{g.name}</strong>
-              <HelpIcon label={m.gimmick.reason}>{g.reason}</HelpIcon>
               {g.timing && <span class="uma-muted uma-num">{g.timing}</span>}
+              <HelpIcon label={m.gimmick.reason}>{g.reason}</HelpIcon>
             </div>
             <ol class="training-gimmick__choices" aria-label={m.gimmick.choices}>
               {g.choices.map((c, i) => (

@@ -176,7 +176,8 @@ const entryReason = ({ name, fansShort }: EntryChoice): string => {
   return named(name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name);
 };
 
-const raceTitle = ([first = '', ...more]: readonly string[]) =>
+/** 앞의 레이스 이름과 나머지 수 */
+export const raceTitle = ([first = '', ...more]: readonly string[]) =>
   m.advice.more(
     first.length > RACE_NAME_MAX ? `${first.slice(0, RACE_NAME_MAX - 1).trimEnd()}…` : first,
     more.length,

@@ -1,4 +1,5 @@
 /** AI에게 물어보기 문구(TRN-17). `m.ask`로 쓴다 */
+import { be } from '../josa.ts';
 import type { AiError, AiProvider } from '@uma/platform';
 
 const n = (v: number) => v.toLocaleString('ko-KR');
@@ -10,10 +11,10 @@ export const ask = {
   again: '다시 묻기',
   waiting: 'AI의 답을 기다리는 중',
   badge: 'AI',
-  same: '같은 추천',
+  same: '앱의 추천과 같아요',
   help: 'AI의 답은 틀릴 수 있어요',
-  alt: (name: string) => `대안 ${name}`,
-  unseen: '안 눌러 봄',
+  alt: (name: string) => `대안은 ${be(name)}`,
+  unseen: '아직 안 눌러 본 훈련이에요',
   settings: 'AI 설정 열기',
   /** 묻기 전에 정할 것 */
   setup: {
