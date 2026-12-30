@@ -225,10 +225,11 @@ export function GimmickEditor({
         isUser && !target.gimmick ? m.edit.newTitle : m.edit.title(draft.name || m.edit.untitled)
       }
       footer={
-        <div class="guides-row">
+        <div class="guides-actions">
           <Button
             variant="primary"
-            icon="check"
+            size="lg"
+            block
             disabled={busy || (isUser && !named)}
             onClick={save}
           >
@@ -236,6 +237,7 @@ export function GimmickEditor({
           </Button>
           {target.kind === 'default' && target.edit && (
             <Button
+              block
               disabled={busy}
               onClick={() =>
                 void run(() => resetEdit(gimmickKey(target.gimmick)), m.edit.resetDone)
@@ -247,7 +249,7 @@ export function GimmickEditor({
           {stored && (
             <Button
               variant="danger"
-              icon="trash"
+              block
               disabled={busy}
               onClick={() => void run(() => deleteUserGimmick(stored.id), m.edit.deleted)}
             >

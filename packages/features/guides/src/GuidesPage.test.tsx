@@ -89,13 +89,16 @@ describe('공략 화면(GDE-01·02)', () => {
   });
   afterEach(cleanup);
 
-  it('주자 공략은 카드, 공통 공략은 표로 보이고 검색·각질로 거른다', async () => {
+  it('주자 공략은 카드, 공통 공략은 행으로 보이고 검색·각질로 거른다', async () => {
     show('cm39');
     const list = await screen.findByTestId('guide-list');
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
     expect(within(list).getAllByText('미보유')).toHaveLength(3);
     expect(screen.getByText('도주 공통')).toBeTruthy();
-    expect(screen.getByLabelText('참고 자료').querySelectorAll('a').length).toBeGreaterThan(0);
+    const links = screen.getByRole('region', { name: '참고 자료' });
+    fireEvent.click(within(links).getByRole('button', { name: /^참고 자료/ }));
+    expect(within(links).getAllByRole('link')).toHaveLength(9);
+    expect(within(links).getByRole('button').textContent).toContain('9개');
     fireEvent.click(screen.getByRole('radio', { name: '추입' }));
     expect(screen.queryByText('도주 공통')).toBeNull();
     expect(screen.getByText('추입 공통')).toBeTruthy();
@@ -106,14 +109,13 @@ describe('공략 화면(GDE-01·02)', () => {
   it('필수 스킬도 편성도 없는 공략은 0·없음을 적지 않고 이름만 보인다(C5)', async () => {
     show('cm39');
     await screen.findByTestId('guide-list');
-    const cells = (name: string) =>
-      [...screen.getByText(name).closest('tr')!.cells].map((c) => c.textContent);
-    expect(cells('추입 공통')).toEqual(['추입 공통', '', '']);
-    expect(cells('도주 공통')).toEqual(['도주 공통', '5', '편성 없음']);
-    // 보이는 공략이 모두 비었으면 열도 뺀다
+    const row = (name: string) => screen.getByText(name).closest('button')!.textContent;
+    expect(row('추입 공통')).toBe('추입 공통');
+    expect(row('도주 공통')).toBe('도주 공통 필수 스킬 5개');
+    expect(row('선행 공통')).toBe('선행 공통 편성 4개');
     fireEvent.click(screen.getByRole('radio', { name: '추입' }));
-    await waitFor(() => expect(cells('추입 공통')).toEqual(['추입 공통']));
-    expect(screen.queryByText('필수 스킬')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('도주 공통')).toBeNull());
+    expect(row('추입 공통')).toBe('추입 공통');
     fireEvent.click(screen.getByText('추입 공통'));
     expect(await screen.findByTestId('guide-priority')).toBeTruthy();
   });
@@ -138,7 +140,7 @@ describe('공략 화면(GDE-01·02)', () => {
     const presets = await screen.findAllByTestId('guide-preset');
     await settled();
     fireEvent.click(within(presets[1]!).getAllByRole('button')[0]!);
-    fireEvent.click(screen.getByRole('button', { name: '덱 설계' }));
+    fireEvent.click(screen.getByRole('button', { name: '덱 짜기' }));
     await waitFor(() => expect(designDeckFrom).toHaveBeenCalledOnce());
     const [item, preset, name, fallback] = designDeckFrom.mock.calls[0]!;
     expect(item.id).toBe(id);
@@ -148,16 +150,16 @@ describe('공략 화면(GDE-01·02)', () => {
     const other = catalog.card('100202')!.display.name;
     fireEvent.click(within(screen.getByTestId('guide-list')).getAllByRole('button')[0]!);
     await screen.findByRole('dialog', { name: new RegExp(`^${other}`) });
-    fireEvent.click(screen.getByRole('button', { name: '덱 설계' }));
+    fireEvent.click(screen.getByRole('button', { name: '덱 짜기' }));
     await waitFor(() => expect(designDeckFrom).toHaveBeenCalledTimes(2));
     const [nextItem, nextPreset] = designDeckFrom.mock.calls[1]!;
     expect(nextItem.id).toBe('cm39/campaign:100202');
     expect(nextPreset).toBe(nextItem.presets[0]);
     await waitFor(() => {
-      const goal = screen.getByRole('button', { name: '목표로 설정' }) as HTMLButtonElement;
+      const goal = screen.getByRole('button', { name: '이 공략으로 정하기' }) as HTMLButtonElement;
       expect(goal.disabled).toBe(false);
     });
-    fireEvent.click(screen.getByRole('button', { name: '목표로 설정' }));
+    fireEvent.click(screen.getByRole('button', { name: '이 공략으로 정하기' }));
     await waitFor(() => expect(setGoalFrom).toHaveBeenCalledOnce());
     expect(setGoalFrom.mock.calls[0]![0].id).toBe('cm39/campaign:100202');
   });
@@ -165,7 +167,7 @@ describe('공략 화면(GDE-01·02)', () => {
   it('주자가 없는 공략은 목표 주자가 없으면 덱 설계를 막는다', async () => {
     show('cm39', 'open=cm39/campaign:group-closer');
     await screen.findByTestId('guide-detail');
-    const button = screen.getAllByRole('button', { name: '덱 설계' })[0] as HTMLButtonElement;
+    const button = screen.getAllByRole('button', { name: '덱 짜기' })[0] as HTMLButtonElement;
     expect(button.disabled).toBe(true);
   });
 
@@ -184,9 +186,9 @@ describe('공략 화면(GDE-01·02)', () => {
     show('cm39', 'open=cm39/campaign:group-closer');
     const list = within(await screen.findByRole('region', { name: '필수 스킬' }));
     const row = (name: string) => list.getByText(name).closest('li')!.textContent;
-    expect(row('힐 스킬')).toBe('힐 스킬분류 — 목표에 맞는 스킬로 펼침');
-    expect(row('없는 스킬')).toBe('없는 스킬데이터 없음');
-    fireEvent.click(screen.getByRole('button', { name: '목표로 설정 도움말' }));
+    expect(row('힐 스킬')).toBe('힐 스킬목표에 맞는 스킬로 바꿔 넣어요');
+    expect(row('없는 스킬')).toBe('없는 스킬앱에 아직 없는 스킬이에요');
+    fireEvent.click(screen.getByRole('button', { name: '이 공략으로 정하기 도움말' }));
     const help = await screen.findByRole('tooltip');
     expect(help.textContent).toContain(
       '이 대회와 각질로 목표를 바꾸고, 이 공략과 필수 스킬을 넣어요',
@@ -204,7 +206,7 @@ describe('공략 화면(GDE-01·02)', () => {
       ),
     );
     expect(screen.getByTestId('guide-evidence').textContent).toBe(
-      '글 9개 참고, 일본 서버 기준, 확인 2026-12-23',
+      '참고 자료 9개, 일본 서버 기준, 2026-12-23 확인',
     );
     // 우선순위는 앞 5개만 펼치고, 번호가 이미 순위라 이유에서 되풀이하지 않는다
     const priority = within(screen.getByRole('region', { name: '스킬 우선순위' }));
