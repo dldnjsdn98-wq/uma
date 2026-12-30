@@ -481,7 +481,7 @@ function takeEarly(): TrainingEntry[] {
 /**
  * 새 세션(덱을 주면 사용자 지정 덱으로 시작). 들고 있던 시작 화면의 덱으로 빈 칸을 채운다.
  * 여는 사이에 다른 세션을 열거나 닫으면 그만둔다(D242): 새 기록에 이어 적을 것은 `opened`에 넣는다.
- * 돌려주는 것: 새 세션이 열려 있는지
+ * 돌려주는 것: 새 세션이 열려 있고, 그사이 다른 세션을 열거나 닫으려 하지 않았는지
  */
 export async function startSession(
   deck?: Partial<TrainingDeck>,
@@ -510,7 +510,7 @@ export async function startSession(
   holdDeck(null);
   await settings.update((s) => ({ ...s, activeId: id })).catch(() => undefined);
   await persistNow();
-  return activeId.value === id;
+  return turn === switches && activeId.value === id;
 }
 
 /** opening = 기록을 찾아 바꾸기 바로 전에 할 것 */
@@ -838,11 +838,13 @@ let left: { id: string | null; log: readonly TrainingEntry[] } = { id: null, log
 
 /** 새 육성으로 자동으로 넘어갔을 때 그 전 세션 id([되돌리기]용). 사용자가 다른 세션을 열면 지운다 */
 export const rolledFrom = signal<string | null>(null);
+/** 그때 만든 기록. [되돌리기]는 이것만 지운다(D407) */
+let rolledTo: string | null = null;
 
 /** 자동 새 육성 되돌리기: 이전 세션을 다시 열고 방금 만든 세션은 지운다 */
 export async function undoRollover(): Promise<void> {
   const prev = rolledFrom.value;
-  const cur = activeId.value;
+  const cur = activeId.value === rolledTo ? rolledTo : null;
   const moved = movedOut;
   // 다시 연결하며 갈라졌으면 그 뒤에 읽은 것도 앞 기록의 것이다. 시작 화면의 덱만 뺀다: 하던 육성에는 적지 않는다(D132)
   const split = splitOff?.from === prev && splitOff.to === cur ? splitOff : null;
@@ -1027,6 +1029,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       // 그사이 사용자가 다른 기록을 열었으면 새 육성의 것을 거기에 적지 않는다(D242)
       if (kept) {
         rolledFrom.value = prev;
+        rolledTo = activeId.value;
         settleMenus();
         writeEarly(prev);
         menusIn = activeId.value;

@@ -495,6 +495,40 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
       expect(turns()).toEqual([4]);
     });
 
+    // 새 기록을 만든 뒤 저장이 끝나기까지의 여러 때에 연다
+    it.each([0, 20, 35, 50, 65])(
+      '새 기록을 저장하는 사이(%ims 뒤): [되돌리기]를 권하지 않고, 연 기록을 지우지 않는다(D407)',
+      async (late) => {
+        const { a, b, count } = await two();
+        const on = await connect();
+        on(hud('h1', 6, OLD));
+        on(hud('h2', 11, NEW));
+        on(hud('h3', 10, NEW));
+        await vi.waitFor(() => expect(S.activeId.value).not.toBe(a), { interval: 1 });
+        const made = S.activeId.value!;
+        await wait(late);
+        await S.openSession(b);
+        await expectOpen(b);
+        expect(S.rolledFrom.value).toBeNull();
+        await S.undoRollover();
+        await expectOpen(b);
+        // 만든 새 기록도 읽은 턴과 함께 남는다
+        expect((await stored().get(made))!.log.some((e) => e.kind === 'hud')).toBe(true);
+        expect(S.records.value).toHaveLength(count + 1);
+      },
+    );
+
+    it('[되돌리기]는 넘어오며 만든 기록만 지운다(D407)', async () => {
+      const { a, b, count } = await two();
+      await S.openSession(b);
+      S.rolledFrom.value = a;
+      await S.undoRollover();
+      await settle();
+      expect(S.activeId.value).toBe(a);
+      expect(await stored().get(b)).toBeDefined();
+      expect(S.records.value).toHaveLength(count);
+    });
+
     it('닫는 사이에 새 육성을 알아봐도 닫는다', async () => {
       const { count } = await two();
       const on = await connect();
