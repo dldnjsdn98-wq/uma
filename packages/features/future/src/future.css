@@ -10,15 +10,15 @@
   align-items: center;
   gap: var(--uma-space-3);
 }
-/* 칸 폭은 글자 크기를 따른다(글자를 키우면 날짜 칸이 옆 칸을 덮지 않고 한 줄에 하나씩 놓인다) */
+/* ch로 잰다: em·rem은 기기의 글자 크기 설정을 따라가지 않아(T24) 날짜 칸이 옆 칸을 덮었다 */
 .future-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--uma-text-md) * 10)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16ch), 1fr));
   gap: var(--uma-space-3);
 }
 .future-holdings {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--uma-text-md) * 9)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15ch), 1fr));
   align-items: end;
   gap: var(--uma-space-3);
 }
@@ -58,6 +58,8 @@
 }
 .future-cell {
   white-space: normal;
+  /* 긴 영문 이름이 표를 넓혀 끝이 잘리지 않게 */
+  overflow-wrap: anywhere;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
