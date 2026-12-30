@@ -92,7 +92,7 @@ test('보관함에서 영수증 합치기로 바로 가고, 빈 화면의 주요
   page,
 }) => {
   await page.goto('./#/screens');
-  await expect(page.getByRole('button', { name: '추가', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '사진 추가', exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: '영수증 합치기' }).click();
   await expect(page).toHaveURL(/#\/receipts$/);
   await expect(page.getByRole('heading', { name: '영수증 합치기' })).toBeVisible();

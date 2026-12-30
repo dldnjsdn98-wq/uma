@@ -161,14 +161,14 @@ export async function backupRoundTrip(page: Page, env: FlowEnv): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: '보관함' })).toBeVisible();
   const data = new Uint8ClampedArray(64 * 64 * 4).fill(200);
   await env.chooseFile(
-    () => page.getByRole('button', { name: '추가', exact: true }).first().click(),
+    () => page.getByRole('button', { name: '사진 추가', exact: true }).first().click(),
     {
       name: 'flow-shot.png',
       mimeType: 'image/png',
       buffer: encodePng({ width: 64, height: 64, data }),
     },
   );
-  await expect(page.getByText(/1장 추가됨/)).toBeVisible();
+  await expect(page.getByText(/사진 1장을 추가했어요/)).toBeVisible();
   const shots = await page.getByTestId('screens-tile').count();
   expect(shots).toBeGreaterThan(0);
 
