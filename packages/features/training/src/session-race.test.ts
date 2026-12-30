@@ -56,6 +56,8 @@ const SPEEDS = {
 let delay: Record<string, number> = SPEEDS['쓰기가 느림'];
 /** 이 이름의 일이 실패하게 한다 */
 let failing: string | null = null;
+/** 기록 목록을 통째로 읽은 횟수 */
+let listed = 0;
 const slow = (b: StorageBackend): StorageBackend =>
   new Proxy(b, {
     get(target, name: string) {
@@ -64,6 +66,7 @@ const slow = (b: StorageBackend): StorageBackend =>
       return async (...args: unknown[]) => {
         await wait(delay[name] ?? delay['other']!);
         if (failing === name) throw new Error('storage');
+        if (name === 'entries' && args[0] === sessionsStore.name) listed++;
         const out = await (f as (...a: unknown[]) => unknown).apply(target, args);
         await wait(delay[name] ?? delay['other']!);
         return out;
@@ -385,6 +388,47 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
     await S.reloadFromStore();
     expect(S.activeId.value).toBe(id);
     expect(id).not.toBeNull();
+  });
+
+  it('내가 저장한 것의 알림으로는 목록을 다시 읽지 않고, 다른 기록이 바뀌면 읽는다(D425)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const other = S.activeId.value!;
+    await S.startSession({ trainee: '100201' });
+    await settle();
+    const put = async (trainee: string) => {
+      const rec = (await stored().get(other))!;
+      await stored().put(other, {
+        ...rec,
+        summary: { ...rec.summary, trainee },
+      });
+    };
+    const shown = () => S.records.value.find((r) => r.id === other)!.summary.trainee;
+    listed = 0;
+    S.editDeck({ trainee: '100301' });
+    await S.persistNow();
+    await Promise.all([S.persistNow(), S.persistNow()]);
+    await settle();
+    expect(listed).toBe(0);
+    expect(S.records.value[0]!.summary.trainee).toBe('100301');
+    // 바깥의 변경은 내 저장과 겹쳐도 놓치지 않는다
+    await put('100401');
+    await settle();
+    expect(shown()).toBe('100401');
+    const mine = S.persistNow();
+    await Promise.all([put('100501'), mine]);
+    await settle();
+    expect(shown()).toBe('100501');
+    const first = put('100601');
+    await Promise.all([S.persistNow(), first]);
+    await settle();
+    expect(shown()).toBe('100601');
+    // 저장에 실패하면 알림이 없다: 그 뒤의 바깥 변경도 놓치지 않는다
+    failing = 'put';
+    await S.persistNow();
+    failing = null;
+    await put('100701');
+    await settle();
+    expect(shown()).toBe('100701');
   });
 
   it('바깥에서 지운 세션은 닫고, 바뀐 세션은 저장소 값으로 바꾼다', async () => {

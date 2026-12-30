@@ -287,7 +287,7 @@ export async function initTraining(): Promise<void> {
   void loadMyEvents();
   // 백업 복원 등으로 바뀌면 다시 읽는다
   myStore().subscribe(() => void loadMyEvents());
-  sessions().subscribe(() => void reloadFromStore());
+  sessions().subscribe(() => (saving.running ? saving.heard++ : void reloadFromStore()));
   await loadRecords();
   if (!settings.loaded.value) await settings.reload();
   nextDeck ??= settings.value.value.nextDeck ?? null;
@@ -392,6 +392,25 @@ export async function reloadFromStore(): Promise<void> {
   stopLive();
 }
 
+/**
+ * 하고 있는 내 저장(D425). 저장 하나는 끝나기 전에 알림을 한 번 낸다. 그동안 온 알림은 세어 두었다가, 모두 끝났을 때 성공한 저장보다
+ * 많으면 그사이 바깥(백업 복원 등)에서도 바뀐 것이라 다시 읽는다
+ */
+const saving = { running: 0, done: 0, heard: 0 };
+async function putOwn(rec: TrainingSessionRecord): Promise<void> {
+  saving.running++;
+  try {
+    await sessions().put(rec.id, rec);
+    saving.done++;
+  } finally {
+    if (--saving.running === 0) {
+      const outside = saving.heard > saving.done;
+      saving.heard = saving.done = 0;
+      if (outside) void reloadFromStore();
+    }
+  }
+}
+
 export async function persistNow(): Promise<void> {
   if (persistTimer) {
     clearTimeout(persistTimer);
@@ -408,7 +427,7 @@ export async function persistNow(): Promise<void> {
   };
   ownWrites.add(`${id}@${rec.updatedAt}`);
   try {
-    await sessions().put(id, rec);
+    await putOwn(rec);
     stored.add(id);
     records.value = [rec, ...records.value.filter((r) => r.id !== id)];
   } catch (e) {
