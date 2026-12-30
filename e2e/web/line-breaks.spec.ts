@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { runFullFlow } from '../flow.ts';
-import { chooseFiles, disableSavePicker, downloadedBytes } from '../helpers.ts';
+import {
+  chooseCompetition,
+  chooseFiles,
+  choosePace,
+  disableSavePicker,
+  downloadedBytes,
+  openNewGoal,
+} from '../helpers.ts';
 import { measureLines } from '../line-breaks.ts';
 
 /**
@@ -69,6 +76,19 @@ const settled = (page: Page, route: string) =>
     { timeout: 15_000 },
   );
 
+/** 지금 화면을 폭마다 재서 찾은 것을 `화면 폭: 글`로 준다 */
+async function check(page: Page, name: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 844 });
+    // 표는 폭이 바뀐 뒤 스스로 재서 넘치면 스크롤 상자로 바꾼다(ResizeObserver와 다시 그리기)
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+    const { broken, split, over } = await page.evaluate(measureLines);
+    for (const text of [...broken, ...split, ...over]) found.push(`${name} ${width}: ${text}`);
+  }
+  return found;
+}
+
 test('모든 화면: 폭 360·390에서 낱말과 수·단위가 갈라지지 않고 넘치지 않는다', async ({ page }) => {
   test.setTimeout(150_000);
   await fill(page);
@@ -78,14 +98,20 @@ test('모든 화면: 폭 360·390에서 낱말과 수·단위가 갈라지지 �
     await page.goto('about:blank');
     await page.goto(`./#/${route}`);
     await settled(page, route);
-    for (const width of WIDTHS) {
-      await page.setViewportSize({ width, height: 844 });
-      // 표는 폭이 바뀐 뒤 스스로 재서 넘치면 스크롤 상자로 바꾼다(ResizeObserver와 다시 그리기)
-      await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
-      const { broken, split, over } = await page.evaluate(measureLines);
-      for (const text of [...broken, ...split, ...over]) found.push(`${route} ${width}: ${text}`);
-    }
+    found.push(...(await check(page, route)));
   }
+  expect(found).toEqual([]);
+});
+
+test('새 목표 창의 세 단계(대회, 각질, 우마무스메)도 같다', async ({ page }) => {
+  await page.goto('./#/goal');
+  const dialog = await openNewGoal(page);
+  await expect(dialog).toBeVisible();
+  const found = await check(page, '새 목표 1');
+  await chooseCompetition(dialog, 'cm40');
+  found.push(...(await check(page, '새 목표 2')));
+  await choosePace(dialog);
+  found.push(...(await check(page, '새 목표 3')));
   expect(found).toEqual([]);
 });
 
