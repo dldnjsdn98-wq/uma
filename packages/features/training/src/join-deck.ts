@@ -17,7 +17,14 @@ import {
 import { deckSelection } from '@uma/feature-deck/selectors';
 import { catalog, deckEvents, loadOwnerLookup, names, ownerLookup, scenarios } from './data.ts';
 import { joinCandidates, type JoinCandidate } from './join-candidates.ts';
-import { facesOf } from './join-faces.ts';
+import {
+  faceBook,
+  runFacesOf,
+  seenIn,
+  supportType as typeOf,
+  typesOf,
+  visitIn,
+} from './join-faces.ts';
 import { lastScenario } from './last-scenario.ts';
 import { m } from './messages.ts';
 import type { JoinOffer } from './overlay-model.ts';
@@ -25,6 +32,8 @@ import {
   activeId,
   activeLog,
   append,
+  debugLog,
+  diagOn,
   editDeck,
   guessScenario,
   live,
@@ -35,6 +44,7 @@ import {
   sinceReconnect,
   splitResumed,
   state,
+  switching,
 } from './state.ts';
 
 /** 무인도. 발전 Pt는 이 시나리오에만 있다 */
@@ -57,8 +67,6 @@ function ownersOf(log: readonly TrainingEntry[]): SeenOwner[] {
 }
 const scenarioOf = (s: { turns: readonly { islandMain?: unknown }[] }) =>
   s.turns.some((t) => t.islandMain) ? ISLAND : null;
-
-const typeOf = (id: string) => catalog.value?.support(id)?.type ?? null;
 
 // ── 덱 고르기 ───────────────────────────────────────────────────────────────
 
@@ -104,12 +112,13 @@ const candidates = computed<JoinCandidate[]>(() => {
   return joinCandidates(deckSelection.value, others).filter((c) => !undone.has(c.id));
 });
 const evidence = computed<DeckEvidence>(() => ({
-  menus: facesOf(activeId.value),
+  menus: typesOf(activeId.value),
+  faces: runFacesOf(activeId.value),
   events: ownersOf(activeLog.value),
   scenario: scenarioOf(state.value),
 }));
 const guess = computed(() =>
-  asking.value ? guessDeck(candidates.value, evidence.value, typeOf) : null,
+  asking.value ? guessDeck(candidates.value, evidence.value, typeOf, faceBook.value) : null,
 );
 
 const nameOf = (c: JoinCandidate): string =>
@@ -201,13 +210,16 @@ export const hintsUnchecked = computed(
 export function wireJoinDeck(): () => void {
   const offs = [
     effect(() => {
+      if (diagLine.value) debugLog(diagLine.value);
+    }),
+    effect(() => {
       if (open.value || (live.value && sinceReconnect())) void loadOwnerLookup();
     }),
     // 확실하면 넣는다. 저장한 두 덱이 같은 6장이면 목적을 몰라 사용자가 고른다
     effect(() => {
       const g = guess.value;
       const best = g?.kind === 'sure' ? g.fits[0]!.id : null;
-      if (!g || !best || !live.value) return;
+      if (!g || !best || !live.value || switching()) return;
       const same = [best, ...g.twins].flatMap(
         (id) => candidates.value.find((c) => c.id === id) ?? [],
       );
@@ -217,13 +229,17 @@ export function wireJoinDeck(): () => void {
     // 넣은 덱이 틀렸으면 되돌린다
     effect(() => {
       const { last, touched } = mark.value;
-      if (!reading.value || touched || last?.did !== 'auto') return;
+      if (!reading.value || switching() || touched || last?.did !== 'auto') return;
+      // 다시 연결한 뒤에 새로 어긋난 것이면 덱이 아니라 육성이 다르다: 아래에서 가른다
+      const since = sinceReconnect(activeLog.value);
+      if (since && isOther(since)) return;
       const deck = { id: last.id, supports: state.value.deck.supports };
-      if (deckFit(deck, evidence.value, typeOf).against === 'out') untracked(undoJoinDeck);
+      if (deckFit(deck, evidence.value, typeOf, faceBook.value).against === 'out')
+        untracked(undoJoinDeck);
     }),
     // 이벤트로 안 육성마. 빈 칸만 채운다(읽은 것과 같이)
     effect(() => {
-      if (!reading.value || state.value.deck.trainee) return;
+      if (!reading.value || switching() || state.value.deck.trainee) return;
       if (activeLog.value.some((e) => e.key === TRAINEE_KEY)) return;
       const ids = new Set(evidence.value.events.flatMap((e) => (e.kind === 'chara' ? [e.id] : [])));
       const [id] = ids;
@@ -234,7 +250,7 @@ export function wireJoinDeck(): () => void {
     }),
     // 시나리오: 화면의 근거 → 지난번 것
     effect(() => {
-      if (!reading.value) return;
+      if (!reading.value || switching()) return;
       const guessed = activeLog.value.findLast((e) => e.kind === 'scenario-guess')?.scenario;
       const known = resolveScenario(state.value.deck.scenario, scenarios.value)?.id ?? null;
       if (known && known !== guessed) return;
@@ -251,14 +267,22 @@ export function wireJoinDeck(): () => void {
   return () => offs.forEach((off) => off());
 }
 
+/** 진단 줄(숫자와 종류만): 본 얼굴과 익힌 얼굴의 수, 덱을 묻는 동안의 근거. 서명은 적지 않는다 */
+const diagLine = computed(() => {
+  if (!diagOn.value || !live.value) return null;
+  const faces = `seen=${runFacesOf(activeId.value).length} known=${faceBook.value.known.length}`;
+  if (!joined.value) return `UmaCapture faces ${faces}`;
+  const g = guess.value;
+  const [best] = g?.fits ?? [];
+  const deck = best?.id.split(':')[0] ?? mark.value.last?.id.split(':')[0];
+  const why =
+    best &&
+    ` ok=${best.confirmed.length} byface=${best.byFace.length} types=${best.typesKnown ? 1 : 0} against=${best.against ?? 'n'}`;
+  return `UmaCapture join ${g?.kind ?? mark.value.last?.did ?? 'user'} deck=${deck || 'n'}${why ?? ''} ${faces}`;
+});
+
 /** 앞 기록에서도 보인 어긋남은 덱을 잘못 넣은 것이다: 새로 나온 것만 본다 */
-function isOther({
-  before,
-  late,
-}: {
-  before: readonly TrainingEntry[];
-  late: readonly TrainingEntry[];
-}) {
+function isOther({ before, late, links }: NonNullable<ReturnType<typeof sinceReconnect>>) {
   const old = ownersOf(before);
   const known = new Set(old.map((e) => e.id));
   // 끊기 전에도 보인 주인은 뺀다
@@ -270,7 +294,26 @@ function isOther({
   // 옷이 다른 같은 우마무스메는 잘못 읽은 것일 수 있다
   if (mine && ids.size === 1 && !ids.has(null) && !ids.has(mine)) return true;
   if (!supports.every(Boolean)) return false;
-  const wrong = (events: SeenOwner[]) =>
-    deckFit({ id: '', supports }, { menus: [], events, scenario: null }, typeOf).against === 'out';
-  return !wrong(old) && wrong(now);
+  // 덱을 다시 연결한 뒤에 정했으면 어긋난 것은 덱이다
+  if (late.some((e) => e.kind === 'deck' && e.deck.supports)) return false;
+  const faces = runFacesOf(activeId.value);
+  const here = visitIn(links);
+  const wrong = (events: SeenOwner[], seen: typeof faces) =>
+    deckFit(
+      { id: '', supports },
+      { menus: [], events, scenario: null, faces: seen },
+      typeOf,
+      faceBook.value,
+    ).against === 'out';
+  return (
+    !wrong(
+      old,
+      seenIn(faces, (v) => !here(v)),
+    ) &&
+    wrong(
+      now,
+      // 끊기 전에도 본 얼굴은 뺀다: 덱을 잘못 넣은 것이다
+      faces.filter((x) => x.seen.every((v) => here(v.visit))),
+    )
+  );
 }
