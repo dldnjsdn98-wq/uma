@@ -44,8 +44,16 @@ vi.mock('@uma/feature-factors/selectors', () => ({
 const { liveStatus } = await import('./selectors.ts');
 const { live, ofConnection, removePending, resetLive, sendPending, settings } =
   await import('./live-state.ts');
-const { applyEvent, emptyLive, factorGroups, factorRows, includePerson, rowsOf, togglePick } =
-  await import('./live-review.ts');
+const {
+  applyEvent,
+  editFactor,
+  emptyLive,
+  factorGroups,
+  factorRows,
+  includePerson,
+  rowsOf,
+  togglePick,
+} = await import('./live-review.ts');
 const { m } = await import('./messages.ts');
 
 const fail = async () => {
@@ -274,7 +282,11 @@ describe('본인 인자만 저장(버블)', () => {
 });
 
 describe('이어서 저장하고 되돌리기', () => {
-  type Sent = { factors: { name: string; confirmed?: true }[]; cardId?: string; name?: string };
+  type Sent = {
+    factors: { name: string; stars?: number; confirmed?: true }[];
+    cardId?: string;
+    name?: string;
+  };
   /** 인자 평가 흉내: id → 등록한 것 */
   let store: Map<string, Sent>;
   /** 사용자가 고친 개체 */
@@ -381,6 +393,30 @@ describe('이어서 저장하고 되돌리기', () => {
     handlers.set('factors.undoAddIndividual', fail);
     await applyOwnFactors();
     expect(names()).toContainEqual(['스피드', '파워']);
+  });
+
+  it('저장을 기다리는 사이 고친 줄은 목록에 남고, 다시 저장하면 고친 값으로 바뀐다(D452)', async () => {
+    read('b', '파워', 1);
+    const add = handlers.get('factors.addIndividual')!;
+    handlers.set('factors.addIndividual', async (p) => {
+      live.value = editFactor(live.value, 'a', { stars: 1 });
+      handlers.set('factors.addIndividual', add);
+      return add(p);
+    });
+    await applyOwnFactors();
+    expect(listed()).toEqual(['a']);
+    expect(names()).toEqual([['스피드', '파워']]);
+    // 남은 줄은 계속 읽는다. 고친 값은 그대로다
+    read('a', '스피드', 0);
+    expect(factorRows(live.value)[0]!.edit).toEqual({ stars: 1 });
+
+    await applyOwnFactors();
+    expect(listed()).toEqual([]);
+    const [sent] = [...store.values()].map((x) => x.factors.map((f) => [f.name, f.stars]));
+    expect(sent).toEqual([
+      ['파워', 3],
+      ['스피드', 1],
+    ]);
   });
 
   it('사용자가 지운 개체의 인자는 이어서 저장하거나 되돌려도 되살리지 않는다', async () => {

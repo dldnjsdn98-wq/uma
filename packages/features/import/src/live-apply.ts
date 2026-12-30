@@ -12,8 +12,10 @@ import {
   payloadOf,
   restoreApplied,
   toFactorEntryInput,
+  withoutChanged,
   type FactorEntryOut,
   type FactorIndividual,
+  type LiveReview,
   type LiveTarget,
 } from './live-review.ts';
 import { fromBubble, saved, savedEpoch, undoable, type SavedIndividual } from './live-saved.ts';
@@ -46,7 +48,8 @@ export async function applyLive(targets: readonly LiveTarget[]): Promise<ApplyOu
  * 보유만 반영되고 인자가 실패하면 반영한 행은 지우고(다시 눌러도 남은 인자만 보낸다) ok는 false로 알린다
  */
 async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutcome> {
-  const p = payloadOf(live.value);
+  const was = live.value;
+  const p = payloadOf(was);
   const cards = targets.includes('cards') ? p.cards : [];
   const supports = targets.includes('supports') ? p.supports : [];
   const individuals = targets.includes('factors') ? p.individuals : [];
@@ -68,7 +71,7 @@ async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutco
     }
   }
   if (individuals.length) {
-    const r = await sendIndividuals(individuals, true);
+    const r = await sendIndividuals(individuals, was, true);
     created.push(...r.created);
     if (!r.people && !applied.length) return { ok: false, text: m.review.applyFailed };
     failed = r.failed;
@@ -149,8 +152,15 @@ async function register(
   return { to: { id, person, cardId, factors }, edited: !!before };
 }
 
-/** 사람마다 개체 하나를 만들고 보낸 줄을 목록에서 뺀다. 중간에 실패하면 거기서 멈추고 나머지 줄은 남긴다 */
-async function sendIndividuals(individuals: readonly FactorIndividual[], apart: boolean) {
+/**
+ * 사람마다 개체 하나를 만들고 보낸 줄을 목록에서 뺀다. 중간에 실패하면 거기서 멈추고 나머지 줄은 남긴다.
+ * was는 보낼 줄을 고른 때의 상태: 기다리는 사이 고친 줄은 남긴다(D452)
+ */
+async function sendIndividuals(
+  individuals: readonly FactorIndividual[],
+  was: LiveReview,
+  apart: boolean,
+) {
   const direct = intents.has('factors.addIndividual');
   const created: string[] = [];
   let sent = 0;
@@ -165,15 +175,18 @@ async function sendIndividuals(individuals: readonly FactorIndividual[], apart: 
         edited ||= !r || r.edited;
         if (!r) continue;
         const { to } = r;
-        const rows = x.keys.flatMap((k) => live.value.factors.get(k) ?? []);
+        const now = live.value;
+        const left = clearApplied(now, x.keys, was).factors;
+        const rows = x.keys.flatMap((k) => (left.has(k) ? [] : (now.factors.get(k) ?? [])));
+        const factors = withoutChanged(to.factors, to.before?.factors ?? [], now, was, x.keys);
         if (epoch === savedEpoch())
           saved.value = [
             ...saved.value.filter((y) => !to.person || y.person !== to.person),
-            { ...to, rows },
+            { ...to, factors, rows },
           ];
         created.push(to.id);
       } else await stashFactors(x.factors);
-      live.value = clearApplied(live.value, x.keys);
+      live.value = clearApplied(live.value, x.keys, was);
       sent += x.factors.length;
       people++;
     }
@@ -188,11 +201,12 @@ async function sendIndividuals(individuals: readonly FactorIndividual[], apart: 
  * 계승 근원과 보유·돌파는 앱에 남긴다. 하나도 저장하지 못하면 던진다
  */
 export async function applyOwnFactors(): Promise<IntentResult<'imports.applyFactors'>> {
-  const mine = payloadOf(live.value).individuals.filter((x) => x.own);
+  const was = live.value;
+  const mine = payloadOf(was).individuals.filter((x) => x.own);
   if (applying.value || !mine.length) return { saved: 0, individualIds: [] };
   applying.value = true;
   try {
-    const r = await sendIndividuals(mine, false);
+    const r = await sendIndividuals(mine, was, false);
     if (r.failed && !r.sent) throw new Error(m.review.applyFailed);
     // 기다리는 사이 목록을 비웠으면 saved에 없어 되돌릴 것으로 치지 않는다
     if (r.created.length) fromBubble.value = r.created;
