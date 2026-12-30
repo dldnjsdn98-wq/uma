@@ -92,6 +92,8 @@ let seq = 0;
 const E = (key: string, body: TrainingEntryBody) =>
   ({ ...body, key, seq: ++seq, at: seq }) as TrainingEntry;
 const log = [
+  // 처음부터 본 육성
+  E('start', { kind: 'deck-seen', deck: {} }),
   E('deck', { kind: 'deck', deck: { trainee: '100101', supports: ['30001'] } }),
   E('hud:1', {
     kind: 'hud',

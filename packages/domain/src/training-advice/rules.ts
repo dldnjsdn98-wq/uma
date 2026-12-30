@@ -7,6 +7,7 @@ import {
   eventHints,
   eventStatus,
   hintRows,
+  joinedAt,
   learnedSkills,
   type HintRow,
   type Mood,
@@ -208,8 +209,13 @@ const buy = (i: AdviceInput, ending: boolean): Advice | null => {
   );
   if (!early) return { ...all, bonusCards: [...cards] };
   const { card, skillIds } = early;
+  // 이어받은 육성에서는 그 전에 배운 스킬이 더 있을 수 있다
+  const count = early.learned && {
+    ...early.learned,
+    more: early.learned.more || joinedAt(i.state) != null,
+  };
   const first = rows.filter((r) => skillIds.includes(r.skillId)).map((r) => r.name);
-  return { ...all, bonusCards: [...cards], early: { card, names: first, learned: early.learned } };
+  return { ...all, bonusCards: [...cards], early: { card, names: first, learned: count } };
 };
 const isFinals = (i: AdviceInput) => (i.turn?.turn ?? 0) > LAST_YEAR_TURN;
 /** 파이널즈: 살 수 있는 핵심 스킬이 남아 있음 */
