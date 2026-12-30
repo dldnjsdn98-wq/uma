@@ -49,10 +49,11 @@ export function focusables(root: HTMLElement): HTMLElement[] {
 /**
  * 층이 열릴 때 본문에서 포커스를 받을 요소. 첫 포커스 가능 요소가 접힌 아래에 있으면 그리로 옮기는 순간 본문이
  * 내려가 앞 내용을 건너뛰므로, 본문 자신(tabIndex=-1)을 준다. 맨 위에서 열리고 방향키로 바로 읽어 내려갈 수 있다.
- * 포커스 가능 요소가 없으면 undefined
+ * 포커스 가능 요소가 없으면 undefined.
+ * 도움말(ⓘ)은 건너뛴다: 포커스를 받으면 말풍선이 저절로 열린다
  */
 export function initialFocusIn(body: HTMLElement | null | undefined): HTMLElement | undefined {
-  const first = body ? focusables(body)[0] : undefined;
+  const first = body ? focusables(body).find((el) => !el.matches('.uma-help')) : undefined;
   if (!body || !first) return undefined;
   const below = first.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom;
   return below ? body : first;

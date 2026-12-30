@@ -16,6 +16,7 @@ import {
 } from '@uma/domain/income';
 import { krCalibration } from '@uma/feature-shell/selectors';
 import { Badge, Button, Drawer, EmptyState, Table, ThemeProvider } from '@uma/ui';
+import { keepDates } from './keep-dates.tsx';
 import { CATEGORY_LABEL, GROUP_LABEL, fmtDate, m } from './messages.ts';
 import {
   dateResolver,
@@ -223,7 +224,7 @@ function IncomeDetailDrawer({
             key: 'date',
             header: m.income.date,
             sortValue: (e) => e.date,
-            cell: (e) => fmtDate(e.date, base),
+            cell: (e) => keepDates(fmtDate(e.date, base)),
           },
           {
             key: 'name',

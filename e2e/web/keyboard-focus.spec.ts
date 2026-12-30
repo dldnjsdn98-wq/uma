@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { chooseCompetition, choosePace } from '../helpers.ts';
 
 /**
  * 떠 있는 층을 배경을 눌러 닫은 뒤의 포커스(D160), 표를 키보드로 스크롤하기(D161), 층이 열릴 때의 본문 자리.
@@ -13,6 +14,10 @@ test.describe('배경을 눌러 닫으면 연 단추로 포커스가 돌아온�
     await trigger.click();
     const dialog = page.getByRole('dialog', { name: '새 목표' });
     await expect(dialog).toBeVisible();
+
+    await chooseCompetition(dialog, 'cm40');
+    await choosePace(dialog);
+    await dialog.getByRole('button', { name: '이름과 가치 기준' }).click();
 
     // 이름 칸의 글자를 끌어 고르다가 창 밖에서 뗀다
     const name = dialog.getByLabel('이름');
@@ -33,6 +38,8 @@ test.describe('배경을 눌러 닫으면 연 단추로 포커스가 돌아온�
   test('명령 팔레트', async ({ page }) => {
     await page.goto('./#/goal');
     const trigger = page.getByRole('button', { name: '새 목표' }).first();
+    // 자료를 읽는 동안은 꺼져 있어 초점을 받지 못한다
+    await expect(trigger).toBeEnabled();
     await trigger.focus();
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: '명령 팔레트' });

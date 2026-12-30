@@ -78,11 +78,16 @@ describe('행', () => {
         <ActionRow meta="2개" onClick={onClick}>
           훈련 비교
         </ActionRow>
+        <ActionRow selected onClick={onClick}>
+          연 행
+        </ActionRow>
       </LinkList>,
     );
     expect(screen.getByRole('link').textContent).toBe('레전드 레이스 진행 중 오늘까지');
     const row = screen.getByRole('button', { name: '훈련 비교 2개' });
     expect(row.hasAttribute('aria-expanded')).toBe(false);
+    expect(row.hasAttribute('aria-pressed')).toBe(false);
+    expect(screen.getByRole('button', { name: '연 행' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(row);
     expect(onClick).toHaveBeenCalledOnce();
   });

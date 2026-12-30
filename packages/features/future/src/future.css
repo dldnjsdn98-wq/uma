@@ -56,14 +56,23 @@
 .future-subhead {
   margin: var(--uma-space-2) 0 0;
 }
+.future-nowrap {
+  white-space: nowrap;
+}
 .future-cell {
   white-space: normal;
   /* 긴 영문 이름이 표를 넓혀 끝이 잘리지 않게 */
   overflow-wrap: anywhere;
+  /* 그래도 보통 글자의 낱말 하나(챔피언스)보다는 좁아지지 않게 */
+  min-width: 5rem;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--uma-space-2);
+}
+/* 일본어 제목은 빈칸이 없어 어절 규칙으로는 아무 데서나 끊긴다: 일본어의 줄바꿈 규칙(닫는 괄호 앞에서 끊지 않기)을 쓴다 */
+.future-cell :lang(ja) {
+  word-break: normal;
 }
 /* 글자를 키워도 '12월'이 쪼개지지 않게 */
 .future-date {
@@ -150,6 +159,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--uma-space-1) var(--uma-space-3);
+}
+.future-opinion__head a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-1);
+}
+@media (pointer: coarse) {
+  .future-opinion__head a {
+    min-height: var(--uma-touch-min);
+  }
 }
 .future-opinion__runners > span {
   flex-wrap: nowrap;

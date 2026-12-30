@@ -13,6 +13,9 @@ export interface PopoverProps {
   label?: string;
 }
 
+/** 화면 끝과 띄울 거리(px) */
+const EDGE = 8;
+
 /** 버튼 아래에 뜨는 작은 패널(메뉴·빠른 설정). 바깥을 누르거나 ESC로 닫힌다. */
 export function Popover({ trigger, children, align = 'start', label }: PopoverProps) {
   const id = useUniqueId();
@@ -31,6 +34,16 @@ export function Popover({ trigger, children, align = 'start', label }: PopoverPr
         anchor.current?.querySelector<HTMLElement>('[aria-controls]')?.focus();
       },
     });
+  }, [open]);
+
+  // 버튼이 줄을 바꿔 화면 끝에 있으면 맞춘 쪽으로 넘칠 수 있다: 화면 안으로 그만큼 민다
+  useLayoutEffect(() => {
+    const p = panel.current;
+    if (!open || !p) return;
+    const { left, right } = p.getBoundingClientRect();
+    const over = right - (document.documentElement.clientWidth - EDGE);
+    const dx = left < EDGE ? EDGE - left : over > 0 ? -Math.min(over, left - EDGE) : 0;
+    if (dx) p.style.translate = `${dx}px`;
   }, [open]);
 
   useEffect(() => {

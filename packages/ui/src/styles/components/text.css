@@ -7,7 +7,6 @@
   font-size: var(--uma-text-lg);
   font-weight: var(--uma-weight-bold);
   line-height: 1.4;
-  word-break: keep-all;
 }
 .uma-body {
   font-size: var(--uma-text-md);

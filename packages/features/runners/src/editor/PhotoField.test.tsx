@@ -221,7 +221,10 @@ describe('이어서 읽기', () => {
     await readNext(X);
     await readNext({ ...X, stats: { ...X.stats, speed: 1408 }, aptitudes: { turf: 7 } });
     expect(runner).toMatchObject({ stats: { speed: 1408 }, aptitudes: { turf: 7 } });
-    expect(said()).toEqual(['5개 읽음. 맞는지 확인하세요', '2개 읽음. 맞는지 확인하세요']);
+    expect(said()).toEqual([
+      '값 5개를 읽었어요. 맞는지 확인해 주세요',
+      '값 2개를 읽었어요. 맞는지 확인해 주세요',
+    ]);
     await readNext({ ...X, stats: { ...X.stats, speed: 1408 }, aptitudes: { turf: 7 } });
     expect(said().at(-1)).toBe('새로 읽은 값이 없어요');
   });

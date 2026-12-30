@@ -17,7 +17,7 @@ test('저장 토스트가 다시 연 편집기 드로어를 가리지 않는다 
   await add.click();
   await name.fill('여름 합숙 대비');
   await drawer.getByRole('button', { name: '저장' }).click();
-  await expect(toast).toContainText('저장됨');
+  await expect(toast).toContainText('저장했어요');
   await expect(drawer).toHaveCount(0);
 
   // 토스트가 떠 있는 동안 편집기를 다시 연다 → 토스트가 비켜 선다

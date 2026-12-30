@@ -1,5 +1,8 @@
 /* 보유 화면 배치만(색·글꼴·모서리는 @uma/ui). */
-.collection-tabs,
+/* 요약과 종류 고르기는 서로 띄운다 */
+.collection-tabs {
+  margin-block: var(--uma-space-6) var(--uma-space-4);
+}
 .collection-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -23,8 +26,18 @@
 }
 .collection-detail {
   display: grid;
+  gap: var(--uma-space-6);
+}
+/* 그림 옆에 의상 이름, 출시일, 레벨 */
+.collection-detail__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--uma-space-4);
-  justify-items: start;
+}
+.collection-detail__info {
+  display: grid;
+  gap: var(--uma-space-2);
+  align-content: start;
 }
 .collection-notes {
   display: grid;
@@ -38,6 +51,7 @@
 }
 .collection-field {
   display: grid;
+  justify-items: start;
   gap: var(--uma-space-2);
 }
 .collection-badge {

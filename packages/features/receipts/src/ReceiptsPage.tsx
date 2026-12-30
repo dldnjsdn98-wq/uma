@@ -1,15 +1,15 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { usePlatform } from '@uma/runtime';
-import { Button, EmptyState, HelpIcon, PageHeader, Panel, toast } from '@uma/ui';
+import { toast } from '@uma/ui';
 import { imagesFromClipboard } from '@uma/workers/image-io';
 import { CropEditor } from './CropEditor.tsx';
 import { m } from './messages.ts';
+import { Now } from './Now.tsx';
 import { PhotoList } from './PhotoList.tsx';
-import { cropTooSmall } from './presets.ts';
 import { ResultView } from './ResultView.tsx';
 import { activeWork, ensureWork, loaded } from './state.ts';
-import { addToActive, run, running, selected } from './view-state.ts';
-import { usedEntries } from './work-store.ts';
+import { useHeldSpace } from './use-held-space.ts';
+import { addToActive, failureOf, running, selected } from './view-state.ts';
 import { WorkBar } from './WorkBar.tsx';
 import './receipts.css';
 
@@ -46,64 +46,36 @@ export default function ReceiptsPage() {
     }
   };
 
-  const entries = work?.value.entries ?? [];
+  // 이 화면에서 본 결과가 입력을 고쳐 무효가 된 작업: 다시 합칠 때까지 결과 자리를 지킨다
+  const result = work?.value.result ?? null;
+  const seen = useRef<string>();
+  if (work && result) seen.current = work.id;
+  const changed =
+    !!work &&
+    !result &&
+    seen.current === work.id &&
+    work.value.entries.length > 1 &&
+    !failureOf(work);
+  const now = useHeldSpace(!!result, changed);
+  const output = useHeldSpace(!!result, changed);
+
+  if (!work) return <h1 class="uma-visually-hidden">{m.title}</h1>;
+  const { entries } = work.value;
   const current = entries.find((e) => e.mediaId === selected.value) ?? entries[0];
-  const busy = running.value;
-  const used = work ? usedEntries(work.value) : [];
 
   return (
     <div class="receipts-page">
-      <PageHeader
-        title={m.title}
-        extra={<HelpIcon>{m.captureHelp}</HelpIcon>}
-        actions={
-          // 빈 작업에서는 본문 빈 상태의 [사진 추가] 하나만 둔다(머리 중복 없음)
-          entries.length === 0 && !busy ? undefined : busy ? (
-            <Button icon="close" onClick={() => busy.abort()}>
-              {m.cancel}
-            </Button>
-          ) : (
-            <>
-              <Button icon="plus" onClick={() => void pick()} disabled={!work}>
-                {m.add}
-              </Button>
-              <Button
-                variant="primary"
-                icon="receipt"
-                disabled={!work || used.length < 2 || used.some((e) => cropTooSmall(e.crop))}
-                onClick={() => work && void run(work.id)}
-              >
-                {work?.value.result ? m.rerun : m.run}
-              </Button>
-            </>
-          )
-        }
-      />
-      {work && <WorkBar work={work} />}
-      {work && entries.length === 0 ? (
-        <Panel>
-          <EmptyState
-            icon="receipt"
-            title={m.empty}
-            action={
-              <Button variant="primary" icon="plus" onClick={() => void pick()}>
-                {m.add}
-              </Button>
-            }
-          />
-        </Panel>
-      ) : (
-        work &&
-        current && (
-          <div class="receipts-grid">
-            <div class="receipts-side">
-              <PhotoList work={work} onAdd={() => void pick()} />
-              <CropEditor work={work} entry={current} />
-            </div>
-            <ResultView work={work} />
-          </div>
-        )
-      )}
+      <div class="receipts-now" {...now}>
+        <Now work={work} changed={changed} onAdd={() => void pick()} />
+      </div>
+      <div class="receipts-result" hidden={!result && !changed} {...output}>
+        {(result || changed) && <ResultView work={work} result={result} />}
+      </div>
+      <div class="receipts-edit">
+        {current && <PhotoList work={work} onAdd={() => void pick()} />}
+        {current && <CropEditor work={work} entry={current} />}
+        <WorkBar work={work} />
+      </div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { Badge, Chip, ChipGroup, toast } from '@uma/ui';
 import { m } from './messages.ts';
@@ -75,10 +76,13 @@ export function CompareView({
   runners,
   ctx,
   names,
+  add,
 }: {
   runners: readonly Runner[];
   ctx: CheckContext;
   names: SkillNames;
+  /** 주자를 더하는 버튼 */
+  add: ComponentChildren;
 }) {
   const [picked, setPicked] = useState<readonly string[]>(() =>
     runners.slice(0, COMPARE_MAX).map((r) => r.id),
@@ -102,13 +106,16 @@ export function CompareView({
   };
   return (
     <div class="runners-stack" data-testid="runner-compare">
-      <ChipGroup label={m.compare.pick}>
-        {runners.map((r) => (
-          <Chip key={r.id} selected={picked.includes(r.id)} onClick={() => toggle(r.id)}>
-            {r.name}
-          </Chip>
-        ))}
-      </ChipGroup>
+      <div class="runners-row">
+        <ChipGroup label={m.compare.pick}>
+          {runners.map((r) => (
+            <Chip key={r.id} selected={picked.includes(r.id)} onClick={() => toggle(r.id)}>
+              {r.name}
+            </Chip>
+          ))}
+        </ChipGroup>
+        {add}
+      </div>
       {rows.length === 0 ? (
         <p class="uma-muted runners-text">{m.compare.need(COMPARE_MIN)}</p>
       ) : (

@@ -59,7 +59,7 @@ function ExportRow() {
           <ImportButton />
         </div>
       </Row>
-      <Collapsible title={bm.scope}>
+      <Collapsible look="row" title={bm.scope} value={bm.picked(chosen.length, slices.length)}>
         <div class="shell-backup__checks">
           {slices.map((s) => (
             <Checkbox
@@ -147,54 +147,65 @@ function ImportButton() {
         title={bm.confirmTitle}
         size="sm"
         footer={
-          <>
-            <Button disabled={restoring.value} onClick={close}>
-              {bm.cancel}
-            </Button>
-            <Button
-              variant="danger"
-              loading={restoring.value}
-              disabled={!selectable?.length}
-              onClick={() => void confirm()}
-            >
-              {bm.replace}
-            </Button>
-          </>
+          <Button
+            variant="danger"
+            size="lg"
+            block
+            loading={restoring.value}
+            disabled={!selectable?.length}
+            onClick={() => void confirm()}
+          >
+            {bm.replace}
+          </Button>
         }
       >
         {backup && (
-          <div class="shell-backup__checks">
+          <>
             <p>{bm.confirmBody(backup.manifest.createdDateKst)}</p>
-            {backup.manifest.slices.map((s) =>
-              known.has(s.id) ? (
-                <Checkbox
-                  key={s.id}
-                  label={
-                    <>
-                      {s.title}
-                      {s.mediaCount > 0 && <Badge>{bm.media(s.mediaCount)}</Badge>}
-                    </>
-                  }
-                  checked={!skip.value.includes(s.id)}
-                  onChange={(on) =>
-                    (skip.value = on ? skip.value.filter((x) => x !== s.id) : [...skip.value, s.id])
-                  }
-                />
-              ) : (
-                <Checkbox
-                  key={s.id}
-                  disabled
-                  checked={false}
-                  onChange={() => {}}
-                  label={
-                    <>
-                      {s.title} <Badge tone="warn">{bm.notInApp}</Badge>
-                    </>
-                  }
-                />
-              ),
-            )}
-          </div>
+            <Collapsible
+              look="row"
+              plain
+              title={bm.importScope}
+              value={bm.picked(selectable!.length, backup.manifest.slices.length)}
+              // 이 앱에 없는 것이 있으면 무엇이 빠지는지 바로 보인다
+              defaultOpen={backup.manifest.slices.some((s) => !known.has(s.id))}
+            >
+              <div class="shell-backup__checks">
+                {backup.manifest.slices.map((s) =>
+                  known.has(s.id) ? (
+                    <Checkbox
+                      key={s.id}
+                      disabled={restoring.value}
+                      label={
+                        <>
+                          {s.title}
+                          {s.mediaCount > 0 && <Badge>{bm.media(s.mediaCount)}</Badge>}
+                        </>
+                      }
+                      checked={!skip.value.includes(s.id)}
+                      onChange={(on) =>
+                        (skip.value = on
+                          ? skip.value.filter((x) => x !== s.id)
+                          : [...skip.value, s.id])
+                      }
+                    />
+                  ) : (
+                    <Checkbox
+                      key={s.id}
+                      disabled
+                      checked={false}
+                      onChange={() => {}}
+                      label={
+                        <>
+                          {s.title} <Badge tone="warn">{bm.notInApp}</Badge>
+                        </>
+                      }
+                    />
+                  ),
+                )}
+              </div>
+            </Collapsible>
+          </>
         )}
       </Dialog>
     </>

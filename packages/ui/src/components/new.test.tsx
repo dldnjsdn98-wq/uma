@@ -15,6 +15,7 @@ import { ImageCard, LimitBreakMarks } from './ImageCard.tsx';
 import { openLayerCount } from './layers.ts';
 import { PedigreeLines } from './PedigreeLines.tsx';
 import { Popover } from './Popover.tsx';
+import { HelpIcon } from './Tooltip.tsx';
 
 afterEach(cleanup);
 const esc = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
@@ -45,6 +46,17 @@ describe('Drawer', () => {
     esc();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('첫 요소가 ⓘ면 건너뛰고 다음 것에 포커스를 준다: 도움말이 저절로 열리지 않는다', () => {
+    render(
+      <Drawer open onClose={() => {}} title="픽업">
+        <HelpIcon label="유튜버 의견">도움말</HelpIcon>
+        <button>고치기</button>
+      </Drawer>,
+    );
+    expect(document.activeElement?.textContent).toBe('고치기');
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('docked: 열린 동안 html에 표시를 달아 본문 폭을 줄인다', () => {

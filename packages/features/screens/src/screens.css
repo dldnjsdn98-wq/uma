@@ -13,6 +13,13 @@
   flex: 1 1 16rem;
   min-width: 0;
 }
+/* 고르기는 정렬 옆 빈자리에: 폰에서는 정렬 줄의 오른쪽 끝 */
+.screens-toolbar__select {
+  margin-inline-start: auto;
+}
+.screens-tagfilter {
+  min-width: 0;
+}
 .screens-selectbar {
   display: flex;
   flex-wrap: wrap;
@@ -22,8 +29,11 @@
   top: var(--uma-topbar-h);
   z-index: var(--uma-z-nav);
 }
-.screens-selectbar__spacer {
-  flex: 1;
+.screens-selectbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+  margin-inline-start: auto;
 }
 .screens-grid {
   position: relative;
@@ -38,6 +48,23 @@
   grid-template-columns: repeat(var(--screens-cols, 1), var(--screens-cell));
   gap: var(--uma-space-3);
   justify-content: start;
+}
+/* 폰: 사진이 먼저 보이게 태그는 한 줄로 두고 옆으로 넘긴다. 카드는 칸 폭에 맞춘다(uma-image-grid와 같게) */
+@media (max-width: 640px) {
+  .screens-selectbar__actions {
+    margin-inline-start: 0;
+  }
+  .screens-tagfilter > .uma-chip-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    /* 넘기는 줄은 바깥을 자른다: 키보드 초점 테두리(2px + 2px 띄움)가 보일 자리 */
+    margin: calc(-1 * var(--uma-space-1));
+    padding: var(--uma-space-1);
+  }
+  .screens-grid .uma-image-card,
+  .screens-grid .uma-image-card__frame {
+    width: 100%;
+  }
 }
 .screens-drop {
   position: fixed;
@@ -62,7 +89,7 @@
 .screens-lightbox img {
   display: block;
   width: 100%;
-  max-height: 60vh;
+  max-height: 45vh; /* 이름과 태그가 함께 보이게. 크게는 눌러서 본다 */
   object-fit: contain;
 }
 .screens-lightbox img {

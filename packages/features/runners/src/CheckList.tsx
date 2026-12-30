@@ -1,37 +1,55 @@
-import type { RunnerAnalysis } from '@uma/domain/runner-analysis';
-import { Badge, HelpIcon, Stat, StatRow } from '@uma/ui';
+import type { CheckStatus, RunnerAnalysis } from '@uma/domain/runner-analysis';
+import { Collapsible, HelpIcon } from '@uma/ui';
 import { m } from './messages.ts';
-import { checkText, countByStatus, STATUS_ICON, STATUS_TONE, type SkillNames } from './view.ts';
+import { checkText, type SkillNames } from './view.ts';
 
-/** 결론: 부족·확인 필요·충족 개수와 점검 목록(부족한 것이 앞) */
+/** 점검 항목: 부족한 것은 바로 보이고, 모르는 것과 갖춘 것은 개수만 보이고 접는다 */
 export function CheckList({ analysis, names }: { analysis: RunnerAnalysis; names: SkillNames }) {
-  const count = countByStatus(analysis.checks);
+  const of = (status: CheckStatus) => analysis.checks.filter((c) => c.status === status);
+  const fail = of('fail');
+  const rows = (list: RunnerAnalysis['checks']) => (
+    <ul class="uma-rows uma-rows--plain">
+      {list.map((c, i) => {
+        const { title, value } = checkText(c, analysis, names);
+        return (
+          <li key={`${c.kind}:${i}`} class="uma-row" data-status={c.status}>
+            <span class="uma-row__main">
+              {title} <span class="uma-row__desc">{value}</span>
+            </span>
+            {c.kind === 'stamina' && (
+              <HelpIcon label={m.detail.assumed}>{m.detail.assumedHelp}</HelpIcon>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
   return (
     <section class="runners-section" aria-label={m.summary.title} data-testid="runner-checks">
-      <StatRow>
-        <Stat label={m.status.fail} value={count.fail} accent={count.fail > 0} />
-        {count.unknown > 0 && <Stat label={m.status.unknown} value={count.unknown} />}
-        <Stat label={m.status.pass} value={count.pass} />
-      </StatRow>
-      <ul class="uma-rows">
-        {analysis.checks.map((c, i) => {
-          const { title, value } = checkText(c, analysis, names);
+      {fail.length > 0 && (
+        <div>
+          <h2 class="uma-heading">{m.summary.groups.fail}</h2>
+          {rows(fail)}
+        </div>
+      )}
+      <div>
+        {(['unknown', 'pass'] as const).map((status) => {
+          const list = of(status);
           return (
-            <li key={`${c.kind}:${i}`} class="uma-row" data-status={c.status}>
-              <span class="uma-row__main">
-                <span class="uma-strong">{title}</span>
-                <span class="uma-row__desc">{value}</span>
-              </span>
-              {c.kind === 'stamina' && (
-                <HelpIcon label={m.detail.assumed}>{m.detail.assumedHelp}</HelpIcon>
-              )}
-              <Badge tone={STATUS_TONE[c.status]} icon={STATUS_ICON[c.status]}>
-                {m.status[c.status]}
-              </Badge>
-            </li>
+            list.length > 0 && (
+              <Collapsible
+                key={status}
+                look="row"
+                plain
+                title={m.summary.groups[status]}
+                value={m.many(list.length)}
+              >
+                {rows(list)}
+              </Collapsible>
+            )
           );
         })}
-      </ul>
+      </div>
     </section>
   );
 }

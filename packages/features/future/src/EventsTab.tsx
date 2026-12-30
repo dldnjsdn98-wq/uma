@@ -14,6 +14,7 @@ import {
   Table,
   ThemeProvider,
 } from '@uma/ui';
+import { keepDates } from './keep-dates.tsx';
 import { EVENT_KIND_LABEL, fmtDate, m } from './messages.ts';
 import { EstimatedBadge, RewardCell } from './rewards.tsx';
 import type { FutureOverride, FuturePlan } from './store.ts';
@@ -23,6 +24,16 @@ import { eventRows, type EventRow } from './event-rows.ts';
 import { EventCalendar } from './EventCalendar.tsx';
 import { usePhone } from './use-phone.ts';
 import { EventDrawer } from './EventDrawer.tsx';
+
+/** 아직 한국어 이름이 없는 일정은 일본어 제목이다. 일본어는 낱말 사이에 빈칸이 없어 줄바꿈 규칙이 다르다 */
+const langOf = (text: string) =>
+  /[\u3041-\u30ff]/.test(text) && !/[가-힣]/.test(text) ? 'ja' : undefined;
+
+/** 우리말 이름에 섞인 `「일본어 제목」`에도 일본어의 줄바꿈 규칙을 쓴다(닫는 괄호만 다음 줄로 가지 않게) */
+const markJa = (text: string) =>
+  text
+    .split(/(「[^」]*[\u3041-\u30ff][^」]*」)/)
+    .map((part, i) => (i % 2 ? <span lang="ja">{part}</span> : part));
 
 /** 이벤트 미래시(FUT-03b): 한국 서버에 올 일정 전체, 목록·달력 */
 export function EventsTab({
@@ -159,7 +170,7 @@ function EventTable({
             sortValue: (r) => r.date,
             cell: (r) => (
               <span class="future-cell">
-                <span class="future-date">{fmtDate(r.date, today)}</span>
+                <span class="future-date">{keepDates(fmtDate(r.date, today))}</span>
                 {r.estimated && <EstimatedBadge dates={r.e.dates} />}
               </span>
             ),
@@ -174,13 +185,13 @@ function EventTable({
               return (
                 <span class="future-cell">
                   <small>{EVENT_KIND_LABEL[r.e.kind]}</small>
-                  {r.e.name}
+                  <span lang={langOf(r.e.name)}>{markJa(r.e.name)}</span>
                   {r.overlap && (
                     <Badge tone="accent" icon="star">
                       {m.events.overlap}
                     </Badge>
                   )}
-                  {detail && <small>{detail}</small>}
+                  {detail && <small lang={langOf(detail)}>{keepDates(detail)}</small>}
                 </span>
               );
             },

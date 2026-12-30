@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /** 폰에서는 title(마우스를 올리면 나오는 글)을 읽을 수 없다: 필요한 정보는 글자로 보인다(D63) */
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { buildAffinityIndex } from '@uma/domain/affinity';
 import { evaluateTree, fillDraft } from '@uma/domain/lineage';
 import type { Alternative } from '@uma/domain/lineage-search';
 import type { PlannerCtx } from './context.ts';
 import { CorrectionInfo } from './NodeSections.tsx';
-import type { Objective } from './result-model.ts';
+import { planView, type Objective } from './result-model.ts';
 import { ResultDetail } from './ResultDetail.tsx';
 import { TreeNode } from './TreeNode.tsx';
 
@@ -67,7 +67,17 @@ describe('title 없이 읽히는 설명(D63)', () => {
       ],
       scale: { undeliverable: [] },
     } as unknown as Objective;
-    const { container } = render(<ResultDetail ctx={ctx} alt={alt} objective={objective} />);
+    const { container } = render(
+      <ResultDetail
+        ctx={ctx}
+        alt={alt}
+        view={planView(ctx, objective, alt)}
+        objective={objective}
+        search={{ scope: null, elapsedMs: 0 }}
+      />,
+    );
+    // 접힌 행에도 몇 개인지 보이고, 누르면 스킬마다 나온다
+    fireEvent.click(screen.getByRole('button', { name: '목표 스킬 2개 중 1개' }));
     expect(screen.getByText('가속 55% (#1, #3)')).toBeTruthy();
     expect(screen.getByText('회복 0%')).toBeTruthy();
     expect(container.querySelector('.uma-chip[title]')).toBeNull();

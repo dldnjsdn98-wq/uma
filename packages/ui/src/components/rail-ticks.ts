@@ -12,7 +12,7 @@ export function railScale(length: number, start: number, width: number): Scale {
     RAIL_PAD + ((Math.min(length, Math.max(start, v)) - start) / span) * (width - 2 * RAIL_PAD);
 }
 
-/** 눈금 글자 폭 어림(11px 글꼴, 실제보다 조금 넉넉히): 숫자·영문 8px, 한글 12px */
+/** 눈금 글자 폭 어림(12px 글꼴, 실제보다 조금 넉넉히): 숫자·영문 8px, 한글 12px */
 const labelWidth = (label: string) =>
   [...label].reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 8 : 12), 0);
 

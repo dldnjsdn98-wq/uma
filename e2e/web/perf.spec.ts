@@ -49,7 +49,7 @@ test('탭 전환: 각 기능 화면 첫 진입과 재진입', async ({ page }) =
     ['collection/cards', '보유'],
     ['deck', '덱'],
     ['skills', '스킬'],
-    ['planner', '가계도'],
+    ['planner', '최종 주자를 정하면'],
     ['factors', /인자 평가/],
     ['skill-budget', /살 스킬을 골라 드려요/],
     ['future', /다음 픽업에서/],
@@ -85,7 +85,7 @@ test('대용량 보유: 출시 카드 전부 보유 → 보유·덱 화면', asy
   });
   const t0 = Date.now();
   await page.getByRole('button', { name: '반영', exact: true }).click();
-  await expect(page.getByText(/\d+종 반영됨/)).toBeVisible();
+  await expect(page.getByText(/\d+종을 반영했어요/)).toBeVisible();
   record(`보유 반영(${cards.length + supports.length}종)`, Date.now() - t0);
 
   const col = await timeRoute(page, 'collection/supports', '보유');

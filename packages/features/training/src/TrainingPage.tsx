@@ -108,7 +108,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
           <JoinDeck onEditDeck={() => setDeckOpen('edit')} />
           {inheritNow.value && (
             <Panel class="training-stack">
-              <h2 class="uma-strong">{m.inherit.title}</h2>
+              <h2 class="uma-heading">{m.inherit.title}</h2>
               <InheritCard view={inheritNow.value} />
             </Panel>
           )}
@@ -117,7 +117,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             adviceNow.value.length > 0 ||
             askNow.value) && (
             <Panel class="training-stack">
-              <h2 class="uma-strong">{m.advice.title}</h2>
+              <h2 class="uma-heading">{m.advice.title}</h2>
               <AdviceCard
                 items={adviceNow.value}
                 compare={compareNow.value}

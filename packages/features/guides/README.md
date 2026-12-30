@@ -3,11 +3,10 @@
 대회별 공략을 데이터 파일로 보여 주고, 공략을 고르면 목표와 덱 설계로 보낸다.
 메뉴에는 없다. 목표 화면의 **[공략에서 시작]**, 명령 팔레트(주자·스킬 이름 검색), 주소 `#/guides/{eventId}`로 연다.
 
-| 밝게                              | 어둡게                       |
-| --------------------------------- | ---------------------------- |
-| ![](docs/list-light.png)          | ![](docs/list-dark.png)      |
-| ![](docs/detail-light.png)        | ![](docs/detail-dark.png)    |
-| ![](docs/filter-escape-light.png) | ![](docs/goal-set-light.png) |
+| 밝게                                | 어둡게                             |
+| ----------------------------------- | ---------------------------------- |
+| ![](docs/t30-after-comp-light.png)  | ![](docs/t30-after-comp-dark.png)  |
+| ![](docs/t30-after-still-light.png) | ![](docs/t30-after-still-dark.png) |
 
 목표 값(v3) 표시 — 입력 예시 파일로 찍은 캡처. cm39 실제 값은 `tools/build-data/sources/guides/cm39/campaign.json`(디시 일섭 공략 기준):
 
@@ -15,16 +14,14 @@
 | --------------------------- | -------------------------- |
 | ![](docs/targets-light.png) | ![](docs/targets-dark.png) |
 
-<img src="docs/phone-light.png" alt="폰 밝게" width="280"> <img src="docs/phone-dark.png" alt="폰 어둡게" width="280">
-
 ## 동작
 
 - **목록(GDE-01)**: 공략이 있는 대회만 고를 수 있고, 기본은 끝나지 않은 가장 가까운 대회(없으면 가장 최근). 검색(이름·각질·그룹 메모·필수/추천 스킬·편성 이름, 초성 가능)과 각질 필터. 각질 선택지는 데이터에 있는 각질로 만든다(현행 "대도주" 옵션 누락 버그 수정).
-- 주자 공략은 이미지 카드(이름 + 의상명, 미보유면 `미보유` 배지)로, **주자 한정 없는 각질 공략**(예: "선행 공통", 그룹에 주자가 없을 때)은 그 아래 레일선 행(공략 · 필수 스킬 수 · 편성)으로 보인다.
+- 주자 공략은 이미지 카드(이름 + 의상명, 미보유면 `미보유` 배지)로, **주자 한정 없는 각질 공략**(예: "선행 공통", 그룹에 주자가 없을 때)은 그 아래 행으로 보인다. 이름 아래에 공략 이름(같은 이름이 둘일 때)과 편성 수, 오른쪽에 필수 스킬 수를 있는 것만 적는다. 참고 자료 링크는 맨 아래 한 줄에 접는다.
 - 머리의 [‹ 목표]로 목표 화면에 돌아간다(공략은 메뉴에 없고 목표의 [공략에서 시작]으로 들어온다).
-- **상세(GDE-02)**: 목표 값(스탯·온존 컷·종반 가속·스킬 우선순위, 공략에 있을 때만)·그룹 메모·주자 조건·필수/추천/조건부/계승기·편성(서포트 6장, 보유 표시, 대여 칸)·메모·원문 링크.
-- **[목표로 설정](GDE-03)**: `goal.setActive({ race: { kind: 'competition', competitionId: eventId }, pace, name, required })`. 같은 대회·각질 목표가 있으면 그것으로 전환하고 필수 스킬을 더한다(T06 계약).
-- **[덱 설계]**: 목표를 맞춘 뒤 `deck.designFor({ cardId, targetSkills })`. 노릴 스킬 = 필수 → 고른 편성의 목표 스킬 → 추천(id 있는 것만). 주자 한정 없는 공략은 현재 목표의 주자를 쓰고, 그것도 없으면 버튼을 끈다. `deck.designFor` 처리기(T07)가 없으면 버튼을 숨긴다.
+- **상세(GDE-02)**: 목표 값(스탯·온존 컷·종반 가속, 공략에 있을 때만) → 그룹 메모 → 주자 조건 → 스킬 우선순위·필수·추천 → 편성(서포트 6장, 보유 표시, 대여 칸) → 접은 줄(조건부 후보·계승기·메모) → 원문 링크.
+- **[이 공략으로 정하기](GDE-03)**: `goal.setActive({ race: { kind: 'competition', competitionId: eventId }, pace, name, required })`. 같은 대회·각질 목표가 있으면 그것으로 전환하고 필수 스킬을 더한다(T06 계약).
+- **[덱 짜기]**: 목표를 맞춘 뒤 `deck.designFor({ cardId, targetSkills })`. 노릴 스킬 = 필수 → 고른 편성의 목표 스킬 → 추천(id 있는 것만). 주자 한정 없는 공략은 현재 목표의 주자를 쓰고, 그것도 없으면 버튼을 끈다. `deck.designFor` 처리기(T07)가 없으면 버튼을 숨긴다.
 - 다른 기능과는 intent와 `@uma/feature-collection/selectors`(보유)·`@uma/feature-goal/selectors`(현재 목표)로만 연결한다.
 
 ## 공개 selector (`@uma/feature-guides/selectors`)
@@ -189,10 +186,10 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 
 | 밝게                               | 어둡게                            |
 | ---------------------------------- | --------------------------------- |
-| ![](docs/gimmick-editor-light.png) | ![](docs/gimmick-editor-dark.png) |
-| ![](docs/gimmick-list-light.png)   | ![](docs/gimmick-list-dark.png)   |
+| ![](docs/t30-after-edit-light.png) | ![](docs/t30-after-edit-dark.png) |
+| ![](docs/t30-after-scen-light.png) | ![](docs/t30-after-scen-dark.png) |
 
-(캡처의 기믹은 화면에서 직접 추가한 입력 예시다.)
+원문과 확인한 날은 목록 맨 아래 `출처` 한 줄에 접는다.
 
 ### 등록하기
 
