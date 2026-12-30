@@ -51,7 +51,11 @@ const { live, ofConnection, removePending, resetLive, sendPending, settings } =
   await import('./live-state.ts');
 const {
   applyEvent,
+  chooseCandidate,
   editFactor,
+  editLimitBreak,
+  ownId,
+  ownLimitBreak,
   emptyLive,
   factorGroups,
   factorRows,
@@ -111,6 +115,39 @@ describe('applyLive', () => {
     expect(r.text).toContain(m.live.factorsFailed);
     expect(rowsOf(live.value, 'cards')).toHaveLength(0);
     expect(factorRows(live.value)).toHaveLength(1);
+  });
+
+  it('보유 반영을 기다리는 사이 바꾼 후보와 돌파는 목록에 남는다(D466)', async () => {
+    const support = (key: string, id: string) =>
+      ({
+        type: 'candidate',
+        at: 3,
+        target: 'supports',
+        key,
+        alternatives: [
+          { id, count: 40, score: 1 },
+          { id: '30099', count: 20, score: 0.5 },
+        ],
+        seen: 1,
+        limitBreak: 1,
+      }) as RecognitionEvent;
+    for (const [k, id] of [
+      ['s0', '30001'],
+      ['s1', '30002'],
+      ['s2', '30003'],
+    ] as const)
+      live.value = applyEvent(live.value, support(k, id));
+    handlers.set('collection.applyOwnership', async () => {
+      live.value = editLimitBreak(live.value, 's0', 4);
+      live.value = chooseCandidate(live.value, 's1', '30099');
+      return { added: 3, changed: 0 };
+    });
+    await applyLive(['cards', 'supports']);
+    expect(rowsOf(live.value, 'supports').map((r) => [r.key, ownId(r), ownLimitBreak(r)])).toEqual([
+      ['s0', '30001', 4],
+      ['s1', '30099', 1],
+    ]);
+    expect(rowsOf(live.value, 'cards')).toEqual([]);
   });
 
   it('보유 반영이 실패하면 아무 행도 지우지 않고 인자도 보내지 않는다', async () => {

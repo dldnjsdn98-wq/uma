@@ -84,7 +84,7 @@ async function applySelected(targets: readonly LiveTarget[]): Promise<ApplyOutco
     if (failed) parts.push(r.full ? m.live.factorsFull : m.live.factorsFailed);
   }
   if (!parts.length) return { ok: false, text: '' };
-  live.value = clearApplied(live.value, applied);
+  live.value = clearApplied(live.value, applied, was);
   return { ok: !failed, text: parts.join(' · '), created };
 }
 

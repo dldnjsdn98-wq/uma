@@ -549,7 +549,7 @@ export function withoutChanged(
 
 /**
  * 반영한 행만 목록에서 뺀다. 같은 화면을 계속 인식하면 보유 행은 다시 들어오고, 인자는 다시 받지 않는다.
- * 반영 중에 새로 들어온 행, 이름이나 별이 바뀐 인자 줄, 이름이 없어 보내지 않은 행은 남긴다.
+ * 반영 중에 새로 들어온 행, 보낸 값(후보·돌파, 인자 이름·별)이 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다.
  * keys는 반영할 때 payloadOf가 돌려준 것, sent는 그때의 상태.
  */
 export function clearApplied(
@@ -565,7 +565,11 @@ export function clearApplied(
       return !r || !marksOf(r).some((x) => kept.has(x));
     }),
   );
-  const own = new Map([...s.own].filter(([k]) => !done.has(k)));
+  const sameOwn = (k: string, r: OwnRow) => {
+    const was = sent.own.get(k);
+    return !was || (ownId(was) === ownId(r) && ownLimitBreak(was) === ownLimitBreak(r));
+  };
+  const own = new Map([...s.own].filter(([k, r]) => !(done.has(k) && sameOwn(k, r))));
   const factors = new Map([...s.factors].filter(([k]) => !done.has(k)));
   const applied = new Map(s.applied);
   for (const k of done) {
