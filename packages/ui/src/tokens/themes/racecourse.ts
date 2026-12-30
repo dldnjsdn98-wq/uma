@@ -146,7 +146,8 @@ export const racecourse = defineTheme({
     'sidebar-w': '224px',
     'sidebar-w-collapsed': '60px',
     'topbar-h': '52px',
-    'bottom-nav-h': '60px',
+    // ch는 기기의 큰 글자를 따라간다: 탭 이름이 두 줄이 될 만큼 커지면 막대와 그 위의 여백·알림이 함께 올라간다
+    'bottom-nav-h': 'max(60px, 5.4ch)',
     'content-max': '1200px',
     'drawer-w': '420px',
     'z-nav': '10',

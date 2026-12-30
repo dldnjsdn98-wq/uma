@@ -1,3 +1,7 @@
+/* 격자 안에서 탭 이름의 합만큼 넓어져 화면을 밀지 않고, 목록 안에서 스크롤한다 */
+.uma-tabs {
+  min-width: 0;
+}
 .uma-tabs__list {
   display: flex;
   gap: var(--uma-space-6);

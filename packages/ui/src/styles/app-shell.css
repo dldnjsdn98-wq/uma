@@ -335,9 +335,8 @@
   }
   .uma-shell-tabs__item span {
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
+    text-align: center;
   }
   .uma-shell-tabs__item[aria-current='page'] {
     color: var(--uma-text);
