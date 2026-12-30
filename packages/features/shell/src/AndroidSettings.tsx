@@ -9,7 +9,7 @@ type BubblePrefs = Pick<
 >;
 
 const COLLAPSE_OPTIONS = [
-  { value: '0', label: '접지 않음' },
+  { value: '0', label: '계속 펼침' },
   { value: '5', label: '5초' },
   { value: '10', label: '10초' },
   { value: '20', label: '20초' },
@@ -33,7 +33,7 @@ export function AndroidSettings({
   return (
     <section>
       <h2 class="uma-section-title">폰</h2>
-      <Row label="폰 준비" help="권한 확인, 화면 캡처 점검, 버블 띄우기">
+      <Row label="폰 준비" help="권한과 화면 캡처를 확인하고 버블을 띄워요">
         <Button
           size="sm"
           onClick={() => {
@@ -45,7 +45,7 @@ export function AndroidSettings({
       </Row>
       <Row
         label="연결하면 게임으로 가기"
-        help="화면 공유를 허용하면 게임을 열고 버블을 띄워요. 끄면 앱에 그대로 있어요"
+        help="화면을 연결하면 게임을 열고 버블을 띄워요. 끄면 앱에 그대로 있어요"
       >
         <Switch
           label={<span class="uma-visually-hidden">연결하면 게임으로 가기</span>}
@@ -53,7 +53,7 @@ export function AndroidSettings({
           onChange={(leaveOnConnect) => onChange({ leaveOnConnect })}
         />
       </Row>
-      <Row label="이벤트 알림" help="육성 중 이벤트 화면이 뜰 때 버블이 알리는 방식">
+      <Row label="이벤트 알림" help="육성하다 이벤트가 뜨면 버블이 이렇게 알려요">
         <Segmented<BubbleAlert>
           label="이벤트 알림"
           value={value.bubbleAlert}
@@ -66,7 +66,7 @@ export function AndroidSettings({
         />
       </Row>
       {value.bubbleAlert === 'expand' && (
-        <Row label="자동 접힘" help="자동으로 펼친 패널을 이 시간이 지나면 접어요">
+        <Row label="자동 접힘" help="저절로 펼친 패널을 이만큼 지나면 접어요">
           <Select
             label="자동 접힘"
             value={COLLAPSE_OPTIONS.some((o) => o.value === collapse) ? collapse : '0'}
@@ -77,7 +77,7 @@ export function AndroidSettings({
       )}
       <Row
         label="스킬 화면 테두리"
-        help="스킬 습득 화면에서 목표 스킬 줄에 테두리를 그려요. 게임 조작은 그대로 돼요"
+        help="스킬을 배우는 화면에서 목표 스킬에 테두리를 그려요. 게임은 그대로 누를 수 있어요"
       >
         <Switch
           label={<span class="uma-visually-hidden">스킬 화면 테두리</span>}

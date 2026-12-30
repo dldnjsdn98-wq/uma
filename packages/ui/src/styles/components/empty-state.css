@@ -14,4 +14,6 @@
 .uma-empty__title {
   color: var(--uma-text-muted);
   font-size: var(--uma-text-sm);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }

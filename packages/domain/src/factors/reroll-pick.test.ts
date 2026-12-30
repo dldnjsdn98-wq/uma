@@ -62,6 +62,7 @@ describe('pickReroll: 고르는 순서', () => {
       ],
       versus: 1,
       alternative: null,
+      passed: null,
       skipped: [],
     });
   });

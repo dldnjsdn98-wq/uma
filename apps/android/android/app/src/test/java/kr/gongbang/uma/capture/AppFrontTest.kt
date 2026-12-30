@@ -35,4 +35,21 @@ class AppFrontTest {
         f.stopped(60_000)
         assertFalse(f.at(60_000 + AppFront.LEAVE_MS))
     }
+
+    @Test
+    fun `우리 앱이 화면을 다 차지한 동안만 덮은 것으로 본다`() {
+        val f = AppFront()
+        assertFalse(f.covers)
+        f.resumed()
+        assertTrue(f.covers)
+        f.paused(1_000, split = false) // 게임으로 돌아가는 순간 바로
+        assertFalse(f.covers)
+        // 화면 분할이면 게임도 함께 보인다
+        f.resumed(split = true)
+        assertFalse(f.covers)
+        f.paused(2_000, split = true)
+        assertFalse(f.covers)
+        f.resumed()
+        assertTrue(f.covers)
+    }
 }

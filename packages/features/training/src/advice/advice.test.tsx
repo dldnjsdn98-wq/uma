@@ -8,11 +8,12 @@ import type * as ShellNs from '@uma/feature-shell/selectors';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
-import type { GuideFile, TrainingEventsFile } from '@uma/schema/data';
+import type { GuideFile, ScenarioEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
+import scenarioEvents from '../../../../data/generated/events/scenario.json';
 import cm40 from '../../../../data/generated/guides/cm40/campaign.json';
 import { cover, eventHeld, stalled, watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
@@ -39,6 +40,8 @@ vi.mock('../data.ts', async () => {
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined, supportName: () => undefined },
   };
 });
@@ -113,6 +116,11 @@ const setGoal = (runner: string | null) => {
   profile.value = { goal: goal(runner), index: {}, skills: [] } as unknown as GoalProfile;
   targets.value = targetsOf(runner);
 };
+/** 비교 표는 행을 누르면 나온다(T30) */
+const openCompare = () => {
+  const row = screen.queryByRole('button', { name: new RegExp(`^${m.advice.compare.row}`) });
+  if (row) fireEvent.click(row);
+};
 /** HUD를 읽어 적음 */
 const readHud = (x: object = {}, n = 1) =>
   S.append(
@@ -152,8 +160,8 @@ describe('1월 챔피언스 미팅 CLASSIC 선입, 스틸 인 러브', () => {
     expect(A.adviceNow.value).toEqual([
       expect.objectContaining({
         kind: 'stat-gap',
-        title: '스피드가 가장 모자람',
-        reason: '1,250 남음, 다음은 파워',
+        title: '스피드가 가장 모자라요',
+        reason: '1,250 남았어요. 다음은 파워',
       }),
     ]);
   });
@@ -244,7 +252,12 @@ describe('보이고 숨는 때', () => {
       readHud({ energy: 30 });
       S.setRaceEntries([{ turn: 31, raceId: id }]); // 클래식급 4월 전반
       expect(A.adviceNow.value.slice(0, 2)).toMatchObject([
-        { kind: 'race', role: 'pick', reason: m.advice.race.entryNamed(nameKo) },
+        {
+          kind: 'race',
+          role: 'pick',
+          title: m.advice.race.named(nameKo),
+          reason: m.advice.race.entry,
+        },
         { kind: 'rest', role: 'alt' },
       ]);
       S.setRaceEntries([{ turn: 32, raceId: id }]);
@@ -369,6 +382,128 @@ describe('보이고 숨는 때', () => {
       expect(choiceNow.value).toMatchObject({ choiceIndex: 0 });
     } finally {
       data.deckEvents.value = null;
+    }
+  });
+  it('무인도의 책·사진집: 이번 턴의 추천이 정한 것을 이벤트까지 기억한다(T28)', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow, noChoiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const index = buildEventIndex({
+      supports: [],
+      scenario: scenarioEvents.items as unknown as ScenarioEvent[],
+    });
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    const press = (state: 'ready' | 'none') =>
+      M.noteTrainingMenu(
+        {
+          selected: 'speed',
+          gains: [9, 0, 0, 0, 0],
+          skillPt: 3,
+          failRate: 0,
+          // 80이 더 오르면 다음 특훈권의 선에 닿는다
+          island: { gain: 50, left: 30, goal: 'ticket', evalTurns: 6 },
+          islandSpecial: { state, friends: state === 'ready' ? 1 : null, hint: false },
+        },
+        latestTurn(S.state.value)!.turn,
+      );
+    let n = 0;
+    const show = () => {
+      // 외출하면 훈련 메뉴의 값이 지워지고 이벤트 화면이 된다
+      S.screenKind.value = 'training-event';
+      M.clearTrainingMenu();
+      S.append(
+        {
+          kind: 'event',
+          title: '터커 씨의 포상!',
+          choices: ['무인도 개척에 도움이 될 것 같은 책', '트레센섬의 멋진 사진집'],
+        },
+        `tucker${n++}`,
+      );
+    };
+    const next = (dateText: string) => {
+      S.screenKind.value = 'training-hud';
+      readHud({ dateText }, ++n + 10);
+      watchFrame('training-hud', null);
+    };
+    try {
+      press('ready');
+      show();
+      const keep = { choiceIndex: 1, reason: m.choice.buildKept };
+      expect(choiceNow.value).toEqual(keep);
+      await A.setAdviceGroup('scenario', false);
+      expect(choiceNow.value).toBeNull();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+      await A.setAdviceGroup('scenario', true);
+      expect(choiceNow.value).toEqual(keep);
+      // 다음 턴에 훈련을 눌러 보지 않고 외출하면 앞 턴의 답을 쓰지 않는다
+      next('클래식급 4월 후반');
+      show();
+      expect(choiceNow.value).toBeNull();
+      expect(noChoiceNow.value).toBe(m.choice.none.unread.build);
+      next('클래식급 5월 전반');
+      press('none');
+      show();
+      expect(choiceNow.value).toEqual({ choiceIndex: 0, reason: m.choice.build(80) });
+      // 규칙이 말하지 않는 턴에는 눌러 보라고 하지 않는다
+      next('시니어급 7월 전반');
+      show();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+    } finally {
+      S.screenKind.value = null as never;
+      data.deckEvents.value = null;
+    }
+  });
+  it('선택지의 우정도: 훈련에서 다 찬 것을 본 카드는 세지 않고, 우정 추천을 끄면 보지 않는다', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow, noChoiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const choice = (index: number, value: number) => ({
+      index,
+      label: null,
+      kind: 'choice',
+      outcomes: [{ when: null, rewards: [{ type: 'bond', target: '시험 카드', value }], raw: [] }],
+    });
+    const event = { id: 'e1', nameKo: '다른 이벤트', step: null, condition: null, jpRef: null };
+    const items = [{ ...event, choices: [choice(0, 5), choice(1, 15)] }];
+    const file = { items } as unknown as TrainingEventsFile;
+    const index = buildEventIndex({ supports: [{ id: '30001', file }] });
+    const catalog = data.catalog.value;
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    data.catalog.value = {
+      card: () => undefined,
+      support: (id: string) => ({
+        name: id === '30001' ? '시험 카드' : id,
+        type: id === '30001' ? 'speed' : 'power',
+        hintSkills: [],
+        eventSkills: [],
+      }),
+    } as never;
+    try {
+      S.editDeck({ supports: ['30001', '2', '3', '4', '5', '6'] });
+      const show = (key: string) =>
+        S.append({ kind: 'event', title: '다른 이벤트', choices: ['가', '나'] }, key);
+      show('e9');
+      const told = { choiceIndex: 1, reason: m.choice.bond('시험 카드', 10) };
+      expect(choiceNow.value).toEqual(told);
+      expect(noChoiceNow.value).toBeNull();
+      await A.setAdviceGroup('bond', false);
+      expect(choiceNow.value).toBeNull();
+      await A.setAdviceGroup('bond', true);
+      expect(choiceNow.value).toEqual(told);
+      const turn = latestTurn(S.state.value)!.turn;
+      const partners = [{ type: 'speed', bond: 90, band: 'orange', hint: false }] as never;
+      M.noteTrainingMenu(
+        { selected: 'speed', gains: [9, 0, 0, 0, 0], skillPt: 3, failRate: 0, partners },
+        turn,
+      );
+      expect(choiceNow.value).toBeNull();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+      // 훈련을 마쳐 메뉴가 비워져도 기억한다
+      M.clearTrainingMenu();
+      expect(choiceNow.value).toBeNull();
+    } finally {
+      data.deckEvents.value = null;
+      data.catalog.value = catalog;
     }
   });
   it('이번 턴의 기믹이 권하는 행동이 추천이 된다. 사용자가 고친 값을 따르고 추천 선택을 모두 숨기면 없다', async () => {
@@ -549,8 +684,10 @@ describe('오버레이·버블', () => {
     const { container } = render(<OverlayView snap={snap} clickThrough={false} />);
     const card = screen.getByRole('region', { name: m.advice.title });
     expect(container.querySelector('.training-overlay__body')!.firstElementChild).toBe(card);
-    expect(card.textContent).toMatch(/^추천/);
-    expect(card.textContent).toContain('스피드가 가장 모자람');
+    // 아직 눌러 본 훈련이 없다: 다음에 할 일이 맨 위의 제목이다(T30)
+    expect(snap.wait).toBe('press');
+    expect(card.querySelector('h1')!.textContent).toBe(m.advice.say.wait.press);
+    expect(card.textContent).toContain('스피드가 가장 모자라요');
   });
   it('추천이 없으면 칸도 자리도 없다(옛 값도 그대로 그린다)', () => {
     S.endSession();
@@ -717,6 +854,28 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     await A.setAdviceOn(false);
     expect(A.compareNow.value).toBeNull();
   });
+  it('버블: 추천한 훈련의 오르는 양을 싣고, 추천이 없으면 다음에 할 일을 싣는다(T30)', async () => {
+    readHud({ energy: 100 }, 2);
+    expect(published.at(-1)).toMatchObject({ wait: 'press' });
+    expect('gains' in published.at(-1)!).toBe(false);
+    // 훈련을 권하는 종류를 모두 끄면 눌러 보라고 하지 않는다
+    for (const g of ['stats', 'bond', 'hints', 'scenario', 'skills'] as const)
+      await A.setAdviceGroup(g, false);
+    expect('wait' in published.at(-1)!).toBe(false);
+    for (const g of ['stats', 'bond', 'hints', 'scenario', 'skills'] as const)
+      await A.setAdviceGroup(g, true);
+    press('b', 'speed', 'guts');
+    const snap = published.at(-1)!;
+    const pick = A.planNow.value!.pick!;
+    expect(pick.kind).toBe('training');
+    const stat = pick.kind === 'training' ? pick.facts.stat : '';
+    expect(snap.gains).toEqual(menu('b', stat).gains);
+    expect('wait' in snap).toBe(false);
+    // 목표 레이스의 날에는 훈련을 눌러 보라고 하지 않는다
+    readHud({ dateText: '클래식급 4월 후반', turnsLeft: 0, energy: 100 }, 4);
+    watchFrame('training-hud', null);
+    expect(published.at(-1)!.wait).toBe('race');
+  });
   it('비교 표만 끄면 추천은 그대로고 모자란 스탯이 돌아오며, 읽은 값은 계속 기록한다(D169)', async () => {
     press('b', 'speed', 'guts');
     expect(kinds()).toEqual(['rest', 'training']);
@@ -738,17 +897,89 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     expect(isOverlaySnapshot(snap)).toBe(true);
     expect(snap.event).toBeNull();
     render(<OverlayView snap={snap} clickThrough={false} />);
+    openCompare();
     const rows = screen.getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
     expect(rows).toEqual([
-      ['훈련', '스피', '스태', '파워', '근성', '지능', '목표', '실패'],
-      ['스피', '17', '0', '3', '0', '0', '20', '3%'],
+      ['훈련', '스피', '스태', '파워', '근성', '지능', 'Pt', '목표', '실패'],
+      ['스피', '17', '0', '3', '0', '0', '10', '20', '3%'],
       ['스태', '안 봄'],
       ['파워', '안 봄'],
-      ['근성', '5', '0', '6', '18', '0', '29', '4%'],
+      ['근성', '5', '0', '6', '18', '0', '11', '29', '4%'],
       ['지능', '못 읽음'],
     ]);
     expect(screen.getByText('근성이')).toBeTruthy();
     expect(screen.getByText(m.advice.compare.mostReason)).toBeTruthy();
+  });
+});
+
+describe('비교 표의 섬 특훈 줄(무인도)', () => {
+  const turnNow = () => latestTurn(S.state.value)?.turn ?? null;
+  const menu = (
+    selected: TrainingMenuRead['selected'],
+    state: 'ready' | 'none' = 'ready',
+  ): TrainingMenuRead => ({
+    selected,
+    gains: [5, 0, 6, 18, 0],
+    skillPt: 6,
+    failRate: 4,
+    islandSpecial: { state, friends: 0, hint: false },
+  });
+  const special = { gains: [32, 24, 32, 18, 34], skillPt: 45, buildPt: 88 };
+  const table = () => {
+    cleanup();
+    render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+    openCompare();
+    return screen.queryAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
+  };
+  const last = () => table().at(-1);
+
+  it('눌러 봤으면 상승량과 스킬 Pt, 목표를 채우는 양을 훈련 아래에 보인다. 실패율은 0%라고 쓰지 않는다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    expect(table()).toEqual([]);
+    M.noteSpecial(special, turnNow());
+    // 훈련 하나와 섬 특훈이면 표가 나온다
+    expect(table()).toHaveLength(7);
+    expect(last()).toEqual(['섬 특훈', '32', '24', '32', '18', '34', '45', '140', '-실패율 없음']);
+    expect(isOverlaySnapshot(published.at(-1)!)).toBe(true);
+    // 가장 많이 채우는 것은 훈련끼리만 견준다
+    M.noteTrainingMenu({ ...menu('wit'), gains: [5, 0, 0, 0, 8] }, turnNow());
+    expect(A.compareNow.value!.most).toEqual(['guts']);
+    expect(table() && screen.getByText(m.advice.compare.mostTraining)).toBeTruthy();
+  });
+  it("'시나리오'를 끄면 눌러 봤어도 줄이 없다", async () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteTrainingMenu(menu('wit'), turnNow());
+    M.noteSpecial(special, turnNow());
+    await A.setAdviceGroup('scenario', false);
+    expect(last()![0]).toBe('지능');
+    await A.setAdviceGroup('scenario', true);
+    expect(last()![0]).toBe('섬 특훈');
+  });
+  it('특훈권이 있는데 안 눌러 봤으면 짧게만, 없으면 줄이 없다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteTrainingMenu(menu('wit'), turnNow());
+    expect(last()).toEqual(['섬 특훈', '눌러 보면 나와요']);
+    M.noteTrainingMenu(menu('wit', 'none'), turnNow());
+    expect(last()![0]).toBe('지능');
+  });
+  it('못 읽은 칸은 같은 턴에 다시 읽으면 채우고, 턴이 바뀌면 비운다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteSpecial({ ...special, gains: [32, null, 32, 18, 34] }, turnNow());
+    expect(last()).toEqual(['섬 특훈', '못 읽음']);
+    M.noteSpecial({ ...special, gains: [null, 24, 32, 18, 34], skillPt: null }, turnNow());
+    expect(last()!.slice(0, 3)).toEqual(['섬 특훈', '32', '24']);
+    M.leftTrainingMenu({ date: false, turns: false }, turnNow());
+    expect(M.specialGains.value).toBeNull();
+    M.noteSpecial({ ...special, gains: [32, 24, 32, 18, null] }, turnNow());
+    // 턴 글자보다 먼저 온 새 턴의 값은 남기고, 앞 턴에서 이은 칸은 버린다
+    M.noteSpecial({ ...special, gains: [null, 1, 2, 3, 4] }, turnNow());
+    readHud({ dateText: '클래식급 4월 후반', turnsLeft: 7 }, 90);
+    watchFrame('training-hud', null);
+    expect(M.specialGains.value).toMatchObject({ gains: [null, 1, 2, 3, 4], turn: turnNow() });
+    watchFrame('other', null);
+    readHud({ dateText: '클래식급 5월 전반', turnsLeft: 6 }, 91);
+    watchFrame('training-hud', null);
+    expect(M.specialGains.value).toBeNull();
   });
 });
 
@@ -796,6 +1027,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap);
     expect(isOverlaySnapshot(snap)).toBe(true);
     render(<OverlayView snap={snap} clickThrough={false} />);
+    openCompare();
     expect(rowNames()).toEqual([
       '스피, 힌트!',
       '스태',
@@ -803,8 +1035,8 @@ describe('우정·힌트·시나리오(3단계)', () => {
       '근성, 우정 쌓을 서포트 2명 이상, 힌트2+!',
       '지능, 우정 모름?',
     ]);
-    expect(screen.getAllByRole('columnheader')).toHaveLength(8);
-    expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(9);
+    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0), 평가회까지 3턴')).toBeTruthy();
   });
   it('종류마다 따로 끈다', async () => {
     note(menu('guts', full));
@@ -826,7 +1058,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     const snap = published.at(-1)!;
     expect('compare' in snap || 'advice' in snap).toBe(false);
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0), 평가회까지 3턴')).toBeTruthy();
   });
   it('[섬 특훈] 단추는 훈련마다가 아니라 이번 턴에 마지막으로 읽은 것을 쓴다', () => {
     const special = () => M.menuReads.value.at(-1)!.islandSpecial;
@@ -876,7 +1108,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     expect(A.adviceNow.value.map((a) => a.title)).toEqual([
       '근성',
       '스피드 눌러 보기',
-      '스피드가 가장 모자람',
+      '스피드가 가장 모자라요',
     ]);
     watchFrame('training-hud', null);
     readHud({ dateText: '클래식급 4월 후반' }, 2);
@@ -991,6 +1223,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
       '모자란 스탯을 29만큼 채우지만 실패 4%예요',
     ]);
     const { container } = render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+    openCompare();
     expect(rowNames()).toEqual(['스피', '스태', '파워', '근성', '지능']);
     expect(container.querySelector('.training-compare--marked')).toBeNull();
   });
@@ -1139,6 +1372,11 @@ describe("'인식 진단'의 추천 줄", () => {
       expect(events()).toEqual([]);
       S.screenKind.value = 'training-event';
       expect(events()).toEqual(['UmaCapture advice event=s1-e1 choice=2 why=stat']);
+      // 견줬는데 권하지 못하면 그 까닭을 부호로
+      const even = [{ ...items[0]!, choices: [choice(0, 5), choice(1, 5)] }];
+      const next = buildEventIndex({ supports: [{ id: '30001', file: { items: even } as never }] });
+      data.deckEvents.value = { key: 'k2', index: next, attribution: '' } as never;
+      expect(events().at(-1)).toBe('UmaCapture advice event=s1-e1 choice=n why=same');
     } finally {
       S.screenKind.value = null;
       data.deckEvents.value = null;

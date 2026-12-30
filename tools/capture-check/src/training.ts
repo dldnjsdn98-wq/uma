@@ -24,7 +24,11 @@ import {
   type TrainingEntry,
   type TrainingState,
 } from '@uma/domain/training';
-import type { TrainingEventsCommonFile, TrainingEventsFile } from '@uma/schema/data';
+import type {
+  ScenarioEventsFile,
+  TrainingEventsCommonFile,
+  TrainingEventsFile,
+} from '@uma/schema/data';
 import { loadCv, readTemplates, ROOT, syntheticProfiles } from './harness.ts';
 
 const DATA = path.join(ROOT, 'packages/data/generated');
@@ -72,6 +76,7 @@ function trainingContext(deck: TrainingTruth['deck']) {
     supports: deck.supports.map((id) => ({ id, file: file(`events/support/${id}.json`) })),
     chara: { id: deck.trainee, file: file(`events/chara/${deck.trainee}.json`) },
     common: readJson<TrainingEventsCommonFile>('events/common.json'),
+    scenario: readJson<ScenarioEventsFile>('events/scenario.json').items,
   });
   return { skills, events };
 }

@@ -124,14 +124,16 @@ class OverlayPlugin : Plugin() {
         call.resolve(JSObject().put("drawn", OutlineOverlay.set(context, list)))
     }
 
-    /** 버블 옆 한 줄(T26): line { text, avoid: [[x, y, w, h]] }, 없으면 지운다 → { shown } */
+    /** 버블 옆 한 줄(T26): line { text, detail?, avoid: [[x, y, w, h]], soft: [[…]] }, 없으면 지운다 → { shown } */
     @PluginMethod
     fun setBubbleLine(call: PluginCall) = ui(call) {
         val line = call.getObject("line")
-        val avoid = line?.optJSONArray("avoid")
-        val boxes = (0 until (avoid?.length() ?: 0)).map { i -> avoid!!.getJSONArray(i).let { a -> DoubleArray(4, a::getDouble) } }
+        fun boxes(name: String): List<DoubleArray> {
+            val list = line?.optJSONArray(name) ?: return emptyList()
+            return (0 until list.length()).map { i -> list.getJSONArray(i).let { a -> DoubleArray(4, a::getDouble) } }
+        }
         val text = line?.optString("text")?.ifBlank { null }
-        call.resolve(JSObject().put("shown", OverlayController.setLine(text, boxes)))
+        call.resolve(JSObject().put("shown", OverlayController.setLine(text, boxes("avoid"), boxes("soft"), line?.optString("detail")?.ifBlank { null })))
     }
 
     private companion object {

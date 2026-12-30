@@ -203,6 +203,7 @@ export async function importLegacyBackup(deps: FactorDeps, data: LegacyBackup): 
 }
 
 export async function importLegacyFile(deps: FactorDeps, file: Blob) {
-  if (file.size > LEGACY_MAX_BYTES) throw new Error('평가 백업은 150MB 이내로 나누어 저장하세요');
+  if (file.size > LEGACY_MAX_BYTES)
+    throw new Error('평가 백업은 150MB 이내로 나누어 저장해 주세요');
   return importLegacyBackup(deps, JSON.parse(await file.text()) as LegacyBackup);
 }

@@ -30,6 +30,13 @@
 .uma-chip--static:hover {
   border-color: var(--uma-line-strong);
 }
+@media (pointer: coarse) {
+  .uma-chip:not(.uma-chip--static) {
+    justify-content: center;
+    min-width: var(--uma-touch-min);
+    min-height: var(--uma-touch-min);
+  }
+}
 .uma-chip--factor {
   border-left-width: 3px;
 }
@@ -50,16 +57,26 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+/* 긴 이름이 폭을 넘으면 화면 밖으로 나가지 않고 칩 안에서 줄을 바꾼다 */
+.uma-chip-group > * {
+  flex: none;
+  max-width: 100%;
+}
+.uma-chip-group .uma-chip {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
 .uma-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 20px;
+  min-height: 20px;
   padding: 0 6px;
   border: 1px solid var(--uma-line);
   border-radius: var(--uma-radius-sm);
   color: var(--uma-text-muted);
-  font-size: 11px;
+  font-size: var(--uma-text-xs);
   font-weight: var(--uma-weight-strong);
   line-height: 1;
   white-space: nowrap;

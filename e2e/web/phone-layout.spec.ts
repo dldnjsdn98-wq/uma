@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { saveNewGoal } from '../helpers.ts';
+import { chooseCompetition, choosePace, saveNewGoal } from '../helpers.ts';
 
 /** 폰의 터치 크기·시트 여백과 표 머리글이 붙는 자리. jsdom은 크기를 재지 못한다 */
 
-const TOUCH = 44;
+/** 44px. 43.99999처럼 재질 때가 있어 소수점 오차만 봐준다 */
+const TOUCH = 44 - 0.01;
 const height = async (l: Locator) => (await l.boundingBox())!.height;
 
 for (const width of [360, 412])
@@ -34,7 +35,9 @@ for (const width of [360, 412])
       await page.getByRole('button', { name: '새 목표' }).first().tap();
       const dialog = page.getByRole('dialog', { name: '새 목표' });
       expect(await sidePadding(dialog.locator('.uma-dialog__body'))).toEqual(['16px', '16px']);
-      const fold = dialog.locator('.uma-collapsible__trigger').first();
+      await chooseCompetition(dialog, 'cm40');
+      await choosePace(dialog);
+      const fold = dialog.getByRole('button', { name: '이름과 가치 기준' });
       expect(await height(fold)).toBeGreaterThanOrEqual(TOUCH);
       await page.keyboard.press('Escape');
 
@@ -44,9 +47,48 @@ for (const width of [360, 412])
 
       await page.goto('./#/future');
       expect(await height(page.getByRole('tab').first())).toBeGreaterThanOrEqual(TOUCH);
-      await page.getByTestId('future-open-state').tap();
+      await page.getByTestId('future-open-state').getByRole('button').tap();
       const body = page.getByRole('dialog').locator('.uma-drawer__body');
       expect(await sidePadding(body)).toEqual(['16px', '16px']);
+    });
+
+    test('누르는 칩·묶음 선택·입력칸은 44px 이상, 글자가 두 배여도 낱말을 쪼개거나 돋보기와 겹치지 않는다', async ({
+      page,
+    }) => {
+      const pressed = '.uma-segmented__item, button.uma-chip, .uma-input, .uma-select';
+      for (const route of ['collection/cards', 'future/events', 'factors/new']) {
+        await page.goto(`./#/${route}`);
+        const items = page.getByRole('main').locator(pressed).filter({ visible: true });
+        await expect(items).not.toHaveCount(0);
+        const small = await items.evaluateAll(
+          (els, min) =>
+            els
+              .filter((el) => el.getBoundingClientRect().height < min)
+              .map((el) => `${el.className} ${el.textContent}`),
+          TOUCH,
+        );
+        expect(small, route).toEqual([]);
+      }
+
+      await page.goto('./#/collection/cards');
+      const first = page.locator('.uma-segmented__item').first();
+      await expect(first).toBeVisible();
+      await page.evaluate(() => {
+        const root = document.documentElement;
+        for (const k of ['xs', 'sm', 'md']) {
+          const name = `--uma-text-${k}`;
+          const now = parseFloat(getComputedStyle(root).getPropertyValue(name));
+          root.style.setProperty(name, `${now * 2}px`);
+        }
+      });
+      // 한 줄이면 글자 두 배(28px)여도 두 줄 높이가 되지 않는다
+      expect(await height(first)).toBeLessThan(60);
+      const search = page.locator('.uma-search').first();
+      const icon = (await search.locator('.uma-icon').first().boundingBox())!;
+      const textStart = await search.locator('input').evaluate((el) => {
+        return el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft);
+      });
+      expect(icon.x + icon.width).toBeLessThanOrEqual(textStart);
     });
   });
 

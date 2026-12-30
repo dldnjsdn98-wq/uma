@@ -109,7 +109,8 @@ describe('상·하위 단계(완료 기준 2)', () => {
     const ids = a.missing.map((s) => s.skillId);
     expect(ids).toContain(GIFTED);
     expect(ids).not.toContain(SUMMIT);
-    expect(a.coverage.required).toEqual({ have: 0, total: 2 });
+    // 판정의 분모도 목록과 같이 하나로 센다(D402)
+    expect(a.coverage.required).toEqual({ have: 0, total: 1 });
   });
 
   it('상위를 가진 하위와 중복은 한 번만 센다', () => {
@@ -147,7 +148,7 @@ describe('진화와 고유', () => {
     const c = contextOf(requiring([fight, belligerent]));
     const a = analyzeRunner(runnerOf({ skillIds: [red, URGE] }), c);
     expect(state(a, fight)).toBe('have');
-    expect(check(a, 'required')[0]).toMatchObject({ status: 'pass', have: 2, total: 2 });
+    expect(check(a, 'required')[0]).toMatchObject({ status: 'pass', have: 1, total: 1 });
     expect(state(analyzeRunner(runnerOf({ skillIds: [URGE] }), c), fight)).toBe('absent');
   });
 

@@ -20,7 +20,7 @@ export function NowTab() {
   return (
     <div class="training-stack">
       <section class="training-stack" aria-label={m.now.event}>
-        <h2 class="uma-strong">{m.now.event}</h2>
+        <h2 class="uma-heading">{m.now.event}</h2>
         {s.current && !past ? <HelperTab /> : <p class="uma-muted">{m.helper.none}</p>}
         {s.current && past && (
           <Collapsible title={`${m.now.last}: ${s.current.title ?? '—'}`}>
@@ -31,7 +31,7 @@ export function NowTab() {
         <MissedSkills missed={missed} />
       </section>
       <section class="training-stack" aria-label={m.now.hints}>
-        <h2 class="uma-strong">{m.now.hints}</h2>
+        <h2 class="uma-heading">{m.now.hints}</h2>
         <HintsTab />
       </section>
       {usesData && d?.attribution && <p class="uma-muted">{d.attribution}</p>}

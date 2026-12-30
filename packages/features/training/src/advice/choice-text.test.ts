@@ -110,6 +110,50 @@ describe('이유', () => {
       '섬 특훈',
       '클래식 합숙이 시작되면 특훈권이 사라져요. 지금 쓰세요',
     ],
+    // 다음 턴의 목표 레이스로 버려짐(D397)
+    [
+      { kind: 'special', why: 'expiring', friends: 1, hint: false, race: 'any' },
+      '섬 특훈',
+      '다음 턴이 레이스예요. 지금 안 쓰면 특훈권이 버려져요',
+    ],
+    [
+      { kind: 'special', why: 'expiring', friends: 1, hint: false, race: 'training' },
+      '섬 특훈',
+      '지금 훈련하면 다음 턴 레이스로 특훈권이 버려져요',
+    ],
+    [
+      { ...training({ friendship: true, friends: 2, failRate: 3 }), ticket: 'race' },
+      '스피드',
+      '우정 훈련 2명, 실패 3%, 다음 레이스로 특훈권이 버려져요',
+    ],
+    // 시니어 합숙 뒤(T28 G5)
+    [
+      { kind: 'special', why: 'final', friends: 0, hint: false },
+      '섬 특훈',
+      '파이널즈 전에 쓸 수 있는 마지막 턴이에요. 지금 쓰세요',
+    ],
+    [
+      { kind: 'special', why: 'leftover', friends: 2, hint: false },
+      '섬 특훈',
+      '우정 훈련 2명이에요. 남은 특훈권은 12월까지 쓰세요',
+    ],
+    // 우정 1명보다 크게 오름(T28 G8)
+    [
+      training({}, { over: { stat: 'wit', by: 77 } }),
+      '스피드',
+      '우정 1명인 지능보다 스탯이 77 더 올라요',
+    ],
+    [
+      training({ failRate: 10 }, { over: { stat: 'stamina', by: 120 } }),
+      '스피드',
+      '실패 10%, 우정 1명인 스태미나보다 스탯이 120 더 올라요',
+    ],
+    // 터커와의 외출(T28 G6)
+    [
+      { kind: 'outing', why: 'energy', energy: 42, specialty: true },
+      '외출',
+      '체력 42%예요. 터커 외출이면 다음 턴 특기율도 올라요',
+    ],
     [
       { kind: 'special', why: 'spare', friends: 3, hint: false },
       '섬 특훈',
@@ -148,7 +192,7 @@ describe('이유', () => {
     [
       { kind: 'outing', why: 'save', tucker: 'photo' },
       '외출',
-      '건설 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
+      '발전 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
     ],
     [
       { kind: 'outing', why: 'low', mood: 'bad' },
@@ -400,21 +444,24 @@ describe('출주표의 레이스', () => {
   });
   it('이름과 이유를 말하고, 낮은 체력과 연속 출전은 ⓘ에 적는다', () => {
     expect(text(entry())).toMatchObject({
-      title: '레이스',
-      reason: '사츠키상. 출주표에 넣은 레이스예요',
+      title: '레이스: 사츠키상',
+      reason: '출주표에 넣은 레이스예요',
     });
-    expect(text(entry({ name: null })).reason).toBe('출주표에 넣은 레이스예요');
+    expect(text(entry({ name: null }))).toMatchObject({
+      title: '레이스',
+      reason: '출주표에 넣은 레이스예요',
+    });
     expect(text(entry()).help).not.toMatch(/낮아요|이어 나가면/);
     const { help } = text(entry({ lowEnergy: 32, streak: 'table' }));
     expect(help).toContain('체력이 32%로 낮아요');
     expect(help).toContain('앞 턴에도 출주표가 있어요');
     expect(text(entry({ streak: 'unknown' })).help).toContain('이어 나가면');
   });
-  it('실제 레이스 이름은 모두 40자 안에 그대로 들어간다', () => {
+  it('실제 레이스 이름은 모두 제목이나 40자 안의 이유에 그대로 들어간다', () => {
     for (const { nameKo } of raceData.items) {
-      const { reason } = text(entry({ name: nameKo }));
+      const { title, reason } = text(entry({ name: nameKo }));
       expect(reason.length).toBeLessThanOrEqual(REASON_MAX);
-      expect(reason).toContain(nameKo);
+      expect(`${title} ${reason}`).toContain(nameKo);
     }
   });
 });
@@ -474,7 +521,7 @@ describe('레이스에 필요한 팬 수(T25)', () => {
       streak: null,
       fansShort: 4500,
     };
-    expect(text(entry).reason).toBe('사츠키상. 팬이 모자랄 수 있어요');
+    expect(text(entry).reason).toBe('출주표의 레이스에 팬이 모자랄 수 있어요');
     expect(text(entry).help).toContain('나가려면 팬 4,500명이 필요해요');
     expect(text({ ...entry, name: null }).reason).toBe('출주표의 레이스에 팬이 모자랄 수 있어요');
   });
@@ -500,4 +547,93 @@ it('하면 특훈권이 버려지는 훈련은 이유에 그 사실을 적는다
     REASON_MAX,
   );
   expect(say({}).help).toContain('한 장만 가질 수 있어');
+});
+
+describe('레이스로 특훈권이 버려질 수 있음(D385)', () => {
+  const ticket = { ticket: true as const };
+  it('레이스의 첫 이유 뒤에 말한다. 14턴: 목표의 팬 수가 모자란 레이스', () => {
+    const c = { ...race({ fansLeft: 3752, last: true }), ...ticket };
+    expect(text(c).reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려질 수 있어요');
+    expect(text(c).help).toContain('이번 턴뿐');
+  });
+  it('메인에서 읽은 발전 Pt로 아는 만큼만 말한다', () => {
+    const say = (ticket: 'sure' | 'if') => text({ ...race({ fansLeft: 3752 }), ticket });
+    expect(say('sure').reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려져요');
+    expect(say('sure').help).toContain('지금 것이 사라져요');
+    expect(say('if').reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 있으면 버려져요');
+    expect(say('if').help).toContain('이미 있으면');
+  });
+  it('첫 문장이 길면 같은 뜻의 짧은 말로 바꾼다', () => {
+    const say = (x: Partial<RaceChoice>) =>
+      text({ ...race(x), ...ticket, gimmick: LONG.repeat(2) }).reason;
+    expect(say({ why: 'recover', recover: 25 })).toBe(
+      '평가회가 체력을 채워 줘요. 특훈권이 버려질 수 있어요',
+    );
+    expect(say({ why: 'gimmick' })).toBe('공략이 권하는 때예요. 특훈권이 버려질 수 있어요');
+  });
+  it('어느 이유든 특훈권을 말하고 40자를 넘지 않는다', () => {
+    const cases: Partial<RaceChoice>[] = [
+      ...(['goal', 'first', 'weak', 'points', 'light'] as const).map((why) => ({ why })),
+      { why: 'fans', milestone: { turn: 51, fans: 60_000 } },
+      { why: 'fans', milestone: { turn: 72, fans: 240_000 } },
+      { fansLeft: 1_234_567, needs: [20_000] },
+    ];
+    const entry: EntryChoice = {
+      kind: 'race',
+      why: 'entry',
+      raceId: '1',
+      name: '사츠키상',
+      cost: null,
+      lowEnergy: null,
+      streak: null,
+    };
+    const all: TurnChoice[] = [
+      ...cases.map((x) => ({ ...race(x), ...ticket, gimmick: LONG.repeat(2) })),
+      { ...entry, ...ticket },
+      { ...entry, ...ticket, fansShort: 4500 },
+    ];
+    for (const c of all) {
+      const { reason } = text(c);
+      expect(reason).toMatch(/.+\. 특훈권이 버려질 수 있어요$/);
+      expect(reason.length, reason).toBeLessThanOrEqual(REASON_MAX);
+    }
+  });
+});
+
+describe('데뷔 전의 우정과 섬 특훈', () => {
+  it('섬 특훈은 다음 턴에 써도 되는 훈련. 실패율이 있으면 함께 적는다', () => {
+    const say = (x: Partial<TrainingFacts>) => text(training(x, { later: true } as never)).reason;
+    expect(say({ bond: 3 })).toBe('우정 쌓을 서포트 3명. 섬 특훈은 다음 턴에 써도 돼요');
+    const long = say({ bond: 3, bondMore: true, failRate: 10 });
+    expect(long).toBe('우정 쌓을 서포트 3명, 실패 10%. 섬 특훈은 다음 턴에 써도 돼요');
+    expect(long.length).toBeLessThanOrEqual(REASON_MAX);
+  });
+  it('훈련하면 버려지는 섬 특훈은 우정이 오르는 것도 말한다', () => {
+    const c = { kind: 'special', why: 'expiring', friends: 0, hint: false } as const;
+    expect(text({ ...c, builds: true }).reason).toBe('서포트의 우정이 오르고 특훈권도 안 버려져요');
+    expect(text(c).reason).toContain('다음 특훈권이 곧 나와요');
+  });
+});
+
+describe('T28의 까닭: ⓘ와 길이', () => {
+  it('외출의 특기율은 아는 때만 수를 적는다', () => {
+    const say = (specialty: number | true) =>
+      text({ kind: 'outing', why: 'energy', energy: 42, specialty }).help;
+    expect(say(true)).toContain('서포트의 특기율이 올라');
+    expect(say(120)).toContain('서포트의 특기율이 120 올라');
+  });
+  it('특훈권이 버려지고 상승량으로 앞선 훈련도 40자를 넘지 않는다', () => {
+    const over = { stat: 'stamina', by: 201 } as const;
+    for (const ticket of [true, 'race'] as const)
+      for (const x of [
+        { failRate: 10 },
+        { failRate: null, friendship: true, friends: 1 },
+        { failRate: 10, bond: 3, bondMore: true },
+        { failRate: 10, plan: 11 },
+      ]) {
+        const { reason, help } = text({ ...training(x, { over }), ticket });
+        expect(reason.length, reason).toBeLessThanOrEqual(REASON_MAX);
+        expect(help).toContain(ticket === 'race' ? '목표 레이스' : '훈련하면');
+      }
+  });
 });

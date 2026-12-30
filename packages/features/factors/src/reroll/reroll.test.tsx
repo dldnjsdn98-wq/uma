@@ -211,7 +211,12 @@ describe('회차 추천(FAC-11)', () => {
     await open(`reroll/${id}`);
   };
   const panel = () => screen.getByRole('region', { name: '회차 추천' });
-  const text = () => panel().textContent;
+  /** 단추를 뺀 글자 */
+  const text = () => {
+    const shown = panel().cloneNode(true) as HTMLElement;
+    for (const b of shown.querySelectorAll('button')) b.remove();
+    return shown.textContent;
+  };
   afterEach(() => setGoal(null, 'none'));
 
   it('조건 인자가 없어도 목표가 있으면 추천과 까닭을 표보다 위에 보인다. 모두 확인 전이어도 나온다', async () => {
@@ -229,7 +234,7 @@ describe('회차 추천(FAC-11)', () => {
       0,
     );
     expect(text()).toBe(
-      '추천: 재획득 3재획득 1보다 적인자(잔디 3★)가 목표에 더 맞아요' +
+      '재획득 3을 추천해요재획득 1보다 적인자(잔디 3★)가 목표에 더 맞아요' +
         '대안: 재획득 1. 청인자(스피드 3★)가 더 좋아요덜 읽은 회차는 뺐어요(기존 인자)',
     );
     const table = screen.getByRole('table', { name: '재획득 비교' });
@@ -286,13 +291,91 @@ describe('회차 추천(FAC-11)', () => {
     // 추천 회차에 없는 유효 스킬을 따로 보인다. 가치가 거의 없는 스킬은 세지 않는다
     expect(cells('기존 인자')).toEqual(['근성 1★', '유효 1종심퍼시 2★모두 추천에 없음', '3종']);
     expect(text()).toBe(
-      '추천: 재획득 1기존 인자보다 유효 스킬이 3종 더 많고 적인자(잔디 2★)가 목표에 더 맞아요',
+      '재획득 1을 추천해요기존 인자보다 유효 스킬이 3종 더 많고 적인자(잔디 2★)가 목표에 더 맞아요',
     );
     // 펴면 모두 보인다. 단추를 눌러도 회차가 열리지 않는다
     const more = within(row('재획득 1')).getAllByRole('button', { name: /모두 보기/ });
     await act(async () => void fireEvent.click(more.at(-1)!));
     expect(cells('재획득 1')[1]).toBe('유효 4종질주 2★코너 1★직선 1★외톨이 1★접기');
     expect(screen.queryByRole('dialog', { name: '재획득 1' })).toBeNull();
+  });
+
+  it('더 많은 종 수와 없는 스킬의 이름을 따로 말한다. 유효 스킬이 가장 많은 회차는 대안이고 왜 추천이 아닌지 밝힌다', async () => {
+    await noRequired();
+    setGoal(valued, 'ready');
+    await send({
+      0: [
+        ['질주', 3],
+        ['코너', 3],
+        ['직선', 3],
+        ['중거리', 3],
+        ['잔디', 3],
+      ],
+      1: [
+        ['질주', 3],
+        ['심퍼시', 3],
+        ['중거리', 3],
+        ['잔디', 3],
+      ],
+      2: [
+        ['질주', 3],
+        ['코너', 3],
+        ['직선', 3],
+        ['외톨이', 3],
+        ['심퍼시', 3],
+      ],
+    });
+    expect(text()).toBe(
+      '기존 인자를 추천해요재획득 1보다 유효 스킬이 1종 더 많아요. 재획득 1에 없는 것: 코너, 직선' +
+        '대안: 재획득 2. 유효 5종으로 가장 많지만 적인자는 추천(중거리 3★)이 더 맞아요',
+    );
+  });
+
+  it('추천이 견준 회차가 유효 스킬이 가장 많은 회차면 같은 까닭을 되풀이하지 않는다', async () => {
+    await noRequired();
+    setGoal(valued, 'ready');
+    await send({
+      0: [
+        ['질주', 3],
+        ['중거리', 3],
+        ['잔디', 3],
+      ],
+      1: [
+        ['질주', 1],
+        ['코너', 1],
+        ['직선', 1],
+        ['외톨이', 1],
+      ],
+    });
+    expect(text()).toBe(
+      '기존 인자를 추천해요재획득 1보다 적인자(중거리 3★)가 목표에 더 맞아요' +
+        '대안: 재획득 1. 유효 스킬이 3종 더 많아요. 추천에 없는 것: 코너, 직선 외 1종',
+    );
+  });
+
+  it('점수가 더 높은 회차가 대안이면, 유효 스킬이 가장 많은 회차의 까닭은 따로 한 줄로 보인다', async () => {
+    setGoal(valued, 'ready');
+    const required = persisted(prefsStore).value.value.criteria.required;
+    expect(required).not.toHaveLength(0);
+    await send({
+      0: required.map((q): [string, 3] => [q.name, 3]),
+      1: [
+        ['중거리', 3],
+        ['잔디', 3],
+        ['질주', 3],
+        ['코너', 3],
+      ],
+      2: [
+        ['질주', 1],
+        ['코너', 1],
+        ['직선', 1],
+        ['외톨이', 1],
+        ['심퍼시', 1],
+      ],
+    });
+    expect(text()).toMatch(
+      /대안: 재획득 1\. .+재획득 2: 유효 5종으로 가장 많지만 조건 인자는 0\/\d만 채웠어요$/,
+    );
   });
 
   it('북마크한 스킬은 앞에 오고, 목표가 없어도 유효로 센다', async () => {
@@ -327,10 +410,8 @@ describe('회차 추천(FAC-11)', () => {
     });
     /** 비교 화면에 보이는 추천. 버블의 답과 같은 글자여야 한다 */
     const same = (s: RerollPickSummary | null) => {
-      const shown = panel().cloneNode(true) as HTMLElement;
-      for (const b of shown.querySelectorAll('button')) b.remove();
-      expect(shown.textContent).toBe(
-        [s!.title, s!.text, s!.more, s!.note].filter(Boolean).join(''),
+      expect(text()).toBe(
+        [s!.title, s!.text, s!.more, s!.passed, s!.note].filter(Boolean).join(''),
       );
     };
     const sets: Record<string, Record<number, Rows>> = {
@@ -384,9 +465,10 @@ describe('회차 추천(FAC-11)', () => {
       );
       expect(s).toEqual({
         kind: 'pick',
-        title: '추천: 재획득 1',
+        title: '재획득 1을 추천해요',
         text: '조건 인자를 모두 채운 회차는 이것뿐이에요',
         more: null,
+        passed: null,
         note: '덜 읽은 회차는 뺐어요(재획득 2)',
       });
       await send(rows, 2);
@@ -406,7 +488,7 @@ describe('회차 추천(FAC-11)', () => {
         read(2, [['근성', 1]]),
       ];
       const s = rerollPickFor(fresh, id);
-      expect(s!.title).toBe('추천: 재획득 1');
+      expect(s!.title).toBe('재획득 1을 추천해요');
       // 지워진 묶음이면 넘긴 회차만으로 견준다
       expect(rerollPickFor(fresh, 'gone')).toEqual(rerollPickFor(fresh, null));
       // 다른 묶음의 회차와는 섞지 않는다
@@ -435,7 +517,7 @@ describe('회차 추천(FAC-11)', () => {
       setGoal(null, 'loading');
       expect(s.value).toBeNull();
       setGoal(valued, 'ready');
-      expect(s.value!.title).toBe('추천: 기존 인자');
+      expect(s.value!.title).toBe('기존 인자를 추천해요');
       expect(rerollPickFor([two[0]!, read(1, [], false)], null)).toMatchObject({
         text: '끝까지 넣은 회차가 둘 이상이면 추천이 나와요',
         note: '덜 읽은 회차는 뺐어요(재획득 1)',
@@ -451,7 +533,7 @@ describe('회차 추천(FAC-11)', () => {
       const stop = s.subscribe(() => {});
       catalog.value = null;
       expect(s.value).toBeNull();
-      await waitFor(() => expect(s.value?.title).toBe('추천: 기존 인자'));
+      await waitFor(() => expect(s.value?.title).toBe('기존 인자를 추천해요'));
       stop();
     });
   });
@@ -464,7 +546,7 @@ describe('회차 추천(FAC-11)', () => {
         ['중거리', 2],
       ],
     });
-    expect(text()).toBe('추천: 재획득 1조건 인자를 모두 채운 회차는 이것뿐이에요');
+    expect(text()).toBe('재획득 1을 추천해요조건 인자를 모두 채운 회차는 이것뿐이에요');
   });
 
   it('별을 확인해야 정할 수 있으면 그 회차를 열게 한다', async () => {
@@ -481,13 +563,10 @@ describe('회차 추천(FAC-11)', () => {
         .map((b) => b.textContent);
     await noRequired();
     await send({ 0: [['스피드', 3]] });
-    expect([text(), buttons()]).toEqual([
-      '추천다른 회차도 넣으면 추천이 나와요재획득 1 추가',
-      ['재획득 1 추가'],
-    ]);
+    expect([text(), buttons()]).toEqual(['다른 회차도 넣으면 추천이 나와요', ['재획득 1 추가']]);
     await deps().rerolls.clear();
     await send({ 0: [['스피드', 3]], 1: [['스피드', 1]] });
-    expect(buttons()).toEqual(['목표 정하기']);
+    expect(buttons()).toEqual(['목표 정하기', '재획득 2 추가']);
     await click('목표 정하기', panel());
     expect(path()).toBe('/goal');
     cleanup();
@@ -519,7 +598,7 @@ describe('재획득 비교 화면', () => {
     expect(bodyRows()).toEqual([
       [
         '1위',
-        '기존 인자스피드 1/3★스피드 1★중거리 2★전체2종',
+        '기존 인자스피드 1/3★스피드 1★중거리 2★전체 2종',
         '1/2 채움',
         '스피드 1/3★',
         '스피드 1★중거리 2★',
@@ -527,7 +606,7 @@ describe('재획득 비교 화면', () => {
       ],
       [
         '—',
-        '재획득 1덜 읽음스피드 3★중거리 3★전체2종',
+        '재획득 1덜 읽음스피드 3★중거리 3★전체 2종',
         '모두 채움',
         '',
         '스피드 3★중거리 3★',
@@ -539,8 +618,8 @@ describe('재획득 비교 화면', () => {
     );
     await settle();
     expect(bodyRows().map((r) => r.slice(0, 2))).toEqual([
-      ['1위', '재획득 1추천스피드 3★중거리 3★전체2종'],
-      ['2위', '기존 인자스피드 1/3★스피드 1★중거리 2★전체2종'],
+      ['1위', '재획득 1추천스피드 3★중거리 3★전체 2종'],
+      ['2위', '기존 인자스피드 1/3★스피드 1★중거리 2★전체 2종'],
     ]);
 
     await click('남긴 회차로 표시');
@@ -710,8 +789,8 @@ describe('재획득 비교 화면', () => {
     await waitFor(() => expect(rerolls.value?.[0]?.rounds[1]?.complete).toBe(true));
     await open(`reroll/${rerollId}`);
     expect(bodyRows().map((r) => r.slice(0, 3))).toEqual([
-      ['1위', '재획득 4중거리 1/2★스피드 3★중거리 1★전체2종', '1/2 채움'],
-      ['—', '기존 인자덜 읽음스피드 3★중거리 3★전체2종', '모두 채움'],
+      ['1위', '재획득 4중거리 1/2★스피드 3★중거리 1★전체 2종', '1/2 채움'],
+      ['—', '기존 인자덜 읽음스피드 3★중거리 3★전체 2종', '모두 채움'],
     ]);
   });
 

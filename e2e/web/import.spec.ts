@@ -100,7 +100,7 @@ test('보유목록 JSON: 가져와 반영하고 같은 형식으로 내보낸다
     buffer: Buffer.from(json),
   });
   await page.getByRole('button', { name: '반영', exact: true }).click();
-  await expect(page.getByText('2종 반영됨')).toBeVisible();
+  await expect(page.getByText('2종을 반영했어요')).toBeVisible();
   const bytes = await downloadedBytes(page, () =>
     page.getByRole('button', { name: 'JSON 내보내기' }).click(),
   );

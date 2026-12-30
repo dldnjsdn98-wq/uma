@@ -63,7 +63,7 @@ export function PhoneResources({ value }: { value: Resources }) {
   return (
     <small class="future-phone-line">
       {rest.length
-        ? rest.map((k) => `${m.resShort[k]} ${m.n(value[k])}`).join(', ')
+        ? rest.map((k) => `${m.resShort[k]}\u00a0${m.n(value[k])}`).join(', ')
         : m.reward.noRest}
     </small>
   );

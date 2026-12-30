@@ -16,7 +16,7 @@ import type {
 import type { CardAptitudes } from '@uma/schema/data';
 import { applyPlan, plannerState } from './actions.ts';
 import type { PlannerData } from './data.ts';
-import { requestSignature } from './model.ts';
+import { conditionSignature, requestSignature } from './model.ts';
 
 export type SearchEnd =
   'completed' | 'time-limit' | 'cancelled' | 'fast' | 'changed' | 'error' | null;
@@ -33,6 +33,8 @@ export interface SearchView {
   elapsedMs: number;
   end: SearchEnd;
   output: AptitudeKey;
+  /** 탐색을 시작한 때의 설계 조건(`conditionSignature`) */
+  conditions: string;
 }
 
 export const search = signal<SearchView | null>(null);
@@ -75,6 +77,7 @@ export async function startSearch(
       elapsedMs: 0,
       end: null,
       output: request.output,
+      conditions: conditionSignature(request),
     };
     selectedAlt.value = 0;
     preview.value = null;

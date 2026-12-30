@@ -46,20 +46,37 @@ export function cleanOutlines(outlines: readonly OverlayOutline[]): OverlayOutli
 /** 버블 옆 한 줄(T26, 안드로이드만). 문구는 기능 쪽이 정하고, 플랫폼은 받은 글자를 그대로 그린다 */
 export interface BubbleLine {
   text: string;
+  /**
+   * 둘째 줄에 적을 까닭(30~40자). 두 줄까지 줄바꿈한다. 읽는 자리(avoid)를 모르거나, avoid와 soft를 모두 비켜 둘 자리가 없으면
+   * 기기가 빼고 text만 보인다
+   */
+  detail?: string;
   /** 지금 화면에서 읽는 자리(캡처 프레임 기준 0~1). 이 자리와 겹치지 않는 쪽에 둔다 */
   avoid?: readonly NormRect[];
+  /** 되도록 피할 자리(게임의 단추 이름 등). avoid를 덮지 않는 쪽 가운데서만 견주고, 덮어도 접지 않는다 */
+  soft?: readonly NormRect[];
 }
 
 /** 한 줄에 그리는 최대 글자 수 */
 export const LINE_MAX = 40;
+/** 까닭의 최대 글자 수 */
+export const DETAIL_MAX = 60;
 
-/** 앞뒤 빈칸과 넘치는 글자를 자르고, avoid를 프레임 안으로 맞춘다. 글자가 없으면 null(지우기) */
+/** 앞뒤 빈칸과 넘치는 글자를 자르고, avoid와 soft를 프레임 안으로 맞춘다. 글자가 없으면 null(지우기) */
 export function cleanLine(line: BubbleLine | null): BubbleLine | null {
   const text = line?.text.trim().slice(0, LINE_MAX);
   if (!text) return null;
-  const avoid = (line?.avoid ?? []).flatMap(([x, y, w, h]): NormRect[] => {
-    const r = clip(x, y, w, h);
-    return r ? [[r.x, r.y, r.w, r.h]] : [];
-  });
-  return { text, avoid };
+  const inside = (areas: readonly NormRect[] = []) =>
+    areas.flatMap(([x, y, w, h]): NormRect[] => {
+      const r = clip(x, y, w, h);
+      return r ? [[r.x, r.y, r.w, r.h]] : [];
+    });
+  const soft = inside(line?.soft);
+  const detail = line?.detail?.trim().slice(0, DETAIL_MAX);
+  return {
+    text,
+    ...(detail && { detail }),
+    avoid: inside(line?.avoid),
+    ...(soft.length && { soft }),
+  };
 }

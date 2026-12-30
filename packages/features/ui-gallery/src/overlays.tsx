@@ -51,9 +51,9 @@ export function FeedbackSection({ open }: { open: OverlayState }) {
         <Skeleton lines={2} />
       </div>
       <div class="g-row">
-        <Button onClick={() => toast.success('12종 반영됨')}>토스트</Button>
+        <Button onClick={() => toast.success('12종을 반영했어요')}>토스트</Button>
         <Button
-          onClick={() => toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선택하세요')}
+          onClick={() => toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 골라 주세요')}
         >
           오류
         </Button>
@@ -112,7 +112,7 @@ export function Overlays({
         title="개체를 삭제할까요?"
         footer={
           <>
-            <Button onClick={() => (open.dialog.value = false)}>취소</Button>
+            <Button onClick={() => (open.dialog.value = false)}>닫기</Button>
             <Button variant="danger" onClick={() => (open.dialog.value = false)}>
               삭제
             </Button>

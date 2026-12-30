@@ -18,6 +18,7 @@ vi.mock('./data.ts', async () => {
     skillNames: signal([]),
     deckEvents: signal(null),
     scenarios: signal([]),
+    races: signal([]),
     tiers: signal(null),
     loadBase: async () => {},
     loadDeckEvents: vi.fn(async () => {}),
@@ -33,6 +34,8 @@ vi.mock('./data.ts', async () => {
           : [],
     ),
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined },
   };
 });
@@ -711,6 +714,26 @@ describe('육성 끝내기 뒤 다음 육성 기다리기(D87)', () => {
     expect(find('hint')).toMatchObject([{ at: 5_000 }]);
     const turn = S.state.value.turns.at(-1)!.turn;
     expect(S.state.value.menus[turn]).toMatchObject([{ selected: 'speed', skillPt: 2 }]);
+    S.stopLive();
+  });
+
+  it('얼굴의 서명은 육성 기록에 적지 않는다(T29)', async () => {
+    const { onEvent } = await begin();
+    const partner = { type: 'speed', bond: 40, band: 'blue', hint: false, face: '1:SECRET' };
+    onEvent({
+      type: 'training-menu',
+      selected: 'speed',
+      gains: [9, 0, 3, 0, 0],
+      skillPt: 2,
+      failRate: 0,
+      partners: [partner],
+    });
+    S.recordMenu(
+      { selected: 'power', gains: [0, 5, 9, 0, 0], skillPt: 2, partners: [partner] } as never,
+      8,
+    );
+    expect(S.activeLog.value.some((e) => e.kind === 'menu')).toBe(true);
+    expect(JSON.stringify(S.activeLog.value)).not.toContain('SECRET');
     S.stopLive();
   });
 
@@ -1922,5 +1945,365 @@ describe('다른 우마무스메의 스킬 화면(D375)', () => {
     S.stopLive();
     D['skills']!.value = null;
     D['catalog']!.value = null;
+  });
+});
+
+describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는다(TRN-18)', () => {
+  const OLD = [420, 330, 380, 260, 300];
+  /** 옛 기록보다 뒤 턴인데 두 스탯이 낮다 */
+  const OTHER = [610, 280, 520, 240, 450];
+  const LATER = [700, 520, 640, 350, 480];
+  const APRIL = '클래식급 8월 전반';
+  let clock = Date.now();
+  const connect = async () => {
+    clock = Date.now();
+    await S.startLive({
+      kind: 'video',
+      label: 'v',
+      frames: async function* () {},
+      stop: () => {},
+    } as never);
+    const o = pipelineOpts.at(-1)!;
+    const onEvent = o.onEvent as (e: unknown) => void;
+    const onFrame = o.onFrame as (info: unknown, stats: unknown) => void;
+    return {
+      hud: (
+        key: string,
+        dateText: string | null,
+        stats: (number | null)[],
+        waiting: number[] = [],
+      ) =>
+        onEvent({
+          type: 'training-hud',
+          at: 0,
+          key,
+          dateText,
+          turnsLeft: 8,
+          stats,
+          skillPt: 300,
+          moodText: null,
+          energy: 80,
+          agree: { stats: stats.map((_, i) => (waiting.includes(i) ? 0 : 2)), skillPt: 2 },
+        }),
+      event: (key: string, title: string) =>
+        onEvent({ type: 'training-event', at: 0, key, title, choices: ['가', '나'] }),
+      press: (selected: string) =>
+        onEvent({
+          type: 'training-menu',
+          at: 0,
+          key: `menu-${selected}`,
+          selected,
+          gains: [20, 0, 9, 0, 0],
+          skillPt: 5,
+          failRate: 0,
+        }),
+      start: (key: string) =>
+        onEvent({
+          type: 'training-start',
+          at: 0,
+          key,
+          trainee: [{ id: '107702', score: 0.85, count: 40 }],
+          supports: [[], [], [], [], [], []],
+          parents: [[], []],
+        }),
+      special: () =>
+        onEvent({
+          type: 'training-special',
+          at: 0,
+          key: 'special',
+          gains: [30, 0, 0, 0, 0],
+          skillPt: 20,
+          buildPt: null,
+        }),
+      stay: (ms: number) => {
+        for (const step of [0, ms]) {
+          clock += step;
+          const t = vi.spyOn(Date, 'now').mockReturnValue(clock);
+          onFrame(
+            { kind: 'training-hud', area: { x: 0, y: 0, width: 720, height: 1148 } },
+            { processed: 1 },
+          );
+          t.mockRestore();
+        }
+      },
+    };
+  };
+  const turns = () => S.state.value.turns.map((t) => t.turn);
+  const titles = () => S.activeLog.value.flatMap((e) => (e.kind === 'event' ? [e.title] : []));
+  /** 주니어 10월 후반(20턴)까지 하고 끊은 기록 */
+  const begin = async () => {
+    await S.startSession({ trainee: '100101' });
+    const c = await connect();
+    c.hud('h1', '주니어급 10월 후반', OLD);
+    c.event('e1', '앞 육성의 이벤트');
+    c.press('wit');
+    c.stay(0);
+    S.stopLive();
+    return { first: S.activeId.value!, log: S.activeLog.value };
+  };
+
+  it.each([
+    ['끊었다 연결', async () => {}],
+    [
+      '앱 재시작',
+      async (first: string) => {
+        await S.closeSession();
+        await S.openSession(first);
+      },
+    ],
+  ])('%s: 스탯 둘이 함께 줄었으면 그사이에 읽은 것까지 새 기록에 적는다', async (_, away) => {
+    const { first, log } = await begin();
+    await away(first);
+    const c = await connect();
+    // 턴을 읽기 전에 이벤트와 훈련을 먼저 읽었다
+    c.event('e1', '새 육성의 이벤트');
+    c.press('speed');
+    c.hud('h1', APRIL, OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(turns()).toEqual([39]));
+    expect(S.activeId.value).not.toBe(first);
+    expect(S.rolledFrom.value).toBe(first);
+    expect(titles()).toEqual(['새 육성의 이벤트']);
+    expect(S.state.value.menus[39]!.map((r) => r.selected)).toEqual(['speed']);
+    expect(S.state.value.deck.trainee).toBeNull();
+    const second = S.activeId.value!;
+    // 이어서 읽어도 다시 갈라지지 않는다
+    c.hud('h2', '클래식급 8월 후반', [630, 290, 540, 250, 460]);
+    expect(turns()).toEqual([39, 40]);
+
+    await S.openSession(first);
+    expect(S.activeLog.value).toEqual(log);
+    await S.openSession(second);
+    S.stopLive();
+  });
+
+  it('[되돌리기]: 갈라진 뒤에 읽은 것도 모두 앞 기록에 붙고, 다시 갈라지지 않는다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    c.event('e1', '이어서 읽은 이벤트');
+    c.hud('h1', APRIL, OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(turns()).toEqual([39]));
+    c.event('e2', '그다음 이벤트');
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(titles()).toEqual(['앞 육성의 이벤트', '이어서 읽은 이벤트', '그다음 이벤트']);
+    expect(turns()).toEqual([20, 39]);
+    c.hud('h2', '클래식급 8월 후반', OTHER);
+    c.stay(3000);
+    expect(S.activeId.value).toBe(first);
+    expect(turns()).toEqual([20, 39, 40]);
+    await S.closeSession();
+    await S.openSession(first);
+    expect(turns()).toEqual([20, 39, 40]);
+    S.stopLive();
+  });
+
+  it('같은 육성이면 기다리지 않고 그대로 이어 적는다. 한 칸만 준 것은 잘못 읽은 것이다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    c.press('speed');
+    c.hud('h1', '주니어급 11월 전반', [440, 330, 389, 26, 300]);
+    expect(turns()).toEqual([20, 21]);
+    c.hud('h2', '주니어급 11월 후반', [450, 330, 389, 260, 310]);
+    expect(turns()).toEqual([20, 21, 22]);
+    expect(S.activeId.value).toBe(first);
+    expect(S.rolledFrom.value).toBeNull();
+    S.stopLive();
+  });
+
+  it('턴을 못 읽었거나 값을 확인하지 못했으면 적지 않고 기다린다', async () => {
+    const { first, log } = await begin();
+    const c = await connect();
+    c.hud('h1', null, OTHER);
+    c.hud('h1', APRIL, OTHER, [1, 3]);
+    expect(S.activeId.value).toBe(first);
+    expect(S.activeLog.value).toEqual(log);
+    c.hud('h1', APRIL, OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(turns()).toEqual([39]));
+    S.stopLive();
+  });
+
+  it('줄지 않아 이어 적었어도, 다른 육성인 것을 알면 다시 연결한 때부터 옮긴다', async () => {
+    const { first, log } = await begin();
+    const c = await connect();
+    c.hud('h1', APRIL, LATER);
+    c.press('speed');
+    c.stay(0);
+    c.event('e1', '새 육성의 이벤트');
+    expect(S.activeId.value).toBe(first);
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(S.rolledFrom.value).toBe(first));
+    expect(turns()).toEqual([39]);
+    expect(titles()).toEqual(['새 육성의 이벤트']);
+    expect(S.state.value.menus[39]).toHaveLength(1);
+    // 한 번뿐이다
+    const second = S.activeId.value;
+    S.splitResumed();
+    expect(S.activeId.value).toBe(second);
+    await S.openSession(first);
+    expect(S.activeLog.value).toEqual(log);
+    S.stopLive();
+  });
+
+  it('다 읽기 전에 끝내거나 다시 멈췄다 이어도 제자리에 남는다', async () => {
+    const { first, log } = await begin();
+    const c = await connect();
+    c.event('e1', '새 육성의 이벤트');
+    // 견주기 전에 멈췄다 잇기
+    S.pauseLive(true);
+    S.pauseLive(false);
+    // 세 칸만 읽었고 하나만 줄었다: 아직 모른다
+    c.hud('h1', APRIL, [610, 280, 520, null, null]);
+    expect(S.activeId.value).toBe(first);
+    c.press('speed');
+    c.stay(0);
+    c.hud('h2', '클래식급 8월 후반', OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(turns()).toEqual([39, 40]));
+    expect(titles()).toEqual(['새 육성의 이벤트']);
+    // 앞 턴에 누른 훈련은 앞 턴의 것이다
+    expect(Object.keys(S.state.value.menus)).toEqual(['39']);
+    await S.openSession(first);
+    expect(S.activeLog.value).toEqual(log);
+    S.stopLive();
+  });
+
+  it('다시 연결하고 바로 끝낸 기록은 끝난 채로 남고, 다음 육성은 새로 시작한다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    c.event('e1', '앞 육성의 마지막 이벤트');
+    S.endSession();
+    c.hud('h1', '주니어급 데뷔 이전', [90, 80, 85, 70, 80]);
+    c.stay(3000);
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(turns()).toHaveLength(1));
+    expect(S.state.value.ended).toBe(false);
+    expect(titles()).toEqual([]);
+    await S.openSession(first);
+    expect(S.state.value.ended).toBe(true);
+    expect(titles()).toEqual(['앞 육성의 이벤트', '앞 육성의 마지막 이벤트']);
+    S.stopLive();
+  });
+
+  it('시작 화면을 본 뒤면 그 뒤에 읽은 것만 옮긴다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    c.event('e1', '앞 육성의 마지막 이벤트');
+    c.start('d1');
+    c.event('e2', '새 육성의 이벤트');
+    // 시기를 못 읽었다: 아직 적지 않는다
+    c.hud('h1', null, OTHER);
+    expect(turns()).toEqual([20]);
+    c.hud('h1', APRIL, OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(turns()).toEqual([39]));
+    expect(titles()).toEqual(['새 육성의 이벤트']);
+    await S.openSession(first);
+    expect(titles()).toEqual(['앞 육성의 이벤트', '앞 육성의 마지막 이벤트']);
+    S.stopLive();
+  });
+
+  it('다시 연결한 뒤 고친 턴으로 견준다. 고친 것은 앞 기록에 남는다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    S.setTurn(20, [420, 230, 280, 260, 300]);
+    c.hud('h1', '주니어급 11월 전반', [440, 235, 290, 260, 300]);
+    expect(S.activeId.value).toBe(first);
+    expect(turns()).toEqual([20, 21]);
+    S.stopLive();
+  });
+
+  it('같은 기록을 다시 열어도 앞 기록 전체를 옮기지 않는다', async () => {
+    const { first, log } = await begin();
+    const c = await connect();
+    await S.openSession(first);
+    c.hud('h1', APRIL, OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(turns()).toEqual([39]));
+    expect(titles()).toEqual([]);
+    await S.openSession(first);
+    expect(S.activeLog.value).toEqual(log);
+    S.stopLive();
+  });
+
+  it('시기를 늦게 읽어도 누른 훈련과 섬 특훈이 새 기록의 턴에 남는다', async () => {
+    const advice = await import('./advice/menu-reads.ts');
+    const { first } = await begin();
+    const c = await connect();
+    c.press('speed');
+    c.special();
+    c.hud('h1', null, OTHER);
+    c.hud('h1', APRIL, OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(S.state.value.menus[39]).toHaveLength(1));
+    expect(advice.specialGains.value).toMatchObject({ turn: 39, gains: [30, 0, 0, 0, 0] });
+    S.stopLive();
+  });
+
+  it('[되돌리기]: 같은 턴에 눌러 본 훈련을 지우지 않고, 되돌리는 사이에 읽은 것도 붙인다', async () => {
+    await begin();
+    const c = await connect();
+    // 잘못 읽어 갈라졌다
+    c.hud('h1', '주니어급 10월 후반', [420, 230, 280, 260, 300]);
+    c.stay(3000);
+    await vi.waitFor(() => expect(S.rolledFrom.value).not.toBeNull());
+    c.press('speed');
+    c.stay(0);
+    const undone = S.undoRollover();
+    c.event('e3', '되돌리는 사이의 이벤트');
+    await undone;
+    expect(S.state.value.menus[20]!.map((r) => r.selected)).toEqual(['wit', 'speed']);
+    expect(titles()).toEqual(['앞 육성의 이벤트', '되돌리는 사이의 이벤트']);
+    S.stopLive();
+  });
+
+  it('멈췄다 이은 뒤 패널이 칸을 가려도 같은 육성은 그대로 이어 적는다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    c.hud('h1', '주니어급 11월 전반', [440, 330, 389, 260, 300]);
+    S.pauseLive(true);
+    S.pauseLive(false);
+    // 가린 칸은 앞에 낸 값 그대로 온다
+    c.hud('h2', '주니어급 11월 후반', [450, 330, 389, 260, 300], [2, 3, 4]);
+    expect(turns()).toEqual([20, 21, 22]);
+    expect(S.activeId.value).toBe(first);
+    S.stopLive();
+  });
+
+  it('끝까지 견주지 못한 채 다음 육성이 시작되면, 이어 적은 턴은 앞 기록에 남는다', async () => {
+    const { first } = await begin();
+    const c = await connect();
+    c.hud('h1', APRIL, [610, 340, 520, null, null]);
+    c.hud('h2', '클래식급 8월 후반', [630, 345, 540, null, null]);
+    c.event('e1', '앞 육성의 마지막 이벤트');
+    c.hud('h3', '주니어급 데뷔 이전', [90, 80, 85, 70, 80]);
+    c.stay(3000);
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(turns()).toHaveLength(1));
+    expect(titles()).toEqual([]);
+    await S.openSession(first);
+    expect(turns()).toEqual([20, 39, 40]);
+    S.stopLive();
+  });
+
+  it('다시 연결한 뒤 앞 기록의 것을 고친 것은 앞 기록에 남는다', async () => {
+    const { first } = await begin();
+    const key = S.activeLog.value.find((e) => e.kind === 'event')!.key;
+    const c = await connect();
+    S.rejectEntry(key);
+    c.hud('h1', APRIL, OTHER);
+    c.stay(3000);
+    await vi.waitFor(() => expect(turns()).toEqual([39]));
+    expect(S.activeLog.value.some((e) => e.kind === 'reject')).toBe(false);
+    await S.openSession(first);
+    expect(S.activeLog.value.some((e) => e.kind === 'reject')).toBe(true);
+    S.stopLive();
   });
 });

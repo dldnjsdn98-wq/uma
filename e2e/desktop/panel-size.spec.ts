@@ -56,8 +56,31 @@ const SNAPSHOT = {
       scope: '2개 안 눌러 봄',
       reason: '우정 훈련 2명, 목표에 모자란 스탯을 가장 많이 채워요',
       help: '이유',
+      say: {
+        title: '스피드 훈련이 좋아요',
+        seen: '눌러 본 훈련 3개 중에서 골랐어요',
+        more: '지능도 눌러 보세요',
+      },
+    },
+    {
+      kind: 'race',
+      role: 'alt',
+      icon: 'trophy',
+      title: '레이스: 삿포로 주니어 스테이크스 외 3개',
+      reason: '목표까지 팬 13,752명 모자라요. 잔디·마일 적성이 맞아요',
+      help: '이유',
+      say: { title: '삿포로 주니어 스테이크스 외 3개 레이스도 괜찮아요' },
+    },
+    {
+      kind: 'buy-skills',
+      icon: 'coins',
+      title: `먼저 배우기: ${LONG}`,
+      reason: '회복 스킬이에요. 타마모 크로스의 스태미나 보너스 +1 (1/3)',
+      help: '이유',
+      say: { title: '살 수 있는 스킬', value: '먼저 배우기' },
     },
   ],
+  gains: [112, 0, 145, 0, 0],
   compare: {
     most: ['speed'],
     rows: [
@@ -67,6 +90,7 @@ const SNAPSHOT = {
       { stat: 'guts', status: 'unseen' },
       row('wit', [118, 0, 0, 0, 199], 0, 117, { bond: 2, bondUnknown: true }),
     ],
+    special: { status: 'read', gains: [142, 118, 163, 108, 121], skillPt: 163, fill: 652 },
   },
   event: null,
   hints: [{ name: LONG, lv: 3, important: true, uncertain: true }],
@@ -165,8 +189,8 @@ async function openPanel() {
 
 test('패널: 폭 200~600과 글자 100~150%에서 넘치거나 겹치지 않는다', async () => {
   const { app, panel, send, resize } = await openPanel();
-  await send(SNAPSHOT, '.training-compare');
-  for (const name of ['남은 이벤트', '덱'])
+  await send(SNAPSHOT, '.training-overlay__stats');
+  for (const name of ['눌러 본 훈련 비교', '살 수 있는 스킬', '받은 힌트', '남은 이벤트', '덱'])
     await panel
       .getByRole('region', { name, exact: true })
       .getByRole('button')
@@ -175,6 +199,8 @@ test('패널: 폭 200~600과 글자 100~150%에서 넘치거나 겹치지 않는
   await panel
     .getByRole('button', { name: '시험용 카드' })
     .evaluate((b) => (b as HTMLElement).click());
+
+  await expect(panel.locator('.training-compare')).toBeVisible();
 
   const found: Record<string, string[]> = {};
   for (const width of [200, 240, 280, 320, 480, 600])
@@ -190,14 +216,13 @@ test('패널: 폭 200~600과 글자 100~150%에서 넘치거나 겹치지 않는
 test('낮은 패널: 이벤트가 뜨면 추천 선택지가 스크롤 없이 보인다', async () => {
   const { app, panel, send, resize } = await openPanel();
   await resize(310, 136);
-  await send(SNAPSHOT, '.training-compare');
+  await send(SNAPSHOT, '.training-overlay__stats');
   const body = panel.locator('.training-overlay__body');
   await body.evaluate((e) => (e.scrollTop = 300));
   const label = '오늘은 푹 쉬면서 다음 레이스를 준비한다';
   await send(
     {
       ...SNAPSHOT,
-      trouble: undefined,
       cover: 'event',
       event: {
         title: '새해 첫 참배 — 트레이너와의 약속',

@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./overlay": "./src/overlay-entry.tsx"
+    "./overlay": "./src/overlay-entry.tsx",
+    "./selectors": "./src/selectors.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

@@ -26,6 +26,8 @@ const host = window.UmaOverlayHost;
 const send = (m: PanelOutbound) => host?.postMessage(JSON.stringify(m));
 
 let state: OverlayState | null = null;
+const expandedCbs = new Set<(on: boolean) => void>();
+let expanded = false;
 const stateCbs = new Set<(s: OverlayState) => void>();
 
 host?.addEventListener('message', (e) => {
@@ -36,6 +38,8 @@ host?.addEventListener('message', (e) => {
     applyColorMode(m.dark ? 'dark' : 'light');
     state = { open: m.open, clickThrough: m.clickThrough };
     for (const cb of stateCbs) cb(state);
+    expanded = m.expanded;
+    for (const cb of expandedCbs) cb(expanded);
   }
 });
 
@@ -82,11 +86,16 @@ mountTrainingOverlay(document.getElementById('overlay')!, platform, {
   // 빈 상태의 [앱 열기]: 네이티브가 패널을 접고 앱 화면을 앞으로
   onOpenApp: () => send({ type: 'open-app' }),
 });
-// 가져오기(실시간 인식) 중이면 위쪽에 상태 카드
+// 가져오기(실시간 인식) 중이면 상태 카드. 육성 화면을 읽는 중에 펴면 아래에 접어 둔다
 render(
   <ImportCard
     subscribe={(cb) => subscribePanel('imports', cb)}
     subscribeTraining={(cb) => subscribePanel('training', cb)}
+    subscribeExpanded={(cb) => {
+      expandedCbs.add(cb);
+      cb(expanded);
+      return () => void expandedCbs.delete(cb);
+    }}
     onPause={(paused) => send({ type: 'imports-pause', paused })}
     onApply={() => send({ type: 'imports-apply' })}
     onUndo={() => send({ type: 'imports-undo' })}

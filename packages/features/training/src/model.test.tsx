@@ -29,6 +29,7 @@ import {
   summarize,
   turnLabel,
 } from './model.ts';
+import { GimmickCards } from './Gimmicks.tsx';
 import { OverlayView } from './Overlay.tsx';
 import { m } from './messages.ts';
 
@@ -91,6 +92,8 @@ let seq = 0;
 const E = (key: string, body: TrainingEntryBody) =>
   ({ ...body, key, seq: ++seq, at: seq }) as TrainingEntry;
 const log = [
+  // 처음부터 본 육성
+  E('start', { kind: 'deck-seen', deck: {} }),
   E('deck', { kind: 'deck', deck: { trainee: '100101', supports: ['30001'] } }),
   E('hud:1', {
     kind: 'hud',
@@ -124,6 +127,8 @@ describe('육성 도우미 FeatureModule', () => {
       'training.myEvents',
       'training.ai',
       'training.aiDevice',
+      'training.faces',
+      'training.runFaces',
     ]);
   });
 });
@@ -284,8 +289,9 @@ describe('오버레이 화면', () => {
       attribution: '이벤트 데이터: 인벤 우마무스메 DB',
     });
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('클래식 4월 후반')).toBeTruthy();
+    expect(screen.getByText(/^클래식 4월 후반/)).toBeTruthy();
     expect(screen.getByText('지금 힘을 다 안 쓰는 게 좋아')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: `${m.now.hints} 1개` }));
     expect(screen.getByText('외장 탱크 Lv1')).toBeTruthy();
     expect(screen.getByText('이벤트 데이터: 인벤 우마무스메 DB')).toBeTruthy();
   });
@@ -499,7 +505,7 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
       />,
     );
     // 덱은 접힌 채 시작한다
-    fireEvent.click(screen.getByRole('button', { name: `${m.deckSkills.row} 4` }));
+    fireEvent.click(screen.getByRole('button', { name: `${m.deckSkills.row} 4개` }));
     fireEvent.click(screen.getByRole('button', { name: '서포트30001' }));
     expect(screen.getByText('좋은 출발')).toBeTruthy();
     expect(screen.getByText(m.deckSkills.acquired)).toBeTruthy();
@@ -565,6 +571,16 @@ describe('기믹 시점 공략(TRN-08)', () => {
     expect(gimmickCards(items, { scenarioId: null, turn: 25 })).toEqual([]);
     expect(gimmickCards(items, { scenarioId: 'mujinto', turn: null })).toEqual([]);
     expect(gimmickCards(null, { scenarioId: 'mujinto', turn: 25 })).toEqual([]);
+  });
+
+  it('마감이 있는 조건은 이름과 마감만 한 줄로 보이고, 추천 선택과 원문은 뺀다', () => {
+    const fans = g({ name: '팬 6만', timing: { kind: 'turns', from: 41, to: 51 }, deadline: true });
+    const cards = gimmickCards([fans], { scenarioId: 'mujinto', turn: 41 });
+    const { container } = render(<GimmickCards cards={cards} />);
+    const line = container.querySelector('p')!.textContent;
+    expect(line).toContain('팬 6만');
+    expect(line).toContain('시니어 2월 전반까지');
+    expect(container.querySelector('ol, a')).toBeNull();
   });
 
   it('오버레이에 카드: 첫 추천이 앞, 이유는 ⓘ, 원문 링크', () => {
@@ -732,10 +748,13 @@ describe('오버레이 UI 점검(#10·#21·#26)', () => {
   it('스탯·Pt 쉼표, 불확실 힌트는 ? 대신 확인 필요, 일시 정지면 [다시 시작]', () => {
     const onResume = vi.fn();
     render(<OverlayView snap={snap} clickThrough={false} onResume={onResume} />);
-    expect(screen.getByText('1,320 Pt')).toBeTruthy();
+    expect(screen.getByText('클래식 7월 전반, 1,320 Pt')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: m.panel.paused })).toBeTruthy();
     expect(screen.getByText('1,205')).toBeTruthy();
+    // 접은 행에서도 확인할 힌트가 있는지 안다
+    fireEvent.click(screen.getByRole('button', { name: `${m.now.hints} ${m.panel.unsure}` }));
     expect(screen.queryByText(/\?$/)).toBeNull();
-    expect(screen.getByText(/확인 필요/)).toBeTruthy();
+    expect(screen.getByText(/직선 가속/).textContent).toContain(m.hints.check);
     fireEvent.click(screen.getByRole('button', { name: m.resume }));
     expect(onResume).toHaveBeenCalled();
   });

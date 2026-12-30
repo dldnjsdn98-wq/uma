@@ -73,7 +73,14 @@ const skillColumns = (
     header: m.skills.col.zone,
     width: '9rem',
     phone: { under: 'name', label: true },
-    cell: (r) => <span class="uma-muted">{zoneText(r.v.zones, profile.course.distance)}</span>,
+    cell: (r) => (
+      <span class="uma-muted">
+        {/* 구간 하나(1672–2000m)는 두 줄로 갈라지지 않는다 */}
+        {zoneText(r.v.zones, profile.course.distance)
+          .split(' ')
+          .map((zone, i) => [i > 0 && ' ', <span class="goal-nowrap">{zone}</span>])}
+      </span>
+    ),
   },
 ];
 

@@ -157,7 +157,7 @@ describe('보내는 글', () => {
       - 목표 스탯은 육성이 끝날 때의 값이다. 지금 모자란 것은 당연하다.
 
       # 시나리오 규칙
-      - 건설 Pt는 훈련과 레이스로 얻고 휴식으로는 얻지 못한다. 평가회 전에 건설 계획을 채운다.
+      - 발전 Pt는 훈련과 레이스로 얻고 휴식으로는 얻지 못한다. 평가회 전에 건설 계획을 채운다.
       - 평가회는 데뷔하는 턴, 주니어 12월 후반, 클래식 6월·12월 후반, 시니어 6월 후반의 행동 뒤에 열리고 체력 20~30, 모든 스탯, 스킬 Pt를 준다. 육성이 끝날 때도 모든 스탯과 스킬 Pt가 오른다.
       - 섬 특훈은 실패하지 않고 체력을 쓰지 않는다. 우정 훈련이 3명 이상 모였을 때 쓰면 좋다.
       - 특훈권은 시니어 6월까지 한 장만 가질 수 있어, 있는데 새로 얻으면 버려진다. 클래식 여름 합숙이 시작되면 사라진다.
@@ -190,7 +190,7 @@ describe('보내는 글', () => {
       이번 턴의 시나리오 공략: 합숙 전 준비 # 할 일
 
       # 훈련
-      스피드: 상승 스피드 30, 파워 12, 스킬 Pt 5, 실패율 0%, 우정 훈련 2명, 건설 Pt 90, 그 뒤 특훈권까지 40, 섬 특훈의 우정 훈련 2명
+      스피드: 상승 스피드 30, 파워 12, 스킬 Pt 5, 실패율 0%, 우정 훈련 2명, 발전 Pt 90, 그 뒤 특훈권까지 40, 섬 특훈의 우정 훈련 2명
       지능: 상승 스피드 2, 지능 모름, 스킬 Pt 모름, 실패율 3%, 힌트 표시
       평가회까지: 6턴
 
@@ -216,6 +216,12 @@ describe('보내는 글', () => {
     expect(system).toContain('인자작이다');
     expect(input).not.toContain('목표 스탯');
     expect(input).toContain('\n아직 못 받은 힌트: 스킬 k, 스킬 n\n');
+  });
+  it('이어받은 육성이면 못 받은 힌트를 이미 받았을 수 있다고 알린다(T29)', () => {
+    const turns = [{ turn: 32, dateText: '클래식급 4월 후반' }] as never;
+    expect(ask(advice({ state: { ...state, turns } }))!.input).toContain(
+      '아직 못 받은 힌트(육성 중간부터 읽어 이미 받았을 수 있음): 스킬 k',
+    );
   });
   it('못 읽은 값은 모름이고, 목표의 주자가 아니면 목표 스탯이 없다', () => {
     const none = { energy: null, mood: null, skillPt: null, turnsLeft: null, goal: undefined };
@@ -263,6 +269,19 @@ describe('보내는 글', () => {
     );
     const goal = { text: null, status: 'short' as const, fansLeft: null };
     expect(ask(advice({}, { goal }))!.input).toContain('목표: 팬 수가 모자람(몇 명인지 모름)\n');
+  });
+  it('눌러 본 섬 특훈의 상승량도 읽은 만큼 보낸다', () => {
+    const at = (specialGains: AdviceInput['specialGains']) =>
+      ask(advice({ specialGains }))!
+        .input.split('\n')
+        .filter((l) => l.startsWith('섬 특훈('));
+    expect(at({ gains: [32, 24, null, 0, 34], skillPt: 45, buildPt: 88 })).toEqual([
+      '섬 특훈(눌러 봄): 상승 스피드 32, 스태미나 24, 파워 모름, 지능 34, 스킬 Pt 45, 발전 Pt 88',
+    ]);
+    expect(at({ gains: [32, 24, 1, 1, 34], skillPt: null })).toEqual([
+      '섬 특훈(눌러 봄): 상승 스피드 32, 스태미나 24, 파워 1, 근성 1, 지능 34, 스킬 Pt 모름',
+    ]);
+    expect(at(null)).toEqual([]);
   });
   it('안 눌러 본 훈련도 단추로 안 우정 훈련과 힌트 표시는 알린다', () => {
     const friendshipButtons = [true, false, true, false, false];

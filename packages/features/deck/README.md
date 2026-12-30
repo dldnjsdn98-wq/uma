@@ -2,7 +2,7 @@
 
 현재 목표(`@uma/feature-goal/selectors`의 `activeGoalProfile`)에서 흰 인자로 남길 핵심 스킬을 정하고, 보유·돌파(`@uma/feature-collection/selectors`의 `ownership`) 기준으로 서포트 6장(5장 보유 + 대여 1장)을 추천한다. 추천은 핵심 스킬을 가장 많이 챙기는 덱임을 보장한다(`bestDeck`). 계산은 `@uma/domain/deck`·`@uma/domain/support-perf`(순수 함수)에 있다.
 
-- 화면 `#/deck`: 인자작 덱(혈통서 선으로 카드 → 얻는 목표 스킬, 못 얻는 목표 스킬, 추가 후보, 고급) / 본육성 덱 / 인자 비교 / 성능 비교
+- 화면 `#/deck`: 인자작 덱(챙기는 스킬 수, 추천 바꿔 보기, 카드 6장, [이 덱 쓰기], 자세한 것과 추천 조건은 아래 행) / 본육성 덱 / 비교(인자, 카드 성능)
 - 받는 intent: `deck.designFor({ cardId, targetSkills? })` — 가계도의 '새로 육성할 개체'. targetSkills는 필수로 설계한다
 - 받는 intent: `deck.wantSkills({ skillIds }) => { added, unknown }` — 완성 주자 분석(T20)의 [덱에서 카드 찾기]. 챙길 스킬(60개까지)에 더하고 덱 화면의 '챙길 스킬로 카드 찾기'를 펼친다
 - 받는 intent: `deck.setFactorExcluded({ goalId, skillId, excluded })` — 인자 평가(T12)에서 고른, 그 목표의 인자작 덱에서만 뺄 스킬(FAC-12)

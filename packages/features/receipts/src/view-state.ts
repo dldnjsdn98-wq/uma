@@ -6,6 +6,7 @@ import type { MediaId } from '@uma/schema';
 import { toast } from '@uma/ui';
 import { addFiles, type AddResult } from './actions.ts';
 import { ERROR_MESSAGES, m } from './messages.ts';
+import { isCropped } from './presets.ts';
 import { runStitch, type RunErrorCode } from './run-stitch.ts';
 import { activeWork, deps, ensureWork } from './state.ts';
 import type { WorkEntry } from './store.ts';
@@ -35,6 +36,25 @@ async function fail(workId: string, code: RunErrorCode, entries: MediaId[]) {
   if (work) failure.value = { workId, input: signature(work), code, entries };
 }
 
+/** 영역 편집을 사용자가 열거나 닫았는지(작업마다). 정하지 않았으면 필요할 때 펼친다 */
+const cropChoice = signal<{ workId: string; open: boolean } | null>(null);
+
+export function setCropOpen(workId: string, open: boolean) {
+  cropChoice.value = { workId, open };
+}
+
+export function cropOpen(work: WorkEntry): boolean {
+  const choice = cropChoice.value;
+  if (choice?.workId === work.id) return choice.open;
+  return !work.value.result && (!!failureOf(work) || !work.value.entries.every(isCropped));
+}
+
+/** 사진을 고르면 그 사진의 영역을 보여 준다 */
+export function selectPhoto(workId: string, mediaId: MediaId) {
+  selected.value = mediaId;
+  setCropOpen(workId, true);
+}
+
 function report(r: AddResult) {
   if (r.added) toast.success(m.added(r.added));
   if (r.rejected) toast.error(m.rejected(r.rejected));
@@ -61,6 +81,7 @@ export function save<T>(p: Promise<T>): void {
 export async function run(workId: string) {
   const ctrl = new AbortController();
   running.value = ctrl;
+  cropChoice.value = null; // 성공하면 접히고, 실패하면 다시 펼쳐진다
   failure.value = null;
   try {
     const r = await runStitch(deps(), workId, ctrl.signal).catch(() => ({

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TrainingFacts, TurnChoice } from '@uma/domain/training-advice';
 import raceData from '../../../../data/generated/races.json';
 import type { Race } from '@uma/schema/data';
+import type { NoChoice } from '@uma/domain/training';
 import { choiceDiag, planDiag } from './advice-diag.ts';
 
 const RACES = raceData.items as unknown as Race[];
@@ -117,7 +118,13 @@ it('선택지는 이벤트의 id와 1부터 세는 번호로 적는다', () => {
     branched: false,
     harm: { chainEnds: null, statuses: [] },
   } as const;
-  expect(
-    choiceDiag('s30001-af8941e6', { ...advice, harm: { chainEnds: null, statuses: [] } }),
-  ).toBe('UmaCapture advice event=s30001-af8941e6 choice=2 why=energy');
+  const pick = { ...advice, harm: { chainEnds: null, statuses: [] } };
+  expect(choiceDiag('s30001-af8941e6', { pick, none: null })).toBe(
+    'UmaCapture advice event=s30001-af8941e6 choice=2 why=energy',
+  );
+  const none = (n: NoChoice) => choiceDiag('e', { pick: null, none: n });
+  expect(none({ why: 'same' })).toBe('UmaCapture advice event=e choice=n why=same');
+  expect(none({ why: 'unread', what: 'energy' })).toContain(' choice=n why=unread:energy');
+  expect(none({ why: 'harm', of: 'stat', harm: pick.harm })).toContain(' choice=n why=harm:stat');
+  expect(none({ why: 'trade', of: 'bond', lose: 'energy' })).toContain(' why=trade:bond<energy');
 });

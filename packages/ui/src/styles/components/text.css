@@ -2,6 +2,22 @@
 .uma-muted {
   color: var(--uma-text-muted);
 }
+/* 글자 크기 유틸(T30): 기능 CSS는 글자 크기를 정하지 않으므로 역할로 고른다. 색은 바꾸지 않는다 */
+.uma-heading {
+  font-size: var(--uma-text-lg);
+  font-weight: var(--uma-weight-bold);
+  line-height: 1.4;
+}
+.uma-body {
+  font-size: var(--uma-text-md);
+}
+.uma-caption {
+  font-size: var(--uma-text-xs);
+}
+/* 오르는 양(+44)처럼 좋은 쪽으로 바뀌는 수. 부호나 글자를 함께 쓴다(색만으로 알리지 않는다) */
+.uma-ok {
+  color: var(--uma-ok);
+}
 .uma-strong {
   font-weight: var(--uma-weight-strong);
 }

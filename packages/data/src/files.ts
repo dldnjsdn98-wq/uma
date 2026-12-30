@@ -17,6 +17,8 @@ export const DATA_FILES = {
     path: 'support-performance-detail.json',
     schema: S.SupportPerformanceDetailFile,
   },
+  /** 가진 스킬의 수만큼 강해지는 고유 효과(T07·T21) */
+  supportSkillBonus: { path: 'support-skill-bonus.json', schema: S.SupportSkillBonusFile },
   /** 이벤트 선택지가 부딪치는 서포트의 스킬 묶음(T07 추천 덱) */
   supportSkillOptions: { path: 'support-skill-options.json', schema: S.SupportSkillOptionsFile },
   affinity: { path: 'affinity.json', schema: S.AffinityFile },
@@ -56,6 +58,7 @@ export function schemaForPath(path: string): z.ZodTypeAny | null {
   if (/^guides\/[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(path)) return S.GuideFile;
   if (/^events\/(support|chara)\/\d+\.json$/.test(path)) return S.TrainingEventsFile;
   if (path === TRAINING_EVENTS_COMMON_PATH) return S.TrainingEventsCommonFile;
+  if (path === SCENARIO_EVENTS_PATH) return S.ScenarioEventsFile;
   return null;
 }
 
@@ -66,3 +69,5 @@ export const trainingEventsPath = (kind: 'support' | 'chara', id: string): strin
   `events/${kind}/${id}.json`;
 /** 공통 육성 이벤트. 로더 밖에서 직접 읽지 말고 `client.trainingEvents('common')`을 쓴다 */
 export const TRAINING_EVENTS_COMMON_PATH = 'events/common.json';
+/** 시나리오 이벤트. `client.trainingEvents('scenario')`로 읽는다 */
+export const SCENARIO_EVENTS_PATH = 'events/scenario.json';

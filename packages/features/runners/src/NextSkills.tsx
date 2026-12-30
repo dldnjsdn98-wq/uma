@@ -1,8 +1,8 @@
+import type { ComponentChildren } from 'preact';
 import type { MissingSkill, RunnerAnalysis } from '@uma/domain/runner-analysis';
 import { Badge, Collapsible, HelpIcon } from '@uma/ui';
 import type { SkillIndex } from '@uma/domain/skills';
 import type { Goal } from '@uma/schema/goal';
-import { DeckButton } from './DeckButton.tsx';
 import { m } from './messages.ts';
 import { basisText, type SkillNames } from './view.ts';
 
@@ -18,19 +18,23 @@ function MissingRow({
   names: SkillNames;
   index: SkillIndex;
 }) {
-  const { state, lowerId } = skill;
+  const { state, lowerId, trigger, grade } = skill;
   // 계승 고유는 카드로 얻을 수 없어 덱으로도 넘기지 않는다
   const inherit = index.byId(skill.skillId)?.kind === 'inherited';
+  const note = inherit ? m.next.inherit : state === 'lower-only' && m.next.lowerOnly;
   return (
     <li class="uma-row">
       <span class="uma-row__main">
         {names(skill.skillId)}
         {lowerId && <span class="uma-row__desc">{m.next.has(names(lowerId))}</span>}
       </span>
-      <span class="uma-row__meta">{inherit ? m.next.inherit : m.next.state[state]}</span>
-      <Badge tone={skill.trigger || skill.grade === 'required' ? 'accent' : 'neutral'}>
-        {skill.trigger ? m.next.trigger : m.next.grades[skill.grade]}
-      </Badge>
+      {note && <span class="uma-row__meta">{note}</span>}
+      {/* 배지는 먼저 챙길 것에만 둔다. 나머지는 모두 핵심이다 */}
+      {trigger || grade === 'required' ? (
+        <Badge tone="accent">{trigger ? m.next.trigger : m.next.grades[grade]}</Badge>
+      ) : (
+        <span class="uma-row__meta">{m.next.grades[grade]}</span>
+      )}
     </li>
   );
 }
@@ -41,27 +45,30 @@ export function NextSkills({
   pace,
   names,
   index,
+  action,
 }: {
   analysis: Pick<RunnerAnalysis, 'missing' | 'hasSkills' | 'coverage' | 'guideKind'>;
   pace: Goal['pace'];
   index: SkillIndex;
   names: SkillNames;
+  /** 제목 옆 버튼 */
+  action?: ComponentChildren;
 }) {
   const rest = missing.slice(TOP);
   const rows = (list: readonly MissingSkill[]) => (
-    <ul class="uma-rows">
+    <ul class="uma-rows uma-rows--plain">
       {list.map((s) => (
         <MissingRow key={s.skillId} skill={s} names={names} index={index} />
       ))}
     </ul>
   );
   return (
-    <section class="runners-section" aria-labelledby="runners-next" data-testid="runner-next">
+    <section aria-labelledby="runners-next" data-testid="runner-next">
       <div class="runners-row runners-row--spread">
-        <h2 id="runners-next" class="uma-section-title">
+        <h2 id="runners-next" class="uma-heading">
           {m.next.title}
         </h2>
-        {hasSkills && <DeckButton missing={missing} index={index} />}
+        {action}
       </div>
       {guideKind && (
         <span class="runners-row uma-muted" data-testid="runner-basis">
@@ -75,9 +82,14 @@ export function NextSkills({
         <p class="uma-muted runners-text">{m.next.none}</p>
       ) : (
         <>
+          {coverage.core.total > 0 && (
+            <p class="uma-muted runners-text">
+              {m.next.coverage(coverage.core.have, coverage.core.total)}
+            </p>
+          )}
           {rows(missing.slice(0, TOP))}
           {rest.length > 0 && (
-            <Collapsible title={m.next.more(coverage.core.have, coverage.core.total)}>
+            <Collapsible look="row" plain title={m.next.more} value={m.many(rest.length)}>
               {rows(rest)}
             </Collapsible>
           )}

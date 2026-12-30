@@ -1,44 +1,93 @@
 /* 배치만(색·글꼴·모서리는 @uma/ui 토큰과 컴포넌트) */
 .receipts-page {
   display: grid;
-  gap: var(--uma-space-4);
+  gap: var(--uma-space-8);
+  align-items: start;
 }
-.receipts-bar,
-.receipts-bar__badge,
-.receipts-photos__head,
-.receipts-crop__presets,
-.receipts-summary,
+.receipts-now,
+.receipts-result,
+.receipts-edit {
+  min-width: 0;
+}
+.receipts-now .uma-page-header {
+  margin-bottom: var(--uma-space-2);
+}
+.receipts-status:not(:empty) {
+  margin-bottom: var(--uma-space-4);
+  word-break: keep-all;
+}
+.receipts-actions {
+  display: grid;
+  gap: var(--uma-space-2);
+  margin-top: var(--uma-space-4);
+}
+/* 순서 한 줄, 뺀 것·크기 한 줄. 사유 다음 줄에 확인할 사진 */
+.receipts-summary > .uma-muted,
+.receipts-status__photos {
+  display: block;
+}
+/* 덩어리 사이는 넓게, 안은 좁게 */
+.receipts-edit {
+  display: grid;
+  gap: var(--uma-space-6);
+}
+.receipts-note {
+  margin: 0;
+}
+.receipts-section {
+  display: grid;
+  gap: var(--uma-space-3);
+  min-width: 0;
+}
+.receipts-head,
+.receipts-line,
 .receipts-seam {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--uma-space-2);
 }
-.receipts-spacer {
+.receipts-head {
+  justify-content: space-between;
+}
+.receipts-head > h2 {
+  margin: 0;
+}
+.receipts-mode {
+  flex-wrap: nowrap;
+}
+.receipts-mode > :first-child {
   flex: 1;
+  min-width: 0;
 }
-.receipts-bar .uma-select {
-  width: auto;
-  max-width: 22em;
+.receipts-output {
+  max-height: 50vh;
+  overflow: auto;
 }
-.receipts-grid {
-  display: grid;
-  grid-template-columns: minmax(300px, 400px) 1fr;
-  gap: var(--uma-space-4);
-  align-items: start;
-}
-@media (max-width: 860px) {
-  .receipts-grid {
-    grid-template-columns: 1fr;
+/* 태블릿: 한 단을 묶는다. 넓은 화면: 왼쪽에 할 일과 사진, 오른쪽에 합친 그림 */
+@media (min-width: 641px) {
+  .receipts-page {
+    max-width: 36rem;
   }
 }
-.receipts-side,
-.receipts-photos,
-.receipts-crop,
-.receipts-result {
-  display: grid;
-  gap: var(--uma-space-3);
-  min-width: 0;
+@media (min-width: 1024px) {
+  .receipts-output {
+    max-height: 80vh;
+  }
+  .receipts-page {
+    grid-template: 'now result' auto 'edit result' 1fr / minmax(0, 26rem) minmax(0, 1fr);
+    column-gap: var(--uma-space-12);
+    max-width: none;
+  }
+  .receipts-now {
+    grid-area: now;
+  }
+  .receipts-result {
+    grid-area: result;
+  }
+  .receipts-edit {
+    grid-area: edit;
+  }
 }
 .receipts-photos__list {
   display: grid;
@@ -57,9 +106,12 @@
 .receipts-row.is-skipped .receipts-thumb {
   opacity: 0.4;
 }
-.receipts-row__name {
+.receipts-row__main {
+  display: grid;
   flex: 1;
   min-width: 0;
+}
+.receipts-row__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -87,7 +139,7 @@
 }
 .receipts-crop__body {
   display: grid;
-  grid-template-columns: minmax(120px, 160px) 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
   gap: var(--uma-space-3);
   align-items: start;
 }
@@ -98,21 +150,13 @@
 }
 .receipts-crop__field {
   display: grid;
-  grid-template-columns: 4em 1fr auto;
+  grid-template-columns: minmax(3.5em, max-content) 1fr auto;
   align-items: center;
   gap: var(--uma-space-2);
-}
-.receipts-output {
-  max-height: 70vh;
-  overflow: auto;
 }
 .receipts-output img {
   display: block;
   max-width: min(100%, 540px);
   height: auto;
   margin: 0 auto;
-}
-/* 좁은 화면: 제목은 한 줄로 두고 동작 버튼이 다음 줄로 내려간다 */
-.receipts-page .uma-page-header__title {
-  flex: 1 0 auto;
 }

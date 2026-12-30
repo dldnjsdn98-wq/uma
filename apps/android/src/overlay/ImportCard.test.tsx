@@ -18,6 +18,7 @@ const status = {
 function setup() {
   let push: (d: unknown) => void = () => {};
   let training: (d: unknown) => void = () => {};
+  let expand: (on: boolean) => void = () => {};
   const onPause = vi.fn();
   const onApply = vi.fn();
   const onUndo = vi.fn();
@@ -32,6 +33,10 @@ function setup() {
         training = cb;
         return () => {};
       }}
+      subscribeExpanded={(cb) => {
+        expand = cb;
+        return () => {};
+      }}
       onPause={onPause}
       onApply={onApply}
       onUndo={onUndo}
@@ -41,6 +46,7 @@ function setup() {
   return {
     push: (d: unknown) => act(() => push(d)),
     training: (d: unknown) => act(() => training(d)),
+    expand: (on: boolean) => act(() => expand(on)),
     onPause,
     onApply,
     onUndo,
@@ -173,7 +179,7 @@ describe('본인 인자 저장(T19b)', () => {
     push({ ...status, own });
     fireEvent.click(save());
     push({ ...status, own: { ...own, ready: 0 }, outcome: outcome({ count: 7, skipped: 2 }) });
-    expect(screen.getByRole('status').textContent).toBe('인자 7개 저장됨');
+    expect(screen.getByRole('status').textContent).toBe('인자 7개를 저장했어요');
     expect(screen.getByText('확실하지 않은 2줄은 앱에 남겼어요')).toBeTruthy();
     wait(700);
     expect(button('본인 인자 저장')).toBeNull();
@@ -198,7 +204,7 @@ describe('본인 인자 저장(T19b)', () => {
   });
 
   it.each<[Partial<OwnOutcome>, string]>([
-    [{ count: 3, partial: true }, '인자 3개만 저장됨'],
+    [{ count: 3, partial: true }, '인자 3개만 저장했어요'],
     [{ ok: false }, '저장하지 못했어요'],
     [{ did: 'undo', ok: false }, '되돌리지 못했어요'],
     [{ did: 'undo', kept: 1 }, '고치셨거나 쓰고 있는 인자는 그대로 두었어요'],
@@ -259,7 +265,7 @@ describe('본인 인자 저장(T19b)', () => {
     const slot = save();
     fireEvent.click(slot);
     push({ ...status, own: { ...own, ready: 0, saved: true }, outcome: outcome({ count: 7 }) });
-    expect(screen.getByRole('status').textContent).toBe('인자 7개 저장됨');
+    expect(screen.getByRole('status').textContent).toBe('인자 7개를 저장했어요');
     expect(save()).toBe(slot); // 같은 자리에 같은 단추
     fireEvent.click(save());
     expect(button('되돌리기')).toBeNull();
@@ -280,7 +286,7 @@ describe('본인 인자 저장(T19b)', () => {
     push({ ...status, own: { ...saved, name: null, check: 5 }, outcome: outcome({ count: 21 }) });
     expect(screen.queryByRole('group')).toBeNull();
     push({ ...status, own: saved, outcome: outcome({ id: 2, count: 3 }) });
-    expect(screen.getByRole('status').textContent).toBe('인자 3개 저장됨');
+    expect(screen.getByRole('status').textContent).toBe('인자 3개를 저장했어요');
   });
 
   it('닫지 않은 결과는 다른 화면에서 1분이 지나면 접힌다. 그 화면에 있거나 돌아오면 남는다(D374)', () => {
@@ -313,5 +319,49 @@ describe('본인 인자 저장(T19b)', () => {
     expect(button('본인 인자 저장')).toBeNull();
     training({ v: 1, event: null });
     expect(button('본인 인자 저장')).toBeTruthy();
+  });
+});
+
+describe('육성 화면을 읽는 중에 편 패널(T28 G4)', () => {
+  const low = () => document.body.classList.contains('imports-low');
+  const training = { ...status, screen: '육성', training: true };
+  const own = { name: null, ready: 7, check: 0 };
+
+  it('아래에 한 줄로 접히고, 누르면 펴진다', () => {
+    const { push, expand } = setup();
+    push(training);
+    expand(true);
+    expect(low()).toBe(true);
+    const fold = screen.getByRole('button', { name: /가져오기/ });
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(fold.textContent).toBe('가져오기6종');
+    expect(screen.queryByRole('button', { name: '일시정지' })).toBeNull();
+    fireEvent.click(fold);
+    expect(screen.getByRole('button', { name: '일시정지' })).toBeTruthy();
+    expect(screen.getByText('육성')).toBeTruthy();
+    // 접었다 펴면 다시 한 줄이다
+    expand(false);
+    expand(true);
+    expect(screen.queryByRole('button', { name: '일시정지' })).toBeNull();
+  });
+
+  it('차례는 펼 때 정하고, 펴 있는 동안에는 바뀌지 않는다', () => {
+    const { push, expand } = setup();
+    push(status);
+    expand(true);
+    push(training);
+    expect(low()).toBe(false);
+    expand(false);
+    expect(low()).toBe(true);
+    expand(true);
+    push({ ...status, screen: '인자 상세', own });
+    expect(low()).toBe(true);
+    // 아래에 둔 채로도 저장할 것이 있다고 알린다
+    expect(screen.getByRole('button', { name: /본인 인자/ })).toBeTruthy();
+    expand(false);
+    expect(low()).toBe(false);
+    expect(screen.getByRole('button', { name: '본인 인자 저장' })).toBeTruthy();
+    push({ ...status, running: false });
+    expect(low()).toBe(false);
   });
 });

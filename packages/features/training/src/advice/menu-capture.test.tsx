@@ -5,12 +5,12 @@
  */
 import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import sharp from 'sharp';
 import type * as CaptureNs from '@uma/capture';
 import type { FrameSource, NormRect, RecognitionEvent } from '@uma/capture';
-import type { OverlayOutline, Platform } from '@uma/platform';
+import type { BubbleLine, OverlayOutline, Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
 import type { TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
@@ -18,6 +18,7 @@ import { createMemoryBackend, createStorage } from '@uma/storage';
 import type { RgbaImage } from '@uma/vision';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
+import truth148 from '../../../../../fixtures/capture/tablet/truth-148.json';
 import events from '../../../../../fixtures/capture/tablet/truth.json';
 import { watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
@@ -40,6 +41,8 @@ vi.mock('../data.ts', async () => {
     loadDeckEvents: async () => {},
     titleLookup: signal(() => []),
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined, supportName: () => undefined },
   };
 });
@@ -131,6 +134,8 @@ let S: typeof StateNs;
 let snap: OverlaySnapshot | null = null;
 /** 게임 화면 위에 그려 둔 테두리(T26) */
 let drawn: readonly OverlayOutline[] = [];
+/** 버블 옆 한 줄 */
+let said: BubbleLine | null = null;
 
 beforeAll(async () => {
   const storage = createStorage(createMemoryBackend());
@@ -146,7 +151,10 @@ beforeAll(async () => {
         drawn = list;
         return true;
       },
-      setBubbleLine: async () => true,
+      setBubbleLine: async (line: BubbleLine | null) => {
+        said = line;
+        return true;
+      },
       onOutlinesLost: () => () => {},
     },
   } as unknown as Platform;
@@ -208,6 +216,8 @@ const set = (k: 'a' | 'b') => TRAININGS.map((t) => `tablet_train_${k}_${t}.jpg`)
 const table = () => {
   cleanup();
   render(<OverlayView snap={snap} clickThrough={false} />);
+  const row = screen.queryByRole('button', { name: new RegExp(`^${m.advice.compare.row}`) });
+  if (row) fireEvent.click(row);
   return screen
     .queryAllByRole('row')
     .slice(1)
@@ -226,7 +236,13 @@ const want = (k: 'a' | 'b') =>
   set(k).map((name, i) => {
     const t = truth.menus[name as keyof typeof truth.menus];
     const sum = t.gains.reduce((a, b) => a + b, 0);
-    return [SHORT[i]! + MARKS[k][i]!, ...t.gains.map(String), String(sum), `${t.failRate}%`];
+    return [
+      SHORT[i]! + MARKS[k][i]!,
+      ...t.gains.map(String),
+      String(t.gainSkillPt),
+      String(sum),
+      `${t.failRate}%`,
+    ];
   });
 
 describe('훈련 비교: 실기기 캡처에서 표까지', () => {
@@ -339,6 +355,29 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     30_000,
   );
 
+  it('섬 특훈을 고른 화면에서 상승량과 발전 Pt가 표의 줄까지 이어진다', async () => {
+    const name = 'tablet_island148_17_special.jpg';
+    await read(name);
+    const t = truth148.islandSpecial[name];
+    const { specialGains, noteTrainingMenu } = await import('./menu-reads.ts');
+    const got = specialGains.value!;
+    const gains = t.gains.map((g, i) => g + t.extraGains[i]!);
+    expect(got).toMatchObject({
+      gains,
+      skillPt: t.skillPt + t.extraSkillPt,
+      buildPt: t.buildPt,
+    });
+    noteTrainingMenu(
+      { selected: 'speed', gains: [10, 0, 0, 0, 0], skillPt: 5, failRate: 0 },
+      got.turn,
+    );
+    expect(table().at(-1)!.slice(0, 7)).toEqual([
+      '섬 특훈',
+      ...gains.map(String),
+      String(got.skillPt),
+    ]);
+  }, 30_000);
+
   it('두 세트를 이어 읽으면 뒤의 턴 것만 남는다', async () => {
     await read(...set('a'), ...set('b').slice(0, 2));
     expect(table()).toEqual([
@@ -373,6 +412,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     const agree = { stats: [2, 2, 2, 2, 2], skillPt: 2 };
     pipe.send({ ...fresh, key: 'h8', agree });
     menus.forEach(pipe.send);
+    const gains = [32, 24, 32, 18, 34];
+    pipe.send({ type: 'training-special', at: 0, key: 'm9:special', gains, skillPt: 45 });
     expect(table()).toEqual([]);
     const before = S.activeId.value;
     pipe.send({ ...fresh, key: 'h9', skillPt: 121, agree });
@@ -382,6 +423,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     watchFrame('training-hud', null);
     menus.forEach(pipe.send);
     expect(table().slice(0, 2)).toEqual(want('b').slice(0, 2));
+    // 기다리는 동안 받은 섬 특훈도 넘어간 뒤에 보인다
+    expect(table().at(-1)!.slice(0, 6)).toEqual(['섬 특훈', ...gains.map(String)]);
   }, 30_000);
 
   it('기다리는 중에 사용자가 새 육성을 시작하면 바로 다시 받는다', async () => {
@@ -493,6 +536,19 @@ describe('추천을 게임 화면 위에: 실기기 캡처에서 setOutlines까�
     expect(drawn).toEqual([]);
     const spots = pipe.events.filter((e) => (e as RecognitionEvent).type === 'training-spots');
     expect(spots.at(-1)).toMatchObject({ screen: null });
+  }, 30_000);
+
+  it('메인에서 읽은 단추 자리가 한 줄까지 이어진다(D393)', async () => {
+    S.setRaceEntries([{ turn: 17, raceId: '1' }]);
+    screenDate.text = '주니어급 9월 전반';
+    await play(Array.from({ length: 6 }, () => ({ name: 'tablet_main152_race_gain.jpg' })));
+    const spots = pipe.events.findLast(
+      (e): e is Extract<RecognitionEvent, { type: 'training-spots' }> =>
+        (e as RecognitionEvent).type === 'training-spots',
+    );
+    expect(spots?.soft).toHaveLength(14);
+    await vi.waitFor(() => expect(said?.text).toMatch(/^추천: 레이스/));
+    expect(said?.soft).toEqual(spots!.soft);
   }, 30_000);
 
   it('덱에서 정한 선택지에 두르고, 다른 화면으로 가면 지운다', async () => {

@@ -9,6 +9,12 @@
   font-size: var(--uma-text-sm);
   transition: border-color var(--uma-duration-fast) var(--uma-ease);
 }
+@media (pointer: coarse) {
+  .uma-input,
+  .uma-select {
+    min-height: var(--uma-touch-min);
+  }
+}
 .uma-input::placeholder {
   color: var(--uma-text-subtle);
 }
@@ -46,7 +52,8 @@
   pointer-events: none;
 }
 .uma-search .uma-input {
-  padding-left: 34px;
+  /* 글자를 키우면 돋보기도 커진다 */
+  padding-left: max(34px, calc(16px + 1.15em));
   padding-right: 34px;
 }
 .uma-search .uma-input::-webkit-search-cancel-button {

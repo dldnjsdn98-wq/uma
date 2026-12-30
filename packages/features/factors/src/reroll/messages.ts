@@ -1,4 +1,4 @@
-import { REROLL_CLOSE_POINTS, type RerollPickReason } from '@uma/domain/factors';
+import { REROLL_CLOSE_POINTS, type RerollPassed, type RerollPickReason } from '@uma/domain/factors';
 
 /** 까닭 하나의 두 모양: 뒤에 다른 까닭이 이어질 때와 끝날 때 */
 function reasonText(r: RerollPickReason): [string, string] {
@@ -22,8 +22,7 @@ function reasonText(r: RerollPickReason): [string, string] {
           : r.by === 'stars'
             ? [`유효 스킬의 별이 ${r.count}개 더 많`]
             : ['유효 스킬이 더 좋'];
-      const names = r.names.slice(0, 2).join(', ');
-      return [`${what}고`, `${what}아요${names && `(${names})`}`];
+      return [`${what}고`, `${what}아요`];
     }
     case 'stats':
       return [
@@ -40,6 +39,40 @@ function reasonText(r: RerollPickReason): [string, string] {
   }
 }
 
+/** 견준 회차에 없는 유효 스킬. 수의 차이(더 많은 종 수)와 섞이지 않게 따로 말한다 */
+function onlyHere(names: readonly string[], versus: number | null): string {
+  if (!names.length) return '';
+  const rest = names.length > 2 ? ` 외 ${names.length - 2}종` : '';
+  return `. ${versus === null ? '추천' : rm.round(versus)}에 없는 것: ${names.slice(0, 2).join(', ')}${rest}`;
+}
+
+/** 유효 스킬이 가장 많은 회차가 추천이 아닌 까닭 */
+function behindText(r: RerollPickReason): string {
+  switch (r.kind) {
+    case 'met':
+      return `조건 인자는 ${r.met}/${r.total}만 채웠어요`;
+    case 'lacking':
+      return `조건 인자의 별이 ${r.stars}개 모자라요`;
+    case 'skills':
+      return r.by === 'stars'
+        ? `별은 추천이 ${r.count}개 더 많아요`
+        : '스킬 가치는 추천이 더 높아요';
+    case 'stats':
+      return `청인자는 추천(${r.factor} ${r.stars}★)이 더 좋아요`;
+    case 'aptitude':
+      return `적인자는 추천(${r.factor} ${r.stars}★)이 더 맞아요`;
+    case 'unique':
+      return '고유·시나리오 인자는 추천이 더 좋아요';
+  }
+}
+
+/** 회차 이름의 마지막 글자(인자, 일, 이, 삼 …)에 받침이 있는지 */
+const closed = (round: number) => round !== 0 && '013678'.includes(String(round).at(-1)!);
+const withJosa = (round: number, a: string, b: string) => rm.round(round) + (closed(round) ? a : b);
+/** roundList 뒤에 붙는 '이/가'. 넷부터는 '외 n개'로 끝난다 */
+const lastJosa = (rounds: readonly number[]) =>
+  rounds.length <= 3 && closed(rounds.at(-1)!) ? '이' : '가';
+
 const roundList = (rounds: readonly number[]) =>
   rounds.slice(0, 3).map(rm.round).join(', ') +
   (rounds.length > 3 ? ` 외 ${rounds.length - 3}개` : '');
@@ -53,9 +86,9 @@ export const rm = {
   add: '새 육성',
   read: '화면에서 읽기',
   defaultName: '육성 결과',
-  empty: '모아 둔 육성 결과가 없어요',
+  empty: '아직 모아 둔 육성 결과가 없어요',
   notFound: '재획득 묶음을 찾을 수 없어요',
-  failed: '저장하지 못했어요. 다시 시도하세요',
+  failed: '저장하지 못했어요. 다시 시도해 주세요',
   name: '육성 이름',
   round: (n: number) => (n === 0 ? '기존 인자' : `재획득 ${n}`),
   /** 폰의 인자별 표: 열이 좁아 숫자만 적는다(뜻은 phoneLegend) */
@@ -64,7 +97,7 @@ export const rm = {
   phoneLegend: (unsure: boolean) =>
     `숫자 열은 재획득 회차${unsure ? ', ?는 별 수를 모르거나 엇갈린 인자' : ''}`,
   addRound: (n: number) => `${rm.round(n)} 추가`,
-  noRounds: '회차를 추가하고 인자를 넣으세요',
+  noRounds: '처음 받은 인자부터 넣어 주세요',
   col: {
     name: '육성',
     rounds: '회차',
@@ -103,11 +136,12 @@ export const rm = {
   keep: '남긴 회차로 표시',
   unkeep: '표시 해제',
   register: '개체로 등록',
-  registered: '개체로 등록됨',
+  registered: '개체로 등록했어요',
   openIndividual: '개체 열기',
-  noRequired: '조건 인자를 정하지 않았어요',
-  required: (n: number) => `조건 인자 ${n}종 기준`,
-  criteria: '기준',
+  noRequired: '없음',
+  criteria: '조건 인자',
+  criteriaNote: '꼭 남길 인자를 정하면 먼저 견줘요',
+  settings: '비교 조건',
   lack: (name: string, actual: number | null, stars: number) =>
     actual === null ? `${name} ?/${stars}★` : `${name} ${actual}/${stars}★`,
   types: (n: number) => `${n}종`,
@@ -117,17 +151,27 @@ export const rm = {
   /** 회차 추천 */
   pick: {
     label: '회차 추천',
-    title: (round: number): string => `추천: ${rm.round(round)}`,
-    none: '추천',
+    title: (round: number): string => `${withJosa(round, '을', '를')} 추천해요`,
+    none: '추천까지 조금 남았어요',
     /** versus: 견준 회차. 모든 회차보다 앞선 까닭이면 null */
-    reasons: (reasons: readonly RerollPickReason[], versus: number | null): string =>
-      (versus === null ? '' : `${rm.round(versus)}보다 `) +
-      reasons.map((r, i) => reasonText(r)[i === reasons.length - 1 ? 1 : 0]).join(' '),
+    reasons: (reasons: readonly RerollPickReason[], versus: number | null): string => {
+      const last = reasons.at(-1);
+      return (
+        (versus === null ? '' : `${rm.round(versus)}보다 `) +
+        reasons.map((r) => reasonText(r)[r === last ? 1 : 0]).join(' ') +
+        (last?.kind === 'skills' ? onlyHere(last.names, versus) : '')
+      );
+    },
+    mostSkills: ({ types, behind }: RerollPassed): string =>
+      `유효 ${types}종으로 가장 많지만 ${behindText(behind)}`,
+    passed: (round: number, why: string): string => `${rm.round(round)}: ${why}`,
     alternative: (round: number, why: string): string => `대안: ${rm.round(round)}. ${why}`,
-    close: (rounds: readonly number[]): string => `비슷한 회차: ${roundList(rounds)}`,
+    close: (rounds: readonly number[]): string =>
+      `${roundList(rounds)}${lastJosa(rounds)} 비슷해요`,
     closeScore: `목표 점수 차이가 ${REROLL_CLOSE_POINTS}점 이하예요`,
     closeRequired: '조건 인자를 똑같이 채웠어요. 목표를 정하면 더 견줘요',
-    leading: (rounds: readonly number[]): string => `앞선 회차: ${roundList(rounds)}`,
+    leading: (rounds: readonly number[]): string =>
+      `${roundList(rounds)}${lastJosa(rounds)} 앞서 있어요`,
     check: (checks: readonly { round: number; name: string }[]): string =>
       `${rm.round(checks[0]!.round)}의 ${checks[0]!.name} 별${
         checks.length > 1 ? ` 외 ${checks.length - 1}개` : ''
@@ -145,6 +189,6 @@ export const rm = {
   remove: '묶음 삭제',
   removeConfirm: (name: string) => `'${name}' 묶음과 회차 기록을 삭제할까요?`,
   removeKeepsIndividual: '등록한 개체는 남아요',
-  removed: '삭제됨',
+  removed: '삭제했어요',
   cancel: '취소',
 };

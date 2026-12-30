@@ -6,15 +6,18 @@
  */
 import type { RecognitionEvent } from '@uma/schema/capture';
 import {
+  binarizeForOcr,
   colorDistance,
   regionSignature,
+  resizeRgba,
   signatureMaxDiff,
   type Rect,
   type RgbaImage,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import { similarity } from './support-name.ts';
-import { attempt, CHANGED, covered, readRegion, voteKey } from './training-region.ts';
+import { attempt, CHANGED, cleanOcrText, covered, readRegion, voteKey } from './training-region.ts';
+import type { PickedRows } from './training-skills.ts';
 
 /** 자리의 단위는 게임 열 폭, 가로는 열 왼쪽에서(태블릿 실측). 세로는 창마다 달라 제목 띠부터 찾는다 */
 const TITLE = { green: [125, 203, 8] as const, height: 0.082, sideX: 0.13, sideWidth: 0.12 };
@@ -99,40 +102,96 @@ const DONE_WITHIN_MS = 2000;
  * 본 것일 수 있다. 이보다 훨씬 길면 그 사이를 못 본 것이라 믿지 않는다
  */
 const CONFIRM_GAP_MS = 4000;
+/** 확인 창의 카드 자리를 한 번 본 것 */
+interface List {
+  sig: Uint8Array;
+  /** 카드의 윗변과, 읽은 카드의 이름 */
+  tops: readonly number[];
+  read: Map<number, string>;
+  /** 글자로 못 읽은 횟수와 아직 못 읽은 카드 수 */
+  tries: number;
+  left: number;
+  /** 모두 몇 장인지. 모르면 null */
+  total: number | null;
+  /** 카드마다 이름 글자가 차지한 폭(이름 칸 높이 대비) */
+  widths: Map<number, number>;
+}
+
+/**
+ * 카드를 모두 본 확인 창에서 카드마다 읽은 이름들. 창이 나타나거나 닫히며 흐려진 프레임은 같은 카드를 다르게 읽는다: 읽은 이름을
+ * 모두 배운 것으로 치면 카드보다 많아진다(D391)
+ */
+interface WholeList {
+  /** 이 모양을 본 프레임 수 */
+  frames: number;
+  /** 카드마다 이름 키 → 원문과 그렇게 보인 프레임 수 */
+  cards: Map<string, { text: string; frames: number }>[];
+}
+
+type Vote = [key: string, seen: { text: string; frames: number }];
+
+/**
+ * 이름 칸에서 글자가 있는 가로 자리(px). 없으면 null. 왼쪽부터 보다가 글자 높이의 두 배 넘게 비면 끝으로 본다
+ */
+function textSpan(img: RgbaImage): { from: number; to: number } | null {
+  const bin = binarizeForOcr(img);
+  const pad = 8;
+  const k = (bin.width - pad * 2) / img.width;
+  const gap = (bin.height - pad * 2) * 2;
+  let from = -1;
+  let to = -1;
+  for (let x = pad; x < bin.width - pad; x++) {
+    let ink = false;
+    for (let y = pad; y < bin.height - pad && !ink; y++)
+      ink = bin.data[(y * bin.width + x) * 4]! < 128;
+    if (ink) {
+      if (from < 0) from = x;
+      to = x;
+    } else if (from >= 0 && x - to > gap) break;
+  }
+  return from < 0 ? null : { from: (from - pad) / k, to: (to + 1 - pad) / k };
+}
+
+/** 글자 수에 견준 폭: 빈칸은 반 글자로 센다 */
+const lettersIn = (name: string) =>
+  [...name.trim()].reduce((n, c) => n + (/\s/.test(c) ? 0.5 : 1), 0);
+/** 한 글자의 폭(이름 칸 높이 대비. 태블릿 실측: 0.60~0.61, 문장 부호가 많으면 0.54) */
+const LETTER_WIDTH = 0.6;
+/** 이름의 글자 수로 어림한 폭과 이만큼까지 다르면 그 이름일 수 있다. 두 글자와 세 글자는 0.5 다르다 */
+const WIDTH_SLACK = 0.25;
+
 /** 고른 줄의 이름이 확인 창의 어느 이름과도 이만큼 닮지 않았으면 다시 고른 것이다 */
 const SAME_NAME = 0.6;
 
 /** picked: 스킬 화면에서 지금 고른 표시가 있는 줄(key → 이름). 스킬 화면 인식기가 채운다 */
-export function trainingLearnedRecognizer(
-  picked: Map<string, string> = new Map(),
-): ScreenRecognizer {
+export function trainingLearnedRecognizer(picked: PickedRows = new Map()): ScreenRecognizer {
   /** 스킬 화면을 본 뒤인지: 그때만 창을 찾는다 */
   let armed = false;
   /** 확인 창에서 읽은 이름(글자 묶음 → 읽은 그대로) */
   let names = new Map<string, string>();
   let count = 0;
   let title: { sig: Uint8Array; kind: 'confirm' | 'done' | null } | null = null;
-  /** 확인 창의 카드 자리: 그림 서명, 읽은 카드(윗변), 글자로 못 읽은 횟수, 아직 못 읽은 카드 수, 모두 몇 장인지(모르면 null) */
-  let list: {
-    sig: Uint8Array;
-    read: Set<number>;
-    tries: number;
-    left: number;
-    total: number | null;
-  } | null = null;
+  let list: List | null = null;
+  /** 카드 수마다 모은 이름. 카드 수를 잘못 센 프레임이 섞여도 오래 본 쪽을 쓴다 */
+  let whole = new Map<number, WholeList>();
   let confirmed = false;
   /** 확인 창을 마지막으로 본 때와, 그 뒤에 스킬 화면을 처음 본 때(아직이면 null) */
   let confirmAt = -Infinity;
   let awayAt: number | null = null;
   /** 확인 창이 떴을 때 스킬 화면에서 고른 표시가 보이던 줄. 스킬 화면이 잠깐 다시 보이면 picked는 비워진다 */
   let chosen: string[] = [];
+  /** 고른 표시를 보았지만 확인 창이 떴을 때는 스크롤로 벗어나 있던 줄. 그사이 풀렸을 수 있다 */
+  let chosenAway: string[] = [];
+  const rowsWhere = (shown: boolean) =>
+    [...picked.values()].flatMap((r) => (r.shown === shown ? [r.name] : []));
   const forget = () => {
     names = new Map();
     title = null;
     list = null;
+    whole = new Map();
     confirmed = false;
     awayAt = null;
-    chosen = [];
+    chosen = chosenAway = [];
   };
   /** 확인 창에서 스킬 화면으로 돌아왔는데 취소한 것이 분명한지: 오래 지났거나 다른 스킬을 골랐다 */
   const cancelled = (at: number) => {
@@ -141,7 +200,7 @@ export function trainingLearnedRecognizer(
     const known = [...names.keys()];
     return (
       !list?.left &&
-      [...picked.values()].some((p) => !known.some((n) => similarity(voteKey(p), n) >= SAME_NAME))
+      rowsWhere(true).some((p) => !known.some((n) => similarity(voteKey(p), n) >= SAME_NAME))
     );
   };
 
@@ -177,6 +236,29 @@ export function trainingLearnedRecognizer(
     return title?.kind === 'done' ? { kind: 'done' } : null;
   }
 
+  /**
+   * 카드의 이름. 못 읽었으면 글자에 맞춰 잘라 다시 읽는다: 두 글자 이름은 넓은 칸의 왼쪽 끝에만 있어 기기의 글자 인식이
+   * 놓친다(D398). 같은 그림을 다시 넣으면 답도 같으므로, 자른 것도 안 되면 이진화하지 않은 그림을 키워 읽는다
+   */
+  async function readName(frame: AnalyzedFrame, ctx: RecognizerContext, rect: Rect) {
+    const { text } = await readRegion(frame, ctx, rect, { latin: true });
+    if (text && text.length >= 2) return { text, width: null };
+    const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
+    const span = textSpan(img);
+    if (!span) return { text: null, width: null };
+    const k = rect.width / img.width;
+    const margin = rect.height * 0.4;
+    const x = Math.max(rect.x, rect.x + span.from * k - margin);
+    const tight: Rect = { ...rect, x, width: rect.x + span.to * k + margin - x };
+    const width = ((span.to - span.from) * k) / rect.height;
+    const again = await readRegion(frame, ctx, tight, { latin: true });
+    if (again.text && again.text.length >= 2) return { text: again.text, width };
+    const plain = await ctx.analyzer.crop(frame.info.id, tight, 4096);
+    const big = resizeRgba(plain, plain.width * 3, plain.height * 3);
+    const last = cleanOcrText((await ctx.ocr!.recognize(big, { psm: 7, signal: ctx.signal })).text);
+    return { text: last.length >= 2 ? last : null, width };
+  }
+
   async function readNames(frame: AnalyzedFrame, ctx: RecognizerContext, top: number) {
     const { area, id } = frame.info;
     const unit = Math.min(area.width, (area.height * 9) / 16);
@@ -191,12 +273,23 @@ export function trainingLearnedRecognizer(
     const all: Rect = { ...edge, x: left + NAME.x * unit, width: NAME.width * unit };
     const sig = regionSignature(await ctx.analyzer.crop(id, all, 400), 16, 32);
     const same = !!list && signatureMaxDiff(sig, list.sig) <= CHANGED;
-    if (same && (!list!.left || list!.tries >= NAME_TRIES)) return;
-    const now = same ? list! : { sig, read: new Set<number>(), tries: 0, left: 0, total: null };
+    if (same && (!list!.left || list!.tries >= NAME_TRIES)) return tally(list!);
+    const now = same
+      ? list!
+      : {
+          sig,
+          read: new Map<number, string>(),
+          tops: [],
+          tries: 0,
+          left: 0,
+          total: null,
+          widths: new Map(),
+        };
     const strip = await ctx.analyzer.crop(id, edge, 4096);
     const k = edge.height / strip.height;
-    const { tops, all: whole } = cardTops(strip, (CARD.minHeight * unit) / k);
-    now.total = whole && !covered(frame, edge, 0) ? tops.length : null;
+    const { tops, all: complete } = cardTops(strip, (CARD.minHeight * unit) / k);
+    now.tops = tops;
+    now.total = complete && !covered(frame, edge, 0) ? tops.length : null;
     let failed = !tops.length;
     let hidden = 0;
     for (const y of tops) {
@@ -212,10 +305,11 @@ export function trainingLearnedRecognizer(
         hidden++;
         continue;
       }
-      const { text } = await readRegion(frame, ctx, name, { latin: true });
-      if (text && text.length >= 2) {
+      const { text, width } = await readName(frame, ctx, name);
+      if (width !== null) now.widths.set(y, width);
+      if (text) {
         names.set(voteKey(text), text);
-        now.read.add(y);
+        now.read.set(y, text);
       } else failed = true;
     }
     if (failed) now.tries++;
@@ -227,6 +321,50 @@ export function trainingLearnedRecognizer(
     now.left = unread;
     // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다
     list = now;
+    tally(now);
+  }
+
+  /** 이 프레임에 보인 카드마다의 이름에 한 표씩 더한다 */
+  function tally({ total, tops, read }: List) {
+    if (!total) return;
+    const seen = whole.get(total) ?? { frames: 0, cards: tops.map(() => new Map()) };
+    whole.set(total, seen);
+    seen.frames++;
+    tops.forEach((y, i) => {
+      const text = read.get(y);
+      if (!text) return;
+      const votes = seen.cards[i]!;
+      const key = voteKey(text);
+      votes.set(key, { text, frames: (votes.get(key)?.frames ?? 0) + 1 });
+    });
+  }
+
+  /** 카드를 모두 읽은 창이면 카드마다 하나씩의 이름. 표가 같으면 스킬 화면에서 고른 이름과 닮은 쪽 */
+  function namesByCard(): string[] | null {
+    const [best] = [...whole.values()].sort((a, b) => b.frames - a.frames);
+    if (!best?.cards.every((votes) => votes.size)) return null;
+    const known = (key: string) => Math.max(0, ...chosen.map((n) => similarity(voteKey(n), key)));
+    return best.cards.map((votes) => {
+      const better = ([a, x]: Vote, [b, y]: Vote) => y.frames - x.frames || known(b) - known(a);
+      return [...votes].sort(better)[0]![1].text;
+    });
+  }
+
+  /**
+   * 한 장만 못 읽었고, 고른 표시를 보았던 줄 가운데 읽은 이름이 아닌 것도 하나뿐이면 그것이다(D398). 스크롤로 벗어난 줄은
+   * 그사이 풀렸을 수 있으니, 못 읽은 카드의 글자 폭이 그 이름의 글자 수와 맞을 때만이다
+   */
+  function fillAway({ tops, read, widths }: List): boolean {
+    const rest = [...new Set([...chosen, ...chosenAway])].filter(
+      (n) => ![...names.keys()].some((k) => similarity(voteKey(n), k) >= SAME_NAME),
+    );
+    const unread = tops.filter((y) => !read.has(y));
+    const width = widths.get(unread[0]!);
+    if (rest.length !== 1 || unread.length !== 1 || width === undefined) return false;
+    const want = lettersIn(rest[0]!) * LETTER_WIDTH;
+    if (Math.abs(width - want) > want * WIDTH_SLACK) return false;
+    names.set(voteKey(rest[0]!), rest[0]!);
+    return true;
   }
 
   return {
@@ -248,10 +386,11 @@ export function trainingLearnedRecognizer(
         if (awayAt !== null) {
           names = new Map();
           list = null;
+          whole = new Map();
           awayAt = null;
           confirmed = false;
         }
-        if (!confirmed) chosen = [...picked.values()];
+        if (!confirmed) [chosen, chosenAway] = [rowsWhere(true), rowsWhere(false)];
         confirmed = true;
         confirmAt = frame.at;
         await attempt(ctx, 'learn names', () => readNames(frame, ctx, dialog.top));
@@ -262,14 +401,17 @@ export function trainingLearnedRecognizer(
       // 확인 창은 고른 줄을 모두 산다. 못 읽은 카드가 있으면 고른 표시를 보던 줄로 채우되, 창의 카드 수와 꼭 맞을 때만이다:
       // 사지 않은 스킬을 배운 것으로 적느니 못 배운 것으로 남긴다
       let filled = 0;
-      if (confirmed && list?.left) {
+      const byCard = confirmed ? namesByCard() : null;
+      if (byCard) names = new Map(byCard.map((n) => [voteKey(n), n]));
+      else if (confirmed && list?.left) {
         const more = new Map(
           chosen.map((n) => [voteKey(n), n] as const).filter(([k]) => !names.has(k)),
         );
         if (names.size + more.size === list.total) {
           for (const [k, n] of more) names.set(k, n);
           filled = more.size;
-        } else
+        } else if (list.total === names.size + 1 && fillAway(list)) filled = 1;
+        else
           ctx.debug?.(
             `UmaCapture learn unread=${list.left} picked=${more.size} total=${list.total ?? 'n'} fill=0`,
           );
@@ -288,8 +430,11 @@ export function trainingLearnedRecognizer(
         acquired: true,
         raw: [name],
       }));
-      ctx.debug?.(`UmaCapture learned batch=${batch} skills=${out.length} picked=${filled}`);
+      ctx.debug?.(
+        `UmaCapture learned batch=${batch} skills=${out.length} cards=${byCard?.length ?? 'n'} picked=${filled}`,
+      );
       names = new Map();
+      whole = new Map();
       return out;
     },
   };

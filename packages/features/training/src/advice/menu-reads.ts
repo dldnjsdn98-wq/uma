@@ -2,8 +2,8 @@
  * 이번 턴에 눌러 본 훈련(TRN-13 2단계). 다른 턴의 값이 섞이면 안 된다: 턴이 바뀌거나, 바뀌었을 수 있으면 비운다.
  * `state.ts`가 인식 사건(`training-menu`)을 넣고 `advice-state.ts`가 읽는다. 이 파일은 그 둘을 import하지 않는다(고리 방지)
  */
-import { signal } from '@preact/signals';
-import type { TrainingMenuRead } from '@uma/domain/training-advice';
+import { computed, effect, signal } from '@preact/signals';
+import type { SpecialGains, TrainingMenuRead } from '@uma/domain/training-advice';
 import { DEBUT_TURN, UNKNOWN_TURN } from '@uma/domain/training';
 import { cover, frameCount, hudRead } from '../frame-watch.ts';
 
@@ -22,7 +22,8 @@ const valuesOf = (r: TrainingMenuRead): Values => ({
   gains: [...r.gains],
   skillPt: r.skillPt,
   failRate: r.failRate,
-  ...(r.partners ? { partners: r.partners } : {}),
+  // 얼굴의 서명은 추천에 쓰지 않는다. 여기서 빼면 기록·로그·AI에 보내는 내용까지 가지 않는다(TRN-18)
+  ...(r.partners ? { partners: r.partners.map(({ face: _, ...p }) => p) } : {}),
   ...(r.hintButtons ? { hintButtons: r.hintButtons } : {}),
   ...(r.friendshipButtons ? { friendshipButtons: r.friendshipButtons } : {}),
   ...(r.island ? { island: r.island } : {}),
@@ -102,7 +103,32 @@ function carry(own: Values, prev: Values): Values {
 /** 이번 턴에 눌러 본 순서대로(같은 훈련은 나중 값) */
 export const menuReads = signal<readonly Noted[]>([]);
 
+/** 이번 턴에 눌러 본 섬 특훈의 상승량. 훈련과 같은 때에 비운다 */
+export const specialGains = signal<
+  (SpecialGains & Pick<Noted, 'turn' | 'frame'> & { own: SpecialGains }) | null
+>(null);
+
+/** 섬 특훈을 읽음. 같은 턴에 다시 눌렀는데 가려졌으면 못 읽은 칸만 앞의 값으로 채운다 */
+export function noteSpecial(r: SpecialGains, turn: number | null): void {
+  const prev = specialGains.peek();
+  const was = prev?.turn === turn ? prev : null;
+  const own: SpecialGains = {
+    gains: [...r.gains],
+    skillPt: r.skillPt,
+    ...(r.buildPt !== undefined ? { buildPt: r.buildPt } : {}),
+  };
+  specialGains.value = {
+    gains: r.gains.map((g, k) => g ?? was?.gains[k] ?? null),
+    skillPt: r.skillPt ?? was?.skillPt ?? null,
+    buildPt: r.buildPt ?? was?.buildPt ?? null,
+    own,
+    turn,
+    frame: cover.peek() === 'hud' ? null : frameCount(),
+  };
+}
+
 export function clearTrainingMenu(): void {
+  if (specialGains.peek()) specialGains.value = null;
   if (menuReads.peek().length) menuReads.value = [];
 }
 
@@ -139,6 +165,30 @@ export function noteTrainingMenu(r: TrainingMenuRead, turn: number | null): void
   menuReads.value = [...menuReads.peek().filter((x) => x.selected !== selected), noted];
 }
 
+/** 섬 특훈 단추의 우정 수를 기다리는 시간. 테두리가 없다는 것은 다섯 번(1.5초쯤) 보아야 안다 */
+const SPECIAL_WAIT_MS = 4000;
+/** 섬 특훈을 할 수 있는데 우정 수를 아직 못 읽은 턴 */
+const unreadSpecial = computed(() => {
+  const seen = menuReads.value.filter((r) => r.islandSpecial);
+  const last = seen.at(-1);
+  return last?.islandSpecial?.state === 'ready' &&
+    seen.every((r) => r.islandSpecial!.friends == null)
+    ? `${last.turn}`
+    : null;
+});
+/** 기다려도 못 읽은 턴 */
+const gaveUp = signal<string | null>(null);
+effect(() => {
+  const turn = unreadSpecial.value;
+  if (turn == null) return void (gaveUp.value = null);
+  const timer = setTimeout(() => (gaveUp.value = turn), SPECIAL_WAIT_MS);
+  return () => clearTimeout(timer);
+});
+/** 그 수를 읽는 중. 시간이 지나도 못 읽으면 false: 영영 말하지 않는 일이 없게 한다(D387) */
+export const specialReading = computed(
+  () => unreadSpecial.value != null && gaveUp.value !== unreadSpecial.value,
+);
+
 /** 새 턴의 것이었다: 앞 턴에서 이어 쓴 값을 버린다 */
 const withoutCarried = ({ selected, turn, frame, own }: Noted & { own: Values }): Noted => ({
   selected,
@@ -170,6 +220,12 @@ export function settleTrainingMenu(
     .peek()
     .filter((x) => x.turn === turn || x.frame === frameCount() - 1)
     .map((x) => (x.turn === turn || !x.own ? x : withoutCarried({ ...x, own: x.own })));
+  const special = specialGains.peek();
+  if (special && special.turn !== turn)
+    specialGains.value =
+      special.frame === frameCount() - 1
+        ? { ...special.own, own: special.own, turn, frame: special.frame }
+        : null;
   // 이 턴의 것으로 밝혀졌으니, 이 턴에 다시 누르면 이어 쓴다
   menuReads.value = kept.map((x) => ({ ...x, turn }));
   return kept.filter((x) => x.turn !== turn);

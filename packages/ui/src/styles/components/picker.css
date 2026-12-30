@@ -63,6 +63,7 @@
 }
 /* 가로로 든 태블릿에 화면 키보드가 뜬 것처럼 아주 낮은 화면: 줄 크기보다 결과 네 줄이 보이는 것이 먼저다(D135) */
 @media (max-height: 480px) and (pointer: coarse) {
+  .uma-picker--popover .uma-input,
   .uma-picker--popover .uma-picker__option {
     min-height: 36px;
   }

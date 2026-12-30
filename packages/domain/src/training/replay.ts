@@ -604,10 +604,15 @@ export function replay(
   let aptitudes: { trainee: string | null; edits: AptitudeEdits } | null = null;
   let purpose: TrainingState['purpose'] = null;
   let ended = false;
+  let startSeen = false;
 
   for (const e of log) {
     if (isAuto(e) && rejected.has(e.key)) continue;
     switch (e.kind) {
+      case 'deck-seen':
+        // 턴을 읽은 뒤에 본 시작 화면은 다음 육성의 것이다
+        if (!e.fromEvent) startSeen ||= r.turns.lastTurn() === null;
+        break;
       case 'hud':
         r.turns.hud(e);
         break;
@@ -692,5 +697,6 @@ export function replay(
     entries: raceEntries,
     aptitudes: aptitudes && aptitudes.trainee === r.deck.trainee ? aptitudes.edits : {},
     purpose,
+    ...(startSeen ? { startSeen } : {}),
   };
 }

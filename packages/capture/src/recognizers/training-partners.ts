@@ -2,6 +2,7 @@
  * 훈련 메뉴에서 고른 훈련의 서포트 얼굴과 다섯 단추의 `!` 읽기(TRN-13 3단계). 색과 자리로만 본다.
  * 단위는 게임 열 폭(9:16). 얼굴은 화면 오른쪽 끝·위에서, 단추는 열 왼쪽·아래에서 잰다(태블릿·접은 폴드 실측)
  */
+import { encodeFace, FACE_CELLS } from '@uma/core';
 import { TRAINING_STATS, type TrainingPartner } from '@uma/schema/capture';
 import { colorDistance, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
@@ -130,6 +131,27 @@ export class Patch {
     const { data } = this.img;
     const i = this.at(x, y);
     return [data[i]!, data[i + 1]!, data[i + 2]!];
+  }
+  /** 네모 안의 평균 색 */
+  mean({ x, y, width, height }: Rect): Color {
+    const { img, rect } = this;
+    const [kx, ky] = [img.width / rect.width, img.height / rect.height];
+    const range = (from: number, to: number, n: number): [number, number] => {
+      const a = Math.min(n - 1, Math.max(0, Math.floor(from)));
+      return [a, Math.min(n, Math.max(a + 1, Math.floor(to)))];
+    };
+    const [x0, x1] = range((x - rect.x) * kx, (x + width - rect.x) * kx, img.width);
+    const [y0, y1] = range((y - rect.y) * ky, (y + height - rect.y) * ky, img.height);
+    let [r, g, b] = [0, 0, 0];
+    for (let py = y0; py < y1; py++)
+      for (let px = x0; px < x1; px++) {
+        const i = (py * img.width + px) * 4;
+        r += img.data[i]!;
+        g += img.data[i + 1]!;
+        b += img.data[i + 2]!;
+      }
+    const n = (x1 - x0) * (y1 - y0);
+    return [r / n, g / n, b / n];
   }
   /** 가운데 (x, y), 반 폭 half인 네모에서 `!`의 분홍이 차지하는 비율 */
   pink(x: number, y: number, half: number): number {
@@ -302,6 +324,28 @@ function readBadge(p: Patch, x: number, y: number, unit: number): TrainingPartne
   return plain ? null : 'none';
 }
 
+/** 얼굴 그림의 서명(T29). 우리 창에 덮인 칸은 비우고, 많이 덮였으면 null */
+function signFace(
+  frame: AnalyzedFrame,
+  p: Patch,
+  x: number,
+  y: number,
+  unit: number,
+): string | null {
+  return encodeFace(
+    FACE_CELLS.map((c) => {
+      const size = c.size * unit;
+      const cell: Rect = {
+        x: x + c.x * unit - size / 2,
+        y: y + c.y * unit - size / 2,
+        width: size,
+        height: size,
+      };
+      return covered(frame, cell, 0) ? null : p.mean(cell);
+    }),
+  );
+}
+
 /** 얼굴이 놓이는 줄: 가운데 x, 얼굴마다의 가운데 y, 다섯 칸을 모두 담는 자리 */
 export function faceColumn({ info: { area } }: AnalyzedFrame) {
   const unit = Math.min(area.width, (area.height * 9) / 16);
@@ -315,6 +359,28 @@ export function faceColumn({ info: { area } }: AnalyzedFrame) {
   };
   return { unit, x, faceY, rect };
 }
+
+/** 얼굴 하나를 한 번 본 것. gauge가 'absent'면 그 자리에 게이지가 달린 얼굴이 없다 */
+export interface FaceLook {
+  gauge: ReturnType<typeof readGauge>;
+  type: TrainingPartner['type'];
+  hint: boolean | null;
+  friendship: boolean | null;
+}
+
+/** 가운데가 (x, y)인 얼굴. unit = 이 얼굴의 크기 단위(훈련 메뉴에서는 게임 열 폭) */
+export const faceAt = (
+  frame: AnalyzedFrame,
+  p: Patch,
+  x: number,
+  y: number,
+  unit: number,
+): FaceLook => ({
+  gauge: readGauge(p, x, y, unit),
+  type: readBadge(p, x, y, unit),
+  hint: hasMark(frame, p, x + FACE_MARK.x * unit, y + FACE_MARK.y * unit, unit),
+  friendship: hasRainbow(frame, p, x, y, unit, FACE_RING, RAINBOW_FACE),
+});
 
 /** 고른 훈련에 있는, 게이지가 달린 얼굴들. 가려졌거나 흐려서 몇 명인지 모르면 null */
 export async function readPartners(
@@ -339,11 +405,14 @@ export async function readPartners(
     const read = readGauge(patch, x, y, unit);
     if (read === 'absent') break;
     if (!read) return null;
+    const type = readBadge(patch, x, y, unit);
+    const sign = type && type !== 'none' ? signFace(frame, patch, x, y, unit) : null;
     out.push({
-      type: readBadge(patch, x, y, unit),
+      type,
       ...read,
       hint: hasMark(frame, patch, x + FACE_MARK.x * unit, y + FACE_MARK.y * unit, unit),
       friendship: hasRainbow(frame, patch, x, y, unit, FACE_RING, RAINBOW_FACE),
+      ...(sign && { face: sign }),
     });
   }
   return out;
@@ -393,3 +462,39 @@ export async function readButtonMarks(
     }),
   };
 }
+
+/** `!`는 뜨고 가라앉는다: 한 번이라도 또렷이 보였으면 있는 것 */
+export const seenMark = (a: boolean | null, b: boolean | null) => (a || b ? true : (b ?? a));
+
+/**
+ * 우정 테두리 하나를 본 기록. 테두리는 숨 쉬듯 옅어져, 있을 때도 한 프레임만으로는 없는 것과 구별되지 않는다(D201: 맞는
+ * 비율이 0까지 떨어진다). 한 번이라도 또렷하면 있는 것, 여러 번 오래 보아도 안 보여야 없는 것이다
+ */
+export interface Ring {
+  lit: boolean;
+  /** 안 보인 횟수와 처음 안 보인 때 */
+  misses: number;
+  since: number;
+}
+const RING_MISSES = 5;
+const RING_MISS_MS = 1500;
+export const newRing = (): Ring => ({ lit: false, misses: 0, since: 0 });
+
+/** 이번에 읽은 것을 더하고, 지금까지로 아는 것을 돌려준다 */
+export function watchRing(
+  ring: Ring,
+  seen: boolean | null | undefined,
+  at: number,
+): boolean | null {
+  if (seen) ring.lit = true;
+  else if (seen === false) {
+    if (!ring.misses++) ring.since = at;
+  }
+  if (ring.lit) return true;
+  return ring.misses >= RING_MISSES && at - ring.since >= RING_MISS_MS ? false : null;
+}
+
+export const sameFaces = (
+  a?: readonly TrainingPartner[],
+  b?: readonly TrainingPartner[],
+): boolean => !!a && !!b && a.length === b.length && b.every((p, i) => p.type === a[i]!.type);

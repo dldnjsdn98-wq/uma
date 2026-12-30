@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { createId } from '@uma/core';
 import type { PersistedValue } from '@uma/runtime';
 import type { FuturePackage } from '@uma/schema/data';
-import { Badge, Button, Field, IconButton, Select, Table, toast } from '@uma/ui';
+import { Button, Field, IconButton, Select, Table, toast } from '@uma/ui';
 import { futureData } from './data.ts';
 import { m } from './messages.ts';
 import { notifySaved } from './override-actions.ts';
@@ -198,7 +198,7 @@ function PurchaseTable({
           ),
         },
       ]}
-      empty={<Badge>{m.purchase.none}</Badge>}
+      empty={<span class="uma-muted">{m.purchase.none}</span>}
     />
   );
 }

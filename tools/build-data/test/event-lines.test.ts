@@ -100,7 +100,7 @@ describe('생성 데이터', () => {
       .find((e) => e.nameKo === name)!
       .choices.map((c) => {
         const r = c.outcomes[0]!.rewards.find((x) => x.type === type)!;
-        return 'value' in r ? [r.value, r.max ?? r.value] : null;
+        return 'value' in r && r.type !== 'scenario' ? [r.value, r.max ?? r.value] : null;
       });
 
   it('30241의 외출은 게임에서 본 값을 범위의 높은 쪽으로 둔다', () => {
@@ -137,6 +137,28 @@ describe('생성 데이터', () => {
         ],
         raw: [],
       },
+    ]);
+  });
+
+  it('몸조심!은 갈래마다 받는 것이 다르다(D401)', () => {
+    const common = readJson<TrainingEventsCommonFile>(path.join(GENERATED, 'events/common.json'));
+    const lose = (value: number) => [
+      { type: 'mood', value: -1 },
+      { type: 'stat', stat: 'lastTrained', value },
+    ];
+    const status = (nameKo: string) => ({ type: 'status', nameKo, gain: true });
+    const e = common.items.find((x) => x.nameKo === '몸조심!')!;
+    expect(e.id).toBe('g0-aa3d1b35');
+    expect(e.choices.map((c) => c.outcomes.map((o) => [o.when, o.rewards, o.raw]))).toEqual([
+      [
+        [null, lose(-5), []],
+        ['또는', [...lose(-5), status('훈련 미숙')], []],
+      ],
+      [
+        [null, lose(-10), []],
+        ['또는', [...lose(-10), status('훈련 미숙')], []],
+        ['또는', [status('훈련 능숙○')], []],
+      ],
     ]);
   });
 

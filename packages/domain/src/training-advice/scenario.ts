@@ -13,11 +13,15 @@ import {
   islandDeadline,
   islandWastes,
   islandPlan,
+  islandBuilds,
+  islandRaceWastes,
   islandReady,
   islandSave,
   islandSpecial,
   islandTucker,
+  islandWaits,
   type IslandPlan,
+  type RankedSpecial,
 } from './scenarios/island.ts';
 import { larc } from './scenarios/larc.ts';
 import { legends } from './scenarios/legends.ts';
@@ -55,11 +59,21 @@ export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan |
 export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>
   islandSpecial(i, friends);
 
+/** 우정을 쌓을 이 훈련을 하고 시나리오에만 있는 행동은 다음 턴에 할 만함 */
+export const scenarioWaits = (i: AdviceInput, special: RankedSpecial, stat: StatName) =>
+  islandWaits(i, special, stat);
+
+/** 시나리오에만 있는 행동이 우정을 올리는 것도 이유가 됨 */
+export const scenarioBuilds = (i: AdviceInput) => islandBuilds(i);
+
 /** 시나리오에만 있는 행동을 지금 할 수 있음 */
 export const specialReady = (i: AdviceInput) => islandReady(i);
 
-/** 이 훈련을 하면 시나리오에만 있는 행동의 기회가 버려짐 */
+/** 이 훈련을 하면 시나리오에만 있는 행동의 기회가 버려짐. race = 다음 턴의 목표 레이스로 버려짐. 아니면 null */
 export const scenarioWastes = (i: AdviceInput, stat: StatName) => islandWastes(i, stat);
+
+/** 레이스에 나가면 시나리오에만 있는 행동의 기회가 버려짐. 뜻은 `TurnChoice.ticket` */
+export const scenarioRaceWastes = (i: AdviceInput) => islandRaceWastes(i);
 
 /** 시나리오에만 있는 행동을 미루고 기다릴 만함 */
 export const scenarioSave = (i: AdviceInput) => islandSave(i);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunnerAnalysis, RunnerCheck } from '@uma/domain/runner-analysis';
-import { checkText, compareRows, countByStatus, staminaText } from './view.ts';
+import { checkText, compareRows, countByStatus, headline, nextStep, staminaText } from './view.ts';
 
 const names = (id: string) => ({ '1': '충동' })[id] ?? id;
 const rule = (actual: number, required: number) => ({
@@ -67,6 +67,43 @@ describe('점검 문구', () => {
     expect(staminaText(verdict('finish', 'ample'))).toBe('완주만, 회복이 일찍 나오면 여유');
     expect(staminaText(verdict('ample', 'ample'))).toBe('여유');
     expect(staminaText(missing)).toBe('스탯 미입력, 각질 적성 미입력');
+  });
+});
+
+const checksOf = (fail: number, unknown: number, pass: number): RunnerCheck[] => [
+  ...Array.from({ length: fail }, () => trigger('fail', ['unique'])),
+  ...Array.from({ length: unknown }, () => trigger('unknown', ['unique'])),
+  ...Array.from({ length: pass }, () => trigger('pass', ['unique'])),
+];
+
+describe('점검 결과 한 문장', () => {
+  it.each([
+    ['부족한 것과 모르는 것', [3, 4, 1], 0, '3가지가 부족하고\n4가지는 아직 몰라요'],
+    ['모르는 것이 없으면 전체 가운데', [3, 0, 5], 0, '8가지 가운데\n3가지가 부족해요'],
+    ['부족한 것이 없어도 모르는 것을 말한다', [0, 2, 6], 0, '6가지를 갖췄고\n2가지는 아직 몰라요'],
+    ['모두 갖췄을 때만 모두라고 한다', [0, 0, 8], 0, '점검한 8가지를\n모두 갖췄어요'],
+    ['아무것도 모르면 할 일', [0, 8, 0], 0, '스탯과 스킬을 넣으면\n점검할 수 있어요'],
+    [
+      '읽은 값만 있으면 확인할 것',
+      [0, 7, 0],
+      15,
+      '사진에서 읽은 값 15개를\n확인하면 점검할 수 있어요',
+    ],
+    ['이미 아는 것이 있으면 결과가 먼저', [1, 6, 1], 15, '1가지가 부족하고\n6가지는 아직 몰라요'],
+  ] as const)('%s', (_, [fail, unknown, pass], review, text) => {
+    expect(headline(checksOf(fail, unknown, pass), review)).toBe(text);
+  });
+});
+
+describe('지금 할 일', () => {
+  const step = (hasSkills: boolean, unknown: number, review: number, cards: number) =>
+    nextStep({ hasSkills, checks: checksOf(1, unknown, 1) }, review, cards);
+  it('읽은 값 확인, 스킬 넣기, 카드 찾기, 빈 값 순이다', () => {
+    expect(step(true, 3, 2, 5)).toBe('confirm');
+    expect(step(false, 3, 0, 0)).toBe('fill');
+    expect(step(true, 3, 0, 5)).toBe('cards');
+    expect(step(true, 3, 0, 0)).toBe('fill');
+    expect(step(true, 0, 0, 0)).toBeNull();
   });
 });
 

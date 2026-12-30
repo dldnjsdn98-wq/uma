@@ -8,10 +8,25 @@ import { isLater, type MissingHintView } from './missing-view.ts';
 const FIRST = 3;
 
 /** 목록만 그린다(제목과 건수는 부르는 쪽). [모두 보기]는 이 컴포넌트가 들고 있어 내용이 바뀌어도(턴이 지나도) 그대로다 */
-export function MissingHints({ rows }: { rows: readonly MissingHintView[] }) {
+export function MissingHints({
+  rows,
+  unchecked = false,
+}: {
+  rows: readonly MissingHintView[];
+  /** 이어받은 뒤 스킬 습득 화면을 아직 보지 않음(TRN-18) */
+  unchecked?: boolean;
+}) {
   const [all, setAll] = useState(false);
   return (
     <>
+      {unchecked && (
+        <div class="training-bar">
+          <Badge tone="neutral" icon="info">
+            {m.join.unchecked}
+          </Badge>
+          <HelpIcon label={m.join.unchecked}>{m.join.uncheckedHelp}</HelpIcon>
+        </div>
+      )}
       <ul class="training-rows">
         {(all ? rows : rows.slice(0, FIRST)).map((r, i) => (
           <li key={i} class="training-missing">
@@ -30,6 +45,7 @@ export function MissingHints({ rows }: { rows: readonly MissingHintView[] }) {
               )}
               {r.fromMain && <Badge tone="neutral">{m.missing.fromMain}</Badge>}
               {r.gone && <Badge tone="neutral">{m.missing.gone}</Badge>}
+              {!r.gone && !r.ways.length && <Badge tone="neutral">{m.missing.unknown}</Badge>}
               {r.ways.map((w) => (
                 <Badge key={w} tone="neutral">
                   {m.missing.ways[w]}

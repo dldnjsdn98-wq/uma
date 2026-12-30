@@ -2,7 +2,7 @@
 import type { AptitudeKey } from '../grades/index.ts';
 import type { TrainingScenario } from '@uma/schema/data';
 import type { BudgetSkills } from '../budget/index.ts';
-import type { HudAgree, HudGoal } from '@uma/schema/capture';
+import type { HudAgree, HudGoal, IslandMain } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
 import type { Mood, StatName, StatValues } from './text.ts';
@@ -79,6 +79,8 @@ export type TrainingEntryBody =
       energy: number | null;
       /** 목표 칸. 가려졌거나 못 읽었으면 없음 */
       goal?: HudGoal;
+      /** 무인도의 건설 Pt(D385). 메인에서만 읽는다. 못 읽었으면 없음 */
+      islandMain?: IslandMain;
       /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
       agree?: HudAgree;
     }
@@ -101,7 +103,8 @@ export type TrainingEntryBody =
       /** 습득 화면에서 '획득'으로 보였는지(모르면 생략) */
       acquired?: boolean | null;
     }
-  | { kind: 'deck-seen'; deck: Partial<TrainingDeck> }
+  /** fromEvent = 시작 화면이 아니라 이벤트의 주인으로 안 것(TRN-18) */
+  | { kind: 'deck-seen'; deck: Partial<TrainingDeck>; fromEvent?: true }
   | ({ kind: 'factor' } & FactorRead)
   /** 그 턴에 눌러 본 훈련 모두(추정 행동에 쓴다, D169). 턴마다 하나: key `menu:<턴>` */
   | { kind: 'menu'; turn: number; reads: readonly MenuGains[] }
@@ -131,6 +134,17 @@ export type TrainingEntryBody =
   | { kind: 'aptitudes'; trainee: string | null; aptitudes: AptitudeEdits }
   /** 육성 목적(null = 정하지 않음으로 되돌림). fromDeck = 덱을 불러오며 함께 정함: 다른 덱을 불러오면 바뀐다 */
   | { kind: 'set-purpose'; purpose: TrainingPurpose | null; fromDeck?: boolean }
+  /**
+   * 이어받은 육성의 덱(TRN-18). id = 후보, did: auto = 앱이 넣음, load = 사용자가 누름, undo = 되돌림, close = 묻지 않기.
+   * 덱·선택지·목적은 이 뒤에 보통의 기록으로 적는다
+   */
+  | {
+      kind: 'join-deck';
+      id: string;
+      did: 'auto' | 'load' | 'undo' | 'close';
+      /** 육성마도 함께 넣었다: 되돌리면 비운다 */
+      trainee?: true;
+    }
   /** 그 턴의 값 고치기(빈 칸은 그대로) */
   | {
       kind: 'set-turn';
@@ -169,6 +183,8 @@ export interface TurnSnapshot {
   energy: number | null;
   /** 이 턴에 읽은 목표 칸. 앞 턴의 것을 이어 쓰지 않는다(팬 수가 달라진다). 옛 기록이나 못 읽은 턴에는 없음 */
   goal?: HudGoal;
+  /** 이 턴의 메인에서 읽은 무인도의 건설 Pt. 앞 턴의 것을 이어 쓰지 않는다 */
+  islandMain?: IslandMain;
   at: number;
   /**
    * 이 턴에 읽지 못해(가려짐, 확인 전) 앞 턴의 값을 이어 온 칸(D350). 하나라도 있을 때만. 이 턴에 한 번 읽었으면 그 뒤에
@@ -275,6 +291,8 @@ export interface TrainingState {
   aptitudes: AptitudeEdits;
   /** 육성 목적. 사용자가 정하지 않았으면 null */
   purpose: TrainingPurpose | null;
+  /** 이 기록에서 첫 턴을 읽기 전에 시작 화면을 보았음(`joinedAt`) */
+  startSeen?: true;
 }
 
 export interface AcquiredState {

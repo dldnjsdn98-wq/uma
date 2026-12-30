@@ -20,7 +20,7 @@ export function SkillFilters({
   onChange,
 }: SkillFiltersProps) {
   return (
-    <>
+    <div class="skills-filters">
       <div class="skills-row">
         <div class="skills-grow">
           <SearchInput
@@ -51,8 +51,11 @@ export function SkillFilters({
             }))}
           />
         </div>
+        <span data-testid="skill-count" aria-live="polite">
+          {m.filter.count(visibleCount)}
+        </span>
       </div>
-      <div class="skills-row skills-row--spread">
+      <div class="skills-row">
         <ChipGroup label={m.filter.group}>
           <Chip
             selected={f.suitableOnly}
@@ -74,10 +77,7 @@ export function SkillFilters({
             {m.filter.unlocalized}
           </Chip>
         </ChipGroup>
-        <span data-testid="skill-count" aria-live="polite">
-          {m.filter.count(visibleCount)}
-        </span>
       </div>
-    </>
+    </div>
   );
 }

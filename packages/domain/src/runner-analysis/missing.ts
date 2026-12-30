@@ -3,23 +3,59 @@ import type { GoalProfile, SkillGrade, SkillValuation } from '@uma/schema/goal';
 import { gradeSkill } from '../goal/grade.ts';
 import type { SkillIndex } from '../skills/index.ts';
 import type { OwnedLookup } from './owned.ts';
-import type { Coverage, MissingSkill, RunnerCard, RunnerGuide, TriggerNeed } from './types.ts';
+import type { Coverage, MissingSkill, RunnerContext, RunnerGuide, TriggerNeed } from './types.ts';
 
 type Wanted = { v: SkillValuation; grade: 'required' | 'core'; trigger: boolean };
 
 const has = (v: SkillValuation, code: SkillValuation['reasons'][number]['code']) =>
   v.reasons.some((r) => r.code === code);
 
+type Context = Pick<RunnerContext, 'profile' | 'index' | 'card' | 'guide' | 'guideRequired'>;
+
+/**
+ * 이 주자의 필수인지. 공략에서 온 필수 가운데 목표의 주자만 배우는 스킬은 다른 주자의 필수가 아니다(D388):
+ * 목표 주자의 고유·진화가 요구하고, 서포트의 힌트·이벤트로도 넣은 주자의 기본·각성·이벤트로도 얻지 못하는 것.
+ * 공략에 없는 필수는 사용자가 정한 것이라 그대로 둔다. 넣은 주자의 고유·진화가 요구하면 필수로 남긴다
+ */
+function requiredFor(
+  { profile, index, card, guideRequired }: Context,
+  needed: ReadonlySet<string>,
+) {
+  const fromGuide = new Set(guideRequired);
+  const learns = new Set(
+    card ? [...card.skills.innate, ...card.skills.awakening, ...card.skills.event] : [],
+  );
+  const onlyGoalRunner = (v: SkillValuation) => {
+    const skill = index.byId(v.skillId);
+    return (
+      card != null &&
+      card.id !== profile.goal.runnerCardId &&
+      fromGuide.has(v.skillId) &&
+      has(v, 'runner-trigger') &&
+      !needed.has(v.skillId) &&
+      !learns.has(v.skillId) &&
+      !skill?.hintSupports.length &&
+      !skill?.eventSupports.length
+    );
+  };
+  return (v: SkillValuation) => has(v, 'required-user') && !onlyGoalRunner(v);
+}
+
 /**
  * 이 주자에게 맞춘 등급. 목표의 주자와 다르면 목표 주자의 고유·진화는 빼고,
  * 그 주자 때문에 올라간 스킬은 원래 등급으로 되돌린다.
  */
-function gradeFor(v: SkillValuation, profile: GoalProfile, sameRunner: boolean): SkillGrade {
+function gradeFor(
+  v: SkillValuation,
+  profile: GoalProfile,
+  sameRunner: boolean,
+  required: boolean,
+): SkillGrade {
   if (sameRunner) return v.grade;
   if (has(v, 'runner')) return 'none';
   if (!has(v, 'runner-trigger')) return v.grade;
   return gradeSkill(v, {
-    required: has(v, 'required-user'),
+    required,
     excluded: has(v, 'excluded'),
     hasGuide: (profile.guide?.skillCount ?? 0) > 0,
     recommended: has(v, 'guide'),
@@ -33,11 +69,10 @@ function gradeFor(v: SkillValuation, profile: GoalProfile, sameRunner: boolean):
  * 공략을 쓰는 목표의 프로필에는 추천 근거가 남지 않는다
  */
 function gradesByGuide(
-  profile: GoalProfile,
-  index: SkillIndex,
+  { profile, index, card }: Context,
   guide: RunnerGuide,
-  card: RunnerCard | null,
   needed: ReadonlySet<string>,
+  isRequired: (v: SkillValuation) => boolean,
 ): (v: SkillValuation) => SkillGrade {
   const ranks = new Map(guide.skillIds.map((id, i) => [id, i + 1]));
   // 넣은 주자의 고유·진화는 이미 가진 것이라 목표 주자의 것처럼 얻을 수 있다고 본다
@@ -49,14 +84,14 @@ function gradesByGuide(
       !has(v, 'excluded') &&
       v.judgement.verdict !== 'banned' &&
       (v.suitable || listed) &&
-      (obtainable(v) || has(v, 'required-user') || listed)
+      (obtainable(v) || isRequired(v) || listed)
     );
   };
   const ordered = profile.skills
     .filter((v) => rankable(v) && !has(v, 'runner') && index.byId(v.skillId)?.localized)
     .sort(
       (a, b) =>
-        Number(has(b, 'required-user')) - Number(has(a, 'required-user')) ||
+        Number(isRequired(b)) - Number(isRequired(a)) ||
         Number(needed.has(b.skillId)) - Number(needed.has(a.skillId)) ||
         b.score - a.score,
     );
@@ -72,7 +107,7 @@ function gradesByGuide(
         rank: rankable(v) ? (v.rank ?? 0) : null,
       },
       {
-        required: has(v, 'required-user'),
+        required: isRequired(v),
         excluded: has(v, 'excluded'),
         hasGuide: ranks.size > 0,
         recommended: false,
@@ -83,18 +118,14 @@ function gradesByGuide(
   };
 }
 
-function wantedSkills(
-  profile: GoalProfile,
-  index: SkillIndex,
-  card: RunnerCard | null,
-  needs: readonly TriggerNeed[],
-  guide: RunnerGuide | null,
-): Wanted[] {
+function wantedSkills(ctx: Context, needs: readonly TriggerNeed[]): Wanted[] {
+  const { profile, index, card, guide } = ctx;
   const sameRunner = card != null && card.id === profile.goal.runnerCardId;
   const needed = new Set(needs.map((n) => n.skillId));
+  const isRequired = requiredFor(ctx, needed);
   const gradeOf = guide
-    ? gradesByGuide(profile, index, guide, card, needed)
-    : (v: SkillValuation) => gradeFor(v, profile, sameRunner);
+    ? gradesByGuide(ctx, guide, needed, isRequired)
+    : (v: SkillValuation) => gradeFor(v, profile, sameRunner, isRequired(v));
   const wanted = profile.skills.flatMap((v) => {
     const trigger = needed.has(v.skillId);
     const base = gradeOf(v);
@@ -113,29 +144,55 @@ function wantedSkills(
   );
 }
 
-const order = (s: MissingSkill) => (s.trigger ? 0 : s.grade === 'required' ? 1 : 2);
+const order = (s: Pick<MissingSkill, 'trigger' | 'grade'>) =>
+  s.trigger ? 0 : s.grade === 'required' ? 1 : 2;
+
+/**
+ * 목록과 분모에서 따로 세지 않는 스킬(D402): 같은 이상으로 중요한 상위 스킬이나 진화를 함께 원하는 것.
+ * 그것을 챙기면 함께 갖춰지므로 하나로 센다. 고유·진화가 요구하는 스킬은 그 자체가 있어야 해서 따로 센다
+ */
+function foldedInto(wanted: readonly Wanted[], index: SkillIndex): (w: Wanted) => boolean {
+  const orders = new Map(wanted.map((w) => [w.v.skillId, order(w)]));
+  const evolutions = new Map<string, string[]>();
+  for (const { v } of wanted) {
+    const base = index.byId(v.skillId)?.evolvesFrom?.skillId;
+    if (base) evolutions.set(base, [...(evolutions.get(base) ?? []), v.skillId]);
+  }
+  return (w) => {
+    const { skillId } = w.v;
+    return (
+      !w.trigger &&
+      [...index.upper(skillId), ...(evolutions.get(skillId) ?? [])].some(
+        (id) => (orders.get(id) ?? Infinity) <= order(w),
+      )
+    );
+  };
+}
 
 export function missingSkills(
-  profile: GoalProfile,
-  index: SkillIndex,
-  card: RunnerCard | null,
+  ctx: Context,
   needs: readonly TriggerNeed[],
   owned: OwnedLookup,
-  guide: RunnerGuide | null = null,
 ): { missing: MissingSkill[]; coverage: { required: Coverage; core: Coverage } } {
-  const coverage = { required: { have: 0, total: 0 }, core: { have: 0, total: 0 } };
+  const { index } = ctx;
+  const wanted = wantedSkills(ctx, needs);
+  const folded = foldedInto(wanted, index);
   const missing: MissingSkill[] = [];
+  /** 가진 것. 한 스킬의 진화 갈래는 하나로 센다 */
+  const have = { required: new Set<string>(), core: new Set<string>() };
   const needOwned = new Map(needs.map((n) => [n.skillId, n.owned]));
-  for (const { v, grade, trigger } of wantedSkills(profile, index, card, needs, guide)) {
+  const evolvedFrom = (id: string) => index.byId(id)?.evolvesFrom?.skillId;
+  for (const w of wanted) {
+    const { grade, trigger } = w;
+    const { skillId } = w.v;
     const found = trigger
-      ? { state: needOwned.get(v.skillId) ? ('have' as const) : ('absent' as const), lowerId: null }
-      : owned.state(v.skillId);
-    coverage[grade].total++;
-    if (found.state === 'have') coverage[grade].have++;
-    else missing.push({ skillId: v.skillId, grade, trigger, ...found, state: found.state });
+      ? { state: needOwned.get(skillId) ? ('have' as const) : ('absent' as const), lowerId: null }
+      : owned.state(skillId);
+    if (found.state !== 'have')
+      missing.push({ skillId, grade, trigger, ...found, state: found.state });
+    else if (!folded(w)) have[grade].add(evolvedFrom(skillId) ?? skillId);
   }
   const byId = new Map(missing.map((s) => [s.skillId, s]));
-  const evolvedFrom = (id: string) => index.byId(id)?.evolvesFrom?.skillId;
   const branches = new Set<string>();
   const shown = missing.filter((s) => {
     if (s.trigger) return true;
@@ -151,6 +208,14 @@ export function missingSkills(
       return higher != null && order(higher) <= order(s);
     });
   });
+  // 분모는 가진 것과 목록에 적은 것의 합이라, 목록에서 하나로 합친 스킬은 한 번만 센다
+  const count = (grade: 'required' | 'core'): Coverage => ({
+    have: have[grade].size,
+    total: have[grade].size + shown.filter((s) => s.grade === grade).length,
+  });
   // sort는 순서를 지키므로 같은 등급 안에서는 목표 순위 그대로다
-  return { missing: shown.sort((a, b) => order(a) - order(b)), coverage };
+  return {
+    missing: shown.sort((a, b) => order(a) - order(b)),
+    coverage: { required: count('required'), core: count('core') },
+  };
 }

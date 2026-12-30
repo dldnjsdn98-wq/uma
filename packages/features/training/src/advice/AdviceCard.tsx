@@ -23,14 +23,14 @@ export function AdviceCard({ items, compare, scenario }: AdviceCardProps) {
     <>
       {turn.length > 0 && <AdviceList items={turn} />}
       {compare && <CompareTable compare={compare} />}
-      {scenario && <Scenario plan={scenario} />}
+      {scenario && <ScenarioLine plan={scenario} />}
       {notes.length > 0 && <AdviceList items={notes} />}
     </>
   );
 }
 
 /** 시나리오 값(3단계). 읽은 그대로이고 권하지 않는다 */
-function Scenario({ plan: { gains, done, evalTurns } }: { plan: ScenarioPlan }) {
+export function ScenarioLine({ plan: { gains, done, evalTurns } }: { plan: ScenarioPlan }) {
   const t = m.advice.island;
   const parts = [
     ...(gains.length
@@ -45,7 +45,7 @@ function Scenario({ plan: { gains, done, evalTurns } }: { plan: ScenarioPlan }) 
     ...(done ? [t.done] : []),
     ...(evalTurns != null ? [t.evalTurns(evalTurns)] : []),
   ];
-  return <p class="training-scenario uma-muted uma-num">{parts.join(' · ')}</p>;
+  return <p class="training-scenario uma-muted uma-num">{parts.join(', ')}</p>;
 }
 
 function AdviceList({ items }: { items: readonly AdviceView[] }) {

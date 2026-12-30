@@ -19,6 +19,7 @@
   font-variant-numeric: tabular-nums;
 }
 .uma-stat__unit {
+  white-space: nowrap;
   margin-left: 2px;
   color: var(--uma-text-muted);
   font-size: var(--uma-text-sm);
@@ -29,6 +30,7 @@
   color: var(--uma-accent);
 }
 .uma-stat__hint {
+  text-wrap: pretty;
   color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
 }

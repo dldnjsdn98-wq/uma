@@ -5,7 +5,6 @@ import type { AptitudeKey } from '@uma/domain/grades';
 import type {
   StaminaGap,
   UnusableReason,
-  MissingSkill,
   RunnerGuide,
   SkillGroup,
 } from '@uma/domain/runner-analysis';
@@ -22,10 +21,9 @@ export const m = {
   retry: '다시 시도',
   saveFailed: '저장하지 못했어요',
   goal: {
-    none: '목표를 정하면 주자를 점검할 수 있어요',
-    failed: '현재 목표를 계산하지 못했어요',
-    open: '목표 열기',
-    label: '목표',
+    none: '목표를 정하면\n주자를 점검할 수 있어요',
+    failed: '목표를 계산하지 못했어요',
+    set: '목표 정하기',
   },
   paces: {
     escape: '대도주',
@@ -36,19 +34,36 @@ export const m = {
   } satisfies Record<GoalPace, string>,
   runners: {
     label: '주자',
-    none: '점검할 주자가 없어요',
+    none: '아직 점검할\n주자가 없어요',
     add: '주자 추가',
     full: (max: number) => `주자는 ${max}명까지 저장할 수 있어요`,
     defaultName: (i: number) => `주자 ${i}`,
+    isDefaultName: (name: string) => /^주자 \d+$/.test(name),
     edit: '고치기',
     remove: '지우기',
-    removed: (name: string) => `${name} 지움`,
+    removed: (name: string) => `'${name}' 주자를 지웠어요`,
     undo: '되돌리기',
   },
   view: { label: '보기', check: '점검', compare: '비교' },
   status: { fail: '부족', unknown: '확인 필요', pass: '충족' },
+  /** 행 오른쪽의 수 */
+  many: (count: number) => `${count}개`,
+  /** 점검 결과를 한 문장으로. 모르는 것이 있으면 모른다고 적는다 */
+  headline: {
+    photo: (count: number) => `사진에서 읽은 값 ${count}개를\n확인하면 점검할 수 있어요`,
+    empty: '스탯과 스킬을 넣으면\n점검할 수 있어요',
+    short: (fail: number, total: number) => `${total}가지 가운데\n${fail}가지가 부족해요`,
+    shortUnknown: (fail: number, unknown: number) =>
+      `${fail}가지가 부족하고\n${unknown}가지는 아직 몰라요`,
+    okUnknown: (pass: number, unknown: number) =>
+      `${pass}가지를 갖췄고\n${unknown}가지는 아직 몰라요`,
+    ok: (total: number) => `점검한 ${total}가지를\n모두 갖췄어요`,
+  },
+  /** 화면의 주요 버튼. 카드 찾기는 deck.find */
+  step: { confirm: '읽은 값 확인하기', fill: '빈 값 넣기' },
   summary: {
     title: '점검 결과',
+    groups: { fail: '부족한 것', unknown: '아직 모르는 것', pass: '갖춘 것' },
     review: (count: number) => `사진에서 읽은 값 ${count}개를 확인하면 결과에 들어가요`,
   },
   stats: {
@@ -113,11 +128,10 @@ export const m = {
     title: '다음 육성에서 챙길 것',
     none: '필수와 핵심 스킬을 모두 갖췄어요',
     noSkills: '습득 스킬을 넣으면 빠진 스킬을 찾아요',
-    more: (have: number, total: number) => `나머지 보기, 핵심 ${have}/${total} 보유`,
-    state: {
-      absent: '없음',
-      'lower-only': '상위 스킬 없음',
-    } satisfies Record<MissingSkill['state'], string>,
+    more: '나머지 보기',
+    coverage: (have: number, total: number) => `핵심 ${total}개 중 ${have}개를 갖췄어요`,
+    /** 하위 단계만 가졌을 때. 아예 없는 것은 목록에 있는 것으로 안다 */
+    lowerOnly: '상위 스킬 없음',
     has: (lower: string) => `${lower} 있음`,
     grades: { required: '필수', core: '핵심' },
     trigger: '발동 조건',
@@ -138,13 +152,13 @@ export const m = {
   },
   deck: {
     find: (count: number) => `덱에서 카드 찾기 ${count}개`,
-    added: (count: number) => `챙길 스킬에 ${count}개 담음`,
+    added: (count: number) => `챙길 스킬에 ${count}개를 담았어요`,
     already: '이미 챙길 스킬에 담겨 있어요',
     skipped: (count: number) => `카드로 얻을 수 없는 ${count}개는 뺐어요`,
     failed: '덱으로 넘기지 못했어요',
   },
   detail: {
-    skills: (count: number) => `스킬 구성 ${count}개`,
+    skills: '스킬 구성',
     group: {
       speed: '속도',
       acceleration: '가속',
@@ -154,7 +168,7 @@ export const m = {
     groupTitle: (name: string, count: number) => `${name} ${count}`,
     noSkills: '넣은 스킬이 없어요',
     blocked: (skill: string) => `${skill} 없어 발동 안 함`,
-    unusable: (count: number) => `발동하지 않는 스킬 ${count}개`,
+    unusable: '발동하지 않는 스킬',
     reason: {
       banned: '대회 금지',
       penalty: '불리한 효과',
@@ -198,9 +212,9 @@ export const m = {
     paste: '글자로 넣기',
     pasteLabel: '스킬 이름(줄마다 하나)',
     pasteAdd: '넣기',
-    pasteAdded: (count: number) => `스킬 ${count}개 넣음`,
+    pasteAdded: (count: number) => `스킬 ${count}개를 넣었어요`,
     guess: '비슷한 스킬',
-    guessHelp: '이름이 정확히 맞지 않아 넣지 않았어요. 맞으면 눌러 넣으세요',
+    guessHelp: '이름이 정확히 맞지 않아 넣지 않았어요. 맞으면 눌러 넣어 주세요',
     guessItem: (raw: string, name: string) => `${raw}: ${name}`,
     unknown: (names: string) => `찾지 못함: ${names}`,
     confirm: '확인',
@@ -214,12 +228,12 @@ export const m = {
     help: "게임의 '우마무스메 상세'에서 스킬 탭을 찍은 사진을 읽어요. 여러 장이면 합쳐요. 사진은 기기 안에서만 읽고 저장하지 않아요",
     read: '사진에서 읽기',
     reading: (i: number, total: number) => `${i}/${total}장 읽는 중`,
-    added: (count: number) => `${count}개 읽음. 맞는지 확인하세요`,
+    added: (count: number) => `값 ${count}개를 읽었어요. 맞는지 확인해 주세요`,
     none: '새로 읽은 값이 없어요',
     otherTab: '스킬 탭 사진이 아니라 스킬은 읽지 않았어요',
     failed: '사진을 읽지 못했어요',
     unreadable: '글자를 알아보지 못한 스킬',
-    mixed: '서로 다른 주자의 사진이 섞여 있어 넣지 않았어요. 한 명의 사진만 고르세요',
+    mixed: '서로 다른 주자의 사진이 섞여 있어 넣지 않았어요. 한 명의 사진만 골라 주세요',
     card: (name: string) => `사진의 우마무스메: ${name}`,
     cardAdd: '넣기',
     cardChange: '바꾸기',
@@ -229,14 +243,14 @@ export const m = {
     otherStat: (name: string, mine: number, photo: number) => `${name} ${mine} → ${photo}`,
     addNew: '새 주자로 추가',
     replace: '이 주자에 덮어쓰기',
-    replaced: (count: number) => `${count}개로 덮어씀. 맞는지 확인하세요`,
+    replaced: (count: number) => `값 ${count}개로 덮어썼어요. 맞는지 확인해 주세요`,
     cardAction: (name: string, action: string) => `${name} ${action}`,
-    cardPick: '사진의 우마무스메를 고르세요',
-    cardPickOther: '지금과 다른 우마무스메예요. 바꾸려면 고르세요',
+    cardPick: '사진의 우마무스메를 골라 주세요',
+    cardPickOther: '지금과 다른 우마무스메예요. 바꾸려면 골라 주세요',
   },
   compare: {
     pick: '비교할 주자',
-    need: (min: number) => `주자를 ${min}명 이상 고르세요`,
+    need: (min: number) => `주자를 ${min}명 이상 골라 주세요`,
     max: (max: number) => `${max}명까지 비교할 수 있어요`,
     caption: '주자 비교',
     item: '항목',

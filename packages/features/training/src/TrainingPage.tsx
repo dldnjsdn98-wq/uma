@@ -15,6 +15,8 @@ import { ConnectPanel } from './ConnectPanel.tsx';
 import { connectWith } from './connect.ts';
 import { loadBase } from './data.ts';
 import { DeckMatch } from './DeckMatch.tsx';
+import { JoinDeck } from './JoinDeck.tsx';
+import { deckWanted } from './join-deck.ts';
 import { DeckDialog } from './DeckDialog.tsx';
 import { EventsTab } from './EventsTab.tsx';
 import { GimmickCards } from './Gimmicks.tsx';
@@ -79,6 +81,13 @@ export default function TrainingPage(_props: FeaturePageProps) {
     if (saveEventOpen.value) setTab('now');
   }, [saveEventOpen.value]);
 
+  // 버블의 [덱 고르기]
+  useEffect(() => {
+    if (!deckWanted.value) return;
+    deckWanted.value = false;
+    if (activeId.value) setDeckOpen('edit');
+  }, [deckWanted.value]);
+
   const hasSession = !!activeId.value;
   // 시작만 하고 아직 읽거나 적은 것이 없음: 연결을 앞세운다(손으로 적기 시작하면 비킨다)
   const waiting = !!platform.capture && !live.value && !state.value.ended && isBlank(state.value);
@@ -96,9 +105,10 @@ export default function TrainingPage(_props: FeaturePageProps) {
           {waiting && <ConnectPanel title={m.waiting} connect={connect} onVideo={onVideo} />}
           <SessionHeader onEditDeck={() => setDeckOpen('edit')} />
           <DeckMatch />
+          <JoinDeck onEditDeck={() => setDeckOpen('edit')} />
           {inheritNow.value && (
             <Panel class="training-stack">
-              <h2 class="uma-strong">{m.inherit.title}</h2>
+              <h2 class="uma-heading">{m.inherit.title}</h2>
               <InheritCard view={inheritNow.value} />
             </Panel>
           )}
@@ -107,7 +117,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             adviceNow.value.length > 0 ||
             askNow.value) && (
             <Panel class="training-stack">
-              <h2 class="uma-strong">{m.advice.title}</h2>
+              <h2 class="uma-heading">{m.advice.title}</h2>
               <AdviceCard
                 items={adviceNow.value}
                 compare={compareNow.value}

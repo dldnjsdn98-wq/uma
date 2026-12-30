@@ -18,7 +18,7 @@ import {
   type TurnAction,
   type TurnPlan,
 } from '../training-advice/index.ts';
-import { STAT_KEYS, type StatName } from '../training/index.ts';
+import { joinedAt, STAT_KEYS, type StatName } from '../training/index.ts';
 import { systemText, type Criterion } from './knowledge.ts';
 import { actionName, MOOD_NAMES, STAT_NAMES, turnName } from './words.ts';
 
@@ -150,7 +150,9 @@ function turnLines(i: AdviceInput): string[] {
     `스탯: ${statList(STAT_KEYS.map((s, k) => [s, t.stats[k] ?? null]))}`,
     `스킬 Pt: ${known(t.skillPt, String)}`,
     ...(hints.length
-      ? [`${i.factorRun ? '' : '필수·핵심 가운데 '}아직 못 받은 힌트: ${hints.join(', ')}`]
+      ? [
+          `${i.factorRun ? '' : '필수·핵심 가운데 '}아직 못 받은 힌트${joinedAt(i.state) == null ? '' : '(육성 중간부터 읽어 이미 받았을 수 있음)'}: ${hints.join(', ')}`,
+        ]
       : []),
     ...(next ? [`다음 출주표: ${turnName(next.turn)}`] : []),
     ...(i.gimmicks ?? []).map((g) => `이번 턴의 시나리오 공략: ${clean(g.name)}`),
@@ -162,6 +164,7 @@ function trainingLines(i: AdviceInput): string[] {
   const plan = scenarioPlan([...reads.values()]);
   return [
     ...pressedFacts(i).map((f) => trainingLine(f, reads.get(f.stat)!)),
+    ...(i.specialGains ? [specialLine(i.specialGains)] : []),
     ...litTrainings(i).map(
       (x) =>
         `${STAT_NAMES[x.stat]}(안 눌러 봄): ${[...(x.friendship ? ['우정 훈련'] : []), ...(x.hint ? ['힌트 표시'] : [])].join(', ')}`,
@@ -171,15 +174,26 @@ function trainingLines(i: AdviceInput): string[] {
   ];
 }
 
-function trainingLine(f: ReturnType<typeof pressedFacts>[number], read: TrainingMenuRead): string {
-  const gains = STAT_KEYS.flatMap((s, k): [StatName, number | null][] =>
-    read.gains[k] === 0 ? [] : [[s, read.gains[k] ?? null]],
+const gainList = (gains: readonly (number | null)[]) => {
+  const list = STAT_KEYS.flatMap((s, k): [StatName, number | null][] =>
+    gains[k] === 0 ? [] : [[s, gains[k] ?? null]],
   );
+  return `상승 ${list.length ? statList(list) : '없음'}`;
+};
+
+const specialLine = ({ gains, skillPt, buildPt }: NonNullable<AdviceInput['specialGains']>) =>
+  `섬 특훈(눌러 봄): ${[
+    gainList(gains),
+    `스킬 Pt ${skillPt ?? UNKNOWN}`,
+    ...(buildPt != null ? [`발전 Pt ${buildPt}`] : []),
+  ].join(', ')}`;
+
+function trainingLine(f: ReturnType<typeof pressedFacts>[number], read: TrainingMenuRead): string {
   const { island } = read;
   const missed = (p: TrainingFacts['unknown'][number]) => f.unknown.includes(p);
   const to = island?.goal === 'ticket' ? '특훈권까지' : '계획 완성까지';
   return `${STAT_NAMES[f.stat]}: ${[
-    `상승 ${gains.length ? statList(gains) : '없음'}`,
+    gainList(read.gains),
     `스킬 Pt ${f.skillPt ?? UNKNOWN}`,
     `실패율 ${known(f.failRate, (n) => `${n}%`)}`,
     ...(f.friendship
@@ -193,7 +207,7 @@ function trainingLine(f: ReturnType<typeof pressedFacts>[number], read: Training
         : []),
     ...(f.bond ? [`우정을 쌓을 서포트 ${f.bond}명${f.bondMore ? ' 이상' : ''}`] : []),
     ...(f.mark ? ['힌트 표시'] : f.mark == null ? [`힌트 표시 ${UNKNOWN}`] : []),
-    ...(island?.gain != null ? [`건설 Pt ${island.gain}`] : []),
+    ...(island?.gain != null ? [`발전 Pt ${island.gain}`] : []),
     ...(island?.goal && island.left != null
       ? [island.left ? `그 뒤 ${to} ${island.left}` : `이번에 ${to} 채움`]
       : []),

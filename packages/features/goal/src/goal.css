@@ -4,6 +4,10 @@
   flex-direction: column;
   gap: var(--uma-space-4);
 }
+/* 덩어리 사이(docs/05 5.5) */
+.goal-stack--loose {
+  gap: var(--uma-space-6);
+}
 .goal-row {
   display: flex;
   flex-wrap: wrap;
@@ -61,6 +65,9 @@
   align-items: baseline;
   gap: var(--uma-space-2);
 }
+.goal-nowrap {
+  white-space: nowrap;
+}
 .goal-reasons {
   margin: 0;
   padding-left: var(--uma-space-4);
@@ -87,4 +94,29 @@
 }
 .goal-rule__fields > * {
   width: 9rem;
+}
+
+/* 단계 창의 아래: [이전]과 큰 버튼 하나 */
+.goal-next {
+  display: flex;
+  flex: 1;
+  gap: var(--uma-space-2);
+}
+/* 비중 다섯과 필요 회복: 폰에서는 세 칸씩 두 줄. ch는 기기의 큰 글자를 따라가 칸을 줄인다 */
+.goal-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(5.5rem, 8.5ch), 1fr));
+  gap: var(--uma-space-4);
+  max-width: 44rem;
+}
+/* 버튼과 행이 넓은 화면에서 끝없이 길어지지 않게(홈과 같은 폭) */
+.goal-narrow {
+  max-width: 28rem;
+}
+/* 큰 글자에서 긴 이름은 화면 밖으로 나가지 않고 줄을 바꾼다 */
+.goal-chip-name {
+  max-width: 78vw;
+  white-space: normal;
+  word-break: keep-all;
+  text-align: left;
 }

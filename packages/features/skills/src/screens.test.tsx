@@ -219,10 +219,13 @@ describe('스킬 목록: 찾은 문제(D13)', () => {
   it('각질을 저장하지 못하면 저장 실패로 알린다', async () => {
     const error = vi.spyOn(toast, 'error').mockImplementation(() => undefined as never);
     render(<SkillsPage {...props} />);
+    await openRace();
     const pace = await screen.findByRole('radio', { name: '추입' });
     vi.spyOn(prefs, 'update').mockRejectedValueOnce(new Error('quota'));
     fireEvent.click(pace);
-    await waitFor(() => expect(error).toHaveBeenCalledWith('저장하지 못했어요. 다시 시도하세요'));
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith('저장하지 못했어요. 다시 시도해 주세요'),
+    );
   });
 
   it('다른 스킬을 열 때 이전 스킬의 내용을 그리지 않는다', async () => {
@@ -254,7 +257,7 @@ describe('터치로 읽는 설명(D63)', () => {
     );
   });
 
-  it('금지 스킬 이름은 단추를 눌러 펴고, 대회 메모는 글자로 보인다', async () => {
+  it('금지 스킬 이름은 단추를 눌러 펴고, 대회 메모는 글자로 읽는다', async () => {
     load.loadSkillsData.mockResolvedValue({
       index,
       competitions: [{ ...competition, banned: ['가 스킬', '나 스킬'], note: '대회 메모' }],
@@ -262,12 +265,15 @@ describe('터치로 읽는 설명(D63)', () => {
     render(<SkillsPage {...props} />);
     const help = await screen.findByRole('button', { name: '금지 스킬 2종' });
     const names = screen.getByText('가 스킬, 나 스킬');
-    expect(screen.getByText('대회 메모')).toBeTruthy();
     expect(names.hidden).toBe(true);
     fireEvent.click(help);
     await waitFor(() => expect(names.hidden).toBe(false));
     fireEvent.click(help);
     await waitFor(() => expect(names.hidden).toBe(true));
+    // 목표가 없으면 메모는 대회를 고르는 자리 안에 있다
+    expect(screen.queryByText('대회 메모')).toBeNull();
+    await openRace();
+    expect(await screen.findByText('대회 메모')).toBeTruthy();
   });
 });
 
@@ -284,8 +290,37 @@ describe('판정을 다시 하지 않는 때(D263)', () => {
     await act(() => new Promise((r) => setTimeout(r, 200)));
     expect(judged.count).toBe(0);
     // 대회 조건이 바뀌면 다시 판정한다
+    await openRace();
     fireEvent.click(screen.getByRole('radio', { name: '추입' }));
     await waitFor(() => expect(judged.count).toBeGreaterThan(0));
+  });
+});
+
+/** 접어 둔 대회와 각질을 편다(목표가 없을 때) */
+async function openRace() {
+  const row = (await screen.findByTestId('race-summary')).closest('.skills-race');
+  fireEvent.click(row!.querySelector('button')!);
+  await screen.findByRole('combobox', { name: '대회' });
+}
+
+describe('대회와 각질 접기(T30)', () => {
+  it('접힌 줄에 고른 대회와 각질이 보이고, 펴서 바꾸면 줄도 바뀐다', async () => {
+    render(<SkillsPage {...props} />);
+    const row = await screen.findByRole('button', { name: '자동: 테스트 대회 선행' });
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('radio', { name: '추입' })).toBeNull();
+    fireEvent.click(row);
+    fireEvent.click(await screen.findByRole('radio', { name: '추입' }));
+    fireEvent.change(screen.getByRole('combobox', { name: '대회' }), {
+      target: { value: competition.id },
+    });
+    expect(await screen.findByRole('button', { name: '테스트 대회 (2026-01-01) 추입' })).toBe(row);
+  });
+
+  it('직접 입력한 조건을 쓰면 접힌 줄에 직접 입력이라고 보인다', async () => {
+    await prefs.update((p) => ({ ...p, useCustom: true }));
+    render(<SkillsPage {...props} />);
+    expect(await screen.findByRole('button', { name: '직접 입력 선행' })).toBeTruthy();
   });
 });
 
@@ -293,6 +328,7 @@ describe('직접 입력 대회', () => {
   it('거리를 한 글자씩 쳐도 친 값이 저장된다(D12)', async () => {
     await prefs.update((p) => ({ ...p, useCustom: true }));
     render(<SkillsPage {...props} />);
+    await openRace();
     const distance = (await screen.findByLabelText('거리(m)')) as HTMLInputElement;
     // 모두 선택하고 1800을 친다: 칸에 있는 글자 뒤에 한 글자씩 붙는다
     distance.value = '';
@@ -309,6 +345,7 @@ describe('직접 입력 대회', () => {
     const custom = { ...prefsStore.defaults().custom, trackId: 10009 };
     await prefs.update((p) => ({ ...p, useCustom: true, custom }));
     render(<SkillsPage {...props} />);
+    await openRace();
     const track = await screen.findByLabelText('경기장 ID');
     fireEvent.input(track, { target: { value: '' } });
     fireEvent.focusOut(track);
@@ -318,6 +355,7 @@ describe('직접 입력 대회', () => {
   it('값은 칸을 벗어날 때 범위로 자르고, 금지 목록도 그때 저장한다', async () => {
     await prefs.update((p) => ({ ...p, useCustom: true }));
     render(<SkillsPage {...props} />);
+    await openRace();
     const distance = await screen.findByLabelText('거리(m)');
     fireEvent.input(distance, { target: { value: '9000' } });
     fireEvent.focusOut(distance);

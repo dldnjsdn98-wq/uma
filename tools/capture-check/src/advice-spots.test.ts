@@ -17,7 +17,7 @@ import {
 import type { NormRect, TrainingSpot } from '@uma/schema/capture';
 import { createFrameAnalyzer, type OcrEngine } from '@uma/vision';
 import { drawAdvice, eraseAdvice } from './advice-spots.ts';
-import { deviceFrames } from './device-frames.ts';
+import { deviceFrames, type Phase } from './device-frames.ts';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
 import { TARGETS } from './reframe-read.ts';
 import { p, reframe, TABLET, type Image, type Screen } from './reframe.ts';
@@ -152,7 +152,9 @@ describe('훈련 단추의 자리(T26)', () => {
       true,
       true,
     ]);
-    expect(seen.at(-1)).toMatchObject({ screen: null, spots: [], at: 800 });
+    expect(seen.find((e) => e.at === 800)).toMatchObject({ screen: null, spots: [] });
+    // 그 뒤로 건설 Pt의 자리가 더해져도(D385) 테두리는 돌아오지 않는다
+    expect(seen.filter((e) => e.at > 800 && e.screen)).toEqual([]);
     // 메인 화면에서도 한 줄이 피할 자리는 있다
     expect(seen.at(-1)!.avoid.length).toBeGreaterThan(8);
   });
@@ -189,28 +191,83 @@ describe.skipIf(!hasKoreanFont)('선택지의 자리(T26)', () => {
     }
   }, 120_000);
 
-  it('선택지를 눌러 단추가 사라지거나 다른 글자로 바뀌면 이벤트가 이어져도 지운다', async () => {
+  it('단추의 밝은 띠가 1~2px 흔들려도 깜박이지 않는다(D383)', async () => {
     const at = spotsIn(await run(still(three, 4), { ocr })).at(-1)!;
-    /** i번째 단추를 메운다. 글자만 지우면 단추 수는 같다 */
-    const wiped = (i: number, all: boolean): Image => {
+    /** 단추 바로 바깥 줄이 밝아진 그림: 테두리를 메우면 이렇게 된다 */
+    const grown = (above: number, below: number): Image => {
       const data = new Uint8ClampedArray(three.data);
-      const [x, y, w, h] = at.spots[i]!.rect;
-      const from = all ? x : x + w * 0.1;
-      const color = all ? [60, 50, 50, 255] : [255, 255, 255, 255];
-      for (
-        let j = Math.round((y + h * 0.15) * three.height);
-        j < (y + h * 0.85) * three.height;
-        j++
-      )
-        for (let k = Math.round(from * three.width); k < (x + w * 0.8) * three.width; k++)
-          data.set(color, (j * three.width + k) * 4);
+      const row = three.width * 4;
+      for (const s of at.spots) {
+        const [, y, , h] = s!.rect;
+        const [top, bottom] = [Math.round(y * three.height), Math.round((y + h) * three.height)];
+        // 테두리 자리(단추 바깥 0.006)까지가 띠 바깥이다: 안쪽의 밝은 줄로 덮는다
+        for (let k = 0; k < 4 + above; k++)
+          data.copyWithin((top + 4 - k) * row, (top + 7) * row, (top + 8) * row);
+        for (let k = 0; k < 4 + below; k++)
+          data.copyWithin((bottom - 4 + k) * row, (bottom - 8) * row, (bottom - 7) * row);
+      }
       return { ...three, data };
     };
-    for (const next of [wiped(1, true), wiped(1, false)]) {
+    for (const [above, below] of [
+      [-3, -4],
+      [-4, -3],
+      [-2, -2],
+    ] as const) {
+      const moved = grown(above, below);
+      const events = await run([...still(three, 4), moved, three, moved, moved, three], { ocr });
+      const after = spotsIn(events).filter((e) => e.at >= at.at);
+      expect(after, `${above} ${below}`).toEqual([at]);
+    }
+  }, 120_000);
+
+  it('실기기 캡처: 테두리가 찍히고 화면이 1px 미만으로 밀려도 자리가 그대로다(D383)', async () => {
+    const phases: Phase[] = [
+      [0, 0],
+      [0.25, 0.25],
+      [0.5, 0.5],
+      [0.75, 0.75],
+      [0, 0.99],
+    ];
+    const frames = (name: string) =>
+      deviceFrames(path.join(ROOT, `fixtures/capture/tablet/tablet_${name}.jpg`), phases);
+    const plain = await frames('event152_choice');
+    const lined = await frames('event152_choice_outline');
+    const events = await run(
+      [plain[0]!, plain[0]!, plain[0]!, ...phases.flatMap((_, i) => [lined[i]!, plain[4 - i]!])],
+      { ocr },
+    );
+    const seen = spotsIn(events);
+    expect(seen.map((e) => e.screen)).toEqual([null, 'event']);
+    expect(seen[1]!.spots.map((s) => !!s)).toEqual([true, true]);
+  }, 60_000);
+
+  it('선택지를 눌러 단추가 사라지거나 다른 글자로 바뀌면 이벤트가 이어져도 지운다', async () => {
+    const at = spotsIn(await run(still(three, 4), { ocr })).at(-1)!;
+    /** 단추들을 메운다. 글자만 지우면 단추 수는 같다 */
+    const wiped = (buttons: number[], whole: boolean): Image => {
+      const data = new Uint8ClampedArray(three.data);
+      for (const i of buttons) {
+        const [x, y, w, h] = at.spots[i]!.rect;
+        const from = whole ? x : x + w * 0.1;
+        const color = whole ? [60, 50, 50, 255] : [255, 255, 255, 255];
+        const bottom = (y + h * 0.85) * three.height;
+        for (let j = Math.round((y + h * 0.15) * three.height); j < bottom; j++)
+          for (let k = Math.round(from * three.width); k < (x + w * 0.8) * three.width; k++)
+            data.set(color, (j * three.width + k) * 4);
+      }
+      return { ...three, data };
+    };
+    for (const next of [wiped([1], true), wiped([0, 1, 2], true), wiped([0, 1, 2], false)]) {
       const events = await run([...still(three, 4), next], { ocr });
       expect(spotsIn(events).at(-1)).toMatchObject({ screen: null, spots: [], at: 1600 });
     }
-  }, 60_000);
+    // 단추는 그대로인데 하나의 그림만 다르면 한 프레임 기다린다(반짝임). 이어지면 지운다
+    const one = wiped([1], false);
+    const blink = await run([...still(three, 4), one, three, three], { ocr });
+    expect(spotsIn(blink).at(-1)).toEqual(at);
+    const kept = await run([...still(three, 4), one, one], { ocr });
+    expect(spotsIn(kept).at(-1)).toMatchObject({ screen: null, spots: [], at: 2000 });
+  }, 120_000);
 
   it('제자리에서 다음 이벤트로 바뀌면 새 key로 먼저 지우고, 그 뒤에 이벤트와 새 자리를 낸다', async () => {
     const next = await device('event_support_r');

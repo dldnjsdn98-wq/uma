@@ -63,7 +63,7 @@ export function wireScreenMarks(): (() => void) | undefined {
     [],
     // 지우기에 실패했으면 옛 테두리가 남아 있을 수 있어, 다시 보내는 동안에는 한 줄을 보이지 않는다
     (ok, sent, again) => {
-      if (sent.length) circled = ok ? textNow() : null;
+      if (sent.length) circled = ok ? advice.peek().same : null;
       drawn.value = ok ? 'ok' : again && !sent.length ? 'wait' : 'failed';
     },
   );
@@ -74,8 +74,7 @@ export function wireScreenMarks(): (() => void) | undefined {
   const list = computed<readonly OverlayOutline[]>(() =>
     advice.value.outline ? [advice.value.outline] : outlines.value,
   );
-  const textNow = () => advice.peek().line?.text ?? null;
-  /** 마지막으로 테두리를 그린 추천의 글자 */
+  /** 마지막으로 테두리를 그린 추천 */
   let circled: string | null = null;
   /** 자리를 막 잃어 한 줄을 미루는 추천. 화면이 멈춰 프레임이 오지 않아도 풀리게 타이머로 푼다 */
   const held = signal<string | null>(null);
@@ -85,22 +84,22 @@ export function wireScreenMarks(): (() => void) | undefined {
     held.value = null;
   };
   const stopHold = effect(() => {
-    const { outline, line: now } = advice.value;
+    const { outline, same } = advice.value;
     if (outline) return release();
     // 같은 추천을 기다리는 중이다(피할 자리만 바뀜)
-    if (now && now.text === held.peek()) return;
+    if (same && same === held.peek()) return;
     release();
-    if (now && now.text === circled) {
-      held.value = now.text;
+    if (same && same === circled) {
+      held.value = same;
       holding = setTimeout(release, HOLD_MS);
     }
     circled = null;
   });
   /** 지금 보일 한 줄. 버블이 없으면 보내지 않고, 다시 뜨면 보낸다 */
   const line = computed(() => {
-    const { outline, line: text } = advice.value;
+    const { outline, line: text, same } = advice.value;
     if (!overlayState.value.open || drawn.value === 'wait') return null;
-    if (!outline && text?.text === held.value) return null;
+    if (!outline && same && same === held.value) return null;
     return outline && drawn.value === 'ok' ? null : text;
   });
   /**

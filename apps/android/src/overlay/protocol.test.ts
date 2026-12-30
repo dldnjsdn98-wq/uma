@@ -5,9 +5,15 @@ import { deliver, subscribePanel } from './subscribe.ts';
 describe('패널 메시지', () => {
   it('들어오는 메시지 모양을 검사한다', () => {
     expect(isPanelInbound({ type: 'data', page: 'training', data: { v: 1 } })).toBe(true);
-    expect(isPanelInbound({ type: 'state', open: true, clickThrough: false, dark: true })).toBe(
-      true,
-    );
+    expect(
+      isPanelInbound({
+        type: 'state',
+        open: true,
+        clickThrough: false,
+        dark: true,
+        expanded: false,
+      }),
+    ).toBe(true);
     expect(isPanelInbound({ type: 'state', open: true, clickThrough: false })).toBe(false);
     expect(isPanelInbound({ type: 'state', open: 'yes' })).toBe(false);
     expect(isPanelInbound({ type: 'data' })).toBe(false);

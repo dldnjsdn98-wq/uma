@@ -40,6 +40,8 @@ vi.mock('./data.ts', async () => {
     tiers: signal(null),
     scenarios: signal([{ id: 'mujinto', nameKo: '무인도' }]),
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
   };
 });
 

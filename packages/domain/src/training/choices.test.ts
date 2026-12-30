@@ -32,6 +32,21 @@ describe('자료의 선택지가 화면 위에서 몇 번째인지(T26)', () => 
     expect(choiceLabels(event([A, B], 'common'), read(B, A))).toEqual([A, B]);
   });
 
+  it('합숙 때의 문구를 괄호에 적은 자료는 화면에 나온 쪽을 보인다(D401)', () => {
+    const e = event(
+      [
+        '오늘은 이만 쉴까 (여름 합숙 중 : 푹 쉬게 한다.)',
+        '다음부터 조심하자 (여름 합숙 중 : 격려하며 훈련시킨다.)',
+      ],
+      'common',
+    );
+    const camp = read('폭 쉬게 한다', '격려하며 훈련시킨다');
+    expect(choiceLabels(e, camp)).toEqual(['푹 쉬게 한다.', '격려하며 훈련시킨다.']);
+    expect(choiceOnScreen(e, camp, 1)).toBe(1);
+    const usual = read('오늘은 이만 쉴까', '다음부터 조심하자');
+    expect(choiceLabels(e, usual)).toEqual(['오늘은 이만 쉴까', '다음부터 조심하자']);
+  });
+
   it('공통 이벤트나 문구가 없는 자료는 확실하고 모두 읽었을 때만 순서를 믿는다', () => {
     const other = read('트레이닝을 하자', '맛있는 걸 먹자');
     expect(choiceOnScreen(event([A, B], 'common'), other, 1)).toBe(1);

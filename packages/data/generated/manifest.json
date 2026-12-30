@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentHash": "716aeece4f5d5c7143fef54620275e3cfc1a116fca4b9891b2cbb2529f923bab",
+  "contentHash": "f0bd45a9630621d729357791e07e1b656cd798037de7df54622e4bbff5e38f57",
   "files": [
     {
       "path": "affinity.json",
@@ -10,14 +10,14 @@
     },
     {
       "path": "cards.json",
-      "bytes": 179700,
-      "sha256": "23b91e3e23898352d1fe5d2a2e1686e646cd31b0b5f8b1992857b6d236979a1f",
+      "bytes": 179657,
+      "sha256": "78505b3dbc3d55bca1cc8585baf51c028c4ff864c60f8514632cfc60314c05d0",
       "items": 271
     },
     {
       "path": "characters.json",
-      "bytes": 22252,
-      "sha256": "746e4e71a7dbabeceda637362cc4fe13e7a9b270907a2094e16017a5860b4982",
+      "bytes": 22209,
+      "sha256": "ca6e76c97bab3821566cc86f64739422f903fd940669227eb277804292972f8a",
       "items": 135
     },
     {
@@ -2206,9 +2206,15 @@
     },
     {
       "path": "events/common.json",
-      "bytes": 33517,
-      "sha256": "bfe27055a83c5a1327903986c49cae942c234e203728401105db808db27ef0e1",
+      "bytes": 33743,
+      "sha256": "ef433c4dee5c813e682d2e19eacbdf80f90de9b878f1e76daa0fad27d7608a4a",
       "items": 52
+    },
+    {
+      "path": "events/scenario.json",
+      "bytes": 3190,
+      "sha256": "9fadb62815bb816325617a1a3d8e3a8341f519420012731fe7e41e49cbe0071e",
+      "items": 2
     },
     {
       "path": "events/support/10001.json",
@@ -5218,8 +5224,8 @@
     },
     {
       "path": "guides/scenario-gimmicks.json",
-      "bytes": 19268,
-      "sha256": "4cae6cf9a0e2ddb88f03a87f51e2d3775445778cc8602f3860a6e538ca3a3db1",
+      "bytes": 19316,
+      "sha256": "38a1cf31f2eff9c7cc8a391a1219808adf7dbe23ac17a2109c9731bbe7e03b4b",
       "items": 37
     },
     {
@@ -5231,7 +5237,7 @@
     {
       "path": "kr-jp-offset.json",
       "bytes": 2541,
-      "sha256": "50aa58a436bef6f6009d58febbefe6386ac50457bc584c426b94fb2c047b0eca",
+      "sha256": "b80daa12c96cc797989ab8fa42a1a44b15360ec84eb9d341f37ca1feb3893ffd",
       "items": 15
     },
     {
@@ -5517,6 +5523,12 @@
       "items": 563
     },
     {
+      "path": "support-skill-bonus.json",
+      "bytes": 2989,
+      "sha256": "8bbea8760ef732967eede9b7bf4282a585b1fdb277d2a6f594169488941b07ba",
+      "items": 10
+    },
+    {
       "path": "support-skill-options.json",
       "bytes": 11563,
       "sha256": "fa036348ae8d421b4b5ed0fe011a6fef898cda7ee05eead90c844bf4445988a2",
@@ -5524,8 +5536,8 @@
     },
     {
       "path": "supports.json",
-      "bytes": 212302,
-      "sha256": "046613931b6b9d90a2a5126dd81168d8c599ff91a4c4d95d7a17ad7c7f125522",
+      "bytes": 212271,
+      "sha256": "58c498cd54655c37b80910d40734bcb54c8a3b22c376228a207a4a39dd5f1fd6",
       "items": 563
     }
   ]

@@ -443,6 +443,12 @@ export interface TrainingPartner {
    * 파랑·초록이어도 켜진다). 가려졌거나 또렷하지 않으면 null, 읽지 않았으면 칸이 없다
    */
   friendship?: boolean | null;
+  /**
+   * 얼굴 그림의 서명(T29). 누구인지는 모르고, `@uma/core`의 `sameFace`로 두 얼굴이 같은 인물인지만 안다. 유형 표시가 있는
+   * 얼굴에만 있고, 가려졌거나 이어진 두 프레임이 다르면 칸이 없다. `training-menu`에만 있다. **기기 밖으로 내지 않는다**:
+   * 육성 기록, 로그, 백업, AI에 보내는 내용에 넣지 않는다
+   */
+  face?: string;
 }
 
 /** 시나리오 무인도의 훈련 메뉴에 보이는 값. 못 읽은 칸은 null */
@@ -460,6 +466,18 @@ export interface TrainingIsland {
   done?: boolean | null;
   /** 평가회까지 남은 턴. 물음표로 나올 때도 null */
   evalTurns: number | null;
+}
+
+/** 시나리오 무인도의 육성 메인 화면에 보이는 건설 Pt(D385). 칸의 뜻은 `TrainingIsland`와 같다 */
+export interface IslandMain {
+  /** 다음 목표(goal)까지 남은 Pt("앞으로 n pt"). 못 읽었거나 이미 채웠으면(done) null */
+  left: number | null;
+  /** left가 어디까지인지. 'ticket' = 파란 줄(첫 섬 특훈권), 'plan' = 분홍 줄(계획 완성). 이미 채웠으면 null */
+  goal: 'ticket' | 'plan' | null;
+  /** 이미 계획을 채웠는지("계획 달성!") */
+  done: boolean;
+  /** 레이스에 나가면 오르는 건설 Pt([레이스] 단추의 "+21"). 표시가 없거나 못 읽었으면 null. 둘은 가르지 않는다 */
+  raceGain: number | null;
 }
 
 /**
@@ -530,6 +548,11 @@ export type TrainingRecognitionEvent =
       agree?: HudAgree;
       /** 위쪽의 `목표` 칸. 가려졌거나 둘 다 못 읽었으면 칸이 없다(= 모름) */
       goal?: HudGoal;
+      /**
+       * 육성 메인의 건설 Pt(D385). 무인도가 아니거나, 훈련 메뉴이거나, 이번 턴에 한 번도 못 읽었으면 칸이 없다(= 모름).
+       * 이번 턴에 읽은 뒤 가려지면 읽은 값을 그대로 둔다
+       */
+      islandMain?: IslandMain;
     }
   | {
       type: 'training-event';
@@ -625,6 +648,26 @@ export type TrainingRecognitionEvent =
     }
   | {
       /**
+       * 훈련 메뉴에서 [섬 특훈]을 골랐을 때의 상승량(시나리오 무인도). 다섯 훈련과 견주는 `training-menu`와 섞이지 않게 따로
+       * 둔다. 다시 고르면 값이 같아도 새로 내고, 못 읽은 칸이 읽히면 같은 key로 다시 낸다. 실패율은 화면에 없다
+       */
+      type: 'training-special';
+      at: number;
+      /** 같은 메뉴의 `training-menu` key와 앞부분(`:` 앞)이 같다 */
+      key: string;
+      /** 스피드·스태미나·파워·근성·지능 순. 작은 추가분까지 더한 값. 규칙은 `training-menu`와 같다 */
+      gains: (number | null)[];
+      skillPt: number | null;
+      /** 오르는 건설 Pt("+88"). 못 읽었으면 null, 시설 칸을 찾지 못했으면 칸이 없다 */
+      buildPt?: number | null;
+      /**
+       * 시설 여섯 칸에 보이는, 우정 게이지가 달린 얼굴 모두. 스피드·스태미나·파워·근성·지능·별 칸 순이고 칸 안에서는 왼쪽부터.
+       * '그 외 n명'은 넣지 않는다. 한 칸이라도 몇 명인지 모르면 칸이 없다
+       */
+      partners?: TrainingPartner[];
+    }
+  | {
+      /**
        * 추천을 게임 화면 위에 두를 자리(T26). 자리가 바뀔 때만 내고, 화면을 나오면 그 프레임에서 `screen: null`을 낸다.
        * 자리는 모두 프레임 대비 0~1이다
        */
@@ -638,6 +681,11 @@ export type TrainingRecognitionEvent =
       spots: (TrainingSpot | null)[];
       /** 지금 화면에서 읽는 자리. 버블 옆 한 줄이 피한다. 육성 메인처럼 `screen`이 null이어도 읽는 것이 있으면 있다 */
       avoid: NormRect[];
+      /**
+       * 버블 옆 한 줄이 되도록 피할 자리(D393): 육성 메인의 단추 전체와 이름(이름은 두 번 세어진다). 읽는 자리가 아니라 `avoid`보다 나중이다. 다른 화면이거나
+       * 단추 배치를 모르면 칸이 없다
+       */
+      soft?: NormRect[];
     }
   | {
       type: 'training-start';

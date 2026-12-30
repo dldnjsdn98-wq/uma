@@ -1,7 +1,7 @@
 import type { PersistedValue } from '@uma/runtime';
 import { RESOURCE_KEYS, isZero } from '@uma/domain/income';
 import { useSignal } from '@preact/signals';
-import { Button, Collapsible, toast } from '@uma/ui';
+import { Collapsible, toast } from '@uma/ui';
 import { m } from './messages.ts';
 import type { FuturePlan } from './store.ts';
 import { DateField, NumberField } from './fields.tsx';
@@ -10,13 +10,7 @@ import { DateField, NumberField } from './fields.tsx';
  * 보유 줄(FUT-01, C3): 접으면 한 줄 요약, 펴면 기준일과 재화 4종을 바로 고친다. 고치면 즉시 다시 계산.
  * 재화가 비어 있을 때만 펼친 채로 시작한다(입력하는 도중에는 접히지 않는다).
  */
-export function HoldingsBar({
-  plan,
-  onOpenState,
-}: {
-  plan: PersistedValue<FuturePlan>;
-  onOpenState: () => void;
-}) {
+export function HoldingsBar({ plan }: { plan: PersistedValue<FuturePlan> }) {
   const p = plan.value.value;
   const open = useSignal(isZero(p.holdings));
   const summary = m.state.holdingsLine(
@@ -45,16 +39,6 @@ export function HoldingsBar({
               onChange={(v) => set((c) => ({ ...c, holdings: { ...c.holdings, [k]: v ?? 0 } }))}
             />
           ))}
-          <div class="future-holdings__action">
-            <Button
-              variant="ghost"
-              icon="wallet"
-              onClick={onOpenState}
-              data-testid="future-open-state"
-            >
-              {m.purchase.summary(p.purchases.length)}
-            </Button>
-          </div>
         </div>
       </Collapsible>
     </section>

@@ -90,7 +90,7 @@ describe('기믹 편집(GDE-04)', () => {
       memo: '메모',
       base: { choices: ['가', '나'], reason: '기본 이유' },
     });
-    expect(toast.success).toHaveBeenCalledWith('저장됨');
+    expect(toast.success).toHaveBeenCalledWith('저장했어요');
   });
 
   it('기본 기믹: 고친 적이 있으면 그 값과 base를 이어 쓰고, 되돌릴 수 있다', async () => {
@@ -114,7 +114,7 @@ describe('기믹 편집(GDE-04)', () => {
     click('기본값으로');
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
     expect(actions.resetEdit).toHaveBeenCalledWith('mujinto/camp');
-    expect(toast.success).toHaveBeenLastCalledWith('기본값으로 되돌림');
+    expect(toast.success).toHaveBeenLastCalledWith('기본값으로 되돌렸어요');
   });
 
   it('새 기믹: 이름이 있어야 저장하고, 시작·끝 턴이 뒤바뀌면 바로잡는다', async () => {
@@ -147,7 +147,7 @@ describe('기믹 편집(GDE-04)', () => {
     click('삭제');
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
     expect(actions.deleteUserGimmick).toHaveBeenCalledWith('u-1');
-    expect(toast.success).toHaveBeenLastCalledWith('삭제됨');
+    expect(toast.success).toHaveBeenLastCalledWith('삭제했어요');
   });
 
   it('저장이 끝나기 전에 다시 눌러도 한 번만 저장하고, 실패하면 다시 저장할 수 있다', async () => {
@@ -225,7 +225,7 @@ describe('기믹 편집(GDE-04)', () => {
     await waitFor(() => screen.getByRole('button', { name: '삭제' }));
     click('삭제');
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(3));
-    expect(toast.error).toHaveBeenLastCalledWith('저장하지 못했어요');
+    expect(toast.error).toHaveBeenLastCalledWith('저장하지 못했어요. 다시 눌러 주세요');
     expect(toast.success).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });

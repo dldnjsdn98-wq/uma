@@ -1,5 +1,6 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { saveNewGoal } from '../helpers.ts';
+import { chooseCompetition, choosePace, openNewGoal, saveNewGoal } from '../helpers.ts';
 
 test.describe('목표', () => {
   test('목표를 만들면 상단 칩·핵심 스킬이 보이고, 바꾸면 스킬 도감 판정이 바로 바뀐다', async ({
@@ -9,11 +10,7 @@ test.describe('목표', () => {
     await expect(page.getByRole('heading', { level: 1, name: '목표' })).toBeVisible();
 
     // 1) 11월 챔미(한신 2200, 우회전) 선행
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const dialog = page.getByRole('dialog', { name: '새 목표' });
-    await dialog.getByLabel('대회').selectOption('cm39'); // 11월 챔미 CLASSIC;
-    await dialog.getByLabel('이름').fill('한신');
-    await dialog.getByRole('button', { name: '저장' }).click();
+    await saveNewGoal(page, 'cm39', '한신'); // 11월 챔미 CLASSIC
     await expect(page.getByTestId('goal-chip')).toContainText('한신, 선행');
     await expect(page.getByTestId('goal-summary')).toContainText('2200m');
     await expect(page.getByRole('table', { name: '핵심 스킬' })).toBeVisible();
@@ -26,13 +23,15 @@ test.describe('목표', () => {
     await page.keyboard.press('Escape');
 
     // 2) 좌회전 코스 목표(레이스: 도쿄 잔디 2400)
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const d2 = page.getByRole('dialog', { name: '새 목표' });
-    await d2.getByRole('radio', { name: '레이스' }).click();
+    const d2 = await openNewGoal(page);
+    await d2.getByRole('button', { name: '레이스로 정하기' }).click();
     await d2.getByLabel('경기장').selectOption('10006'); // 도쿄
     await d2.getByLabel('코스').selectOption('10606'); // 잔디 2400m
+    await d2.getByRole('button', { name: '이 레이스로 정하기' }).click();
+    await choosePace(d2);
+    await d2.getByRole('button', { name: '이름과 가치 기준' }).click();
     await d2.getByLabel('이름').fill('도쿄');
-    await d2.getByRole('button', { name: '저장' }).click();
+    await d2.getByRole('button', { name: '이 목표로 정하기' }).click();
     await expect(page.getByTestId('goal-chip')).toContainText('도쿄');
 
     // 스킬 도감: 목표의 조건으로 판정(좌회전 → 시계(우) 방향◎ 불일치)
@@ -52,16 +51,16 @@ test.describe('목표', () => {
 
 test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page }) => {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm39');
+  const dialog = await openNewGoal(page);
+  await chooseCompetition(dialog, 'cm39');
+  await choosePace(dialog);
   const picker = dialog.getByTestId('runner-picker');
   await expect(picker).toContainText('미정');
   await picker.getByRole('combobox').fill('스페셜');
   await page.getByRole('listbox').getByRole('option').first().click();
   await expect(picker).not.toContainText('미정');
   const chosen = (await picker.locator('.uma-strong').textContent())!;
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   await expect(page.getByTestId('goal-chip')).toBeVisible();
   // 다시 열면 고른 값이 남아 있다
   await page.getByRole('button', { name: '수정' }).click();
@@ -72,13 +71,12 @@ test('목표 편집에서 육성할 우마무스메를 고른다', async ({ page
 
 test('육성할 우마무스메의 고유가 요구하는 스킬은 핵심이고 이유를 보여 준다', async ({ page }) => {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm40');
-  await dialog.getByRole('radiogroup', { name: '각질' }).getByText('선입').click();
+  const dialog = await openNewGoal(page);
+  await chooseCompetition(dialog, 'cm40');
+  await choosePace(dialog, '선입');
   await dialog.getByTestId('runner-picker').getByRole('combobox').fill('스틸 인 러브');
   await page.getByRole('listbox').getByRole('option').first().click();
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   const row = page
     .getByRole('table', { name: '핵심 스킬' })
     .locator('tbody tr', { hasText: '충동' });
@@ -88,12 +86,12 @@ test('육성할 우마무스메의 고유가 요구하는 스킬은 핵심이고
 
 test('새 목표에서 고른 가치 기준이 저장된다', async ({ page }) => {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm39');
-  await dialog.getByRole('button', { name: '가치 기준' }).click();
+  const dialog = await openNewGoal(page);
+  await chooseCompetition(dialog, 'cm39');
+  await choosePace(dialog);
+  await dialog.getByRole('button', { name: '이름과 가치 기준' }).click();
   await dialog.getByRole('combobox', { name: '가치 기준' }).selectOption('heuristic');
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   await expect(page.getByTestId('goal-summary')).toBeVisible();
 
   await page.getByRole('button', { name: '수정' }).click();
@@ -104,10 +102,10 @@ test('새 목표에서 고른 가치 기준이 저장된다', async ({ page }) =
 
 test('온존 극한 모드를 켜면 필요 회복이 줄어든다', async ({ page }) => {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm42');
-  await dialog.getByRole('button', { name: '저장' }).click();
+  const dialog = await openNewGoal(page);
+  await chooseCompetition(dialog, 'cm42');
+  await choosePace(dialog);
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   const stat = page.locator('.uma-stat', { hasText: '필요 회복' }).locator('.uma-stat__value');
   await expect(stat).toContainText('5.8');
   await page.getByRole('button', { name: '균형 규칙' }).click();
@@ -124,9 +122,9 @@ test('보유 카드 중 목표에 맞는 육성 우마무스메를 추천한다'
   await expect(first).toHaveAttribute('aria-pressed', 'true');
 
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm39');
+  const dialog = await openNewGoal(page);
+  await chooseCompetition(dialog, 'cm39');
+  await choosePace(dialog);
   const chips = dialog.getByTestId('runner-suggestion');
   await expect(chips.first()).toBeVisible();
   await chips.first().getByRole('button').click();
@@ -137,30 +135,32 @@ test('보유 카드 중 목표에 맞는 육성 우마무스메를 추천한다'
 
 test('레이스 이름으로 목표를 고르면 이름과 코스가 채워진다', async ({ page }) => {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByRole('radio', { name: '레이스' }).click();
+  const dialog = await openNewGoal(page);
+  await dialog.getByRole('button', { name: '레이스로 정하기' }).click();
   await dialog.getByRole('combobox', { name: '레이스 검색' }).fill('타카라즈카');
   await page
     .getByRole('listbox')
     .getByRole('option', { name: /타카라즈카 기념.*한신/ })
     .click();
   await expect(dialog.getByLabel('코스')).toHaveValue('10906');
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.getByRole('button', { name: '이 레이스로 정하기' }).click();
+  await choosePace(dialog);
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   await expect(page.getByTestId('goal-chip')).toContainText('타카라즈카 기념');
   await expect(page.getByTestId('goal-summary')).toContainText('타카라즈카 기념');
 });
 
 test('직접 입력 목표의 거리를 키보드로 칠 수 있다', async ({ page }) => {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByRole('radio', { name: '직접 입력' }).click();
+  const dialog = await openNewGoal(page);
+  await dialog.getByRole('button', { name: '조건 직접 입력하기' }).click();
   const distance = dialog.getByLabel('거리');
   await distance.press('ControlOrMeta+a');
   await distance.pressSequentially('1800');
   await expect(distance).toHaveValue('1800');
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await dialog.getByRole('button', { name: '이 조건으로 정하기' }).click();
+  await choosePace(dialog);
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   await expect(page.getByTestId('goal-summary')).toContainText('1800m');
 
   // 범위를 벗어난 값은 칸을 떠날 때 맞춰지고, 바로 저장해도 맞춘 값이 저장된다
@@ -180,10 +180,7 @@ for (const [name, options] of [
     const context = await browser.newContext({ ...options, baseURL });
     const page = await context.newPage();
     await page.goto('./#/goal');
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const dialog = page.getByRole('dialog', { name: '새 목표' });
-    await dialog.getByLabel('대회').selectOption('cm39');
-    await dialog.getByRole('button', { name: '저장' }).click();
+    await saveNewGoal(page, 'cm39');
 
     const summary = page.getByTestId('goal-summary');
     for (const [label, text] of [
@@ -246,13 +243,7 @@ for (const [name, viewport] of [
     });
     const page = await context.newPage();
     await page.goto('./#/goal');
-    for (const cm of ['cm38', 'cm39', 'cm40']) {
-      await page.getByRole('button', { name: '새 목표' }).first().click();
-      const dialog = page.getByRole('dialog', { name: '새 목표' });
-      await dialog.getByLabel('대회').selectOption(cm);
-      await dialog.getByRole('button', { name: '저장' }).click();
-      await expect(dialog).toBeHidden();
-    }
+    for (const cm of ['cm38', 'cm39', 'cm40']) await saveNewGoal(page, cm);
     const chips = page.getByRole('group', { name: '목표 목록' }).getByRole('button');
     await expect(chips).toHaveCount(3);
     const before = await chips.allTextContents();
@@ -272,3 +263,32 @@ for (const [name, viewport] of [
     await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true');
     await context.close();
   });
+
+test('홈에서 와서 큰 버튼만 눌러 목표를 만든다 @phone', async ({ page }) => {
+  await page.goto('./#/home');
+  await page.getByRole('main').getByRole('button', { name: '목표 정하기' }).click();
+  const dialog = page.getByRole('dialog', { name: '새 목표' });
+  // 단계마다 물음과 큰 버튼이 첫 화면에 함께 보인다
+  const press = async (question: string, label: string | RegExp) => {
+    const heading = dialog.getByRole('heading', { name: question });
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    const action = dialog.getByRole('button', { name: label });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
+    expect(violations).toEqual([]);
+    await action.click();
+  };
+  await press('어느 대회를 준비할까요?', '이 대회로 정하기');
+  await press('어떤 각질로 달릴까요?', '선행으로 정하기');
+
+  // [이전]으로 돌아가 바꾸면 버튼도 따라 바뀐다
+  await expect(dialog.getByRole('heading').locator(':focus')).toContainText('누구를 육성할까요?');
+  await dialog.getByRole('button', { name: '이전' }).click();
+  await dialog.getByRole('radio', { name: '도주', exact: true }).click();
+  await press('어떤 각질로 달릴까요?', '도주로 정하기');
+  await press('누구를 육성할까요?', '이 목표로 정하기');
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('goal-chip')).toContainText(', 도주');
+  await expect(page.getByTestId('goal-summary')).toBeVisible();
+});

@@ -20,6 +20,7 @@ import {
   type DesignContext,
 } from './model.ts';
 import { mainKin } from './main-skills.ts';
+import { m } from './messages.ts';
 import { DEFAULT_DECK_STATE } from './store.ts';
 
 const today = '2026-12-26';
@@ -71,6 +72,7 @@ async function setup() {
       performance: perf.items,
       guides,
       skillOptions: new Map(options.items.map((o) => [o.id, o.options])),
+      skillBonus: new Map(),
     },
   };
 }
@@ -148,4 +150,13 @@ describe('추천 덱 고르기(실제 데이터)', () => {
     }
     expect(compared).toBeGreaterThan(40);
   }, 30_000);
+});
+
+it('스킬 수만큼 강해지는 카드마다 문구가 된다', async () => {
+  const c = createDataClient({ fetchJson: readFromDirectory() });
+  const { items } = await c.load('supportSkillBonus');
+  const lines = items.map(m.skillBonus.line);
+  expect(items.length).toBeGreaterThan(5);
+  for (const line of lines)
+    expect(line).toMatch(/^(속도|가속|회복) 스킬을 [35]개까지 배울수록 .+(효과|보너스)가 올라요$/);
 });

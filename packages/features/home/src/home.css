@@ -1,10 +1,25 @@
-/* 홈 배치(색·테두리는 ui 토큰·컴포넌트가 맡는다) */
+/* 홈 배치(색·글자는 ui 토큰·컴포넌트가 맡는다) */
 .home-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-  gap: var(--uma-space-8) var(--uma-space-6);
+  gap: var(--uma-space-8);
   align-items: start;
 }
-.home-sub {
-  margin-left: var(--uma-space-2);
+.home-stack {
+  display: grid;
+  gap: var(--uma-space-6);
+}
+.home-heading {
+  margin-bottom: var(--uma-space-1);
+}
+/* 넓은 화면: 같은 배치를 두 단으로 나눈다. 버튼과 행이 끝없이 길어지지 않게 폭을 묶는다 */
+@media (min-width: 1024px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 28rem) minmax(0, 28rem);
+    gap: var(--uma-space-12);
+  }
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  .home-grid {
+    max-width: 36rem;
+  }
 }

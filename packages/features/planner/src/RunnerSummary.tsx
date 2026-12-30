@@ -2,13 +2,11 @@ import { assetUrl } from '@uma/assets';
 import type { CardView } from '@uma/data';
 import { ASSET_BASE } from '@uma/runtime';
 import type { GoalProfile } from '@uma/schema/goal';
-import { Badge, ImageCard, Segmented } from '@uma/ui';
-import { setSettings } from './actions.ts';
+import { Badge, ImageCard } from '@uma/ui';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
-import type { PlannerSettings } from './store.ts';
 
-/** 설계 조건 요약: 주자, 대회, 남길 적인자, 목적 */
+/** 누구를 어떤 조건으로 설계하는지: 주자, 대회, 남길 적인자 */
 export function RunnerSummary({
   ctx,
   runner,
@@ -18,43 +16,33 @@ export function RunnerSummary({
   runner: CardView;
   profile: GoalProfile | null;
 }) {
-  const { race } = ctx.inputs;
+  const { race, output, requiredError } = ctx.inputs;
+  // 대회를 직접 고쳤으면 목표의 이름을 붙이지 않는다
+  const name = !ctx.state.settings.race && profile?.race.name;
+  const course = `${m.surfaces[race.surface]} ${race.distance}m ${m.paces[race.pace]}`;
   return (
-    <div class="pln-row">
-      <ImageCard
-        size={48}
-        src={assetUrl('cards', runner.id, 48, ASSET_BASE)}
-        alt={runner.display.label}
-        owned={ctx.isOwned(runner.id)}
-      />
-      <div class="pln-section">
-        <strong>{runner.display.label}</strong>
-        <span class="pln-row">
-          <Badge tone="neutral">
-            {m.surfaces[race.surface]} {race.distance}m {m.paces[race.pace]}
-          </Badge>
-          <Badge tone="neutral">
-            {m.summary.output} {apt(ctx.inputs.output)} 3★
-          </Badge>
-          {profile && !ctx.state.settings.race && <Badge tone="accent">{profile.race.name}</Badge>}
-          {ctx.inputs.requiredError && (
-            <Badge tone="danger" icon="warning">
-              {m.failure(ctx.inputs.requiredError)}
-            </Badge>
-          )}
-        </span>
-      </div>
-      <div class="pln-row pln-row--end">
-        <Segmented
-          label={m.summary.preset}
-          value={ctx.state.settings.preset}
-          onChange={(v) => void setSettings({ preset: v as PlannerSettings['preset'] })}
-          items={(['affinity', 'skill', 'balanced', 'custom'] as const).map((v) => ({
-            value: v,
-            label: m.presets[v],
-          }))}
+    <div class="pln-section">
+      <div class="pln-runner">
+        <ImageCard
+          size={48}
+          src={assetUrl('cards', runner.id, 48, ASSET_BASE)}
+          alt=""
+          owned={ctx.isOwned(runner.id)}
         />
+        <div class="pln-runner__text">
+          <strong>{runner.display.label}</strong>
+          <span class="uma-muted">
+            {m.summary.race([name, course].filter(Boolean).join(', '), apt(output))}
+          </span>
+        </div>
       </div>
+      {requiredError && (
+        <span>
+          <Badge tone="danger" icon="warning">
+            {m.failure(requiredError)}
+          </Badge>
+        </span>
+      )}
     </div>
   );
 }

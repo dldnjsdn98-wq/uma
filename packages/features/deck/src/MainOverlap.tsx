@@ -32,7 +32,7 @@ export function MainOverlap({ ctx }: { ctx: DesignContext }) {
         <HelpIcon>{m.overlap.help}</HelpIcon>
       </span>
       {items.length > 0 && (
-        <Collapsible title={m.overlap.title(items.length)}>
+        <Collapsible look="row" plain title={m.overlap.title} value={m.count(items.length)}>
           <ul class="deck-lines">
             {items.map(({ skillId, routes }) => {
               const name = skillName(data, skillId);
