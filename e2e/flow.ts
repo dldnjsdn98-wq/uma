@@ -41,7 +41,7 @@ async function registerOwned(page: Page, env: FlowEnv) {
     buffer: Buffer.from(JSON.stringify(OWNED)),
   });
   await page.getByRole('button', { name: '반영', exact: true }).click();
-  await expect(page.getByText(/\d+종 반영됨/)).toBeVisible();
+  await expect(page.getByText(/\d+종을 반영했어요/)).toBeVisible();
   await env.go('/collection/cards');
   await expect(page.getByRole('heading', { level: 1, name: '보유' })).toBeVisible();
 }
@@ -102,7 +102,8 @@ async function addIndividual(page: Page, { go }: FlowEnv) {
   await expect(page.getByRole('progressbar', { name: '목표 스킬' })).toBeVisible();
   await page.getByLabel('개체 이름').fill('E2E 개체');
   await page.getByRole('button', { name: '모두 맞아요, 저장' }).click();
-  await expect(page.getByText('저장했어요', { exact: true })).toBeVisible();
+  // 앞에서 저장한 알림이 아직 떠 있으면 같은 글이 둘이다: 나중에 뜬 것을 본다
+  await expect(page.getByText('저장했어요', { exact: true }).last()).toBeVisible();
   await expect(page.getByRole('checkbox', { name: '전체 목록 확인' })).toBeChecked();
   await page.getByRole('button', { name: '목록' }).click();
   await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();
@@ -123,7 +124,7 @@ async function planPurchase(page: Page, { go }: FlowEnv) {
   await expect(
     page.getByRole('heading', { level: 1, name: '1,200 Pt로 스킬 1개를 사면 돼요' }),
   ).toBeVisible();
-  await expect(page.getByText(/^[\d,]+ Pt를 쓰고 [\d,]+ Pt가 남아요$/)).toBeVisible();
+  await expect(page.getByText(/^[\d,]+\sPt를 쓰고 [\d,]+\sPt가 남아요$/)).toBeVisible();
 }
 
 export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {

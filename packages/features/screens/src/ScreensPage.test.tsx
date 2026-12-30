@@ -351,7 +351,8 @@ describe('상세', () => {
     await click(tile(1));
     await click(button('삭제', screen.getByRole('dialog')));
     const confirm = screen.getByRole('dialog', { name: '사진을 삭제할까요?' });
-    await click(button('취소', confirm));
+    // 제목 옆 X와 아래 단추의 이름이 같다: 아래 단추
+    await click(within(confirm).getAllByRole('button', { name: '닫기' }).at(-1)!);
     expect(await values()).toHaveLength(3);
     await click(button('삭제', screen.getByRole('dialog')));
     await click(button('삭제', screen.getByRole('dialog', { name: '사진을 삭제할까요?' })));

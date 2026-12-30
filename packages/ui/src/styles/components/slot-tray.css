@@ -10,9 +10,19 @@
   list-style: none;
 }
 .uma-tray--grid {
-  grid-template-columns: repeat(3, minmax(0, 96px));
+  /* 보통 세 칸. ch는 기기의 큰 글자를 따라가므로, 이름이 칸보다 넓어지면 두 칸이 된다 */
+  grid-template-columns: repeat(auto-fill, max(96px, 9ch));
   gap: var(--uma-space-4) var(--uma-space-2);
-  max-width: 420px;
+  max-width: 400px;
+}
+.uma-tray--grid .uma-tray__picture {
+  max-width: 96px;
+}
+/* 세 칸이 제 크기로 안 들어가는 좁은 폭: 그림을 줄여 세 칸을 지킨다 */
+@container (max-width: 303px) {
+  .uma-tray--grid {
+    grid-template-columns: repeat(3, minmax(0, 96px));
+  }
 }
 .uma-tray--row {
   grid-template-columns: repeat(6, minmax(0, 42px));
@@ -84,9 +94,8 @@ button.uma-tray__slot:hover .uma-tray__name {
 /* 여섯 장이 제 크기로 한 줄에 들어가는 폭(태블릿·데스크톱) */
 @container (min-width: 656px) {
   .uma-tray--grid {
-    grid-template-columns: repeat(6, 96px);
     justify-content: start;
     gap: var(--uma-space-4);
-    max-width: none;
+    max-width: 656px;
   }
 }

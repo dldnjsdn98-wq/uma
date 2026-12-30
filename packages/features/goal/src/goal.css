@@ -65,6 +65,9 @@
   align-items: baseline;
   gap: var(--uma-space-2);
 }
+.goal-nowrap {
+  white-space: nowrap;
+}
 .goal-reasons {
   margin: 0;
   padding-left: var(--uma-space-4);
@@ -99,10 +102,10 @@
   flex: 1;
   gap: var(--uma-space-2);
 }
-/* 비중 다섯과 필요 회복: 폰에서는 세 칸씩 두 줄 */
+/* 비중 다섯과 필요 회복: 폰에서는 세 칸씩 두 줄. ch는 기기의 큰 글자를 따라가 칸을 줄인다 */
 .goal-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(5.5rem, 8.5ch), 1fr));
   gap: var(--uma-space-4);
   max-width: 44rem;
 }

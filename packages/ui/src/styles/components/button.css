@@ -103,7 +103,7 @@
   border-bottom-width: 2px;
   border-radius: var(--uma-radius-sm);
   color: var(--uma-text-muted);
-  font-size: 11px;
+  font-size: var(--uma-text-xs);
   font-weight: var(--uma-weight-strong);
   line-height: 1;
 }

@@ -66,7 +66,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  /* 두 줄이 되면 줄마다 폭을 나눠 채운다. 한 줄이면 그대로다 */
+  flex: 1 0 auto;
+  justify-content: center;
   min-height: calc(var(--uma-control-h) - 6px);
+  max-width: 100%;
   padding: 0 12px;
   border: 0;
   border-radius: var(--uma-radius-sm);
@@ -89,15 +93,23 @@
   .uma-segmented__item {
     min-height: var(--uma-touch-min);
   }
+  .uma-segmented__item {
+    min-width: var(--uma-touch-min);
+  }
+  /* 짧은 탭도 손가락 폭이 되게 보이지 않는 영역만 옆으로 넓힌다 */
+  .uma-tabs__tab::before {
+    content: '';
+    position: absolute;
+    inset: 0 calc(var(--uma-space-3) * -1);
+  }
 }
 .uma-segmented--block {
   display: flex;
-  flex-wrap: nowrap;
 }
 .uma-segmented--block .uma-segmented__item {
+  /* 똑같이 나누되 낱말보다 좁아지지 않는다: 큰 글자에서 다 안 들어가면 다음 줄로 간다 */
   flex: 1 1 0;
-  justify-content: center;
-  min-width: 0;
+  min-width: min-content;
   padding: var(--uma-space-1);
 }
 /* 이름과 수를 두 줄로: 이름은 작게, 고르는 기준인 수는 크게 */

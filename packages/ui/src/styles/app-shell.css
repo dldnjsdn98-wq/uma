@@ -328,7 +328,7 @@
     border: 0;
     background: none;
     color: var(--uma-text-muted);
-    font-size: 11px;
+    font-size: var(--uma-text-xs);
     font-weight: var(--uma-weight-strong);
     text-decoration: none;
     cursor: pointer;

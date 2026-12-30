@@ -104,20 +104,20 @@ export const m = {
   error: (e: OptimizeError): string => {
     switch (e.code) {
       case 'invalid-points':
-        return '보유 Pt는 0~20,000 사이 정수로 입력하세요';
+        return '보유 Pt는 0~20,000 사이 정수로 입력해 주세요';
       case 'required-invalid':
-        return `우선 구매 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 우선 구매를 풀거나 고치세요`;
+        return `우선 구매 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 우선 구매를 풀거나 고쳐 주세요`;
       case 'required-over':
         return `우선 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요`;
       case 'required-same-family':
-        return '같은 계열은 최종 단계 하나만 우선 구매로 정하세요';
+        return '같은 계열은 최종 단계 하나만 우선 구매로 정해 주세요';
       case 'infeasible':
         return '우선 구매 스킬의 총비용이 보유 Pt를 넘어요';
     }
   },
   /** 자동 우선 구매인데 아직 계산할 수 없어 뺀 스킬(D191) */
   held: (names: readonly string[]) =>
-    `우선 구매 스킬이 추천에서 빠져 있어요. 이름과 비용을 확인하세요: ${names.join(', ')}`,
+    `우선 구매 스킬이 추천에서 빠져 있어요. 이름과 비용을 확인해 주세요: ${names.join(', ')}`,
   reasons: {
     unresolved: '스킬 선택 필요',
     unreviewed: '확인 필요',
@@ -141,7 +141,7 @@ export const m = {
     unknown: '비용 모름',
     'hint-only': '힌트로 계산',
     match: '화면 비용과 일치',
-    mismatch: '화면 비용과 다름, 힌트·할인·하위 단계를 확인하세요',
+    mismatch: '화면 비용과 다름, 힌트·할인·하위 단계를 확인해 주세요',
   } satisfies Record<CostStatus, string>,
   classes: {
     inherited: '계승 스킬',
@@ -205,12 +205,12 @@ export const m = {
     reading: (i: number, n: number) => `사진 ${i}/${n} 읽는 중`,
     read: '사진 읽기',
     text: '구입 화면 글자',
-    textHelp: '인식한 글자를 고치거나 직접 붙여 넣으세요. 한 줄에 스킬 이름, 힌트 Lv, 비용',
+    textHelp: '인식한 글자를 고치거나 직접 붙여 넣어 주세요. 한 줄에 스킬 이름, 힌트 Lv, 비용',
     parse: '후보 추가',
     added: (n: number) => `후보 ${n}개를 넣었어요. 확인한 스킬부터 계산해요`,
     owned: (n: number) => `획득 완료인 스킬 ${n}개를 습득함으로 표시했어요`,
     conflicts: (n: number) => `${n}개 값이 서로 달라 비웠어요`,
-    none: '스킬 이름을 찾지 못했어요. 글자를 고치거나 직접 추가하세요',
+    none: '스킬 이름을 찾지 못했어요. 글자를 고치거나 직접 추가해 주세요',
     failed: '사진을 읽지 못했어요',
   },
   more: '더 보기',
@@ -220,10 +220,10 @@ export const m = {
     exported: '백업을 저장했어요',
     restored: '백업을 불러왔어요',
     errors: {
-      json: '이 파일은 읽을 수 없어요. 구입장 JSON 백업을 선택하세요',
+      json: '이 파일은 읽을 수 없어요. 구입장 JSON 백업을 골라 주세요',
       kind: '구입장 백업이 아니에요',
       invalid: '백업 내용이 올바르지 않아요',
-      'unknown-skill': '모르는 스킬이 들어 있어요. 앱을 업데이트한 뒤 다시 불러오세요',
+      'unknown-skill': '모르는 스킬이 들어 있어요. 앱을 업데이트한 뒤 다시 불러와 주세요',
     } satisfies Record<BackupError, string>,
   },
   reset: '초기화',

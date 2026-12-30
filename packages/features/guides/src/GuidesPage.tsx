@@ -240,7 +240,7 @@ function RunnerGrid({ items, catalog, repeated, openId, onToggle }: ListProps) {
  * 이미지가 없는 주자 공통 공략은 카드 대신 행(docs/05 5.3, UI/UX #09).
  * 값은 있는 것만 적는다: 목표 값과 우선순위만 있는 공략은 이름만 보인다(C5)
  */
-function CommonList({ items, catalog, repeated, onToggle }: ListProps) {
+function CommonList({ items, catalog, repeated, openId, onToggle }: ListProps) {
   return (
     <LinkList label={m.commonList} plain>
       {items.map((i) => {
@@ -253,6 +253,7 @@ function CommonList({ items, catalog, repeated, onToggle }: ListProps) {
           <ActionRow
             key={i.id}
             description={about.length ? about.join(', ') : undefined}
+            selected={i.id === openId}
             meta={required ? m.requiredCount(required) : undefined}
             onClick={() => onToggle(i.id)}
           >

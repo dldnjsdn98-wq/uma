@@ -61,11 +61,20 @@ export function ProgressBar({
             class="uma-progress__marker"
             style={{ left: `${at(mk.value)}%` }}
             aria-hidden="true"
-          >
-            <span class="uma-progress__marker-label">{mk.label}</span>
-          </span>
+          />
         ))}
       </div>
+      {/* 이름은 한 줄에 하나씩: 기준선이 가까워도 겹치지 않는다. 자리만큼 왼쪽으로 당겨 막대 밖으로 나가지 않게 한다 */}
+      {markers?.map((mk) => (
+        <span
+          key={mk.label}
+          class="uma-progress__marker-label"
+          style={{ marginLeft: `${at(mk.value)}%`, transform: `translateX(-${at(mk.value)}%)` }}
+          aria-hidden="true"
+        >
+          {mk.label}
+        </span>
+      ))}
     </div>
   );
 }

@@ -158,7 +158,11 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
 
   return (
     <div class="spb-page">
-      <PageHeader kind="sentence" title={head.title} note={head.note} />
+      <PageHeader
+        kind="sentence"
+        title={head.title}
+        note={head.note?.replaceAll(' Pt', '\u00a0Pt')}
+      />
       <div class="spb-bar">
         <PointsField />
         <div class="spb-actions">

@@ -128,7 +128,7 @@ async function seed(page, chooseFile) {
   await go(page, 'import/json');
   await chooseFile(() => page.getByRole('button', { name: 'JSON 가져오기' }).click());
   await page.getByRole('button', { name: '반영', exact: true }).click();
-  await page.getByText(/\d+종 반영됨/).waitFor();
+  await page.getByText(/\d+종(을 반영했어요| 반영됨)/).waitFor();
   await go(page, 'goal');
   await page.getByRole('button', { name: '새 목표' }).first().click();
   const dialog = page.getByRole('dialog', { name: '새 목표' });

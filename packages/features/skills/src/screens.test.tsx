@@ -223,7 +223,9 @@ describe('스킬 목록: 찾은 문제(D13)', () => {
     const pace = await screen.findByRole('radio', { name: '추입' });
     vi.spyOn(prefs, 'update').mockRejectedValueOnce(new Error('quota'));
     fireEvent.click(pace);
-    await waitFor(() => expect(error).toHaveBeenCalledWith('저장하지 못했어요. 다시 시도하세요'));
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith('저장하지 못했어요. 다시 시도해 주세요'),
+    );
   });
 
   it('다른 스킬을 열 때 이전 스킬의 내용을 그리지 않는다', async () => {

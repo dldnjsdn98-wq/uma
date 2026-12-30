@@ -1,5 +1,10 @@
 .uma-section-title {
   margin-bottom: var(--uma-space-3);
+  font-size: var(--uma-text-lg);
+  font-weight: var(--uma-weight-bold);
+}
+/* 창 안의 작은 묶음(h3): 창 제목보다 크지 않게 */
+h3.uma-section-title {
   font-size: var(--uma-text-md);
   font-weight: var(--uma-weight-strong);
 }

@@ -179,7 +179,7 @@ describe('본인 인자 저장(T19b)', () => {
     push({ ...status, own });
     fireEvent.click(save());
     push({ ...status, own: { ...own, ready: 0 }, outcome: outcome({ count: 7, skipped: 2 }) });
-    expect(screen.getByRole('status').textContent).toBe('인자 7개 저장됨');
+    expect(screen.getByRole('status').textContent).toBe('인자 7개를 저장했어요');
     expect(screen.getByText('확실하지 않은 2줄은 앱에 남겼어요')).toBeTruthy();
     wait(700);
     expect(button('본인 인자 저장')).toBeNull();
@@ -204,7 +204,7 @@ describe('본인 인자 저장(T19b)', () => {
   });
 
   it.each<[Partial<OwnOutcome>, string]>([
-    [{ count: 3, partial: true }, '인자 3개만 저장됨'],
+    [{ count: 3, partial: true }, '인자 3개만 저장했어요'],
     [{ ok: false }, '저장하지 못했어요'],
     [{ did: 'undo', ok: false }, '되돌리지 못했어요'],
     [{ did: 'undo', kept: 1 }, '고치셨거나 쓰고 있는 인자는 그대로 두었어요'],
@@ -265,7 +265,7 @@ describe('본인 인자 저장(T19b)', () => {
     const slot = save();
     fireEvent.click(slot);
     push({ ...status, own: { ...own, ready: 0, saved: true }, outcome: outcome({ count: 7 }) });
-    expect(screen.getByRole('status').textContent).toBe('인자 7개 저장됨');
+    expect(screen.getByRole('status').textContent).toBe('인자 7개를 저장했어요');
     expect(save()).toBe(slot); // 같은 자리에 같은 단추
     fireEvent.click(save());
     expect(button('되돌리기')).toBeNull();
@@ -286,7 +286,7 @@ describe('본인 인자 저장(T19b)', () => {
     push({ ...status, own: { ...saved, name: null, check: 5 }, outcome: outcome({ count: 21 }) });
     expect(screen.queryByRole('group')).toBeNull();
     push({ ...status, own: saved, outcome: outcome({ id: 2, count: 3 }) });
-    expect(screen.getByRole('status').textContent).toBe('인자 3개 저장됨');
+    expect(screen.getByRole('status').textContent).toBe('인자 3개를 저장했어요');
   });
 
   it('닫지 않은 결과는 다른 화면에서 1분이 지나면 접힌다. 그 화면에 있거나 돌아오면 남는다(D374)', () => {

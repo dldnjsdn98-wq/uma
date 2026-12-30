@@ -21,6 +21,8 @@ export interface LinkRowProps extends RowContentProps {
 
 export interface ActionRowProps extends RowContentProps {
   onClick: () => void;
+  /** 이 행이 연 것이 옆에 떠 있다(고른 행을 강조한다) */
+  selected?: boolean;
 }
 
 /** 행의 안쪽(아이콘, 이름과 설명, 값). `Collapsible look="row"`도 쓴다(패키지 안에서만) */
@@ -64,10 +66,15 @@ export function LinkRow({ href, ...content }: LinkRowProps) {
  * 누르면 창을 열거나 다음 단계로 가는 행. 모양은 `LinkRow`와 같고 `<LinkList>` 안에 함께 둔다.
  * 그 자리에서 펼치는 행은 `<Collapsible look="row">`를 쓴다
  */
-export function ActionRow({ onClick, ...content }: ActionRowProps) {
+export function ActionRow({ onClick, selected, ...content }: ActionRowProps) {
   return (
     <li>
-      <button type="button" class="uma-row uma-row--action" onClick={onClick}>
+      <button
+        type="button"
+        class="uma-row uma-row--action"
+        aria-pressed={selected}
+        onClick={onClick}
+      >
         <RowContent {...content} />
         <Icon name="chevron-right" class="uma-row__go" />
       </button>

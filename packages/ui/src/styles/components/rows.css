@@ -91,6 +91,10 @@
   color: var(--uma-accent-strong);
   font-weight: var(--uma-weight-strong);
 }
+/* 고른 행(ActionRow selected) */
+.uma-row--action[aria-pressed='true'] {
+  background: var(--uma-accent-soft);
+}
 /* 선 없는 목록: 여백으로만 나눈다 */
 .uma-rows--plain {
   border-top: 0;

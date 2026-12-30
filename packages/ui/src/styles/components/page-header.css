@@ -13,6 +13,14 @@
   font-weight: var(--uma-weight-heavy);
   letter-spacing: var(--uma-tracking-tight);
 }
+/* 마지막 낱말 + ⓘ·배지. ⓘ는 제목 글자의 가운데 높이에 맞춘다 */
+.uma-page-header__last {
+  white-space: nowrap;
+}
+.uma-page-header__extra {
+  margin-left: var(--uma-space-2);
+  vertical-align: 0.12em;
+}
 .uma-page-header__actions {
   display: flex;
   flex-wrap: wrap;
