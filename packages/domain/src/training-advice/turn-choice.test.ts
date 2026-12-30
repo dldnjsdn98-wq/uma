@@ -101,6 +101,17 @@ describe('쓸 수 없는 턴과 행동', () => {
         plan(input({ energy: 20, mood: 'bad', goal: short, ...t }, [], { races: [race('1', 20)] })),
       ).toEqual([null, null]);
   });
+  it('데뷔전으로 짐작한 턴이라도 훈련을 눌러 봤으면 체력과 의욕을 본다(D420)', () => {
+    const at = (t: Partial<AdviceTurn>, menus: TrainingMenuRead[]) =>
+      plan(input({ turn: 12, turnsLeft: null, ...t }, menus))[0];
+    const seen = [press('speed', { failRate: 35 })];
+    expect(at({ energy: 20 }, seen)).toBe('rest:energy');
+    expect(at({ mood: 'bad' }, seen)).toBe('outing');
+    // 눌러 보지 않았으면 데뷔전이고, '실전'을 읽었으면 눌러 본 것은 앞 턴의 것이다
+    expect(at({ energy: 20 }, [])).toBeNull();
+    expect(at({ energy: 20, turnsLeft: 0 }, seen)).toBeNull();
+    expect(at({ energy: 20, turn: 20, turnsLeft: 0 }, seen)).toBeNull();
+  });
   it('데뷔 전에는 레이스를, 개선문에서는 휴식·외출을 말하지 않는다', () => {
     const races = [race('1', 11), race('2', 12), race('3', 13)];
     for (const [turn, want] of [

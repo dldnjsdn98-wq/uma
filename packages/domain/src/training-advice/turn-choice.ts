@@ -711,10 +711,8 @@ function withTicket(
 }
 
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
-  // 레이스만 할 수 있는 날에는 고를 것이 없다. '실전'(남은 턴 0)을 읽었으면 눌러 본 훈련은 앞 턴의 것이다. 못 읽고 데뷔전 턴으로
-  // 짐작했을 때만, 훈련을 눌러 봤으면 짐작이 틀린 것으로 본다
-  if (raceOnly(i) && (i.turn?.turnsLeft === 0 || !i.menus?.length))
-    return { pick: null, alt: null };
+  // 레이스만 할 수 있는 날에는 고를 것이 없다
+  if (raceOnly(i)) return { pick: null, alt: null };
   const lined = lineUp(i, off);
   const { pick, alt } = withTicket(i, off, lined, withReread(i, lined, withEntry(i, off, lined)));
   const book = off.has('scenario') ? null : scenarioOuting(i);
