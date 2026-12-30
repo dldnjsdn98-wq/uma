@@ -11,6 +11,9 @@ const finalJewels = async (page: Page): Promise<number> => {
 };
 
 test.describe('미래시', () => {
+  // 날짜가 지나면 기본 기간에 픽업·수입이 없는 때가 온다. 데이터가 있는 날로 고정한다(단위 시험과 같은 날)
+  test.beforeEach(({ page }) => page.clock.setFixedTime(new Date('2026-12-22T03:00:00Z')));
+
   test('보유 재화를 위 줄에서 바로 고치면 즉시 다시 계산되고, 새로고침해도 남는다', async ({
     page,
   }) => {
