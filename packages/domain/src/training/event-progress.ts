@@ -1,7 +1,9 @@
 /** 이벤트가 지나갔는지, 연속 이벤트가 끊겼는지. 놓친 스킬(TRN-11)과 못 받은 힌트(TRN-14)가 같은 규칙을 쓴다 */
 import { chainOrder, choiceResults, endsChain } from '../event-chain/index.ts';
 import type { EventIndex, IndexedEvent } from './catalog.ts';
+import { joinedAt } from './joined.ts';
 import type { TrainingState } from './session.ts';
+import { parseTrainingDate } from './text.ts';
 
 /** 이벤트를 본 뒤 HUD가 이만큼(ms) 지나 다시 보이면 지나간 것으로 본다(결과 문구를 읽을 시간) */
 export const EVENT_OVER_MS = 10_000;
@@ -89,7 +91,41 @@ export function chainProgress(
 
 export type EventStatus = 'left' | 'gone' | 'unknown';
 
-/** 이벤트마다 남았는지, 지나갔는지(못 받은 힌트, 추천, 카드별 남은 이벤트가 함께 쓴다). 확실히 읽었거나 사용자가 체크한 것으로만 지나갔다고 한다 */
+/** 자료에 정해진 턴("시니어급 12월 후반에 발생"). 없으면 null */
+function fixedTurn(ev: IndexedEvent): number | null {
+  for (const text of ev.event.condition ?? []) {
+    const date = /[가-힣]+급 \d+월 [전후]반(?=에 발생)/.exec(text);
+    if (date) return parseTrainingDate(date[0])?.turn ?? null;
+  }
+  return null;
+}
+
+/**
+ * 이어받은 육성에서, 본 적 없는 이벤트가 앞으로만 나올 수 있는 것이 확실한지: 아직 오지 않은 턴에 정해져 있거나, 화면에서 확실히 읽은 단계보다
+ * 뒤의 연속 이벤트다. 사용자가 체크한 단계는 그 뒤를 어디까지 보았는지 몰라 근거로 쓰지 않는다
+ */
+function aheadOf(state: TrainingState, index: EventIndex): (ev: IndexedEvent) => boolean {
+  const now = Math.max(...state.turns.map((t) => t.turn), 0);
+  const reached = new Map<string, number>();
+  for (const e of index.all) {
+    const [card, at, id] = [cardOf(e), orderOf(e), e.event.id];
+    if (!card || at == null || at === Infinity) continue;
+    if (!state.seen[id]?.key || !state.reads[id]?.sure) continue;
+    reached.set(card, Math.max(at, reached.get(card) ?? 0));
+  }
+  return (ev) => {
+    const turn = fixedTurn(ev);
+    if (turn != null) return turn > now;
+    const at = orderOf(ev);
+    const last = reached.get(cardOf(ev) ?? '');
+    return at != null && at !== Infinity && last != null && at > last;
+  };
+}
+
+/**
+ * 이벤트마다 남았는지, 지나갔는지(못 받은 힌트, 추천, 카드별 남은 이벤트가 함께 쓴다). 확실히 읽었거나 사용자가 체크한 것으로만 지나갔다고 한다.
+ * 이어받은 육성(`joinedAt`)이면 본 적 없는 이벤트는 이어받기 전에 지나갔을 수 있어 모름이다(T29)
+ */
 export function eventStatus(
   state: TrainingState,
   index: EventIndex,
@@ -102,12 +138,14 @@ export function eventStatus(
   const maybe = chainProgress(state, index);
   const lastHud = Math.max(...state.turns.map((t) => t.at), 0);
   const lastSeen = Math.max(...Object.values(state.seen).map((x) => x.at), 0);
+  const ahead = joinedAt(state) == null ? null : aheadOf(state, index);
   return (ev) => {
     const id = ev.event.id;
     const seen = state.seen[id];
     if (!seen) {
       if (known.passed(ev) || known.unreachable(ev)) return 'gone';
-      return maybe.passed(ev) || maybe.unreachable(ev) ? 'unknown' : 'left';
+      if (maybe.passed(ev) || maybe.unreachable(ev)) return 'unknown';
+      return ahead && !ahead(ev) ? 'unknown' : 'left';
     }
     if (!sure(id)) return 'unknown';
     if (seen.key === null) return 'gone';

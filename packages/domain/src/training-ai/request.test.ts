@@ -217,6 +217,12 @@ describe('보내는 글', () => {
     expect(input).not.toContain('목표 스탯');
     expect(input).toContain('\n아직 못 받은 힌트: 스킬 k, 스킬 n\n');
   });
+  it('이어받은 육성이면 못 받은 힌트를 이미 받았을 수 있다고 알린다(T29)', () => {
+    const turns = [{ turn: 32, dateText: '클래식급 4월 후반' }] as never;
+    expect(ask(advice({ state: { ...state, turns } }))!.input).toContain(
+      '아직 못 받은 힌트(육성 중간부터 읽어 이미 받았을 수 있음): 스킬 k',
+    );
+  });
   it('못 읽은 값은 모름이고, 목표의 주자가 아니면 목표 스탯이 없다', () => {
     const none = { energy: null, mood: null, skillPt: null, turnsLeft: null, goal: undefined };
     const i = advice({ trainee: 'x', menus: [], gimmicks: [], missing: [] }, none);
