@@ -396,6 +396,8 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
   let tracker: Tracker<FactorTrack> = createTracker<FactorTrack>(1, 'factor:');
   let segment = 0;
   let offset = 0;
+  /** 이번 연결에서 인자를 하나라도 읽었는지 */
+  let found = false;
   let dict: NameDictionary | null = null;
   let dictSource: readonly string[] | undefined;
 
@@ -449,6 +451,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         if (hidden.name && hidden.stars) continue;
         const content = { x: card.center.x, y: card.center.y - list.y + offset };
         const { track } = tracker.assign(content, newFactorTrack);
+        found = true;
         const t = track.data;
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;
@@ -483,7 +486,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
       return out;
     },
     finish(at) {
-      return tracker.all().length ? [{ type: 'list-end', at, target: 'factors' }] : [];
+      return found ? [{ type: 'list-end', at, target: 'factors' }] : [];
     },
   };
 }
