@@ -9,11 +9,14 @@ import {
   editLimitBreak,
   emptyLive,
   factorName,
+  factorGroups,
   factorRows,
+  includePerson,
   isNewRow,
   isPicked,
   newSummary,
   payloadOf,
+  ownFactors,
   pickAll,
   rowsOf,
   setThreshold,
@@ -110,7 +113,7 @@ describe('live review', () => {
     expect(payloadOf(s)).toMatchObject({
       cards: [],
       supports: [{ id: '30002', limitBreak: 4 }],
-      factors: [],
+      individuals: [],
     });
     // 고른 후보가 대안에서 빠지면 대표로
     s = applyEvent(s, cand('a', 'supports', [['30001', 0.7]], 3));
@@ -139,15 +142,15 @@ describe('live review', () => {
       raw: ['x'.repeat(300)],
     });
     const p = payloadOf(s);
-    expect(p.keys.factors).toEqual(['a']);
-    expect(p.factors[0]).toMatchObject({
+    expect(p.individuals[0]!.keys).toEqual(['a']);
+    expect(p.individuals[0]!.factors[0]).toMatchObject({
       name: '스피드',
       stars: 3,
       colorCategory: 'blue',
       confidence: 1,
     });
-    expect(p.factors[0]!.raw).toHaveLength(200);
-    expect(factorRows(clearApplied(s, p.keys.factors)).map((r) => r.key)).toEqual(['b']);
+    expect(p.individuals[0]!.factors[0]!.raw).toHaveLength(200);
+    expect(factorRows(clearApplied(s, p.individuals[0]!.keys)).map((r) => r.key)).toEqual(['b']);
   });
 
   it('인자: 충돌·표 부족은 자동 선택 안 함, 고치면 선택되고 중복은 합친다', () => {
@@ -161,14 +164,14 @@ describe('live review', () => {
     expect(factorRows(s).map((r) => isPicked(s, r))).toEqual([true, false, false, true, false]);
     s = editFactor(s, 'f2', { stars: 3 });
     s = editFactor(s, 'f5', { name: '지능' });
-    expect(payloadOf(s).factors.map((f) => [f.name, f.stars])).toEqual([
+    expect(payloadOf(s).individuals[0]!.factors.map((f) => [f.name, f.stars])).toEqual([
       ['스피드', 3],
       ['근성', 3],
       ['지능', 2],
     ]);
   });
 
-  it('전체 선택·반영 후 정리·개체 변화 알림', () => {
+  it('전체 선택·반영 후 정리', () => {
     let s = run([
       cand('a', 'cards', [['1', 0.1]]),
       cand('b', 'supports', [['2', 0.1]], 1),
@@ -183,8 +186,6 @@ describe('live review', () => {
     expect(rowsOf(s, 'cards').map((r) => r.key)).toEqual(['c']);
     expect(rowsOf(s, 'supports')).toHaveLength(1);
     expect(factorRows(s)).toHaveLength(1);
-    s = applyEvent(s, { type: 'individual-change', at: 3 });
-    expect(s.individualChange).toBe(true);
   });
 
   it('반영 전 변경 요약: 새 보유와 돌파 변경(큰 값·미입력 채움)', () => {
@@ -283,10 +284,181 @@ describe('보유에 없던 N종(CAP-03)', () => {
     s = editFactor(s, 'f1', { name: '가을 ' });
     expect(typedName(s.factors.get('f1')!)).toBe('가을 ');
     expect(factorName(s.factors.get('f1')!)).toBe('가을');
-    expect(payloadOf(s).factors.map((f) => f.name)).toEqual(['가을']);
+    expect(payloadOf(s).individuals[0]!.factors.map((f) => f.name)).toEqual(['가을']);
     s = editFactor(s, 'f1', { name: ' ' });
     expect(typedName(s.factors.get('f1')!)).toBe(' ');
     expect(factorName(s.factors.get('f1')!)).toBeNull();
-    expect(payloadOf(s).factors).toEqual([]);
+    expect(payloadOf(s).individuals).toEqual([]);
+  });
+});
+
+describe('인자를 사람마다 묶기', () => {
+  type Owner = NonNullable<Extract<RecognitionEvent, { type: 'factor' }>['owner']>;
+  /** 사람 id의 몇 번째 줄 */
+  const of = (id: string, role: Owner['role'], row: number, column: 0 | 1 = 0): Owner => ({
+    id,
+    role,
+    cardId: role === 'self' ? '111601' : null,
+    ...(role === 'unknown' && { self: '1.0' }),
+    row,
+    column,
+  });
+  const owned = (key: string, name: string | null, stars: 1 | 2 | 3, owner: Owner, votes = 3) => ({
+    ...(fac(key, name, stars, false, votes) as Extract<RecognitionEvent, { type: 'factor' }>),
+    owner,
+  });
+  const list = () =>
+    run([
+      owned('b', '마일', 2, of('1.0', 'self', 0, 1)),
+      owned('p', '스피드', 3, of('1.1', 'ancestor', 0)),
+      owned('a', '스태미나', 3, of('1.0', 'self', 0)),
+      owned('u', '터 다지기', 1, of('2.u', 'unknown', 0)),
+    ]);
+  const sent = (s: ReturnType<typeof list>) =>
+    payloadOf(s).individuals.map((x) => [x.cardId, x.factors.map((f) => f.name)]);
+
+  it('화면의 줄 순서로 묶고, 저절로 고르는 것은 본인뿐이다', () => {
+    const s = list();
+    expect(factorGroups(s).map((g) => [g.role, g.rows.map((r) => r.key)])).toEqual([
+      ['self', ['a', 'b']],
+      ['ancestor', ['p']],
+      ['unknown', ['u']],
+    ]);
+    expect(sent(s)).toEqual([['111601', ['스태미나', '마일']]]);
+    // 전체 선택도 담지 않은 사람은 건드리지 않는다
+    expect(sent(pickAll(s, 'factors', true))).toEqual(sent(s));
+  });
+
+  it('담겠다고 한 계승 근원은 다른 개체로, 본인 것이라고 한 줄은 본인에 넣는다', () => {
+    let s = includePerson(list(), '1.1', true);
+    expect(sent(s)).toEqual([
+      ['111601', ['스태미나', '마일']],
+      [null, ['스피드']],
+    ]);
+    s = includePerson(includePerson(s, '1.1', false), '2.u', true);
+    expect(sent(s)).toEqual([['111601', ['스태미나', '마일', '터 다지기']]]);
+  });
+
+  it('버블에는 저장할 본인 인자와, 확실하지 않아 빠지는 줄을 센다', () => {
+    expect(ownFactors(emptyLive())).toBeNull();
+    // 본인 둘은 저장되고, 누구 것인지 모르는 줄은 확인할 것이다
+    expect(ownFactors(list())).toEqual({ cards: ['111601'], ready: 2, check: 1 });
+    // 담은 계승 근원은 세지 않는다
+    expect(ownFactors(includePerson(list(), '1.1', true))!.ready).toBe(2);
+    expect(ownFactors(includePerson(list(), '2.u', true))).toMatchObject({ ready: 3, check: 0 });
+    expect(ownFactors(includePerson(list(), '2.u', false))).toMatchObject({ ready: 2, check: 0 });
+    // 이름을 못 읽은 줄은 세고, 사용자가 뺀 줄은 세지 않는다
+    let s = applyEvent(list(), owned('n', null, 2, of('1.0', 'self', 1)));
+    expect(ownFactors(s)!.check).toBe(2);
+    s = togglePick(s, 'n', true);
+    expect(ownFactors(s)).toMatchObject({ ready: 2, check: 2 });
+    expect(ownFactors(togglePick(s, 'n', false))!.check).toBe(1);
+  });
+
+  it('더 보고 본인의 줄로 밝혀지면 묻지 않고 옮긴다', () => {
+    const s = applyEvent(list(), owned('u', '터 다지기', 1, of('1.0', 'self', 1)));
+    expect(factorGroups(s).map((g) => g.role)).toEqual(['self', 'ancestor']);
+    expect(sent(s)).toEqual([['111601', ['스태미나', '마일', '터 다지기']]]);
+  });
+
+  it('같은 칸을 두 번 읽었으면 더 믿을 만한 줄 하나만 보이고, 반영하면 둘 다 지운다', () => {
+    const s = applyEvent(list(), owned('a2', '스태미너', 2, of('1.0', 'self', 0), 1));
+    const [self] = factorGroups(s);
+    expect(self!.rows.map((r) => r.key)).toEqual(['a', 'b']);
+    const { keys } = payloadOf(s).individuals[0]!;
+    expect(factorRows(clearApplied(s, keys)).map((r) => r.key)).toEqual(['p', 'u']);
+  });
+
+  it('고른 줄이 담지 않은 계승 근원의 것으로 밝혀지면 보내지 않는다', () => {
+    let s = togglePick(list(), 'u', true);
+    expect(sent(s)[0]![1]).toContain('터 다지기');
+    s = applyEvent(s, owned('u', '터 다지기', 1, of('1.1', 'ancestor', 3)));
+    expect(sent(s)).toEqual([['111601', ['스태미나', '마일']]]);
+    // 빼기로 한 모르는 줄도
+    s = includePerson(togglePick(list(), 'u', true), '2.u', false);
+    expect(sent(togglePick(s, 'u', true))).toEqual([['111601', ['스태미나', '마일']]]);
+  });
+
+  it('반영한 줄은 주인이 바뀌거나 같은 칸을 다시 읽어도 돌아오지 않는다', () => {
+    let s = includePerson(list(), '2.u', true);
+    s = clearApplied(s, payloadOf(s).individuals[0]!.keys);
+    s = applyEvent(s, owned('u', '터 다지기', 1, of('1.0', 'self', 1)));
+    s = applyEvent(s, owned('다시', '스태미나', 3, of('1.0', 'self', 0)));
+    expect(sent(s)).toEqual([]);
+    // 아직 반영하지 않은 칸은 받는다
+    s = applyEvent(s, owned('새', '직선 달인', 2, of('1.0', 'self', 5)));
+    expect(sent(s)).toEqual([['111601', ['직선 달인']]]);
+  });
+
+  it('고친 줄은 전체 선택 뒤에 같은 칸을 더 많이 읽어도 밀리지 않는다', () => {
+    let s = applyEvent(list(), owned('a2', '스태미너', 3, of('1.0', 'self', 0), 2));
+    s = editFactor(pickAll(s, 'factors', true), 'a', { name: '근성' });
+    s = applyEvent(s, owned('a2', '스태미너', 3, of('1.0', 'self', 0), 9));
+    expect(sent(s)).toEqual([['111601', ['근성', '마일']]]);
+  });
+
+  it('본인 것이라고 한 줄은 뒤에 연 다른 개체가 아니라, 그때 열려 있던 본인에 넣는다', () => {
+    const b = owned('z', '파워', 3, { ...of('9.0', 'self', 0), cardId: '110501' });
+    const s = includePerson(applyEvent(list(), b), '2.u', true);
+    expect(sent(s)).toEqual([
+      ['111601', ['스태미나', '마일', '터 다지기']],
+      ['110501', ['파워']],
+    ]);
+  });
+
+  it('반영한 모르는 줄의 자리에 새로 읽은 줄이 와도 받는다', () => {
+    let s = includePerson(list(), '2.u', true);
+    s = clearApplied(s, payloadOf(s).individuals[0]!.keys);
+    s = applyEvent(s, owned('새', '직선 달인', 2, of('2.u', 'unknown', 0)));
+    expect(sent(s)).toEqual([[null, ['직선 달인']]]);
+  });
+
+  it('반영한 모르는 줄이 본인의 칸으로 밝혀지면 그 칸을 새 줄로 다시 읽어도 받지 않는다', () => {
+    let s = includePerson(list(), '2.u', true);
+    s = clearApplied(s, payloadOf(s).individuals[0]!.keys);
+    // 밝혀지기 전에 새 줄로 먼저 읽어 두었어도 뺀다
+    s = applyEvent(s, owned('먼저', '터 다지기', 1, of('1.0', 'self', 1)));
+    s = applyEvent(s, owned('u', '터 다지기', 1, of('1.0', 'self', 1)));
+    expect(sent(s)).toEqual([]);
+    s = applyEvent(s, owned('다시', '터 다지기', 1, of('1.0', 'self', 1)));
+    expect(sent(s)).toEqual([]);
+  });
+
+  it('전체 해제는 아직 답하지 않은 줄에서 고른 것도 끈다', () => {
+    const s = togglePick(list(), 'u', true);
+    expect(sent(s)[0]![1]).toContain('터 다지기');
+    expect(sent(pickAll(s, 'factors', false))).toEqual([]);
+  });
+});
+
+describe('사용자가 보고 고른 줄(확인함)', () => {
+  const confirmed = (s: ReturnType<typeof run>) =>
+    payloadOf(s).individuals.flatMap((x) =>
+      x.factors.filter((f) => f.confirmed).map((f) => f.name),
+    );
+  const s0 = run([fac('a', '스피드', 3), fac('b', '마일', 2)]);
+
+  it('저절로 골라졌거나 한꺼번에 고른 줄은 확인으로 넘기지 않는다', () => {
+    expect(payloadOf(s0).individuals[0]!.factors).toHaveLength(2);
+    expect(confirmed(s0)).toEqual([]);
+    expect(confirmed(pickAll(s0, 'factors', true))).toEqual([]);
+  });
+
+  it('직접 고르거나 고친 줄만 확인으로 넘긴다. 뒤의 전체 선택은 그대로 둔다', () => {
+    let s = togglePick(togglePick(s0, 'a', false), 'a', true);
+    s = editFactor(s, 'b', { stars: 1 });
+    expect(confirmed(s)).toEqual(['스피드', '마일']);
+    expect(confirmed(pickAll(s, 'factors', true))).toEqual(['스피드', '마일']);
+    expect(toFactorEntryInput(payloadOf(s).individuals[0]!.factors[0]!).confirmed).toBe(true);
+    // 껐다가 전체 선택으로 켜진 줄은 다시 본 것이 아니다
+    s = pickAll(pickAll(s, 'factors', false), 'factors', true);
+    expect(confirmed(s)).toEqual([]);
+  });
+
+  it('고른 뒤에 다르게 읽히면 확인이 아니고, 다시 고르면 확인이다', () => {
+    let s = applyEvent(togglePick(s0, 'a', true), fac('a', '스피드', 2));
+    expect(confirmed(s)).toEqual([]);
+    s = togglePick(s, 'a', true);
+    expect(confirmed(s)).toEqual(['스피드']);
   });
 });

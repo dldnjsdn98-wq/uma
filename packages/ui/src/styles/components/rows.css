@@ -54,6 +54,7 @@
   white-space: nowrap;
 }
 .uma-row__desc {
+  text-wrap: pretty;
   color: var(--uma-text-muted);
   font-size: var(--uma-text-xs);
 }
@@ -79,4 +80,43 @@
     flex-basis: 100%;
     order: 10;
   }
+}
+/* 이름이 잘리지 않게 줄을 바꾸는 본문(둘째 줄 설명이 있는 행) */
+.uma-row__main--wrap {
+  white-space: normal;
+  /* 이 칸은 어차피 줄어든다(min-width: 0). anywhere로 두어 긴 이름이 목록을 담은 격자까지 넓히지 않게 한다 */
+  overflow-wrap: anywhere;
+}
+.uma-row__meta--accent {
+  color: var(--uma-accent-strong);
+  font-weight: var(--uma-weight-strong);
+}
+/* 선 없는 목록: 여백으로만 나눈다 */
+.uma-rows--plain {
+  border-top: 0;
+}
+.uma-rows--plain .uma-row {
+  flex-wrap: nowrap;
+  min-height: 48px;
+  /* 글자의 왼쪽 선은 제목과 맞추고, 가리킬 때의 바탕만 글자 밖으로 조금 나간다 */
+  width: calc(100% + 2 * var(--uma-space-2));
+  margin-inline: calc(-1 * var(--uma-space-2));
+  padding: var(--uma-space-2);
+  border-bottom: 0;
+  border-radius: var(--uma-radius-md);
+  font-size: var(--uma-text-md);
+}
+/* 이름은 자르지 않고 어절에서 줄을 바꾼다(docs/05 4장) */
+.uma-rows--plain .uma-row__main {
+  font-weight: var(--uma-weight-strong);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.uma-rows--plain .uma-row__desc {
+  margin-top: 2px;
+  font-size: var(--uma-text-sm);
+  font-weight: var(--uma-weight-regular);
+}
+.uma-rows--plain .uma-row__meta {
+  font-size: var(--uma-text-sm);
 }

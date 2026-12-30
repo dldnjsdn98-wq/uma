@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { storedRecord } from '../helpers.ts';
+import { saveNewGoal, storedRecord } from '../helpers.ts';
 
 /** 저장된 앱 설정 */
 const storedSettings = (page: Page) => storedRecord(page, 'shell.settings');
@@ -145,11 +145,7 @@ test.describe('웹판 셸', () => {
     await page.goto('./#/goal');
     const none = page.locator('.uma-shell-top').getByRole('button', { name: '목표 정하기' });
     await expect(none.locator('.uma-shell-goal__text')).toBeVisible();
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const dialog = page.getByRole('dialog', { name: '새 목표' });
-    await dialog.getByLabel('대회').selectOption('cm39');
-    await dialog.getByLabel('이름').fill('12월 챔피언스 미팅 한신 2200m 선행 연습');
-    await dialog.getByRole('button', { name: '저장' }).click();
+    await saveNewGoal(page, 'cm39', '12월 챔피언스 미팅 한신 2200m 선행 연습');
     const chip = page.getByTestId('goal-chip');
     const text = chip.locator('.uma-shell-goal__text');
     await expect(text).toBeVisible();
@@ -202,7 +198,18 @@ test.describe('웹판 셸', () => {
     const tabs = page.locator('.uma-shell-tabs');
     await expect(tabs).toBeVisible();
     await expect(page.locator('.uma-shell-side')).toBeHidden();
-    await tabs.getByRole('button', { name: '더보기' }).click();
+    await expect(tabs.getByRole('link')).toHaveText(['홈', '목표', '덱', '가계도']);
+
+    // 보유는 더보기에 있고, 보유를 보는 동안 더보기가 켜진 모양이다
+    const more = tabs.getByRole('button', { name: '더보기' });
+    await more.click();
+    await page.getByRole('dialog').getByRole('link', { name: '보유' }).click();
+    await expect(page).toHaveURL(/#\/collection/);
+    await expect(more).toHaveAttribute('aria-current', 'page');
+    await tabs.getByRole('link', { name: '덱' }).click();
+    await expect(more).not.toHaveAttribute('aria-current');
+
+    await more.click();
     await page.getByRole('dialog').getByRole('link', { name: '보관함' }).click();
     await expect(page).toHaveURL(/#\/screens$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);

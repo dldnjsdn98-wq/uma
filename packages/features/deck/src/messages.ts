@@ -6,7 +6,7 @@ import type {
   RequiredState,
   TargetStatus,
 } from '@uma/domain/deck';
-import type { SupportType } from '@uma/schema/data';
+import type { SupportSkillBonus, SupportType } from '@uma/schema/data';
 import { RENTAL_SLOT } from './store.ts';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
@@ -21,23 +21,59 @@ const NO_ROUTE = {
 /** 덱 카드가 주지만 고를 수 없는 스킬 */
 const CHOICE_HELP = '덱 카드가 주지만, 더 챙기는 다른 선택지와 함께 고를 수 없어요';
 
+const BONUS_SKILL = {
+  speed: '속도',
+  accel: '가속',
+  recovery: '회복',
+} satisfies Record<SupportSkillBonus['skill'], string>;
+const BONUS_KIND = {
+  training: '트레이닝 효과',
+  speed: '스피드 보너스',
+  stamina: '스태미나 보너스',
+  power: '파워 보너스',
+  guts: '근성 보너스',
+  wit: '지능 보너스',
+  skillPt: '스킬 Pt 보너스',
+} satisfies Record<SupportSkillBonus['bonus']['kind'], string>;
+
+/** 마지막 글자의 받침으로 조사를 고른다. 한글이 아닌 기호(○, ! 등)는 건너뛰고 본다 */
+function josa(words: string, closed: string, open: string): string {
+  const last = /[가-힣](?=[^가-힣]*$)/.exec(words)?.[0];
+  return words + (last && (last.charCodeAt(0) - 0xac00) % 28 ? closed : open);
+}
+/** 이름 두 개와 나머지 수 */
+const some = (names: readonly string[]) =>
+  names.length > 3 ? `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}개` : names.join(', ');
+
 export const m = {
   /** 화면·메뉴 이름. 탭 이름(인자작 덱·본육성 덱)과 구분한다 */
   title: '덱',
+  /** 화면 제목 */
+  headline: (got: number, all: number) =>
+    !all
+      ? '성능이 좋은 카드로\n덱을 골랐어요'
+      : got === all
+        ? `핵심 스킬 ${all}개를\n모두 챙길 수 있어요`
+        : `핵심 스킬 ${all}개 중\n${got}개를 챙길 수 있어요`,
+  conditions: '추천 조건',
+  choices: '고를 이벤트 선택지',
+  /** 행 오른쪽의 수 */
+  count: (n: number) => `${n}개`,
   loadingStep: {
-    data: '서포트·스킬 데이터를 불러오는 중',
-    goal: '목표를 계산하는 중',
-    ownership: '보유 목록을 불러오는 중',
-    design: '덱을 설계하는 중',
+    data: '카드와 스킬 자료를 불러오고 있어요',
+    goal: '목표에 맞는 스킬을 고르고 있어요',
+    ownership: '보유한 카드를 불러오고 있어요',
+    design: '덱을 짜고 있어요',
   },
-  loadFailed: '데이터를 불러오지 못했어요',
+  loadFailed: '카드와 스킬 자료를 불러오지 못했어요',
   retry: '다시 시도',
   saveFailed: '저장하지 못했어요',
-  noGoal: '목표를 정하면 덱을 설계해요',
+  noGoal: '목표를 정하면\n덱을 골라 드려요',
   goalFailed: '목표를 계산하지 못했어요',
-  ownershipFailed: '보유 데이터를 불러오지 못했어요',
+  ownershipFailed: '보유한 카드를 불러오지 못했어요',
   setGoal: '목표 정하기',
-  tabs: { factor: '인자작 덱', main: '본육성 덱', compare: '인자 비교', perf: '성능 비교' },
+  tabs: { factor: '인자작 덱', main: '본육성 덱', compare: '비교' },
+  compareWhat: { label: '비교할 것', factor: '인자', perf: '카드 성능' },
   trainee: {
     label: '인자작 대상',
     placeholder: '육성 우마무스메 이름',
@@ -60,14 +96,20 @@ export const m = {
   actions: { reset: '고정 해제', clearOverrides: '덮어쓰기 해제' },
   stat: {
     coverage: '목표 핵심 스킬',
-    required: '필수',
+    requiredNote: (got: number, all: number) =>
+      got === all
+        ? `필수로 정한 ${all}개를 모두 챙겨요`
+        : `필수로 정한 ${all}개 중 ${got}개를 챙겨요`,
     deck: '덱 점수',
     deckHelp: '덱 6장이 주는 목표 스킬 가치와 성능의 합이에요. 같은 목표에서 덱끼리 비교할 때 써요',
     coverageHelp: '목표의 필수·핵심 스킬 중 이 덱과 인자작 대상 본체로 얻는 비율',
     guideHelp: (name: string, source: 'guide' | 'lists', filled: boolean) =>
       `‘${name}’의 ${source === 'guide' ? '스킬 우선순위' : '필수·추천 순서'}를 먼저 챙겨요. 금색 스킬은 하위 흰 스킬로 바꿔요${filled ? '. 나머지는 목표 점수가 높은 스킬이에요' : ''}`,
   },
-  guideCount: (covered: number, all: number) => `공략 ${covered}/${all}`,
+  guideNote: (got: number, all: number) =>
+    got === all
+      ? `공략에서 꼽은 ${all}개가 모두 들어 있어요`
+      : `공략에서 꼽은 ${all}개 중 ${got}개가 들어 있어요`,
   guideSkill: '공략',
   guideFallback: '공략',
   slot: {
@@ -75,7 +117,7 @@ export const m = {
     empty: '빈칸',
     locked: '고정',
     unowned: '미보유',
-    gains: (n: number) => `목표 스킬 ${n}`,
+    skills: (n: number) => (n ? `스킬 ${n}개` : '성능 보완'),
     none: '새 목표 스킬 없음',
     label: (i: number) => (i === RENTAL_SLOT ? '6번(대여)' : `${i + 1}번`),
   },
@@ -99,8 +141,11 @@ export const m = {
     rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
     inherit: NO_ROUTE.help,
   } as Partial<Record<TargetStatus, string>>,
-  tree: { title: '카드별 목표 스킬' },
-  missing: { count: (n: number) => `못 얻는 목표 스킬 ${n}`, none: '목표 핵심 스킬을 모두 덮어요' },
+  tree: { title: '카드별 스킬' },
+  missing: {
+    title: '따로 챙길 스킬',
+    none: '이 덱으로 모두 챙길 수 있어요',
+  },
   required: {
     title: '필수 스킬',
     state: {
@@ -131,28 +176,46 @@ export const m = {
     parentCards: (names: string) => `. 부모 후보: ${names}`,
   },
   excluded: {
-    title: (n: number) => `뺀 스킬 ${n}개`,
+    title: '뺀 스킬',
     help: '이 목표의 인자작 덱에서만 빠져요',
     restore: '다시 넣기',
     restoreOne: (name: string) => `${name} 다시 넣기`,
     restoreAll: '모두 다시 넣기',
   },
+  overlap: {
+    skip: '본육성에서 얻는 스킬 빼기',
+    help: '본육성 덱과 최종 주자로 얻을 수 있는 스킬은 챙기지 않아요. 힌트와 이벤트는 확률이라 못 얻을 수도 있어요. 직접 필수로 넣은 스킬은 그대로 챙겨요',
+    title: '본육성에서 얻는 스킬',
+    mark: '본육성에서 얻음',
+    noDeck: '본육성 덱을 정하면 겹치는 스킬을 빼고 추천해요',
+    setDeck: '본육성 덱 정하기',
+    nothingTitle: '인자작으로 더 챙길\n스킬이 없어요',
+    nothingLeft: '원하는 스킬을 모두 본육성에서 얻을 수 있어요',
+  },
   options: {
-    heading: '다른 추천 덱',
+    heading: '덱 고르기',
     title: (n: number) => `추천 ${n}`,
-    core: (got: number, all: number) => `핵심 ${got}/${all}`,
-    score: (n: string) => `점수 ${n}`,
-    more: '더 얻음',
-    less: '못 얻음',
+    mine: '고른 덱',
+    /** 첫 추천과 다른 점 한 줄. 스킬이 많으면 앞의 둘만 적는다 */
+    diff: (more: readonly string[], less: readonly string[]) => {
+      const object = more.length > 0 && josa(some(more), '을', '를');
+      const topic = less.length > 0 && josa(some(less), '은', '는');
+      return object && topic
+        ? `추천 1보다 ${object} 더 얻고 ${topic} 따로 챙겨요`
+        : object
+          ? `추천 1보다 ${object} 더 얻어요`
+          : `추천 1과 달리 ${topic} 따로 챙겨요`;
+    },
+    diffTitle: '추천 1과 다른 스킬',
+    more: '더 얻어요',
+    less: '따로 챙겨요',
     use: '이 덱 쓰기',
-    skills: '스킬 보기',
-    got: (n: number) => `얻는 목표 스킬 ${n}`,
+    got: '챙기는 스킬',
     used: '이 덱을 써요',
-    restored: '추천 덱을 써요',
-    chosen: '고른 덱',
-    differs: '추천과 다름',
-    back: '추천으로 바꾸기',
-    lost: (names: string) => `쓸 수 없게 된 카드가 있어요: ${names}`,
+    restored: '추천 덱으로 되돌렸어요',
+    chosen: '직접 고른 덱을 쓰고 있어요',
+    back: '추천 덱으로 되돌리기',
+    lost: (names: string) => `지금은 쓸 수 없는 카드가 있어요: ${names}`,
   },
   how: { hint: '훈련 힌트', event: '이벤트' },
   swap: { title: (n: number) => `바꿔 넣을 카드 ${n}` },
@@ -189,14 +252,32 @@ export const m = {
     exclude: '제외',
     candidates: '얻을 수 있는 카드',
   },
+  skillBonus: {
+    title: '스킬을 배울수록 강해지는 카드',
+    line: ({ skill, maxSkills, bonus }: SupportSkillBonus) =>
+      `${BONUS_SKILL[skill]} 스킬을 ${maxSkills}개까지 배울수록 ${BONUS_KIND[bonus.kind]}가 올라요`,
+    count: (skill: SupportSkillBonus['skill'], n: number) =>
+      `나올 수 있는 핵심 ${BONUS_SKILL[skill]} 스킬 ${n}개`,
+    countHelp:
+      '본육성 덱과 최종 주자로 얻을 수 있는 필수·핵심 스킬이에요. 같은 계열은 하나로 세요. 고유 스킬처럼 카드가 세는지 모르는 것은 빼서 더 많을 수 있어요',
+  },
   main: {
     runner: '최종 주자',
     noRunner: '목표에서 최종 주자를 정하면 본체 스킬도 반영해요',
     slot: (i: number) => (i === RENTAL_SLOT ? '6번 대여' : `${i + 1}번`),
+    slotTitle: (i: number) =>
+      i === RENTAL_SLOT ? '6번 칸에 빌릴 카드' : `${i + 1}번 칸에 넣을 카드`,
+    empty: '본육성에 쓸 카드를\n골라 주세요',
+    headline: (n: number) => `본육성에서 핵심 스킬\n${n}개를 얻을 수 있어요`,
+    headlineNone: '본육성 덱에 핵심 스킬을\n주는 카드를 더해 보세요',
+    tray: '본육성 덱',
+    /** 덱이 비었을 때 / 카드를 넣은 뒤의 주요 버튼 */
+    fill: '공략 편성으로 채우기',
+    next: '인자작 덱 고르기',
     clear: '비우기',
-    obtainable: (n: number) => `획득 가능 스킬 ${n}`,
-    help: '본육성에서 얻는 스킬과 같은 계열은 인자작 추천 우선순위를 낮춰요(×0.15)',
-    skillsTitle: (n: number) => `본육성 획득 가능 스킬 ${n}개`,
+    obtainable: (n: number) => `얻을 수 있는 스킬 ${n}개`,
+    help: '여기서 얻을 수 있는 스킬과 같은 계열은 인자작 덱에서 챙기지 않아요. 인자작 덱 탭에서 끌 수 있어요',
+    skillsTitle: (n: number) => `본육성에서 얻을 수 있는 스킬 ${n}개`,
     unsuitable: '목표 부적합',
     filter: {
       title: '카드 필터',
@@ -207,7 +288,7 @@ export const m = {
     },
     presetsTitle: '공략 편성',
     applyPreset: '이 편성 적용',
-    presetApplied: (label: string) => `${label} 적용됨`,
+    presetApplied: (label: string) => `본육성 덱에 넣었어요: ${label}`,
     undo: '되돌리기',
     missing: (n: number) => `미보유 ${n}장`,
     missingHelp: '미보유 카드는 한 장만 대여 칸에 넣고, 나머지는 빈칸으로 둬요',

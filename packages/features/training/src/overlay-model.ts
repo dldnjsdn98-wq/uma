@@ -13,8 +13,11 @@ import {
   choiceHints,
   summarizeChoice,
   variesByCard,
+  type CarriedCells,
   type EventIndex,
+  type IndexedEvent,
   type MyEventIndex,
+  type PlannedNow,
   type SkillDictionary,
   type TrainingState,
 } from '@uma/domain/training';
@@ -22,7 +25,7 @@ import type { BudgetSkills } from '@uma/domain/budget';
 import type { TrainingCover } from '@uma/capture';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
-import type { AdviceView } from './advice/view.ts';
+import type { AdviceView, AdviceWait } from './advice/view.ts';
 import type { AskView } from './ask/view.ts';
 import type { InheritView } from './inherit/view.ts';
 import type { ChoiceAdviceView } from './choice-advice-view.ts';
@@ -51,6 +54,8 @@ import {
 export interface OverlaySnapshot {
   v: 1;
   live: 'off' | 'on' | 'paused';
+  /** 읽지 않는 것이 맞는 때(다른 가져오기가 화면을 읽는 중, 끝난 육성): 연결하라고 하지 않는다 */
+  idle?: true;
   turn: {
     label: string | null;
     stats: (number | null)[];
@@ -58,6 +63,10 @@ export interface OverlaySnapshot {
     mood: string | null;
     energy: number | null;
     turnsLeft: number | null;
+    /** 패널이 가려 앞 턴의 값을 보이는 칸(D350). 없으면 생략 */
+    carried?: CarriedCells;
+    /** 턴을 읽지 못해 짐작했다(D373). label에 괄호가 있다 */
+    guessed?: true;
   } | null;
   /** 지금 이벤트 화면이 떠 있으면 선택지 결과 */
   event: {
@@ -68,22 +77,31 @@ export interface OverlaySnapshot {
     saved?: boolean;
     /** 어느 카드의 이벤트인지 모르고, 카드마다 결과가 다르다(D127) */
     varies?: boolean;
+    /** 견줬지만 추천이 없는 까닭(TRN-15). 추천이 있거나 견줄 일이 아니면 생략 */
+    noAdvice?: string;
     choices: {
       label: string;
       effects: string[];
       important: boolean;
       /** 덱에서 정한 선택지(TRN-11). 있으면 맨 앞에 온다 */
       planned?: PlannedView;
-      /** 추천 선택지(TRN-15)의 이유. 추천이 아니면 생략 */
+      /** 추천 선택지(TRN-15)의 이유. 추천이 아니면 생략. 정한 선택지가 없으면 맨 앞에 온다 */
       advice?: string;
     }[];
   } | null;
-  /** 최근에 오른 힌트(최대 6) */
+  /** 아직 배우지 않은 힌트. 중요한 것부터 */
   hints: { name: string; lv: number; important: boolean; uncertain: boolean }[];
   /** 못 받은 힌트(TRN-14). 없거나 덱을 모르거나 끝난 육성이면 생략 */
   missing?: MissingHintView[];
   /** 서포트 카드별 남은 이벤트 */
-  remaining: { label: string; remaining: number; total: number; important: number }[];
+  remaining: {
+    label: string;
+    remaining: number;
+    total: number;
+    important: number;
+    /** 이어받기 전에 지나갔는지 모르는 수(TRN-18) */
+    unknown?: number;
+  }[];
   attribution: string | null;
   /** 개발용 진단 한 줄(설정 '인식 진단'일 때만, 숫자·이름만). 없으면 생략 */
   diag?: string | null;
@@ -97,6 +115,10 @@ export interface OverlaySnapshot {
   missed?: MissedView[];
   /** 지금 할 만한 일(TRN-13, 최대 2). 없으면 생략 */
   advice?: AdviceView[];
+  /** 추천한 훈련이나 섬 특훈으로 오르는 양(`STAT_KEYS` 순, 못 읽은 칸은 null). 없으면 생략 */
+  gains?: (number | null)[];
+  /** 아직 추천이 없는 까닭: 훈련을 눌러 봐야 함, 더 눌러 봐야 함, 다 눌렀지만 없음, 목표 레이스의 날. 없으면 생략 */
+  wait?: AdviceWait;
   /** 이번 턴에 눌러 본 훈련 비교(TRN-13 2단계). 두 개 이상 눌러 보기 전에는 생략 */
   compare?: TrainingComparison;
   /** 시나리오의 값(TRN-13 3단계). 읽지 않았으면 생략 */
@@ -107,7 +129,60 @@ export interface OverlaySnapshot {
   inherit?: InheritView;
   /** 이 패널이 게임의 읽을 자리를 덮음(전체 화면 공유, D85). 없으면 생략 */
   cover?: NonNullable<TrainingCover>;
+  /** 화면을 읽지 못하는 까닭(T19b). 읽는 중이면 생략 */
+  trouble?: OverlayTrouble;
+  /** 저장한 덱과 잇기(TRN-11). 없으면 생략 */
+  deckOffer?: DeckOffer;
+  /** 진행 중인 육성을 이어받을 때의 덱(TRN-18). 없으면 생략 */
+  joinOffer?: JoinOffer;
+  /** 못 받은 힌트에 이미 받은 것이 섞여 있을 수 있음(TRN-18) */
+  unchecked?: true;
+  /** 같은 육성마의 지난 출주표와 목적(T25). 없으면 생략 */
+  pastOffer?: PastOffer;
+  /** 끝난 육성의 인자 등록. 없으면 생략 */
+  result?: ResultOffer;
 }
+
+/** other: 다른 우마무스메의 스킬 화면이라 적지 않음(D375), away: 연결했지만 육성 화면을 아직 못 봄, stalled: 화면이 오지 않음, ended: 공유가 끝남 */
+export type OverlayTrouble = 'away' | 'stalled' | 'ended' | 'other';
+
+export type DeckOffer =
+  { kind: 'linked'; deck: 'main' | 'factor' } | { kind: 'near'; changed: number; unread: number };
+
+/** linked = 이 덱을 넣었음, ask = 그럴듯한 것부터의 후보(없으면 빈 목록) */
+export type JoinOffer = { kind: 'linked'; name: string } | { kind: 'ask'; decks: JoinDeckView[] };
+export interface JoinDeckView {
+  id: string;
+  name: string;
+  /** 서포트 6칸. 모르는 칸은 null */
+  cards: ({ id: string; name: string } | null)[];
+}
+/** 이 후보를 넣는 동작 이름의 앞부분 */
+export const JOIN_USE = 'join-use:';
+
+/** ask = 넣을지 물음, used = 넣었고 되돌릴 수 있음. purpose가 null이면 목적은 바꾸지 않는다 */
+export interface PastOffer {
+  kind: 'ask' | 'used';
+  entries: number;
+  purpose: 'main' | 'factor' | null;
+}
+
+export interface ResultOffer {
+  /** 육성마 이름(모르면 null) */
+  trainee: string | null;
+  /** 화면에서 본 사람마다. id는 `RESULT_SEND` 뒤에 붙여 보낸다 */
+  people: {
+    id: string;
+    heads: { name: string; stars: number | null; color: 'blue' | 'red' | 'green' }[];
+    whites: number;
+  }[];
+  /** 누구의 것인지 몰라 뺀 줄 수 */
+  dropped: number;
+  state?: 'sending' | 'sent' | 'unlinked' | 'failed';
+}
+
+/** 이 사람의 인자를 등록하는 동작 이름의 앞부분 */
+export const RESULT_SEND = 'result-send:';
 
 export interface OverlayDeckSlot {
   kind: 'trainee' | 'support' | 'parent';
@@ -119,6 +194,7 @@ export interface OverlayDeckSlot {
 interface SnapshotInput {
   state: TrainingState | null;
   live: OverlaySnapshot['live'];
+  idle?: boolean;
   eventOnScreen: boolean;
   events: EventIndex | null;
   skills: SkillDictionary | null;
@@ -134,13 +210,23 @@ interface SnapshotInput {
   /** 지금 이벤트를 방금 내 기록으로 저장했는지 */
   eventSaved?: boolean;
   cover?: TrainingCover;
+  carried?: CarriedCells | null;
   advice?: readonly AdviceView[];
+  gains?: readonly (number | null)[] | null;
+  wait?: AdviceWait | null;
   compare?: TrainingComparison | null;
   scenario?: ScenarioPlan | null;
   missing?: readonly MissingHintView[];
   choice?: ChoiceAdviceView | null;
+  noChoice?: string | null;
   inherit?: InheritView | null;
   ask?: AskView | null;
+  trouble?: OverlayTrouble | null;
+  deckOffer?: DeckOffer | null;
+  joinOffer?: JoinOffer | null;
+  unchecked?: boolean;
+  pastOffer?: PastOffer | null;
+  result?: ResultOffer | null;
 }
 
 export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
@@ -150,7 +236,8 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   return {
     v: 1,
     live: i.live,
-    turn: s ? overlayTurn(s) : null,
+    ...(i.idle ? { idle: true as const } : {}),
+    turn: s ? overlayTurn(s, i.carried) : null,
     event: shown.event,
     hints: s ? overlayHints(s, i) : [],
     ...(i.missing?.length ? { missing: [...i.missing] } : {}),
@@ -161,7 +248,15 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     ...(i.gimmicks?.length ? { gimmicks: [...i.gimmicks] } : {}),
     ...(shown.unknownEvent ? { unknownEvent: shown.unknownEvent } : {}),
     ...(i.cover ? { cover: i.cover } : {}),
+    ...(i.trouble ? { trouble: i.trouble } : {}),
+    ...(i.deckOffer ? { deckOffer: i.deckOffer } : {}),
+    ...(i.joinOffer ? { joinOffer: i.joinOffer } : {}),
+    ...(i.unchecked ? { unchecked: true as const } : {}),
+    ...(i.pastOffer ? { pastOffer: i.pastOffer } : {}),
+    ...(i.result ? { result: i.result } : {}),
     ...(i.inherit ? { inherit: i.inherit } : {}),
+    ...(i.gains ? { gains: [...i.gains] } : {}),
+    ...(i.wait ? { wait: i.wait } : {}),
     ...(i.compare ? { compare: i.compare } : {}),
     ...(i.scenario ? { scenario: i.scenario } : {}),
     ...(i.advice?.length ? { advice: [...i.advice] } : {}),
@@ -170,7 +265,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   };
 }
 
-function overlayTurn(s: TrainingState): OverlaySnapshot['turn'] {
+function overlayTurn(s: TrainingState, carried?: CarriedCells | null): OverlaySnapshot['turn'] {
   const t = latestTurn(s);
   if (!t) return null;
   return {
@@ -180,7 +275,24 @@ function overlayTurn(s: TrainingState): OverlaySnapshot['turn'] {
     mood: t.mood ? (m.mood[t.mood] ?? null) : null,
     energy: t.energy,
     turnsLeft: t.turnsLeft,
+    ...(carried ? { carried } : {}),
+    ...(t.guessed ? { guessed: true } : {}),
   };
+}
+
+/** 지금 이벤트에서 맨 앞에 보일 선택지: 덱에서 정한 것(TRN-11), 없으면 추천(TRN-15). at = 자료의 선택지 순서 */
+export function frontChoice(
+  s: TrainingState,
+  events: EventIndex | null,
+  choice: ChoiceAdviceView | null | undefined,
+): { event: IndexedEvent; at: number; planned: PlannedNow | null } | null {
+  const event = s.current?.eventId ? events?.byId(s.current.eventId) : undefined;
+  // 고를 것이 없으면 버블도 이벤트를 보이지 않는다
+  if (!events || !event?.event.choices.some((c) => c.kind === 'choice')) return null;
+  const planned = plannedNow(s, events);
+  const index = planned?.choiceIndex ?? choice?.choiceIndex;
+  const at = event.event.choices.findIndex((c) => c.index === index);
+  return at < 0 ? null : { event, at, planned };
 }
 
 /** 이벤트 화면의 지금 이벤트: 공개 데이터 → 내 기록(TRN-10) → 어디에도 없으면 제목만(unknownEvent) */
@@ -194,13 +306,17 @@ function shownEvent(
   // 고를 것이 없으면(결과가 정해진 이벤트) 알리지 않는다: 버블의 '!'는 이 값으로 뜬다(D114)
   if (known && !known.event.choices.some((c) => c.kind === 'choice')) return { event: null };
   if (known) {
-    const planned = i.events && plannedNow(s, i.events);
+    const front = frontChoice(s, i.events, i.choice);
+    const planned = front?.planned;
     const labels = choiceLabels(known, cur);
-    const list = plannedFirst(known.event.choices, (c) => c.index === planned?.choiceIndex);
+    // 낮은 패널에서 스크롤 없이 보이게, 정한 것이 없으면 추천을 맨 앞에 둔다(T24)
+    const first = front && known.event.choices[front.at];
+    const list = plannedFirst(known.event.choices, (c) => c === first);
     return {
       event: {
         title: known.event.nameKo,
         ...(i.events && variesByCard(i.events, known) ? { varies: true } : {}),
+        ...(i.noChoice && !planned ? { noAdvice: i.noChoice } : {}),
         choices: list.map((c) => {
           const sum = summarizeChoice(c);
           return {
@@ -236,7 +352,7 @@ function shownEvent(
     : { event: null };
 }
 
-/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순으로 6개 */
+/** 아직 배우지 않은 힌트. 목표 스킬 먼저, Lv 높은 순 */
 function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hints'] {
   return hintRows(s, i.skills, { tiers: i.tiers ?? null })
     .filter((h) => !h.acquired)
@@ -246,8 +362,7 @@ function overlayHints(s: TrainingState, i: SnapshotInput): OverlaySnapshot['hint
       important: isImportant(gradeOf(i.profile, h.skillId)),
       uncertain: h.uncertain,
     }))
-    .sort((a, b) => Number(b.important) - Number(a.important) || b.lv - a.lv)
-    .slice(0, 6);
+    .sort((a, b) => Number(b.important) - Number(a.important) || b.lv - a.lv);
 }
 
 function overlayRemaining(
@@ -262,6 +377,7 @@ function overlayRemaining(
       remaining: o.remaining,
       total: o.total,
       important: importantLeft(i.profile, o),
+      ...(o.unknown ? { unknown: o.unknown } : {}),
     }));
 }
 

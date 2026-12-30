@@ -28,3 +28,18 @@
 .uma-collapsible__body {
   padding: var(--uma-space-2) 0 var(--uma-space-4);
 }
+@media (pointer: coarse) {
+  .uma-collapsible__trigger {
+    min-height: var(--uma-touch-min);
+  }
+}
+/* 행 모양(look="row"): 행 자체는 rows.css의 선 없는 행이고, 여기서는 선과 화살표만 더한다 */
+.uma-collapsible--line {
+  border-bottom: 1px solid var(--uma-line);
+}
+.uma-collapsible--row .uma-row__go {
+  transition: transform var(--uma-duration-fast) var(--uma-ease);
+}
+.uma-collapsible--row > [aria-expanded='true'] .uma-row__go {
+  transform: rotate(180deg);
+}

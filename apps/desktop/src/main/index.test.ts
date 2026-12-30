@@ -479,6 +479,13 @@ describe('시작', () => {
     expect(readdirSync(h.base)).toEqual(['desktop-config.json']);
   });
 
+  it('세션이 생기면 맞춤법 언어를 비워 사전을 내려받지 않게 한다', async () => {
+    const h = await boot();
+    const session = { setSpellCheckerLanguages: vi.fn() };
+    h.app.emit('session-created', session);
+    expect(session.setSpellCheckerLanguages).toHaveBeenCalledWith([]);
+  });
+
   it('화면·보조 프로세스 종료를 로그에 남긴다', async () => {
     const h = await boot();
     h.app.emit('render-process-gone', {}, {}, { reason: 'crashed', exitCode: 5 });

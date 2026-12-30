@@ -4,8 +4,15 @@ import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import type * as StateNs from './state.ts';
-import type * as OutlinesNs from './skill-outlines.ts';
-import { keepWatching, onScreen, onSkillRows, skillRows, watchRows } from './skill-rows.ts';
+import type * as OutlinesNs from './screen-marks.ts';
+import {
+  keepWatching,
+  onScreen,
+  onSkillRead,
+  onSkillRows,
+  skillRows,
+  watchRows,
+} from './skill-rows.ts';
 
 vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
@@ -15,12 +22,18 @@ vi.mock('./data.ts', async () => {
     skills: signal(buildSkillDictionary([{ id: '200762', name: '외장 탱크', cost: 180 }])),
     skillNames: signal([]),
     deckEvents: signal(null),
-    tiers: signal(null),
+    tiers: signal({
+      byId: (id: string) => (id === '200762' ? { id, name: '외장 탱크', cost: 180 } : undefined),
+      family: (id: string) => [id],
+      lower: () => [],
+    }),
     scenarios: signal([]),
     titleLookup: signal(null),
     loadBase: async () => {},
     loadDeckEvents: async () => {},
     loadTitleLookup: () => {},
+    ownerLookup: signal(null),
+    loadOwnerLookup: async () => {},
     names: { card: () => undefined, support: () => undefined },
   };
 });
@@ -77,7 +90,7 @@ beforeAll(async () => {
   const feature = (await import('./index.ts')).default;
   await storage.register(feature.storage!);
   S = await import('./state.ts');
-  O = await import('./skill-outlines.ts');
+  O = await import('./screen-marks.ts');
 });
 beforeEach(() => {
   S.live.value = {
@@ -98,7 +111,7 @@ beforeEach(() => {
 
 describe('목표 스킬 테두리 보내기(TRN-12)', () => {
   it('확실한 줄이 보이면 그리고, 움직이거나 화면을 벗어나거나 멈추면 지운다', () => {
-    const off = O.wireSkillOutlines()!;
+    const off = O.wireScreenMarks()!;
     const last = () => sent.at(-1);
     rows([row()]);
     expect(last()).toEqual([box]);
@@ -122,8 +135,45 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
     off();
   });
 
+  it('이름이 흐린 줄은 뒤이어 온 힌트 Lv과 비용이 맞으면 그린다(D377)', () => {
+    const off = O.wireScreenMarks()!;
+    const read = (cost: number) =>
+      onSkillRead({
+        type: 'training-skill',
+        at: 0,
+        key: 'k1:0',
+        name: '외장 텡크',
+        hintLv: 1,
+        cost,
+        raw: [],
+      });
+    rows([{ ...row(), name: '외장 텡크' }]);
+    expect(sent.at(-1) ?? []).toEqual([]);
+    read(100);
+    expect(sent.at(-1) ?? []).toEqual([]);
+    read(162);
+    expect(sent.at(-1)).toEqual([box]);
+    // 화면을 다시 들어오면 앞 화면의 비용을 쓰지 않는다
+    onScreen('training-skills');
+    rows([{ ...row(), name: '외장 텡크' }]);
+    expect(sent.at(-1)).toEqual([]);
+    off();
+  });
+
+  it('다른 우마무스메의 스킬 화면으로 밝혀지면 지운다(D375)', async () => {
+    const { otherRunner } = await import('./skill-owner.ts');
+    const off = O.wireScreenMarks()!;
+    rows([row()]);
+    expect(sent.at(-1)).toEqual([box]);
+    otherRunner.value = true;
+    expect(sent.at(-1)).toEqual([]);
+    otherRunner.value = false;
+    expect(sent.at(-1)).toEqual([box]);
+    off();
+  });
+
   it('멈춘 사이 화면이 바뀌어도, 다시 시작하자마자 옛 자리에 그리지 않는다', () => {
-    const off = O.wireSkillOutlines()!;
+    const off = O.wireScreenMarks()!;
     rows([row()]);
     S.pauseLive(true);
     rows([row()]); // 멈추기 직전에 읽던 프레임이 늦게 옴
@@ -141,7 +191,7 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
   it('설정에서 끄면 지우고, 끈 동안에는 그리지도 이어 보지도 않는다', async () => {
     const { appSettings } = await import('@uma/feature-shell/selectors');
     const settings = appSettings as unknown as { value: { skillOutlines: boolean } };
-    const off = O.wireSkillOutlines()!;
+    const off = O.wireScreenMarks()!;
     rows([row()]);
     settings.value = { ...settings.value, skillOutlines: false };
     expect(sent.at(-1)).toEqual([]);
@@ -157,7 +207,7 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
   });
 
   it('인식이 오류로 끝나면 지운다', () => {
-    const off = O.wireSkillOutlines()!;
+    const off = O.wireScreenMarks()!;
     rows([row()]);
     S.ended.value = 'error';
     expect(sent.at(-1)).toEqual([]);
@@ -167,7 +217,7 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
 
   it('그리기나 지우기에 실패하면 간격을 늘려 다시 보내고, 새 목록이 오면 그것만 보낸다', async () => {
     vi.useFakeTimers();
-    const off = O.wireSkillOutlines()!;
+    const off = O.wireScreenMarks()!;
     works = false;
     rows([row()]);
     const n = sent.length - 1;
@@ -189,7 +239,7 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
 
   it('네이티브가 스스로 지웠다가 다시 그릴 수 있게 되면 같은 목록이어도 다시 보낸다(D67)', async () => {
     vi.useFakeTimers();
-    const off = O.wireSkillOutlines()!;
+    const off = O.wireScreenMarks()!;
     const tell = () => lost.forEach((cb) => cb());
     tell(); // 그릴 것이 없으면 보내지 않는다
     const n = sent.length;
@@ -213,7 +263,7 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
 
   it('지우기에 실패해 다시 보내는 중이면 다시 그릴 수 있다는 알림이 와도 이어서 지운다', async () => {
     vi.useFakeTimers();
-    const off = O.wireSkillOutlines()!;
+    const off = O.wireScreenMarks()!;
     rows([row()]);
     works = false;
     rows([], true);
@@ -227,7 +277,7 @@ describe('목표 스킬 테두리 보내기(TRN-12)', () => {
   });
 
   it('연결을 끊으면 남은 테두리를 지운다', () => {
-    const off = O.wireSkillOutlines()!;
+    const off = O.wireScreenMarks()!;
     rows([row()]);
     off();
     expect(sent.at(-1)).toEqual([]);

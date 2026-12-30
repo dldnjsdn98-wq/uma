@@ -42,9 +42,9 @@ export const m = {
   clearFilters: '필터 지우기',
   loadFailed: '데이터를 불러오지 못했어요',
   retry: '다시 시도',
-  saveFailed: '저장하지 못했어요. 다시 시도하세요',
+  saveFailed: '저장하지 못했어요. 다시 시도해 주세요',
   character: {
-    ownedOf: (owned: number, total: number) => `${owned}/${total}`,
+    ownedOf: (owned: number, total: number) => `${total}벌 중 ${owned}벌`,
     ownAll: '모두 보유',
     clearAll: '모두 해제',
   },
@@ -55,7 +55,7 @@ export const m = {
     level: '레벨',
     levelUnsetHelp: '돌파를 모르면 0돌로 계산해요',
     assumed: '모두 보유, 풀돌 가정',
-    unsetTip: '돌파를 입력하지 않았어요. 눌러서 입력하세요',
+    unsetTip: '돌파를 입력하지 않았어요. 눌러서 입력해 주세요',
   },
   lbOption: (n: number) => `${n}`,
   release: {
@@ -64,6 +64,8 @@ export const m = {
     scheduledNote: (date: string) => `한국 출시 ${date}(확정)`,
     estimated: (date: string) => `예상 ${date}`,
     releasedEstimated: '출시(추정)',
+    unreleased: '미출시',
+    unreleasedNote: '한국 미출시로 확인함',
     unknown: '출시일 모름',
     unknownNote: '한국 출시일 미확인, 예상할 자료 없음',
     estimatedNote: (date: string, user: boolean) =>

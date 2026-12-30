@@ -24,7 +24,8 @@ vi.hoisted(() => {
 const { default: future } = await import('./index.ts');
 const { default: FuturePage } = await import('./FuturePage.tsx');
 const { futurePlanStore } = await import('./store.ts');
-const { futureData } = await import('./data.ts');
+const { StateDrawer } = await import('./StateDrawer.tsx');
+const { futureData, loadFutureData } = await import('./data.ts');
 
 const GEN = path.resolve(__dirname, '../../../data/generated');
 const open = async (subpath: string) => {
@@ -59,11 +60,16 @@ afterAll(() => void vi.useRealTimers());
 
 describe('자료보다 먼저 연 계산 조건(D304)', () => {
   it('자료가 오면 첫 패키지가 골라져 바로 추가할 수 있다', async () => {
-    render(<FuturePage subpath="plan" query={new URLSearchParams()} />);
+    // 화면은 자료가 온 뒤에 계산 조건을 보이지만, 드로어 자체가 늦은 자료를 견뎌야 한다
+    render(
+      <StateDrawer open onClose={() => {}} plan={persisted(futurePlanStore)} overrides={[]} />,
+    );
     expect(futureData.value).toBeNull();
-    await click(screen.getByRole('button', { name: '계산 조건' }));
     expect(screen.getByTestId('purchase-add')).toHaveProperty('disabled', true);
-    await act(async () => ready());
+    await act(async () => {
+      ready();
+      await loadFutureData();
+    });
     await vi.waitFor(() => expect(futureData.value).not.toBeNull());
     await act(async () => {});
     expect(screen.getByTestId('purchase-add')).toHaveProperty('disabled', false);

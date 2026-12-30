@@ -34,7 +34,7 @@ import { deckState, save } from './actions.ts';
 import { ctxOf, profile } from './fixture.test-util.ts';
 import deck from './index.ts';
 import { computeDesign } from './model.ts';
-import { deckSelection } from './selectors.ts';
+import { deckSelection, factorDeckChosen } from './selectors.ts';
 import { rememberShown, shownDeck } from './shown.ts';
 import {
   DEFAULT_DECK_STATE,
@@ -128,6 +128,17 @@ describe('덱에서 불러올 인자작 덱(D113)', () => {
     expect(factorDeck()).toEqual(deckState.value.value.locked);
   });
 
+  it('본육성 덱이 있을 때만 [본육성에서 얻는 스킬 빼기]가 추천을 낡게 한다', async () => {
+    const shown = view();
+    await save({ skipMain: false });
+    expect(factorDeck()).toEqual(shown);
+    await save({ mainDeck: setSlot(DEFAULT_DECK_STATE.mainDeck, 0, '30002') });
+    const next = view();
+    expect(factorDeck()).toEqual(next);
+    await save({ skipMain: true });
+    expect(factorDeck()).toEqual(locked);
+  });
+
   it('목표를 계산하는 중에는 고정한 칸만 주고, 같은 목표로 끝나면 다시 준다', () => {
     const shown = view();
     status.value = 'loading';
@@ -172,6 +183,17 @@ describe('덱에서 불러올 인자작 덱(D113)', () => {
       const shown = view();
       await save({ chosen: {} });
       expect(factorDeck()).toEqual(shown);
+    });
+
+    it('골랐는지는 화면에 보인 추천과 가려서 알리고, 지금 목표만 본다(홈, T30)', async () => {
+      expect(factorDeckChosen.value).toBe(true);
+      goals.value = [{ id: 'g2', name: '다른 목표', active: true }];
+      expect(factorDeckChosen.value).toBe(false);
+      goals.value = [{ id: g, name: '목표', active: true }];
+      await save({ chosen: {} });
+      const shown = view();
+      expect(factorDeck()).toEqual(shown);
+      expect(factorDeckChosen.value).toBe(false);
     });
 
     it('다른 목표에서는 쓰지 않고, 돌아오면 그대로다', () => {

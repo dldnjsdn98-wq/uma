@@ -125,6 +125,18 @@ export function adaptLayout(layout: ScreenLayout, from: number, to: number): Scr
   return out;
 }
 
+/** 이 화면비에서 자리를 재지 않은 탐침을 판정에서 뺀다. 자리는 옮긴 채로 남겨 진단에 쓴다 */
+function holdUnmeasured(layout: ScreenLayout, aspect: number): ScreenLayout {
+  const known = (p: ScreenLayout['probes'][number]) =>
+    !p.measured || (aspect >= p.measured[0] && aspect <= p.measured[1]);
+  if (layout.probes.every(known)) return layout;
+  return {
+    ...layout,
+    probes: layout.probes.filter(known),
+    unverified: layout.probes.filter((p) => !known(p)),
+  };
+}
+
 const resolved = new Map<string, ScreenProfile | null>();
 /** resolveProfile이 예외(그 비율 프로필)로 앞에 둔 화면 */
 const overrideLayouts = new WeakSet<ScreenLayout>();
@@ -161,7 +173,9 @@ export function resolveProfile(
   let out: ScreenProfile | null;
   if (!base) out = exact;
   else {
-    const adapted = base.screens.map((s) => adaptLayout(s, base!.aspect, aspect));
+    const adapted = base.screens.map((s) =>
+      holdUnmeasured(adaptLayout(s, base!.aspect, aspect), aspect),
+    );
     // 그 비율에 맞는 다른 프로필(파일이 달라도)의 화면은 예외로 앞에 둔다(가까운 비율 먼저)
     const overrides = profiles
       .filter((p) => p !== base && Math.abs(p.aspect - aspect) <= p.tolerance)

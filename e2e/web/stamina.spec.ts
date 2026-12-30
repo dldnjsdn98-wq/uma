@@ -23,10 +23,7 @@ test('목표가 있으면 코스와 각질을 한 번 자동으로 채우고, �
   page,
 }) => {
   await page.goto('./#/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption('cm43');
-  await dialog.getByRole('button', { name: '저장' }).click();
+  await saveNewGoal(page, 'cm43');
   await expect(page.getByTestId('goal-summary')).toBeVisible();
 
   await page.goto('./#/stamina');
@@ -98,10 +95,7 @@ for (const [name, options] of [
     const context = await browser.newContext({ ...options, baseURL });
     const page = await context.newPage();
     await page.goto('./#/goal');
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const dialog = page.getByRole('dialog', { name: '새 목표' });
-    await dialog.getByLabel('대회').selectOption('cm43');
-    await dialog.getByRole('button', { name: '저장' }).click();
+    await saveNewGoal(page, 'cm43');
     await expect(page.getByTestId('goal-summary')).toBeVisible();
 
     await page.goto('./#/stamina');

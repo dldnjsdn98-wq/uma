@@ -7,11 +7,12 @@ import type { RunnersData } from '../data.ts';
 import { newRunner } from '../model.ts';
 import type { PhotoRead } from '../recognize/photo.ts';
 import type { Runner } from '../store.ts';
-import { PhotoField } from './PhotoField.tsx';
+import { PhotoField, type Found } from './PhotoField.tsx';
 
 const mocks = vi.hoisted(() => ({
   saveRunner: vi.fn<(id: string, fn: (r: Runner) => Runner) => Promise<boolean>>(),
   readFiles: vi.fn<() => Promise<PhotoRead[]>>(),
+  onNew: vi.fn<(found: Found) => void>(),
 }));
 vi.mock('../actions.ts', () => ({ saveRunner: mocks.saveRunner }));
 vi.mock('../recognize/read-files.ts', () => ({ readFiles: mocks.readFiles }));
@@ -62,6 +63,7 @@ function Harness() {
         refresh();
       }}
       withCard={(r, cardId) => ({ ...r, cardId })}
+      onNew={mocks.onNew}
       data={data}
       names={(id) => id}
     />
@@ -219,7 +221,10 @@ describe('이어서 읽기', () => {
     await readNext(X);
     await readNext({ ...X, stats: { ...X.stats, speed: 1408 }, aptitudes: { turf: 7 } });
     expect(runner).toMatchObject({ stats: { speed: 1408 }, aptitudes: { turf: 7 } });
-    expect(said()).toEqual(['5개 읽음. 맞는지 확인하세요', '2개 읽음. 맞는지 확인하세요']);
+    expect(said()).toEqual([
+      '값 5개를 읽었어요. 맞는지 확인해 주세요',
+      '값 2개를 읽었어요. 맞는지 확인해 주세요',
+    ]);
     await readNext({ ...X, stats: { ...X.stats, speed: 1408 }, aptitudes: { turf: 7 } });
     expect(said().at(-1)).toBe('새로 읽은 값이 없어요');
   });
@@ -245,5 +250,118 @@ describe('이어서 읽기', () => {
     await readNext(X, { ...Y, cardIds: ['2'] });
     expect(mocks.saveRunner).not.toHaveBeenCalled();
     expect(screen.getByRole('status').textContent).toContain('사진이 섞여');
+  });
+});
+
+describe('확인한 값이 있는 주자에 이어 읽기(D351)', () => {
+  const STATS = { speed: 1400, stamina: 700, power: 1200, guts: 900, wit: 1000 };
+  /** 모두 확인한 주자 */
+  const confirmed: Runner = {
+    ...newRunner('r', '주자', { id: '1', uniqueId: null }),
+    stats: STATS,
+    aptitudes: { turf: 8 },
+    skillIds: ['7', '8'],
+  };
+  const NONE = { speed: null, stamina: null, power: null, guts: null, wit: null };
+  const next = (patch: Partial<PhotoRead>): PhotoRead => ({
+    tab: 'skill',
+    stats: STATS,
+    aptitudes: { turf: 8 },
+    skills: { exact: ['8', '9'], guess: [], unknown: [] },
+    cardIds: ['1'],
+    ...patch,
+  });
+  /** 같은 우마무스메의 다른 주자 */
+  const OTHER = { speed: 1412, stamina: 1105, power: 980, guts: 900, wit: 1000 };
+
+  async function readNext(from: Runner, read: PhotoRead) {
+    runner = from;
+    mocks.readFiles.mockResolvedValueOnce([read]);
+    render(<Harness />);
+    fireEvent.click(button('사진에서 읽기'));
+    await settle();
+  }
+
+  it.each([
+    ['같은 카드', confirmed, ['1']],
+    ['이름을 못 읽음', confirmed, []],
+    ['카드를 안 고름', { ...confirmed, cardId: null }, ['1']],
+    ['다른 카드', confirmed, ['2']],
+  ])('다른 주자의 사진은 고르기 전에 넣지 않는다: %s', async (_, from, cardIds) => {
+    await readNext(from, next({ stats: OTHER, cardIds }));
+    expect(runner).toBe(from);
+    expect(button('새 주자로 추가')).toBeTruthy();
+    expect(button('이 주자에 덮어쓰기')).toBeTruthy();
+  });
+
+  it.each([
+    ['스크롤한 다음 사진', {}],
+    ['스탯이 안 보이는 목록 사진', { stats: NONE, aptitudes: {}, cardIds: [] }],
+    ['스탯을 일부만 읽음', { stats: { ...NONE, speed: 1400 }, cardIds: [] }],
+    ['스탯 하나를 전혀 다르게 읽음', { stats: { ...STATS, stamina: 12 } }],
+    ['스탯 둘을 한 자리씩 잘못 읽음', { stats: { ...STATS, speed: 1409, power: 1280 } }],
+  ] as [string, Partial<PhotoRead>][])(
+    '같은 주자의 사진은 이어 붙이고 확인한 값은 둔다: %s',
+    async (_, patch) => {
+      await readNext(confirmed, next(patch));
+      expect(runner).toMatchObject({ stats: STATS, skillIds: ['7', '8', '9'], cardId: '1' });
+      expect(runner.review).toEqual(['skill:9']);
+    },
+  );
+
+  it('같은 주자의 다른 탭 사진은 스킬을 바꾸지 않는다', async () => {
+    await readNext(
+      confirmed,
+      next({ tab: 'other', skills: { exact: [], guess: [], unknown: [] } }),
+    );
+    expect(runner).toEqual(confirmed);
+    expect(screen.queryByRole('button', { name: '새 주자로 추가' })).toBeNull();
+  });
+
+  it('[새 주자로 추가]는 이 주자를 두고 읽은 값을 넘긴다', async () => {
+    await readNext(confirmed, next({ stats: OTHER }));
+    fireEvent.click(button('새 주자로 추가'));
+    expect(runner).toBe(confirmed);
+    expect(mocks.onNew.mock.lastCall![0].values).toMatchObject({
+      stats: OTHER,
+      skills: { exact: ['8', '9'] },
+    });
+  });
+
+  it('[이 주자에 덮어쓰기]는 앞의 값을 남기지 않고, 되돌릴 수 있다', async () => {
+    toast.clear();
+    const read = next({ stats: { ...OTHER, wit: null }, aptitudes: { dirt: 7 }, cardIds: ['2'] });
+    await readNext(confirmed, read);
+    fireEvent.click(button('이 주자에 덮어쓰기'));
+    await settle();
+    expect(runner).toMatchObject({
+      cardId: '1',
+      stats: { ...OTHER, wit: null },
+      aptitudes: { dirt: 7 },
+      skillIds: ['8', '9'],
+    });
+    expect(runner.review).toHaveLength(7);
+    // 우마무스메는 바꾸지 않고 제안만 한다
+    expect(button('[2] 가 바꾸기')).toBeTruthy();
+    toast.visible.value.at(-1)!.action!.onClick();
+    await settle();
+    expect(runner).toEqual(confirmed);
+  });
+
+  it('덮어쓰기의 저장이 실패하면 그대로 두고 다시 누를 수 있다', async () => {
+    await readNext(confirmed, next({ stats: OTHER }));
+    mocks.saveRunner.mockResolvedValueOnce(false);
+    fireEvent.click(button('이 주자에 덮어쓰기'));
+    await settle();
+    expect(runner).toBe(confirmed);
+    expect(button('이 주자에 덮어쓰기')).toBeTruthy();
+  });
+
+  it('묻는 동안 사진의 카드를 직접 골라도 섞어 넣지 않는다', async () => {
+    await readNext(confirmed, next({ stats: OTHER, cardIds: ['2'] }));
+    pickCard('2');
+    await settle();
+    expect(mocks.saveRunner).not.toHaveBeenCalled();
+    expect(button('이 주자에 덮어쓰기')).toBeTruthy();
   });
 });

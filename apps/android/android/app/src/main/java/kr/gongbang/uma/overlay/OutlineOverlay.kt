@@ -14,7 +14,6 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import androidx.core.content.ContextCompat
 import kr.gongbang.uma.R
 import kr.gongbang.uma.capture.CaptureSession
 import kr.gongbang.uma.capture.CaptureView
@@ -45,17 +44,20 @@ object OutlineOverlay {
     @Volatile
     var onLost: (() -> Unit)? = null
 
-    /** 테두리 전체를 바꾼다. 빈 목록이면 지운다. 그리지 못하면(권한 없음·캡처 중 아님·화면이 바뀜) 남은 것도 지우고 false */
+    /** 테두리 전체를 바꾼다. 빈 목록이면 지운다. 그리지 못하면(권한 없음·캡처 중 아님·화면이 바뀜·화면에 드는 것이 없음) 남은 것도 지우고 false */
     fun set(ctx: Context, requests: List<OutlineRequest>): Boolean {
         app = ctx.applicationContext
-        val drawnNow = requests.isEmpty() || draw(ctx.applicationContext, requests)
+        val view = if (requests.isEmpty()) null else drawableView(ctx.applicationContext)
+        val drawnNow = requests.isEmpty() || (view != null && draw(ctx.applicationContext, view, requests))
         if (requests.isEmpty() || !drawnNow) remove()
-        loss.requested(empty = requests.isEmpty(), drawn = drawnNow)
+        // 그릴 수 있는데 화면에 드는 것이 없으면 기다려도 달라지지 않는다: 다시 보내 달라고 알리지 않는다
+        loss.requested(empty = requests.isEmpty() || view != null, drawn = drawnNow)
         return drawnNow
     }
 
-    /** 지금 그릴 수 있는지: 인식 중이고, 권한이 있고, 마지막 프레임이 지금 화면 크기와 맞는다 */
+    /** 지금 그릴 수 있는지: 인식 중이고, 권한이 있고, 우리 앱이 덮고 있지 않고, 마지막 프레임이 지금 화면 크기와 맞는다 */
     private fun drawableView(app: Context): CaptureView? {
+        if (CaptureSession.appFront.covers) return null
         val view = CaptureSession.view ?: return null
         val screen = app.getSystemService(WindowManager::class.java).realScreenSize()
         // 앱 하나만 공유해 크기가 화면과 다르면(분할 화면 등) 그 앱이 화면 어디에 있는지 알 수 없다
@@ -71,13 +73,19 @@ object OutlineOverlay {
         }
     }
 
-    private fun draw(app: Context, requests: List<OutlineRequest>): Boolean {
-        val view = drawableView(app) ?: return false
+    /** 하나라도 그렸으면 true */
+    private fun draw(app: Context, view: CaptureView, requests: List<OutlineRequest>): Boolean {
+        if (requests.none { view.toScreen(it.x, it.y, it.w, it.h) != null }) return false
         val wm = app.getSystemService(WindowManager::class.java)
         val l = live ?: open(app, wm)
         val shapes = requests.mapNotNull { r ->
-            val color = if (r.required) R.color.overlay_outline_required else R.color.overlay_outline_target
-            view.toScreen(r.x, r.y, r.w, r.h)?.let { l.view.shape(it, ContextCompat.getColor(app, color), r.label) }
+            val color = when (r.tone) {
+                OutlineTone.REQUIRED -> R.color.overlay_outline_required
+                OutlineTone.TARGET -> R.color.overlay_outline_target
+                OutlineTone.ADVICE -> R.color.overlay_outline_advice
+            }
+            val room = r.tag?.let { t -> view.toScreen(t[0], t[1], t[2], t[3]) }
+            view.toScreen(r.x, r.y, r.w, r.h)?.let { l.view.shape(it, OverlayController.color(app, color), r.label, room) }
         }
         l.view.show(shapes)
         drawn = Drawn(shapes, l.params.alpha, view.screenW, view.screenH)
@@ -138,9 +146,9 @@ object OutlineOverlay {
         return Live(app, wm, v, params).also { live = it }
     }
 
-    private fun alphaNow(app: Context) = TouchOpacity.perWindow(TouchOpacity.limit(app), if (OverlayController.passesTouches) 2 else 1)
+    private fun alphaNow(app: Context) = TouchOpacity.perWindow(TouchOpacity.limit(app), if (OverlayController.sharesTouches) 2 else 1)
 
-    /** 클릭 통과 패널이 생기거나 없어지면 불투명도를 다시 나눈다(합쳐서 한도를 넘지 않게) */
+    /** 클릭 통과 패널이나 버블 옆 한 줄이 생기거나 없어지면 불투명도를 다시 나눈다(합쳐서 한도를 넘지 않게) */
     fun refreshOpacity() {
         val l = live ?: return
         val alpha = alphaNow(l.app)
@@ -185,7 +193,7 @@ internal class OutlineView(ctx: Context) : View(ctx) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
-    fun shape(target: kr.gongbang.uma.capture.OverlayOcclusion.Box, color: Int, label: String): OutlineShape =
+    fun shape(target: kr.gongbang.uma.capture.OverlayOcclusion.Box, color: Int, label: String, room: kr.gongbang.uma.capture.OverlayOcclusion.Box?): OutlineShape =
         OutlineShape.of(
             target,
             color,
@@ -193,6 +201,7 @@ internal class OutlineView(ctx: Context) : View(ctx) {
             strokePx = px(2f),
             tagW = text.apply { textSize = LABEL_DP * density }.measureText(label).toInt() + px(8f),
             tagH = px(14f),
+            room = room,
         )
 
     fun show(s: List<OutlineShape>) {

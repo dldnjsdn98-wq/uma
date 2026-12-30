@@ -132,7 +132,7 @@ export function FactorRowView({ row }: { row: FactorRow }) {
   const name = factorName(row);
   const stars = factorStars(row);
   return (
-    <div class="import-row import-live__row">
+    <div class="import-row import-live__factor">
       <Checkbox
         checked={isPicked(s, row)}
         onChange={(on) => (live.value = togglePick(live.value, row.key, on))}

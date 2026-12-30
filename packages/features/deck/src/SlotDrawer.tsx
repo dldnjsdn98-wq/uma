@@ -20,6 +20,7 @@ import { ChosenEvents } from './cases/ChosenEvents.tsx';
 import { rarityLabel, skillName, supportLabel } from './labels.ts';
 import { m } from './messages.ts';
 import { isUnsetInDeck, swapCards, type Design, type DesignContext } from './model.ts';
+import { SkillBonusLine } from './SkillBonus.tsx';
 import { RENTAL_SLOT, setSlot, toggleId } from './store.ts';
 
 /** 칸 고정·해제: 고정한 카드는 해제, 덱에 든 카드는 그 칸에, 덱 밖 카드는 칸을 골라 고정한다 */
@@ -91,6 +92,7 @@ function CardSummary({
         src={assetUrl('supports', support.id, 112, ASSET_BASE)}
         alt={support.display.label}
         size={112}
+        ratio={0.75}
         owned={!!candidate?.owned || !!row?.rental}
         limitBreak={unset ? null : (step ?? null)}
       />
@@ -272,6 +274,7 @@ export function SlotDrawer({
     >
       <div class="deck-stack">
         <CardSummary support={support} candidate={candidate} row={row} unset={unset} />
+        <SkillBonusLine data={ctx.data} cardId={cardId} />
         <ChosenEvents ctx={ctx} design={design} cardId={cardId} />
         <TargetSkills ctx={ctx} design={design} candidate={candidate} row={row} />
         {row && <ScoreParts row={row} />}

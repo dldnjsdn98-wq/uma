@@ -25,7 +25,7 @@
 }
 .guides-grow {
   flex: 1 1 16rem;
-  min-width: 12rem;
+  min-width: min(12rem, 100%);
 }
 .guides-select {
   flex: 0 1 16rem;
@@ -36,11 +36,25 @@
   inset-block-start: var(--uma-space-1);
   inset-inline-start: var(--uma-space-1);
 }
-.guides-deck {
+/* 목표 값은 폭이 같은 칸(docs/05 5.5). `.guides-detail section`의 세로 줄 세우기보다 뒤에 둔다. 폭이 em이라 글자를 키우면 줄을 바꾼다 */
+.guides-detail .guides-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(5.5em, 1fr));
+  align-items: start;
+  gap: var(--uma-space-4) var(--uma-space-2);
+  word-break: keep-all;
+}
+/* 서랍 아래: 큰 버튼 하나, 그 아래 다음 선택. ⓘ는 오른쪽 */
+.guides-actions {
+  display: flex;
+  flex-direction: column;
   gap: var(--uma-space-2);
-  justify-items: center;
+  width: 100%;
+}
+.guides-action {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-1);
 }
 .guides-text {
   margin: 0;
@@ -57,18 +71,22 @@
 }
 .guides-link {
   display: inline-flex;
+  align-self: flex-start;
   align-items: center;
+  min-height: var(--uma-control-h);
   gap: var(--uma-space-1);
 }
-.guides-links h2 {
-  margin: 0 0 var(--uma-space-2);
+.guides-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2) var(--uma-space-4);
 }
 
 /* 시나리오 기믹(GDE-04) */
 .guides-gimmicks {
   display: flex;
   flex-direction: column;
-  gap: var(--uma-space-4);
+  gap: var(--uma-space-6);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -77,6 +95,15 @@
   display: flex;
   flex-direction: column;
   gap: var(--uma-space-2);
+}
+.guides-gimmick__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--uma-space-2);
+}
+.guides-gimmick__name {
+  min-width: 0;
 }
 .guides-choices {
   margin: 0;
@@ -102,4 +129,22 @@
 .guides-edit-choices label {
   flex: none;
   white-space: nowrap;
+}
+/* 폰에서는 고르는 칸을 폭에 맞추고, 추천 선택의 글이 잘리지 않게 단추를 다음 줄로 보낸다 */
+@media (max-width: 640px) {
+  .guides-select {
+    flex-basis: 100%;
+  }
+  .guides-edit-choices > li {
+    flex-wrap: wrap;
+  }
+  .guides-edit-text {
+    flex-basis: 100%;
+  }
+}
+/* 손가락으로 누를 때는 링크도 44px(docs/05 8장) */
+@media (pointer: coarse) {
+  .guides-link {
+    min-height: var(--uma-touch-min);
+  }
 }

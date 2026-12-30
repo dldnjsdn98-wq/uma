@@ -9,6 +9,7 @@ import { kinOf } from '../factors/index.ts';
 import { isWeakness, type SkillIndex } from '../skills/index.ts';
 import { eventHints, type EventIndex } from './catalog.ts';
 import { eventStatus, type EventStatus } from './event-progress.ts';
+import { joinedAt } from './joined.ts';
 import { missedSkills } from './planned-choices.ts';
 import type { TrainingState } from './session.ts';
 import { learnedSkills } from './views.ts';
@@ -25,7 +26,7 @@ export interface MissingHint {
   cards: HintCard[];
   /** 훈련 힌트로 얻을 수 있음 */
   training: boolean;
-  /** 이 스킬을 주는 이벤트가 남아 있음 */
+  /** 이 스킬을 주는 이벤트가 남아 있음. training·event·gone이 모두 false면 이벤트로만 얻는데 남았는지 모르는 것이다 */
   event: boolean;
   /** 이벤트로만 얻는데 모두 지나감 */
   gone: boolean;
@@ -50,7 +51,7 @@ export interface MissingHintInput {
 }
 
 /** 칸 순서와 관계없이 같은 6장인지. 빈 칸이 있으면 같다고 하지 않는다 */
-function sameSix(a: readonly (string | null)[], b: readonly (string | null)[]): boolean {
+export function sameSix(a: readonly (string | null)[], b: readonly (string | null)[]): boolean {
   const key = (xs: readonly (string | null)[]) =>
     xs.length === 6 && xs.every(Boolean) ? [...xs].sort().join('|') : null;
   return key(a) !== null && key(a) === key(b);
@@ -79,7 +80,11 @@ interface Source {
   events: EventStatus[];
 }
 
-/** 못 받은 힌트. 정한 선택지 → 필수·핵심 → 나머지 → 지나감, 같은 묶음 안에서는 덱 칸 순 */
+/**
+ * 못 받은 힌트. 정한 선택지 → 필수·핵심 → 나머지 → 지나감. 같은 묶음 안에서는 이벤트로만 받는 것이 먼저다: 지나가면 끝이고
+ * 훈련 힌트는 기회가 여러 번이다. 그것도 같으면 덱 칸 순.
+ * 이어받은 육성에서는 이벤트로만 얻는데 그 이벤트가 남았는지 모르는 것은 훈련 힌트 뒤이고, 정한 선택지라도 앞에 두지 않는다(T29)
+ */
 export function missingHints(i: MissingHintInput): MissingHint[] {
   const { state, events, skills } = i;
   const { deck } = state;
@@ -156,7 +161,10 @@ export function missingHints(i: MissingHintInput): MissingHint[] {
       grade: i.gradeOf(skillId),
     });
   }
+  const joined = joinedAt(state) != null;
+  const unsure = (r: MissingHint) => joined && !r.gone && !r.training && !r.event;
   const rank = (r: MissingHint) =>
-    r.gone ? 3 : r.planned ? 0 : r.grade === 'required' || r.grade === 'core' ? 1 : 2;
-  return rows.sort((a, b) => rank(a) - rank(b));
+    r.gone ? 3 : r.planned && !unsure(r) ? 0 : r.grade === 'required' || r.grade === 'core' ? 1 : 2;
+  const chance = (r: MissingHint) => (unsure(r) ? 2 : Number(r.training));
+  return rows.sort((a, b) => rank(a) - rank(b) || chance(a) - chance(b));
 }

@@ -242,6 +242,7 @@ export function readRuns(files: Files, names: Names): { runs: Run[]; problems: P
       skillPt: num(row, '스킬Pt', note),
       goal: parseGoal(row['목표칸']!),
       evalTurns: num(row, '평가회남은턴', note, 72),
+      plan: null,
       special: special(row, note),
       action: row['행동']!,
       target: row['대상']!,

@@ -2,6 +2,7 @@
 import type { LimitBreak } from '@uma/schema';
 import type { GoalProfile } from '@uma/schema/goal';
 import { persisted } from '@uma/runtime';
+import { skipsMain } from './main-skills.ts';
 import type { Design, DesignContext } from './model.ts';
 import { shownDeckStore, type DeckState } from './store.ts';
 
@@ -24,7 +25,7 @@ export interface DesignInputs {
 export function designKey(i: DesignInputs): string {
   const { goal, adjustments, balance, statProfile, recovery, valuator } = i.profile;
   // 고른 덱은 추천을 바꾸지 않는다
-  const { factorExcluded, chosen: _, ...state } = i.state;
+  const { factorExcluded, chosen: _, skipMain: __, ...state } = i.state;
   // 다른 목표의 목록은 이 덱과 상관없다. 뺀 것이 없으면 v3에서 남긴 덱과 같은 글자가 된다
   const excluded = [...(factorExcluded[goal.id] ?? [])].sort();
   return JSON.stringify([
@@ -36,6 +37,8 @@ export function designKey(i: DesignInputs): string {
     [...i.skillRequired].sort(),
     [...i.skillBookmarks].sort(),
     ...(excluded.length ? [excluded] : []),
+    // 추천을 바꾸지 않으면 v5에서 남긴 덱과 같은 글자가 된다
+    ...(skipsMain(i.state) ? ['skipMain'] : []),
   ]);
 }
 

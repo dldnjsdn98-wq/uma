@@ -64,6 +64,11 @@ export const ScenarioGimmick = z
      * 기믹이 턴을 쓰지 않거나(스킬·적성 고르기, 팬 수 조건) 모호하면 뺀다
      */
     actions: GimmickActions.min(1).optional(),
+    /**
+     * 마감이 있는 조건(턴 기믹만). timing.to가 마감 턴이고, 미리 채울 수 있게 그 앞부터 한 줄로 알린다.
+     * 다른 기믹은 그 시점에만 카드로 보인다(사용자 결정)
+     */
+    deadline: z.literal(true).optional(),
     /** 이유 한 줄(ⓘ 툴팁) */
     reason: z.string().min(1).max(40),
     /** 원문 링크(요약 출처) */
@@ -75,6 +80,10 @@ export const ScenarioGimmick = z
   .refine((g) => !g.actions || g.timing.kind === 'turns', {
     message: 'actions는 턴 기믹에만 쓴다',
     path: ['actions'],
+  })
+  .refine((g) => !g.deadline || g.timing.kind === 'turns', {
+    message: 'deadline은 턴 기믹에만 쓴다',
+    path: ['deadline'],
   });
 export type ScenarioGimmick = z.infer<typeof ScenarioGimmick>;
 

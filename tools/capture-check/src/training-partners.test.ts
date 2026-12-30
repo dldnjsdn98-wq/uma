@@ -64,8 +64,25 @@ async function menuOf(
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => events.push(e),
   }).run();
-  return events.flatMap((e) => (e.type === 'training-menu' ? [e] : []));
+  // 얼굴의 서명은 training-faces.test.ts가 본다
+  const bare = ({ face: _face, ...p }: Partner): Partner => p;
+  return events.flatMap((e) =>
+    e.type === 'training-menu'
+      ? [{ ...e, ...(e.partners && { partners: e.partners.map(bare) }) }]
+      : [],
+  );
 }
+
+/** 큰 숫자와 그 위의 작은 추가분(D371)을 더한 상승량 */
+const totals = (m: {
+  gains: (number | null)[];
+  skillPt: number | null;
+  extraGains?: number[];
+  extraSkillPt?: number;
+}) => ({
+  gains: m.gains.map((v, i) => v! + (m.extraGains?.[i] ?? 0)),
+  skillPt: m.skillPt! + (m.extraSkillPt ?? 0),
+});
 
 const one = (type: Partner['type'], bond: number, hint: boolean | null = false): Partner => ({
   type,
@@ -167,8 +184,7 @@ for (const [file, m] of Object.entries(menus))
       : {}),
     values: {
       selected: m.selected,
-      gains: m.gains,
-      skillPt: m.skillPt,
+      ...totals(m),
       failRate: m.failRate,
     },
   };
@@ -375,8 +391,7 @@ describe('훈련 메뉴: APK 132 캡처(D201~D205)', () => {
     const m = events.at(-1)!;
     expect(m).toMatchObject({
       selected: want.selected,
-      gains: want.gains,
-      skillPt: want.skillPt,
+      ...totals(want),
       failRate: id === '50_speed' ? null : want.failRate,
     });
     expect(m.partners).toEqual(

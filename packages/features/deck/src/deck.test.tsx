@@ -15,6 +15,8 @@ import {
   computeDesign,
   mainPresets,
   obtainableRows,
+  chosenDesign,
+  designOf,
   swapCards,
 } from './model.ts';
 import { buildSkillIndex } from '@uma/domain/skills';
@@ -72,6 +74,15 @@ describe('저장 형식', () => {
     const { chosen: _, ...v4 } = { ...DEFAULT_DECK_STATE, required: ['1'] };
     const v5 = deckStateSchema.parse(migrateValue(deckStore, v4, 4));
     expect(v5).toEqual({ ...v4, chosen: {} });
+  });
+  it('v5 → v6: 본육성에서 얻는 스킬 빼기는 켠 채로 더하고, 고른 덱과 고정은 그대로다', () => {
+    const { skipMain: _, ...v5 } = {
+      ...DEFAULT_DECK_STATE,
+      locked: setSlot(DEFAULT_DECK_STATE.locked, 0, '30001'),
+      chosen: { g: { slots: ['30001', null, null, null, null, '30003'], eventChoices: [] } },
+    };
+    const v6 = deckStateSchema.parse(migrateValue(deckStore, v5, 5));
+    expect(v6).toEqual({ ...v5, skipMain: true });
   });
 });
 
@@ -544,6 +555,45 @@ describe('카드 상세(완료 기준 3)', () => {
   });
 });
 
+describe('추천 덱과 고른 덱을 같은 기준으로 센다(D341)', () => {
+  it('고정한 카드에서 이미 정한 선택지를 다른 추천도 지킨다', () => {
+    // 30001은 스킬 1과 9를 함께 주지 않는다. 9는 목표 스킬이 아니라 추천은 그 선택을 모르는 척하면 안 된다
+    const base = ctxOf({
+      ...DEFAULT_DECK_STATE,
+      locked: ['30001', null, null, null, null, null],
+      eventChoices: [{ cardId: '30001', eventId: 'e', choiceIndex: 0, skillIds: ['9'] }],
+    });
+    const { catalog } = data;
+    const supports = catalog.supports.map((s) =>
+      s.id === '30001' ? { ...s, hintSkills: [], eventSkills: ['1', '9'] } : s,
+    );
+    const support = (id: string) => supports.find((s) => s.id === id);
+    const ctx = {
+      ...base,
+      data: {
+        ...data,
+        catalog: { ...catalog, supports, support },
+        skillOptions: new Map([['30001', [['1'], ['9']]]]),
+      },
+    };
+    const best = computeDesign(ctx);
+    const slots = best.slots.map((r) => r?.cardId ?? null);
+    const other = designOf(ctx, { slots, skills: new Map() });
+    const chosen = chosenDesign(
+      {
+        ...ctx,
+        state: { ...ctx.state, chosen: { g: { slots, eventChoices: best.choices.slice() } } },
+      },
+      best,
+    )!.design;
+    expect(best.covered.has('1')).toBe(false);
+    for (const d of [other, chosen]) {
+      expect([...d.covered]).toEqual([...best.covered]);
+      expect(d.total).toBeCloseTo(best.total);
+    }
+  });
+});
+
 describe('바꿔 넣을 카드', () => {
   /** 30001과 같은 스킬을 주는 보유 카드 12장. 뒤로 갈수록 성능이 좋다 */
   const swaps = (over: Partial<DeckState> = {}, hint = '1') => {
@@ -679,6 +729,15 @@ describe('공략 편성 적용(DECK-05)', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(deckState.value.value.mainDeck).toEqual(before);
+  });
+  it('덱이 비었으면 큰 단추로 첫 공략 편성을 넣는다', async () => {
+    await deckState.set({ ...DEFAULT_DECK_STATE });
+    render(<PresetHarness />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '공략 편성으로 채우기' }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(deckState.value.value.mainDeck).toEqual(['30001', null, null, null, null, '30003']);
   });
   it('미보유 카드를 어떻게 넣는지 제목 아래에 한 번 적는다(D63)', () => {
     const { container } = render(<PresetHarness />);

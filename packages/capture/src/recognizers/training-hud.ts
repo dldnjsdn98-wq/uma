@@ -24,6 +24,8 @@ import {
   voteKey,
 } from './training-region.ts';
 import { createGoalReader } from './training-goal.ts';
+import { createIslandMainReader, islandMainAreas } from './training-island.ts';
+import { createMainButtons } from './training-main.ts';
 import { createMenuWatch } from './training-menu.ts';
 import {
   createNumberReader,
@@ -33,6 +35,7 @@ import {
   type NumberRule,
   type NumberValue,
 } from './training-number.ts';
+import { noteMain } from './training-spots.ts';
 
 /**
  * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
@@ -171,7 +174,8 @@ export async function readHp(
   const win = barWindow(er);
   const img = await ctx.analyzer.crop(frame.info.id, win, 600);
   const span = measureBar(img);
-  if (!span) return { energy: null, bar: null, text: null };
+  // 훈련 메뉴에서는 체력이 바뀌지 않는다: 막대가 움직이는 중이라 못 재어도 메인에서 읽은 값이다
+  if (!span) return { energy: menu ? last : null, bar: null, text: null };
   const now = energyInPreview(img, span);
   if (now !== null) {
     // 메인에서 읽은 값과 가까우면 그 값(막대는 1~2 어긋난다)
@@ -229,6 +233,23 @@ async function turnsBody(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<
   return { x: r.x, y: top + best.y / k, width: r.width, height: best.height / k };
 }
 
+/** 남은 턴 칸에 숫자 대신 '실전'이 적혔는지(레이스만 할 수 있는 날). 그림이 그대로면 앞의 답을 쓰고, 아니라는 답은 몇 번 다시 본다 */
+function createRaceDayReader() {
+  let last: { sig: Uint8Array; yes: boolean; tries: number } | null = null;
+  return async (frame: AnalyzedFrame, ctx: RecognizerContext): Promise<boolean> => {
+    const rect = region(frame, 'turns');
+    if (!rect || covered(frame, rect)) return false;
+    const settled = last && (last.yes || last.tries >= RACE_TRIES);
+    const r = await readRegion(frame, ctx, rect, { skipIf: settled ? last!.sig : null });
+    if (r.skipped) return last!.yes;
+    const same = !!last && signatureMaxDiff(r.sig, last.sig) <= CHANGED;
+    const yes = /실.?전/.test(voteKey(r.text ?? ''));
+    last = { sig: r.sig, yes, tries: same ? last!.tries + 1 : 1 };
+    return yes;
+  };
+}
+const RACE_TRIES = 3;
+
 type Hp = Awaited<ReturnType<typeof readHp>>;
 
 /** 목표 칸 읽기를 미루는 프레임 수 */
@@ -247,9 +268,17 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   /** 값이 이어서 바뀐 프레임 수 */
   let busy = 0;
   let dateKey = '';
+  /** 의욕과 체력을 덮이지 않은 채 본 턴 */
+  let moodAt = '';
+  let hpAt = '';
   let lastHp: Hp = { energy: null, bar: null, text: null };
+  /** 같은 턴에 바뀐 체력을 처음 본 것. 다음 프레임도 같아야 받는다 */
+  let newHp: number | null = null;
   const inMenu = createMenuWatch();
   const readGoal = createGoalReader();
+  const readRaceDay = createRaceDayReader();
+  const readIslandMain = createIslandMainReader();
+  const mainButtons = createMainButtons();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -300,22 +329,38 @@ export function trainingHudRecognizer(): ScreenRecognizer {
             : ((await attempt(ctx, `hud ${n}`, () => read(n))) ?? known);
       }
       const turns = await readNumber('turns', TURNS_RULE);
+      // 숫자 대신 '실전'이면 레이스만 할 수 있는 날이다: 남은 턴 0(D332). 숫자 0은 잘못 읽은 것이다
+      const raceDay =
+        turns.agree === 0 &&
+        ((await attempt(ctx, 'hud race', () => readRaceDay(frame, ctx))) ?? false);
       // 남은 턴은 앞의 값으로 메우지 않는다: 턴이 넘어갔는데 앞 턴으로 적힌다(D106)
-      const turnsLeft = turns.agree > 0 ? turns.value : null;
+      const turnsLeft = raceDay ? 0 : turns.agree > 0 && turns.value ? turns.value : null;
       const stats: NumberValue[] = [];
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);
       const menu = await inMenu(frame, ctx);
-      const hp = energyCovered(frame)
+      const hpNow = energyCovered(frame)
         ? lastHp
         : await readHp(frame, ctx, cache, lastHp.energy, menu);
-      lastHp = hp;
       const date = voteKey(texts['date'] ?? '');
       const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
       if (dk && dk !== dateKey) {
         if (dateKey) segment++;
         dateKey = dk;
       }
+      // 훈련 메뉴가 뜨는 첫 프레임에는 [돌아간다]가 아직 없어 메인으로 보이는데, 막대는 이미 훈련 뒤의 예상 체력이다(D396).
+      // 메인에서 체력을 읽은 턴이면, 바뀐 값은 이어진 두 프레임이 같을 때만 받는다. 그사이 메뉴로 드러나면 버린다
+      const { energy: was } = lastHp;
+      const changed =
+        !menu && hpAt === dateKey && was !== null && hpNow.energy !== null && hpNow.energy !== was;
+      const hp = changed && hpNow.energy !== newHp ? { ...hpNow, energy: was } : hpNow;
+      newHp = changed ? hpNow.energy : null;
+      lastHp = hp.energy === null && hpAt === dateKey ? { ...hp, energy: was } : hp;
+      // 덮인 채 턴이 넘어갔으면 앞에서 읽은 의욕과 체력은 지난 턴의 것이다(D350)
+      const moodRect = region(frame, 'mood');
+      const moodHidden = !!moodRect && covered(frame, moodRect);
+      if (!moodHidden) moodAt = dateKey;
+      if (!energyCovered(frame)) hpAt = dateKey;
       const e: RecognitionEvent = {
         type: 'training-hud',
         at: frame.at,
@@ -324,8 +369,8 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         turnsLeft,
         stats: stats.map((v) => v.value),
         skillPt: skillPt.value,
-        moodText: texts['mood'] ?? null,
-        energy: hp.energy,
+        moodText: moodHidden && moodAt !== dateKey ? null : (texts['mood'] ?? null),
+        energy: hpAt === dateKey ? hp.energy : null,
         agree: { stats: stats.map((v) => v.agree), skillPt: skillPt.agree },
       };
       // 목표 글자는 다른 값이 그대로인 프레임에서 읽는다: 바뀐 턴·스탯이 글자 인식을 기다리지 않게. 계속 바뀌면 더 미루지 않는다
@@ -336,14 +381,24 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const goal = await attempt(ctx, 'goal', () =>
         readGoal(frame, ctx, quiet || busy > GOAL_WAIT),
       );
-      const full: RecognitionEvent = goal ? { ...e, goal } : e;
+      const islandMain =
+        !menu && (await attempt(ctx, 'island main', () => readIslandMain(frame, ctx, dateKey)));
+      const main = !menu && frame.info.kind === 'training-hud';
+      const soft = await attempt(ctx, 'main buttons', () => mainButtons(frame, ctx, main));
+      if (main)
+        noteMain(frame, { avoid: islandMain ? islandMainAreas(frame) : [], soft: soft ?? [] });
+      const full: RecognitionEvent = {
+        ...e,
+        ...(goal && { goal }),
+        ...(islandMain && { islandMain }),
+      };
       const sig = contentKey(full);
       if (sig === last) return [];
       last = sig;
       lastRest = rest;
       // 진단(숫자만): 글자 원문은 남기지 않고 길이만
       ctx.debug?.(
-        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}`,
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}${islandMain ? ` isle=${islandMain.goal ?? '-'}/${islandMain.left ?? 'n'}/${+islandMain.done}/${islandMain.raceGain ?? 'n'}` : ''}`,
       );
       return [full];
     },

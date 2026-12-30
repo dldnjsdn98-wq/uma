@@ -122,7 +122,8 @@ const STRAIGHTS = [
 function placeText(terms: Terms): { text: string; final: boolean } | null {
   const final = (text: string) => ({ text, final: true });
   const place = (text: string) => ({ text, final: false });
-  if (isOn(terms, 'is_last_straight', 'is_last_straight_onetime')) return final('최종 직선');
+  if (isOn(terms, 'is_last_straight', 'is_last_straight_onetime', 'last_straight_random'))
+    return final('최종 직선');
   if (isOn(terms, 'is_finalcorner_laterhalf')) return final('최종 코너 후반');
   if (isOn(terms, 'is_finalcorner_random')) return final('최종 코너');
   const straight = find(terms, 'corner', '==', 0);
@@ -177,6 +178,7 @@ const SITUATIONS: readonly (readonly [(t: Terms) => unknown, string])[] = [
   [(t) => find(t, 'blocked_front') ?? find(t, 'blocked_front_continuetime'), '앞이 막혔을 때'],
   [(t) => find(t, 'blocked_side_continuetime'), '옆이 막혔을 때'],
   [(t) => find(t, 'blocked_all_continuetime'), '앞과 옆이 막혔을 때'],
+  [(t) => isOn(t, 'is_surrounded'), '둘러싸였을 때'],
   [(t) => isOn(t, 'is_activate_heal_skill'), '회복 스킬을 쓸 때'],
   [(t) => isOn(t, 'is_badstart'), '늦게 출발했을 때'],
   [(t) => find(t, 'is_badstart', '==', 0), '늦지 않게 출발했을 때'],

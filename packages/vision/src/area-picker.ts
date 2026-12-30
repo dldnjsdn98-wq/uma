@@ -23,6 +23,8 @@ export interface AreaPick {
   /** 보인 기준 띠 수 */
   landmarks: number;
   from: AreaSource;
+  /** 'other'일 때만: 앱 오버레이가 가려 정하지 못한 화면 종류들 */
+  blocked?: ScreenKind[];
 }
 
 export interface AreaRequest {
@@ -51,12 +53,25 @@ const RECHECK_FRAMES = 5;
 const RECHECK_MS = 1_500;
 /** 후보 자리가 이만큼(px) 흔들려도 같은 후보로 본다(네이티브가 프레임마다 다시 잰다) */
 const JITTER = 2;
+/**
+ * 패널이 가르는 자리를 가려도 직전에 보던 화면으로 이어 보는 종류(D369). 인자 상세와 서포트 상세는 띠 하나만 다르다.
+ * 보유 목록과 서포트 목록도 제목 하나만 다르지만, 잘못 이으면 다른 목록을 세므로 넣지 않는다(APK 109)
+ */
+const KEEP_KINDS: ReadonlySet<ScreenKind> = new Set<ScreenKind>(['factor-detail']);
+/** 이만큼까지는 못 알아본 프레임이 끼어도 이어 본다: 패널을 펴는 동안은 그림과 알려 준 자리가 어긋난다 */
+const KEEP_MISSES = 2;
 
 /** 아직 고정하지 않은, 이어서 이기는 중인 후보(흐름마다 하나) */
 interface Streak {
   size: string;
   area: Rect;
   wins: number;
+}
+
+/** 마지막으로 알아본 화면과 그 뒤 못 알아본 프레임 수(흐름마다 하나) */
+interface Recent {
+  kind: ScreenKind;
+  misses: number;
 }
 
 /** 고정한 후보(흐름·프레임 크기마다 하나) */
@@ -89,17 +104,23 @@ function fitsAsWell(own: AreaPick, cand: AreaPick): boolean {
 /** 판정된 쪽 중 점수가 높은 것, 없으면 프로필이 있는 쪽, 그다음 앞의 것 */
 function better(a: AreaPick, b: AreaPick): AreaPick {
   if (b.kind !== 'other' && (a.kind === 'other' || b.score > a.score)) return b;
-  if (a.kind === 'other' && b.kind === 'other' && !a.profile && b.profile) return b;
+  if (a.kind === 'other' && b.kind === 'other') {
+    if (!a.profile && b.profile) return b;
+    if (!a.blocked && b.blocked) return b;
+  }
   return a;
 }
 
-function tryArea(pixels: RgbaImage, area: Rect, from: AreaSource, req: AreaRequest): AreaPick {
+/** 사용자의 요청에 직전에 보던 화면을 더한 것 */
+type Request = AreaRequest & { keep: ScreenKind | null };
+
+function tryArea(pixels: RgbaImage, area: Rect, from: AreaSource, req: Request): AreaPick {
   const profile = resolveProfile(req.profiles, area.width, area.height);
   const c = classifyScreen(
     pixels,
     area,
     profile,
-    req.occluded.length ? { occluded: req.occluded } : {},
+    req.occluded.length ? { occluded: req.occluded, keep: req.keep } : {},
   );
   // classifyScreen의 점수 = 보이는 탐침 수 × 1000 + 제자리에서 맞은 수
   const base = c.score ?? 0;
@@ -109,11 +130,21 @@ function tryArea(pixels: RgbaImage, area: Rect, from: AreaSource, req: AreaReque
     findLandmark(pixels, area, lm),
   ).length;
   const score = base + landmarks * 10;
-  return { area, profile, kind: c.kind, layout: c.layout, score, shifted, landmarks, from };
+  return {
+    area,
+    profile,
+    kind: c.kind,
+    layout: c.layout,
+    score,
+    shifted,
+    landmarks,
+    from,
+    ...(c.blocked && { blocked: c.blocked }),
+  };
 }
 
 /** 프레임만 보고 정한 영역: 자동 자르기, 판정하지 못하면 전체 프레임 */
-function tryOwn(pixels: RgbaImage, req: AreaRequest): AreaPick {
+function tryOwn(pixels: RgbaImage, req: Request): AreaPick {
   const full: Rect = { x: 0, y: 0, width: pixels.width, height: pixels.height };
   const auto = tryArea(pixels, detectGameArea(pixels), 'auto', req);
   // 잘라 낼 것이 없었으면 같은 영역을 두 번 보지 않는다
@@ -124,9 +155,10 @@ function tryOwn(pixels: RgbaImage, req: AreaRequest): AreaPick {
 export function createAreaPicker(): AreaPicker {
   const locks = createStreamMemory<Lock>();
   const streaks = createStreamMemory<Streak>();
+  const recents = createStreamMemory<Recent>();
 
   /** 고정된 외부 후보 영역이 아직 맞으면 그것(같은 소스 동안) */
-  const tryLocked = (pixels: RgbaImage, req: AreaRequest, size: string): AreaPick | null => {
+  const tryLocked = (pixels: RgbaImage, req: Request, size: string): AreaPick | null => {
     const lock = locks.get(req.stream, size);
     if (!lock) return null;
     const p = tryArea(pixels, lock.area, 'locked', req);
@@ -147,7 +179,7 @@ export function createAreaPicker(): AreaPicker {
   };
 
   /** 자동 자르기·전체 프레임과 외부 후보를 겨룬다 */
-  const search = (pixels: RgbaImage, req: AreaRequest, size: string): AreaPick => {
+  const search = (pixels: RgbaImage, req: Request, size: string): AreaPick => {
     let best = tryOwn(pixels, req);
     for (const r of req.areaCandidates ?? []) {
       const p = tryArea(pixels, frameRect(r, pixels), 'candidate', req);
@@ -175,18 +207,33 @@ export function createAreaPicker(): AreaPicker {
     locks.set(stream, size, { area, misses: 0, kind, checkedAt: Date.now(), age: 0 });
   };
 
+  const choose = (pixels: RgbaImage, req: Request, size: string): AreaPick => {
+    if (req.manualArea) {
+      streaks.clear(req.stream);
+      return tryArea(pixels, frameRect(req.manualArea, pixels), 'manual', req);
+    }
+    return tryLocked(pixels, req, size) ?? search(pixels, req, size);
+  };
+
   return {
     pick(pixels, req) {
-      if (req.manualArea) {
-        streaks.clear(req.stream);
-        return tryArea(pixels, frameRect(req.manualArea, pixels), 'manual', req);
-      }
       const size = `${pixels.width}x${pixels.height}`;
-      return tryLocked(pixels, req, size) ?? search(pixels, req, size);
+      const recent = recents.get(req.stream, size);
+      const keep = recent && KEEP_KINDS.has(recent.kind) ? recent.kind : null;
+      const picked = choose(pixels, { ...req, keep }, size);
+      if (picked.kind !== 'other') {
+        recents.clear(req.stream);
+        recents.set(req.stream, size, { kind: picked.kind, misses: 0 });
+      } else if (recent && ++recent.misses > KEEP_MISSES) recents.clear(req.stream);
+      return picked;
     },
-    interrupt: (stream) => streaks.clear(stream),
+    interrupt(stream) {
+      streaks.clear(stream);
+      recents.clear(stream);
+    },
     unlock(stream) {
       streaks.clear(stream);
+      recents.clear(stream);
       locks.clear(stream);
     },
   };

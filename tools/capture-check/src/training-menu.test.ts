@@ -48,6 +48,30 @@ async function load(
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
 }
 
+/** 원본에서 줄어들며 자리가 1픽셀 미만으로 밀리고, 앱의 압축(JPEG 90)을 거친 그림 */
+async function shifted(name: string, dx: number, dy: number): Promise<RgbaImage> {
+  const moved = await sharp(path.join(DIR, name))
+    .removeAlpha()
+    .affine(
+      [
+        [1, 0],
+        [0, 1],
+      ],
+      { odx: -dx, ody: -dy, interpolator: 'bilinear' },
+    )
+    .png()
+    .toBuffer();
+  const jpeg = await sharp(moved)
+    .resize({ width: 720, height: 1148, fit: 'fill' })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  const { data, info } = await sharp(jpeg)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
+}
+
 /** 분홍 스탯 표 머리글(흰 글자·아이콘과 섞인 가장자리까지)을 다른 색으로 바꾼다 */
 function recolored(img: RgbaImage, to: readonly number[]): RgbaImage {
   const from = [246, 119, 208];
@@ -147,7 +171,8 @@ describe('훈련 메뉴: 태블릿 실기기 프레임', () => {
   it('APK 120의 메뉴와 접은 폴드에서도 맞다', async () => {
     const tablet = await load('tablet/tablet_training_menu.jpg');
     expect(valuesOf(await run([tablet, tablet]))).toEqual([
-      { selected: 'stamina', gains: [0, 15, 0, 7, 0], skillPt: 9, failRate: 0 },
+      // 스태미나는 15 + 작은 1이다(D371)
+      { selected: 'stamina', gains: [0, 16, 0, 7, 0], skillPt: 9, failRate: 0 },
     ]);
     const fold = await load('fold/fold_training_22.jpg');
     const events = await run([fold, fold], {
@@ -191,6 +216,63 @@ describe('훈련 메뉴: 태블릿 실기기 프레임', () => {
       await run([main, speed, wit, speed, main, speed].flatMap((i) => twice(i))),
     );
     expect(events.map((e) => e.key)).toEqual(['m1:speed', 'm1:wit', 'm1:speed', 'm2:speed']);
+  });
+
+  it("'%'가 숫자에 붙을 만큼 밀리고 압축돼도 실패율을 읽는다(D330)", async () => {
+    const wants: [string, string, number][] = [
+      ['menu132_37_camp', 'guts', 0],
+      ['menu130_11', 'power', 38],
+      ['menu130_22', 'guts', 6],
+      ['menu130_25', 'speed', 2],
+      ['menu132_35_guts', 'guts', 0],
+    ];
+    for (const [name, selected, failRate] of wants)
+      for (const [dx, dy] of [
+        [0.25, 0],
+        [0.5, 0],
+        [0.75, 0.25],
+      ] as const) {
+        const image = await shifted(`tablet/tablet_${name}.jpg`, dx, dy);
+        const got = valuesOf(await run([image, image, image])).at(-1);
+        expect(got, `${name} ${dx}`).toMatchObject({ selected, failRate });
+      }
+  }, 60_000);
+
+  it('말풍선과 상승량이 늦게 나타나도, 그대로 머물면 읽는다(D330)', async () => {
+    const name = names[0]!;
+    const clear = await load(file(name));
+    // 상승량 줄과 말풍선 줄을 프레임마다 다른 흐린 색으로 덮는다
+    const fading = (k: number): RgbaImage => {
+      const data = new Uint8ClampedArray(clear.data);
+      const cover = (from: number, to: number) => {
+        for (let y = Math.round(from); y < to; y++)
+          for (let x = 0; x < clear.width; x++) {
+            const i = (y * clear.width + x) * 4;
+            for (let c = 0; c < 3; c++) data[i + c] = 90 + k * 12;
+          }
+      };
+      cover(clear.height * 0.61, clear.height * 0.655);
+      cover(clear.height * 0.715, clear.height * 0.75);
+      return { ...clear, data };
+    };
+    const images = [...Array.from({ length: 7 }, (_, k) => fading(k)), clear, clear, clear, clear];
+    expect(valuesOf(await run(images)).at(-1)).toEqual(wanted(menus[name]!));
+  });
+
+  it('작은 추가분을 못 읽으면 큰 숫자만 내고, 보이면 더해서 고쳐 낸다(D371)', async () => {
+    const image = await load('tablet/tablet_menu148_13_speed.jpg');
+    // 스피드 칸의 작은 +2(x 62~160, y 672~712)를 우리 창이 덮는다
+    const pill: NormRect = [60 / 720, 672 / 1148, 90 / 720, 30 / 1148];
+    const got = valuesOf(
+      await run(
+        Array.from({ length: 8 }, () => image),
+        { occlusionsAt: (k) => (k < 4 ? [pill] : []) },
+      ),
+    );
+    expect(got.map((g) => [g.gains[0], g.gains[2], g.skillPt])).toEqual([
+      [24, 4, 15],
+      [26, 4, 15],
+    ]);
   });
 
   it('메인과 다른 화면에서는 나오지 않는다', async () => {

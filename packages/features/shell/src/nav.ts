@@ -42,15 +42,20 @@ export function menuSections(menu: readonly FeatureModule[]): MenuSection[] {
 export const flatMenu = (menu: readonly FeatureModule[]) =>
   menuSections(menu).flatMap((s) => s.items);
 
+/** 폰 하단 탭에 먼저 둘 기능 id와 그 순서(사용자 결정). 사이드바의 순서·묶음과는 따로다 */
+const TAB_ORDER = ['home', 'goal', 'deck', 'planner'];
+
 /**
- * 폰 하단 탭에 둘 기능. 메뉴 앞에서부터 채우되, 이 기기에서만 되는 기능(`requires`를 채운 것: 육성 도우미)은
- * 꼭 넣는다. 폰 앱을 쓰는 이유라서 '더보기' 안에 숨기지 않는다. 순서는 메뉴 순서 그대로다.
+ * 폰 하단 탭에 둘 기능. `TAB_ORDER`대로 채우고, 자리가 남으면 메뉴 순서로 채운다. 이 기기에서만 되는
+ * 기능(`requires`를 채운 것: 육성 도우미)은 맨 뒤에 꼭 넣는다. 폰 앱을 쓰는 이유라서 '더보기' 안에 숨기지 않는다.
  */
 export function bottomTabs(menu: readonly FeatureModule[], count: number): FeatureModule[] {
   const flat = flatMenu(menu);
   const deviceOnly = flat.filter((m) => m.requires?.length).slice(0, count);
-  const others = flat.filter((m) => !m.requires?.length).slice(0, count - deviceOnly.length);
-  return flat.filter((m) => deviceOnly.includes(m) || others.includes(m));
+  const common = flat.filter((m) => !m.requires?.length);
+  const first = TAB_ORDER.flatMap((id) => common.filter((m) => m.id === id));
+  const rest = common.filter((m) => !first.includes(m));
+  return [...[...first, ...rest].slice(0, count - deviceOnly.length), ...deviceOnly];
 }
 
 export type Resolution =

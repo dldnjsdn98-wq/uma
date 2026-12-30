@@ -166,21 +166,35 @@ function needsTabStop(wrap: HTMLElement): boolean {
   return overflows && !focusables(wrap).some((el) => el.getClientRects().length > 0);
 }
 
-/** 감싼 요소가 키보드 스크롤용 포커스를 받아야 하는지(D161). 그릴 때마다, 그리고 크기가 바뀔 때 다시 본다. drawn: 표를 그렸는지 */
-function useTabStop(wrap: RefObject<HTMLElement>, drawn: boolean): boolean {
-  const [on, setOn] = useState(false);
+/** 표가 감싼 요소보다 넓은지(1px은 반올림 차이). 셀 안에 뜬 요소는 세지 않게 표 자체의 폭을 본다 */
+function isWide(wrap: HTMLElement): boolean {
+  return (wrap.querySelector('table')?.offsetWidth ?? 0) > wrap.clientWidth + 1;
+}
+
+/**
+ * 그린 뒤 재는 값. 그릴 때마다, 그리고 크기가 바뀔 때 다시 본다. drawn: 표를 그렸는지
+ * - tabStop: 감싼 요소가 키보드 스크롤용 포커스를 받아야 하는지(D161)
+ * - wide: 가로 스크롤이 필요한지. 재기 전에는 넘친다고 본다
+ */
+function useOverflow(wrap: RefObject<HTMLElement>, drawn: boolean) {
+  const [tabStop, setTabStop] = useState(false);
+  const [wide, setWide] = useState(true);
+  const measure = (el: HTMLElement) => {
+    setTabStop(needsTabStop(el));
+    setWide(isWide(el));
+  };
   useLayoutEffect(() => {
-    if (wrap.current) setOn(needsTabStop(wrap.current));
+    if (wrap.current) measure(wrap.current);
   });
   useLayoutEffect(() => {
     const el = wrap.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setOn(needsTabStop(el)));
+    const ro = new ResizeObserver(() => measure(el));
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
   }, [drawn]);
-  return on;
+  return { tabStop, wide };
 }
 
 /** 머리글 칸. 정렬할 수 있는 열이면 누를 때마다 오름차순 ↔ 내림차순 */
@@ -244,6 +258,7 @@ function fromControl(e: TargetedEvent<HTMLTableRowElement>): boolean {
 /**
  * 데이터 표: 카드 대신 레일선 행(docs/05 5.3). 행 높이는 밀도를 따른다.
  * 좁은 화면에서는 열마다 `phone`·`narrow`로 줄이고, 그래도 넘치면 가로 스크롤(가장자리 그림자로 알림).
+ * 넘치지 않으면 머리글이 페이지를 따라 상단 바 아래에 붙는다.
  */
 export function Table<R>({
   columns,
@@ -263,7 +278,7 @@ export function Table<R>({
   const v = useVirtualRows(sorted.length, !!virtual);
   const stacked = useMemo(() => stackedColumns(columns), [columns]);
   const drawn = rows.length > 0 || !empty;
-  const tabStop = useTabStop(v.wrap, drawn);
+  const { tabStop, wide } = useOverflow(v.wrap, drawn);
 
   if (!drawn) return <>{empty}</>;
 
@@ -272,7 +287,7 @@ export function Table<R>({
   return (
     <div
       ref={v.wrap}
-      class="uma-table-wrap"
+      class={`uma-table-wrap${wide || maxHeight ? '' : ' uma-table-wrap--page'}`}
       style={maxHeight ? { maxHeight } : undefined}
       onScroll={v.onScroll}
       // 이름은 표와 같다. 랜드마크를 늘리지 않으려고 region 대신 group을 쓴다

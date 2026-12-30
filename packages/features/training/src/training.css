@@ -70,8 +70,9 @@
   gap: var(--uma-space-2);
   padding: var(--uma-space-1) 0;
 }
+/* 이름이 한두 글자 폭으로 눌리면 배지를 아랫줄로 내린다(T24) */
 .training-row__main {
-  flex: 1;
+  flex: 1 1 12ch;
   min-width: 0;
 }
 .training-choice {
@@ -153,6 +154,21 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+/* 적성: 이름과 고르는 칸을 좁으면 한 줄, 넓으면 두세 줄로 */
+.training-aptitudes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--uma-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.training-aptitude {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--uma-space-2);
+}
 .training-sources {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -171,9 +187,14 @@
 
 /* 오버레이 창 */
 .training-overlay {
+  container: training-overlay / inline-size;
   display: flex;
   flex-direction: column;
   height: 100vh;
+}
+/* 버블의 좌우 여백 18(docs/05 5.5). 머리, 띠, 본문의 왼쪽 선을 하나로 맞춘다 */
+.training-overlay {
+  --training-pad: calc(var(--uma-space-6) * 0.75);
 }
 /* 클릭 통과 중 띠: 상태 배지 + 끄는 방법(짧게) */
 .training-overlay__band {
@@ -181,28 +202,29 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--uma-space-2);
-  padding: 0 var(--uma-space-3) var(--uma-space-2);
+  padding: 0 var(--training-pad) var(--uma-space-2);
 }
 .training-overlay__head {
   display: flex;
   align-items: center;
   gap: var(--uma-space-2);
-  /* 좁으면 단추를 아랫줄로 내린다(제목을 꺾지 않는다, D164) */
-  flex-wrap: wrap;
-  padding: var(--uma-space-2) var(--uma-space-3);
+  /* 단추의 아이콘이 본문의 오른쪽 선에 가깝게 온다 */
+  padding: var(--uma-space-1) var(--uma-space-2) var(--uma-space-1) var(--training-pad);
   -webkit-app-region: drag;
   user-select: none;
 }
 .training-overlay__head button {
   -webkit-app-region: no-drag;
 }
-.training-overlay__head > strong {
-  white-space: nowrap;
+/* 턴과 Pt: 좁거나 글자가 크면 어절에서 줄을 바꾼다 */
+.training-overlay__now {
+  flex: 1;
+  min-width: 0;
+  word-break: keep-all;
 }
 .training-overlay__tools {
   display: flex;
-  gap: var(--uma-space-2);
-  margin-left: auto;
+  flex: none;
 }
 .training-overlay__body {
   flex: 1;
@@ -211,43 +233,107 @@
   /* 긴 이름이 본문을 패널보다 넓히지 않게 한다(D164) */
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--uma-space-3);
-  padding: 0 var(--uma-space-3) var(--uma-space-3);
+  /* 덩어리 사이 */
+  gap: var(--uma-space-6);
+  padding: 0 var(--training-pad) var(--uma-space-6);
   overflow-y: auto;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.training-overlay__body > section,
+.training-overlay__chunk,
+.training-overlay__group,
+.training-overlay__chunks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* 추천, 대안, 알림: 서로 다른 덩어리 */
+.training-overlay__chunks {
+  gap: var(--uma-space-6);
+}
+/* 추천과 스탯처럼 이어서 읽는 것 */
+.training-overlay__group {
+  gap: var(--uma-space-4);
+}
+.training-overlay__chunk {
+  gap: var(--uma-space-2);
+}
+.training-overlay__event {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+}
+/* 폰의 처음 패널처럼 낮으면(T24) 머리의 여백을 빼고 제목을 한 줄로 줄여 추천 선택지가 보이게 한다 */
+@media (max-height: 15rem) {
+  .training-overlay__head {
+    padding-block: 0;
+  }
+  .training-overlay__event > h2 {
+    flex: 1 1 0;
+    min-width: 6em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* 묻는 문장과 카드, 첫 단추까지 한 번에 보인다(T30) */
+  .training-join {
+    gap: var(--uma-space-2);
+  }
+  .training-join > p {
+    display: none;
+  }
+  .training-join :is(h2, .uma-page-header .uma-page-header__title) {
+    white-space: normal;
+  }
 }
 .training-overlay__body .uma-chip {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.training-overlay__turn {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+/* 제안(T19b): 제목과 닫기, 한 줄 설명, 단추 */
+.training-offer,
+.training-offer__person {
+  display: grid;
+  /* 긴 이름이 제안을 패널보다 넓히지 않게 한다(T24) */
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
   gap: var(--uma-space-2);
 }
-.training-overlay__turnhead {
+.training-offer__head {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--uma-space-2);
+  justify-content: space-between;
   width: 100%;
 }
-/* 5스탯 한 줄(UI 점검 #10): 이름 위·값 아래. 네 자리 값이 다 안 들어가는 폭에서만 다음 줄로 넘긴다(D164) */
+/* 문장이 든 배지는 좁거나 글자가 크면 줄을 바꾼다(T24) */
+:is(.training-overlay__band, .training-offer) .uma-badge {
+  height: auto;
+  padding-block: var(--uma-space-1);
+  white-space: normal;
+}
+.training-offer__side {
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  flex: none;
+}
+/* 스탯 다섯 칸: 이름, 값, 오르는 양. 폭이 같은 칸에 가운데로 놓고, 네 자리 값이 다 안 들어가는 폭에서만 다음 줄로 넘긴다(D164) */
 .training-overlay__stats {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--uma-space-2);
-  width: 100%;
+  gap: var(--uma-space-2) var(--uma-space-1);
   margin: 0;
-  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 .training-overlay__stats > div {
-  display: grid;
   flex: 1 1 0;
   min-width: max-content;
 }
 .training-overlay__stats dd {
+  display: grid;
   margin: 0;
 }
 /* 행·칸 전체를 누르는 버튼: 브라우저 기본 버튼 모양 제거(모양은 안의 컴포넌트가 낸다) */
@@ -319,11 +405,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--uma-space-2);
-}
-
-/* 머리 단추가 넓어 좁은 폭에서 제목이 쪼개졌다. 제목은 한 줄로 두고 단추를 아랫줄로 내린다(D176) */
-.training-page .uma-page-header__title {
-  flex: 1 0 auto;
 }
 
 @media (max-width: 640px) {

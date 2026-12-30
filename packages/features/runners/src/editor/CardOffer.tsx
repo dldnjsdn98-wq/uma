@@ -1,6 +1,10 @@
-import type { CatalogView } from '@uma/data';
+import type { CardView, CatalogView } from '@uma/data';
 import { Button, Chip, ChipGroup } from '@uma/ui';
 import { m } from '../messages.ts';
+
+/** "[칭호] 이름" */
+export const cardTitle = ({ display }: Pick<CardView, 'display'>) =>
+  `${display.title} ${display.name}`;
 
 /** 사진에서 찾은 육성 우마무스메. 누르기 전에는 넣지 않고, 이미 고른 카드면 묻지 않는다 */
 export function CardOffer({
@@ -22,7 +26,7 @@ export function CardOffer({
   if (same && !onValuesOnly) return null;
   const cards = (same ? [current] : cardIds).flatMap((id) => {
     const card = catalog.card(id);
-    return card ? [{ id, name: `${card.display.title} ${card.display.name}` }] : [];
+    return card ? [{ id, name: cardTitle(card) }] : [];
   });
   const [only] = cards;
   if (!only) return null;

@@ -2,6 +2,7 @@ name: Android (debug APK)
 
 # 안드로이드 개발용 APK(T19). 공용 렌더러 번들 → Capacitor sync → Gradle(단위 테스트 + assembleDebug).
 #  - apps/android 등 안드로이드에 영향을 주는 경로가 바뀐 PR·main push, 그리고 수동 실행(workflow_dispatch)
+#  - main push와 수동 실행은 배포용(release)도 만들어 검사만 한다. 올리지 않는다(T27)
 #  - 결과 APK는 Actions 아티팩트(uma-android-debug-<실행 번호>)로 올린다. 배포(Releases)는 하지 않는다.
 # 서명: 개발 키. 비밀값 ANDROID_DEV_KEYSTORE_B64(keystore 파일 base64, 비밀번호 android·별칭 androiddebugkey)가 있으면 그 키,
 #       없으면 Actions 캐시에 둔 키(처음 실행 때 만듦)를 쓴다. 키 파일은 저장소에 커밋하지 않는다.
@@ -122,16 +123,10 @@ jobs:
           UMA_VERSION_NAME: ${{ env.UMA_APP_VERSION }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      # 네트워크 권한이 없는지 빌드한 APK에서 직접 확인한다(라이브러리 매니페스트 병합으로 끼어들 수 있어 매니페스트 원본만으로는 모른다)
-      - name: No network permission in APK
-        run: |
-          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
-          apk=$(ls apps/android/android/app/build/outputs/apk/debug/*.apk | head -n1)
-          "$aapt2" dump permissions "$apk" | tee apk-permissions.txt
-          if grep -E "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)" apk-permissions.txt; then
-            echo "::error::APK에 네트워크 권한이 들어 있어요(AndroidManifest.xml의 tools:node=\"remove\" 확인)"
-            exit 1
-          fi
+      # 빌드한 APK에서 직접 확인한다(라이브러리의 매니페스트와 코드가 병합으로 끼어들 수 있어 소스만으로는 모른다):
+      # 권한이 허용 목록과 정확히 같은지, ML Kit의 통계 전송 구성 요소와 코드가 없는지
+      - name: APK permissions and no telemetry
+        run: apps/android/scripts/check-apk.sh "$(ls apps/android/android/app/build/outputs/apk/debug/*.apk | head -n1)"
 
       - name: APK summary
         id: apk
@@ -166,6 +161,25 @@ jobs:
           path: out-apk/*.apk
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 14 }}
           if-no-files-found: error
+
+      # 배포용(T27): 공용 키가 있어야 하므로 PR에서는 만들지 않는다. 만들어지는지와 검사만 보고 아티팩트로도 올리지 않는다(약 1분 40초).
+      # 비밀값이 없으면 캐시에 둔 키로 서명하는데, 공용 키가 아니다. 그때는 그 키로 서명됐는지만 보고 요약에 적는다
+      - name: Release build check
+        if: github.event_name != 'pull_request'
+        working-directory: apps/android/android
+        env:
+          UMA_DEBUG_KEYSTORE: ${{ env.KEYSTORE }}
+          UMA_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          note="공용 키로 서명"
+          if [ "${{ steps.secret-key.outputs.found }}" != "true" ]; then
+            UMA_EXPECT_CERT=$(keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | head -n1 | tr -d ':' | tr 'A-F' 'a-f')
+            export UMA_EXPECT_CERT
+            note="공용 키가 아님(CI 캐시의 키 ${UMA_EXPECT_CERT:0:8}…)"
+          fi
+          ../scripts/check-apk.sh app/build/outputs/apk/release/app-release.apk release
+          echo "배포용 빌드 검사 통과. $note" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: failure()

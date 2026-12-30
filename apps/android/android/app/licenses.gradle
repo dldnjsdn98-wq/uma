@@ -1,0 +1,67 @@
+// APK에 들어가는 네이티브 라이브러리의 라이선스(설정 > 정보, T19).
+//  1. 저장소의 이름 목록(tools/vite-static/licenses/android-*.txt)이 실제로 들어가는 것과 같은지 본다. 다르면 빌드를 멈춘다
+//  2. ML Kit 안에 든 오픈소스의 고지를 AAR에서 뽑아 APK에 넣는다. 전문이 커서(약 2MB) 저장소에 두지 않고, 버전이 오르면 저절로 맞는다
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+abstract class NativeLicensesTask extends DefaultTask {
+    /** 들어가는 라이브러리(group:name) */
+    @Input abstract SetProperty<String> getModules()
+
+    @InputFiles @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract ConfigurableFileCollection getArchives()
+
+    @InputFiles @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract ConfigurableFileCollection getLists()
+
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void run() {
+        def listed = lists.files.collectMany { f -> f.readLines('UTF-8').findAll { it ==~ /- [\w.-]+:[\w.-]+/ }.collect { it.substring(2) } } as TreeSet
+        def used = new TreeSet(modules.get())
+        def missing = used - listed
+        def extra = listed - used
+        if (missing || extra) {
+            throw new GradleException("네이티브 라이선스 목록이 APK와 달라요(tools/vite-static/licenses/android-*.txt). " +
+                "더할 것: ${missing.join(', ') ?: '없음'}. 뺄 것: ${extra.join(', ') ?: '없음'}")
+        }
+        // 같은 고지는 한 번만: 전문 → 그 전문을 쓰는 이름들
+        def names = new HashMap<String, TreeSet<String>>()
+        for (f in archives.files) {
+            new java.util.zip.ZipFile(f).withCloseable { zip ->
+                def index = zip.getEntry('third_party_licenses.json')
+                if (index == null) return
+                def bytes = zip.getInputStream(zip.getEntry('third_party_licenses.txt')).bytes
+                new groovy.json.JsonSlurper().parse(zip.getInputStream(index)).each { name, at ->
+                    def text = new String(bytes, at.start as int, at.length as int, 'UTF-8').trim()
+                    names.computeIfAbsent(text) { new TreeSet<String>() }.add(name)
+                }
+            }
+        }
+        if (names.isEmpty()) throw new GradleException('ML Kit의 오픈소스 고지를 찾지 못했어요')
+        def line = '=' * 78
+        def out = outputDir.file('public/assets/licenses/mlkit-third-party.txt').get().asFile
+        out.parentFile.mkdirs()
+        // BOM: 앱의 WebView는 글자 인코딩을 모른 채 열어, 없으면 저작권자 이름이 깨진다
+        out.setText('\uFEFF' + names.sort { it.value.first().toLowerCase() }
+            .collect { text, who -> "$line\n${who.join(', ')}\n$line\n\n$text\n" }.join('\n\n'), 'UTF-8')
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def external = { it instanceof ModuleComponentIdentifier }
+        def files = variant.runtimeConfiguration.incoming.artifactView { componentFilter(external) }.artifacts
+        def aars = variant.runtimeConfiguration.incoming.artifactView {
+            componentFilter(external)
+            lenient(true)
+            attributes { attribute(Attribute.of('artifactType', String), 'aar') }
+        }.files
+        def task = tasks.register("${variant.name}NativeLicenses", NativeLicensesTask) {
+            modules.set(files.resolvedArtifacts.map { all -> all.collect { "${it.id.componentIdentifier.group}:${it.id.componentIdentifier.module}".toString() } as Set })
+            archives.from(aars)
+            lists.from(fileTree(rootProject.file('../../../tools/vite-static/licenses')) { include 'android-*.txt' })
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(task) { it.outputDir }
+    }
+}

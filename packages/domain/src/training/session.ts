@@ -10,8 +10,8 @@ import type {
   TrainingState,
   TurnSnapshot,
 } from './session-types.ts';
-import { parseTrainingDate } from './text.ts';
-import { cleanStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
+import { DEBUT_TURN, isBeforeDebut, parseTrainingDate } from './text.ts';
+import { cleanStat, droppedStat, droppedTogether, UNKNOWN_TURN } from './turns.ts';
 
 type Hud = Extract<TrainingEntryBody, { kind: 'hud' }>;
 
@@ -33,6 +33,18 @@ export function reduce(
 /** 마지막 턴 스냅숏(현재 상황) */
 export const latestTurn = (s: TrainingState): TurnSnapshot | null => s.turns.at(-1) ?? null;
 
+/** 마지막 턴에서 앞 턴의 값을 이어 온 칸을 모르는 것으로 비운 것. 지금 값으로 셈할 때 쓴다(D350) */
+export function latestRead(s: TrainingState): TurnSnapshot | null {
+  const t = latestTurn(s);
+  if (!t?.carried) return t;
+  const { stats, skillPt } = t.carried;
+  return {
+    ...t,
+    stats: t.stats.map((v, i) => (stats[i] ? null : v)),
+    skillPt: skillPt ? null : t.skillPt,
+  };
+}
+
 /** 새 육성으로 보는 기준: 턴이 이만큼 이상 되돌아가고 **그리고** 줄 수 없는 값이 여럿 함께 줄었을 때 */
 export const NEW_RUN_TURN_BACK = 3;
 /**
@@ -49,8 +61,11 @@ export const isNewRun = (state: TrainingState, hud: Hud): boolean =>
   newRunEvidence(state, hud) === 'yes';
 
 /** HUD의 턴. 시기를 못 읽었으면 null */
-export const hudTurn = (hud: Pick<Hud, 'dateText' | 'turnsLeft'>): number | null =>
-  parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn ?? null;
+export const hudTurn = (hud: Pick<Hud, 'dateText' | 'turnsLeft' | 'raceDay'>): number | null =>
+  // 데뷔 이전의 '실전'은 데뷔전 날이다(D372)
+  hud.raceDay && isBeforeDebut(hud.dateText)
+    ? DEBUT_TURN
+    : (parseTrainingDate(hud.dateText, null, hud.turnsLeft)?.turn ?? null);
 
 /** `isNewRun`의 근거. 'unsure' = 턴은 되돌아갔는데 값을 아직 확인하지 못함: 적지도 넘어가지도 말고 기다린다(D126) */
 export function newRunEvidence(
@@ -123,6 +138,32 @@ export function withoutUnread(hud: Hud, log: readonly TrainingEntry[] = []): Hud
   };
 }
 
+/**
+ * 다시 연결한 뒤의 HUD가 열어 둔 기록과 다른 육성의 것인지(TRN-18). 끊긴 사이는 보지 못해 턴이 뒤여도 다른 육성일 수 있다.
+ * 스탯 둘이 함께 줄었으면 다른 육성이다: 육성 기록 58편에서 같은 육성의 턴 쌍 3,716개 가운데 스탯이 하나라도 3% 넘게 준 것은
+ * 없다. 줄지 않은 다른 육성은 여기서 모르고, 뒤의 근거로 가른다. before = 연결하기 전의 상태
+ */
+export function resumedAsOther(before: TrainingState, hud: Hud): 'yes' | 'unsure' | 'no' {
+  const last = before.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last) return 'no';
+  // 가려진 칸(agree 0)은 앞에 낸 값 그대로다: 값이 줄지 않았으면 기다릴 까닭이 없다
+  const lower = last.stats.filter((v, i) => droppedStat(v, cleanStat(hud.stats[i]))).length;
+  if (lower < 2) return 'no';
+  // 새 기록은 턴을 알 때 연다
+  return hudTurn(hud) == null ? 'unsure' : droppedTogether(last, hud, true);
+}
+
+/** 같은 육성으로 정해도 되는지: 턴을 알고, 아직 못 읽은 칸이 모두 줄었더라도 둘이 되지 않는다 */
+export function settlesRun(before: TrainingState, hud: Hud): boolean {
+  const last = before.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  if (!last) return true;
+  if (hudTurn(hud) == null) return false;
+  const read = hud.stats.map((v, i) => (hud.agree?.stats[i] === 0 ? null : cleanStat(v)));
+  const unread = last.stats.filter((v, i) => v != null && read[i] == null).length;
+  const lower = last.stats.filter((v, i) => droppedStat(v, read[i] ?? null)).length;
+  return lower + unread < 2;
+}
+
 /** 이 육성의 마지막 턴이거나 그 뒤의 HUD인지(하던 육성이 이어짐). 시기를 못 읽었으면 아니라고 한다 */
 export function isLaterTurn(state: TrainingState, hud: Hud): boolean {
   const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
@@ -130,19 +171,36 @@ export function isLaterTurn(state: TrainingState, hud: Hud): boolean {
   return !!last && turn != null && turn >= last.turn;
 }
 
-/** 같은 턴으로 보려면 이만큼의 스탯을 읽어 모두 같아야 한다 */
+/** 시작 화면 뒤에 새 육성으로 보려면 이만큼의 스탯을 읽어야 한다 */
 const SAME_STATS = 3;
 
+/** 끝낸 육성의 화면으로 보려면 이만큼의 스탯이 같아야 하고, 이만큼 다르면 다른 육성이다 */
+const LEFTOVER_SAME = 2;
+const LEFTOVER_DIFFERENT = 2;
+/** 이만큼 안의 차이는 끝자리를 잘못 읽은 것일 수 있어 같은 값으로 본다 */
+const nearStat = (a: number, b: number) => Math.abs(a - b) <= Math.max(2, b * 0.03);
+
 /**
- * 들어온 HUD가 이 육성의 마지막 턴이 그대로 이어진 것이 **분명한지**(D104): 턴이 같고, 읽은 스탯이 셋 이상이며 모두 같다.
- * 스킬을 사면 Pt만 바뀐다. 조금이라도 다르면 아니라고 한다: 새 육성의 턴을 놓치는 쪽이 더 나쁘다
+ * [새 육성 시작] 뒤에 읽은 HUD가 아직 떠 있는 끝낸 육성의 화면인지(D104, D359). 그 화면은 턴과 스탯이 그대로이고 스킬을 사면
+ * Pt만 바뀐다. 한 칸은 잘못 읽었을 수 있다.
+ * - 턴이 다르면 'new': 되돌아갔으면 새 육성이고, 나아갔으면 실수로 끝낸 육성을 이어서 하는 것이다
+ * - 턴이 같거나 시기를 못 읽었으면 스탯으로 가른다. 덮인 칸(agree 0)은 앞에 낸 값이라 세지 않는다
+ * - 'unsure' = 읽은 칸이 모자라다: 적지 말고 다음에 읽은 것으로 정한다
  */
-export function isSameTurn(state: TrainingState, hud: Hud): boolean {
-  const last = state.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
-  if (!last || hudTurn(hud) !== last.turn) return false;
-  const pairs = last.stats.flatMap((v, i) => {
-    const now = cleanStat(hud.stats[i]);
-    return v != null && now != null ? [v === now] : [];
+export function leftoverHud(finished: TrainingState, hud: Hud): 'old' | 'new' | 'unsure' {
+  const last = finished.turns.filter((t) => t.turn !== UNKNOWN_TURN).at(-1);
+  // 견줄 값이 없으면 새 육성을 놓치지 않는 쪽
+  if (!last || last.stats.filter((v) => v != null).length < LEFTOVER_SAME) return 'new';
+  const turn = hudTurn(hud);
+  if (turn != null && turn !== last.turn) return 'new';
+  let same = 0;
+  let different = 0;
+  last.stats.forEach((was, i) => {
+    const now = hud.agree?.stats[i] === 0 ? null : cleanStat(hud.stats[i]);
+    if (was == null || now == null) return;
+    if (nearStat(now, was)) same++;
+    else different++;
   });
-  return pairs.length >= SAME_STATS && pairs.every(Boolean);
+  if (different >= LEFTOVER_DIFFERENT) return 'new';
+  return same >= LEFTOVER_SAME ? 'old' : 'unsure';
 }

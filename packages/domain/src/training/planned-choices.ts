@@ -17,7 +17,15 @@ import {
   type EventIndex,
   type IndexedEvent,
 } from './catalog.ts';
-import { cardOf, chainProgress, inDeck, isOver, outcomesByHints } from './event-progress.ts';
+import {
+  cardOf,
+  chainProgress,
+  eventStatus,
+  inDeck,
+  isOver,
+  outcomesByHints,
+} from './event-progress.ts';
+import { joinedAt } from './joined.ts';
 import type { PlannedChoice, TrainingState } from './session.ts';
 
 export interface PlannedSkill {
@@ -89,6 +97,8 @@ export function missedSkills(state: TrainingState, index: EventIndex): MissedSki
   });
   if (!plans.length) return [];
   const { passed, unreachable } = chainProgress(state, index);
+  // 이어받은 육성에서는 확실히 남은 것만 남았다고 한다(T29)
+  const status = joinedAt(state) == null ? null : eventStatus(state, index);
 
   const out = new Map<string, MissedSkill>();
   const rank: MissedReason[] = ['other-choice', 'other-result', 'chain-broken', 'not-read'];
@@ -116,6 +126,7 @@ export function missedSkills(state: TrainingState, index: EventIndex): MissedSki
             !state.seen[e.event.id] &&
             !unreachable(e) &&
             !passed(e) &&
+            (!status || status(e) === 'left') &&
             inDeck(state, e) &&
             eventHints(e.event).some((h) => h.skillId === s.skillId),
         )

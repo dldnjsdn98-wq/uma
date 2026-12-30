@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LICENSE_COLLECTIONS, packageOf, unlistedPackages } from './licenses.ts';
 
@@ -19,6 +20,24 @@ describe('라이선스 모음 파일', () => {
       else expect(p, title).toMatch(/copyright/i);
       expect(p.length, title).toBeGreaterThan(600);
     }
+  });
+});
+
+describe('안드로이드 네이티브 라이브러리', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const about = read('../../packages/features/shell/src/about.ts');
+
+  it.each(['android-apache', 'android-google'])('%s: 화면에 적은 개수가 목록과 같다', (slug) => {
+    const text = read(`licenses/${slug}.txt`);
+    expect(text.startsWith('\uFEFF')).toBe(true); // 앱의 WebView가 한글을 깨뜨리지 않게
+    const names = [...text.matchAll(/^- ([\w.-]+:[\w.-]+)$/gm)].map((m) => m[1]);
+    expect(new Set(names).size).toBe(names.length);
+    const row = new RegExp(`(\\d+)개',\\s+license: '[^']+',\\s+path: 'licenses/${slug}\\.txt'`);
+    expect(Number(row.exec(about)?.[1])).toBe(names.length);
+  });
+
+  it('Apache-2.0 전문이 들어 있다', () => {
+    expect(read('licenses/android-apache.txt')).toContain('END OF TERMS AND CONDITIONS');
   });
 });
 

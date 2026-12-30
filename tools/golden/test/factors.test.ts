@@ -2,6 +2,7 @@
  * 골든 대조: 새 인자 평가(@uma/domain/factors)가 현행 factor-engine과 같은 판정을 내는지.
  * 1) 스킬 조건 판정을 현행 동작으로 재현하면(근간 거리 키·디버프 분류 없음·분기 사이 선후 모름, conditions.test.ts와 같은 방식)
  *    70개 개체의 상태·분류별 집계·행별 판정·사유가 모두 같다.
+ *    한국 서버의 조정(D358)으로 바뀐 발동 조건도 골든을 만든 때로 되돌린다.
  * 2) 실제 판정(T05 수정 반영)과의 차이는 조건 판정의 의도된 수정 4가지에서 오는 것뿐이다.
  */
 import { describe, expect, it } from 'vitest';
@@ -11,14 +12,15 @@ import {
   FACTOR_ROW_STATUS_LABELS,
   FACTOR_STATUS_LABELS,
   buildFactorCatalog,
-  describeReason,
+  describeRowReason,
   evaluateIndividual,
   type FactorContext,
   type FactorEvaluation,
+  type FactorReason,
 } from '@uma/domain/factors';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
 import type { FactorEntry, FactorStars } from '@uma/schema/factors';
-import { competitionById, index, skillsFile } from './goals.ts';
+import { competitionById, index, skillsFile, withOldConditions } from './goals.ts';
 import { legacyJudge, usesBasisDistance, withoutFollowRule } from './legacy-judge.ts';
 import { factorFiles, readJson } from './load.ts';
 
@@ -60,7 +62,10 @@ const legacyFactors = new Map(
   ).entries.map((f) => [f.name, f.localized]),
 );
 const catalog = buildFactorCatalog({
-  skills: skillsFile.items.map((s) => ({ ...s, localized: legacySkills.get(s.id)! })),
+  skills: skillsFile.items.map((s) => ({
+    ...withOldConditions(s),
+    localized: legacySkills.get(s.id)!,
+  })),
   details: factorData.details.map((f) => ({ ...f, localized: legacyFactors.get(f.name)! })),
   catalog: factorData.catalog,
 });
@@ -118,6 +123,34 @@ const run = (c: GoldenFactors['cases'][number], ctx: FactorContext, cat = catalo
     { catalog: cat, ctx, criteria: { ...c.criteria, required: c.criteria.required as never } },
   );
 
+/** 까닭의 현행 문구. 화면 문구(describeReason)는 바뀌어도 되므로 골든과는 코드와 값으로 견준다 */
+function legacyReason(r: FactorReason): string {
+  switch (r.code) {
+    case 'min':
+      return `${r.kind === 'skills' ? '유효 스킬' : '확인한 히든'} ${r.actual}/${r.min}종${r.pending ? ' · 미확인 항목 검토 필요' : ' · 미달'}`;
+    case 'required-missing':
+      return `필수 ${r.name} ${r.stars}★ 이상 · 없음`;
+    case 'required-unreviewed':
+      return `필수 ${r.name} · 인식 확인 필요`;
+    case 'required-stars':
+      return `필수 ${r.name} · 별 수 부족`;
+    case 'required-row':
+      return `필수 ${r.name} · ${describeRowReason(r.reason)}`;
+    case 'incomplete':
+      return '전체 목록·개체 소속 확인 전';
+    case 'uncertain':
+      return `인식·효과 확인 필요 ${r.count}종`;
+    case 'empty':
+      return '등록된 인자 없음';
+    case 'estimated-race':
+      return '예상 대회 조건 · 확정 공지 확인 필요';
+    case 'no-goal':
+      return '목표를 정하면 대회 조건으로 판정합니다';
+    case 'ok':
+      return '저장한 기준 충족';
+  }
+}
+
 /** 현행 표기로 바꾼다 */
 const asLegacy = (e: FactorEvaluation): Expected => ({
   status: FACTOR_STATUS_LABELS[e.status],
@@ -129,8 +162,7 @@ const asLegacy = (e: FactorEvaluation): Expected => ({
   summary: Object.fromEntries(
     Object.entries(e.summary).map(([k, v]) => [FACTOR_CATEGORY_LABELS[k as 'stat'], v]),
   ),
-  // 화면 문구 '조건 인자'(SKL-03 '필수' 문구 분리)는 골든(현행 재현)과 비교할 때 현행 문구 '필수'로 되돌린다
-  reasons: e.reasons.map((r) => describeReason(r).replace(/^조건 인자 /, '필수 ')),
+  reasons: e.reasons.map(legacyReason),
   rows: e.rows.map((r) => ({
     name: r.name,
     category: FACTOR_CATEGORY_LABELS[r.category],

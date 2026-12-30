@@ -38,6 +38,8 @@ export interface TurnRow {
   skillPt: number | null;
   goal: HudGoal | null;
   evalTurns: number | null;
+  /** 육성 메인에 보이는 발전 Pt의 남은 양과 그 선. 모르면 null(CSV 여섯 개에는 없다) */
+  plan: { left: number | null; goal: 'ticket' | 'plan' | null; done: boolean } | null;
   special: {
     state: 'locked' | 'none' | 'ready' | null;
     friends: number | null;

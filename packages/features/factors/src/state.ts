@@ -91,11 +91,18 @@ export const draftVersion = signal(0);
 const guidesByEvent = signal<ReadonlyMap<string, readonly GuideFile[]>>(new Map());
 const guideRequests = new Set<string>();
 
+/** 같은 목표와 공략이면 앞의 결과를 다시 쓴다(받는 쪽의 useMemo가 그릴 때마다 다시 돌지 않게) */
+let lastGuide: {
+  profile: GoalProfile;
+  files: readonly GuideFile[];
+  targets: GuideTargets | null;
+} | null = null;
+
 /**
- * 목표에 맞는 공략의 목표 스탯(T08 GuideTargets.stats). 대회 목표가 아니거나 맞는 공략이 없으면 null.
+ * 목표에 맞는 공략 값(T08 GuideTargets). 대회 목표가 아니거나 맞는 공략이 없으면 null.
  * 아직 안 읽었으면 읽기를 시작하고 null(읽으면 시그널이 바뀌어 다시 계산된다).
  */
-export function guideStatsFor(profile: GoalProfile | null): GuideTargets['stats'] | null {
+export function guideFor(profile: GoalProfile | null): GuideTargets | null {
   if (!profile || profile.goal.target.kind !== 'competition') return null;
   const eventId = profile.goal.target.competitionId;
   const files = guidesByEvent.value.get(eventId);
@@ -113,8 +120,14 @@ export function guideStatsFor(profile: GoalProfile | null): GuideTargets['stats'
     }
     return null;
   }
-  return guideTargetsFor(files, profile.goal)?.stats ?? null;
+  if (lastGuide?.profile !== profile || lastGuide.files !== files)
+    lastGuide = { profile, files, targets: guideTargetsFor(files, profile.goal) };
+  return lastGuide.targets;
 }
+
+/** 목표에 맞는 공략의 목표 스탯. 없으면 null */
+export const guideStatsFor = (profile: GoalProfile | null): GuideTargets['stats'] | null =>
+  guideFor(profile)?.stats ?? null;
 
 /**
  * 목록 화면에서 붙여넣은 사진(APP-07). 새 개체 편집기가 열리면서 한 번 가져간다(메모리에만 둠).

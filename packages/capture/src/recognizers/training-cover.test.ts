@@ -79,7 +79,37 @@ describe('육성 HUD', () => {
     const only = (await fresh.recognize(frame(0, infoOf('training-hud', HUD, [panel])), ctx))[0]!;
     expect(only).toMatchObject({ moodText: null, energy: null, dateText: null, skillPt: 320 });
   });
+  it('덮은 채 턴이 넘어가면 앞 턴의 의욕과 체력을 새 턴의 것으로 내지 않는다(D350)', async () => {
+    const r = trainingHudRecognizer();
+    let date = '클래식급 4월 후반';
+    const { ctx } = context((y) => (y > 1300 ? '300' : y > 200 ? '호조' : date));
+    const at = async (i: number, over?: Box[]) =>
+      (await r.recognize(frame(i, infoOf('training-hud', HUD, over)), ctx))[0];
+    const panel = { x: 250, y: 200, width: 750, height: 60 };
+    expect(await at(0)).toMatchObject({ moodText: '호조' });
+    // 시기 칸은 보인다. 그림이 달라야 다시 읽는다
+    date = '클래식급 5월 전반';
+    const crop = ctx.analyzer.crop;
+    ctx.analyzer.crop = async (id, b, w) => {
+      const img = await crop(id, b, w);
+      if (b.y < 100) img.data.forEach((_, i) => i % 4 < 3 && (img.data[i] = i % 24 < 12 ? 0 : 255));
+      return img;
+    };
+    expect(await at(1, [panel])).toMatchObject({
+      dateText: '클래식급 5월 전반',
+      moodText: null,
+      energy: null,
+    });
+  });
 });
+
+/** 추천을 두를 자리(T26)는 빼고, 이벤트에서 읽은 것만 본다 */
+function eventRecognizer() {
+  const r = trainingEventRecognizer();
+  const recognize: typeof r.recognize = async (...a) =>
+    (await r.recognize(...a)).filter((e) => e.type !== 'training-spots');
+  return { ...r, recognize };
+}
 
 describe('이벤트 화면', () => {
   const EVENT = {
@@ -88,7 +118,7 @@ describe('이벤트 화면', () => {
     choice1: [0.1, 0.5, 0.8, 0.03],
   };
   it('제목이 덮이면 읽지 않는다. 오른쪽 끝에 걸친 버블 하나는 괜찮다', async () => {
-    const r = trainingEventRecognizer();
+    const r = eventRecognizer();
     const { ctx, read } = context(() => '모퉁이에선 조심');
     const panel = { x: 100, y: 300, width: 600, height: 400 };
     expect(await r.recognize(frame(0, infoOf('training-event', EVENT, [panel])), ctx)).toEqual([]);
@@ -116,7 +146,7 @@ describe('이벤트 화면', () => {
       return recognize(img, o);
     };
     const info = infoOf('training-event', EVENT, [bubble]);
-    const e = await trainingEventRecognizer().recognize(frame(0, info), ctx);
+    const e = await eventRecognizer().recognize(frame(0, info), ctx);
     return { cut: cuts[0], e };
   };
 
@@ -145,7 +175,7 @@ describe('이벤트 화면', () => {
     expect(cut).toBeUndefined();
     expect(e).toEqual([]);
 
-    const r = trainingEventRecognizer();
+    const r = eventRecognizer();
     const { ctx, read } = context(() => '모퉁이에선 조심');
     for (let i = 0; i < 8; i++)
       expect(await r.recognize(frame(i, infoOf('training-event', EVENT, [whole])), ctx)).toEqual(
@@ -168,7 +198,7 @@ describe('패널을 옮기는 중(D131)', () => {
   /** 제목은 y 380~440 */
   const at = (y: number, height = 300) => ({ x: 100, y, width: 600, height });
   const titles = async (steps: [title: string, ...windows: Box[]][]) => {
-    const r = trainingEventRecognizer();
+    const r = eventRecognizer();
     let title = '';
     const { ctx } = context((y) => (y > 350 && y < 450 ? title : ''));
     // 글자가 다르면 그림도 다르다

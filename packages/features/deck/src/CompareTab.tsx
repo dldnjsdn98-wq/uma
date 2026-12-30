@@ -174,7 +174,7 @@ export function CompareTab({ ctx, design }: { ctx: DesignContext; design: Design
       </div>
       <Legend items={conflictNotes(visible)} />
       <Table
-        caption={m.tabs.compare}
+        caption={m.compareWhat.factor}
         columns={compareColumns(ctx)}
         rows={visible}
         rowKey={(r) => r.skillId}

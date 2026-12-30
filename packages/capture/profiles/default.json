@@ -210,6 +210,13 @@
               "color": [140, 229, 17],
               "tolerance": 30,
               "anchor": "bottom"
+            },
+            {
+              "at": [0.6019, 0.7667, 0.2222, 0.0083],
+              "color": [183, 180, 194],
+              "tolerance": 30,
+              "texture": { "min": 35 },
+              "measured": [0.42, 0.45]
             }
           ],
           "list": [0.0444, 0.1818, 0.9111, 0.5438],
@@ -383,8 +390,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -421,8 +428,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -459,8 +466,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -498,8 +505,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -536,8 +543,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {
@@ -574,8 +581,8 @@
           "anchors": {
             "default": "top",
             "regions": {
-              "choice0": "bottom",
-              "choice1": "bottom"
+              "choice0": "center",
+              "choice1": "center"
             }
           },
           "anchorsX": {

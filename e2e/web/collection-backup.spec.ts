@@ -76,10 +76,10 @@ test.describe('보유 관리·백업', () => {
         () => page.getByRole('button', { name: '가져오기' }).click(),
         zipPath,
       );
-      const dialog = page.getByRole('dialog', { name: '백업으로 교체' });
+      const dialog = page.getByRole('dialog', { name: '이 백업을 가져올까요?' });
       await expect(dialog).toBeVisible();
-      await dialog.getByRole('button', { name: '교체' }).click();
-      await expect(page.getByRole('status').last()).toContainText('영역 복원됨');
+      await dialog.getByRole('button', { name: '백업으로 바꾸기' }).click();
+      await expect(page.getByRole('status').last()).toContainText('가지를 가져왔어요');
       await expect(dialog).toHaveCount(0);
     }
 
@@ -112,9 +112,35 @@ test.describe('보유 관리·백업', () => {
     // 새로고침 후 첫 화면을 덱으로(보유 selector를 처음 읽는 곳이 ready)
     await page.goto('./#/deck');
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: '덱', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /챙길 수 있어요/ })).toBeVisible();
     // 보유가 없어도 추천 결과(덱 그룹)가 나오면 로딩이 끝난 것
-    await expect(page.getByRole('group', { name: /^추천 덱/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('list', { name: /^추천 덱/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   });
+});
+
+test.describe('폭 360, 글자 두 배', () => {
+  test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+
+  for (const route of ['collection/cards', 'collection/supports', 'settings', 'import/live'])
+    test(`${route}: 화면이 옆으로 넘치지 않는다`, async ({ page }) => {
+      await page.goto(`./#/${route}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      if (route === 'import/live') await expect(page.locator('.import-results__bar')).toBeVisible();
+      const over = await page.evaluate(() => {
+        const root = document.documentElement;
+        const names = new Set(
+          [...document.styleSheets]
+            .flatMap((s) => [...s.cssRules])
+            .flatMap((r) => r.cssText.match(/--uma-text-(?:xs|sm|md|lg|xl|\dxl)(?=:)/g) ?? []),
+        );
+        for (const name of names) {
+          const now = parseFloat(getComputedStyle(root).getPropertyValue(name));
+          root.style.setProperty(name, `${now * 2}px`);
+        }
+        return { names: names.size, over: root.scrollWidth - root.clientWidth };
+      });
+      expect(over.names).toBeGreaterThan(3);
+      expect(over.over).toBe(0);
+    });
 });

@@ -1,5 +1,11 @@
 /** 선택지 추천(TRN-15) → 표시용 값(직렬화 가능). 앱 화면과 오버레이·버블이 같은 값을 쓴다 */
-import { STAT_KEYS, type ChoiceAdvice, type HintGrade, type StatName } from '@uma/domain/training';
+import {
+  STAT_KEYS,
+  type ChoiceAdvice,
+  type HintGrade,
+  type NoChoice,
+  type StatName,
+} from '@uma/domain/training';
 import { m } from './messages.ts';
 
 export interface ChoiceAdviceView {
@@ -71,6 +77,8 @@ export function choiceAdviceView({
         return t.energy(r.energy, r.gain);
       case 'mood':
         return t.mood(m.mood[r.mood] ?? r.mood);
+      case 'build':
+        return r.gain > 0 ? t.build(r.gain) : t.buildKept;
       case 'skillPt':
         return r.short ? t.pointsShort(r.gain) : t.points(r.gain);
       case 'stat': {
@@ -79,7 +87,28 @@ export function choiceAdviceView({
           ? t.stats(`${m.stats[STAT_KEYS.indexOf(first!.stat)]!}·${object(second.stat)}`)
           : t.stat(object(first!.stat), first!.gain);
       }
+      case 'bond': {
+        const others = r.names.length > 1 ? ` 외 ${r.names.length - 1}명` : '';
+        return fit(r.names[0] ?? '', (name) =>
+          (r.gain > 0 ? t.bond : t.bondKept)(name + others, r.more),
+        );
+      }
     }
   };
   return { choiceIndex, reason: text() };
+}
+
+/** 견줬지만 권하지 않는 까닭 한 줄(`REASON_MAX`자까지) */
+export function noChoiceText(n: NoChoice): string {
+  const t = m.choice.none;
+  switch (n.why) {
+    case 'unread':
+      return t.unread[n.what];
+    case 'harm':
+      return `${t.good[n.of]} ${harmText(n.harm)!}`;
+    case 'trade':
+      return `${t.good[n.of]} ${t.lose[n.lose]}`;
+    default:
+      return t[n.why];
+  }
 }

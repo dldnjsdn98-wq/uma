@@ -1,0 +1,81 @@
+{
+  "note": "APK 152 실기기(OPD2413, 2026-12-29). 사용자 허락으로 공개. 원본 크기(1904×3040)이고 앱은 720×1148로 줄여 처리한다. 값은 화면을 눈으로 읽은 것이다. island.left는 '앞으로 n pt', goal은 줄의 색(분홍 = plan), raceGain은 레이스 단추 왼쪽 위의 숫자. occlusions는 우리 버블과 한 줄이 덮은 자리(화면 대비 비율)",
+  "occlusions": {
+    "bubble": [
+      0.0053,
+      0.7362,
+      0.0704,
+      0.0451
+    ],
+    "line": [
+      0.0906,
+      0.7445,
+      0.1171,
+      0.0257
+    ]
+  },
+  "events": {
+    "tablet_event152_choice.jpg": {
+      "title": "추가 자율 트레이닝",
+      "choices": [
+        "음~ 감시역이 있다면…",
+        "무리는 금물이랍니다"
+      ],
+      "turnsLeft": 5,
+      "energy": 40,
+      "maxEnergy": 100,
+      "outline": null,
+      "occlusions": [
+        "bubble"
+      ]
+    },
+    "tablet_event152_choice_outline.jpg": {
+      "title": "추가 자율 트레이닝",
+      "choices": [
+        "음~ 감시역이 있다면…",
+        "무리는 금물이랍니다"
+      ],
+      "turnsLeft": 5,
+      "energy": 40,
+      "maxEnergy": 100,
+      "outline": 2,
+      "occlusions": [
+        "bubble"
+      ]
+    }
+  },
+  "main": {
+    "tablet_main152_race_gain.jpg": {
+      "date": "주니어급 9월 전반",
+      "turnsLeft": 9,
+      "raceDay": false,
+      "energy": 67,
+      "maxEnergy": 100,
+      "skillPt": 295,
+      "stats": [
+        350,
+        230,
+        196,
+        154,
+        228
+      ],
+      "goal": {
+        "text": "팬을 5000명 모은다",
+        "status": "done",
+        "fansLeft": null
+      },
+      "island": {
+        "pt": 218,
+        "left": 82,
+        "goal": "plan",
+        "done": false,
+        "evalTurns": 7,
+        "raceGain": 21
+      },
+      "occlusions": [
+        "bubble",
+        "line"
+      ]
+    }
+  }
+}

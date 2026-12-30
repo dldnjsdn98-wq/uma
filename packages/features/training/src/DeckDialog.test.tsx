@@ -29,8 +29,26 @@ vi.mock('@uma/feature-planner/selectors', async () => {
 });
 vi.mock('./state.ts', async () => {
   const { signal } = await import('@preact/signals');
-  return { activeId: signal(null), records: signal([]) };
+  return {
+    activeId: signal(null),
+    records: signal([]),
+    state: signal({ parentLinks: ['ind-dad', null] }),
+    // 여기서는 칸의 카드가 그대로일 때만 쓸 수 있다고 한다
+    canLinkPlanned: (id: string, card: string | null) => id === 'ind-9' && card === '100401',
+  };
 });
+// 부모 하나(장거리 3★, 조부모는 모름)
+vi.mock('@uma/feature-factors/selectors', () => ({
+  factorIndividuals: {
+    byId: (id: string) =>
+      id === 'ind-dad' || id === 'ind-9'
+        ? {
+            factors: [{ name: id === 'ind-9' ? '더트' : '장거리', stars: 3, category: 'aptitude' }],
+          }
+        : undefined,
+  },
+  factorRaisings: { byId: () => undefined },
+}));
 vi.mock('./data.ts', async () => {
   const { signal } = await import('@preact/signals');
   const d = (krDate: string | null, krEstimated: string | null = null) => ({
@@ -127,6 +145,93 @@ describe('육성 시작: 시나리오 선택지', () => {
 });
 
 describe('칸에 넣을 카드 고르기(D88)', () => {
+  it('빈 칸을 채우면 다음 빈 칸으로 이어지고, 이미 넣은 카드는 빠진다. 채운 칸을 고치면 닫힌다', async () => {
+    const { catalog } = await import('./data.ts');
+    const card = (id: string) => ({ id, type: 'wit', rarity: 3, display: { label: id, name: id } });
+    const supports = ['30001', '30002', '30003', '30004', '30005', '30006', '30007'].map(card);
+    catalog.value = {
+      cards: [card('100101')],
+      supports,
+      card: (id: string) => (id === '100101' ? card(id) : undefined),
+      support: (id: string) => supports.find((x) => x.id === id),
+    } as never;
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={onSave} />);
+    const options = () => screen.queryAllByRole('option').filter((o) => o.closest('.uma-picker'));
+    const pick = (name: string) =>
+      fireEvent.click(options().find((o) => o.textContent!.startsWith(name))!);
+    fireEvent.click(screen.getByRole('button', { name: '육성마: 고르기' }));
+    pick('100101');
+    // 육성마 다음은 서포트 1번. 여섯 번만 더 누른다
+    expect(screen.getByRole('combobox', { name: m.deck.pickFor('서포트 1번') })).toBeTruthy();
+    for (const id of ['30001', '30002', '30003', '30004', '30005']) pick(id);
+    expect(options().map((o) => o.textContent!.slice(0, 5))).toEqual(['30006', '30007']);
+    pick('30006');
+    expect(options()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: '서포트 2번: 30002' }));
+    pick('30007');
+    expect(options()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: m.deck.save }));
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      trainee: '100101',
+      supports: ['30001', '30007', '30003', '30004', '30005', '30006'],
+    });
+    catalog.value = null;
+  });
+  it('시나리오는 지난번 것을 채워 짐작으로 넘기고, 직접 고르면 정한 것으로 넘긴다', async () => {
+    const { records } = await import('./state.ts');
+    const log = [{ kind: 'deck', deck: { scenario: 'mujinto' } }];
+    records.value = [{ createdAt: '2026-12-01', log, summary: {} }] as never;
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={onSave} />);
+    const select = screen.getByLabelText<HTMLSelectElement>(m.deck.scenario);
+    expect(select.value).toBe('mujinto');
+    const save = () => fireEvent.click(screen.getByRole('button', { name: m.deck.save }));
+    save();
+    expect([onSave.mock.calls[0]![0].scenario, onSave.mock.calls[0]![4]]).toEqual([
+      null,
+      'mujinto',
+    ]);
+    fireEvent.change(select, { target: { value: 'ura' } });
+    save();
+    expect([onSave.mock.calls[1]![0].scenario, onSave.mock.calls[1]![4]]).toEqual(['ura', null]);
+    records.value = [];
+  });
+  it('R 서포트는 맨 뒤에 있고, 검색하면 고를 수 있다(D360)', async () => {
+    const { catalog } = await import('./data.ts');
+    const support = (id: string, rarity: number, name: string) => ({
+      id,
+      type: 'guts',
+      rarity,
+      display: { label: name, name },
+    });
+    const list = [
+      support('10001', 1, '스페셜 위크 [R]'),
+      support('30001', 3, '스페셜 위크 [SSR]'),
+      support('20001', 2, '사일런스 스즈카 [SR]'),
+    ];
+    catalog.value = {
+      cards: [],
+      supports: list,
+      card: () => undefined,
+      support: (id: string) => list.find((x) => x.id === id),
+    } as never;
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '서포트 1번: 고르기' }));
+    const rows = () => screen.getAllByRole('option').filter((o) => o.closest('.uma-picker'));
+    expect(rows().map((o) => o.textContent)).toEqual([
+      '스페셜 위크 [SSR]근성',
+      '사일런스 스즈카 [SR]근성',
+      '스페셜 위크 [R]R · 근성',
+    ]);
+    fireEvent.input(screen.getByRole('combobox', { name: /서포트 1번/ }), {
+      target: { value: '스페셜' },
+    });
+    expect(rows()).toHaveLength(2);
+    fireEvent.click(rows()[1]!);
+    expect(screen.getByRole('button', { name: '서포트 1번: 스페셜 위크 [R]' })).toBeTruthy();
+    catalog.value = null;
+  });
   it('서포트 종류는 한국어, [칸으로 돌아가기]는 칸을 바꾸지 않는다', async () => {
     const { catalog } = await import('./data.ts');
     const support = (id: string, type: string) => ({
@@ -206,6 +311,7 @@ describe('육성 시작: 덱·가계도에서 불러오기', () => {
       // 본육성 덱을 불러오면 정한 선택지는 비우고, 가계도는 그대로 둔다(TRN-11)
       [],
       { purpose: 'main', decided: false },
+      null,
     );
   });
 
@@ -335,6 +441,42 @@ describe('육성 목적과 출주표', () => {
     done();
   });
 
+  it('적성: 연결한 부모로 계산한 값을 보이고, 고친 값으로 출주표 목록을 거른다(T25)', async () => {
+    const done = await setup();
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={deck} onClose={() => {}} onSave={onSave} />);
+    click(m.aptitude.title(0));
+    const long = screen.getByLabelText<HTMLSelectElement>(m.aptitude.names.long);
+    const mile = screen.getByLabelText<HTMLSelectElement>(m.aptitude.names.mile);
+    expect(long.options[0]!.textContent).toBe(m.aptitude.auto('D', 'least'));
+    expect(mile.options[0]!.textContent).toBe('A');
+    click('출주표');
+    expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    fireEvent.change(long, { target: { value: '7' } });
+    expect(screen.getByRole('button', { name: m.aptitude.title(1) })).toBeTruthy();
+    expect(screen.getByLabelText('클래식 10월 후반 레이스')).toBeTruthy();
+    click(m.deck.apply);
+    expect(onSave.mock.calls[0]![3]).toEqual({ aptitudes: { long: 7 } });
+    fireEvent.change(long, { target: { value: '' } });
+    expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    done();
+  });
+
+  it('적성: 가계도에서 불러온 연결은 저장할 때 쓰는 것만 셈한다(T25)', async () => {
+    const done = await setup();
+    render(<DeckDialog open initial={null} onClose={() => {}} onSave={() => {}} />);
+    fireEvent.change(screen.getByLabelText('불러오기'), { target: { value: 'plan:0' } });
+    click(m.aptitude.title(0));
+    const dirt = () =>
+      screen.getByLabelText<HTMLSelectElement>(m.aptitude.names.dirt).options[0]!.textContent;
+    expect(dirt()).toBe(m.aptitude.auto('F', 'least'));
+    // 쓸 수 없는 연결은 저장하지 않으므로 셈하지도 않는다
+    click(/^부모 2번/);
+    click(m.deck.clear);
+    expect(dirt()).toBe('G');
+    done();
+  });
+
   it('같은 육성마의 지난 출주표를 불러온다. 지금 육성의 것은 아니다', async () => {
     const done = await setup();
     const onSave = vi.fn();
@@ -348,7 +490,7 @@ describe('육성 목적과 출주표', () => {
 
   it('덱을 불러오면 그 덱의 목적이 골라지고, 바꾸거나 풀 수 있다', () => {
     const onSave = vi.fn();
-    const plan = { purpose: null, entries: [], decided: false };
+    const plan = { purpose: null, entries: [], aptitudes: {}, decided: false };
     render(<DeckDialog open initial={deck} plan={plan} onClose={() => {}} onSave={onSave} />);
     const load = (value: string) =>
       fireEvent.change(screen.getByLabelText('불러오기'), { target: { value } });

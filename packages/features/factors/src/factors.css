@@ -14,6 +14,44 @@
 .factors-row--spread {
   justify-content: space-between;
 }
+.factors-page {
+  word-break: keep-all;
+}
+/* 덩어리 사이는 넓게, 안은 좁게(docs/05 5.5) */
+.factors-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-8);
+  min-width: 0;
+}
+.factors-h {
+  margin: 0;
+}
+/* 문장 제목과 그 아래는 한 덩어리다 */
+.factors-page .uma-page-header--sentence {
+  margin-bottom: 0;
+}
+/* 화면의 큰 버튼: 넓은 화면에서 끝없이 길어지지 않게 */
+.factors-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+  width: 100%;
+  max-width: 28rem;
+}
+/* 회차 추천: 문장, 까닭, 대안 */
+.factors-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-2);
+  word-break: keep-all;
+}
+.factors-pick > p {
+  margin: 0;
+}
+.factors-pick > .factors-main {
+  margin-top: var(--uma-space-2);
+}
 .factors-grow {
   flex: 1 1 14rem;
   min-width: 10rem;
@@ -25,12 +63,22 @@
 .factors-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem);
-  gap: var(--uma-space-4);
+  grid-template-rows: auto 1fr;
+  gap: var(--uma-space-8);
   align-items: start;
+}
+/* 넓으면 왼쪽에 사진과 인자, 오른쪽에 점수 근거와 키운 정보. 좁으면 근거가 제목 바로 아래다 */
+.factors-editor__main {
+  grid-row: 1 / span 2;
+  grid-column: 1;
 }
 @media (max-width: 900px) {
   .factors-editor {
+    grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr);
+  }
+  .factors-editor__main {
+    grid-row: auto;
   }
 }
 .factors-grid {
@@ -92,6 +140,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--uma-space-2);
+}
+/* 툴팁 안: 막대가 이름 폭으로 줄지 않게 */
+.factors-score--tip {
   min-width: 14rem;
 }
 .factors-reasons {
@@ -189,6 +240,26 @@
 }
 .factors-overlap td > :is(button, .uma-badge) {
   white-space: nowrap;
+}
+
+/* 재획득 회차 표(FAC-11): 청·적·녹과 유효 스킬은 칸 안에서 줄바꿈한다 */
+.factors-rounds td {
+  white-space: normal;
+  word-break: keep-all;
+  vertical-align: top;
+}
+.factors-effective {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+}
+.factors-effective__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* 재획득 인자별 표(FAC-11): 폰에서는 짧은 표기로 바꾸고 칸 여백을 줄여 다섯 회차를 한 화면에 */

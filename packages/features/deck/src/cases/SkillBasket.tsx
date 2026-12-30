@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'preact/hooks';
 import { MAX_WANTED } from '@uma/domain/deck';
-import { Button, Chip, Picker, toast, type PickerOption } from '@uma/ui';
+import { Badge, Button, Chip, Picker, toast, type PickerOption } from '@uma/ui';
 import { save } from '../actions.ts';
 import { skillName } from '../labels.ts';
+import { m } from '../messages.ts';
+import { mainKin } from '../main-skills.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { toggleId } from '../store.ts';
 import { cm } from './messages.ts';
@@ -23,6 +25,8 @@ export function SkillBasket({ ctx, design }: { ctx: DesignContext; design: Desig
         .map((s) => ({ value: s.id, label: s.name, keywords: [s.id] })),
     [data],
   );
+  /** 사용자가 고른 것이라 빼지 않고 표시만 한다 */
+  const inMain = useMemo(() => mainKin(ctx), [ctx]);
   const goal = design.coverage.targets.map((t) => t.skillId).filter((id) => !wanted.has(id));
   // 이 목표의 인자작에서 뺀 스킬은 한 번에 담지 않는다. 직접 고르면 담긴다
   const marked = [...skillRequired].filter(
@@ -69,9 +73,12 @@ export function SkillBasket({ ctx, design }: { ctx: DesignContext; design: Desig
           {shown.map((id) => {
             const name = skillName(data, id);
             return (
-              <Chip key={id} icon="close" aria-label={cm.remove(name)} onClick={() => remove(id)}>
-                {name}
-              </Chip>
+              <span key={id} class="deck-row">
+                <Chip icon="close" aria-label={cm.remove(name)} onClick={() => remove(id)}>
+                  {name}
+                </Chip>
+                {inMain.has(id) && <Badge>{m.overlap.mark}</Badge>}
+              </span>
             );
           })}
           {state.required.length > CHIPS && (

@@ -3,8 +3,19 @@
  * 가운뎃점 나열·화살표 금지, 값이 들어가는 문구는 함수.
  */
 import { conditionKeyLabel, hasConditionLabel } from '@uma/domain/skills';
-import type { GradeReason, SkillCategory, SkillGrade, StatKeyName } from '@uma/schema/goal';
+import type {
+  GoalTarget,
+  GradeReason,
+  SkillCategory,
+  SkillGrade,
+  StatKeyName,
+} from '@uma/schema/goal';
+import type { CompetitionDay } from './model.ts';
 
+/** 마지막 글자에 받침이 있는지(`선행으로`, `도주로`) */
+const hasFinal = (word: string) => (word.charCodeAt(word.length - 1) - 0xac00) % 28 !== 0;
+/** 2027-01-11 → `1월 11일` */
+const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 const n1 = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
 
 /**
@@ -25,10 +36,13 @@ function conditionNames(keys: readonly string[]): string {
 
 export const m = {
   title: '목표',
-  none: '목표가 없어요',
+  none: '아직 목표가 없어요,\n나갈 대회부터 정해요',
+  createFirst: '새 목표 정하기',
+  waysLabel: '더 할 일',
   noneHint: '대회나 레이스를 고르면 스킬 우선순위와 균형 규칙이 만들어져요',
   create: '새 목표',
   fromGuide: '공략에서 시작',
+  fromGuideNote: '공략을 골라 그 조건으로 목표를 만들어요',
   edit: '수정',
   remove: '삭제',
   removeConfirm: (name: string) => `'${name}' 목표를 삭제할까요?`,
@@ -38,13 +52,11 @@ export const m = {
   selectAll: '모두 선택',
   current: '지금 목표',
   removed: (names: readonly string[]) =>
-    names.length === 1 ? `'${names[0]}' 삭제됨` : `목표 ${names.length}개 삭제됨`,
+    names.length === 1 ? `'${names[0]}' 목표를 삭제했어요` : `목표 ${names.length}개를 삭제했어요`,
   undo: '되돌리기',
-  saved: '저장됨',
-  switched: (name: string) => `'${name}'으로 전환됨`,
-  activate: '전환',
+  saved: '목표를 저장했어요',
   loadFailed: '목표 데이터를 불러오지 못했어요',
-  computeFailed: '목표를 계산하지 못했어요. 다시 시도하거나 목표를 수정하세요',
+  computeFailed: '목표를 계산하지 못했어요. 다시 시도하거나 목표를 수정해 보세요',
   retry: '다시 시도',
   evicted: (name: string, max: number) =>
     `목표는 ${max}개까지라 가장 오래 안 고친 '${name}'를 지웠어요`,
@@ -125,9 +137,42 @@ export const m = {
     condition: '마장 상태',
     banned: '금지 스킬(줄마다 이름)',
     unknown: '미확인',
-    save: '저장',
-    cancel: '취소',
+    save: '저장하기',
+    close: '닫기',
     defaultName: (race: string, pace: string) => `${race} ${pace}`,
+  },
+  /** 새 목표를 만드는 단계: 한 번에 하나씩 묻는다(T30) */
+  steps: {
+    title: {
+      pick: '어느 대회를 준비할까요?',
+      pace: '어떤 각질로 달릴까요?',
+      runner: '누구를 육성할까요?',
+    },
+    detailTitle: {
+      competition: '어느 대회를 준비할까요?',
+      race: '어느 레이스를 준비할까요?',
+      custom: '어떤 조건에서 달릴까요?',
+    } satisfies Record<GoalTarget['kind'], string>,
+    progress: (n: number, of: number) => `${of}단계 중 ${n}단계`,
+    chooseTarget: {
+      competition: '이 대회로 정하기',
+      race: '이 레이스로 정하기',
+      custom: '이 조건으로 정하기',
+    } satisfies Record<GoalTarget['kind'], string>,
+    choosePace: (pace: string) => `${pace}${hasFinal(pace) ? '으로' : '로'} 정하기`,
+    create: '이 목표로 정하기',
+    prev: '이전',
+    others: '다른 대회',
+    otherWays: '다른 방법으로 정하기',
+    ways: {
+      competition: '지난 대회까지 모두 보기',
+      race: '레이스로 정하기',
+      custom: '조건 직접 입력하기',
+    } satisfies Record<GoalTarget['kind'], string>,
+    day: (d: CompetitionDay) =>
+      d.kind === 'ended' ? '끝난 대회' : `${monthDay(d.date)}${d.kind === 'until' ? '까지' : ''}`,
+    runnerNote: '아직 모르면 비워 두고 나중에 골라도 돼요',
+    more: '이름과 가치 기준',
   },
   summary: {
     estimated: '예상',
@@ -172,7 +217,9 @@ export const m = {
     } satisfies Record<StatKeyName, string>,
     recovery: '필요 회복',
     openStamina: '온존 계산 열기',
+    openStaminaNote: '스태미나가 끝까지 버티는지 계산해요',
     checkRunner: '주자 점검',
+    checkRunnerNote: '키운 우마무스메를 이 목표에 견줘요',
     ruleMin: (pct: number) => `균형 규칙 ${pct}% 이상`,
     recoveryUnit: '%',
     recoveryHelp: (r: {
@@ -317,10 +364,10 @@ export const m = {
     extreme: '온존 극한 모드',
     extremeHelp:
       '켜면 지구력 온존을 게임 판정 그대로 봐요. 끄면(평소) 5% 여유를 더 둬서 필요 회복이 조금 커져요',
-    reset: '기본값',
-    resetDone: '기본값으로 돌림',
+    reset: '기본값으로 되돌리기',
+    resetDone: '기본값으로 되돌렸어요',
     preset: '프리셋',
-    custom: '수정됨',
+    custom: '직접 고침',
     recovery: '회복(온존 기준)',
     recoveryMin: '최소 회복(%)',
     acceleration: '종반 가속',

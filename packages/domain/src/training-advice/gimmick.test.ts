@@ -118,9 +118,7 @@ describe('기믹이 권하는 행동', () => {
     // 기믹도 외출을 권하면, 기다리는 외출의 이유를 그대로 둔다
     const save = { ...near, island: { ...near.island, left: 0, goal: 'plan' as const } };
     save.islandSpecial = { state: 'ready', friends: 1, hint: false };
-    expect(plan([OUTING], {}, [save], { scenarioId: 'mujinto' })).toBe(
-      'special:expiring / *outing:save',
-    );
+    expect(plan([OUTING], {}, [save], { scenarioId: 'mujinto' })).toBe('speed / *outing:save');
     // 추천이 외출이어도 곧 잃는다는 대안은 기믹에 밀리지 않는다
     const t = { turn: 36, mood: 'bad' as const, energy: 90 };
     const bad = (a: GimmickAction[]) => plan(a, t, [read], { scenarioId: 'mujinto' });
@@ -145,7 +143,8 @@ describe('기믹이 권하는 행동', () => {
   it('체력이 50 이하면 휴식이 먼저고, 기믹의 훈련·레이스는 대안이다', () => {
     const tired = (a: GimmickAction, failRate: number) =>
       plan([a], { energy: 40 }, [press('speed', 0, { failRate })], { scenarioId: null });
-    expect(tired(train('speed'), 12)).toBe('rest:energy / *speed');
+    expect(tired(train('speed'), 9)).toBe('rest:energy / *speed');
+    expect(tired(train('speed'), 12)).toBe('rest:energy / -');
     expect(tired(RACE, 12)).toBe('rest:energy / *race:gimmick');
     expect(tired(train('speed'), 0)).toBe('*speed / rest:energy');
     // 휴식이 없는 개선문도 같다
@@ -153,9 +152,9 @@ describe('기믹이 권하는 행동', () => {
     expect(larc(RACE)).toBe('speed / *race:gimmick');
     expect(larc(train('power'))).toBe('speed / *press:power');
   });
-  it('실패율이 10%를 넘는 훈련은 기믹이 권해도 추천이 아니다', () => {
+  it('실패율이 10%를 넘는 훈련은 기믹이 권해도 추천도 대안도 아니다(D386)', () => {
     const risky = press('power', 0, { failRate: 12 });
-    expect(plan([train('power')], {}, [press('speed', 2), risky])).toBe('speed / *power');
+    expect(plan([train('power')], {}, [press('speed', 2), risky])).toBe('speed / -');
   });
   it('목표의 레이스가 이번뿐이면 기믹보다 먼저다', () => {
     const goal = { text: null, status: 'short' as const, fansLeft: 100 };

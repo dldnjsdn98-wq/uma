@@ -4,7 +4,7 @@
  */
 import { hintCost, hintLvsForCost, purchaseLower, STATUS_DISCOUNTS } from '../budget/index.ts';
 import type { BudgetSkills } from '../budget/index.ts';
-import type { SkillDictionary, SkillEntry } from './catalog.ts';
+import { nameStems, type SkillDictionary, type SkillEntry, type SkillMatch } from './catalog.ts';
 import type { TrainingEntry } from './session-types.ts';
 import { similarity, textKey } from './text.ts';
 
@@ -40,7 +40,19 @@ export interface PlacedLine {
 
 /** 끝의 ○·◎를 뗀 이름 */
 const plain = (name: string) => name.replace(/[○◎]\s*$/, '').trim();
-const isClear = (m: { score: number; ambiguous: boolean }) => !m.ambiguous && m.score >= SURE_NAME;
+/** 끝의 ○·◎는 대조할 때 세 글자로 세어진다. 그만큼 비슷함이 부풀므로, 틀린 글자 수를 실제 글자 수로 나눠 다시 본다(D399) */
+const MARK_EXTRA = 2;
+function isClear(m: Pick<SkillMatch, 'skill' | 'score' | 'ambiguous'>): boolean {
+  if (m.ambiguous || m.score < SURE_NAME) return false;
+  if (m.score === 1 || !/[○◎]\s*$/.test(m.skill.name)) return true;
+  const length = textKey(plain(m.skill.name)).length + 1;
+  const wrong = (1 - m.score) * (length + MARK_EXTRA);
+  return 1 - wrong / length >= SURE_NAME;
+}
+/** 끝 기호가 아니라 이름이 다른 스킬과 똑같이 가까운지('선임 직선○' = 선입, 선행). 이름만으로는 고를 수 없다 */
+const isTorn = (m: SkillMatch) =>
+  m.ambiguous &&
+  !!m.near?.some((c) => c.score === m.score && plain(c.skill.name) !== plain(m.skill.name));
 
 /** 끝 기호만 다른 스킬들(○·◎). 이름이 글자까지 맞는 것만 */
 function twinsOf(skills: SkillDictionary, name: string): SkillEntry[] {
@@ -60,10 +72,13 @@ export function placeSkillLine(
 ): PlacedLine | null {
   const { name, hintLv, cost } = read;
   const m = skills.match(name);
-  if (!tiers || read.acquired || cost == null)
+  if (!tiers || read.acquired || cost == null) {
+    if (m && isTorn(m)) return null;
     return m && { ...m, sure: isClear(m), hintLv, forSale: false };
+  }
   // Lv을 못 읽었으면 비용으로 안다. 이름이 또렷하고 ○·◎ 다른 쪽의 비용일 수 없을 때만
   if (hintLv == null) {
+    if (m && isTorn(m)) return null;
     const twin =
       m &&
       twinsOf(skills, plain(m.skill.name)).some(
@@ -81,7 +96,9 @@ export function placeSkillLine(
   };
   // 끝 기호를 놓쳐 이름으로는 못 찾은 줄: ○·◎ 가운데 비용이 맞는 하나
   if (!m) {
-    const skill = only(twinsOf(skills, name.replace(/[^\p{L}\p{N}]+$/u, '')));
+    // 기호를 글자로 읽었으면('방향이') 그 글자도 떼고 본다(D335)
+    const stems = [name.replace(/[^\p{L}\p{N}]+$/u, ''), ...nameStems(name)];
+    const skill = only(stems.map((s) => twinsOf(skills, s)).find((t) => t.length) ?? []);
     return skill && { skill, score: 1, ambiguous: false, sure: true, hintLv, forSale: false };
   }
 
@@ -95,6 +112,8 @@ export function placeSkillLine(
   const twin = fits(m.skill) || isMax ? null : only(twins);
   const chosen = fits(m.skill) ? m.skill : (twin ?? only(tied) ?? m.skill);
   const priced = fits(chosen);
+  // 다른 이름과 똑같이 가까운데 비용도 가려 주지 못했다: 아무 쪽으로도 적지 않는다(D399)
+  if (isTorn(m) && !only(tied)) return null;
   const twinFits = twins.some((t) => t.id !== chosen.id && fits(t));
   // 비용을 모르는 스킬은 이 비용일 수도 있다
   const maybe = (s: SkillEntry) => (tiers.byId(s.id)?.cost == null ? true : fits(s));

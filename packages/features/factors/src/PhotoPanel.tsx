@@ -1,14 +1,5 @@
 import { intents } from '@uma/runtime';
-import {
-  Badge,
-  Button,
-  Collapsible,
-  HelpIcon,
-  Input,
-  Panel,
-  ProgressBar,
-  Segmented,
-} from '@uma/ui';
+import { Badge, Button, Collapsible, HelpIcon, Input, ProgressBar, Segmented } from '@uma/ui';
 import { DEFAULT_CROP } from './actions.ts';
 import type { EditorState } from './editor-state.ts';
 import { m } from './messages.ts';
@@ -27,104 +18,104 @@ interface Props {
 export function PhotoPanel({ editor, photos, recognition }: Props) {
   const { ind, change } = editor;
   const { busy, locked } = recognition;
+  const none = ind.images.length === 0 && !ind.composite;
+  /** 아무것도 없는 개체: 사진을 넣는 것이 이 화면의 할 일이다 */
+  const first = none && !ind.factors.length;
   return (
-    <Panel>
-      <div class="factors-stack">
-        <div class="factors-row factors-row--spread">
-          <strong>{m.photos.title}</strong>
-          <div class="factors-row">
-            {intents.has('receipts.openWithImages') && ind.images.length > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="receipt"
-                disabled={locked}
-                onClick={() => sendToReceipts(ind)}
-              >
-                {m.photos.receipts}
-              </Button>
-            )}
-            <Button size="sm" icon="image" disabled={locked} onClick={photos.pick}>
-              {m.photos.add}
-            </Button>
-          </div>
-        </div>
-        {ind.images.length === 0 && !ind.composite ? (
-          <p class="uma-muted">{m.photos.noPhotos}</p>
-        ) : (
-          <PhotoThumbs editor={editor} photos={photos} locked={locked} />
-        )}
+    <section class="factors-stack" aria-label={m.photos.title}>
+      <div class="factors-row factors-row--spread">
+        <h2 class="uma-heading factors-h">{m.photos.title}</h2>
         <div class="factors-row">
-          <Segmented<'1' | '2'>
-            label={m.photos.columns}
-            value={String(ind.imageSettings.columns) as '1' | '2'}
-            onChange={(v) =>
-              change({
-                ...ind,
-                imageSettings: { ...ind.imageSettings, columns: v === '1' ? 1 : 2 },
-              })
-            }
-            items={[
-              { value: '1', label: '1열' },
-              { value: '2', label: '2열' },
-            ]}
-          />
-          {busy ? (
-            <>
-              <div class="factors-grow">
-                <ProgressBar
-                  value={busy.total ? busy.done : undefined}
-                  max={busy.total || 1}
-                  valueText={busy.total ? m.photos.recognizing(busy.done, busy.total) : undefined}
-                />
-              </div>
-              <Button size="sm" onClick={() => recognition.cancel()}>
-                {m.photos.cancel}
-              </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!ind.images.length && !ind.composite}
-              onClick={recognition.recognize}
-            >
-              {m.photos.recognize}
+          {intents.has('receipts.openWithImages') && ind.images.length > 0 && (
+            <Button size="sm" variant="ghost" icon="receipt" onClick={() => sendToReceipts(ind)}>
+              {m.photos.receipts}
+            </Button>
+          )}
+          {!first && (
+            <Button size="sm" icon="image" onClick={photos.pick}>
+              {m.photos.add}
             </Button>
           )}
         </div>
-        {recognition.asks.map((part) => (
-          <div
-            class="factors-stack"
-            role="group"
-            aria-label={`사진 ${part.image + 1}`}
-            key={part.image}
-          >
-            <span>
-              {m.photos.unsure(part.image + 1, part.rows.length)}{' '}
-              <HelpIcon>{m.photos.unsureHelp}</HelpIcon>
-            </span>
-            <span class="uma-muted">
-              {part.rows
-                .slice(0, 4)
-                .map((r) => r.name)
-                .join(', ')}
-            </span>
-            <div class="factors-row">
-              <Button size="sm" onClick={() => recognition.settle(part, true)}>
-                {m.photos.unsureAdd}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => recognition.settle(part, false)}>
-                {m.photos.unsureDrop}
-              </Button>
+      </div>
+      {first ? (
+        <div class="factors-main">
+          <Button variant="primary" size="lg" block icon="image" onClick={photos.pick}>
+            {m.photos.add}
+          </Button>
+        </div>
+      ) : none ? (
+        <p class="uma-muted factors-legend">{m.photos.noPhotos}</p>
+      ) : (
+        <PhotoThumbs editor={editor} photos={photos} locked={locked} />
+      )}
+      <div class="factors-row">
+        <Segmented<'1' | '2'>
+          label={m.photos.columns}
+          value={String(ind.imageSettings.columns) as '1' | '2'}
+          onChange={(v) =>
+            change({
+              ...ind,
+              imageSettings: { ...ind.imageSettings, columns: v === '1' ? 1 : 2 },
+            })
+          }
+          items={[
+            { value: '1', label: '1열' },
+            { value: '2', label: '2열' },
+          ]}
+        />
+        {busy ? (
+          <>
+            <div class="factors-grow">
+              <ProgressBar
+                value={busy.total ? busy.done : undefined}
+                max={busy.total || 1}
+                valueText={busy.total ? m.photos.recognizing(busy.done, busy.total) : undefined}
+              />
             </div>
-          </div>
-        ))}
-        {!ind.composite && ind.images.length > 0 && (
-          <CropFields editor={editor} photos={photos} locked={locked} />
+            <Button size="sm" onClick={() => recognition.cancel()}>
+              {m.photos.cancel}
+            </Button>
+          </>
+        ) : (
+          !none && (
+            <Button size="sm" onClick={() => void recognition.recognize()}>
+              {recognition.again ? m.photos.again : m.photos.recognize}
+            </Button>
+          )
         )}
       </div>
-    </Panel>
+      {recognition.asks.map((part) => (
+        <div
+          class="factors-stack factors-ask"
+          role="group"
+          aria-label={`사진 ${part.image + 1}`}
+          key={part.image}
+        >
+          <span>
+            {m.photos.unsure(part.image + 1, part.rows.length)}{' '}
+            <HelpIcon>{m.photos.unsureHelp}</HelpIcon>
+          </span>
+          <span class="uma-muted">
+            {part.rows
+              .slice(0, 4)
+              .map((r) => r.name)
+              .join(', ')}
+          </span>
+          <div class="factors-row">
+            <Button size="sm" onClick={() => recognition.settle(part, true)}>
+              {m.photos.unsureAdd}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => recognition.settle(part, false)}>
+              {m.photos.unsureDrop}
+            </Button>
+          </div>
+        </div>
+      ))}
+      {!ind.composite && ind.images.length > 0 && (
+        <CropFields editor={editor} photos={photos} locked={locked} />
+      )}
+    </section>
   );
 }
 

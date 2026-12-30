@@ -31,8 +31,8 @@ class OverlayGeometryTest {
 
     @Test
     fun `패널 크기는 비율 범위와 최소 크기를 지킨다`() {
-        assertEquals(929 to 983, OverlayGeometry.panelSize(0.86f, 0.42f, 1080, 2340, 400))
-        assertEquals(400 to 468, OverlayGeometry.panelSize(0.1f, 0.1f, 1080, 2340, 400))
+        assertEquals(929 to 983, OverlayGeometry.panelSize(0.86f, 0.42f, 1080, 2340, 400, 300))
+        assertEquals(400 to 300, OverlayGeometry.panelSize(0.1f, 0.1f, 1080, 2340, 400, 300))
     }
 
     @Test
@@ -49,10 +49,10 @@ class OverlayGeometryTest {
     @Test
     fun `크기 손잡이 - 왼쪽 위는 그대로, 끈 만큼 늘리고 줄이며 최소 크기와 화면 끝을 지킨다`() {
         val start = Box(100, 300, 600, 800)
-        assertEquals(Box(100, 300, 750, 900), OverlayGeometry.resized(start, 150, 100, 400, 1080, 2520))
-        assertEquals(Box(100, 300, 400, 400), OverlayGeometry.resized(start, -500, -700, 400, 1080, 2520))
+        assertEquals(Box(100, 300, 750, 900), OverlayGeometry.resized(start, 150, 100, 400, 300, 1080, 2520))
+        assertEquals(Box(100, 300, 400, 350), OverlayGeometry.resized(start, -500, -700, 400, 350, 1080, 2520))
         // 화면 오른쪽·아래를 넘으면 자른다(옮기지 않음)
-        assertEquals(Box(100, 300, 980, 2220), OverlayGeometry.resized(start, 900, 3000, 400, 1080, 2520))
+        assertEquals(Box(100, 300, 980, 2220), OverlayGeometry.resized(start, 900, 3000, 400, 300, 1080, 2520))
         assertTrue(OverlayGeometry.HANDLE_TOUCH_DP >= 48)
     }
 
@@ -148,5 +148,14 @@ class OverlayGeometryTest {
         assertEquals(Box(915, 900, 165, 165), beside(Box(915, 900, 165, 165), panel))
         assertEquals(83 + 176, beside(Box(915, 83, 165, 165), panel).y)
         assertEquals(2148 - 176 - 165, beside(Box(915, 1983, 165, 165), panel).y)
+    }
+
+    @Test
+    fun `우리 앱 위에서는 같은 높이의 같은 가장자리에 작게 비킨다`() {
+        val i = OverlayGeometry.Insets(top = 90, bottom = 60)
+        assertEquals(Box(1012, 757, 68, 132), OverlayGeometry.tucked(Box(915, 741, 165, 165), 68, 132, 1080, 2280, i))
+        assertEquals(Box(0, 757, 68, 132), OverlayGeometry.tucked(Box(0, 741, 165, 165), 68, 132, 1080, 2280, i))
+        // 막대나 노치를 덮지 않는다
+        assertEquals(Box(972, 90, 68, 132), OverlayGeometry.tucked(Box(875, 40, 165, 165), 68, 132, 1080, 2280, i.copy(right = 40)))
     }
 }

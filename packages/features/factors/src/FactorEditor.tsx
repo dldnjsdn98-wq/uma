@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { navigate, persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorIndividual } from '@uma/schema/factors';
-import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { FACTOR_STATUS_LABELS, describeReason } from '@uma/domain/factors';
-import { Badge, Button, Dialog, EmptyState, Input, Skeleton, toast } from '@uma/ui';
+import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
+import { Button, Dialog, EmptyState, Input, PageHeader, Skeleton, toast } from '@uma/ui';
 import {
   clearDraft,
   newIndividual,
@@ -13,10 +12,17 @@ import {
 } from './actions.ts';
 import { ChipEditDialog } from './ChipEditDialog.tsx';
 import { useEditorState } from './editor-state.ts';
-import { joinSameNames, normalizeForSave } from './editor.ts';
+import {
+  confirmWhole,
+  isAllConfirmed,
+  joinSameNames,
+  normalizeForSave,
+  unsettledRows,
+} from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
+import { holdOpen } from './in-use.ts';
 import { m } from './messages.ts';
-import { scoreIndividual } from './model.ts';
+import { scoreIndividual, type ScoredIndividual } from './model.ts';
 import { OverlapPanel } from './origin/OverlapPanel.tsx';
 import { RaisingPanel } from './origin/RaisingPanel.tsx';
 import { useOrigins } from './origin/use-origins.ts';
@@ -25,9 +31,9 @@ import { attachComposite } from './receipts.ts';
 import { ScorePanel } from './ScorePanel.tsx';
 import { catalog, deps, guideStatsFor } from './state.ts';
 import { prefsStore } from './store.ts';
+import { TraineePicker } from './TraineePicker.tsx';
 import { usePhotos } from './use-photos.ts';
 import { useRecognize } from './use-recognize.ts';
-import { STATUS_ICON, STATUS_TONE } from './view.tsx';
 
 const prefs = persisted(prefsStore);
 
@@ -48,6 +54,21 @@ async function load(target: string): Promise<Loaded> {
   return ind ? { kind: 'ready', ind, isNew: false } : { kind: 'missing' };
 }
 
+/** 개체의 결과를 한 문장으로(까닭은 바로 아래 점수 근거에 있다). 점수도 판정도 아직 없으면 다음에 할 일을 말한다 */
+function Headline({ scored, count }: { scored: ScoredIndividual | null; count: number }) {
+  const goal = goalProfileStatus.value;
+  if (!count) return <PageHeader kind="sentence" title={m.editor.headEmpty} />;
+  if (!scored || goal === 'loading')
+    return <PageHeader kind="sentence" title={m.editor.headBusy} />;
+  if (goal === 'none') return <PageHeader kind="sentence" title={m.editor.headNoGoal} />;
+  return (
+    <PageHeader
+      kind="sentence"
+      title={m.editor.head(scored.score?.score ?? null, scored.evaluation.status)}
+    />
+  );
+}
+
 export function FactorEditor({
   target,
   receiptComposite,
@@ -56,6 +77,8 @@ export function FactorEditor({
   receiptComposite?: string | null;
 }) {
   const [state, setState] = useState<Loaded>({ kind: 'loading' });
+  // 열려 있는 개체는 다른 기능의 [되돌리기]가 지우지 않는다
+  useEffect(() => holdOpen(target), [target]);
   useEffect(() => {
     let live = true;
     const ready =
@@ -95,7 +118,7 @@ function Editor({
   const recognition = useRecognize(editor);
   const photos = usePhotos(editor, {
     takePasted: isNew && !fromDraft,
-    isRecognizing: recognition.isRecognizing,
+    recognition,
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [raisingOpen, setRaisingOpen] = useState(false);
@@ -122,6 +145,9 @@ function Editor({
     inTurn(async () => {
       try {
         await photos.settled();
+        // 넣자마자 읽기 시작한 사진이 있으면 끝까지 읽고 저장한다(저장하면 화면이 바뀌어 읽던 것이 사라진다)
+        const reading = recognition.finished();
+        if (reading) await reading;
         const snapshot = latest.current;
         const saved = await saveIndividual(deps(), normalizeForSave(snapshot, cat));
         stored.current = true;
@@ -137,10 +163,30 @@ function Editor({
         toast.error(m.editor.saveFailed);
       }
     });
+  /** [모두 맞아요, 저장]. 확인할 수 없는 줄이나 답하지 않은 사진이 있으면 저장하지 않고 그 자리로 데려간다 */
+  const confirmSave = () => {
+    if (!cat) return;
+    const now = joinSameNames(latest.current, cat);
+    const [first] = unsettledRows(now);
+    if (first) {
+      if (now.factors.length !== latest.current.factors.length) change(now);
+      return setEditing(first.id);
+    }
+    if (recognition.asks.length) {
+      // 포커스를 옮기면 그 자리로 스크롤된다
+      return document.querySelector<HTMLElement>('.factors-ask .uma-btn')?.focus();
+    }
+    const whole = confirmWhole(now);
+    if (!whole) return;
+    change(whole);
+    void save();
+  };
   const keepDraft = () =>
     inTurn(async () => {
       try {
         await photos.settled();
+        const reading = recognition.finished();
+        if (reading) await reading;
         const snapshot = latest.current;
         await saveDraft(deps(), snapshot);
         markSaved(snapshot);
@@ -168,46 +214,64 @@ function Editor({
   // 분류가 붙은 줄이 아니라 저장된 줄을 고친다(자동 분류가 '고른 분류'로 저장되지 않게)
   const editRow = ind.factors.find((f) => f.id === editing);
   const { locked } = recognition;
+  const unsettled = cat ? unsettledRows(joinSameNames(ind, cat)).length : 0;
+  const asked = recognition.asks.length;
+  const confirming =
+    cat && ind.factors.length > 0 && (asked > 0 || !isAllConfirmed(ind))
+      ? {
+          ready: !unsettled && !asked,
+          label: unsettled
+            ? m.editor.toSettle(unsettled)
+            : asked
+              ? m.editor.toAnswer(asked)
+              : m.editor.confirmSave,
+          run: confirmSave,
+        }
+      : null;
 
   return (
     <div class="factors-page">
-      {/* 화면의 큰 글자 자리는 이름 칸이라 제목은 소리로만 읽는다 */}
-      <h1 class="uma-visually-hidden">{m.title}</h1>
       <div class="factors-row factors-row--spread">
-        <div class="factors-row factors-grow">
-          <Button variant="ghost" icon="chevron-left" onClick={() => leaveTo('/factors')}>
-            {m.editor.back}
-          </Button>
-          <Input
-            aria-label={m.editor.name}
-            class="factors-name"
-            value={ind.name}
-            maxLength={FACTOR_LIMITS.name}
-            disabled={locked}
-            onChange={(name) => change({ ...ind, name })}
-          />
-          {ev && (
-            <Badge
-              tone={STATUS_TONE[ev.status]}
-              icon={STATUS_ICON[ev.status]}
-              title={ev.reasons.map(describeReason).join('\n')}
-            >
-              {FACTOR_STATUS_LABELS[ev.status]}
-            </Badge>
-          )}
-        </div>
+        <Button variant="ghost" icon="chevron-left" onClick={() => leaveTo('/factors')}>
+          {m.editor.back}
+        </Button>
         <div class="factors-row">
           <Button variant="ghost" disabled={locked} onClick={keepDraft}>
             {m.editor.saveDraft}
           </Button>
-          <Button variant="primary" icon="check" disabled={locked} onClick={save}>
+          <Button
+            // 큰 버튼은 화면에 하나: 비었으면 [사진 추가], 확인이 남았으면 [모두 맞아요, 저장]
+            variant={confirming || !ind.factors.length ? 'secondary' : 'primary'}
+            icon="check"
+            disabled={locked}
+            onClick={save}
+          >
             {m.editor.save}
           </Button>
         </div>
       </div>
 
+      <Headline scored={scored} count={ind.factors.length} />
+
+      <div class="factors-row">
+        <Input
+          aria-label={m.editor.name}
+          class="factors-name"
+          value={ind.name}
+          maxLength={FACTOR_LIMITS.name}
+          onChange={(name) => change({ ...latest.current, name })}
+        />
+        <TraineePicker
+          cardId={ind.cardId}
+          known={origins.raising?.trainee ?? null}
+          onChange={(cardId) => change({ ...latest.current, cardId })}
+        />
+      </div>
+
       <div class="factors-editor">
-        <div class="factors-stack">
+        <ScorePanel scored={scored} empty={!ind.factors.length} />
+
+        <div class="factors-parts factors-editor__main">
           <PhotoPanel editor={editor} photos={photos} recognition={recognition} />
           <FactorsPanel
             editor={editor}
@@ -216,6 +280,7 @@ function Editor({
             catalog={cat}
             locked={locked}
             onEdit={setEditing}
+            onConfirmSave={confirming}
           />
           {!isNew && (
             <OverlapPanel
@@ -230,8 +295,7 @@ function Editor({
           )}
         </div>
 
-        <div class="factors-stack">
-          <ScorePanel scored={scored} />
+        <div class="factors-parts">
           {!isNew && (
             <RaisingPanel
               individual={ind}
@@ -243,7 +307,7 @@ function Editor({
           {(!isNew || fromDraft) && (
             <div>
               <Button
-                variant="danger"
+                variant="ghost"
                 size="sm"
                 icon="trash"
                 disabled={locked}
@@ -273,7 +337,7 @@ function Editor({
         size="sm"
         footer={
           <>
-            <Button onClick={() => setConfirmRemove(false)}>{m.photos.cancel}</Button>
+            <Button onClick={() => setConfirmRemove(false)}>{m.close}</Button>
             <Button variant="danger" onClick={remove}>
               {m.editor.remove}
             </Button>

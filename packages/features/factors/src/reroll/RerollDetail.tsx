@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'preact/hooks';
 import { navigate, persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorReroll } from '@uma/schema/factors';
-import { compareReroll, type RerollResult } from '@uma/domain/factors';
+import { compareReroll, type FactorCatalog, type RerollResult } from '@uma/domain/factors';
 import {
+  ActionRow,
   Badge,
   Button,
   Collapsible,
   Dialog,
   EmptyState,
   Input,
-  Notice,
+  LinkList,
   Skeleton,
   Table,
   toast,
@@ -24,7 +25,10 @@ import { addRound, nextRound } from './edit.ts';
 import { FactorMatrix } from './FactorMatrix.tsx';
 import { rm } from './messages.ts';
 import { REROLL_PATH } from './paths.ts';
+import { PickPanel } from './PickPanel.tsx';
+import { ColorCell, EffectiveCell } from './RoundCells.tsx';
 import { RoundDrawer } from './RoundDrawer.tsx';
+import { useComparison, type Comparison } from './use-comparison.ts';
 
 const prefs = persisted(prefsStore);
 
@@ -39,6 +43,7 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
     () => (cat ? compareReroll(reroll.rounds, required, cat) : null),
     [reroll, required, cat],
   );
+  const comparison = useComparison(reroll, required, cat);
   const update = (change: (r: FactorReroll) => FactorReroll) =>
     updateReroll(deps(), reroll.id, change).then(
       () => true,
@@ -62,21 +67,17 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
     }
   };
   const opened = reroll.rounds.find((r) => r.round === openRound);
+  const full = reroll.rounds.length >= FACTOR_LIMITS.roundsPerReroll;
   const addButton = (
-    <Button
-      variant="primary"
-      icon="plus"
-      disabled={reroll.rounds.length >= FACTOR_LIMITS.roundsPerReroll}
-      onClick={add}
-    >
+    <Button variant="primary" icon="plus" disabled={full} onClick={add}>
       {rm.addRound(next)}
     </Button>
   );
 
   return (
     <div class="factors-page">
-      {/* 화면의 큰 글자 자리는 이름 칸이라 제목은 소리로만 읽는다 */}
-      <h1 class="uma-visually-hidden">{rm.title}</h1>
+      {/* 추천이 있으면 그 문장이 제목이다 */}
+      {!comparison.pick && <h1 class="uma-visually-hidden">{rm.title}</h1>}
       <div class="factors-row factors-row--spread">
         <div class="factors-row factors-grow">
           <Button variant="ghost" icon="chevron-left" onClick={() => navigate(REROLL_PATH)}>
@@ -84,35 +85,27 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
           </Button>
           <NameInput name={reroll.name} onSave={(name) => void update((r) => ({ ...r, name }))} />
         </div>
-        {reroll.rounds.length > 0 && addButton}
+        {!comparison.pick && reroll.rounds.length > 0 && addButton}
       </div>
-      {required.length ? (
-        <div class="factors-row">
-          <span class="uma-muted">{rm.required(required.length)}</span>
-          <Button size="sm" variant="ghost" icon="sliders" onClick={() => setCriteriaOpen(true)}>
-            {rm.criteria}
-          </Button>
-        </div>
-      ) : (
-        <Notice tone="neutral">
-          <div class="factors-row">
-            <span>{rm.noRequired}</span>
-            <Button size="sm" onClick={() => setCriteriaOpen(true)}>
-              {rm.criteria}
-            </Button>
-          </div>
-        </Notice>
-      )}
-      {results ? (
-        <Table
-          columns={roundColumns(reroll, required.length)}
-          rows={results}
-          rowKey={(r) => String(r.round)}
-          caption={rm.title}
-          onRowClick={(r) => setOpenRound(r.round)}
-          selectedKey={openRound === null ? null : String(openRound)}
-          empty={<EmptyState icon="star" title={rm.noRounds} action={addButton} />}
+      {comparison.pick && (
+        <PickPanel
+          pick={comparison.pick}
+          onOpenRound={setOpenRound}
+          addRound={{ label: rm.addRound(next), run: () => void add(), disabled: full }}
         />
+      )}
+      {results && cat ? (
+        <div class="factors-rounds">
+          <Table
+            columns={roundColumns(reroll, required.length, comparison, cat)}
+            rows={results}
+            rowKey={(r) => String(r.round)}
+            caption={rm.title}
+            onRowClick={(r) => setOpenRound(r.round)}
+            selectedKey={openRound === null ? null : String(openRound)}
+            empty={<EmptyState icon="star" title={rm.noRounds} action={addButton} />}
+          />
+        </div>
       ) : catalogFailed.value ? (
         <EmptyState
           icon="error"
@@ -122,13 +115,24 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
       ) : (
         <Skeleton lines={4} />
       )}
-      {cat && reroll.rounds.length > 1 && (
-        <Collapsible title={rm.byFactor}>
-          <FactorMatrix reroll={reroll} catalog={cat} />
-        </Collapsible>
-      )}
       <div>
-        <Button variant="danger" size="sm" icon="trash" onClick={() => setConfirmRemove(true)}>
+        {cat && reroll.rounds.length > 1 && (
+          <Collapsible look="row" plain title={rm.byFactor}>
+            <FactorMatrix reroll={reroll} catalog={cat} />
+          </Collapsible>
+        )}
+        <LinkList label={rm.settings} plain>
+          <ActionRow
+            onClick={() => setCriteriaOpen(true)}
+            description={rm.criteriaNote}
+            meta={required.length ? rm.types(required.length) : rm.noRequired}
+          >
+            {rm.criteria}
+          </ActionRow>
+        </LinkList>
+      </div>
+      <div>
+        <Button variant="ghost" size="sm" icon="trash" onClick={() => setConfirmRemove(true)}>
           {rm.remove}
         </Button>
       </div>
@@ -151,7 +155,7 @@ export function RerollDetail({ reroll }: { reroll: FactorReroll }) {
         size="sm"
         footer={
           <>
-            <Button onClick={() => setConfirmRemove(false)}>{rm.cancel}</Button>
+            <Button onClick={() => setConfirmRemove(false)}>{m.close}</Button>
             <Button variant="danger" onClick={remove}>
               {rm.remove}
             </Button>
@@ -186,27 +190,42 @@ function NameInput({ name, onSave }: { name: string; onSave: (name: string) => v
   );
 }
 
-function roundColumns(reroll: FactorReroll, goalCount: number): Column<RerollResult>[] {
-  const countOf = (round: number) =>
-    reroll.rounds.find((r) => r.round === round)?.factors.length ?? 0;
+function roundColumns(
+  reroll: FactorReroll,
+  goalCount: number,
+  { pick, views, judged }: Comparison,
+  catalog: FactorCatalog,
+): Column<RerollResult>[] {
+  const picked = pick?.kind === 'pick' ? pick.round : null;
+  const under = { phone: { under: 'round' } } as const;
   return [
-    {
-      key: 'rank',
-      header: rm.col.rank,
-      width: '4.5rem',
-      cell: (r) =>
-        r.rank === null ? (
-          <span class="uma-muted">—</span>
-        ) : (
-          <span class="uma-strong">{rm.rank(r.rank)}</span>
-        ),
-    },
+    // 순위는 조건 인자를 정했을 때만 있다
+    ...(goalCount
+      ? ([
+          {
+            key: 'rank',
+            header: rm.col.rank,
+            width: '4.5rem',
+            cell: (r) =>
+              r.rank === null ? (
+                <span class="uma-muted">—</span>
+              ) : (
+                <span class="uma-strong">{rm.rank(r.rank)}</span>
+              ),
+          },
+        ] satisfies Column<RerollResult>[])
+      : []),
     {
       key: 'round',
       header: rm.col.round,
       cell: (r) => (
         <span class="factors-row">
           <span class="uma-strong">{rm.round(r.round)}</span>
+          {picked === r.round && (
+            <Badge tone="accent" icon="star">
+              {rm.recommended}
+            </Badge>
+          )}
           {!r.complete && (
             <Badge tone="warn" icon="warning" title={rm.incompleteHelp}>
               {rm.incomplete}
@@ -237,8 +256,30 @@ function roundColumns(reroll: FactorReroll, goalCount: number): Column<RerollRes
           {
             key: 'lacking',
             header: rm.col.lacking,
-            phone: { under: 'round' },
+            ...under,
             cell: (r) => <LackingGoals result={r} />,
+          },
+        ] satisfies Column<RerollResult>[])
+      : []),
+    {
+      key: 'colors',
+      header: rm.col.colors,
+      ...under,
+      cell: (r) => <ColorCell view={views.get(r.round)!} />,
+    },
+    ...(judged
+      ? ([
+          {
+            key: 'effective',
+            header: rm.col.effective,
+            ...under,
+            cell: (r) => (
+              <EffectiveCell
+                view={views.get(r.round)!}
+                picked={picked === null || picked === r.round ? undefined : views.get(picked)}
+                catalog={catalog}
+              />
+            ),
           },
         ] satisfies Column<RerollResult>[])
       : []),
@@ -246,13 +287,8 @@ function roundColumns(reroll: FactorReroll, goalCount: number): Column<RerollRes
       key: 'count',
       header: rm.col.count,
       numeric: true,
-      phone: 'hide',
-      cell: (r) => (
-        <span class="factors-nowrap">
-          {rm.types(countOf(r.round))}
-          {r.unreviewed > 0 && <span class="uma-muted"> ({rm.unreviewed(r.unreviewed)})</span>}
-        </span>
-      ),
+      phone: { under: 'round', label: true },
+      cell: (r) => <span class="factors-nowrap">{rm.types(views.get(r.round)!.total)}</span>,
     },
   ];
 }

@@ -4,7 +4,7 @@ import { STALE_MS, staleNote, toLiveStatus } from './live-status.ts';
 const base = {
   running: true,
   paused: false,
-  kind: 'owned-cards',
+  kind: 'owned-cards' as const,
   counts: { cards: 3, supports: 1, factors: 0 },
   frames: 17,
   diag: null,
@@ -23,6 +23,25 @@ describe('toLiveStatus', () => {
     const s = toLiveStatus({ ...base, diag: '원본 720×1680 → …' });
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
     expect(s.counts).toEqual({ cards: 3, supports: 1, factors: 0 });
+    expect(s).not.toHaveProperty('own');
+    const own = { name: '젠틸돈나', ready: 18, check: 1 };
+    expect(toLiveStatus({ ...base, own }).own).toEqual(own);
+  });
+
+  it('회차 추천은 문구만, 읽는 동안만 싣는다', () => {
+    const rerollPick = { title: '추천: 재획득 3', text: '이유', more: null, note: null };
+    const full = { ...rerollPick, kind: 'pick' };
+    expect(toLiveStatus({ ...base, rerollPick: full }).rerollPick).toEqual(rerollPick);
+    expect(toLiveStatus({ ...base, rerollPick: null })).not.toHaveProperty('rerollPick');
+    expect(toLiveStatus({ ...base, rerollPick, paused: true })).not.toHaveProperty('rerollPick');
+    expect(toLiveStatus({ ...base, rerollPick, running: false })).not.toHaveProperty('rerollPick');
+  });
+
+  it('패널이 인자를 덮은 것은 읽는 동안만 알린다', () => {
+    expect(toLiveStatus({ ...base, covered: true }).covered).toBe('factor');
+    expect(toLiveStatus({ ...base, covered: false })).not.toHaveProperty('covered');
+    expect(toLiveStatus({ ...base, covered: true, paused: true })).not.toHaveProperty('covered');
+    expect(toLiveStatus({ ...base, covered: true, running: false })).not.toHaveProperty('covered');
   });
 });
 

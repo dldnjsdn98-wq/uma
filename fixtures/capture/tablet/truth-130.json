@@ -1,5 +1,5 @@
 {
-  "note": "APK 130 실기기(OPD2413, 2026-12-24). 사용자 허락으로 공개. 값은 화면을 눈으로 읽은 것이고 bond는 막대 길이의 어림값(몇쯤 다를 수 있음). type none = 덱에 없는 시나리오 인물. island.done = \"계획 달성!\"(이때 left 표시가 없음), island.goal = 남은 줄의 색(ticket 파랑: 첫 섬 특훈권까지, plan 분홍: 계획 완성까지), left 0 = 이 훈련으로 goal에 닿음",
+  "note": "APK 130 실기기(OPD2413, 2026-12-24). 사용자 허락으로 공개. 값은 화면을 눈으로 읽은 것이고 bond는 막대 길이의 어림값(몇쯤 다를 수 있음). type none = 덱에 없는 시나리오 인물. island.done = \"계획 달성!\"(이때 left 표시가 없음), island.goal = 남은 줄의 색(ticket 파랑: 첫 섬 특훈권까지, plan 분홍: 계획 완성까지), left 0 = 이 훈련으로 goal에 닿음 extraGains·extraSkillPt는 큰 숫자 위의 작은 추가분(D371, 칸이 없으면 0)",
   "menus": {
     "tablet_menu130_01.jpg": {
       "selected": "speed",
@@ -312,7 +312,15 @@
         7,
         0
       ],
+      "extraGains": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
       "skillPt": 8,
+      "extraSkillPt": 0,
       "failRate": 0,
       "partners": [
         {
@@ -368,7 +376,15 @@
         0,
         0
       ],
+      "extraGains": [
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
       "skillPt": 10,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [
         {
@@ -417,7 +433,15 @@
         0,
         0
       ],
+      "extraGains": [
+        4,
+        0,
+        0,
+        0,
+        0
+      ],
       "skillPt": 26,
+      "extraSkillPt": 2,
       "failRate": 0,
       "partners": [
         {
@@ -515,7 +539,15 @@
         12,
         0
       ],
+      "extraGains": [
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
       "skillPt": 9,
+      "extraSkillPt": 0,
       "failRate": 6,
       "partners": [
         {
@@ -557,7 +589,15 @@
         8,
         0
       ],
+      "extraGains": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
       "skillPt": 12,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [
         {
@@ -606,7 +646,15 @@
         0,
         11
       ],
+      "extraGains": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
       "skillPt": 10,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [
         {
@@ -655,7 +703,15 @@
         0,
         0
       ],
+      "extraGains": [
+        7,
+        0,
+        0,
+        0,
+        0
+      ],
       "skillPt": 42,
+      "extraSkillPt": 4,
       "failRate": 2,
       "partners": [
         {
@@ -725,7 +781,15 @@
         0,
         0
       ],
+      "extraGains": [
+        6,
+        0,
+        0,
+        0,
+        0
+      ],
       "skillPt": 16,
+      "extraSkillPt": 3,
       "failRate": 0,
       "partners": [
         {
@@ -781,7 +845,15 @@
         8,
         0
       ],
+      "extraGains": [
+        0,
+        4,
+        0,
+        1,
+        0
+      ],
       "skillPt": 9,
+      "extraSkillPt": 1,
       "failRate": 0,
       "partners": [
         {
@@ -879,6 +951,140 @@
         "세인트 라이트에게 말을 건다",
         "스피드 심볼리에게 말을 건다",
         "하이세이코에게 말을 건다"
+      ]
+    }
+  },
+  "islandSpecial": {
+    "tablet_island_training_15.jpg": {
+      "gains": [
+        15,
+        10,
+        6,
+        5,
+        12
+      ],
+      "extraGains": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "skillPt": 16,
+      "extraSkillPt": 0,
+      "buildPt": 91,
+      "facilities": [
+        [
+          {
+            "type": "stamina",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "speed",
+            "band": "green",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "speed",
+            "band": "green",
+            "hint": false,
+            "friendship": false
+          }
+        ],
+        [],
+        [],
+        [],
+        [],
+        [
+          {
+            "type": "wit",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "group",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "stamina",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          }
+        ]
+      ]
+    },
+    "tablet_island_training_21.jpg": {
+      "gains": [
+        32,
+        14,
+        14,
+        8,
+        14
+      ],
+      "extraGains": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "skillPt": 30,
+      "extraSkillPt": 1,
+      "buildPt": 120,
+      "facilities": [
+        [
+          {
+            "type": "speed",
+            "band": "orange",
+            "hint": false,
+            "friendship": true
+          },
+          {
+            "type": "speed",
+            "band": "orange",
+            "hint": false,
+            "friendship": true
+          }
+        ],
+        [],
+        [
+          {
+            "type": "group",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          }
+        ],
+        [
+          {
+            "type": "stamina",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          },
+          {
+            "type": "wit",
+            "band": "blue",
+            "hint": false,
+            "friendship": false
+          }
+        ],
+        [],
+        [
+          {
+            "type": "stamina",
+            "band": "green",
+            "hint": false,
+            "friendship": false
+          }
+        ]
       ]
     }
   }

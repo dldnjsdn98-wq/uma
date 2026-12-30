@@ -37,6 +37,7 @@ function CardRow({ data, design, slot }: { data: Data; design: Design; slot: Cas
         src={assetUrl('supports', cardId, 48, ASSET_BASE)}
         alt={supportLabel(data, cardId)}
         size={48}
+        ratio={0.75}
         owned={slot.owned || slot.rental}
       />
       <div class="deck-section">

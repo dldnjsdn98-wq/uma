@@ -480,6 +480,9 @@ importers:
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../shell
+      '@uma/feature-skills':
+        specifier: workspace:*
+        version: link:../skills
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -663,6 +666,9 @@ importers:
       '@preact/signals':
         specifier: ^2.11.4
         version: 2.12.0(preact@10.29.8)
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
@@ -681,6 +687,9 @@ importers:
       '@uma/feature-planner':
         specifier: workspace:*
         version: link:../planner
+      '@uma/feature-training':
+        specifier: workspace:*
+        version: link:../training
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -714,6 +723,9 @@ importers:
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../factors
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../shell
@@ -1125,6 +1137,9 @@ importers:
       '@uma/feature-guides':
         specifier: workspace:*
         version: link:../guides
+      '@uma/feature-import':
+        specifier: workspace:*
+        version: link:../import
       '@uma/feature-planner':
         specifier: workspace:*
         version: link:../planner
@@ -1389,6 +1404,9 @@ importers:
       '@uma/capture':
         specifier: workspace:*
         version: link:../../packages/capture
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@uma/domain':
         specifier: workspace:*
         version: link:../../packages/domain

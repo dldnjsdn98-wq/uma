@@ -27,6 +27,8 @@ export const settingsSchema = z.object({
   bubbleCollapseSec: z.number().int().min(0).max(120),
   /** 안드로이드: 스킬 습득 화면의 목표 스킬 줄에 색 테두리 그리기(TRN-12). 기본 켜짐 */
   skillOutlines: z.boolean(),
+  /** 안드로이드: 화면 공유로 연결하면 게임으로 간다(T19b). 기본 켜짐 */
+  leaveOnConnect: z.boolean(),
 });
 
 export type AppSettings = z.infer<typeof settingsSchema>;
@@ -44,14 +46,16 @@ const v2Schema = v1Schema.extend({
   density: z.enum(['comfortable', 'compact']),
   sidebarCollapsed: z.boolean(),
 });
+/** v6: 연결하면 게임으로 가기 없음 */
+const v6Schema = settingsSchema.omit({ leaveOnConnect: true });
 /** v4·v5: 스킬 화면 테두리 없음. 칸은 같고 v4는 버블 기본값이 자동 펼침 */
-const v5Schema = settingsSchema.omit({ skillOutlines: true });
+const v5Schema = v6Schema.omit({ skillOutlines: true });
 /** v3: 색 모드 이름이 colorMode, + uiTheme (버블 설정 없음) */
 const v3Schema = v5Schema.omit({ bubbleAlert: true, bubbleCollapseSec: true });
 
 export const settingsStore = defineStore<AppSettings>({
   name: 'shell.settings',
-  version: 6,
+  version: 7,
   schema: settingsSchema,
   defaults: () => ({
     includeUnreleased: false,
@@ -64,6 +68,7 @@ export const settingsStore = defineStore<AppSettings>({
     bubbleAlert: 'badge',
     bubbleCollapseSec: 0,
     skillOutlines: true,
+    leaveOnConnect: true,
   }),
   migrations: {
     2: (prev) => ({ ...v1Schema.parse(prev), density: 'comfortable', sidebarCollapsed: false }),
@@ -80,5 +85,6 @@ export const settingsStore = defineStore<AppSettings>({
         : v;
     },
     6: (prev) => ({ ...v5Schema.parse(prev), skillOutlines: true }),
+    7: (prev) => ({ ...v6Schema.parse(prev), leaveOnConnect: true }),
   },
 });

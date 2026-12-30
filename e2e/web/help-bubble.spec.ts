@@ -20,6 +20,11 @@ const VIEWS: Record<string, View> = {
     title: '목표',
     trigger: async (main) => main.getByRole('button', { name: '새 목표' }).first(),
   },
+  '목표 > 수정': {
+    route: 'goal',
+    title: '목표',
+    trigger: async (main) => main.getByRole('button', { name: '수정', exact: true }),
+  },
   '목표 > 등급 이유': {
     route: 'goal',
     title: '목표',
@@ -35,7 +40,7 @@ const VIEWS: Record<string, View> = {
     title: '스킬 도감',
     trigger: async (main) => main.locator('.uma-table .skills-name').first(),
   },
-  가계도: { route: 'planner', title: '가계도' },
+  가계도: { route: 'planner', title: '최종 주자를 정하면' },
   '인자 평가': { route: 'factors', title: '인자 평가' },
   '인자 평가 > 기준': {
     route: 'factors',
@@ -46,10 +51,10 @@ const VIEWS: Record<string, View> = {
     },
   },
   '재획득 비교': { route: 'factors/reroll', title: '재획득 비교' },
-  '스킬 구입': { route: 'skill-budget', title: '스킬 구입' },
+  '스킬 구입': { route: 'skill-budget', title: '구입 화면을 가져오면' },
   '스킬 구입 > 후보': {
     route: 'skill-budget',
-    title: '스킬 구입',
+    title: '구입 화면을 가져오면',
     trigger: async (main, page) => {
       await main.getByRole('textbox', { name: '보유 Pt' }).fill('1,200');
       await main.getByRole('combobox', { name: '추가할 스킬' }).fill('코너 회복○');
@@ -58,19 +63,19 @@ const VIEWS: Record<string, View> = {
     },
   },
   '온존 계산': { route: 'stamina', title: '온존 계산' },
-  미래시: { route: 'future', title: '미래시' },
+  미래시: { route: 'future', title: '다음 픽업에서' },
   '미래시 > 픽업': {
     route: 'future',
-    title: '미래시',
+    title: '다음 픽업에서',
     trigger: async (main) => main.getByTestId('future-banner-row').first(),
   },
-  '미래시 > 보유 재화': {
+  '미래시 > 계산 조건': {
     route: 'future',
-    title: '미래시',
-    trigger: async (main) => main.getByTestId('future-open-state'),
+    title: '다음 픽업에서',
+    trigger: async (main) => main.getByTestId('future-open-state').getByRole('button'),
   },
   보관함: { route: 'screens', title: '보관함' },
-  영수증: { route: 'receipts', title: '영수증 합치기' },
+  영수증: { route: 'receipts', title: '스크롤한 사진을' },
   설정: { route: 'settings', title: '설정' },
 };
 
@@ -96,7 +101,9 @@ async function openView(page: Page, { route, title, trigger }: View): Promise<Lo
 
 /** 접힌 곳을 모두 편다. 편 곳 안에 또 접힌 곳이 있을 수 있다 */
 async function expandAll(root: Locator) {
-  const closed = root.locator('.uma-collapsible__trigger[aria-expanded="false"]:visible');
+  const closed = root.locator(
+    '.uma-collapsible__trigger[aria-expanded="false"]:visible, .uma-collapsible--row > button[aria-expanded="false"]:visible',
+  );
   while (await closed.count()) await closed.first().click();
   await settled(root);
 }

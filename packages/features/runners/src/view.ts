@@ -4,9 +4,10 @@ import type {
   CheckStatus,
   RunnerAnalysis,
   RunnerCheck,
+  RunnerGuide,
   RunnerStamina,
 } from '@uma/domain/runner-analysis';
-import type { StatKeyName } from '@uma/schema/goal';
+import type { Goal, StatKeyName } from '@uma/schema/goal';
 import type { IconName } from '@uma/schema';
 import type { BadgeTone } from '@uma/ui';
 import { m } from './messages.ts';
@@ -96,6 +97,34 @@ export function countByStatus(checks: readonly RunnerCheck[]): Record<CheckStatu
   return out;
 }
 
+/**
+ * 점검 결과 한 문장. 하나도 모르면 점검한 것처럼 말하지 않고 무엇을 하면 되는지 적는다
+ * @param review 사진에서 읽고 아직 확인하지 않은 값의 수
+ */
+export function headline(checks: readonly RunnerCheck[], review: number): string {
+  const { fail, unknown, pass } = countByStatus(checks);
+  const t = m.headline;
+  if (fail + pass === 0) return review > 0 ? t.photo(review) : t.empty;
+  if (fail > 0) return unknown > 0 ? t.shortUnknown(fail, unknown) : t.short(fail, fail + pass);
+  return unknown > 0 ? t.okUnknown(pass, unknown) : t.ok(pass);
+}
+
+/**
+ * 지금 할 일(화면의 주요 버튼): 읽은 값 확인 → 스킬 넣기 → 덱에서 카드 찾기 → 남은 빈 값.
+ * 모두 갖췄으면 null
+ * @param cards 덱에서 찾을 수 있는 스킬의 수
+ */
+export function nextStep(
+  { hasSkills, checks }: Pick<RunnerAnalysis, 'hasSkills' | 'checks'>,
+  review: number,
+  cards: number,
+): 'confirm' | 'fill' | 'cards' | null {
+  if (review > 0) return 'confirm';
+  if (!hasSkills) return 'fill';
+  if (cards > 0) return 'cards';
+  return checks.some((c) => c.status === 'unknown') ? 'fill' : null;
+}
+
 export interface CompareCell {
   text: string;
   /** 판정이 있는 줄만 */
@@ -107,8 +136,18 @@ export interface CompareRow {
   cells: readonly CompareCell[];
 }
 
+/** 핵심을 고른 곳(RUN-03) */
+export function basisText(kind: RunnerGuide['kind'] | null, pace: Goal['pace']): string {
+  const from = m.next.basisFrom;
+  return kind === 'common' ? from.common(m.paces[pace]) : from[kind ?? 'goal'];
+}
+
 /** 비교표(RUN-04). 점수나 순위는 만들지 않는다 */
-export function compareRows(list: readonly RunnerAnalysis[], names: SkillNames): CompareRow[] {
+export function compareRows(
+  list: readonly RunnerAnalysis[],
+  names: SkillNames,
+  pace: Goal['pace'],
+): CompareRow[] {
   const none: CompareCell = { text: m.compare.empty, status: null };
   const row = (key: string, label: string, cell: (a: RunnerAnalysis) => CompareCell) => ({
     key,
@@ -152,6 +191,15 @@ export function compareRows(list: readonly RunnerAnalysis[], names: SkillNames):
     ...stats,
     row('required', m.compare.required, (a) => count(a.coverage.required)),
     row('core', m.compare.core, (a) => count(a.coverage.core)),
+    // 주자마다 맞는 공략이 달라 핵심의 전체 수가 다를 수 있다
+    ...(list.some((a) => a.guideKind)
+      ? [
+          row('basis', m.compare.basis, (a) => ({
+            text: basisText(a.guideKind, pace),
+            status: null,
+          })),
+        ]
+      : []),
     row('trigger', m.compare.trigger, check('trigger', value)),
     row('aptitude', m.editor.aptitudes, check('aptitude', aptitude)),
     row('stamina', m.compare.stamina, check('stamina', stamina)),

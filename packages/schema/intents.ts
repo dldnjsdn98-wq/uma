@@ -65,15 +65,55 @@ export type IntentMap = {
    */
   'imports.setPaused': { payload: { paused: boolean }; result: void };
   /**
+   * 가져오기에서 본인 것으로 골라진 인자만 저장한다(T19b). 받는 쪽: import — T04, 보내는 쪽: 안드로이드 버블 패널(T19).
+   * - 사용자가 단추를 누른 자리에서만 보낸다. 앱 화면의 [반영]과 같은 규칙이고, 보유·돌파·계승 근원은 저장하지 않는다.
+   * - `saved`는 저장한 인자 수. 고른 것이 없거나 이미 반영하는 중이면 0. 하나도 저장하지 못하면 IntentError.
+   * - 여러 개체를 열어 봤으면 본인마다 개체 하나를 만든다. 그중 일부만 저장했으면 `failed: true`이고, 못 한 것은 남아 다시 보낼 수 있다.
+   * - 같은 연결에서 같은 본인을 다시 저장하면 앞에 저장한 인자까지 합친 새 개체로 바꾼다(앞 개체는 지운다). `saved`는 이번에 더한 수다.
+   *   사용자가 앞 개체를 고쳤거나 쓰고 있으면 바꾸지 않고 `edited: true`이고, 새 줄은 검토 목록에 남는다(앱에서 [반영]하면 따로 만든다). 화면은 옮기지 않는다.
+   */
+  'imports.applyFactors': {
+    payload: Record<string, never>;
+    result: { saved: number; individualIds: string[]; failed?: boolean; edited?: boolean };
+  };
+  /**
+   * 버블에서 마지막으로 저장한 인자를 되돌린다(T19b). 받는 쪽: import — T04, 보내는 쪽: 안드로이드 버블 패널(T19).
+   * - 만든 개체를 지우고 읽은 줄을 검토 목록에 되살린다. 앞 개체에 더한 저장이었으면 앞의 모습으로 바꾼다(id는 달라진다).
+   * - 사용자가 고쳤거나 쓰고 있는 개체는 그대로 두고 `kept`로 센다. 되돌릴 것이 없으면 둘 다 0.
+   */
+  'imports.undoApplyFactors': {
+    payload: Record<string, never>;
+    result: { removed: number; kept: number };
+  };
+  /**
    * 인자 개체 등록. 받는 쪽: factors — T12
-   * - 새 개체를 "확인 전"으로 만든다(인자는 모두 reviewed=false, 이름은 사전 정식명 후보로만 보정).
+   * - 새 개체를 "확인 전"으로 만든다(이름은 사전 정식명 후보로만 보정). 인자는 `confirmed: true`인 줄만 확인한 것으로 두고
+   *   나머지는 reviewed=false다. '전체 목록 확인'은 언제나 받는 쪽에서 사용자가 한다.
+   * - `cardId`: 이 개체의 육성 카드 id. 확실히 알 때만 보낸다(D347). 가계도와 부모 연결이 쓴다. 형식이 틀리면 버린다.
    * - `images`는 받는 쪽이 `factors:<개체 id>`로 retain한다(보낸 쪽은 자기 참조를 그대로 둬도 된다).
-   * - `source`: 'capture' | 'training' | 'screens' | 'receipts' 등(40자 이하). `name`이 없으면 기본 이름.
+   * - `source`: 'capture' | 'training' | 'screens' | 'receipts' 등(40자 이하). `name`이 없으면 `cardId`의 카드 이름(겹치면 번호), 그것도 모르면 기본 이름.
    * - 화면 이동은 하지 않는다. 편집기는 `#/factors/<individualId>`.
    */
   'factors.addIndividual': {
-    payload: { images?: MediaId[]; factors?: FactorEntryInput[]; source: string; name?: string };
+    payload: {
+      images?: MediaId[];
+      factors?: FactorEntryInput[];
+      source: string;
+      name?: string;
+      cardId?: string;
+    };
     result: { individualId: string };
+  };
+  /**
+   * 방금 `factors.addIndividual`로 등록한 개체 되돌리기. 받는 쪽: factors — T12, 보내는 쪽: import(T04)
+   * - 이번 실행에서 등록했고 그 뒤로 한 번도 저장하지 않은 개체만 지운다. 이미 없으면 `removed: true`.
+   * - 지우지 않고 `removed: false`: 직접 등록한 개체, 저장한 개체, 키운 정보가 연결된 개체, 다른 개체의 부모,
+   *   편집기나 임시 입력에 있는 개체, 다른 기능이 쓰고 있다고 알린 개체(`keepIndividualsUsed`), 앱을 다시 켠 뒤.
+   * - 사진은 이 개체의 참조만 놓는다. 화면은 옮기지 않는다.
+   */
+  'factors.undoAddIndividual': {
+    payload: { individualId: string };
+    result: { removed: boolean };
   };
   /**
    * 읽은 재획득 회차 넘기기(FAC-11). 받는 쪽: factors — T12, 보내는 쪽: 화면 인식(T04)
@@ -106,7 +146,8 @@ export type IntentMap = {
    *   `factorRaisings.byId(id)`로 먼저 보고 묻고, 무엇이 남는지는 `factorRaisings.preview(id, raising)`으로 본다.
    * - `parents`는 카드 id가 아니라 인자 개체 id다. 저장된 개체가 아니면 그 칸은 비운다.
    * - 모르는 칸은 null, 힌트를 모르면 빈 배열.
-   * - 없는 개체, 자기 자신이 부모인 경우, 형식이 틀린 값은 IntentError. 개체는 바꾸지 않고 화면도 옮기지 않는다.
+   * - 없는 개체, 자기 자신이 부모인 경우, 형식이 틀린 값은 IntentError. 화면은 옮기지 않는다.
+   * - 개체의 육성 카드(`cardId`)가 비어 있고 `trainee`를 알면 그 카드로 채운다(D347). 개체의 다른 값은 바꾸지 않는다.
    */
   'factors.linkRaising': {
     payload: { individualId: string; raising: FactorRaisingInput };
@@ -156,6 +197,23 @@ export type IntentMap = {
    * 인식 중이 아니면 아무 일도 하지 않는다(imports.setPaused와 같은 모양)
    */
   'training.setPaused': { payload: { paused: boolean }; result: void };
+  /**
+   * 이번 턴의 상황을 사용자의 API 키로 AI에게 묻는다(TRN-17). 받는 쪽: training — T15.
+   * - 보내는 쪽: 안드로이드 버블의 [AI에게 물어보기](T19)뿐. **사용자가 단추를 누른 자리에서만 보낸다**: 인터넷으로 나가고 요금이 든다.
+   * - 키·동의·모델이 없거나, 이미 기다리는 중이거나, 답을 받은 뒤 달라진 값이 없으면 아무 일도 하지 않는다. 답을 기다리지 않고 끝난다(답은 오버레이 내용으로 간다).
+   */
+  'training.askAi': { payload: Record<string, never>; result: void };
+  /**
+   * 버블 패널에서 누른 단추(T19b). 받는 쪽: training — T15. 보내는 쪽: 안드로이드 패널(T19).
+   * - `type`: 오버레이의 `onAction`이 준 문자열 그대로. 뒤에 대상이 붙을 수 있으니(`result-send:<대상>`) 보내는 쪽이 이름을 가리지 않는다.
+   *   모르는 이름이거나 그사이 제안이 사라졌으면 아무 일도 하지 않는다. 결과는 오버레이 내용으로 간다.
+   */
+  'training.overlayAction': { payload: { type: string }; result: void };
+  /**
+   * 육성 도우미로 가서 게임 화면 연결을 시작한다(T19b). 받는 쪽: training — T15. 보내는 쪽: 안드로이드의 빠른 설정 타일·바로 가기(T19).
+   * [게임 화면 연결] 단추와 같은 함수다: 화면 공유 허락은 시스템이 묻고, 이미 연결했거나 연결하는 중이면 아무 일도 하지 않는다.
+   */
+  'training.connect': { payload: Record<string, never>; result: void };
   /** 새로 육성할 개체의 인자작 덱 설계. 받는 쪽: deck — T07 */
   /**
    * - mainDeck(선택, GDE-03): 본육성 덱 제안 6칸(5 = 대여, 빈 칸 null). 덱의 본육성 덱이 비어 있을 때만 적용한다.

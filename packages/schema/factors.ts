@@ -115,7 +115,7 @@ export const FactorEntry = z.object({
 export type FactorEntry = z.infer<typeof FactorEntry>;
 
 /**
- * `factors.addIndividual` intent로 넘기는 인자. 받는 쪽이 id·확인 상태를 정한다(항상 확인 전).
+ * `factors.addIndividual` intent로 넘기는 인자. 받는 쪽이 id를 정하고, 확인 전으로 넣는다(`confirmed`만 예외).
  * 화면 인식(T04)·육성 도우미(T15)는 카드 색(colorCategory)·위치·원문을 같이 줄 수 있다.
  */
 export const FactorEntryInput = FactorEntry.pick({
@@ -125,7 +125,15 @@ export const FactorEntryInput = FactorEntry.pick({
   raw: true,
   confidence: true,
   position: true,
-}).partial({ stars: true });
+})
+  .partial({ stars: true })
+  .extend({
+    /**
+     * 보내는 쪽 화면에서 사용자가 이 줄의 이름과 별을 직접 보고 맞다고 했다. 앱이 읽은 값이나 일치도만으로 켜지 않는다.
+     * `factors.addIndividual`만 쓰고(재획득 회차는 보지 않음), 이름을 사전 이름으로 고치게 되면 확인 전으로 둔다.
+     */
+    confirmed: z.boolean().optional(),
+  });
 export type FactorEntryInput = z.infer<typeof FactorEntryInput>;
 
 /** 합성본(영수증 합치기 결과). 있으면 원본 대신 합성본 한 장으로 인식한다(FAC-02) */

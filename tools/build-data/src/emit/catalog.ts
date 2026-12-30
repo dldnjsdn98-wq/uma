@@ -1,10 +1,11 @@
 /** 카탈로그: characters·cards·supports */
 import * as S from '@uma/schema/data';
 import type { FileMeta, KrJpOffsetModel } from '@uma/schema/data';
-import { makeKrEstimator } from '@uma/data/server-date';
+import type { FanGoalsSource } from '../collect/fan-goals';
 import { buildCatalog, type CatalogOutput } from '../steps/catalog';
+import { addFanGoals } from '../steps/fan-goals';
 import { applyOverrides } from '../steps/overrides';
-import { GT, UT, kstDay, legacy, optionalSource, type BuildContext } from './context';
+import { GT, UT, kstDay, legacy, optionalSource, source, type BuildContext } from './context';
 
 /** supports.json은 한국 이벤트 스킬을 합친 뒤에 쓴다(emitSupports) */
 export function emitCatalog(
@@ -19,12 +20,14 @@ export function emitCatalog(
   const presence = optionalSource('kr-presence.json');
   const cat = buildCatalog({ catalog, ko, skills, releases, model, presence });
   warnings.push(...cat.warnings);
-  applyOverrides(
-    overrides,
-    { card: cat.cards, support: cat.supports },
-    warnings,
-    makeKrEstimator(model),
-  );
+  applyOverrides(overrides, { card: cat.cards, support: cat.supports }, warnings);
+  // 미출시로 확인한 카드는 저절로 풀리지 않는다. 한국 목록에 올라오면 알린다
+  const listed = new Set<string>([...(presence?.cards ?? []), ...(presence?.supports ?? [])]);
+  for (const x of [...cat.cards, ...cat.supports])
+    if (x.dates.krUnreleased && listed.has(x.id))
+      warnings.push(
+        `${x.id}: 한국 미출시로 확인했는데 인벤 한국 목록(${presence.checkedAt})에 있음. 나왔으면 overrides에서 지우세요`,
+      );
 
   const catMeta: FileMeta = {
     sources: [
@@ -49,10 +52,17 @@ export function emitCatalog(
         : []),
     ],
   };
+  const goals = source('fan-goals.json') as FanGoalsSource;
   emit('characters.json', S.CharactersFile, {
     schemaVersion: 1,
-    meta: catMeta,
-    items: cat.characters,
+    meta: {
+      ...catMeta,
+      sources: [
+        ...catMeta.sources,
+        { name: `${GT} 육성 목표(팬 수)`, url: goals.source, checkedAt: goals.collectedAt },
+      ],
+    },
+    items: addFanGoals(cat.characters, goals),
   });
   emit('cards.json', S.CardsFile, { schemaVersion: 1, meta: catMeta, items: cat.cards });
   return { cat, catMeta };

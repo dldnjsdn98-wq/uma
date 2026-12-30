@@ -1,4 +1,4 @@
-import { expect, type FileChooser, type Page } from '@playwright/test';
+import { expect, type FileChooser, type Locator, type Page } from '@playwright/test';
 
 /** 여러 e2e가 함께 쓰는 화면 조작과 저장소 읽기. 화면마다 다른 확인은 각 spec에 둔다. */
 
@@ -43,16 +43,45 @@ export const storedRecord = <T = Record<string, unknown>>(page: Page, store: str
     store,
   ) as Promise<T | undefined>;
 
+/** 목표 화면에서 새 목표 창을 연다. 창은 대회, 각질, 우마무스메를 한 번에 하나씩 묻는다 */
+export async function openNewGoal(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: '새 목표' }).first().click();
+  return page.getByRole('dialog', { name: '새 목표' });
+}
+
+/** 1단계: 지난 대회까지 있는 목록에서 고른다 */
+export async function chooseCompetition(dialog: Locator, competitionId: string) {
+  await dialog.getByRole('button', { name: '지난 대회까지 모두 보기' }).click();
+  await dialog.getByLabel('대회').selectOption(competitionId);
+  await dialog.getByRole('button', { name: '이 대회로 정하기' }).click();
+}
+
+/** 2단계: 각질을 고르고(안 주면 처음 값 그대로) 우마무스메를 묻는 단계로 간다 */
+export async function choosePace(dialog: Locator, pace?: string) {
+  if (pace)
+    await dialog
+      .getByRole('radiogroup', { name: '각질' })
+      .getByRole('radio', { name: pace, exact: true })
+      .click();
+  await dialog
+    .getByRole('button', { name: /^(대도주|도주|선행|선입|추입)(으로|로) 정하기$/ })
+    .click();
+  await expect(dialog.getByTestId('runner-picker')).toBeVisible();
+}
+
 /**
  * 목표 화면에서 대회 목표를 새로 만들고 저장이 끝날 때까지 기다린다. 상단 칩은 저장보다 먼저 바뀌므로,
  * 칩만 보고 새로고침하면 목표가 사라질 수 있다(#275). 대화상자는 저장이 끝나야 닫힌다.
  */
 export async function saveNewGoal(page: Page, competitionId: string, name?: string) {
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const dialog = page.getByRole('dialog', { name: '새 목표' });
-  await dialog.getByLabel('대회').selectOption(competitionId);
-  if (name) await dialog.getByLabel('이름').fill(name);
-  await dialog.getByRole('button', { name: '저장' }).click();
+  const dialog = await openNewGoal(page);
+  await chooseCompetition(dialog, competitionId);
+  await choosePace(dialog);
+  if (name) {
+    await dialog.getByRole('button', { name: '이름과 가치 기준' }).click();
+    await dialog.getByLabel('이름').fill(name);
+  }
+  await dialog.getByRole('button', { name: '이 목표로 정하기' }).click();
   if (name) await expect(page.getByTestId('goal-chip')).toContainText(name);
   await expect(dialog).toBeHidden();
 }

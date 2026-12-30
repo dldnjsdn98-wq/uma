@@ -149,8 +149,7 @@
   height: var(--uma-topbar-h);
   padding: 0 var(--uma-space-4) 0 var(--uma-space-6);
   border-bottom: 1px solid var(--uma-line);
-  background: color-mix(in srgb, var(--uma-bg) 90%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--uma-bg);
   z-index: var(--uma-z-nav);
 }
 .uma-shell-top__brand {
@@ -228,6 +227,13 @@
 .uma-shell-search:hover {
   border-color: var(--uma-line-strong);
   color: var(--uma-text-muted);
+}
+@media (pointer: coarse) {
+  .uma-shell-search {
+    justify-content: center;
+    min-width: var(--uma-touch-min);
+    height: var(--uma-touch-min);
+  }
 }
 .uma-shell-search__text {
   flex: 1;

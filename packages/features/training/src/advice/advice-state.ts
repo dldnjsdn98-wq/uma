@@ -9,18 +9,27 @@ import {
   markComparison,
   scenarioPlan,
   shortfalls,
+  specialReady,
   trainingAdvice,
   type AdviceGroup,
   type AdviceInput,
 } from '@uma/domain/training-advice';
 import { activeGimmicks } from '@uma/domain/guides';
-import { latestTurn, resolveScenario } from '@uma/domain/training';
+import {
+  DEBUT_TURN,
+  latestTurn,
+  racesInRow,
+  resolveScenario,
+  STAT_KEYS,
+} from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
-import { cover, eventHeld, hudRead, stalled } from '../frame-watch.ts';
+import { eventHeld, hudCovered, hudRead, stalled } from '../frame-watch.ts';
 import { excludedKin, factorRun, missingRaw } from '../missing-state.ts';
 import { gradeOf } from '../model.ts';
+import { aptitudesNow } from '../run-aptitudes.ts';
+import { skillBonusOf } from '../skill-bonus-data.ts';
 import {
   activeId,
   activeLog,
@@ -31,8 +40,8 @@ import {
   settings,
   state,
 } from '../state.ts';
-import { menuReads, settleTrainingMenu } from './menu-reads.ts';
-import { planViews, type AdviceView } from './view.ts';
+import { menuReads, settleTrainingMenu, specialGains, specialReading } from './menu-reads.ts';
+import { planViews, type AdviceView, type AdviceWait } from './view.ts';
 
 /** 사용자가 끈 추천 종류 */
 export const adviceOff = computed<ReadonlySet<AdviceGroup>>(() => {
@@ -85,11 +94,21 @@ effect(() => {
 const turnNow = computed(() => {
   if (!hudRead.value) return null;
   const t = latestTurn(state.value);
-  return cover.value === 'hud' && t?.turn !== readTurn.value ? null : t;
+  return hudCovered.value && t?.turn !== readTurn.value ? null : t;
 });
 
 /** 이벤트 화면에서는 선택지가 먼저다 */
 const onEvent = computed(() => screenKind.value === 'training-event' || eventHeld.value);
+
+/** 육성마의 팬 수 목표. 시나리오를 모르거나 시나리오가 목표를 따로 정하면 쓰지 않는다 */
+const fanGoals = computed(() => {
+  const { scenario, trainee } = state.value.deck;
+  const found = resolveScenario(scenario, scenarios.value);
+  const card = trainee ? catalog.value?.card(trainee) : undefined;
+  return found && !found.ownGoals && card
+    ? catalog.value?.character(card.characterId)?.fanGoals
+    : undefined;
+});
 
 /** 추천에 쓰는 값. 보일 때가 아니면 null */
 export const adviceInput = computed<AdviceInput | null>(() => {
@@ -112,18 +131,23 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     tiers: tiers.value,
     events: deckEvents.value?.index ?? null,
     menus: menuReads.value,
+    specialReading: specialReading.value,
+    specialGains: adviceOff.value.has('scenario') ? null : specialGains.value,
     missing: missingRaw.value,
+    racesInRow: racesInRow(s),
     factorRun: factorRun.value,
     excluded: excludedKin.value,
+    skillBonus: skillBonusOf(s.deck.supports),
     support: (id) => catalog.value?.support(id),
     races: races.value,
-    // 추천 선택을 모두 숨긴 기믹은 카드도 나오지 않는다(`gimmickCards`)
+    fanGoals: fanGoals.value,
+    // 추천 선택을 모두 숨긴 기믹은 카드도 나오지 않는다(`gimmickCards`). 마감을 미리 알리는 것은 이번 턴의 공략이 아니다
     gimmicks: activeGimmicks(scenarioGimmicks.value ?? [], {
       scenarioId,
       turn: turn && turn.turn > 0 ? turn.turn : null,
       screen: null,
-    }).filter((g) => g.choices.length > 0),
-    aptitudes: (s.deck.trainee && catalog.value?.card(s.deck.trainee)?.aptitudes) || null,
+    }).filter((g) => g.choices.length > 0 && !g.deadline),
+    aptitudes: aptitudesNow.value?.values ?? null,
   };
 });
 
@@ -140,7 +164,9 @@ effect(() => {
 export const compareNow = computed(() => {
   const i = adviceInput.value;
   if (!i?.turn || adviceOff.value.has('compare')) return null;
-  const c = compareTrainings(menuReads.value, shortfalls(i));
+  const ready = !adviceOff.value.has('scenario') && specialReady(i);
+  const special = i.specialGains ?? (ready ? 'ready' : null);
+  const c = compareTrainings(menuReads.value, shortfalls(i), special);
   return c && markComparison(c, i, adviceOff.value);
 });
 
@@ -165,3 +191,24 @@ export const adviceNow = computed<AdviceView[]>(() =>
       })
     : [],
 );
+
+/** 추천한 훈련이나 섬 특훈으로 오르는 양. 눌러 보며 읽은 그대로다 */
+export const pickGains = computed<readonly (number | null)[] | null>(() => {
+  const pick = planNow.value?.pick;
+  if (pick?.kind === 'training')
+    return menuReads.value.find((r) => r.selected === pick.facts.stat)?.gains ?? null;
+  return pick?.kind === 'special' ? (specialGains.value?.gains ?? null) : null;
+});
+
+/** 훈련을 권하는 종류. 모두 끄면 눌러 봐도 추천이 없다 */
+const PICKS_TRAINING: readonly AdviceGroup[] = ['stats', 'bond', 'hints', 'scenario', 'skills'];
+
+/** 추천이 없는 까닭. 추천을 껐거나 지금 화면을 읽지 못하면 말하지 않는다 */
+export const waitNow = computed<AdviceWait | null>(() => {
+  const turn = adviceInput.value?.turn;
+  if (PICKS_TRAINING.every((g) => adviceOff.value.has(g))) return null;
+  if (!turn || turn.turn <= 0 || !planNow.value || planNow.value.pick) return null;
+  const seen = new Set(menuReads.value.map((r) => r.selected)).size;
+  if (turn.turnsLeft === 0 || (turn.turn === DEBUT_TURN && !seen)) return 'race';
+  return !seen ? 'press' : seen < STAT_KEYS.length ? 'more' : 'none';
+});

@@ -91,6 +91,7 @@ export const data: DeckData = {
   performance: supports.map((s) => perf(s.id)),
   guides: [],
   skillOptions: new Map(),
+  skillBonus: new Map(),
 };
 const valuation = (
   skillId: string,

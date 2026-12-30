@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -33,6 +34,8 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import kr.gongbang.uma.R
 import kr.gongbang.uma.overlay.OverlayController
+import kr.gongbang.uma.quick.GameFront
+import kr.gongbang.uma.quick.QuickStart
 
 /**
  * 기기 정보·권한 상태·설정 화면 열기·파일 저장(시스템 문서 창)·알림(@uma/platform AndroidDeviceBridge).
@@ -50,6 +53,31 @@ class DevicePlugin : Plugin() {
             return false
         }
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    /** 타일과 바로 가기로 앞에 왔다(T19b). 화면 공유 허락은 앞에 있을 때만 물을 수 있어 이때 알린다 */
+    override fun handleOnResume() {
+        if (QuickStart.waiting) notifyListeners("quickStart", JSObject())
+    }
+
+    /** 기다리던 '연결해 줘'를 가져간다(한 번만) */
+    @PluginMethod
+    fun takeQuickStart(call: PluginCall) {
+        call.resolve(JSObject().put("connect", QuickStart.take()))
+    }
+
+    /** 게임을 연다. 게임을 찾지 못하면 앱을 뒤로 보내 바로 앞에 쓰던 앱이나 홈이 보인다(GameFront) */
+    @PluginMethod
+    fun leaveApp(call: PluginCall) {
+        val a = activity
+        a.runOnUiThread {
+            val left = GameFront.go(
+                front = a.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                open = { GameFront.open({ GameFront.launchIntent(a) }, a::startActivity) },
+                back = { a.moveTaskToBack(true) },
+            )
+            call.resolve(JSObject().put("left", left))
+        }
     }
 
     private fun batteryUnrestricted(): Boolean =

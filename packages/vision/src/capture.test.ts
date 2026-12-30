@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LimitBreakSpec, NormRect, ScreenProfile } from '@uma/schema/capture';
-import type { RgbaImage } from './image.ts';
+import type { Rect, RgbaImage } from './image.ts';
 import { classifyScreen, detectGameArea, normRect, regionStats, selectProfile } from './screen.ts';
 import { limitBreakFromMarks, readLimitBreak, readLimitBreakNear } from './limit-break.ts';
 import { createTracker, estimateScroll, majorityVote, scrollSample } from './track.ts';
@@ -152,6 +152,93 @@ describe('screen', () => {
     const panel = { x: 70, y: 20, width: 60, height: 16 };
     expect(classifyScreen(img, area, twin, { occluded: [panel] }).kind).toBe('other');
   });
+  describe('가르는 띠가 패널에 가렸을 때(D369)', () => {
+    const area = { x: 0, y: 0, width: 200, height: 400 };
+    const shared: ScreenProfile['screens'][number]['probes'] = [
+      { at: [0.04, 0.03, 0.1, 0.02], color: [122, 199, 6], tolerance: 36 },
+      { at: [0.35, 0.42, 0.05, 0.02], color: [142, 211, 7], tolerance: 36 },
+      { at: [0.33, 0.92, 0.06, 0.02], color: [236, 234, 240], tolerance: 30 },
+    ];
+    /** 두 상세 화면은 위쪽의 넓은 초록 띠 하나만 다르다 */
+    const details: ScreenProfile = {
+      ...profile,
+      screens: [
+        {
+          kind: 'factor-detail',
+          probes: [
+            ...shared,
+            { at: [0.05, 0.24, 0.9, 0.02], color: [140, 216, 74], tolerance: 30 },
+          ],
+        },
+        { kind: 'support-detail', probes: shared },
+      ],
+    };
+    const DARK: Rgb = [36, 46, 32];
+    const screen = (band: boolean, panel?: Rect) => {
+      const img = canvas(200, 400, [250, 248, 250]);
+      fill(img, 4, 8, 30, 16, [122, 199, 6]);
+      fill(img, 66, 160, 20, 24, [142, 211, 7]);
+      fill(img, 60, 360, 30, 24, [236, 234, 240]);
+      if (band) fill(img, 10, 86, 180, 26, [140, 216, 74]);
+      if (panel) fill(img, panel.x, panel.y, panel.width, panel.height, DARK);
+      return img;
+    };
+    const kind = (img: RgbaImage, panel: Rect, keep?: 'factor-detail') =>
+      classifyScreen(img, area, details, { occluded: [panel], ...(keep && { keep }) });
+    const wide = { x: 4, y: 80, width: 192, height: 120 };
+    const narrow = { x: 18, y: 80, width: 164, height: 120 };
+
+    it('띠의 양옆이 보이면 그것으로 정한다', () => {
+      expect(kind(screen(true, narrow), narrow).kind).toBe('factor-detail');
+      // 띠가 없는 화면은 틀린 것이 아니라 모르는 것이다: 서포트 상세로 단정하지 않는다
+      const r = kind(screen(false, narrow), narrow);
+      expect(r.kind).toBe('other');
+      expect([...(r.blocked ?? [])].sort()).toEqual(['factor-detail', 'support-detail']);
+    });
+    it('남은 부분이 뚜렷이 다르면 직전 화면이어도 잇지 않는다', () => {
+      expect(kind(screen(true, narrow), narrow, 'factor-detail').kind).toBe('factor-detail');
+      expect(kind(screen(false, narrow), narrow, 'factor-detail').kind).toBe('other');
+    });
+    it('다 가렸으면 정하지 않고 무엇일 수 있는지 알린다. 직전에 보던 화면이면 잇는다', () => {
+      const r = kind(screen(true, wide), wide);
+      expect(r.kind).toBe('other');
+      expect([...(r.blocked ?? [])].sort()).toEqual(['factor-detail', 'support-detail']);
+      expect(kind(screen(true, wide), wide, 'factor-detail').kind).toBe('factor-detail');
+      // 보이는 탐침이 틀리면 직전 화면이어도 잇지 않는다
+      const other = canvas(200, 400, [250, 248, 250]);
+      expect(kind(other, wide, 'factor-detail')).toMatchObject({ kind: 'other' });
+      expect(kind(other, wide, 'factor-detail').blocked).toBeUndefined();
+    });
+    it('두 화면이 함께 쓰는 탐침만 가렸으면 그대로 정한다', () => {
+      const low = { x: 20, y: 340, width: 160, height: 60 };
+      expect(kind(screen(true, low), low).kind).toBe('factor-detail');
+      expect(kind(screen(false, low), low).kind).toBe('support-detail');
+    });
+    it('분석기: 패널을 펴는 사이 어긋난 프레임은 넘기고, 다른 화면이 이어지면 잊는다', async () => {
+      const a = createFrameAnalyzer({
+        matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+        templates: async () => [],
+      });
+      const norm: NormRect = [wide.x / 200, wide.y / 400, wide.width / 200, wide.height / 400];
+      const see = async (img: RgbaImage, panel = true) =>
+        (await a.ingest(img, { profiles: [details], ...(panel && { occlusions: [norm] }) })).kind;
+      const covered = screen(true, wide);
+      // 처음부터 가렸으면 모른다
+      expect(await see(covered)).toBe('other');
+      expect(await see(screen(true), false)).toBe('factor-detail');
+      // 패널은 그려졌는데 자리는 아직 모른다 → 다음 프레임부터 잇는다
+      const mid = canvas(200, 400, DARK);
+      expect(await see(mid, false)).toBe('other');
+      expect(await see(covered)).toBe('factor-detail');
+      expect(await see(covered)).toBe('factor-detail');
+      for (let i = 0; i < 3; i++) expect(await see(mid, false)).toBe('other');
+      expect(await see(covered)).toBe('other');
+      // 일시정지 뒤에는 잇지 않는다
+      expect(await see(screen(true), false)).toBe('factor-detail');
+      a.reset({ keepCalibration: true });
+      expect(await see(covered)).toBe('other');
+    });
+  });
   it('regionStats·normRect', () => {
     const img = canvas(10, 10, [0, 0, 0]);
     fill(img, 0, 0, 5, 10, [255, 255, 255]);
@@ -236,6 +323,29 @@ describe('estimateScroll', () => {
         scrollSample(a, { x: 0, y: 0, width: 240, height: 300 }),
       ).dy,
     ).toBe(0);
+  });
+  it('제자리에 멈춘 패널은 빼고 잰다(D369)', () => {
+    const r = { x: 0, y: 0, width: 240, height: 300 };
+    const panel = { x: 10, y: 20, width: 220, height: 170 };
+    const face = pattern(panel.width, panel.height, 11);
+    const shot = (y: number) => {
+      const img = window(list, y, 300);
+      for (let j = 0; j < panel.height; j++)
+        img.data.set(
+          face.data.subarray(j * panel.width * 4, (j + 1) * panel.width * 4),
+          ((j + panel.y) * 240 + panel.x) * 4,
+        );
+      return img;
+    };
+    const at = (occluded: Rect[]) =>
+      estimateScroll(
+        scrollSample(shot(100), r, 240, occluded),
+        scrollSample(shot(130), r, 240, occluded),
+      );
+    expect(at([]).dy).toBeCloseTo(0, 0);
+    const e = at([panel]);
+    expect(e.ok).toBe(true);
+    expect(Math.abs(e.dy - 30)).toBeLessThan(0.25);
   });
   it('평평한 화면은 믿을 수 없음', () => {
     const flat = scrollSample(canvas(240, 300), { x: 0, y: 0, width: 240, height: 300 });
@@ -327,7 +437,7 @@ describe('factor cards', () => {
       [1, 2, 'white', false],
     ]);
     expect(cards[0]!.name.y).toBeLessThan(90);
-    const bin = binarizeFactorName(img, cards[0]!.name, true);
+    const bin = binarizeFactorName(img, cards[0]!.name, cards[0]!);
     expect(bin.width).toBe(cards[0]!.name.width * 2 + 20);
     // 잉크(검정) 픽셀이 있다
     let ink = 0;

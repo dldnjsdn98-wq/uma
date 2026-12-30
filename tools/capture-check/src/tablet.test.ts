@@ -112,13 +112,38 @@ describe('태블릿 실기기 프레임: 화면 판별', () => {
     }
     expect(got).toEqual(KINDS);
   }, 60_000);
+
+  it('육성 시작: 처음 자리의 패널에 가려도 서포트 상세와 헷갈리지 않는다', async () => {
+    const img = await load('tablet_start.jpg');
+    const { width: W, height: H } = img;
+    // PanelPlace.kt의 처음 자리: 게임 폭 u의 0.86배, 위 0.41u, 아래 가운데에서 0.115u 위
+    const u = Math.min(W, (H * 9) / 16);
+    const y = 0.41 * u;
+    const panel = { x: (W - 0.86 * u) / 2, y, w: 0.86 * u, h: H / 2 - 0.115 * u - y };
+    const data = new Uint8ClampedArray(img.data);
+    for (let j = Math.round(panel.y); j < Math.round(panel.y + panel.h); j++)
+      for (let i = Math.round(panel.x); i < Math.round(panel.x + panel.w); i++)
+        data.set([36, 46, 32, 255], (j * W + i) * 4);
+    const info = await createFrameAnalyzer({
+      matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+      templates: async () => [],
+    }).ingest(
+      { ...img, data },
+      {
+        profiles,
+        manualArea: null,
+        occlusions: [[panel.x / W, panel.y / H, panel.w / W, panel.h / H]],
+      },
+    );
+    expect(info.kind).toBe('training-start');
+  });
 });
 
 describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드', () => {
   const ocr = nodeOcr();
   afterAll(() => ocr.dispose());
 
-  it("실전 메인: 스탯·Pt를 읽고 남은 턴은 '없음'(앞 화면의 숫자도 남지 않는다)", async () => {
+  it('실전 메인: 스탯·Pt를 읽고 남은 턴은 0이다(앞 화면의 숫자는 남지 않는다, D332)', async () => {
     const w = truth.hud['tablet_hud_race.jpg']!;
     const race = await load('tablet_hud_race.jpg');
     const events = await run([await load('tablet_hud_left02.jpg'), race, race], ocr);
@@ -126,7 +151,7 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
     // 같은 화면을 다시 읽으면 값은 같고 새로 읽은 횟수(agree)만 늘어 사건이 더 나올 수 있다
     expect(turns.length).toBeGreaterThan(1);
     expect(turns[0]).toBe(2);
-    expect(turns.slice(1).every((t) => t === null)).toBe(true);
+    expect(turns.slice(1).every((t) => t === 0)).toBe(true);
     const hud = last(events, 'training-hud');
     expect(hud.stats).toEqual(w.stats);
     expect(hud.skillPt).toBe(w.skillPt);
@@ -159,8 +184,7 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
   const want = (file: string) =>
     truth.skills[file]!.rows.filter((r) => r.name).map((r) => ({
       sure: true,
-      // 영문 이름은 한글 글자 인식(tesseract kor)으로 읽지 못한다. 표시만 본다
-      name: r.owned ? null : dot(r.name),
+      name: dot(r.name),
       hintLv: r.owned ? null : r.hintLv,
       cost: r.owned ? null : r.pt,
       acquired: r.owned ?? false,
@@ -222,10 +246,10 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
       }
     >;
   };
-  /** 영문 이름은 읽지 못하므로 자리와 값만 본다 */
   const wantBrief = (file: string) =>
     brief.skills[file]!.rows.map(({ name, hintLv, cost, acquired }) => ({
-      ...(/[가-힣]/.test(name) ? { name, sure: true } : {}),
+      name,
+      sure: true,
       hintLv,
       cost,
       acquired: acquired ?? false,
@@ -284,15 +308,15 @@ describe.skipIf(!hasKoreanFont)('태블릿 실기기 프레임: 글자·카드',
     expect([...keys(0, 3)].filter((k) => keys(3, 6).has(k))).toEqual([]);
   }, 300_000);
 
-  it('육성 시작: 육성마·SSR 서포트·부모·시나리오 이름', async () => {
+  it('육성 시작: 육성마·서포트(SSR·SR)·부모·시나리오 이름', async () => {
     const img = await load('tablet_start.jpg');
     const e = last(await run([img], ocr), 'training-start');
     expect(e.trainee[0]?.id).toBe('107702');
-    // 둘째·셋째 칸은 SR: 대조할 그림(ORB)이 SSR만 있어 비운다. 엉뚱한 카드를 넣지 않는지 본다
+    // 둘째·셋째 칸은 SR(D353)
     expect(e.supports.map((s) => s[0]?.id ?? null)).toEqual([
       '30179',
-      null,
-      null,
+      '20037',
+      '20089',
       '30032',
       '30215',
       '30257',

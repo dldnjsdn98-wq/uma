@@ -9,6 +9,7 @@
     "snapshot": "tsx src/cli.ts snapshot",
     "assets": "tsx src/cli.ts assets",
     "vision": "tsx src/cli.ts vision",
+    "vision:low": "tsx src/cli.ts vision-low",
     "test": "vitest run",
     "collect": "tsx src/cli.ts collect",
     "fit-heuristic": "tsx src/cli.ts fit-heuristic",

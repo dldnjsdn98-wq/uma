@@ -1,5 +1,6 @@
 /**
  * 골든 대조: 새 조건 판정(@uma/domain/conditions)이 legacy compatibility와 같은 결과를 내는지.
+ * 한국 서버의 조정(D358)으로 발동 조건이 바뀐 스킬은 골든을 만든 때의 조건으로 되돌려 견준다.
  * 1) 현행 동작 재현(근간 거리 키 오타·디버프 분류 없음·분기 사이 선후 모름)으로 바꾸면 2,220개 × 8케이스가 완전히 같다.
  * 2) 실제 판정과의 차이는 의도된 수정 4가지(근간 거리 키, 자기 페널티 제외, 디버프 금지,
  *    먼저 발동할 분기가 맞지 않는 스킬 불일치 D44)뿐이다.
@@ -7,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCondition, judgeSkill, type SkillJudgement } from '@uma/domain/conditions';
 import { raceContext, type RunningStyle } from '@uma/domain/race';
-import { competitionById, index, skillsFile } from './goals.ts';
+import { competitionById, index, skillsFile, withOldConditions } from './goals.ts';
 import { legacyJudge, usesBasisDistance } from './legacy-judge.ts';
 import { readJson, skillDetailsFile } from './load.ts';
 
@@ -24,7 +25,7 @@ const code = (j: SkillJudgement) =>
 
 /** 먼저 발동할 분기만 따로 판정하면 불일치인 스킬 */
 const leadersMismatch = (id: string, race: ReturnType<typeof raceContext>, style: RunningStyle) => {
-  const skill = index.byId(id)!;
+  const skill = withOldConditions(index.byId(id)!);
   const leaders = skill.conditionGroups.filter(
     (g) => !/is_activate_other_skill_detail/.test(g.precondition + g.condition),
   );
@@ -47,14 +48,16 @@ describe('조건 판정 골든', () => {
 
     it(`${c.eventId} 각질 ${c.style}: 현행 동작 재현 시 완전 일치`, () => {
       const judge = legacyJudge(comp, style);
-      const out = golden.skillIds.map((id) => code(judge(index.byId(id)!))).join('');
+      const out = golden.skillIds
+        .map((id) => code(judge(withOldConditions(index.byId(id)!))))
+        .join('');
       expect(out).toBe(c.results);
     });
 
     it(`${c.eventId} 각질 ${c.style}: 차이는 의도된 수정뿐`, () => {
       const diffs = { basis: 0, penalty: 0, debuff: 0, blocked: 0 };
       golden.skillIds.forEach((id, i) => {
-        const skill = index.byId(id)!;
+        const skill = withOldConditions(index.byId(id)!);
         const j = judgeSkill(skill, race, style);
         const now = code(j);
         const was = c.results[i]!;
@@ -71,6 +74,37 @@ describe('조건 판정 골든', () => {
       expect(diffs.blocked).toBeGreaterThan(0);
     });
   }
+
+  it('조정된 발동 조건으로 판정이 바뀌는 스킬(D358)', () => {
+    const changed = golden.cases.flatMap((c) => {
+      const race = raceContext(competitionById.get(c.eventId)!);
+      const style = Number(c.style) as RunningStyle;
+      return index.all.flatMap((s) => {
+        const [was, now] = [withOldConditions(s), s].map((x) => code(judgeSkill(x, race, style)));
+        return was === now ? [] : [`${c.eventId} ${style} ${s.id} ${was}→${now}`];
+      });
+    });
+    expect(changed.sort()).toMatchInlineSnapshot(`
+      [
+        "cm39 1 901371 V→U",
+        "cm39 1 91101411 V→U",
+        "cm39 1 920411 V→U",
+        "cm39 2 901371 V→U",
+        "cm39 2 901451 V→U",
+        "cm39 2 901491 V→U",
+        "cm39 2 920171 V→U",
+        "cm39 3 901371 V→U",
+        "cm39 3 91101351 V→U",
+        "cm39 4 901371 V→U",
+        "loh12 1 91101411 V→U",
+        "loh12 1 920411 V→U",
+        "loh12 2 901451 V→U",
+        "loh12 2 901491 V→U",
+        "loh12 2 920171 V→U",
+        "loh12 3 91101351 V→U",
+      ]
+    `);
+  });
 
   it('대표 사례', () => {
     const cm39 = raceContext(competitionById.get('cm39')!); // 한신 잔디 2200 우 여름, 디버프 금지
