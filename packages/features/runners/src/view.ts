@@ -97,6 +97,34 @@ export function countByStatus(checks: readonly RunnerCheck[]): Record<CheckStatu
   return out;
 }
 
+/**
+ * 점검 결과 한 문장. 하나도 모르면 점검한 것처럼 말하지 않고 무엇을 하면 되는지 적는다
+ * @param review 사진에서 읽고 아직 확인하지 않은 값의 수
+ */
+export function headline(checks: readonly RunnerCheck[], review: number): string {
+  const { fail, unknown, pass } = countByStatus(checks);
+  const t = m.headline;
+  if (fail + pass === 0) return review > 0 ? t.photo(review) : t.empty;
+  if (fail > 0) return unknown > 0 ? t.shortUnknown(fail, unknown) : t.short(fail, fail + pass);
+  return unknown > 0 ? t.okUnknown(pass, unknown) : t.ok(pass);
+}
+
+/**
+ * 지금 할 일(화면의 주요 버튼): 읽은 값 확인 → 스킬 넣기 → 덱에서 카드 찾기 → 남은 빈 값.
+ * 모두 갖췄으면 null
+ * @param cards 덱에서 찾을 수 있는 스킬의 수
+ */
+export function nextStep(
+  { hasSkills, checks }: Pick<RunnerAnalysis, 'hasSkills' | 'checks'>,
+  review: number,
+  cards: number,
+): 'confirm' | 'fill' | 'cards' | null {
+  if (review > 0) return 'confirm';
+  if (!hasSkills) return 'fill';
+  if (cards > 0) return 'cards';
+  return checks.some((c) => c.status === 'unknown') ? 'fill' : null;
+}
+
 export interface CompareCell {
   text: string;
   /** 판정이 있는 줄만 */

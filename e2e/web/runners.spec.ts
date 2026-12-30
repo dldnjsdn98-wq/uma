@@ -17,6 +17,10 @@ const saved = async (page: Page) =>
   (await storedRecord<Stored>(page, 'runners.state'))?.runners ?? [];
 const editor = (page: Page) => page.getByTestId('runner-editor');
 const checks = (page: Page) => page.getByTestId('runner-checks').getByRole('listitem');
+/** 접어 둔 점검 항목을 편다 */
+const unfold = (page: Page, group: '아직 모르는 것' | '갖춘 것') =>
+  page.getByTestId('runner-checks').getByRole('button', { name: group }).click();
+const headline = (page: Page) => page.getByRole('heading', { level: 1 });
 
 async function pasteSkills(page: Page, text: string) {
   const box = editor(page).getByLabel('스킬 이름(줄마다 하나)');
@@ -24,7 +28,7 @@ async function pasteSkills(page: Page, text: string) {
   await box.fill(text);
   // 알림은 한 번에 셋까지만 보이고 넘치면 자리가 날 때 뒤늦게 뜬다. 앞서 넣을 때의 같은 문구가
   // 사라진 뒤에 넣어야, 아래에서 기다리는 것이 이번에 넣은 결과의 알림이다
-  const pasted = page.getByText(/^스킬 \d+개 넣음$/);
+  const pasted = page.getByText(/^스킬 \d+개를 넣었어요$/);
   await expect(pasted).toHaveCount(0);
   await editor(page).getByRole('button', { name: '넣기', exact: true }).click();
   await expect(box).toHaveValue('');
@@ -44,7 +48,7 @@ async function openWithGoal(page: Page, runner?: string) {
   await dialog.getByRole('button', { name: '저장' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: '주자 점검' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: '주자 점검' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^아직 점검할/ })).toBeVisible();
 }
 
 async function addStill(page: Page) {
@@ -110,7 +114,7 @@ async function expectAccessible(page: Page) {
 
 test('목표가 없으면 목표를 정하게 안내한다', async ({ page }) => {
   await page.goto('./#/runners');
-  await page.getByRole('button', { name: '목표 열기' }).click();
+  await page.locator('#main').getByRole('button', { name: '목표 정하기' }).click();
   await expect(page).toHaveURL(/#\/goal$/);
 });
 
@@ -121,6 +125,7 @@ test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충�
   await fillNumbers(page, { 스피드: '1600', 스태미나: '1000', 파워: '1200', 근성: '800' });
   await page.getByRole('button', { name: '닫기' }).last().click();
 
+  await expect(headline(page)).toContainText(/^\d가지가 부족하고/);
   await expect(checks(page).first()).toContainText('고유와 진화 발동');
   await expect(checks(page).first()).toContainText('충동 없음');
   await expect(checks(page).first()).toHaveAttribute('data-status', 'fail');
@@ -128,7 +133,7 @@ test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충�
 
   // 빠진 스킬을 덱의 챙길 스킬에 담는다
   await page.getByRole('button', { name: /^덱에서 카드 찾기 \d+개$/ }).click();
-  await expect(page.getByText(/^챙길 스킬에 \d+개 담음$/)).toBeVisible();
+  await expect(page.getByText(/^챙길 스킬에 \d+개를 담았어요$/)).toBeVisible();
   await expect(page).toHaveURL(/#\/deck$/);
   await expect
     .poll(async () => (await storedRecord<{ required: string[] }>(page, 'deck.state'))?.required[0])
@@ -142,6 +147,7 @@ test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충�
   await pasteSkills(page, '충동');
   await expectAccessible(page);
   await page.getByRole('button', { name: '닫기' }).last().click();
+  await unfold(page, '갖춘 것');
   await expect(checks(page).filter({ hasText: '고유와 진화 발동' })).toHaveAttribute(
     'data-status',
     'pass',
@@ -149,6 +155,7 @@ test('충동이 없으면 발동 조건이 맨 위에 나오고, 넣으면 충�
   await expect.poll(async () => (await saved(page))[0]?.skillIds).toContain('203781');
 
   await page.reload();
+  await unfold(page, '갖춘 것');
   await expect(checks(page).filter({ hasText: '충동 있음' })).toBeVisible();
   await expectAccessible(page);
 });
@@ -161,13 +168,13 @@ test('두 명을 나란히 비교하고, 지운 주자를 되돌린다 @phone', 
     await page.getByRole('button', { name: '닫기' }).last().click();
     await expect.poll(async () => (await saved(page)).at(-1)?.stats.speed).toBe(Number(speed));
   }
-  await page.getByRole('radio', { name: '비교' }).click();
+  await page.getByRole('tab', { name: '비교' }).click();
   const row = page.getByRole('row', { name: /스피드/ });
   await expect(row).toContainText('1,500');
   await expect(row).toContainText('1,700');
   await expectAccessible(page);
 
-  await page.getByRole('radio', { name: '점검' }).click();
+  await page.getByRole('tab', { name: '점검' }).click();
   await page.getByRole('button', { name: '지우기' }).click();
   await expect.poll(async () => (await saved(page)).length).toBe(1);
   await page.getByRole('button', { name: '되돌리기' }).click();
@@ -184,6 +191,10 @@ test('사진이 고른 우마무스메와 다르면 고른 뒤에 넣고, 읽은
   await addStill(page);
   await fillNumbers(page, { 근성: '800' });
   const before = (await saved(page))[0]!;
+  // 점검 항목이 서랍을 여닫는 동안에도 펴져 있다
+  await page.getByRole('button', { name: '닫기' }).last().click();
+  await unfold(page, '아직 모르는 것');
+  await page.getByRole('button', { name: '고치기' }).click();
   const pick = () =>
     chooseFiles(
       page,
@@ -358,7 +369,7 @@ test('목표의 주자와 다른 주자는 각질 공통 공략으로 핵심을 
   await expect(next).not.toContainText('충동');
   await expectAccessible(page);
 
-  await page.getByRole('radio', { name: '비교' }).click();
+  await page.getByRole('tab', { name: '비교' }).click();
   const row = page.getByRole('row', { name: /핵심 기준/ });
   await expect(row).toContainText('목표의 공략');
   await expect(row).toContainText('선입 공통 공략');
