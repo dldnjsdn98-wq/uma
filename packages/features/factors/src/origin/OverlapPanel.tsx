@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   HelpIcon,
-  Panel,
   Skeleton,
   Switch,
   Table,
@@ -96,43 +95,40 @@ export function OverlapPanel({
       : []),
   ];
   return (
-    <Panel>
-      <div class="factors-stack">
-        <div class="factors-row">
-          <strong>{om.overlap}</strong>
-          <HelpIcon>{om.overlapHelp}</HelpIcon>
-        </div>
-        {!overlap ? (
-          <Skeleton lines={3} />
-        ) : (
-          <>
-            {overlap.missing.length > 0 && (
-              <div class="factors-row">
-                <span class="uma-muted">{om.missing}</span>
-                {overlap.missing.map((k) => (
-                  <Button key={k} size="sm" onClick={() => onFill(k)}>
-                    {om.missingParts[k]}
-                  </Button>
-                ))}
-              </div>
-            )}
-            {rows.length > 0 ? (
-              <div class="factors-overlap">
-                <Table columns={columns} rows={rows} rowKey={(r) => r.id} caption={om.overlap} />
-              </div>
-            ) : (
-              !hidden && <p class="uma-muted factors-legend">{om.noOverlap}</p>
-            )}
-            {hidden > 0 && (
-              <Switch
-                label={om.showUnneeded(hidden)}
-                checked={showAll}
-                onChange={(on) => void prefs.update((v) => ({ ...v, showUnneeded: on }))}
-              />
-            )}
-          </>
-        )}
-      </div>
-    </Panel>
+    <section class="factors-stack" aria-label={om.overlap}>
+      <h2 class="uma-heading factors-h">
+        {om.overlap} <HelpIcon>{om.overlapHelp}</HelpIcon>
+      </h2>
+      {!overlap ? (
+        <Skeleton lines={3} />
+      ) : (
+        <>
+          {overlap.missing.length > 0 && (
+            <div class="factors-row">
+              <span class="uma-muted">{om.missing}</span>
+              {overlap.missing.map((k) => (
+                <Button key={k} size="sm" onClick={() => onFill(k)}>
+                  {om.missingParts[k]}
+                </Button>
+              ))}
+            </div>
+          )}
+          {rows.length > 0 ? (
+            <div class="factors-overlap">
+              <Table columns={columns} rows={rows} rowKey={(r) => r.id} caption={om.overlap} />
+            </div>
+          ) : (
+            !hidden && <p class="uma-muted factors-legend">{om.noOverlap}</p>
+          )}
+          {hidden > 0 && (
+            <Switch
+              label={om.showUnneeded(hidden)}
+              checked={showAll}
+              onChange={(on) => void prefs.update((v) => ({ ...v, showUnneeded: on }))}
+            />
+          )}
+        </>
+      )}
+    </section>
   );
 }

@@ -1,5 +1,5 @@
 import type { FactorIndividual } from '@uma/schema/factors';
-import { Button, Panel } from '@uma/ui';
+import { Button } from '@uma/ui';
 import { raisings } from '../state.ts';
 import { loadOriginData, originData, originDataFailed } from './data.ts';
 import { om } from './messages.ts';
@@ -33,40 +33,38 @@ export function RaisingPanel({
     );
   }
   return (
-    <Panel>
-      <div class="factors-stack">
-        <div class="factors-row factors-row--spread">
-          <strong>{om.raising}</strong>
-          {originDataFailed.value ? (
-            <Button size="sm" onClick={() => void loadOriginData()}>
-              {om.retry}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              icon={raising ? undefined : 'plus'}
-              disabled={!data || !raisings.value}
-              onClick={() => setEditing(true)}
-            >
-              {raising ? om.edit : om.add}
-            </Button>
-          )}
-        </div>
-        {originDataFailed.value && <span class="uma-muted">{om.loadFailed}</span>}
-        {lines.length > 0 && (
-          <dl class="factors-raising">
-            {lines.map(([k, v]) => (
-              <div key={k}>
-                <dt class="uma-muted">{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {raising && raising.hintSkillIds.length > 0 && (
-          <span class="uma-muted">{om.hints(raising.hintSkillIds.length)}</span>
+    <section class="factors-stack" aria-label={om.raising}>
+      <div class="factors-row factors-row--spread">
+        <h2 class="uma-heading factors-h">{om.raising}</h2>
+        {originDataFailed.value ? (
+          <Button size="sm" onClick={() => void loadOriginData()}>
+            {om.retry}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            icon={raising ? undefined : 'plus'}
+            disabled={!data || !raisings.value}
+            onClick={() => setEditing(true)}
+          >
+            {raising ? om.edit : om.add}
+          </Button>
         )}
       </div>
+      {originDataFailed.value && <span class="uma-muted">{om.loadFailed}</span>}
+      {lines.length > 0 && (
+        <dl class="factors-raising">
+          {lines.map(([k, v]) => (
+            <div key={k}>
+              <dt class="uma-muted">{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {raising && raising.hintSkillIds.length > 0 && (
+        <span class="uma-muted">{om.hints(raising.hintSkillIds.length)}</span>
+      )}
       {editing && data && (
         <RaisingDialog
           individual={individual}
@@ -75,6 +73,6 @@ export function RaisingPanel({
           onClose={() => setEditing(false)}
         />
       )}
-    </Panel>
+    </section>
   );
 }
