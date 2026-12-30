@@ -208,3 +208,19 @@ it('팬 수를 이유로 말하는 레이스도 훈련이 약해서 고른 것�
   const p = plan([menu('speed')], { races, aptitudes, scenarioId: 'mujinto' }, 45);
   expect(p.pick).toMatchObject({ kind: 'race', why: 'fans', more: 'stamina' });
 });
+
+it('체력이 낮으면 건설 계획을 채울 훈련도 실패율이 낮은 것을 알 때만 눌러 보라고 한다(D439)', () => {
+  const turn = { turn: 20, turnsLeft: 5, stats: [300, 300, 300, 300, 300], skillPt: 0, energy: 30 };
+  const island = { gain: 30, left: 20, goal: 'plan' as const, evalTurns: 1, done: false };
+  const wit = menu('wit', { partners: faces(2), island });
+  const tired = (failRate: number | null) => {
+    const menus = failRate == null ? [wit] : [wit, menu('speed', { failRate, island })];
+    const { pick } = plan(menus, { turn: { ...turn, mood: 'good' }, scenarioId: 'mujinto' });
+    expect(pick).toMatchObject({ kind: 'training', facts: { stat: 'wit' } });
+    return pick?.more ?? null;
+  };
+  // 안 눌러 본 훈련의 실패율은 눌러 본 것만큼으로 본다. 지능만 눌러 봤으면 모른다
+  expect(tired(38)).toBeNull();
+  expect(tired(null)).toBeNull();
+  expect(tired(8)).toBe('stamina');
+});
