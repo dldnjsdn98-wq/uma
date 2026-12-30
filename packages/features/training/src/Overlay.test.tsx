@@ -341,9 +341,21 @@ describe('맨 위에는 급한 것 하나만 큰 제목으로 둔다(T30)', () =
     const late = screen.getByText(m.trouble.stalled);
     const choice = screen.getByText('위');
     expect(choice.compareDocumentPosition(late) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const ask = { ...snap, joinOffer: { kind: 'ask' as const, decks: [{ id: 'a', name: '덱' }] } };
+    const ask = {
+      ...snap,
+      joinOffer: { kind: 'ask' as const, decks: [{ id: 'a', name: '덱', cards: [] }] },
+    };
     rerender(<OverlayView snap={ask} clickThrough={false} onAction={() => {}} />);
-    expect(titles()).toEqual([]);
+    expect(titles()).toEqual(['덱으로\n이어 갈까요?']);
+    // 더 급한 것이 위에 있으면 큰 제목은 그것 하나다
+    rerender(
+      <OverlayView
+        snap={{ ...ask, trouble: 'stalled' }}
+        clickThrough={false}
+        onAction={() => {}}
+      />,
+    );
+    expect(titles()).toEqual([m.trouble.stalled]);
     const card = screen.getByRole('region', { name: m.join.title });
     const advice = screen.getByText('스피드 훈련이 좋아요');
     expect(card.compareDocumentPosition(advice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -362,8 +374,8 @@ describe('맨 위에는 급한 것 하나만 큰 제목으로 둔다(T30)', () =
         onAction={onAction}
       />
     );
-    const { rerender } = render(show({ kind: 'ask', decks: [{ id: 'a', name: '덱' }] }));
-    const use = head(m.join.use('덱'));
+    const { rerender } = render(show({ kind: 'ask', decks: [{ id: 'a', name: '덱', cards: [] }] }));
+    const use = head(m.join.go);
     fireEvent.click(use);
     rerender(show({ kind: 'linked', name: '덱' }));
     // 그 자리에 그대로 있고, 아래에 새 카드가 함께 나오지 않는다
@@ -374,6 +386,26 @@ describe('맨 위에는 급한 것 하나만 큰 제목으로 둔다(T30)', () =
     act(() => void vi.advanceTimersByTime(700));
     expect(use.isConnected).toBe(false);
     expect(screen.getByText(m.join.linked('덱'))).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('누르려는 사이에 권하던 덱이 빠져도 [묻지 않기]가 눌리지 않는다', () => {
+    vi.useFakeTimers();
+    const onAction = vi.fn();
+    const show = (decks: { id: string; name: string; cards: [] }[]) => (
+      <OverlayView
+        snap={{ ...snap, joinOffer: { kind: 'ask', decks } } as never}
+        clickThrough={false}
+        onAction={onAction}
+      />
+    );
+    const { rerender } = render(show([{ id: 'a', name: '덱', cards: [] }]));
+    rerender(show([]));
+    fireEvent.click(head(m.join.never));
+    expect(onAction).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(700));
+    fireEvent.click(head(m.join.never));
+    expect(onAction.mock.calls).toEqual([['join-close']]);
     vi.useRealTimers();
   });
 

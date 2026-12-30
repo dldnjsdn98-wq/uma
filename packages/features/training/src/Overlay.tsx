@@ -145,7 +145,9 @@ export function OverlayView({
               <InheritDiff rows={snap.inherit.rows} />
             </section>
           )}
-          {join === 'ask' && <JoinOfferCard hold={hold} onOpenApp={onOpenApp} />}
+          {join === 'ask' && (
+            <JoinOfferCard hold={hold} lead={!busy(snap, status)} onOpenApp={onOpenApp} />
+          )}
           <TurnSection snap={snap} lead={!busy(snap, status) && join !== 'ask'} onAskAi={onAskAi} />
           {!!snap.gimmicks?.length && <GimmickCards cards={snap.gimmicks} />}
           {join === 'linked' && <JoinOfferCard hold={hold} onOpenApp={onOpenApp} />}

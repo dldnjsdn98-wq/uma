@@ -149,7 +149,15 @@ export const joinOffer = computed<JoinOffer | null>(() => {
   const g = guess.value;
   if (!g) return null;
   const list = g.fits.flatMap((f) => candidates.value.find((c) => c.id === f.id) ?? []);
-  return { kind: 'ask', decks: list.map((c) => ({ id: c.id, name: nameOf(c) })) };
+  const card = (id: string | null) => id && { id, name: names.support(id) ?? m.unknownCard };
+  return {
+    kind: 'ask',
+    decks: list.map((c) => ({
+      id: c.id,
+      name: nameOf(c),
+      cards: c.supports.map((id) => card(id) || null),
+    })),
+  };
 });
 
 /** 이벤트로 안 육성마를 적은 기록 */

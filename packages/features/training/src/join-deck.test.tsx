@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** 진행 중인 육성 이어받기(TRN-18). 카드와 이벤트는 지어낸 것이다 */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import type { Signal } from '@preact/signals';
 import type * as CaptureNs from '@uma/capture';
 import type * as CoreNs from '@uma/core';
@@ -63,9 +63,9 @@ vi.mock('./data.ts', async () => {
     }),
     loadOwnerLookup: async () => {},
     names: {
+      support: (id: string) => `카드 ${id}`,
       card: () => undefined,
       cardName: (id: string) => `이름${id}`,
-      support: () => undefined,
       supportName: () => undefined,
     },
   };
@@ -253,6 +253,10 @@ describe('이어받을 덱을 고른다', () => {
   it('첫 화면을 읽으면 바로 그럴듯한 덱 하나를 내고, 한 번 누르면 덱·선택지·목적이 들어간다', async () => {
     await join();
     expect(names()).toEqual(['본육성 덱', '인자작 덱']);
+    const o = J.joinOffer.value;
+    expect(o?.kind === 'ask' && o.decks[0]!.cards).toEqual(
+      MAIN.map((id) => ({ id, name: `카드 ${id}` })),
+    );
     act('join-use:factor');
     expect(deck()).toMatchObject({ supports: FACTOR, trainee: '100101' });
     expect(S.state.value.planned).toHaveLength(1);
@@ -549,22 +553,50 @@ describe('버블의 카드', () => {
     );
     return { onAction, onOpenApp };
   };
-  it('가장 그럴듯한 덱만 크게, 나머지는 [다른 덱] 뒤에. 연달아 눌러도 한 번이다(D382)', () => {
-    const { onAction, onOpenApp } = show({
-      kind: 'ask',
-      decks: [
-        { id: 'main', name: '본육성 덱' },
-        { id: 'factor', name: '인자작 덱' },
-      ],
-    });
+  const card = (id: string) => ({ id, name: `카드 ${id}` });
+  const decks = [
+    { id: 'main', name: '본육성 덱', cards: [...['1', '2', '3', '4', '5'].map(card), null] },
+    { id: 'factor', name: '인자작 덱', cards: [] },
+  ];
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('가장 그럴듯한 덱의 카드 6장과 큰 단추만, 나머지는 [다른 덱 고르기] 뒤에. 연달아 눌러도 한 번이다(D382)', () => {
+    const { onAction, onOpenApp } = show({ kind: 'ask', decks });
+    const cards = within(screen.getByRole('list', { name: '본육성 덱' })).getAllByRole('img');
+    expect(cards.map((x) => x.getAttribute('aria-label'))).toEqual([
+      ...decks[0]!.cards.slice(0, 5).map((c) => c!.name),
+      '빈칸',
+    ]);
+    expect(cards[0]!.querySelector('img')!.getAttribute('src')).toContain('supports');
     expect(screen.queryByRole('button', { name: '인자작 덱' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: m.join.more }));
+    click(m.join.others);
     expect(screen.getByRole('button', { name: '인자작 덱' })).toBeTruthy();
-    const use = screen.getByRole('button', { name: m.join.use('본육성 덱') });
-    fireEvent.click(use);
-    fireEvent.click(use);
+    click(m.join.go);
+    click(m.join.go);
     expect(onAction.mock.calls).toEqual([['join-use:main']]);
     expect(onOpenApp).not.toHaveBeenCalled();
+  });
+  it('[다른 덱 고르기]에서 다른 덱을 넣거나, 앱에서 고르거나, 묻지 않게 한다', () => {
+    for (const [name, type, app] of [
+      ['인자작 덱', 'join-use:factor', 0],
+      [m.join.inApp, 'join-pick', 1],
+      [m.join.never, 'join-close', 0],
+    ] as const) {
+      const { onAction, onOpenApp } = show({ kind: 'ask', decks });
+      click(m.join.others);
+      click(name);
+      expect(onAction.mock.calls).toEqual([[type]]);
+      expect(onOpenApp).toHaveBeenCalledTimes(app);
+      cleanup();
+    }
+  });
+  it('후보가 없으면 카드 없이 [덱 고르기]와 [묻지 않기]', () => {
+    const { onAction, onOpenApp } = show({ kind: 'ask', decks: [] });
+    expect(screen.queryByRole('list')).toBeNull();
+    click(m.join.pick);
+    expect(onAction).toHaveBeenCalledWith('join-pick');
+    expect(onOpenApp).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: m.join.never })).toBeTruthy();
   });
   it('[바꾸기]는 앱의 덱 창을 연다', () => {
     const { onAction, onOpenApp } = show({ kind: 'linked', name: '본육성 덱' });
