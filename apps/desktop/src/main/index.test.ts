@@ -446,6 +446,17 @@ describe('시작', () => {
     expect(h.config()).toEqual({ updateChannel: 'stable' });
   });
 
+  it('예약한 데이터 폴더를 읽을 수 없어도 원래 폴더로 켜고 알린다(D415)', async () => {
+    const to = join(root, 'a-file');
+    writeFileSync(to, 'x');
+    const h = await boot({ config: { updateChannel: 'stable', pendingDataDir: to } });
+    h.main.emit('ready-to-show');
+    expect(h.dialogs.map((d) => d.opts['message'])).toEqual([
+      '데이터 폴더를 옮기지 못해 원래 폴더를 계속 써요.',
+    ]);
+    expect(h.config()).toEqual({ updateChannel: 'stable' });
+  });
+
   it('남은 파일이 없으면 그 줄은 넣지 않고, 잘 옮겼으면 알리지 않는다(D322)', async () => {
     const full = join(root, 'full');
     mkdirSync(full);
@@ -870,6 +881,19 @@ describe('폴더 IPC', () => {
     now.mockReturnValue(3000);
     await h.call(IPC.folderWatchStop);
     expect(h.config()['screenshotsSince']).toBe(3000);
+  });
+
+  it('데이터 폴더: 읽을 수 없는 것을 고르면 까닭을 알리고 예약하지 않는다(D415)', async () => {
+    const h = await boot();
+    const file = join(root, 'a-file');
+    writeFileSync(file, 'x');
+    pick(h, file);
+    expect(await h.call(IPC.foldersChoose, 'data')).toBeNull();
+    expect(h.dialogs.at(-1)!.opts).toEqual({
+      type: 'warning',
+      message: '이 폴더를 읽을 수 없어요. 다른 폴더를 골라 주세요.',
+    });
+    expect(await h.call(IPC.foldersGet)).not.toHaveProperty('pendingData');
   });
 
   it('데이터 폴더: 예약하고 물어본 뒤, 다시 시작을 고르면 껐다 켠다', async () => {

@@ -7,7 +7,7 @@ import { CONFIG_FILE, loadConfig, parseConfig, saveConfig } from './config.ts';
 import { checkDataTarget, DATA_MARKER, resolveDataDir, startupDataDir } from './locations.ts';
 
 /** 켜면 복사가 일부만 된 채 실패한다(디스크 공간 부족 흉내) */
-const disk = vi.hoisted(() => ({ full: false }));
+const disk = vi.hoisted(() => ({ full: false, denied: '' }));
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof NodeFs>();
   const cpSync: typeof fs.cpSync = (from, to, opts) => {
@@ -16,7 +16,12 @@ vi.mock('node:fs', async (importOriginal) => {
     fs.rmSync(`${String(to)}/IndexedDB/db.ldb`);
     throw new Error('ENOSPC: no space left on device');
   };
-  return { ...fs, cpSync };
+  /** denied와 같은 폴더는 읽을 권한이 없다(root로 돌리는 시험은 권한으로 막을 수 없어 흉내 낸다) */
+  const readdirSync = ((path: string) => {
+    if (path === disk.denied) throw new Error(`EACCES: permission denied, scandir '${path}'`);
+    return fs.readdirSync(path);
+  }) as typeof fs.readdirSync;
+  return { ...fs, cpSync, readdirSync };
 });
 
 let tmp: string;
@@ -28,6 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   disk.full = false;
+  disk.denied = '';
   rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -157,6 +163,27 @@ describe('옮기다 실패한 폴더(D286)', () => {
     expect(r.dataDir).toBe(to);
     expect(readFileSync(join(to, 'IndexedDB', 'db.ldb'), 'utf8')).toBe('data');
     expect(checkDataTarget(to, base)).toBe('ok'); // 다 옮겼으면 예전 데이터 폴더로 고를 수 있다
+  });
+});
+
+describe('읽을 수 없는 폴더(D415)', () => {
+  it.each(['일반 파일', '읽을 권한 없음'])('%s: 원래 폴더로 켜고 예약을 지운다', (kind) => {
+    const to = join(tmp, 'locked');
+    if (kind === '일반 파일') writeFileSync(to, 'x');
+    else {
+      mkdirSync(to);
+      disk.denied = to;
+    }
+    expect(checkDataTarget(to, base)).toBe('unreadable');
+    const r = resolveDataDir(base, { updateChannel: 'stable', pendingDataDir: to });
+    expect(r).toMatchObject({
+      dataDir: base,
+      config: { updateChannel: 'stable' },
+      changed: true,
+      failed: { to, leftover: false },
+    });
+    expect(r.config).not.toHaveProperty('pendingDataDir');
+    expect(r.error).toContain('unreadable');
   });
 });
 

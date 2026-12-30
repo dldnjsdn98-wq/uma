@@ -33,6 +33,7 @@ const DATA_TARGET_ERROR: Record<Exclude<DataTargetCheck, 'ok' | 'same'>, string>
   incomplete:
     '데이터를 옮기다 멈춘 폴더예요. 안의 파일을 지우고 다시 고르거나 다른 폴더를 골라 주세요.',
   'not-empty': '비어 있는 폴더를 골라 주세요.',
+  unreadable: '이 폴더를 읽을 수 없어요. 다른 폴더를 골라 주세요.',
   'not-absolute': '폴더 경로가 올바르지 않아요.',
 };
 

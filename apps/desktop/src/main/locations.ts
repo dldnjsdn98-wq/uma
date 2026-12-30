@@ -31,7 +31,7 @@ const inside = (parent: string, child: string) => {
 };
 
 export type DataTargetCheck =
-  'ok' | 'same' | 'nested' | 'incomplete' | 'not-empty' | 'not-absolute';
+  'ok' | 'same' | 'nested' | 'incomplete' | 'not-empty' | 'unreadable' | 'not-absolute';
 
 /** 새 데이터 폴더로 쓸 수 있는지. 비었거나 없는 폴더, 또는 예전에 쓰던 데이터 폴더만 된다. */
 export function checkDataTarget(target: string, current: string): DataTargetCheck {
@@ -41,7 +41,12 @@ export function checkDataTarget(target: string, current: string): DataTargetChec
   if (!existsSync(target)) return 'ok';
   if (existsSync(join(target, MOVING_MARKER))) return 'incomplete';
   if (existsSync(join(target, DATA_MARKER))) return 'ok';
-  return readdirSync(target).length === 0 ? 'ok' : 'not-empty';
+  try {
+    return readdirSync(target).length === 0 ? 'ok' : 'not-empty';
+  } catch {
+    // 권한이 없거나 폴더가 아니다. 시작할 때 던지면 예약이 남아 켤 때마다 꺼진다.
+    return 'unreadable';
+  }
 }
 
 export interface MoveFailure {
