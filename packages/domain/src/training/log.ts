@@ -1,7 +1,7 @@
 /** 세션 기록 배열: 자동 기록 갱신(같은 key)과 순번 */
 import { mergeGoal, mergeIsland } from './hud-goal.ts';
 import type { MenuGains, TrainingEntry, TrainingEntryBody } from './session-types.ts';
-import { parseMood } from './text.ts';
+import { isBeforeDebut, parseMood, parseTrainingDate } from './text.ts';
 
 export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
   'hud',
@@ -67,6 +67,14 @@ function mergeCondition(before: Hud, next: Hud): Partial<Pick<Hud, 'energy' | 'm
   };
 }
 
+/** 시기가 다른 턴으로 바뀌었는지. 한쪽이라도 못 읽었으면 바뀐 것으로 보지 않는다 */
+function periodChanged(before: Hud, next: Hud): boolean {
+  const [was, now] = [before, next].map((e) =>
+    isBeforeDebut(e.dateText) ? 0 : parseTrainingDate(e.dateText)?.turn,
+  );
+  return was != null && now != null && was !== now;
+}
+
 /**
  * 같은 화면(key)의 HUD를 다시 읽음. agree 0인 칸은 이번에 읽은 값이 아니므로(확인을 기다림, 패널에 가려짐), 앞에서 이 화면에서
  * 읽은 값이 있으면 그것을 남긴다. 확인 전의 HUD가 확인된 기록을 밀어내지 않게 한다(D134)
@@ -82,9 +90,11 @@ function mergeHud(before: Hud, next: Hud): Hud {
     ...(sameTurn ? mergeGoal(next.goal, before.goal) : {}),
     ...(sameTurn ? mergeIsland(next.islandMain, before.islandMain) : {}),
   };
-  // 남은 턴이 있던 화면이 '실전'이 됐으면 시기만 아직 못 읽은 다음 턴이다: 이 턴을 레이스만 하는 턴으로 적지 않는다
+  // 남은 턴이 있던 화면이 '실전'이 됐으면 시기만 아직 못 읽은 다음 턴이다: 이 턴을 레이스만 하는 턴으로 적지 않는다.
+  // 시기까지 바뀌었으면 이 기록은 이미 다음 턴의 것이라 그대로 둔다(D438)
   const { raceDay: _, ...rest } = merged;
-  const now: Hud = before.turnsLeft && merged.raceDay ? rest : merged;
+  const now: Hud =
+    before.turnsLeft && merged.raceDay && !periodChanged(before, next) ? rest : merged;
   if (!before.agree || !now.agree) return now;
   const was = before.agree;
   const keep = now.agree.stats.map((a, i) => a === 0 && (was.stats[i] ?? 0) > 0);

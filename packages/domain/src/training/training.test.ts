@@ -2865,6 +2865,30 @@ describe('이은 레이스 수(T25)', () => {
     ).toBeUndefined();
     expect(of(E('a', day))).toBe(true);
   });
+  it('같은 화면 key라도 시기까지 바뀌었으면 그 턴의 실전이다(D438)', () => {
+    const at = (dateText: string | null, turnsLeft: number) =>
+      ({
+        kind: 'hud',
+        dateText,
+        turnsLeft,
+        stats: S,
+        skillPt: 100,
+        moodText: null,
+        energy: 80,
+        ...(turnsLeft ? {} : { raceDay: true }),
+      }) as unknown as TrainingEntryBody;
+    const last = (...rows: TrainingEntryBody[]) => {
+      const { turn, raceDay } = latestTurn(replay(compactLog(rows.map((b) => E('a', b))), {}))!;
+      return [turn, raceDay];
+    };
+    const left = at(`클래식급 ${DATES[0]}`, 1);
+    expect(last(left, at(`클래식급 ${DATES[1]}`, 0))).toEqual([32, true]);
+    // 시기를 못 읽었거나 글자만 다르게 읽은 것은 바뀐 것이 아니다
+    for (const same of [null, '클래식급4월 전반', '클래식급 4월'])
+      expect(last(left, at(same, 0))[1]).toBeUndefined();
+    // 데뷔 이전은 시기 글자가 그대로다
+    expect(last(at('주니어급 데뷔 이전', 1), at('주니어급 데뷔 이전', 0))[1]).toBeUndefined();
+  });
   it('스킬을 샀거나, 가려졌거나, 턴을 건너뛰었으면 모른다', () => {
     expect(racesInRow(run([start, { ...race1, pt: 20 }]))).toBeNull();
     const hidden = { over: { agree: { stats: [0, 0, 0, 0, 0], skillPt: 0 } } };
