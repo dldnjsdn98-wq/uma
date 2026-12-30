@@ -637,3 +637,27 @@ describe('선택지 추천(TRN-15): 우정도', () => {
     });
   });
 });
+
+describe('선택지 추천(TRN-15): 무인도의 책·사진집(T28)', () => {
+  const pt: EventReward = { type: 'skillPt', value: 3 };
+  const tucker = event([
+    [[null, pt, { type: 'scenario', nameKo: '발전 Pt', value: 80 }]],
+    [[null, pt]],
+  ]);
+  const ask = (build: ChoiceAdviceInput['build'], e = tucker) =>
+    choiceOutcome(inputOf([e], build === undefined ? {} : { build }));
+  it('이번 턴의 추천이 정한 것을 권한다', () => {
+    expect(ask('raise')?.pick).toMatchObject({
+      choiceIndex: 0,
+      reason: { kind: 'build', gain: 80 },
+    });
+    expect(ask('keep')?.pick).toMatchObject({ choiceIndex: 1, reason: { kind: 'build', gain: 0 } });
+  });
+  it('정한 것이 없으면 스스로 정하지 않고 까닭을 낸다. 다른 이벤트에는 쓰지 않는다', () => {
+    expect(ask('unread')).toEqual({ pick: null, none: { why: 'unread', what: 'build' } });
+    expect(ask(null)).toEqual({ pick: null, none: { why: 'unclear' } });
+    const plain = event([[[null, pt]], [[null, pt]]]);
+    expect(ask('raise', plain)).toEqual({ pick: null, none: { why: 'same' } });
+    expect(ask('unread', plain)).toEqual({ pick: null, none: { why: 'same' } });
+  });
+});

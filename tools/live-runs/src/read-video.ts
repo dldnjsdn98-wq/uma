@@ -25,6 +25,8 @@ const COLUMNS = [
   '외출 선택지·결과',
   '확실함',
 ];
+/** 시니어 12월 후반 */
+const LAST_YEAR_TURN = 72;
 /** 이 형식인지 */
 export const isVideoFile = (text: string) => parseCsv(text)[0]?.[0]?.trim() === '영상 링크';
 
@@ -101,6 +103,14 @@ function specialOf(raw: string): TurnRow['special'] {
     friends: raw.includes('우정 표시 없음') ? 0 : pick(raw, /우정 (\d+)명/),
     hint: null,
   };
+}
+
+/** 훈련을 고르기 전에 메인에서 읽는 남은 양 */
+function planOf(turn: number | null, built: string, left: string): TurnRow['plan'] {
+  if (left.startsWith('계획 달성')) return { left: null, goal: null, done: true };
+  const [now, rest] = [int(built), int(left)];
+  const goal = now == null || rest == null ? null : lineAt(turn, now + rest);
+  return goal && { left: rest, goal, done: false };
 }
 
 /** 앱의 '이 훈련을 하면 앞으로 n pt'. 기록에는 훈련을 고르기 전의 남은 양만 있어 훈련의 상승량을 뺀다 */
@@ -202,6 +212,33 @@ function traceBack(effects: readonly Effect[], next: TurnRow | undefined): void 
   }
 }
 
+/** 그 턴의 발전 Pt. said = 이벤트 칸에 적힌 상승량(없으면 다음 턴과의 차이로 안다) */
+interface Built {
+  pt: number | null;
+  said: number | null;
+}
+/** 목표 레이스로 오르는 발전 Pt. 다른 레이스는 21~23이다 */
+const GOAL_RACE_PT = [60, 64] as const;
+
+/**
+ * 자료에는 데뷔 뒤의 '목표까지 남은 턴'이 없다. 다음 턴에 목표 레이스를 뛰었으면 앱은 이 턴에 1을 읽었을 것이라 채운다. 시니어 12월
+ * 후반에는 발전 Pt가 없어 목표인지 모르므로 레이스를 뛰었으면 그렇게 본다. 레이스 날은 그대로 둔다
+ */
+function beforeGoal(turns: readonly TurnRow[], built: readonly Built[]): void {
+  turns.forEach((t, k) => {
+    const next = turns[k + 1];
+    if (t.turn == null || t.turnsLeft != null || next?.turn !== t.turn + 1) return;
+    if (next.action !== '레이스') return;
+    const [race, after] = [built[k + 1], built[k + 2]];
+    const ups = [race?.said, race?.pt == null || after?.pt == null ? null : after.pt - race.pt];
+    const goal = ups.some((up) => up != null && up >= GOAL_RACE_PT[0] && up <= GOAL_RACE_PT[1]);
+    if (!goal && next.turn !== LAST_YEAR_TURN) return;
+    t.turnsLeft = 1;
+    // 앱은 목표 글자가 레이스를 가리킬 때만 목표 레이스로 본다. 어느 레이스인지는 쓰지 않는다
+    t.goal ??= { text: '목표에서 1착', status: null, fansLeft: null };
+  });
+}
+
 const finalOf = (raw: string): Run['final'] => {
   const values = raw.split('/').map((v) => int(v.trim()));
   return values.length === 5
@@ -257,6 +294,7 @@ export function readVideo(
   const lv = new Map<string, number>();
   /** 앞 턴의 이벤트 */
   let last: Effect[] = [];
+  const builtPt: Built[] = [];
   for (const cells of rows.slice(top + 1)) {
     if (cells.length < cols.length) continue; // 끝의 메모 줄
     const row: Row = Object.fromEntries(cols.map((c, i) => [c, (cells[i] ?? '').trim()]));
@@ -293,6 +331,7 @@ export function readVideo(
       skillPt: int(row['스킬Pt']!),
       goal: null,
       evalTurns: pick(row['평가회까지 남은 턴']!, /^(\d+)턴/),
+      plan: planOf(turn, row['발전Pt']!, row['다음 특훈권까지 남은 양']!),
       special: specialOf(row['섬 특훈(특훈권 수/우정 수)']!),
       ...action,
       hasReason: false,
@@ -308,6 +347,10 @@ export function readVideo(
     if (before) traceBack(last, before.turn != null && before.turn + 1 === turn ? t : undefined);
     last = effects;
     run.turns.push(t);
+    builtPt.push({
+      pt: int(row['발전Pt']!),
+      said: pick(row['이벤트 선택지·결과']!, /발전Pt\+(\d+)/),
+    });
     run.events.push(...effects.flatMap((e) => e.row ?? []));
     for (const { name, up } of [...own.hints, ...outing.hints]) {
       if (name === '이름 못 읽음' || name === '모름') continue;
@@ -323,5 +366,6 @@ export function readVideo(
       run.skills.push(hint);
     }
   }
+  beforeGoal(run.turns, builtPt);
   return { run, problems };
 }

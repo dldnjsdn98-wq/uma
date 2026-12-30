@@ -9,7 +9,8 @@ import { parseChoiceHtml, splitStep } from './reward-parser';
 
 export type OwnerPrefix = 'c' | 's' | 'g';
 
-const hash8 = (s: string): string => createHash('sha256').update(s).digest('hex').slice(0, 8);
+export const hash8 = (s: string): string =>
+  createHash('sha256').update(s).digest('hex').slice(0, 8);
 
 /** 원문 이벤트 목록 → TrainingEvent[] (jpRef는 나중에 채운다). 순서는 인벤 순서 유지 */
 export function normalizeEvents(

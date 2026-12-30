@@ -29,6 +29,7 @@ import {
   summarize,
   turnLabel,
 } from './model.ts';
+import { GimmickCards } from './Gimmicks.tsx';
 import { OverlayView } from './Overlay.tsx';
 import { m } from './messages.ts';
 
@@ -565,6 +566,16 @@ describe('기믹 시점 공략(TRN-08)', () => {
     expect(gimmickCards(items, { scenarioId: null, turn: 25 })).toEqual([]);
     expect(gimmickCards(items, { scenarioId: 'mujinto', turn: null })).toEqual([]);
     expect(gimmickCards(null, { scenarioId: 'mujinto', turn: 25 })).toEqual([]);
+  });
+
+  it('마감이 있는 조건은 이름과 마감만 한 줄로 보이고, 추천 선택과 원문은 뺀다', () => {
+    const fans = g({ name: '팬 6만', timing: { kind: 'turns', from: 41, to: 51 }, deadline: true });
+    const cards = gimmickCards([fans], { scenarioId: 'mujinto', turn: 41 });
+    const { container } = render(<GimmickCards cards={cards} />);
+    const line = container.querySelector('p')!.textContent;
+    expect(line).toContain('팬 6만');
+    expect(line).toContain('시니어 2월 전반까지');
+    expect(container.querySelector('ol, a')).toBeNull();
   });
 
   it('오버레이에 카드: 첫 추천이 앞, 이유는 ⓘ, 원문 링크', () => {

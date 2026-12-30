@@ -4,10 +4,16 @@
  */
 import { DEBUT_TURN, type StatName } from '../../training/index.ts';
 import {
+  BIGGER_GAIN,
   BOOK_PT,
   END_TURN,
+  DOOMED_FRIENDS,
   EXPIRING_FRIENDS_JUNIOR,
+  GOAL_RACE_PT,
   JUNIOR_LAST_TURN,
+  LAST_YEAR_TURN,
+  LEFTOVER_FRIENDS,
+  LEFTOVER_FROM_TURN,
   LAST_CAMP_FAIL,
   LOW_TRAINING_PT,
   ONE_TICKET_LAST_TURN,
@@ -48,6 +54,7 @@ export const island: ScenarioStyle = {
   fixed: FIXED,
   lastCampFail: LAST_CAMP_FAIL,
   weakRace: 'Pre-OP',
+  biggerGain: BIGGER_GAIN,
   raceUnderPt: LOW_TRAINING_PT,
   outingFrom: OUTING_FROM_TURN,
   restBuildsNothing: true,
@@ -125,16 +132,65 @@ function beforeTicket(i: AdviceInput): boolean {
 }
 
 /**
- * 이 훈련을 하면 다음 특훈권(게이지의 절반이나 끝)에 닿아 지금 가진 특훈권이 버려짐. 게임이 '보유하고 있는 섬 특훈권이 만료됩니다'라고
- * 묻는 때와 같다(D370)
+ * 목표의 마지막 날이 레이스 하나로 정해져 있는지("킨코상에서 3착 이내", "○○에 출전"). 팬을 모으거나 여러 번 이기는 목표의 날에는 레이스가
+ * 정해져 있지 않아 섬 특훈도 할 수 있다. 어느 쪽인지 글자로 모르면 그날이 육성마의 팬 수 목표인지로 보고, 그것도 모르면 아니라고 한다
  */
-export function islandWastes(i: AdviceInput, stat: StatName): boolean {
+function isRaceGoal({ turn, fanGoals }: AdviceInput): boolean {
+  const { text = null, fansLeft = null } = turn?.goal ?? {};
+  // '재팬컵'은 레이스다
+  const open = /^\s*팬|명\s*모|모은다|\d\s*[회번승]|레이스(에서|에)/;
+  if (fansLeft != null || (text && open.test(text))) return false;
+  if (text && /에서\s*\d+\s*착|에\s*출전/.test(text)) return true;
+  return !!fanGoals && !fanGoals.some((g) => g.turn === (turn?.turn ?? 0) + 1);
+}
+
+/** 다음 턴이 목표 레이스이면 거기서 오를 건설 Pt. 아니거나 그 전에 평가회가 와서 새 계획이 시작되면 0. 데뷔 전의 규칙은 따로 있다 */
+function goalRacePt(i: AdviceInput): number {
+  const { turn } = i;
+  if (turn?.turnsLeft !== 1 || turn.turn <= DEBUT_TURN || turn.turn > ONE_TICKET_LAST_TURN)
+    return 0;
+  return !isRaceGoal(i) || FIXED.some((e) => e.turn === turn.turn) ? 0 : GOAL_RACE_PT;
+}
+
+/** 지금 다음 특훈권까지 남은 건설 Pt. 채웠거나 모르면 null */
+function ptToTicket(i: AdviceInput): number | null {
+  const main = i.turn?.islandMain;
+  if (main?.done) return null;
+  if (main?.goal && main.left != null) return main.left;
+  // 훈련의 남은 양은 그 훈련을 한 뒤의 것이다. 이번에 닿는 훈련(0)은 얼마나 넘는지 모른다
+  const reads = (i.menus ?? []).flatMap(({ island: x }) =>
+    x?.goal && !x.done && x.gain != null && x.left ? [x.gain + x.left] : [],
+  );
+  return reads.length ? Math.min(...reads) : null;
+}
+
+/**
+ * 다음 턴의 목표 레이스로 다음 특훈권에 닿아 지금 가진 것이 버려지는지(D397). 그날에는 섬 특훈을 할 수 없다. any = 이번 턴에 무엇을
+ * 하든, training = 건설 Pt가 가장 많이 오르는 훈련을 하면
+ */
+function raceTakes(i: AdviceInput): 'any' | 'training' | null {
+  const pt = goalRacePt(i);
+  if (!pt) return null;
+  const now = ptToTicket(i);
+  if (now != null && now <= pt) return 'any';
+  const [most] = (i.menus ?? [])
+    .flatMap(({ island: x }) => (x?.goal && !x.done && x.gain != null ? [x] : []))
+    .sort((a, b) => b.gain! - a.gain!);
+  return most?.left && most.left <= pt ? 'training' : null;
+}
+
+/**
+ * 이 훈련을 하면 다음 특훈권(게이지의 절반이나 끝)에 닿아 지금 가진 특훈권이 버려짐. 게임이 '보유하고 있는 섬 특훈권이 만료됩니다'라고
+ * 묻는 때와 같다(D370). race = 이 훈련으로는 닿지 않지만 다음 턴의 목표 레이스로 닿음(D397)
+ */
+export function islandWastes(i: AdviceInput, stat: StatName): true | 'race' | null {
   const { turn = 0 } = i.turn ?? {};
-  if (turn <= 0 || turn > ONE_TICKET_LAST_TURN || !islandReady(i)) return false;
+  if (turn <= 0 || turn > ONE_TICKET_LAST_TURN || !islandReady(i)) return null;
   const read = (i.menus ?? []).findLast((r) => r.selected === stat && r.island)?.island;
-  if (!read || read.done || !read.goal) return false;
+  if (!read || read.done || !read.goal) return null;
   // 파란 선을 넘는 훈련은 화면에 완성까지 남은 양이 보인다
-  return read.left === 0 || (read.goal === 'plan' && beforeTicket(i));
+  if (read.left === 0 || (read.goal === 'plan' && beforeTicket(i))) return true;
+  return read.left != null && read.left <= goalRacePt(i) ? 'race' : null;
 }
 
 /** 레이스로 다음 특훈권에 닿아 지금 가진 것이 버려지는지(D385). 뜻은 `TurnChoice.ticket`. 아니면 null */
@@ -146,8 +202,10 @@ export function islandRaceWastes(i: AdviceInput): true | 'sure' | 'if' | null {
   // 없거나(none) 아직 열리지 않았으면(locked) 버려질 것이 없다
   if ((state && state !== 'ready') || main?.done) return null;
   // 레이스 단추의 숫자가 없는 것과 못 읽은 것은 갈리지 않는다: 모르면 단정하지 않는다
-  if (main?.goal && main.left != null && main.raceGain != null)
-    return main.raceGain < main.left ? null : state === 'ready' ? 'sure' : 'if';
+  // 이번 레이스로 닿지 않아도 다음 턴의 목표 레이스로 닿으면 쓸 때가 없다
+  const next = goalRacePt(i);
+  if (main?.goal && main.left != null && (main.raceGain != null || main.left <= next))
+    return (main.raceGain ?? 0) + next < main.left ? null : state === 'ready' ? 'sure' : 'if';
   return islandSpecial(i, null)?.choice.why === 'expiring' ? true : null;
 }
 
@@ -233,16 +291,23 @@ export function islandWaits(i: AdviceInput, { choice }: RankedSpecial, stat: Sta
 /** 데뷔 전에 이번 훈련으로 특훈권이 버려짐: 섬 특훈이 우정도 올리고 특훈권도 지킨다 */
 export const islandBuilds = (i: AdviceInput): boolean =>
   (i.turn?.turn ?? DEBUT_TURN) < DEBUT_TURN &&
-  (i.menus ?? []).some((r) => islandWastes(i, r.selected));
+  (i.menus ?? []).some((r) => !!islandWastes(i, r.selected));
 
-/** 다음 특훈권이 곧 나올 때 우정 수에 따라 어디에 둘지. 이 이유로 말하지 않으면 null */
-function expiringRank(i: AdviceInput, friends: number | null): SpecialRank | null {
+/**
+ * 다음 특훈권이 곧 나올 때 우정 수에 따라 어디에 둘지. 이 이유로 말하지 않으면 null
+ * @param doomed 이번 턴에 무엇을 하든 버려짐
+ */
+function expiringRank(i: AdviceInput, friends: number | null, doomed: boolean): SpecialRank | null {
   const turn = i.turn?.turn ?? 0;
   // 근거가 본육성의 실황이라 인자작은 그대로 둔다
   if (i.factorRun || turn < DEBUT_TURN) return 'first';
   // 읽는 중이면 기다린다: 곧 0명으로 읽혀 추천이 뒤집힌다(D387). 끝내 못 읽으면 알린다
   if (friends == null) return i.specialReading ? null : 'last';
-  const enough = turn <= JUNIOR_LAST_TURN ? EXPIRING_FRIENDS_JUNIOR : SPECIAL_FRIENDS;
+  const enough = doomed
+    ? DOOMED_FRIENDS
+    : turn <= JUNIOR_LAST_TURN
+      ? EXPIRING_FRIENDS_JUNIOR
+      : SPECIAL_FRIENDS;
   return friends >= enough ? 'first' : friends === enough - 1 ? 'last' : null;
 }
 
@@ -266,12 +331,25 @@ export function islandSpecial(i: AdviceInput, pressed: number | null): RankedSpe
   const plan = islandPlan(i.menus ?? []);
   const next = turnsToTicket(plan);
   // 평가회가 먼저 오면 이 계획에서는 다음 특훈권에 닿지 못한다
+  const race = raceTakes(i);
   const soon =
-    turn <= ONE_TICKET_LAST_TURN && next != null && next <= Math.min(2, plan?.evalTurns ?? 2);
+    turn <= ONE_TICKET_LAST_TURN &&
+    (!!race || (next != null && next <= Math.min(2, plan?.evalTurns ?? 2)));
   // 때가 있는 것이 우정 수보다 급한 이유다
   if (lastTurnBefore(i, LAST_TURN_BEFORE_CAMP)) return as('camp', 'first');
-  const rank = soon && (pressed == null ? 'first' : expiringRank(i, friends));
-  if (rank) return as('expiring', rank);
-  if (pressed == null || friends == null || friends < SPECIAL_FRIENDS) return null;
+  // 근거가 본육성의 실황이라 인자작은 그대로 둔다
+  if (!i.factorRun && lastTurnBefore(i, LAST_YEAR_TURN)) return as('final', 'first');
+  // 근거의 턴에는 우정이 더 많은 훈련이 없었다. 있으면 다른 때와 같은 선을 쓴다
+  const doomed = race === 'any' && (friends ?? 0) >= (pressed ?? 0);
+  const rank = soon && (pressed == null ? 'first' : expiringRank(i, friends, doomed));
+  if (rank) {
+    const special = as('expiring', rank);
+    return race ? { ...special, choice: { ...special.choice, race } } : special;
+  }
+  if (pressed == null || friends == null) return null;
+  const leftover =
+    !i.factorRun && turn >= LEFTOVER_FROM_TURN && friends === LEFTOVER_FRIENDS && friends > pressed;
+  if (leftover) return as('leftover', 'last');
+  if (friends < SPECIAL_FRIENDS) return null;
   return friends >= pressed ? as('friendship', 'first') : as('spare', 'spare');
 }

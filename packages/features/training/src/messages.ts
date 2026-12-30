@@ -149,6 +149,7 @@ export const m = {
     notSeen: '미발생',
     chara: '육성마',
     common: '공통',
+    scenario: '시나리오',
     shared: '여러 카드',
     varies: '카드마다 다름',
     noData: '이벤트 자료가 없어요',
@@ -167,6 +168,9 @@ export const m = {
     /** 하나만 받는 결과들 */
     branch: (n: number) => `갈래 ${n}`,
     nothingMore: '더 없음',
+    unknownResult: '결과 모름',
+    /** 늘 받는 것이 아님. 확률은 모른다 */
+    sometimes: (text: string) => `때때로 ${text}`,
     chainEnd: '연속 이벤트 종료',
   },
   /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */
@@ -184,7 +188,7 @@ export const m = {
       mood: (mood: string) => `의욕 ${mood}`,
       camp: '합숙 준비',
       refill: '원정 준비',
-      save: '건설 Pt 아끼기',
+      save: '발전 Pt 아끼기',
       gimmick: '공략 추천',
       ticket: '특훈권 버려짐',
       later: '특훈은 다음에',
@@ -205,6 +209,8 @@ export const m = {
         expiring: '곧 버려져요',
         builds: '우정도 올라요',
         camp: '합숙에 사라져요',
+        final: '마지막 기회예요',
+        leftover: '남은 특훈권',
         friendship: (n: number) => `우정 ${n}명`,
         spare: '아껴도 돼요',
       },
@@ -218,6 +224,7 @@ export const m = {
         fail: (rate: number | null) => (rate == null ? '실패율 모름' : `실패 ${rate}%`),
         plan: '건설 계획 채움',
         friendship: (n: number | null) => (n != null && n > 1 ? `우정 ${n}명` : '우정 훈련'),
+        over: (by: number) => `스탯 +${by}`,
         bond: (n: number) => `우정 쌓기 ${n}명`,
         hint: '힌트 표시',
         points: '스킬 Pt',
@@ -261,6 +268,8 @@ export const m = {
     points: (gain: number) => `스킬 Pt를 ${gain} 받는 선택지예요`,
     /** 이벤트 화면에서는 지금 Pt를 읽지 못한다 */
     pointsShort: (gain: number) => `마지막에 읽은 Pt로는 스킬값이 모자라요. ${gain} Pt를 받아요`,
+    build: (gain: number) => `발전 Pt를 ${gain} 올리는 선택지예요`,
+    buildKept: '발전 Pt가 오르지 않아 특훈권을 지켜요',
     bond: (name: string, more: number) => `${name}의 우정도를 ${more} 더 받아요`,
     bondKept: (name: string, more: number) => `${name}의 우정도가 ${more} 덜 깎여요`,
     /** 견줬지만 권하지 않는 까닭 */
@@ -274,9 +283,11 @@ export const m = {
         energy: '체력을 못 읽어 비교하지 못했어요',
         mood: '의욕을 못 읽어 비교하지 못했어요',
         stat: '스탯을 못 읽어 비교하지 못했어요',
+        build: '훈련을 눌러 봐야 알 수 있어요',
       },
       good: {
         guide: '공략은 권하지만',
+        build: '발전 Pt는 맞지만',
         hint: '힌트는 좋지만',
         chain: '연속 이벤트는 이어지지만',
         energy: '체력은 좋지만',

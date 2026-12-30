@@ -14,12 +14,14 @@ export type IsoDate = z.infer<typeof IsoDate>;
  * - krEstimated: 한국 미확정 항목의 예상일. 빌드 시점에 격차 모델(kr-jp-offset)로 계산한 값.
  *   런타임에서는 사용자 보정 모델로 다시 계산할 수 있다(resolveKrDate).
  * - jpDate: 일본 서버 날짜(JST). 미래 예측의 입력.
+ * - krUnreleased: 예상일이 지났지만 한국 미출시로 확인한 항목. krDate·krEstimated는 null이고, jpDate로 다시 예상하지 않는다.
  */
 export const ServerDates = z
   .object({
     krDate: IsoDate.nullable(),
     krEstimated: IsoDate.nullable(),
     jpDate: IsoDate.nullable(),
+    krUnreleased: z.literal(true).optional(),
   })
   .strict();
 export type ServerDates = z.infer<typeof ServerDates>;

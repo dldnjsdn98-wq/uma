@@ -116,6 +116,15 @@ describe('사용자 보정', () => {
     // 일본 날짜가 없으면 보정할 수 없다
     const noJp = { krDate: null, krEstimated: '2026-12-04', jpDate: null };
     expect(calibrateDates(noJp, cal)).toBe(noJp);
+    // 한국 미출시로 확인한 항목은 일본 날짜가 있어도 다시 예상하지 않는다(D404)
+    const unreleased = {
+      krDate: null,
+      krEstimated: null,
+      jpDate: '2025-02-14',
+      krUnreleased: true as const,
+    };
+    expect(calibrateDates(unreleased, cal)).toBe(unreleased);
+    expect(estimateBasis(unreleased, cal)).toBe('none');
     // 보정 없음
     const est = { krDate: null, krEstimated: '2026-12-20', jpDate: '2025-09-01' };
     expect(calibrateDates(est, null)).toBe(est);

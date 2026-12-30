@@ -8,11 +8,12 @@ import type * as ShellNs from '@uma/feature-shell/selectors';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { Platform } from '@uma/platform';
 import { initRuntime } from '@uma/runtime';
-import type { GuideFile, TrainingEventsFile } from '@uma/schema/data';
+import type { GuideFile, ScenarioEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import truth from '../../../../../fixtures/capture/tablet/truth-121.json';
 import truth130 from '../../../../../fixtures/capture/tablet/truth-130.json';
+import scenarioEvents from '../../../../data/generated/events/scenario.json';
 import cm40 from '../../../../data/generated/guides/cm40/campaign.json';
 import { cover, eventHeld, stalled, watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
@@ -373,6 +374,75 @@ describe('보이고 숨는 때', () => {
       S.setPurpose('main');
       expect(choiceNow.value).toMatchObject({ choiceIndex: 0 });
     } finally {
+      data.deckEvents.value = null;
+    }
+  });
+  it('무인도의 책·사진집: 이번 턴의 추천이 정한 것을 이벤트까지 기억한다(T28)', async () => {
+    const data = await import('../data.ts');
+    const { choiceNow, noChoiceNow } = await import('../overlay-state.ts');
+    const { buildEventIndex } = await import('@uma/domain/training');
+    const index = buildEventIndex({
+      supports: [],
+      scenario: scenarioEvents.items as unknown as ScenarioEvent[],
+    });
+    data.deckEvents.value = { key: 'k', index, attribution: '' } as never;
+    const press = (state: 'ready' | 'none') =>
+      M.noteTrainingMenu(
+        {
+          selected: 'speed',
+          gains: [9, 0, 0, 0, 0],
+          skillPt: 3,
+          failRate: 0,
+          // 80이 더 오르면 다음 특훈권의 선에 닿는다
+          island: { gain: 50, left: 30, goal: 'ticket', evalTurns: 6 },
+          islandSpecial: { state, friends: state === 'ready' ? 1 : null, hint: false },
+        },
+        latestTurn(S.state.value)!.turn,
+      );
+    let n = 0;
+    const show = () => {
+      // 외출하면 훈련 메뉴의 값이 지워지고 이벤트 화면이 된다
+      S.screenKind.value = 'training-event';
+      M.clearTrainingMenu();
+      S.append(
+        {
+          kind: 'event',
+          title: '터커 씨의 포상!',
+          choices: ['무인도 개척에 도움이 될 것 같은 책', '트레센섬의 멋진 사진집'],
+        },
+        `tucker${n++}`,
+      );
+    };
+    const next = (dateText: string) => {
+      S.screenKind.value = 'training-hud';
+      readHud({ dateText }, ++n + 10);
+      watchFrame('training-hud', null);
+    };
+    try {
+      press('ready');
+      show();
+      const keep = { choiceIndex: 1, reason: m.choice.buildKept };
+      expect(choiceNow.value).toEqual(keep);
+      await A.setAdviceGroup('scenario', false);
+      expect(choiceNow.value).toBeNull();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+      await A.setAdviceGroup('scenario', true);
+      expect(choiceNow.value).toEqual(keep);
+      // 다음 턴에 훈련을 눌러 보지 않고 외출하면 앞 턴의 답을 쓰지 않는다
+      next('클래식급 4월 후반');
+      show();
+      expect(choiceNow.value).toBeNull();
+      expect(noChoiceNow.value).toBe(m.choice.none.unread.build);
+      next('클래식급 5월 전반');
+      press('none');
+      show();
+      expect(choiceNow.value).toEqual({ choiceIndex: 0, reason: m.choice.build(80) });
+      // 규칙이 말하지 않는 턴에는 눌러 보라고 하지 않는다
+      next('시니어급 7월 전반');
+      show();
+      expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+    } finally {
+      S.screenKind.value = null as never;
       data.deckEvents.value = null;
     }
   });
@@ -798,15 +868,85 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
     render(<OverlayView snap={snap} clickThrough={false} />);
     const rows = screen.getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
     expect(rows).toEqual([
-      ['훈련', '스피', '스태', '파워', '근성', '지능', '목표', '실패'],
-      ['스피', '17', '0', '3', '0', '0', '20', '3%'],
+      ['훈련', '스피', '스태', '파워', '근성', '지능', 'Pt', '목표', '실패'],
+      ['스피', '17', '0', '3', '0', '0', '10', '20', '3%'],
       ['스태', '안 봄'],
       ['파워', '안 봄'],
-      ['근성', '5', '0', '6', '18', '0', '29', '4%'],
+      ['근성', '5', '0', '6', '18', '0', '11', '29', '4%'],
       ['지능', '못 읽음'],
     ]);
     expect(screen.getByText('근성이')).toBeTruthy();
     expect(screen.getByText(m.advice.compare.mostReason)).toBeTruthy();
+  });
+});
+
+describe('비교 표의 섬 특훈 줄(무인도)', () => {
+  const turnNow = () => latestTurn(S.state.value)?.turn ?? null;
+  const menu = (
+    selected: TrainingMenuRead['selected'],
+    state: 'ready' | 'none' = 'ready',
+  ): TrainingMenuRead => ({
+    selected,
+    gains: [5, 0, 6, 18, 0],
+    skillPt: 6,
+    failRate: 4,
+    islandSpecial: { state, friends: 0, hint: false },
+  });
+  const special = { gains: [32, 24, 32, 18, 34], skillPt: 45, buildPt: 88 };
+  const table = () => {
+    cleanup();
+    render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+    return screen.queryAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
+  };
+  const last = () => table().at(-1);
+
+  it('눌러 봤으면 상승량과 스킬 Pt, 목표를 채우는 양을 훈련 아래에 보인다. 실패율은 0%라고 쓰지 않는다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    expect(table()).toEqual([]);
+    M.noteSpecial(special, turnNow());
+    // 훈련 하나와 섬 특훈이면 표가 나온다
+    expect(table()).toHaveLength(7);
+    expect(last()).toEqual(['섬 특훈', '32', '24', '32', '18', '34', '45', '140', '-실패율 없음']);
+    expect(isOverlaySnapshot(published.at(-1)!)).toBe(true);
+    // 가장 많이 채우는 것은 훈련끼리만 견준다
+    M.noteTrainingMenu({ ...menu('wit'), gains: [5, 0, 0, 0, 8] }, turnNow());
+    expect(A.compareNow.value!.most).toEqual(['guts']);
+    expect(table() && screen.getByText(m.advice.compare.mostTraining)).toBeTruthy();
+  });
+  it("'시나리오'를 끄면 눌러 봤어도 줄이 없다", async () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteTrainingMenu(menu('wit'), turnNow());
+    M.noteSpecial(special, turnNow());
+    await A.setAdviceGroup('scenario', false);
+    expect(last()![0]).toBe('지능');
+    await A.setAdviceGroup('scenario', true);
+    expect(last()![0]).toBe('섬 특훈');
+  });
+  it('특훈권이 있는데 안 눌러 봤으면 짧게만, 없으면 줄이 없다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteTrainingMenu(menu('wit'), turnNow());
+    expect(last()).toEqual(['섬 특훈', '눌러 보면 나와요']);
+    M.noteTrainingMenu(menu('wit', 'none'), turnNow());
+    expect(last()![0]).toBe('지능');
+  });
+  it('못 읽은 칸은 같은 턴에 다시 읽으면 채우고, 턴이 바뀌면 비운다', () => {
+    M.noteTrainingMenu(menu('guts'), turnNow());
+    M.noteSpecial({ ...special, gains: [32, null, 32, 18, 34] }, turnNow());
+    expect(last()).toEqual(['섬 특훈', '못 읽음']);
+    M.noteSpecial({ ...special, gains: [null, 24, 32, 18, 34], skillPt: null }, turnNow());
+    expect(last()!.slice(0, 3)).toEqual(['섬 특훈', '32', '24']);
+    M.leftTrainingMenu({ date: false, turns: false }, turnNow());
+    expect(M.specialGains.value).toBeNull();
+    M.noteSpecial({ ...special, gains: [32, 24, 32, 18, null] }, turnNow());
+    // 턴 글자보다 먼저 온 새 턴의 값은 남기고, 앞 턴에서 이은 칸은 버린다
+    M.noteSpecial({ ...special, gains: [null, 1, 2, 3, 4] }, turnNow());
+    readHud({ dateText: '클래식급 4월 후반', turnsLeft: 7 }, 90);
+    watchFrame('training-hud', null);
+    expect(M.specialGains.value).toMatchObject({ gains: [null, 1, 2, 3, 4], turn: turnNow() });
+    watchFrame('other', null);
+    readHud({ dateText: '클래식급 5월 전반', turnsLeft: 6 }, 91);
+    watchFrame('training-hud', null);
+    expect(M.specialGains.value).toBeNull();
   });
 });
 
@@ -861,8 +1001,8 @@ describe('우정·힌트·시나리오(3단계)', () => {
       '근성, 우정 쌓을 서포트 2명 이상, 힌트2+!',
       '지능, 우정 모름?',
     ]);
-    expect(screen.getAllByRole('columnheader')).toHaveLength(8);
-    expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(9);
+    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
   });
   it('종류마다 따로 끈다', async () => {
     note(menu('guts', full));
@@ -884,7 +1024,7 @@ describe('우정·힌트·시나리오(3단계)', () => {
     const snap = published.at(-1)!;
     expect('compare' in snap || 'advice' in snap).toBe(false);
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('건설 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
+    expect(screen.getByText('발전 Pt 근성 +75 (앞으로 0) · 평가회까지 3턴')).toBeTruthy();
   });
   it('[섬 특훈] 단추는 훈련마다가 아니라 이번 턴에 마지막으로 읽은 것을 쓴다', () => {
     const special = () => M.menuReads.value.at(-1)!.islandSpecial;

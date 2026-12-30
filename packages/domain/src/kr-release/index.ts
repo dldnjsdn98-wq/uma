@@ -4,7 +4,7 @@
  * - krDate가 미래 → scheduled(출시 예정)
  * - krDate 없음, krEstimated가 오늘보다 RELEASE_GRACE_DAYS일 이상 지남 → released-estimated(출시 추정)
  * - krDate 없음, krEstimated가 그보다 늦음 → estimated(예상)
- * - 둘 다 없음 → unknown
+ * - 둘 다 없음 → unknown. 한국 미출시로 확인한 항목(krUnreleased)도 여기에 든다: 예상일을 두지 않는다
  * '미출시 포함'이 꺼져 있어도 released·released-estimated는 보이고, 보유한 항목은 상태와 관계없이 보인다.
  */
 import type { ServerDates } from '@uma/schema/data';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FileMeta, IsoDate, NumericId } from './common';
+import { dataFile, FileMeta, IsoDate, NumericId } from './common';
 
 /**
  * 육성 이벤트(TRN-04, DECK 카드별 스킬 힌트) — 한국 서버 문구(인벤 이벤트 선택지 검색기, T01b).
@@ -8,6 +8,7 @@ import { FileMeta, IsoDate, NumericId } from './common';
  * - events/chara/{cardId}.json    육성마(의상) 이벤트. 공통 이벤트는 빼고 `commonEventIds`로 가리킨다
  * - events/support/{supportId}.json 서포트 카드 이벤트
  * - events/common.json            공통 이벤트(레이스 결과, 새해, 컨디션 이벤트 등)
+ * - events/scenario.json          시나리오 이벤트(인벤에 없어 따로 적은 것)
  */
 
 export const StatKey = z.enum(['speed', 'stamina', 'power', 'guts', 'wit']);
@@ -85,6 +86,14 @@ export const EventReward = z.discriminatedUnion('type', [
     .strict(),
   /** 연속 이벤트가 여기서 끝남("연속 이벤트 종료", "2회차 이벤트가 발생하지 않음") */
   z.object({ type: z.literal('chainEnd') }).strict(),
+  /** 그 시나리오에만 있는 것(무인도의 '발전 Pt'). 게임의 말 그대로 적고, 양을 모르면 value 없음 */
+  z
+    .object({
+      type: z.literal('scenario'),
+      nameKo: z.string().min(1),
+      value: z.number().int().optional(),
+    })
+    .strict(),
 ]);
 export type EventReward = z.infer<typeof EventReward>;
 
@@ -173,6 +182,13 @@ export const TrainingEventsCommonFile = z
   })
   .strict();
 export type TrainingEventsCommonFile = z.infer<typeof TrainingEventsCommonFile>;
+
+/** 시나리오 이벤트. 결과를 확인하지 못한 선택지는 outcomes가 비어 있다 */
+export const ScenarioEvent = TrainingEvent.extend({ scenarioId: z.string().min(1) }).strict();
+export type ScenarioEvent = z.infer<typeof ScenarioEvent>;
+
+export const ScenarioEventsFile = dataFile(ScenarioEvent);
+export type ScenarioEventsFile = z.infer<typeof ScenarioEventsFile>;
 
 /**
  * 이벤트 제목 색인(T15, 덱을 모를 때의 대조): 서포트·육성마 이벤트의 id·제목·주인만. 제목이 맞으면 그 주인 파일만 불러온다.

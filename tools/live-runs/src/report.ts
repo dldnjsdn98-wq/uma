@@ -75,6 +75,8 @@ function reasonText(r: ChoiceAdvice['reason']): string {
   switch (r.kind) {
     case 'guide':
       return `공략 ${r.name}`;
+    case 'build':
+      return r.gain > 0 ? `발전 Pt ${r.gain}` : '특훈권 지키기';
     case 'hint':
       return `힌트 ${r.names.join('·')}`;
     case 'chain':

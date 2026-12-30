@@ -5,6 +5,7 @@ import type { Race } from '@uma/schema/data';
 import { replay, type StatName } from '../training/index.ts';
 import {
   STYLED_SCENARIOS,
+  outingChoice,
   trainingAdvice,
   type AdviceGroup,
   type AdviceInput,
@@ -487,7 +488,7 @@ describe('무인도의 섬 특훈', () => {
   });
   it('마지막 평가회 뒤에는 건설이 없어 서두르지 않는다', () => {
     expect(at(isle({ left: 0 }, { friends: 2 }), 1, { turn: 60 })).toContain('special:expiring');
-    expect(at(isle({ left: 0 }, { friends: 2 }), 1, { turn: 65 })).not.toContain('special');
+    expect(at(isle({ left: 0 }, { friends: 1 }), 1, { turn: 65 })).not.toContain('special');
     expect(at(isle(), 1, { turn: 65 })).toContain('special:friendship');
   });
   it('계획을 채웠어도 우정이 3명 이상이면 쓰고, 적으면 다음 계획에 남긴다', () => {
@@ -500,7 +501,9 @@ describe('무인도의 섬 특훈', () => {
     ] as const) {
       const done = (friends: number) => at(isle({ ...DONE, evalTurns }, { friends }), 1, { turn });
       expect([turn, done(3)]).toEqual([turn, 'special:friendship / speed']);
-      expect([turn, done(2)]).toEqual([turn, 'speed / -']);
+      // 새 계획이 없는 시니어 합숙 뒤에는 남은 것을 쓸 자리로 알린다(T28 G5)
+      const left = turn >= 65 ? 'special:leftover' : '-';
+      expect([turn, done(2)]).toEqual([turn, `speed / ${left}`]);
     }
     expect(at(isle(DONE), 1, { turn: 36 })).toBe('special:camp / speed');
   });
@@ -572,6 +575,24 @@ describe('무인도의 섬 특훈', () => {
       expect(c).toMatchObject({ kind: 'outing' });
       expect(c).not.toHaveProperty('tucker');
     }
+  });
+  it('이벤트에서 쓸 답은 추천이 말하는 것과 같고, 외출을 권하지 않은 턴에도 있다', () => {
+    const NONE = { state: 'none' as const };
+    const answer = (read: Read, t: Partial<AdviceTurn> = {}, ...groups: AdviceGroup[]) => {
+      const i = input('mujinto', t, [press('speed', 1, read)]);
+      const off = new Set(groups);
+      return outingChoice(i, off, trainingAdvice(i, off));
+    };
+    const good = isle({}, NONE);
+    expect(trainingAdvice(input('mujinto', {}, [press('speed', 1, good)])).pick?.kind).not.toBe(
+      'outing',
+    );
+    expect(answer(good)).toBe('book');
+    expect(answer(isle({ gain: 50, left: 30 }))).toBe('photo');
+    // 특훈권을 지키려고 기다리는 외출은 규칙이 말하지 않아도 사진집이다
+    expect(answer(isle({ left: 0, goal: 'plan' }, { friends: 1 }))).toBe('photo');
+    expect(answer(isle(DONE, NONE))).toBeNull();
+    expect(answer(good, {}, 'scenario')).toBeNull();
   });
   it('평가회 전에 계획을 채울 마지막 기회인 훈련은 섬 특훈보다 먼저다', () => {
     const chance = isle({ left: 0, goal: 'plan', evalTurns: 1 });

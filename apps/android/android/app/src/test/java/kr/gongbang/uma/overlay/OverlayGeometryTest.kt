@@ -149,4 +149,13 @@ class OverlayGeometryTest {
         assertEquals(83 + 176, beside(Box(915, 83, 165, 165), panel).y)
         assertEquals(2148 - 176 - 165, beside(Box(915, 1983, 165, 165), panel).y)
     }
+
+    @Test
+    fun `우리 앱 위에서는 같은 높이의 같은 가장자리에 작게 비킨다`() {
+        val i = OverlayGeometry.Insets(top = 90, bottom = 60)
+        assertEquals(Box(1012, 757, 68, 132), OverlayGeometry.tucked(Box(915, 741, 165, 165), 68, 132, 1080, 2280, i))
+        assertEquals(Box(0, 757, 68, 132), OverlayGeometry.tucked(Box(0, 741, 165, 165), 68, 132, 1080, 2280, i))
+        // 막대나 노치를 덮지 않는다
+        assertEquals(Box(972, 90, 68, 132), OverlayGeometry.tucked(Box(875, 40, 165, 165), 68, 132, 1080, 2280, i.copy(right = 40)))
+    }
 }

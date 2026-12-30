@@ -3,7 +3,7 @@
  *
  * 점수로 합치지 않고 위에서부터 견준다. 한 줄에서 하나로 좁혀지면 그 줄이 이유다. 여럿이 똑같이 앞서면 그것들만
  * 다음 줄에서 견주고, 끝까지 좁혀지지 않으면 권하지 않는다:
- * 시나리오 공략 → 못 받은 필수·핵심 힌트(인자작이면 못 받은 힌트 모두) → 뒤 단계의 핵심 힌트 → 낮은 체력 → 낮은 의욕 → 목표에 모자란 스탯 →
+ * 시나리오 공략 → 무인도의 책·사진집(이번 턴의 추천이 정한 것) → 못 받은 필수·핵심 힌트(인자작이면 못 받은 힌트 모두) → 뒤 단계의 핵심 힌트 → 낮은 체력 → 낮은 의욕 → 목표에 모자란 스탯 →
  * 스킬 Pt(모자랄 때. 인자작이면 늘) → 우정도(쌓는 시기에, 아직 덜 쌓인 덱의 서포트만). 신년 이벤트는 체력이 넉넉하면 Pt나 모자란
  * 스탯이다. 덱에서 정한 선택지(TRN-11)가 있으면 그것이 답이므로 권하지 않는다.
  * 견줬는데 권하지 못하면 멈춘 곳에서 까닭을 낸다(`NoChoice`).
@@ -24,6 +24,8 @@ export type HintGrade = 'required' | 'core' | 'any';
 export type ChoiceReason =
   /** 시나리오 기믹 공략(GDE-04)이 권하는 선택지. name = 공략 이름 */
   | { kind: 'guide'; name: string }
+  /** 무인도의 발전 Pt. gain = 오르는 양, 0 = 특훈권이 버려지지 않게 올리지 않음 */
+  | { kind: 'build'; gain: number }
   /** 아직 못 받은 스킬의 힌트. 필수가 하나라도 있으면 grade는 required이고 names의 앞이 필수다 */
   | { kind: 'hint'; grade: HintGrade; names: string[] }
   /** 연속 이벤트가 이어져 뒤 단계의 필수·핵심 스킬이 남는다. grade는 names의 앞의 것 */
@@ -51,7 +53,7 @@ export type NoChoice =
   /** 결과를 모르는 선택지가 있음 */
   | { why: 'unknown' }
   /** 이 값을 알았으면 갈렸을 수 있는데 못 읽음 */
-  | { why: 'unread'; what: 'energy' | 'mood' | 'stat' }
+  | { why: 'unread'; what: 'energy' | 'mood' | 'stat' | 'build' }
   /** 스탯은 갈리는데 이 육성에 견줄 목표 스탯이 없음 */
   | { why: 'noTarget' }
   /** of로는 앞서지만 해로운 효과가 있음 */
@@ -89,6 +91,11 @@ export interface ChoiceAdviceInput {
   factorRun?: boolean;
   /** 우정을 더 쌓을 덱의 서포트 이름(`openBonds`). 쌓는 시기가 아니거나 시기를 모르거나 껐으면 null */
   bonds?: ReadonlySet<string> | null;
+  /**
+   * 무인도에서 발전 Pt를 올릴지: 이번 턴의 추천(`outingChoice`)이 정한 것. unread = 훈련을 눌러 보지 않아 정하지 못함,
+   * null = 정할 수 없거나 무인도가 아니거나 껐음
+   */
+  build?: 'raise' | 'keep' | 'unread' | null;
 }
 
 /** 훈련이 실패할 수 있는 체력. 추천 행동(TRN-13)의 `FAIL_ENERGY`와 같은 근거다 */
@@ -136,7 +143,7 @@ interface Step {
   branched?: (o: Option) => boolean;
 }
 /** 이 줄로는 앞서지만 다른 것을 잃어 분명히 낫다고 하지 않는다 */
-type Blocked = Extract<NoChoice, { why: 'trade' }>;
+type Blocked = Extract<NoChoice, { why: 'trade' | 'unread' }>;
 
 /** 권할 선택지. 까닭까지 쓰려면 `choiceOutcome` */
 export const choiceAdvice = (i: ChoiceAdviceInput): ChoiceAdvice | null =>
@@ -324,6 +331,18 @@ type Rule = (
   left: Option[],
   all: readonly Option[],
 ) => Step | Blocked | null;
+
+/** 무인도의 발전 Pt(게임의 말). 이벤트 자료의 `scenario` 보상 이름과 같다 */
+const BUILD_PT = '발전 Pt';
+/** 발전 Pt가 갈리는 선택지는 이번 턴의 추천을 따른다. 여기서 다시 정하면 두 말이 어긋날 수 있다 */
+const buildStep: Rule = (i, _ev, left) => {
+  const gain = (o: Option) =>
+    sureGain(o, (r) => (r.type === 'scenario' && r.nameKo === BUILD_PT ? (r.value ?? 0) : 0));
+  const best = left.filter((o) => gain(o) > 0 === (i.build === 'raise'));
+  if (!i.build || !left.some((o) => gain(o) > 0) || left.every((o) => gain(o) > 0)) return null;
+  if (i.build === 'unread') return { why: 'unread', what: 'build' };
+  return { best, reason: (o) => ({ kind: 'build', gain: gain(o) }) };
+};
 
 /** 필수 힌트가 많은 쪽 → 핵심 힌트가 많은 쪽 → (인자작) 나머지 힌트가 많은 쪽 → 결과가 갈리지 않는 쪽 */
 const hintStep: Rule = (i, ev, left) => {
@@ -619,6 +638,7 @@ const bondStep: Rule = (i, _, left, all) => {
 };
 
 const RULES: readonly Rule[] = [
+  buildStep,
   hintStep,
   chainStep,
   energyStep,
@@ -643,9 +663,11 @@ function alike(options: readonly Option[]): boolean {
           x.flatMap((r) =>
             r.type === 'skillHint' || r.type === 'skill' || r.type === 'status'
               ? [`${r.type}:${r.nameKo}`]
-              : r.type === 'chainEnd'
-                ? [r.type]
-                : [],
+              : r.type === 'scenario'
+                ? [`${r.type}:${r.nameKo}:${r.value ?? ''}`]
+                : r.type === 'chainEnd'
+                  ? [r.type]
+                  : [],
           ),
         ),
       ),

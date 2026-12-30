@@ -2,6 +2,7 @@
  * 실시간 인식 상태 요약(순수 함수): 안드로이드 버블 패널의 "가져오기" 카드(T19)가 그린다.
  * 직렬화 가능한 숫자·이름만(프레임·그림 없음).
  */
+import type { ScreenKind } from '@uma/schema/capture';
 import { m } from './messages.ts';
 
 export interface LiveStatus {
@@ -56,7 +57,7 @@ const pickText = ({ title, text, more, note }: LiveRerollPick): LiveRerollPick =
 export function toLiveStatus(i: {
   running: boolean;
   paused: boolean;
-  kind: string | null;
+  kind: ScreenKind | null;
   counts: { cards: number; supports: number; factors: number };
   frames: number;
   reroll?: string | null;
@@ -70,7 +71,7 @@ export function toLiveStatus(i: {
     : i.paused
       ? m.live.paused
       : i.kind
-        ? (m.live.kinds[i.kind] ?? i.kind)
+        ? m.live.kinds[i.kind]
         : m.live.waiting;
   return {
     running: i.running,

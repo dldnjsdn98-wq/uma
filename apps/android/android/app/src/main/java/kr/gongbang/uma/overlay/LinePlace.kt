@@ -56,6 +56,43 @@ object LinePlace {
     /** 되도록 피할 자리를 한 줄의 1/8만큼까지 더 덮어도 지금 자리를 지킨다 */
     private const val SOFT_SLACK = 8
 
+    /**
+     * 까닭까지 적은 큰 상자를 둘 만한지: 읽는 자리도, 되도록 피할 자리도 덮지 않는다. 이미 보이는 중([shown])이면
+     * 되도록 피할 자리는 1/8까지 덮어도 둔다(크기가 이리저리 바뀌지 않게).
+     */
+    fun roomy(box: Box, avoid: List<Box>, soft: List<Box>, shown: Boolean): Boolean =
+        avoid.none { it.overlaps(box) } && soft.sumOf { shared(box, it) } <= if (shown) box.w.toLong() * box.h / SOFT_SLACK else 0
+
+    /**
+     * 버블 바로 옆에 까닭 상자가 들어가지 않을 때: 버블과 같은 가장자리를 따라 위아래로 밀어 가장 가까운 빈자리에 둔다(D403).
+     * 버블과의 틈은 화면 높이의 1/4까지다. 지금 자리([held])가 아직 비었고 그 안이면 옮기지 않는다: 버블을 끌 때 튀지 않는다.
+     * 없으면 null.
+     */
+    fun slid(
+        bubble: Box,
+        w: Int,
+        h: Int,
+        avoid: List<Box>,
+        soft: List<Box>,
+        screenW: Int,
+        screenH: Int,
+        i: Insets,
+        gap: Int,
+        held: Box? = null,
+    ): Place? {
+        val x = if (bubble.x + bubble.w / 2 >= screenW / 2) bubble.x + bubble.w - w else bubble.x
+        fun place(y: Int) = OverlayGeometry.inset(Box(x, y, w, h), screenW, screenH, i)
+        /** 버블과의 틈. 겹치면 음수 */
+        fun away(b: Box) = max(bubble.y - (b.y + b.h), b.y - (bubble.y + bubble.h))
+        fun side(b: Box) = if (b.y < bubble.y) Side.ABOVE else Side.BELOW
+        fun fits(b: Box, shown: Boolean) = away(b) in gap..screenH / 4 && roomy(b, avoid, soft, shown)
+        held?.let { place(it.y) }?.takeIf { fits(it, shown = true) }?.let { return Place(it, side(it), covers = false) }
+        // 가장 가까운 빈자리는 버블이나 막는 자리에 맞닿은 곳이다
+        val ys = listOf(bubble.y - gap - h, bubble.y + bubble.h + gap) + (avoid + soft).flatMap { listOf(it.y - h, it.y + it.h) }
+        val best = ys.map(::place).filter { fits(it, shown = false) }.minByOrNull(::away) ?: return null
+        return Place(best, side(best), covers = false)
+    }
+
     private fun shared(a: Box, b: Box): Long {
         val w = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
         val h = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
@@ -112,3 +149,45 @@ class LineText {
         const val BACK_MS = 600L
     }
 }
+
+/**
+ * 까닭(둘째 줄)을 보일지(안드로이드 API 없음). 큰 상자가 들어갈 자리가 없으면 바로 빼고, 다시 넣는 것은 그런 자리가
+ * [LineText.BACK_MS] 동안 이어진 뒤다: 자리가 비었다 막혔다 해도 두 모양을 오가지 않는다(D403).
+ */
+class LineDetail {
+    /** null = 새 글자라 아직 정하지 않았다 */
+    private var on: Boolean? = null
+    private var freeSince: Long? = null
+
+    val shown: Boolean get() = on == true
+
+    /** 자리가 생겨 넣기를 기다리는 중이다. 조금 뒤에 다시 재야 한다 */
+    val waiting: Boolean get() = freeSince != null
+
+    /** 새 글자는 자리가 있으면 기다리지 않고 까닭까지 보인다 */
+    fun reset() {
+        on = null
+        freeSince = null
+    }
+
+    /** 자리를 다시 쟀다. free = 큰 상자를 둘 자리가 있다. 읽는 자리를 몰라 알 수 없으면 null이고, 지금 모양을 지킨다 */
+    fun recheck(free: Boolean?, now: Long): Boolean {
+        val since = freeSince
+        when {
+            free != true -> {
+                freeSince = null
+                if (free == false) on = false
+            }
+            on == null -> on = true
+            on == false && since == null -> freeSince = now
+            on == false && since != null && now - since >= LineText.BACK_MS -> {
+                on = true
+                freeSince = null
+            }
+        }
+        return shown
+    }
+}
+
+/** 한글이 낱말 가운데서 줄이 바뀌지 않게 글자 사이에 잇는 표시(U+2060)를 넣는다 */
+fun keepWords(s: String): String = s.replace(Regex("(?<=[가-힣])(?=[가-힣])"), "\u2060")

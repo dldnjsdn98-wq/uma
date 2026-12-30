@@ -1,15 +1,17 @@
 /**
- * 버블 패널의 "가져오기" 카드(T19): 실시간 보유·인자 인식 중이면 패널 위쪽에 상태를 보인다.
+ * 버블 패널의 "가져오기" 카드(T19): 실시간 보유·인자 인식 중이면 패널 위쪽에 상태를 보인다. 육성 화면을 읽는 중에 편 패널에서는
+ * 추천을 밀어내지 않게 맨 아래에 한 줄로 접어 둔다(T28 G4).
  * 앱이 `overlay.publish('imports', LiveStatus)`로 보낸 숫자·이름만 그린다(프레임·그림 없음).
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Badge, Button, Collapsible, IconButton } from '@uma/ui';
+import { Badge, Button, Collapsible, Icon, IconButton } from '@uma/ui';
 import type { LiveStatus } from '@uma/feature-import/selectors';
 import { eventOnScreen } from '../event-on-screen.ts';
 import { M } from './messages.ts';
 import type { OwnOutcome } from './protocol.ts';
 
-type ImportData = LiveStatus & { outcome?: OwnOutcome | null };
+/** training: 육성 화면을 읽는 중(배지와 같은 판단) */
+type ImportData = LiveStatus & { outcome?: OwnOutcome | null; training?: boolean };
 
 export const isLiveStatus = (v: unknown): v is ImportData =>
   !!v &&
@@ -39,6 +41,8 @@ export function ImportCard(props: {
   subscribe: Subscribe;
   /** 육성 오버레이 값: 이벤트 화면이면 저장 제안을 접어 선택지를 밀어내지 않는다 */
   subscribeTraining: Subscribe;
+  /** 패널을 펴고 접을 때 */
+  subscribeExpanded: (cb: (on: boolean) => void) => () => void;
   onPause: (paused: boolean) => void;
   onApply: () => void;
   onUndo: () => void;
@@ -51,50 +55,87 @@ export function ImportCard(props: {
     () => props.subscribeTraining((d) => setEvent(eventOnScreen(d) === true)),
     [props.subscribeTraining],
   );
+  const [expanded, setExpanded] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
+  useEffect(
+    () =>
+      props.subscribeExpanded((on) => {
+        setExpanded(on);
+        if (!on) setUnfolded(false);
+      }),
+    [props.subscribeExpanded],
+  );
+  /** 아래에 둘지. 펴 있는 동안에는 바꾸지 않는다: 누르려던 것이 움직이지 않게. null = 아직 받은 값이 없다 */
+  const kept = useRef<boolean | null>(null);
+  if (!s?.running) kept.current = null;
+  else if (!expanded || kept.current === null) kept.current = s.training === true;
+  const low = kept.current === true;
+  useEffect(() => {
+    document.body.classList.toggle('imports-low', low);
+    return () => document.body.classList.remove('imports-low');
+  }, [low]);
   const covered = useSteady(s?.covered === 'factor') && !s?.paused;
   if (!s?.running) return null;
+  const folded = low && !unfolded;
+  const total = s.counts.cards + s.counts.supports + s.counts.factors;
+  const waiting = s.rerollPick ? M.pick : s.own?.ready ? M.own : null;
   return (
     <section class="android-import" aria-label={M.title}>
-      <div class="android-import__row">
-        <strong>{M.title}</strong>
-        {/* 가렸을 때의 화면 이름은 '인식할 화면 대기 중'이라 알림과 어긋난다 */}
-        {!covered && <Badge tone={s.paused ? 'warn' : 'accent'}>{s.screen}</Badge>}
-        <span class="android-import__spacer" />
-        <Button size="sm" variant="ghost" onClick={() => props.onPause(!s.paused)}>
-          {s.paused ? M.resume : M.pause}
-        </Button>
-      </div>
-      {covered && (
-        <div class="android-import__covered" role="status">
-          {M.covered}
+      {low && (
+        <button
+          type="button"
+          class="android-import__fold"
+          aria-expanded={unfolded}
+          onClick={() => setUnfolded(!unfolded)}
+        >
+          <Icon name={unfolded ? 'chevron-down' : 'chevron-up'} />
+          <strong>{M.title}</strong>
+          {folded && total > 0 && <span class="uma-muted uma-num">{M.total(total)}</span>}
+          {folded && waiting && <Badge tone="accent">{waiting}</Badge>}
+        </button>
+      )}
+      <div class="android-import__body" hidden={folded}>
+        <div class="android-import__row">
+          {!low && <strong>{M.title}</strong>}
+          {/* 가렸을 때의 화면 이름은 '인식할 화면 대기 중'이라 알림과 어긋난다 */}
+          {!covered && <Badge tone={s.paused ? 'warn' : 'accent'}>{s.screen}</Badge>}
+          <span class="android-import__spacer" />
+          <Button size="sm" variant="ghost" onClick={() => props.onPause(!s.paused)}>
+            {s.paused ? M.resume : M.pause}
+          </Button>
         </div>
-      )}
-      <div class="android-import__row uma-num">
-        {M.counts(s.counts.cards, s.counts.supports, s.counts.factors)}
-      </div>
-      {s.reroll && <div class="android-import__row uma-num">{s.reroll}</div>}
-      {s.rerollPick && (
-        <div class="android-import__pick uma-num" role="group" aria-label={M.pick}>
-          <strong>{s.rerollPick.title}</strong>
-          <span>{s.rerollPick.text}</span>
-          {s.rerollPick.more && <span class="uma-muted">{s.rerollPick.more}</span>}
-          {s.rerollPick.note && <span class="uma-muted">{s.rerollPick.note}</span>}
+        {covered && (
+          <div class="android-import__covered" role="status">
+            {M.covered}
+          </div>
+        )}
+        <div class="android-import__row uma-num">
+          {M.counts(s.counts.cards, s.counts.supports, s.counts.factors)}
         </div>
-      )}
-      <OwnFactors
-        own={s.own ?? null}
-        outcome={s.outcome ?? null}
-        screen={s.screen}
-        hidden={event}
-        onApply={props.onApply}
-        onUndo={props.onUndo}
-        onOpenApp={props.onOpenApp}
-      />
-      {s.diag && (
-        <Collapsible title={M.diag}>
-          <div class="android-import__diag uma-muted uma-num">{s.diag}</div>
-        </Collapsible>
-      )}
+        {s.reroll && <div class="android-import__row uma-num">{s.reroll}</div>}
+        {s.rerollPick && (
+          <div class="android-import__pick uma-num" role="group" aria-label={M.pick}>
+            <strong>{s.rerollPick.title}</strong>
+            <span>{s.rerollPick.text}</span>
+            {s.rerollPick.more && <span class="uma-muted">{s.rerollPick.more}</span>}
+            {s.rerollPick.note && <span class="uma-muted">{s.rerollPick.note}</span>}
+          </div>
+        )}
+        <OwnFactors
+          own={s.own ?? null}
+          outcome={s.outcome ?? null}
+          screen={s.screen}
+          hidden={event}
+          onApply={props.onApply}
+          onUndo={props.onUndo}
+          onOpenApp={props.onOpenApp}
+        />
+        {s.diag && (
+          <Collapsible title={M.diag}>
+            <div class="android-import__diag uma-muted uma-num">{s.diag}</div>
+          </Collapsible>
+        )}
+      </div>
     </section>
   );
 }

@@ -110,6 +110,50 @@ describe('이유', () => {
       '섬 특훈',
       '클래식 합숙이 시작되면 특훈권이 사라져요. 지금 쓰세요',
     ],
+    // 다음 턴의 목표 레이스로 버려짐(D397)
+    [
+      { kind: 'special', why: 'expiring', friends: 1, hint: false, race: 'any' },
+      '섬 특훈',
+      '다음 턴이 레이스예요. 지금 안 쓰면 특훈권이 버려져요',
+    ],
+    [
+      { kind: 'special', why: 'expiring', friends: 1, hint: false, race: 'training' },
+      '섬 특훈',
+      '지금 훈련하면 다음 턴 레이스로 특훈권이 버려져요',
+    ],
+    [
+      { ...training({ friendship: true, friends: 2, failRate: 3 }), ticket: 'race' },
+      '스피드',
+      '우정 훈련 2명, 실패 3%, 다음 레이스로 특훈권이 버려져요',
+    ],
+    // 시니어 합숙 뒤(T28 G5)
+    [
+      { kind: 'special', why: 'final', friends: 0, hint: false },
+      '섬 특훈',
+      '파이널즈 전에 쓸 수 있는 마지막 턴이에요. 지금 쓰세요',
+    ],
+    [
+      { kind: 'special', why: 'leftover', friends: 2, hint: false },
+      '섬 특훈',
+      '우정 훈련 2명이에요. 남은 특훈권은 12월까지 쓰세요',
+    ],
+    // 우정 1명보다 크게 오름(T28 G8)
+    [
+      training({}, { over: { stat: 'wit', by: 77 } }),
+      '스피드',
+      '우정 1명인 지능보다 스탯이 77 더 올라요',
+    ],
+    [
+      training({ failRate: 10 }, { over: { stat: 'stamina', by: 120 } }),
+      '스피드',
+      '실패 10%, 우정 1명인 스태미나보다 스탯이 120 더 올라요',
+    ],
+    // 터커와의 외출(T28 G6)
+    [
+      { kind: 'outing', why: 'energy', energy: 42, specialty: true },
+      '외출',
+      '체력 42%예요. 터커 외출이면 다음 턴 특기율도 올라요',
+    ],
     [
       { kind: 'special', why: 'spare', friends: 3, hint: false },
       '섬 특훈',
@@ -148,7 +192,7 @@ describe('이유', () => {
     [
       { kind: 'outing', why: 'save', tucker: 'photo' },
       '외출',
-      '건설 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
+      '발전 Pt를 아끼고 우정이 더 모일 때 섬 특훈을 노려요',
     ],
     [
       { kind: 'outing', why: 'low', mood: 'bad' },
@@ -512,7 +556,7 @@ describe('레이스로 특훈권이 버려질 수 있음(D385)', () => {
     expect(text(c).reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려질 수 있어요');
     expect(text(c).help).toContain('이번 턴뿐');
   });
-  it('메인에서 읽은 건설 Pt로 아는 만큼만 말한다', () => {
+  it('메인에서 읽은 발전 Pt로 아는 만큼만 말한다', () => {
     const say = (ticket: 'sure' | 'if') => text({ ...race({ fansLeft: 3752 }), ticket });
     expect(say('sure').reason).toBe('목표까지 팬 3,752명 모자라요. 특훈권이 버려져요');
     expect(say('sure').help).toContain('지금 것이 사라져요');
@@ -568,5 +612,28 @@ describe('데뷔 전의 우정과 섬 특훈', () => {
     const c = { kind: 'special', why: 'expiring', friends: 0, hint: false } as const;
     expect(text({ ...c, builds: true }).reason).toBe('서포트의 우정이 오르고 특훈권도 안 버려져요');
     expect(text(c).reason).toContain('다음 특훈권이 곧 나와요');
+  });
+});
+
+describe('T28의 까닭: ⓘ와 길이', () => {
+  it('외출의 특기율은 아는 때만 수를 적는다', () => {
+    const say = (specialty: number | true) =>
+      text({ kind: 'outing', why: 'energy', energy: 42, specialty }).help;
+    expect(say(true)).toContain('서포트의 특기율이 올라');
+    expect(say(120)).toContain('서포트의 특기율이 120 올라');
+  });
+  it('특훈권이 버려지고 상승량으로 앞선 훈련도 40자를 넘지 않는다', () => {
+    const over = { stat: 'stamina', by: 201 } as const;
+    for (const ticket of [true, 'race'] as const)
+      for (const x of [
+        { failRate: 10 },
+        { failRate: null, friendship: true, friends: 1 },
+        { failRate: 10, bond: 3, bondMore: true },
+        { failRate: 10, plan: 11 },
+      ]) {
+        const { reason, help } = text({ ...training(x, { over }), ticket });
+        expect(reason.length, reason).toBeLessThanOrEqual(REASON_MAX);
+        expect(help).toContain(ticket === 'race' ? '목표 레이스' : '훈련하면');
+      }
   });
 });

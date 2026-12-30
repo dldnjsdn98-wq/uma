@@ -98,10 +98,12 @@ import {
   clearTrainingMenu,
   leftTrainingMenu,
   menuReads,
+  noteSpecial,
   noteTrainingMenu,
+  specialGains,
 } from './advice/menu-reads.ts';
 import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
-import { clearSpots, onEventScreen, onSpots } from './advice/spots.ts';
+import { clearSpots, onEventScreen, onSpots, watchLeft } from './advice/spots.ts';
 import { onScreen, onSkillRead, onSkillRows, keepWatching } from './skill-rows.ts';
 import {
   myEventsStore,
@@ -744,6 +746,7 @@ function dropAfterEnd(): void {
 }
 
 type MenuRead = Extract<RecognitionEvent, { type: 'training-menu' }>;
+type SpecialRead = Extract<RecognitionEvent, { type: 'training-special' }>;
 type HudEntry = { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> };
 const isHud = (x: { key: string; body: TrainingEntryBody }): x is HudEntry => x.body.kind === 'hud';
 
@@ -772,7 +775,11 @@ export async function startLive(source: FrameSource): Promise<void> {
   const profiles = loadScreenProfiles();
   registry.register('training:menu-exit', () =>
     menuExitRecognizer({
-      active: () => menuReads.peek().length > 0 || menus.length > 0 || unwritten.size() > 0,
+      active: () =>
+        menuReads.peek().length > 0 ||
+        !!specialGains.peek() ||
+        menus.length > 0 ||
+        unwritten.size() > 0,
       onLeft: (seen) => {
         const turn = latestTurn(state.value)?.turn ?? null;
         leftTrainingMenu(seen, turn);
@@ -791,7 +798,7 @@ export async function startLive(source: FrameSource): Promise<void> {
    * 그동안 읽은 훈련 메뉴와 그때 화면의 턴. 인식기는 같은 값을 다시 보내지 않으므로 버리지 않고 들고 있다가, 어느 기록의
    * 턴인지 정해지면 넣는다(D146)
    */
-  let menus: { menu: MenuRead; turn: number | null }[] = [];
+  let menus: { menu: MenuRead | SpecialRead; turn: number | null }[] = [];
   /** 그것을 받은 기록. 사용자가 다른 기록을 열면 버린다: 턴이 우연히 같으면 거기에 섞인다(2-B3) */
   let menusIn = activeId.value;
   const followSession = () => {
@@ -815,7 +822,9 @@ export async function startLive(source: FrameSource): Promise<void> {
     const now = latestTurn(state.value)?.turn;
     const mine = menus.filter((x) => x.turn !== null && x.turn === now);
     menus = [];
-    for (const x of mine) noteMenu(x.menu, x.turn);
+    for (const { menu, turn } of mine)
+      if (menu.type === 'training-menu') noteMenu(menu, turn);
+      else noteSpecial(menu, turn);
   };
   /** 시작 화면 뒤 육성 메인이 이어지기 시작한 때 */
   let backAt: number | null = null;
@@ -961,6 +970,16 @@ export async function startLive(source: FrameSource): Promise<void> {
           menusAfterEnd = [...menusAfterEnd, { menu: e, turn: hudAt }].slice(-READ_AFTER_END_MAX);
         return;
       }
+      if (e.type === 'training-special') {
+        if (undecided()) menus.push({ menu: e, turn: hudAt });
+        else if (!state.value.ended) noteSpecial(e, latestTurn(state.value)?.turn ?? null);
+        // 덱의 모두가 모이지 않는 판이 있는지 본다
+        if (diagOn.value)
+          debugLog(
+            `UmaCapture special faces=${e.partners?.length ?? 'n'} read=${e.gains.filter((g) => g != null).length} build=${e.buildPt ?? 'n'}`,
+          );
+        return;
+      }
       const x = entryFromRecognition(e);
       if (!x) return;
       if (e.type === 'training-skill') {
@@ -1006,6 +1025,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       if (live.value?.source === source) {
         watchFrame(info.kind, on);
+        if (!paused.value) watchLeft(info.kind, !!on, latestTurn(state.value)?.turn ?? null);
         writeMenus(unwritten.frame(info.kind, on));
       }
       lastFrame.value = toFrameDiag(info);
