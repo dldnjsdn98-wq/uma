@@ -72,6 +72,11 @@
 .import-results__foot {
   padding: var(--uma-space-3) var(--uma-space-4);
 }
+/* 글자를 키우면 탭 줄이 패널보다 넓어진다: 패널 폭까지만 쓰고 안에서 넘긴다 */
+.import-results__bar > .uma-tabs {
+  min-width: 0;
+  max-width: 100%;
+}
 .import-results__list {
   display: grid;
 }
@@ -178,6 +183,7 @@
 }
 .import-live__results {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--uma-space-4);
   min-width: 0;
 }

@@ -175,7 +175,7 @@ export async function backupRoundTrip(page: Page, env: FlowEnv): Promise<void> {
   await go('/settings');
   const zip = await env.saveFile(() => page.getByRole('button', { name: '내보내기' }).click());
   expect(zip.subarray(0, 2).toString()).toBe('PK');
-  await expect(page.getByRole('status').last()).toContainText(/영역/);
+  await expect(page.getByRole('status').last()).toContainText(/담았어요/);
 
   await clearAppData(page);
   await env.reload();
@@ -189,9 +189,9 @@ export async function backupRoundTrip(page: Page, env: FlowEnv): Promise<void> {
     mimeType: 'application/zip',
     buffer: zip,
   });
-  const confirm = page.getByRole('dialog', { name: '백업으로 교체' });
-  await confirm.getByRole('button', { name: '교체' }).click();
-  await expect(page.getByRole('status').last()).toContainText('영역 복원됨');
+  const confirm = page.getByRole('dialog', { name: '이 백업을 가져올까요?' });
+  await confirm.getByRole('button', { name: '백업으로 바꾸기' }).click();
+  await expect(page.getByRole('status').last()).toContainText('가지를 가져왔어요');
 
   await expect(page.getByTestId('goal-chip')).toContainText('한신');
   await go('/factors');
