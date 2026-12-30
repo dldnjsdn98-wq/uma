@@ -2,7 +2,13 @@
  * 훈련 메뉴 읽기(T21 2단계): 고른 훈련, 상승량, 실패율. 게임은 고른 훈련 하나의 값만 보여 준다.
  * 글자 인식 엔진 없이 색과 모양으로만 읽는다. 자리는 HUD 스탯 칸과 게임 열 폭에서 구한다(태블릿·폴드 실측).
  */
-import { TRAINING_STATS, type IslandSpecial, type RecognitionEvent } from '@uma/schema/capture';
+import { sameFace } from '@uma/core';
+import {
+  TRAINING_STATS,
+  type IslandSpecial,
+  type RecognitionEvent,
+  type TrainingPartner,
+} from '@uma/schema/capture';
 import { binarizeForOcr, readDigits, readGains, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
 import {
@@ -413,11 +419,14 @@ function createSpecialWatch() {
 function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
   return {
     ...(sameFaces(a.partners, b.partners) && {
-      partners: b.partners!.map((p, i) => {
+      partners: b.partners!.map(({ face, ...p }, i) => {
         const was = a.partners![i]!;
         const steady = p.bond === was.bond;
+        // 나타나는 중인 얼굴은 두 프레임이 다르다
+        const still = !!face && !!was.face && sameFace(was.face, face) === true;
         return {
           ...p,
+          ...(still && { face }),
           bond: steady ? p.bond : null,
           band: steady ? p.band : null,
           hint: seenMark(was.hint, p.hint),
@@ -450,13 +459,19 @@ const filled = <T extends object>(before: T | undefined, now: T): T =>
       ) as T)
     : now;
 
+const faceOf = (before: TrainingPartner, now: TrainingPartner) => {
+  const face = before.face ?? now.face;
+  return face ? { face } : {};
+};
+
 /** 같은 훈련을 고른 동안 확인한 선택 칸을 모은다 */
 function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
   const partners = !now.partners
     ? before.partners
     : sameFaces(before.partners, now.partners)
       ? now.partners.map((p, i) => ({
-          ...filled(before.partners![i]!, p),
+          // 서명은 프레임마다 조금씩 달라 처음 것을 둔다: 같은 값을 다시 내지 않게
+          ...filled(before.partners![i]!, { ...p, ...faceOf(before.partners![i]!, p) }),
           hint: seenMark(before.partners![i]!.hint, p.hint),
         }))
       : now.partners;

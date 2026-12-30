@@ -115,7 +115,11 @@ describe('generated 데이터', () => {
     const [cards, supports] = await Promise.all([data.load('cards'), data.load('supports')]);
     for (const x of [...cards.items, ...supports.items]) {
       expect(typeof x.id).toBe('string');
-      expect(Object.keys(x.dates).sort()).toEqual(['jpDate', 'krDate', 'krEstimated']);
+      expect(Object.keys(x.dates)).toEqual(
+        expect.arrayContaining(['jpDate', 'krDate', 'krEstimated']),
+      );
+      // 한국 미출시로 확인한 항목에는 확정일도 예상일도 없다(D404)
+      if (x.dates.krUnreleased) expect([x.dates.krDate, x.dates.krEstimated]).toEqual([null, null]);
       // 한국 확정일과 예상일은 동시에 있지 않다
       expect(x.dates.krDate !== null && x.dates.krEstimated !== null).toBe(false);
     }

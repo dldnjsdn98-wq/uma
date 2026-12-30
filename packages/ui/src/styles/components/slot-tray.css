@@ -1,0 +1,93 @@
+/* 서포트 카드 6칸(SlotTray). 그림은 늘 3:4 전체이고, 폭이 모자라면 비율을 지키며 줄어든다 */
+.uma-tray-box {
+  container-type: inline-size;
+}
+.uma-tray {
+  display: grid;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uma-tray--grid {
+  grid-template-columns: repeat(3, minmax(0, 96px));
+  gap: var(--uma-space-4) var(--uma-space-2);
+  max-width: 420px;
+}
+.uma-tray--row {
+  grid-template-columns: repeat(6, minmax(0, 42px));
+  gap: 6px;
+  max-width: 312px;
+}
+.uma-tray__slot {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.uma-tray__picture {
+  position: relative;
+  display: block;
+}
+.uma-tray__image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+}
+.uma-tray__blank {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--uma-radius-md);
+  background: var(--uma-surface-hover);
+  color: var(--uma-text-muted);
+}
+.uma-tray__blank > .uma-icon {
+  width: 24px;
+  height: 24px;
+}
+.uma-tray--row .uma-tray__blank > .uma-icon {
+  width: 18px;
+  height: 18px;
+}
+.uma-tray__badge {
+  position: absolute;
+  top: var(--uma-space-1);
+  left: var(--uma-space-1);
+}
+.uma-tray__name,
+.uma-tray__note {
+  display: block;
+  font-size: var(--uma-text-sm);
+  line-height: 1.4;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.uma-tray__name {
+  margin-top: var(--uma-space-2);
+  font-weight: var(--uma-weight-strong);
+}
+.uma-tray__note {
+  color: var(--uma-text-muted);
+}
+button.uma-tray__slot {
+  cursor: pointer;
+}
+button.uma-tray__slot:hover .uma-tray__name {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+/* 여섯 장이 제 크기로 한 줄에 들어가는 폭(태블릿·데스크톱) */
+@container (min-width: 656px) {
+  .uma-tray--grid {
+    grid-template-columns: repeat(6, 96px);
+    justify-content: start;
+    gap: var(--uma-space-4);
+    max-width: none;
+  }
+}

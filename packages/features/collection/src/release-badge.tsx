@@ -34,7 +34,9 @@ function releaseInfo(raw: ServerDates): { label: string; note: string } | undefi
     case 'released-estimated':
       return { label: r.releasedEstimated, note: estimate() };
     case 'unknown':
-      return { label: r.unknown, note: r.unknownNote };
+      return dates.krUnreleased
+        ? { label: r.unreleased, note: r.unreleasedNote }
+        : { label: r.unknown, note: r.unknownNote };
   }
 }
 

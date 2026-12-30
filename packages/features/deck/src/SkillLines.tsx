@@ -96,9 +96,13 @@ export function RequiredSkills({
     </ul>
   );
   if (items.length > REQUIRED_OPEN)
-    return <Collapsible title={`${m.required.title} ${items.length}`}>{lines}</Collapsible>;
+    return (
+      <Collapsible look="row" plain title={m.required.title} value={m.count(items.length)}>
+        {lines}
+      </Collapsible>
+    );
   return (
-    <section class="deck-section" aria-labelledby="deck-required">
+    <section class="deck-section deck-required" aria-labelledby="deck-required">
       <h3 id="deck-required" class="deck-h">
         {m.required.title}
       </h3>
@@ -171,7 +175,7 @@ export function ExcludedSkills({ ctx }: { ctx: DesignContext }) {
     });
   };
   return (
-    <Collapsible title={m.excluded.title(ids.length)}>
+    <Collapsible look="row" plain title={m.excluded.title} value={m.count(ids.length)}>
       <div class="deck-section">
         <span class="deck-row">
           <span class="uma-muted">{m.excluded.help}</span>

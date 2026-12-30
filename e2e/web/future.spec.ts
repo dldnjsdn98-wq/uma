@@ -90,9 +90,13 @@ test.describe('미래시', () => {
 
   test('수입 항목을 고치면 기간 수입이 바뀌고, 내가 바꾼 항목에서 되돌린다', async ({ page }) => {
     await page.goto('./#/future/income');
+    // 기본 30일에는 날짜가 정해진 보상이 없는 때가 있다(2026-12-30부터). 그 보상이 언제나 드는 180일로 본다
+    const to = new Date(await page.getByTestId('income-from').inputValue());
+    to.setUTCDate(to.getUTCDate() + 179);
+    await page.getByTestId('income-to').fill(to.toISOString().slice(0, 10));
     const table = page.getByRole('table', { name: '기간 수입' });
     const total = table.getByRole('row').filter({ hasText: '총합' });
-    await expect(total).toBeVisible();
+    await expect(table.getByRole('row').filter({ hasText: '시나리오, 로그인 보상' })).toBeVisible();
     const before = await total.textContent();
 
     // 날짜가 정해진 수입원(일일 미션 같은 매일 규칙이 아닌 것)을 연다

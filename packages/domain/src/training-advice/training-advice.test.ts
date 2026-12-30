@@ -224,6 +224,14 @@ describe('스킬 구입', () => {
       names: ['필수', '핵심'],
       early: { card, names: ['핵심'], learned: null },
     });
+    // 이어받은 육성이면 그 전에 배운 스킬이 더 있을 수 있다(T29)
+    const got = { 3: { acquired: true, manual: false } };
+    const learned = { ...buy.state, acquired: got };
+    const april = { turn: 32, dateText: '클래식급 4월 후반' } as never;
+    expect(at(30, { state: learned })).toMatchObject({ early: { learned: { more: false } } });
+    expect(at(30, { state: { ...learned, turns: [april] } })).toMatchObject({
+      early: { learned: { count: 1, more: true } },
+    });
     expect(at(73)).not.toHaveProperty('early');
     // 핵심에 그 종류가 없으면 카드만 알린다
     const none = at(30, { gradeOf: (id: string) => (id === '1' ? 'required' : 'nice') });

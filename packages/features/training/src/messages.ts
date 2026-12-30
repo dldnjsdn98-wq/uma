@@ -98,7 +98,7 @@ export const m = {
   turnsLeft: '남은 턴',
   skillPt: '스킬 Pt',
   energy: '체력',
-  noTurn: '아직 HUD를 읽지 못했어요',
+  noTurn: '게임 화면을 아직 못 읽었어요',
   years: ['주니어', '클래식', '시니어', '파이널즈'],
   timeline: {
     chart: '스탯 변화',
@@ -144,7 +144,9 @@ export const m = {
     string
   >,
   events: {
-    remaining: (n: number, t: number) => `${n}/${t} 남음`,
+    remaining: (n: number, t: number, unknown = 0) =>
+      unknown ? (n ? `${n}개 남음 · 모름 ${unknown}` : `모름 ${unknown}`) : `${n}/${t} 남음`,
+    unknown: '모름',
     seen: '발생',
     notSeen: '미발생',
     chara: '육성마',
@@ -307,9 +309,10 @@ export const m = {
     },
   },
   missing: {
-    title: '못 받은 힌트',
+    title: '더 받을 힌트',
     ways: { training: '훈련 힌트', event: '이벤트 남음' },
     gone: '지나감',
+    unknown: '남았는지 모름',
     fromMain: '본육성에서 얻음',
     fromMainHelp: '본육성에서 얻는 스킬은 아래에 두고 제목의 개수에서 뺐어요',
     more: '모두 보기',
@@ -364,6 +367,17 @@ export const m = {
   carried: { label: '지난 턴', help: '괄호는 지난 턴 값이에요. 패널을 옮기면 다시 읽어요' },
   /** 남은 턴을 못 읽어 짐작한 턴(D373) */
   guessed: '괄호의 턴은 짐작이에요. 턴 칸이 보이면 다시 읽어요',
+  /** 버블(T30) */
+  panel: {
+    close: '닫기',
+    paused: '화면 읽기를 멈췄어요',
+    off: '게임 화면을 연결해 주세요',
+    count: (n: number) => `${n}개`,
+    /** 흐리게 읽은 힌트가 있음. 좁은 패널에서 이름과 겹치지 않게 개수 대신 쓴다 */
+    unsure: '확인 필요',
+    /** 스탯 칸을 읽는 말 */
+    gain: (n: number) => `+${n}`,
+  },
   /** 패널에서 화면을 읽지 못하는 까닭 */
   trouble: {
     away: '게임의 육성 화면을 열어 주세요',
@@ -380,6 +394,30 @@ export const m = {
     used: (what: string) => `${what}를 넣었어요`,
   },
   /** 저장한 덱과 잇기(TRN-11) */
+  /** 진행 중인 육성 이어받기(TRN-18) */
+  join: {
+    title: '진행 중인 육성',
+    saved: { main: '본육성 덱', factor: '인자작 덱' },
+    past: (trainee: string | null) => (trainee ? `지난 육성 덱(${trainee})` : '지난 육성 덱'),
+    other: '고른 덱',
+    use: (deck: string) => `${deck}으로 이어 가기`,
+    linked: (deck: string) => `${deck}으로 이어 가요`,
+    // 버블의 묻는 카드(T30)
+    ask: (deck: string) => `${deck}으로\n이어 갈까요?`,
+    askNone: '어떤 덱으로\n키우고 있어요?',
+    why: '덱을 알면 힌트와 기믹도 알려 드려요',
+    go: '이 덱으로 이어 가기',
+    others: '다른 덱 고르기',
+    inApp: '앱에서 직접 고르기',
+    never: '이번 육성은 묻지 않기',
+    more: '다른 덱',
+    pick: '덱 고르기',
+    change: '바꾸기',
+    none: '덱을 고르면 힌트와 기믹도 알려 드려요',
+    unchecked: '확인 전',
+    uncheckedHelp:
+      '이어받기 전에 받은 힌트가 섞여 있을 수 있어요. 스킬 습득 화면을 끝까지 내리면 채워져요',
+  },
   match: {
     title: '저장한 덱',
     linked: {

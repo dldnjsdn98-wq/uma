@@ -59,17 +59,15 @@ function Answer({ view }: { view: Extract<AskView, { state: 'answer' }> }) {
   const t = m.ask;
   return (
     <div class="training-ask__answer" role="status">
-      <Badge tone="accent">{t.badge}</Badge>
-      <span class="training-advice__text">
-        <strong>{view.title}</strong>
-        {view.same && <span class="uma-muted">{t.same}</span>}
-        {view.scope && <span class="uma-muted">{view.scope}</span>}
-        {view.reason && <span class="training-advice__reason uma-num">{view.reason}</span>}
-        {view.alt && (
-          <span class="training-advice__reason uma-muted uma-num">{t.alt(view.alt)}</span>
-        )}
-      </span>
-      <HelpIcon label={t.help}>{t.help}</HelpIcon>
+      <div class="training-ask__title">
+        <Badge tone="accent">{t.badge}</Badge>
+        <strong class="uma-heading">{view.title}</strong>
+        <HelpIcon label={t.help}>{t.help}</HelpIcon>
+      </div>
+      {view.same && <span class="uma-muted">{t.same}</span>}
+      {view.scope && <span class="uma-muted">{view.scope}</span>}
+      {view.reason && <span class="uma-num">{view.reason}</span>}
+      {view.alt && <span class="uma-muted uma-num">{t.alt(view.alt)}</span>}
     </div>
   );
 }
