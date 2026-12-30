@@ -38,6 +38,7 @@ import {
   importantLeft,
   isImportant,
   ownerLabel,
+  slotLabel,
   snapshotLabel,
   type GimmickCard,
   type OwnerLabelSource,
@@ -381,17 +382,18 @@ function overlayRemaining(
     }));
 }
 
-/** 덱 칸 → 오버레이 값(빈 칸 제외, 이름은 짧은 이름) */
+/** 덱 칸 → 오버레이 값(빈 칸 제외, 이름은 짧은 이름). 카드를 모르는 부모 칸은 연결한 개체의 이름으로 보인다(D412) */
 export function overlayDeck(
   slots: readonly DeckSlotView[],
   names: OwnerLabelSource | null,
 ): OverlayDeckSlot[] {
   return slots
-    .filter((x) => x.id)
+    .filter((x) => x.id || x.linked)
     .map((x) => ({
       kind: x.ref.kind,
-      label:
-        (x.ref.kind === 'support' ? names?.support(x.id!) : names?.card(x.id!)) ?? m.unknownCard,
+      label: x.id
+        ? ((x.ref.kind === 'support' ? names?.support(x.id) : names?.card(x.id)) ?? m.unknownCard)
+        : x.linkedName || slotLabel(x.ref),
       skills:
         x.rows?.map((r) => ({
           name: r.name,

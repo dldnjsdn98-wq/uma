@@ -334,6 +334,50 @@ describe('육성 도우미 화면', () => {
     deckSelection.value = null;
   });
 
+  it('부모 카드를 바꾸면 맞지 않는 인자 개체의 연결을 푼다. 개체를 모르거나 맞으면 그대로다(D411)', async () => {
+    const { factorIndividuals } = await import('@uma/feature-factors/selectors');
+    const { plannerTrainings } = (await import('@uma/feature-planner/selectors')) as unknown as {
+      plannerTrainings: { value: unknown };
+    };
+    const cards: Record<string, string | null> = { dad: '100201', mom: '100301', blank: null };
+    const spy = vi
+      .spyOn(factorIndividuals, 'byId')
+      .mockImplementation(((id: string) =>
+        id in cards ? { id, cardId: cards[id], factors: [] } : undefined) as never);
+    show();
+    /** 가계도에서 부모 카드만 불러와 [반영]한다. null이면 덱은 그대로 두고 [반영]만 */
+    const edit = (parents: (string | null)[] | null) => {
+      plannerTrainings.value = parents
+        ? [{ index: 0, depth: 0, trainee: '100101', parents, parentIndividuals: [null, null] }]
+        : [];
+      fireEvent.click(btn(m.deck.edit));
+      const dialog = within(screen.getByRole('dialog'));
+      if (parents)
+        fireEvent.change(dialog.getByLabelText('불러오기'), { target: { value: 'plan:0' } });
+      fireEvent.click(dialog.getByRole('button', { name: m.deck.apply }));
+      return S.state.value.parentLinks;
+    };
+    act(() => {
+      S.editDeck({ parents: ['100201', null] });
+      S.linkParent(0, 'dad');
+      S.linkParent(1, 'mom');
+    });
+    // 비어 있던 칸에 맞는 카드
+    expect(edit(['100201', '100301'])).toEqual(['dad', 'mom']);
+    expect(edit(['100401', '100301'])).toEqual([null, 'mom']);
+    // 인자 평가를 불러오기 전이거나 개체의 카드를 모른다
+    act(() => {
+      S.linkParent(0, 'not-loaded');
+      S.linkParent(1, 'blank');
+    });
+    expect(edit(['100201', '100401'])).toEqual(['not-loaded', 'blank']);
+    // 다른 카드의 개체를 사용자가 직접 연결했으면, 부모를 바꾸지 않은 [반영]으로 풀지 않는다
+    act(() => S.linkParent(0, 'mom'));
+    expect(edit(null)).toEqual(['mom', 'blank']);
+    plannerTrainings.value = [];
+    spy.mockRestore();
+  });
+
   it('덱을 고치는 사이 새 육성으로 넘어가면 창을 닫고 새 기록에 적지 않는다', async () => {
     show();
     fireEvent.click(btn(m.deck.edit));

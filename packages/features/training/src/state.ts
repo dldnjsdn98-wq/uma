@@ -269,8 +269,11 @@ effect(() => {
 const sessions = () => keyedStore(sessionsStore);
 
 let listing = 0;
+/** 목록을 읽는 중인 수 */
+let reading = 0;
 export async function loadRecords(): Promise<void> {
   const turn = ++listing;
+  reading++;
   try {
     const list = await sessions().list();
     // 더 나중에 읽기 시작한 목록이 있으면 그것을 쓴다(늦게 온 옛 목록이 새 기록을 빼지 않게)
@@ -278,6 +281,8 @@ export async function loadRecords(): Promise<void> {
     records.value = list.map((x) => x.value).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   } catch (e) {
     log.warn('기록 읽기 실패', e instanceof Error ? e.name : 'error');
+  } finally {
+    reading--;
   }
 }
 
@@ -287,7 +292,7 @@ export async function initTraining(): Promise<void> {
   void loadMyEvents();
   // 백업 복원 등으로 바뀌면 다시 읽는다
   myStore().subscribe(() => void loadMyEvents());
-  sessions().subscribe(() => void reloadFromStore());
+  sessions().subscribe(() => (saving.running ? saving.heard++ : void reloadFromStore()));
   await loadRecords();
   if (!settings.loaded.value) await settings.reload();
   nextDeck ??= settings.value.value.nextDeck ?? null;
@@ -392,6 +397,27 @@ export async function reloadFromStore(): Promise<void> {
   stopLive();
 }
 
+/**
+ * 하고 있는 내 저장(D425). 저장 하나는 끝나기 전에 알림을 한 번 낸다. 그동안 온 알림은 세어 두었다가, 모두 끝났을 때 성공한 저장보다
+ * 많으면 그사이 바깥(백업 복원 등)에서도 바뀐 것이라 다시 읽는다
+ */
+const saving = { running: 0, done: 0, heard: 0 };
+async function putOwn(rec: TrainingSessionRecord): Promise<void> {
+  saving.running++;
+  try {
+    await sessions().put(rec.id, rec);
+    saving.done++;
+    // 읽는 중인 목록에는 이 저장이 없을 수 있다: 다시 읽는다
+    if (reading) void loadRecords();
+  } finally {
+    if (--saving.running === 0) {
+      const outside = saving.heard > saving.done;
+      saving.heard = saving.done = 0;
+      if (outside) void reloadFromStore();
+    }
+  }
+}
+
 export async function persistNow(): Promise<void> {
   if (persistTimer) {
     clearTimeout(persistTimer);
@@ -408,7 +434,7 @@ export async function persistNow(): Promise<void> {
   };
   ownWrites.add(`${id}@${rec.updatedAt}`);
   try {
-    await sessions().put(id, rec);
+    await putOwn(rec);
     stored.add(id);
     records.value = [rec, ...records.value.filter((r) => r.id !== id)];
   } catch (e) {
@@ -610,6 +636,26 @@ export const linkParent = (slot: 0 | 1, individualId: string | null) =>
 export function canLinkPlanned(id: string, card: string | null | undefined): boolean {
   const ind = factorIndividuals.byId(id);
   return !!ind && !(ind.cardId && card && ind.cardId !== card);
+}
+/**
+ * 부모 칸의 카드를 before에서 after로 바꿔도 연결한 개체를 그대로 둘지(D411). 개체의 카드가 새 카드와 다른 것이 확실할 때만 아니다:
+ * 인자 평가를 아직 못 불러왔거나 카드를 모르면 그대로 둔다. 카드를 바꾸지 않았으면 다른 카드의 개체라도 사용자가 직접 연결한 것이다
+ */
+export function keepsLink(id: string, before: string | null, after: string | null): boolean {
+  const card = factorIndividuals.byId(id)?.cardId;
+  return before === after || !card || !after || card === after;
+}
+/** [덱 고치기]의 덱을 적고, 카드를 바꾼 부모 칸의 맞지 않는 연결을 푼다 */
+export function reviseDeck(deck: Partial<TrainingDeck>): void {
+  const before = state.value.deck.parents;
+  batch(() => {
+    editDeck(deck);
+    const { deck: now, parentLinks } = state.value;
+    for (const i of [0, 1] as const) {
+      const id = parentLinks[i];
+      if (id && !keepsLink(id, before[i] ?? null, now.parents[i] ?? null)) linkParent(i, null);
+    }
+  });
 }
 /**
  * 가계도에서 불러온 연결(있는 칸만). 가계도 초안에는 지운 개체 id가 남을 수 있고, 칸 카드를 바꾼 직후면 개체 카드와 다를 수 있다:
