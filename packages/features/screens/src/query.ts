@@ -106,6 +106,15 @@ export function gridWindow(i: GridWindowInput): GridWindow {
   };
 }
 
+/**
+ * 폰의 칸 폭: 세 칸이 들어가게 줄이되, 칸이 `min`보다 좁아질 화면이면 원래 칸(두 칸)으로 둔다.
+ * 공용 이미지 격자(`uma-image-grid`)의 폰 규칙과 같다.
+ */
+export function phoneCell(width: number, cell: number, gap: number, min: number): number {
+  const third = Math.floor((width - 2 * gap) / 3);
+  return third < min ? cell : Math.min(cell, third);
+}
+
 /** 너비에 들어가는 열 수 */
 export function columnsFor(width: number, cell: number, gap: number): number {
   return Math.max(1, Math.floor((width + gap) / (cell + gap)));
