@@ -8,7 +8,7 @@
  *   그 카드의 이벤트 하나뿐이었다. 그래서 한 번 본 덱 밖의 카드는 어긋남으로 치지 않는다
  */
 import type { TrainingEventTitle } from '@uma/schema/data';
-import { hasFace, knownPeople, pairs, type FaceBook } from './face-book.ts';
+import { hasFace, knownPeople, pairs, type FaceBook, type RunFace } from './face-book.ts';
 import type { MenuFaces, SupportType } from './menu-faces.ts';
 import { similarity, STAT_KEYS, textKey } from './text.ts';
 
@@ -25,6 +25,8 @@ export interface DeckEvidence {
   menus: readonly MenuFaces[];
   events: readonly SeenOwner[];
   scenario: string | null;
+  /** 이번 육성에서 본 얼굴(`withRunFaces`). 없으면 얼굴을 쓰지 않는다 */
+  faces?: readonly RunFace[];
 }
 
 export interface DeckCandidate {
@@ -165,14 +167,14 @@ function traineeOf(events: readonly SeenOwner[]): string | null {
  */
 function faceFit(
   cards: readonly string[],
-  { menus, events }: DeckEvidence,
+  { faces: run, events }: DeckEvidence,
   typeOf: (supportId: string) => SupportType | null,
   /** 유형을 모르는 칸의 수 */
   open: number,
   book: FaceBook | undefined,
 ): { cards: string[]; lost: number; told: number; fresh: boolean } {
-  if (!book) return { cards: [], lost: 0, told: 0, fresh: false };
-  const { faces, unknown, sure } = knownPeople(book, menus);
+  if (!book || !run?.length) return { cards: [], lost: 0, told: 0, fresh: false };
+  const { faces, unknown, sure } = knownPeople(book, run);
   const seats = ({ type, people }: (typeof faces)[number]) =>
     cards.filter((id) => typeOf(id) === type && people.includes(book.personOf(id) ?? ''));
   const lost = Math.max(0, faces.length - pairs(faces.map(seats)) - open);

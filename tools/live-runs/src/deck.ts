@@ -8,11 +8,13 @@ import {
   guessDeck,
   learnFaces,
   SURE_CARDS,
+  withFaces,
+  withRunFaces,
   STAT_KEYS,
   type DeckEvidence,
   type FaceBook,
-  type FaceSign,
   type MenuFaces,
+  type RunFace,
   type SeenOwner,
   type SupportType,
 } from '@uma/domain/training';
@@ -173,26 +175,46 @@ const pairsOf = [0, 1, 2, 3, 4, 5].flatMap((a) =>
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? '-';
 const percent = (n: number, all: number) => `${Math.round((n / all) * 100)}%`;
 
-/** 인물마다 하나인 서명. 열에 하나는 못 읽은 것으로 친다 */
-const faceOf = (id: string) => (random() < 0.1 ? null : [Number(personOf(id))]);
-const same = (a: FaceSign, b: FaceSign) => a[0] === b[0];
-/** 그 덱으로 이 육성처럼 훈련을 눌러 봤을 때의 메뉴들 */
-const menusOf = (deck: readonly string[], turns: Sample['turns']): MenuFaces[] =>
-  turns.flatMap((t) => {
-    if (!t.pressed.length) return [];
+/**
+ * 인물마다 하나인 서명. 열에 하나는 못 읽는다. `--bad`면 열에 하나는 자리가 어긋나 같은 인물도 다르게 나온다: random = 그때마다 다르게,
+ * fixed = 늘 같은 다른 서명으로(어긋난 것끼리는 같아 따로 모인다)
+ */
+const BAD = option('bad');
+let odd = 0;
+const faceOf = (id: string): string | null => {
+  if (random() < 0.1) return null;
+  const off = BAD !== null && random() < 0.1;
+  return `${personOf(id)}${off ? `/${BAD === 'fixed' ? 'x' : odd++}` : ''}`;
+};
+const same = (a: string, b: string) => a === b;
+/** 그 덱으로 이 육성처럼 훈련을 눌러 봤을 때 턴마다 모은 것 */
+function look(deck: readonly string[], turns: Sample['turns']) {
+  let menus: readonly MenuFaces[] = [];
+  let faces: readonly RunFace[] = [];
+  return turns.map((t) => {
     const spots = deck.map((id) => ({ id, at: place(typeOf(id)!) }));
-    const on = <T>(of: (id: string) => T) =>
-      Object.fromEntries(
-        t.pressed.map((k) => [STAT_KEYS[k]!, spots.filter((s) => s.at === k).map((s) => of(s.id))]),
-      );
-    return [
-      { turn: t.turn, visit: `m${t.turn}`, faces: on((id) => typeOf(id)!), signs: on(faceOf) },
-    ];
+    for (const k of t.pressed) {
+      const partners = spots
+        .filter((s) => s.at === k)
+        .map(({ id }) => {
+          const face = faceOf(id);
+          return { type: typeOf(id)!, ...(face && { face }) };
+        });
+      const read = { key: `m${t.turn}:${k}`, selected: STAT_KEYS[k]!, partners };
+      menus = withFaces(menus, t.turn, read);
+      faces = withRunFaces(faces, t.turn, read, same);
+    }
+    return { menus, faces };
   });
-/** 앞의 육성에서 익힌 얼굴. 그 덱들을 시작 화면에서 읽었고 저마다 한 번씩 키웠다 */
+}
+/** 앞의 육성에서 익힌 얼굴. 그 덱들을 시작 화면에서 읽었고 저마다 한 번씩 키웠다. 앱처럼 턴마다 익힌다 */
 const learned = (decks: readonly (readonly string[])[], turns: Sample['turns']): FaceBook =>
   decks.reduce<FaceBook>(
-    (book, deck) => ({ ...book, known: learnFaces(book, menusOf(deck, turns), deck, typeOf) }),
+    (book, deck) =>
+      look(deck, turns).reduce(
+        (b, { faces }) => ({ ...b, known: learnFaces(b, faces, deck, typeOf) }),
+        book,
+      ),
     { known: [], same, personOf },
   );
 
@@ -214,7 +236,7 @@ function follow(
 }
 
 say(
-  `이벤트로 확인할 서포트 ${SURE}장, 육성 ${samples.length}편, ${HISTORY ? `얼굴까지 넣으면 ${FACES}장. ${HISTORY === 'both' ? '후보의 덱과 지금의 덱으로 한 번씩 키움' : '후보의 덱으로 한 번 키움'}` : '익힌 얼굴 없음'}`,
+  `이벤트로 확인할 서포트 ${SURE}장, 육성 ${samples.length}편, ${HISTORY ? `얼굴까지 넣으면 ${FACES}장. ${HISTORY === 'both' ? '후보의 덱과 지금의 덱으로 한 번씩 키움' : '후보의 덱으로 한 번 키움'}` : '익힌 얼굴 없음'}${BAD ? `, 어긋난 서명 ${BAD}` : ''}`,
 );
 say(
   `덱 밖의 카드 ${strangers}장(이벤트를 둘 이상 본 것 ${twice}장), 2단계부터의 이벤트 덱 ${chained[0]}·덱 밖 ${chained[1]}, 육성마가 틀린 이벤트 ${wrongTrainee}개`,
@@ -227,9 +249,9 @@ for (const start of STARTS) {
   const leak = { 1: { n: 0, sure: 0, back: 0 }, 2: { n: 0, sure: 0, back: 0 } };
   for (const sample of samples) {
     const turns = sample.turns.filter((t) => t.turn >= start && t.turn <= 72);
-    const menus = menusOf(sample.deck, turns);
-    const evidence = turns.map((t, k): DeckEvidence => ({
-      menus: menus.filter((m) => m.turn <= t.turn),
+    const seen = look(sample.deck, turns);
+    const evidence = turns.map((_, k): DeckEvidence => ({
+      ...seen[k]!,
       events: turns.slice(0, k + 1).flatMap((x) => x.events),
       scenario: null,
     }));

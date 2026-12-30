@@ -1,39 +1,54 @@
 /** 얼굴 익히기와 덱의 근거(T29 조각 D). 서명은 인물의 번호이고, 차이가 작으면 같은 얼굴이다 */
 import { describe, expect, it } from 'vitest';
 import { deckFit, guessDeck, type DeckCandidate, type DeckEvidence } from './deck-evidence.ts';
-import { learnFaces, type FaceBook, type KnownFace } from './face-book.ts';
-import { withFaces, type FaceSign, type MenuFaces, type SupportType } from './menu-faces.ts';
+import {
+  learnFaces,
+  withRunFaces,
+  type FaceBook,
+  type KnownFace,
+  type RunFace,
+} from './face-book.ts';
+import { withFaces, type MenuFaceRead, type SupportType } from './menu-faces.ts';
 import type { StatName } from './text.ts';
 
 /** 카드 id는 `유형-인물`이고, 같은 인물의 다른 버전은 `유형-인물-버전`이다 */
 const typeOf = (id: string) => id.split('-')[0] as SupportType;
 const personOf = (id: string) => id.split('-')[1] ?? null;
-/** 0.5까지는 같고 0.7부터는 다르다. 그 사이는 모른다 */
-const same = (a: FaceSign, b: FaceSign) => {
-  const d = Math.abs(a[0]! - b[0]!);
-  return d < 0.5 ? true : d < 0.7 ? null : false;
+/** 0.5까지는 같고 0.7부터는 다르다. 그 사이와 `!`(판이 다름)는 모른다 */
+const same = (a: string, b: string) => {
+  const d = Math.abs(Number(a) - Number(b));
+  return d < 0.5 ? true : d < 0.7 || Number.isNaN(d) ? null : false;
 };
 const bookOf = (known: readonly KnownFace[] = []): FaceBook => ({ known, same, personOf });
 
-/** 턴마다 본 얼굴 `유형-인물`. 같은 인물도 읽을 때마다 조금 다르다 */
-const menus = (...turns: string[][]): MenuFaces[] =>
-  turns.map((list, k) => ({
-    turn: 40 + k,
-    visit: `m${k}`,
-    faces: { speed: list.map(typeOf) },
-    signs: {
-      speed: list.map((x) => (personOf(x) === '?' ? null : [Number(personOf(x)) + k / 100])),
-    },
-  }));
+type Seen = Pick<DeckEvidence, 'menus' | 'faces'>;
+const look = (seen: Seen, turn: number, read: MenuFaceRead): Seen => ({
+  menus: withFaces(seen.menus, turn, read),
+  faces: withRunFaces(seen.faces ?? [], turn, read, same),
+});
+/** 턴마다 한 훈련에서 본 얼굴 `유형-인물`(서명은 인물의 번호). 서명을 따로 주면 `유형-인물=서명` */
+const menus = (...turns: string[][]): Seen =>
+  turns.reduce<Seen>(
+    (seen, list, k) =>
+      look(seen, 40 + k, {
+        key: `m${k}:speed`,
+        selected: 'speed',
+        partners: list.map((x) => {
+          const [id, face = personOf(id!)!] = x.split('=');
+          return { type: typeOf(id!), ...(face !== '?' && { face }) };
+        }),
+      }),
+    { menus: [], faces: [] },
+  );
 /** 두 턴 모두에서 본 얼굴들 */
 const twice = (...list: string[]) => menus(list, list);
 const DECK = ['speed-1', 'speed-2', 'stamina-3', 'stamina-4', 'wit-5', 'group-6'];
 const swap = (a: string, b: string | null) => DECK.map((c) => (c === a ? b : c));
-const learn = (m: MenuFaces[], deck: (string | null)[] = DECK, known: KnownFace[] = []) =>
-  learnFaces(bookOf(known), m, deck, typeOf);
+const learn = (m: Seen, deck: (string | null)[] = DECK, known: KnownFace[] = []) =>
+  learnFaces(bookOf(known), m.faces!, deck, typeOf);
 /** 익힌 것을 `인물의 번호: 후보`로 */
 const read = (known: readonly KnownFace[]) =>
-  Object.fromEntries(known.map((x) => [Math.floor(x.face[0]!), x.people]));
+  Object.fromEntries(known.map((x) => [x.face, x.people]));
 
 describe('익히기', () => {
   it('그 덱에서 그 유형인 카드의 인물 가운데 하나로 적는다. 한 장뿐이면 정해진다', () => {
@@ -41,8 +56,12 @@ describe('익히기', () => {
   });
   it('서로 다른 두 턴에서 본 얼굴만 익힌다. 유형이 없거나 서명을 못 읽은 얼굴은 넣지 않는다', () => {
     expect(learn(menus(['speed-1'], ['wit-5']))).toEqual([]);
-    const once = menus(['speed-1']);
-    expect(learn([...once, ...once.map((m) => ({ ...m, visit: 'again' }))])).toEqual([]);
+    const again = {
+      key: 'n1:speed',
+      selected: 'speed',
+      partners: [{ type: 'speed', face: '1' }],
+    } as const;
+    expect(learn(look(menus(['speed-1']), 40, again))).toEqual([]);
     expect(learn(twice('none-9', 'speed-?'))).toEqual([]);
   });
   it('다른 덱에서 또 보면 겹치는 인물만 남고, 남은 얼굴도 하나씩 지워진다', () => {
@@ -63,24 +82,35 @@ describe('익히기', () => {
   });
   it('같은 육성에서 다시 불러도 같고, 바뀐 것이 없으면 받은 것 그대로다', () => {
     const known = learn(twice('speed-1', 'speed-2', 'wit-5'));
-    expect(learnFaces(bookOf(known), twice('speed-1', 'speed-2'), DECK, typeOf)).toBe(known);
+    expect(learnFaces(bookOf(known), twice('speed-1', 'speed-2').faces!, DECK, typeOf)).toBe(known);
   });
   it('남는 인물이 없으면 그 얼굴은 버리고, 다음에 다시 익힌다', () => {
-    const wrong = [{ face: [5], people: ['9'] }];
+    const wrong = [{ face: '5', people: ['9'] }];
     const dropped = learn(twice('wit-5'), DECK, wrong);
     expect(dropped).toEqual([]);
     expect(read(learn(twice('wit-5'), DECK, [...dropped]))).toEqual({ 5: ['5'] });
   });
   it('같은 얼굴인지 모르면 익히지도, 처음 보는 얼굴로 치지도 않는다', () => {
-    const between = (face: number) =>
-      twice('wit-5').map((m) => ({ ...m, signs: { speed: [[face]] } }));
-    const known = [{ face: [5], people: ['5'] }];
-    expect(learnFaces(bookOf(known), between(5.6), DECK, typeOf)).toBe(known);
-    expect(read(learn(between(5.6)))).toEqual({ 5: ['5'] });
-    const at = (face: number) => deckFit(deck('a'), evidence(between(face)), typeOf, bookOf(known));
-    expect(at(5.2)).toMatchObject({ confirmed: ['wit-5'], newFace: false });
-    expect(at(5.6)).toMatchObject({ confirmed: [], newFace: false });
-    expect(at(9)).toMatchObject({ confirmed: [], newFace: true });
+    const known = [{ face: '5', people: ['5'] }];
+    const far = twice('wit-5=5.6');
+    expect(learnFaces(bookOf(known), far.faces!, DECK, typeOf)).toBe(known);
+    const at = (seen: Seen) => deckFit(deck('a'), evidence(seen), typeOf, bookOf(known));
+    expect(at(twice('wit-5=5.2'))).toMatchObject({ confirmed: ['wit-5'], newFace: false });
+    expect(at(far)).toMatchObject({ confirmed: [], newFace: false });
+    expect(at(twice('wit-9'))).toMatchObject({ confirmed: [], newFace: true });
+  });
+  it('판이 달라 견줄 수 없는 옛 얼굴은 버리고 새로 익힌다', () => {
+    const old = [{ face: '!', people: ['5'] }];
+    expect(read(learn(twice('wit-5'), DECK, old))).toEqual({ 5: ['5'] });
+  });
+  it('자리가 어긋나 다른 얼굴로 나온 것은, 함께 본 적이 없어 다른 인물로 익히지 않는다', () => {
+    const list = [['speed-1'], ['speed-1=7.9'], ['speed-1'], ['speed-1=7.9'], ['speed-1']];
+    expect(read(learn(menus(...list)))).toEqual({ 1: ['1', '2'] });
+    // 정말 둘이면 한 메뉴에서 함께 나온다
+    expect(read(learn(menus(...list, ['speed-1', 'speed-2'], ['speed-2'])))).toEqual({
+      1: ['1', '2'],
+      2: ['1', '2'],
+    });
   });
   it('덱에 모르는 칸이 있거나, 그 유형의 카드보다 얼굴이 많으면 익히지 않는다', () => {
     expect(learn(twice('wit-5'), swap('speed-2', null))).toEqual([]);
@@ -89,8 +119,8 @@ describe('익히기', () => {
 });
 
 const deck = (id: string, supports: (string | null)[] = DECK): DeckCandidate => ({ id, supports });
-const evidence = (m: MenuFaces[], events: string[] = []): DeckEvidence => ({
-  menus: m,
+const evidence = (seen: Seen, events: string[] = []): DeckEvidence => ({
+  ...seen,
   scenario: null,
   events: events.map((x) => {
     const [id, step] = x.split(':');
@@ -100,7 +130,7 @@ const evidence = (m: MenuFaces[], events: string[] = []): DeckEvidence => ({
 const ALL = twice(...DECK);
 /** DECK으로 한 번 키워 익힌 것 */
 const BOOK = bookOf(learn(ALL));
-const fit = (supports: (string | null)[], m: MenuFaces[], events: string[] = [], book = BOOK) =>
+const fit = (supports: (string | null)[], m: Seen, events: string[] = [], book = BOOK) =>
   deckFit(deck('a', supports), evidence(m, events), typeOf, book);
 
 describe('덱의 근거', () => {
@@ -112,7 +142,7 @@ describe('덱의 근거', () => {
     });
   });
   it('여섯 장을 모두 보면 이벤트 없이도 정해진다. 다섯 장이면 아니다', () => {
-    const at = (m: MenuFaces[]) => guessDeck([deck('a')], evidence(m), typeOf, BOOK).kind;
+    const at = (m: Seen) => guessDeck([deck('a')], evidence(m), typeOf, BOOK).kind;
     expect(at(ALL)).toBe('sure');
     expect(at(twice(...DECK.slice(1)))).toBe('likely');
   });
@@ -152,8 +182,8 @@ describe('덱의 근거', () => {
   });
   it('익힌 것끼리 맞지 않으면 얼굴을 쓰지 않는다', () => {
     const broken = bookOf([
-      { face: [1], people: ['1'] },
-      { face: [2], people: ['1'] },
+      { face: '1', people: ['1'] },
+      { face: '2', people: ['1'] },
     ]);
     expect(fit(DECK, ALL, [], broken)).toMatchObject({
       confirmed: [],
@@ -162,7 +192,7 @@ describe('덱의 근거', () => {
     });
   });
   it('서명이 없는 근거는 익힌 얼굴이 있어도 전과 같다', () => {
-    const old = ALL.map(({ signs: _, ...m }) => m);
+    const { faces: _, ...old } = ALL;
     const events = ['speed-1:1', 'stamina-3:1', 'wit-5:1'];
     for (const supports of [DECK, swap('speed-2', 'power-9')])
       expect(deckFit(deck('a', supports), evidence(old, events), typeOf, BOOK)).toEqual(
@@ -171,18 +201,64 @@ describe('덱의 근거', () => {
   });
 });
 
-it('얼굴의 서명도 메뉴마다 모은다. 다시 읽은 훈련의 옛 서명은 남지 않는다', () => {
-  const partner = (type: SupportType, face?: FaceSign) => ({ type, ...(face && { face }) });
-  const read = (selected: StatName, ...partners: ReturnType<typeof partner>[]) => ({
-    key: `m1:${selected}`,
-    selected,
-    partners,
+describe('자리가 어긋나 같은 인물이 다른 얼굴로 나옴', () => {
+  it('익힌 얼굴과 함께 본 적이 없으면 처음 보는 얼굴로 치지 않는다', () => {
+    const odd = menus(
+      ['speed-1', 'speed-2'],
+      ['speed-1=8', 'speed-2'],
+      ['speed-1', 'speed-2'],
+      ['speed-1=8'],
+    );
+    expect(fit(DECK, odd)).toMatchObject({ against: null, newFace: false });
+    // 9는 1과도 2와도 한 메뉴에서 봤다
+    const real = twice('speed-1', 'speed-2', 'speed-9');
+    expect(fit(DECK, real).newFace).toBe(true);
   });
-  let m: readonly MenuFaces[] = [];
-  m = withFaces(m, 40, read('speed', partner('speed', [1]), partner('wit')));
-  expect(m[0]!.signs).toEqual({ speed: [[1], null] });
-  m = withFaces(m, 40, read('guts', partner('guts')));
-  expect(m[0]!.signs).toEqual({ speed: [[1], null] });
-  m = withFaces(m, 40, read('speed', partner('speed')));
-  expect(m[0]).not.toHaveProperty('signs');
+  it('한 번 다르게 나온 것은 아무것도 바꾸지 않는다', () => {
+    const once = look(ALL, 50, {
+      key: 'z:speed',
+      selected: 'speed',
+      partners: [{ type: 'wit', face: '77' }],
+    });
+    expect(guessDeck([deck('a')], evidence(once), typeOf, BOOK).kind).toBe('sure');
+    expect(fit(DECK, once).newFace).toBe(false);
+  });
+});
+
+describe('얼굴 모으기', () => {
+  const read = (
+    key: string,
+    selected: StatName,
+    ...faces: (string | undefined)[]
+  ): MenuFaceRead => ({
+    key: `${key}:${selected}`,
+    selected,
+    partners: faces.map((face) => ({ type: 'speed', ...(face && { face }) })),
+  });
+  const add = (list: readonly RunFace[], turn: number, r: MenuFaceRead) =>
+    withRunFaces(list, turn, r, same);
+  it('서명은 처음 것만 두고 본 자리를 더한다. 같은 사건이 서명을 달고 다시 와도 한 번이다', () => {
+    let list: readonly RunFace[] = [];
+    expect(add(list, 40, read('m1', 'speed', undefined))).toBe(list);
+    list = add(list, 40, read('m1', 'speed', '1'));
+    expect(add(list, 40, read('m1', 'speed', '1.1'))).toBe(list);
+    list = add(list, 41, read('m2', 'wit', '1.1', '2'));
+    expect(list.map((x) => [x.face, x.seen.map((s) => `${s.visit}:${s.stat}`)])).toEqual([
+      ['1', ['m1:speed', 'm2:wit']],
+      ['2', ['m2:wit']],
+    ]);
+    expect(add(list, 0, read('m3', 'wit', '3'))).toBe(list);
+  });
+  it('같은 메뉴에서 같은 훈련을 다르게 다시 읽으면 나중 것이다', () => {
+    const list = add(add([], 40, read('m1', 'speed', '1')), 40, read('m1', 'speed', '5'));
+    expect(list.map((x) => x.face)).toEqual(['5']);
+  });
+  it('끝없이 쌓이지 않는다: 한 번만 본 오래된 것부터 버린다', () => {
+    let list: readonly RunFace[] = [];
+    for (let k = 0; k < 40; k++) list = add(list, k + 1, read(`m${k}`, 'speed', '1', `${k + 10}`));
+    expect(list).toHaveLength(16);
+    expect(list[0]).toMatchObject({ face: '1' });
+    expect(list[0]!.seen).toHaveLength(40);
+    expect(list.at(-1)!.face).toBe('49');
+  });
 });
