@@ -56,7 +56,7 @@ export const m = {
       '이 대회와 각질로 목표를 바꾸고, 이 공략과 필수 스킬을 넣어요. 데이터에 없는 스킬은 넣지 않아요',
     deck: '덱 짜기',
     deckNoRunner: '목표에 주자를 정하면 덱을 짤 수 있어요',
-    goalSet: (name: string) => `목표를 '${name}'로 정했어요`,
+    goalSet: (name: string) => `'${name}' 목표로 정했어요`,
     viewGoal: '목표 보기',
     failed: '목표나 덱에 넣지 못했어요. 다시 눌러 주세요',
   },
