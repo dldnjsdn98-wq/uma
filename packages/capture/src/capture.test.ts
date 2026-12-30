@@ -658,6 +658,18 @@ describe('factorRecognizer', () => {
     // 카드당 3표(스피트는 사전으로 스피드가 되므로 3번에 끝)
     expect(ocrCalls).toBe(6);
     expect(r.finish?.(99)).toEqual([{ type: 'list-end', at: 99, target: 'factors' }]);
+
+    // 다른 화면에 다녀와 줄이 하나도 안 보이는 구간으로 끝나도, 앞에서 읽은 것이 있으면 끝을 알린다(D434)
+    port.factorCards = async () => [];
+    const info = await port.ingest(
+      { index: 0, at: 9, width: 1, height: 1, pixels: solid(0, 1, 1) },
+      { profiles: [] },
+    );
+    await r.recognize({ index: 9, at: 9, info, kindChanged: true }, ctx);
+    expect(r.finish?.(100)).toEqual([{ type: 'list-end', at: 100, target: 'factors' }]);
+    const none = factorRecognizer();
+    await none.recognize({ index: 9, at: 9, info, kindChanged: true }, ctx);
+    expect(none.finish?.(100)).toEqual([]);
   });
 });
 
