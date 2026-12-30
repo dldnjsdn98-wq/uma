@@ -71,7 +71,9 @@ internal class CloseTarget(
 
     @SuppressLint("ViewConstructor")
     private class Mark(ctx: Context, private val screen: OverlayScreen, private val colors: Context) : View(ctx) {
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            setShadowLayer(screen.dp(4).toFloat(), 0f, screen.dp(2).toFloat(), 0x4D111814)
+        }
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -79,12 +81,17 @@ internal class CloseTarget(
 
         init {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            scaleX = IDLE_SCALE
+            scaleY = IDLE_SCALE
         }
 
         var active = false
             set(v) {
                 field = v
                 invalidate()
+                // 크기는 transform으로만 바꾼다. 기기에서 애니메이션을 껐으면 바로 바뀐다
+                val s = if (v) 1f else IDLE_SCALE
+                animate().scaleX(s).scaleY(s).setDuration(GROW_MS)
             }
 
         private fun color(id: Int) = ContextCompat.getColor(colors, id)
@@ -93,13 +100,14 @@ internal class CloseTarget(
             val cx = width / 2f
             val cy = height / 2f
             val stroke = screen.dp(2).toFloat()
-            val r = screen.dp(if (active) ACTIVE_RADIUS_DP else RADIUS_DP).toFloat()
-            fill.color = color(if (active) R.color.overlay_badge else R.color.overlay_panel)
+            val r = screen.dp(ACTIVE_RADIUS_DP - SHADOW_DP).toFloat()
+            fill.color = color(if (active) R.color.look_alert else R.color.look_glass)
             c.drawCircle(cx, cy, r, fill)
             // 테두리: 밝은 게임 위의 밝은 원, 어두운 게임 위의 어두운 원도 보이게
             line.strokeWidth = stroke
-            line.color = color(if (active) R.color.overlay_badge_text else R.color.overlay_grip)
+            line.color = color(if (active) R.color.look_on_alert else R.color.look_line_strong)
             c.drawCircle(cx, cy, r - stroke / 2, line)
+            if (!active) line.color = color(R.color.look_text)
             val x = r * 0.32f
             line.strokeWidth = stroke * 1.5f
             c.drawLine(cx - x, cy - x, cx + x, cy + x, line)
@@ -108,8 +116,14 @@ internal class CloseTarget(
     }
 
     private companion object {
-        const val RADIUS_DP = 28
         const val ACTIVE_RADIUS_DP = 40
+
+        /** 버블이 오기 전의 크기(반지름 약 28dp) */
+        const val IDLE_SCALE = 0.75f
+        const val GROW_MS = 120L
+
+        /** 그림자가 창 안에 들게 비우는 폭 */
+        const val SHADOW_DP = 3
         const val SIZE_DP = ACTIVE_RADIUS_DP * 2
         const val MARGIN_DP = 16
         const val REACH_DP = 56

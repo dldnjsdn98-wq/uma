@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  새 모양(T30): 버블, 게임 위 한 줄, 끌어 닫기 자리. 값은 @uma/ui의 turf 테마 토큰과 같다(이름 뒤의 주석이 토큰).
+  어긋나면 src/native-look.test.ts가 실패한다. 밤 값은 values-night/look.xml
+-->
+<resources>
+    <color name="look_glass">#F5FFFFFF</color><!-- glass-solid -->
+    <color name="look_glass_line">#E6FFFFFF</color><!-- glass-line -->
+    <color name="look_text">#18211C</color><!-- text -->
+    <color name="look_text_muted">#3C4741</color><!-- text-on-glass-muted -->
+    <color name="look_line_strong">#6E7972</color><!-- line-strong -->
+    <color name="look_alert">#A32349</color><!-- danger-face -->
+    <color name="look_on_alert">#FFFFFF</color><!-- on-danger -->
+    <!-- 버블은 밝기와 상관없이 어두운 단추다: 다크의 면과 바탕 -->
+    <color name="look_bubble_top">#212C26</color><!-- dark surface -->
+    <color name="look_bubble">#131B16</color><!-- dark bg -->
+    <color name="look_bubble_line">#29FFFFFF</color><!-- dark glass-line -->
+    <color name="look_bubble_ring">#E3C27A</color><!-- accent-surface -->
+    <dimen name="look_glass_radius">24dp</dimen><!-- radius-glass -->
+    <dimen name="look_bubble_radius">16dp</dimen><!-- radius-lg -->
+</resources>

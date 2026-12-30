@@ -246,7 +246,7 @@ class LinePlaceTest {
     fun `점검 때의 버블 자리에서도 메인과 훈련 메뉴에 까닭이 들어간다`() {
         val b = Box(10, 2238, 134, 137)
         for ((name, areas) in SPOTS) {
-            val p = LinePlace.slid(b, 522, 140, areas, emptyList(), 1904, 3040, Insets(top = 60), 12)
+            val p = LinePlace.slid(b, 537, 145, areas, emptyList(), 1904, 3040, Insets(top = 60), 12)
             assertTrue(name, p != null && !p.covers && areas.none { it.overlaps(p.box) })
             assertTrue(name, b.y - (p!!.box.y + p.box.h) <= 760)
         }

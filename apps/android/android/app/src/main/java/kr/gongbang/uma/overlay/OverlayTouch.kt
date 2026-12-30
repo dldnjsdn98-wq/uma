@@ -46,11 +46,13 @@ internal class BubbleTouch(
     }
 
     override fun onTouch(v: View, e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) v.isPressed = false
         if (e.actionMasked != MotionEvent.ACTION_DOWN && !pressed) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 cancel()
                 pressed = true
+                v.isPressed = true
                 startX = params.x
                 startY = params.y
                 downX = e.rawX

@@ -2,7 +2,6 @@ package kr.gongbang.uma.overlay
 
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.widget.LinearLayout
@@ -18,6 +17,7 @@ internal class LineView(ctx: Context, private val screen: OverlayScreen) : Linea
     private val title = TextView(ctx).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
+        typeface = Typeface.DEFAULT_BOLD
     }
     private val detail = TextView(ctx).apply {
         maxLines = DETAIL_LINES
@@ -26,7 +26,9 @@ internal class LineView(ctx: Context, private val screen: OverlayScreen) : Linea
 
     init {
         orientation = VERTICAL
-        setPadding(screen.dp(10), screen.dp(6), screen.dp(10), screen.dp(6))
+        val m = GlassPlate.margin(screen)
+        val (x, y) = screen.dp(PAD_X_DP) to screen.dp(PAD_Y_DP)
+        setPadding(m.left.toInt() + x, m.top.toInt() + y, m.right.toInt() + x, m.bottom.toInt() + y)
         for (v in listOf(title, detail)) addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         // 화면 읽기 프로그램이 게임 대신 이 창을 읽지 않게
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -34,14 +36,9 @@ internal class LineView(ctx: Context, private val screen: OverlayScreen) : Linea
 
     /** 지금 테마의 색([colors]) */
     fun paint(colors: Context) {
-        val text = ContextCompat.getColor(colors, R.color.overlay_line_text)
-        title.setTextColor(text)
-        detail.setTextColor(text)
-        background = GradientDrawable().apply {
-            cornerRadius = screen.dp(8).toFloat()
-            setColor(ContextCompat.getColor(colors, R.color.overlay_panel))
-            setStroke(screen.dp(2), ContextCompat.getColor(colors, R.color.overlay_outline_advice))
-        }
+        title.setTextColor(ContextCompat.getColor(colors, R.color.look_text))
+        detail.setTextColor(ContextCompat.getColor(colors, R.color.look_text_muted))
+        background = GlassPlate(colors, screen)
     }
 
     /**
@@ -51,7 +48,6 @@ internal class LineView(ctx: Context, private val screen: OverlayScreen) : Linea
     fun fit(text: String, why: String?, room: Int) {
         title.text = text
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, TITLE_SP)
-        title.typeface = if (why == null) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
         detail.visibility = if (why == null) GONE else VISIBLE
         val width = screen.dp(MAX_W_DP)
         if (why == null) return measureIn(min(room, width))
@@ -86,7 +82,9 @@ internal class LineView(ctx: Context, private val screen: OverlayScreen) : Linea
     }
 
     private companion object {
-        const val TITLE_SP = 13f
+        const val PAD_X_DP = 12
+        const val PAD_Y_DP = 5
+        const val TITLE_SP = 14f
         const val DETAIL_SP = 12f
         const val DETAIL_LINES = 2
         const val MAX_W_DP = 280

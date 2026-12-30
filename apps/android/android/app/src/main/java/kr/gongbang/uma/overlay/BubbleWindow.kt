@@ -1,8 +1,12 @@
 package kr.gongbang.uma.overlay
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.StateListAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -10,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import kotlin.math.min
 import kr.gongbang.uma.R
 
 /** 버블 창의 뷰(아이콘 + 배지)와 창 위치. 띄우고 옮기는 일은 OverlayController가 한다 */
@@ -21,8 +26,13 @@ internal class BubbleWindow(
     prefs: OverlayPrefs,
 ) {
     private val icon = ImageView(app).apply {
-        setImageResource(R.mipmap.ic_launcher_round)
+        setImageResource(R.drawable.bubble_horseshoe)
         elevation = screen.dp(4).toFloat()
+        // 누르는 동안만 조금 작아진다(transform). 기기에서 애니메이션을 껐으면 바로 바뀐다
+        stateListAnimator = StateListAnimator().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), scaleTo(PRESSED_SCALE))
+            addState(intArrayOf(), scaleTo(1f))
+        }
         contentDescription = app.getString(R.string.overlay_bubble)
     }
 
@@ -35,9 +45,10 @@ internal class BubbleWindow(
     }
     private val badge = TextView(app).apply {
         visibility = View.GONE
-        textSize = 11f
+        includeFontPadding = false
         gravity = Gravity.CENTER
         minWidth = screen.dp(18)
+        minHeight = screen.dp(18)
         setPadding(screen.dp(4), 0, screen.dp(4), 0)
         elevation = screen.dp(6).toFloat()
     }
@@ -46,22 +57,33 @@ internal class BubbleWindow(
         val size = screen.dp(ICON_DP)
         addView(icon, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         addView(ring, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-        addView(badge, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, screen.dp(18), Gravity.TOP or Gravity.END))
+        addView(badge, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
     }
+    init {
+        val pad = screen.dp(ICON_DP) / 8
+        icon.setPadding(pad, pad, pad, pad)
+    }
+
     private val total = screen.dp(ICON_DP) + screen.dp(8)
     val params: WindowManager.LayoutParams = box(prefs).let { screen.windowParams(it.x, it.y, total, total) }
 
     /** 지금 테마의 색으로 칠한다(띄울 때와 라이트·다크가 바뀔 때) */
     fun paint(clickThrough: Boolean) {
         val colors = theme.context()
-        icon.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(ContextCompat.getColor(colors, R.color.overlay_bubble))
+        icon.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(ContextCompat.getColor(colors, R.color.look_bubble_top), ContextCompat.getColor(colors, R.color.look_bubble)),
+        ).apply {
+            cornerRadius = radius()
+            setStroke(screen.dp(1), ContextCompat.getColor(colors, R.color.look_bubble_line))
         }
-        badge.setTextColor(ContextCompat.getColor(colors, R.color.overlay_badge_text))
+        badge.setTextColor(ContextCompat.getColor(colors, R.color.look_on_alert))
+        // 글자를 키워도 버블을 덮지 않을 만큼만 커진다
+        val sp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, BADGE_SP, app.resources.displayMetrics)
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, min(sp, screen.dp(BADGE_MAX_DP).toFloat()))
         badge.background = GradientDrawable().apply {
             cornerRadius = screen.dp(9).toFloat()
-            setColor(ContextCompat.getColor(colors, R.color.overlay_badge))
+            setColor(ContextCompat.getColor(colors, R.color.look_alert))
         }
         style(clickThrough)
     }
@@ -71,13 +93,20 @@ internal class BubbleWindow(
         val s = ClickThroughUi.bubble(clickThrough)
         ring.visibility = if (s.ringDp > 0) View.VISIBLE else View.GONE
         ring.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setStroke(screen.dp(s.ringDp), ContextCompat.getColor(theme.context(), R.color.overlay_clickthrough))
+            cornerRadius = radius()
+            setStroke(screen.dp(s.ringDp), ContextCompat.getColor(theme.context(), R.color.look_bubble_ring))
         }
         icon.alpha = s.iconAlpha
         icon.contentDescription = app.getString(
             if (clickThrough) R.string.overlay_bubble_clickthrough else R.string.overlay_bubble,
         )
+    }
+
+    private fun radius() = app.resources.getDimension(R.dimen.look_bubble_radius)
+
+    private fun scaleTo(s: Float) = AnimatorSet().apply {
+        playTogether(ObjectAnimator.ofFloat(null, View.SCALE_X, s), ObjectAnimator.ofFloat(null, View.SCALE_Y, s))
+        duration = PRESS_MS
     }
 
     fun setBadge(text: String?) {
@@ -119,6 +148,7 @@ internal class BubbleWindow(
         params.width = if (on) screen.dp(TUCK_W_DP) else total
         params.height = if (on) screen.dp(TUCK_H_DP) else total
         val size = screen.dp(if (on) TUCK_ICON_DP else ICON_DP)
+        icon.setPadding(size / 8, size / 8, size / 8, size / 8)
         val side = if (left) Gravity.RIGHT else Gravity.LEFT
         for (v in listOf(icon, ring)) {
             v.layoutParams = FrameLayout.LayoutParams(size, size, if (on) side or Gravity.CENTER_VERTICAL else Gravity.CENTER)
@@ -133,6 +163,10 @@ internal class BubbleWindow(
 
     private companion object {
         const val ICON_DP = 52
+        const val BADGE_SP = 12f
+        const val BADGE_MAX_DP = 16
+        const val PRESSED_SCALE = 0.94f
+        const val PRESS_MS = 90L
 
         /** 우리 앱 위에서 숨긴 버블: 누를 수 있는 높이(48)는 지키고, 화면 가장자리의 여백만큼만 차지한다 */
         const val TUCK_ICON_DP = 40
