@@ -518,6 +518,21 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
       },
     );
 
+    it('새 기록을 저장하는 사이에 그 기록을 눌러도, 그동안 읽은 턴이 남는다(D407)', async () => {
+      const { a } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      on(hud('h2', 11, NEW));
+      on(hud('h3', 10, NEW));
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(a), { interval: 1 });
+      const made = S.activeId.value!;
+      on(hud('h4', 9, NEW));
+      await S.openSession(made);
+      await settle();
+      expect(S.activeId.value).toBe(made);
+      expect(turns()).toEqual([1, 2, 3]);
+    });
+
     it('[되돌리기]는 넘어오며 만든 기록만 지운다(D407)', async () => {
       const { a, b, count } = await two();
       await S.openSession(b);

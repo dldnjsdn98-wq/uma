@@ -481,7 +481,7 @@ function takeEarly(): TrainingEntry[] {
 /**
  * 새 세션(덱을 주면 사용자 지정 덱으로 시작). 들고 있던 시작 화면의 덱으로 빈 칸을 채운다.
  * 여는 사이에 다른 세션을 열거나 닫으면 그만둔다(D242): 새 기록에 이어 적을 것은 `opened`에 넣는다.
- * 돌려주는 것: 새 세션이 열려 있고, 그사이 다른 세션을 열거나 닫으려 하지 않았는지
+ * 돌려주는 것: 새 세션이 열려 있는지
  */
 export async function startSession(
   deck?: Partial<TrainingDeck>,
@@ -510,7 +510,7 @@ export async function startSession(
   holdDeck(null);
   await settings.update((s) => ({ ...s, activeId: id })).catch(() => undefined);
   await persistNow();
-  return turn === switches && activeId.value === id;
+  return activeId.value === id;
 }
 
 /** opening = 기록을 찾아 바꾸기 바로 전에 할 것 */
@@ -1023,13 +1023,18 @@ export async function startLive(source: FrameSource): Promise<void> {
       resumed = null;
     };
     rolling.value = true;
-    rollover = startSession(undefined, opened, split ? takeResumed : undefined).then((kept) => {
+    const going = startSession(undefined, opened, split ? takeResumed : undefined);
+    const mine = switches;
+    rollover = going.then((kept) => {
       rollover = null;
       rolling.value = false;
       // 그사이 사용자가 다른 기록을 열었으면 새 육성의 것을 거기에 적지 않는다(D242)
       if (kept) {
-        rolledFrom.value = prev;
-        rolledTo = activeId.value;
+        // 다른 기록을 여는 중이면 [되돌리기]를 켜지 않는다(D407)
+        if (mine === switches) {
+          rolledFrom.value = prev;
+          rolledTo = activeId.value;
+        }
         settleMenus();
         writeEarly(prev);
         menusIn = activeId.value;
