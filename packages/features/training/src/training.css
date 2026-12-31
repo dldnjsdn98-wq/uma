@@ -182,7 +182,10 @@
 .training-entry__course {
   white-space: nowrap;
 }
-/* 고른 수와 되돌리기: 긴 목록을 내려도 보인다 */
+/* 고른 수와 되돌리기: 긴 목록을 내려도 보인다. 되돌리기는 글이 두 줄이어도 오른쪽에 남는다 */
+.training-entries__now > .uma-btn {
+  flex: none;
+}
 .training-entries__now {
   position: sticky;
   z-index: 1;
@@ -190,7 +193,7 @@
   top: calc(-1 * var(--uma-space-1));
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: var(--uma-space-2);
   min-height: var(--uma-touch-min);
   /* uma-style-ok: 아래로 지나가는 목록이 비치지 않게 창과 같은 바탕 */

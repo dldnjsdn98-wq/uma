@@ -335,13 +335,7 @@ function EntriesEditor({
         <HelpIcon label={m.plan.helpLabel}>{m.plan.help}</HelpIcon>
       </div>
       <div class="training-entries__now">
-        <span role="status">
-          {[
-            done?.text ?? m.plan.picked(entries.length),
-            ...streaks.map((x) => m.plan.inRow(turnLabel(x.from)!, x.count)),
-          ].join('. ')}
-        </span>
-        {streaks.length > 0 && <HelpIcon label={m.plan.inRowHelp}>{m.plan.inRowHelp}</HelpIcon>}
+        <span role="status">{done?.text ?? m.plan.picked(entries.length)}</span>
         {done && done.before !== entries && (
           <Button
             size="sm"
@@ -353,6 +347,14 @@ function EntriesEditor({
           >
             {m.match.undo}
           </Button>
+        )}
+      </div>
+      <div role="status">
+        {streaks.length > 0 && (
+          <>
+            {streaks.map((x) => m.plan.inRow(turnLabel(x.from)!, x.count)).join('. ')}{' '}
+            <HelpIcon label={m.plan.inRowHelp}>{m.plan.inRowHelp}</HelpIcon>
+          </>
         )}
       </div>
       {years.map((y) => (

@@ -471,7 +471,7 @@ export const m = {
     filled: (added: number, left: number) =>
       [
         added ? `${added}개 넣었어요` : '한 번에 넣을 레이스가 없어요',
-        left && `둘 이상인 ${left}턴은 골라 주세요`,
+        left && `레이스가 여럿인 ${left}턴은 직접 골라 주세요`,
       ]
         .filter(Boolean)
         .join('. '),

@@ -463,7 +463,7 @@ describe('육성 목적과 출주표', () => {
     click(m.plan.minor);
     click(m.plan.fill);
     // 4월 전반은 둘이라 남긴다
-    expect(screen.getByRole('status').textContent).toBe(m.plan.filled(1, 1));
+    expect(screen.getAllByRole('status')[0]!.textContent).toBe(m.plan.filled(1, 1));
     expect(boxes('클래식 4월 전반').some((x) => x[1])).toBe(false);
     expect(boxes('클래식 10월 후반')).toEqual([['G1 국화상 잔디 장거리', true]]);
     click(m.match.undo);
@@ -473,11 +473,11 @@ describe('육성 목적과 출주표', () => {
     expect(onSave.mock.calls[0]![3]).toEqual({});
     press('국화상');
     click(m.deck.clear);
-    expect(screen.getByRole('status').textContent).toBe(m.plan.cleared);
+    expect(screen.getAllByRole('status')[0]!.textContent).toBe(m.plan.cleared);
     // 거르기에 맞는 것이 없어 아무것도 넣지 못해도 비우기는 되돌릴 수 있다
     click('더트');
     click(m.plan.fill);
-    expect(screen.getByRole('status').textContent).toBe(m.plan.filled(0, 0));
+    expect(screen.getAllByRole('status')[0]!.textContent).toBe(m.plan.filled(0, 0));
     click('더트');
     click(m.match.undo);
     expect(screen.getByRole('button', { name: '출주표 1개' })).toBeTruthy();
@@ -517,9 +517,11 @@ describe('육성 목적과 출주표', () => {
     click(m.match.undo);
     press('국화상');
     for (const x of ['이어짐 1', '이어짐 2', '이어짐 3']) press(x);
-    expect(screen.getByRole('status').textContent).toContain(m.plan.inRow('클래식 9월 전반', 4));
+    expect(screen.getAllByRole('status')[1]!.textContent).toContain(
+      m.plan.inRow('클래식 9월 전반', 4),
+    );
     press('국화상');
-    expect(screen.getByRole('status').textContent).not.toContain('이어 나가요');
+    expect(screen.getAllByRole('status')[1]!.textContent).toBe('');
     click('G2');
     expect(turn('클래식 10월 후반')).toBeNull();
     expect(boxes('주니어 10월 후반')).toEqual([[m.plan.unknownRace, true]]);
