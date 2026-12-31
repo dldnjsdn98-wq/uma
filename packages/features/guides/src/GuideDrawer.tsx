@@ -8,6 +8,7 @@ import { Badge, Button, Chip, Collapsible, Drawer, HelpIcon, SlotTray, Stat } fr
 import { ownership } from '@uma/feature-collection/selectors';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { canDesignDeck, canSetGoal, designDeckFrom, setGoalFrom } from './actions.ts';
+import { CheckedAt } from './CheckedAt.tsx';
 import { loadGuideProfile, type GuidesData } from './data.ts';
 import { ExternalLink } from './ExternalLink.tsx';
 import { deckRequest, type GuideItem } from './model.ts';
@@ -139,12 +140,13 @@ function Evidence({ item }: { item: GuideItem }) {
   const parts = [
     articles > 0 && m.evidence.articles(articles),
     server && m.evidence.server[server],
-    checkedAt && m.checkedAt(checkedAt),
   ].filter(Boolean);
-  if (!parts.length) return null;
+  if (!parts.length && !checkedAt) return null;
   return (
     <span class="uma-muted uma-num" data-testid="guide-evidence">
       {parts.join(', ')}
+      {parts.length > 0 && checkedAt && ', '}
+      {checkedAt && <CheckedAt date={checkedAt} />}
     </span>
   );
 }
