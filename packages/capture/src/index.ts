@@ -67,7 +67,7 @@ export {
   type TrainingCover,
 } from './recognizers/training.ts';
 export type { TrainingRecognitionEvent, CandidateAlternative } from '@uma/schema/capture';
-export { factorCovered } from './recognizers/factor-cover.ts';
+export { factorCovered, ownerCovered } from './recognizers/factor-cover.ts';
 
 import { ownershipRecognizer } from './recognizers/ownership.ts';
 import { factorRecognizer } from './recognizers/factor.ts';

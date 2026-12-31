@@ -30,6 +30,7 @@ export const M = {
   undoFailed: '되돌리지 못했어요',
   kept: '고치셨거나 쓰고 있는 인자는 그대로 두었어요',
   covered: '패널이 화면을 가려요. 패널을 옮기거나 접어 주세요',
+  ownerHidden: '누구의 인자인지 몰라요. 패널을 접거나 옮겨 위쪽 초상을 보여 주세요',
   diag: '인식 진단',
   close: '닫기',
 } as const;
