@@ -22,6 +22,7 @@ import {
   racesInRow,
   resolveScenario,
   STAT_KEYS,
+  usedFriendship,
 } from '@uma/domain/training';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/selectors';
@@ -136,6 +137,7 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     specialGains: adviceOff.value.has('scenario') ? null : specialGains.value,
     missing: missingRaw.value,
     racesInRow: racesInRow(s),
+    usedFriendship: usedFriendship(s),
     factorRun: factorRun.value,
     excluded: excludedKin.value,
     skillBonus: skillBonusOf(s.deck.supports),

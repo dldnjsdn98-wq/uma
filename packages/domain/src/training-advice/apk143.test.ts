@@ -86,10 +86,11 @@ it('화면에서 더 나은 칸이 하나라도 있으면 모든 면에서 앞�
 });
 
 it('대안에서는 쌓을 서포트의 실제 인원으로 견준다(D338)', () => {
-  const { alt } = at([
-    hot({ partners: [...friends(1), ...low(1)] }),
-    menu('power', { partners: low(2) }),
-  ]);
+  // 주니어의 무인도에서는 우정 쌓기가 먼저다(`bond-first.test.ts`)
+  const { alt } = at(
+    [hot({ partners: [...friends(1), ...low(1)] }), menu('power', { partners: low(2) })],
+    { turn: 30 },
+  );
   expect(alt).toMatchObject({ facts: { stat: 'power' }, versus: { better: 'bond', by: 1 } });
 });
 
@@ -97,7 +98,7 @@ describe('실패율을 못 읽은 훈련(D337)', () => {
   const veiled = hot({ failRate: null });
   const built = menu('power', { failRate: 3, partners: low(2) });
   it('읽으면 추천이 바뀔 수 있으면 다시 눌러 보게 하고, 읽은 것에서 고른 추천은 대안에 둔다', () => {
-    const { pick, alt } = at([veiled, built]);
+    const { pick, alt } = at([veiled, built], { turn: 30 });
     expect(pick).toMatchObject({ kind: 'press', why: 'reread', stats: ['speed'] });
     expect(alt).toMatchObject({ kind: 'training', facts: { stat: 'power' } });
   });

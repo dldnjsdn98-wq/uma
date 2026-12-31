@@ -109,6 +109,8 @@ export interface AdviceInput {
   gimmicks?: readonly { name: string; actions?: readonly GimmickAction[] }[];
   /** 바로 앞 턴까지 쉬지 않고 이은 레이스 수(`racesInRow`). 2 이상이면 적어도 그만큼이다. 모르면 null */
   racesInRow?: number | null;
+  /** 이 턴 앞까지 우정 훈련을 한 적이 있는지(`usedFriendship`). 모르면 null */
+  usedFriendship?: boolean | null;
   /** 인자작이면 목표 스탯을 쓰지 않고 못 받은 힌트를 모두 센다 */
   factorRun?: boolean;
   /** 인자작 덱에서 뺀 스킬(같은 계열까지). 살 스킬로 세지 않는다 */
@@ -304,6 +306,10 @@ export interface ScenarioStyle {
   weakRace?: Race['grade'];
   /** 데뷔 뒤, 우정 1명뿐인 훈련보다 스탯 합이 이만큼 더 오르고 다른 점도 못하지 않은 훈련이 먼저다. 본육성만 */
   biggerGain?: number;
+  /**
+   * 우정 쌓기(2명 이상)가 우정 훈련보다 먼저인 때. 데뷔 전에는 늘, 데뷔 뒤 주니어에는 본육성에서 우정 1명인 훈련보다만 먼저다
+   */
+  bondFirst?: true;
   /** 여름 합숙의 마지막 턴에 우정 훈련이면 감수하는 실패율. 본육성만 */
   lastCampFail?: number;
   /** 우정이 많아야 1명이고 스킬 Pt가 모두 이보다 적으면 레이스를 대안으로, 할 만한 훈련도 없으면 추천으로 낸다. 본육성만 */
@@ -337,6 +343,8 @@ export type TurnChoice = Action & {
   later?: true;
   /** 섬 특훈에만: 우정이 오르는 것도 이유임 */
   builds?: true;
+  /** 섬 특훈에만: 하면 우정 훈련을 켤 수 있게 되는 서포트가 있어, 데뷔 전의 우정 쌓기보다 먼저 둠 */
+  opens?: true;
   /** 외출에만: 무인도의 터커 외출에서 고를 것. book = 건설 Pt가 오르는 책, photo = 오르지 않는 사진집(특훈권이 버려질 수 있음) */
   tucker?: 'book' | 'photo';
   /** 외출에만: 덱의 서포트와 외출하면 다음 턴의 특기율이 오름. 남은 외출마다 오르는 양이 다르면 true(몇 번째인지 모름) */
@@ -365,11 +373,11 @@ type Action =
   | EntryChoice
   /**
    * 무인도의 섬 특훈. friendship = 우정 훈련이 충분히 모임, expiring = 다음 특훈권이 이번이나 다음 훈련에 나옴, camp = 클래식
-   * 합숙이 시작되면 특훈권이 사라짐, final = 파이널즈 앞에서 쓸 수 있는 마지막 턴, leftover = 시니어 합숙 뒤에 남은 특훈권, spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
+   * 합숙이 시작되면 특훈권이 사라짐, final = 파이널즈 앞에서 쓸 수 있는 마지막 턴, leftover = 시니어 합숙 뒤에 남은 특훈권, opens = 하면 우정 훈련을 켤 수 있게 되는 서포트가 있음(데뷔 전), spare = 아껴도 됨(다른 대안이 없을 때의 대안). friends = 단추의 `우정 n명`. hint = 단추의 `!`
    */
   | {
       kind: 'special';
-      why: 'friendship' | 'expiring' | 'camp' | 'final' | 'leftover' | 'spare';
+      why: 'friendship' | 'expiring' | 'camp' | 'final' | 'leftover' | 'opens' | 'spare';
       friends: number | null;
       hint: boolean;
       /** expiring: 다음 턴의 목표 레이스로 버려짐. any = 이번 턴에 무엇을 하든, training = 훈련을 하면 */

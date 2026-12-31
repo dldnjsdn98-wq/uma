@@ -58,6 +58,18 @@ export const BOND_MIN = 2;
 export const DECK_SIZE = 6;
 /** [실황] 무인도에서 훈련 하나로 오른 건설 Pt의 가장 큰 값(47편의 훈련 6,195번). 이보다 많이 남았으면 한 번에 채울 수 없다 */
 export const BUILD_MAX = 121;
+/**
+ * 섬 특훈 한 번에 서포트 한 명의 우정이 적어도 이만큼 오른다: 실기기의 +7(APK 148), +9, +12, +14(APK 159) 가운데 가장 작은 값.
+ * 화면에는 적지 않는다
+ */
+export const SPECIAL_BOND = 7;
+/** 우정 훈련을 켤 수 있는 게이지. 색이 주황이 된다 */
+export const FRIENDSHIP_BOND = 80;
+/**
+ * 게이지를 잘못 읽는 폭. 같은 캡처 53장을 화질만 바꿔 읽으니 308번 가운데 가장 크게 4가 달랐다. 칸의 끝 10%를 재지 않아 78도 80으로
+ * 읽히고, 80이 넘은 주황이 78로 읽힌 것도 있다
+ */
+export const BOND_ERROR = 4;
 /** [트레이닝] 우정 훈련은 "인연 게이지가 주황색 이상이 된 서포트 카드가 주 스탯과 동일한 트레이닝에 있을 경우" */
 export const FRIENDSHIP_BANDS: readonly (string | null)[] = ['orange', 'max'];
 

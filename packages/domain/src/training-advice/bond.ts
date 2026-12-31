@@ -5,7 +5,14 @@
  */
 import type { TrainingPartner } from '@uma/schema/capture';
 import type { StatName } from '../training/index.ts';
-import { BOND_LAST_TURN, FRIEND_TYPE, FRIENDSHIP_BANDS } from './limits.ts';
+import {
+  BOND_ERROR,
+  BOND_LAST_TURN,
+  FRIEND_TYPE,
+  FRIENDSHIP_BANDS,
+  FRIENDSHIP_BOND,
+  SPECIAL_BOND,
+} from './limits.ts';
 import { STAT_KEYS, type TrainingMenuRead } from './types.ts';
 
 /** 유형 표시가 없는 얼굴은 덱에 없는 시나리오 인물이다 */
@@ -67,3 +74,19 @@ export function bondCount(read: TrainingMenuRead, turn: number): BondCount | nul
   const faces = mine(read);
   return faces ? { bond: faces.filter(low).length, more: faces.some(unread) } : null;
 }
+
+/**
+ * 섬 특훈으로 우정 훈련을 새로 켤 수 있게 될 서포트가 눌러 본 훈련의 얼굴에 있는지. 게이지는 어긋날 수 있어 그만큼 빼고도 넘을 때만이다.
+ * 친구 카드는 우정 훈련이 없고, 그룹 카드는 게이지가 아닌 것으로 켜져 넣지 않는다
+ */
+export const opensFriendship = (menus: readonly TrainingMenuRead[]): boolean =>
+  menus.some((r) =>
+    mine(r)?.some(
+      (p) =>
+        STAT_KEYS.some((s) => s === p.type) &&
+        p.friendship !== true &&
+        p.band === 'green' &&
+        p.bond != null &&
+        p.bond - BOND_ERROR + SPECIAL_BOND >= FRIENDSHIP_BOND,
+    ),
+  );
