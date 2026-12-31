@@ -82,6 +82,11 @@ export interface CapturePipeline {
   resume(): void;
   readonly paused: boolean;
   stop(): void;
+  /**
+   * 인식기가 지금까지 읽은 것을 잊는다: 연결은 두고, 다음 프레임부터 처음 보는 것처럼 다시 읽는다. 읽는 중이던 프레임에서
+   * 옛 인식기가 내는 사건은 버린다. keep에 적은 id의 인식기는 그대로 둔다
+   */
+  forget(keep?: readonly string[]): void;
   readonly stats: PipelineStats;
 }
 
@@ -116,7 +121,7 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
   const stream = `pipeline-${++pipelineSeq}`;
   const controller = new AbortController();
   const sampler = createSampler(o.source, o.sampler);
-  const recognizers: ScreenRecognizer[] = o.registry.instantiate();
+  let recognizers: ScreenRecognizer[] = o.registry.instantiate();
   const stats: PipelineStats = {
     sampler: sampler.stats,
     processed: 0,
@@ -177,10 +182,14 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
     const debug = (line: string) => {
       if (lines++ < DEBUG_LINES_PER_FRAME) sink?.(line);
     };
-    const frameCtx = sink ? { ...ctx, debug } : ctx;
     for (const r of mine) {
+      // 읽는 사이 잊은 인식기의 사건은 버린다(`forget`)
+      const emit = (e: RecognitionEvent) => {
+        if (recognizers.includes(r)) o.onEvent(e);
+      };
       try {
-        for (const e of await r.recognize(frame, frameCtx)) o.onEvent(e);
+        const events = await r.recognize(frame, { ...ctx, emit, ...(sink && { debug }) });
+        for (const e of events) emit(e);
       } catch {
         if (controller.signal.aborted) break;
         stats.errors++;
@@ -247,6 +256,14 @@ export function createCapturePipeline(o: PipelineOptions): CapturePipeline {
       // 멈춘 사이 화면이 바뀌었을 수 있다: 다음 프레임 전에 스크롤 기준을 버린다
       resetPending = true;
       wake?.();
+    },
+    forget(keep = []) {
+      const old = recognizers;
+      recognizers = o.registry
+        .instantiate()
+        .map((r) => (keep.includes(r.id) && old.find((x) => x.id === r.id)) || r);
+      // 다음 프레임은 처음 보는 화면처럼: 스크롤 기준도 버린다
+      resetPending = true;
     },
     stop() {
       controller.abort();

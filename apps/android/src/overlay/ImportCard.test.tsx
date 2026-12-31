@@ -186,8 +186,25 @@ describe('본인 인자 저장(T19b)', () => {
     expect(button('되돌리기')).toBeNull(); // 되돌릴 수 있을 때만
     push({ ...status, own: { name: null, ready: 5, check: 0 }, outcome: outcome({ count: 7 }) });
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByText('인자 5개')).toBeTruthy();
+    expect(screen.getByText('5개')).toBeTruthy(); // '본인 인자'와 겹치지 않게
     expect(button('본인 인자 저장')).toBeTruthy();
+  });
+
+  it('여러 개체를 함께 저장하면 그 수를 알리고, 이름을 모르면 지어내지 않는다(D467)', () => {
+    const { push } = setup();
+    const shown = () =>
+      screen.getByRole('group').querySelector('.android-import__row')!.textContent;
+    push({ ...status, own: { ...own, ready: 30, others: 1 } });
+    expect(shown()).toBe('스페셜 위크외\u00a01명인자\u00a030개');
+    push({ ...status, own: { name: null, ready: 30, check: 0, others: 1 } });
+    expect(shown()).toBe('본인\u00a02명인자\u00a030개');
+    push({ ...status, own: { name: null, ready: 15, check: 0 } });
+    expect(shown()).toBe('본인 인자15개');
+    // 닫은 뒤에는 다른 개체를 보는 것만으로 다시 나오지 않는다
+    push({ ...status, own: { ...own, ready: 30, others: 1 } });
+    fireEvent.click(button('닫기')!);
+    push({ ...status, own: { ...own, name: '세이운 스카이', ready: 30, others: 1 } });
+    expect(screen.queryByRole('group')).toBeNull();
   });
 
   it('되돌릴 수 있으면 [되돌리기]가 있고, 이어서 읽은 줄이 있으면 두 단추가 함께 있다', () => {

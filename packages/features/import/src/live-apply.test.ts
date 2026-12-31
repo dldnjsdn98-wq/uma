@@ -47,7 +47,8 @@ vi.mock('@uma/feature-factors/selectors', () => ({
 }));
 
 const { liveStatus } = await import('./selectors.ts');
-const { live, ofConnection, removePending, resetLive, sendPending, settings } =
+const { catalog } = await import('./catalog.ts');
+const { live, ofConnection, onEvent, removePending, resetLive, sendPending, settings } =
   await import('./live-state.ts');
 const {
   applyEvent,
@@ -552,6 +553,39 @@ describe('이어서 저장하고 되돌리기', () => {
     read('b', '파워', 1);
     await applyOwnFactors();
     expect(names()).toEqual([['스피드'], ['파워']]);
+  });
+
+  it('본인이 둘이면 마지막으로 본 개체의 이름을 앞세우고, 저장하는 것과 수가 맞는다(D467)', async () => {
+    catalog.value = {
+      byId: {
+        cards: new Map(
+          ['세이운 스카이', '스페셜 위크'].map((label, i) => [`c${i}`, { id: `c${i}`, label }]),
+        ),
+      },
+    } as unknown as typeof catalog.value;
+    resetLive();
+    const see = (key: string, name: string, person: string, cardId: string | null) =>
+      onEvent({
+        ...(events[1] as Extract<RecognitionEvent, { type: 'factor' }>),
+        ...{ key, name, owner: { id: person, role: 'self', cardId, row: 0, column: 0 } },
+      });
+    see('a', '스피드', 'A', 'c0');
+    expect(liveStatus.value.own).toEqual({ name: '세이운 스카이', ready: 1, check: 0 });
+    see('b', '파워', 'B', 'c1');
+    see('b2', '근성', 'B', 'c1');
+    expect(liveStatus.value.own).toMatchObject({ name: '스페셜 위크', others: 1 });
+    // 앞의 개체를 다시 열면 그 이름이다. 저장은 여전히 둘 다다
+    see('a', '스피드', 'A', 'c0');
+    expect(liveStatus.value.own).toMatchObject({ name: '세이운 스카이', others: 1 });
+    // 지금 보는 개체가 누구인지 모르면 다른 개체의 이름을 대지 않는다
+    see('c', '지능', 'C', null);
+    const own = liveStatus.value.own!;
+    expect(own).toMatchObject({ name: null, others: 2 });
+    const r = await applyOwnFactors();
+    expect(r.individualIds).toHaveLength(own.others! + 1);
+    expect(r.saved).toBe(own.ready);
+    expect(liveStatus.value.own).toMatchObject({ others: 2, ready: 0, saved: true });
+    catalog.value = null;
   });
 
   it('버블에는 저장한 뒤에도 이름과 되돌릴 수 있음을 알린다. 앱에서 반영한 것은 아니다', async () => {

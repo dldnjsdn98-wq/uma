@@ -1,6 +1,7 @@
 /** 화면 연결이 밖에서 끝났을 때(D91): 육성 도우미가 같은 공유를 끊어도 가져오기가 연결된 것처럼 남지 않는다 */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { endedEmitter, type FrameSource } from '@uma/capture';
+import { applyEvent } from './live-review.ts';
 
 vi.mock('@uma/workers/vision', () => ({
   absoluteAssetBase: (s: string) => s,
@@ -30,7 +31,9 @@ vi.mock('@uma/feature-factors/selectors', async (orig) => ({
   rerollPickFor: () => ({ title: '추천', text: '', more: null, note: null, kind: 'pick' }),
 }));
 
-const { ended, pauseLive, session, startLive, stopLive } = await import('./live-state.ts');
+const { ended, live, pauseLive, resetLive, session, startLive, stopLive } =
+  await import('./live-state.ts');
+const { saved } = await import('./live-saved.ts');
 const { onReroll, rerollPick } = await import('./reroll-state.ts');
 
 /** 프레임은 오지 않고 끝날 때까지 기다리는 소스 */
@@ -89,6 +92,25 @@ describe('화면 연결 끝', () => {
     pauseLive(true);
     pauseLive(false);
     expect(rerollPick.value).toBeNull();
+  });
+
+  it('목록을 비워도 읽기는 이어지고, 목록과 저장한 기억만 비운다(D480)', async () => {
+    const { src, finish } = source('android');
+    await startLive(src);
+    const forget = vi.spyOn(session.value!.pipeline, 'forget');
+    live.value = applyEvent(live.value, {
+      ...{ type: 'factor', at: 1, key: 'f', name: '스피드', stars: 3, color: 'blue' },
+      ...{ conflict: false, votes: { name: 3, stars: 3, total: 3 }, raw: [] },
+    });
+    saved.value = [{ id: 'i1', person: null, cardId: null, factors: [], rows: [] }];
+    resetLive();
+    expect(live.value.factors.size).toBe(0);
+    expect(saved.value).toEqual([]);
+    expect(session.value?.source).toBe(src);
+    expect(forget).toHaveBeenCalledWith(['factor-reroll']);
+    // 연결은 전처럼 끊긴다
+    finish('ended');
+    expect(session.value).toBeNull();
   });
 
   it('새 소스로 바꾸면 앞 소스가 끝난 것으로 새 연결을 풀지 않는다', async () => {
