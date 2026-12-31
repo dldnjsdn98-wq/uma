@@ -125,6 +125,13 @@ describe('육성 화면을 읽는 동안(T28 G3·G4)', () => {
     sel.__screen('training-hud');
     training(null, 'off');
     expect(badge()).toBe('31');
+    // 끊었다가 다시 연결하면 앞의 육성을 잊는다
+    training();
+    expect(badge()).toBeNull();
+    sel.__screen(null);
+    sel.__set({ running: false, count: 0 });
+    sel.__set({ running: true, count: 31 });
+    expect(badge()).toBe('31');
     sel.__screen(null);
     sel.__set({ running: false, count: 0 });
     sel.__status({ running: false });
