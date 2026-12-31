@@ -444,22 +444,30 @@ export async function persistNow(): Promise<void> {
 
 /** '스킬 획득 완료' 창에서 적은 기록(인식기의 key) */
 const LEARNED = /(^|:)learned\d+:/;
-const spentIn = signal<string | null>(null);
-/** 스킬을 배웠는데 스킬 Pt를 아직 다시 읽지 못함(D483): 지금 값은 배우기 전의 것이다. 얼마가 들었는지로 셈하지 않는다 */
-export const ptSpent = computed(() => !!activeId.value && spentIn.value === activeId.value);
-function notePt(body: TrainingEntryBody, key?: string): void {
-  if (body.kind === 'skill-seen' && body.acquired && key && LEARNED.test(key))
-    spentIn.value = activeId.value;
-  // agree 0 = 가려져 앞의 값을 그대로 낸 것
-  const read = body.kind === 'hud' && body.skillPt != null && body.agree?.skillPt !== 0;
-  if (read || (body.kind === 'set-turn' && body.skillPt !== undefined)) spentIn.value = null;
+/** 스킬을 배운 뒤 스킬 Pt를 아직 다시 읽지 못한 기록과, 배우기 전의 값 */
+const spent = signal<ReadonlyMap<string, number | null>>(new Map());
+/** 지금 스킬 Pt는 배우기 전의 값이다(D483). 얼마가 들었는지로 셈하지 않는다 */
+export const ptSpent = computed(() => !!activeId.value && spent.value.has(activeId.value));
+/** 기록을 더한 뒤에 본다. 배우면 Pt가 반드시 줄므로, 상태의 값이 달라졌으면(읽었거나 고쳤음) 지금 값이다 */
+function notePt(id: string, body: TrainingEntryBody, key?: string): void {
+  const now = latestTurn(state.value)?.skillPt ?? null;
+  const next = new Map(spent.value);
+  if (body.kind === 'skill-seen' && body.acquired && key && LEARNED.test(key)) {
+    if (!next.has(id)) next.set(id, now);
+  } else if (next.has(id)) {
+    const was = next.get(id);
+    // 화면에 그 값이 그대로 있으면 배운 것을 잘못 안 것이다. agree 0 = 가려져 앞의 값을 그대로 낸 것
+    const same = body.kind === 'hud' && body.skillPt === was && !!body.agree?.skillPt;
+    if (now === was && !same) return;
+    next.delete(id);
+  } else return;
+  spent.value = next;
 }
 
 /** 기록 하나 더하기. key를 주지 않으면 사용자 기록(새 key) */
 /** at = 읽은 시각(기본은 지금). 상태 계산이 시각의 차이를 보므로 늦게 적을 때는 읽은 때를 넘긴다 */
 export function append(body: TrainingEntryBody, key?: string, at = Date.now()): void {
   if (!activeId.value) return;
-  notePt(body, key);
   const entry = {
     // 인식기는 육성이 바뀐 것을 모른다: 이 기록에서 읽은 적 없는 칸에 앞 육성의 값이 들어가지 않게 한다(D126, D152)
     ...(body.kind === 'hud' ? withoutUnread(body, activeLog.value) : body),
@@ -468,6 +476,7 @@ export function append(body: TrainingEntryBody, key?: string, at = Date.now()): 
     at,
   } as TrainingEntry;
   activeLog.value = compactLog([...activeLog.value, entry]);
+  notePt(activeId.value, body, key);
   schedulePersist();
 }
 

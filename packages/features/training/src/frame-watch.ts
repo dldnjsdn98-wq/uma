@@ -46,6 +46,13 @@ let covered = 0;
 let inTraining = false;
 /** 마지막으로 알아본 화면이 육성을 하는 중의 것인지. 시작 화면은 아직 아니다. 이벤트의 제목이 덮이면 화면을 못 알아보므로 이것이 근거다(D481) */
 let raising = false;
+/** 틀림없이 육성을 하는 중이 아닌 화면. 패널이 덮은 확인 창은 서포트 상세로도 읽혀, 그런 것은 앞의 판단을 바꾸지 않는다 */
+const OUTSIDE: ReadonlySet<ScreenKind> = new Set([
+  'training-start',
+  'owned-cards',
+  'support-list',
+  'factor-detail',
+]);
 
 /** 육성과 상관없는 화면만 이만큼(ms) 이어지면 육성 화면을 열라고 알린다 */
 const AWAY_MS = 5_000;
@@ -107,7 +114,8 @@ export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
   if (metTraining || kind === 'factor-detail') awaySince = null;
   else awaySince ??= lastAt;
   checkAway();
-  if (kind !== 'other') raising = kind.startsWith('training-') && kind !== 'training-start';
+  if (OUTSIDE.has(kind)) raising = false;
+  else if (kind.startsWith('training-')) raising = true;
   covered = on && inTraining && (on !== 'event' || raising) ? covered + 1 : 0;
   cover.value = covered >= COVER_FRAMES ? on : null;
   const now = kind === 'training-hud' ? 'hud' : kind === 'training-event' ? 'event' : null;

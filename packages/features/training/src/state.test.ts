@@ -1645,7 +1645,7 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
 
 describe('스킬을 배운 뒤의 스킬 Pt(D483)', () => {
   it('다시 읽기 전에는 배우기 전의 값이라고 구별하고, 읽으면 푼다', async () => {
-    const hud = (skillPt: number, at: number, agree = 2) =>
+    const hud = (skillPt: number, at: number, agree = 2, key = 'c1:h1') =>
       S.append(
         {
           kind: 'hud',
@@ -1657,7 +1657,7 @@ describe('스킬을 배운 뒤의 스킬 Pt(D483)', () => {
           energy: 80,
           agree: { stats: [2, 2, 2, 2, 2], skillPt: agree },
         },
-        'c1:h1',
+        key,
         at,
       );
     const skill = (key: string, at: number) =>
@@ -1679,8 +1679,23 @@ describe('스킬을 배운 뒤의 스킬 Pt(D483)', () => {
     expect(S.ptSpent.value).toBe(true);
     hud(145, 5000);
     expect(S.ptSpent.value).toBe(false);
+    // 크게 준 값을 한 번 읽어 아직 받아들이지 않았으면 앞의 값이 보인다. 옛 턴을 고쳐도 지금 값은 그대로다
+    skill('c1:learned2:0', 5100);
+    hud(1, 5200, 1, 'c2:h1');
+    expect(S.state.value.turns.at(-1)?.skillPt).toBe(145);
+    S.setTurn(20, [1, 2, 3, 4, 5], 50);
+    expect(S.ptSpent.value).toBe(true);
+    // 다른 기록의 값과 섞이지 않는다
+    const id = S.activeId.value!;
+    await S.startSession({});
+    hud(900, 5300);
+    expect(S.ptSpent.value).toBe(false);
+    await S.openSession(id);
+    expect(S.ptSpent.value).toBe(true);
+    hud(100, 5400, 2, 'c2:h1');
+    expect(S.ptSpent.value).toBe(false);
     // 다시 가려져도 읽은 값이다
-    hud(145, 6000, 0);
+    hud(100, 6000, 0, 'c2:h1');
     expect(S.ptSpent.value).toBe(false);
   });
 });
@@ -1721,6 +1736,8 @@ describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
     expect(covered('training-start', 'training-hud')).toBe('event');
     expect(covered('training-hud', 'other', 'other', 'other')).toBe('event');
     expect(covered('training-event')).toBe('event');
+    // 덮인 확인 창이 서포트 상세로 읽혀도 육성 중이다
+    expect(covered('training-hud', 'support-detail')).toBe('event');
     W.stopFrameWatch();
   });
 
