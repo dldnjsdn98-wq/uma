@@ -77,25 +77,52 @@ type CaptureState =
       area?: { width: number; height: number };
     };
 
+/** 돌고 있는 시험 캡처. ownBubble = 버블은 사용자의 것이라 끝낼 때 그대로 둔다(시험이 띄운 것이면 내린다, D491) */
+interface Trial {
+  ownBubble: boolean;
+}
+
+/** 시험 캡처를 끄고, 네이티브가 함께 띄운 버블을 내린다 */
+async function endTrial(bridge: AndroidBridge, { ownBubble }: Trial): Promise<void> {
+  await bridge.capture.stop();
+  if (!ownBubble) await bridge.overlay.hide().catch(() => undefined);
+}
+
 /**
  * 캡처 점검(완료 기준 1): [시험하기]로 캡처를 켜고, 게임으로 가서 몇 초 뒤 돌아와 [결과 보기]를 누른다.
  * 네이티브가 본 프레임 수와 거의 검은 프레임 수만 센다(그림은 남기지 않음). 검은 프레임이 있으면 게임이 캡처를 막는 것.
- * `trial`은 켜 달라고 한 때부터 끌 때까지 참이다. 그대로 나가면 SetupScreen이 끈다(D428).
+ * `trial`은 켜 달라고 한 때부터 끌 때까지 있다. 그대로 나가면 SetupScreen이 끈다(D428).
  */
-function CaptureRow({ bridge, trial }: { bridge: AndroidBridge; trial: MutableRef<boolean> }) {
+function CaptureRow({
+  bridge,
+  trial,
+  onChange,
+}: {
+  bridge: AndroidBridge;
+  trial: MutableRef<Trial | null>;
+  /** 켜거나 껐다: 버블이 함께 뜨고 내린다 */
+  onChange: () => void;
+}) {
   const [r, setR] = useState<CaptureState>({ state: 'idle' });
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
-    trial.current = true;
+    const mine: Trial = { ownBubble: true };
+    trial.current = mine;
     try {
+      // 읽지 못하면 사용자의 것으로 본다
+      const before = await bridge.overlay.state().catch(() => null);
+      mine.ownBubble = before?.shown ?? true;
+      if (trial.current !== mine) return;
       const { started } = await bridge.capture.start(ANDROID_CAPTURE_DEFAULTS);
       // 기다리는 사이 나갔다: 늦게 켜진 것을 끈다
-      if (started && !trial.current) return void bridge.capture.stop().catch(() => undefined);
-      trial.current = started;
+      if (started && trial.current !== mine)
+        return void endTrial(bridge, mine).catch(() => undefined);
+      if (!started) trial.current = null;
       setR({ state: started ? 'running' : 'canceled' });
+      onChange();
     } catch {
-      trial.current = false;
+      trial.current = null;
       setR({ state: 'none' });
     } finally {
       setBusy(false);
@@ -105,8 +132,9 @@ function CaptureRow({ bridge, trial }: { bridge: AndroidBridge; trial: MutableRe
     setBusy(true);
     try {
       const s = await bridge.capture.stats();
-      await bridge.capture.stop();
-      trial.current = false;
+      await endTrial(bridge, trial.current ?? { ownBubble: true });
+      trial.current = null;
+      onChange();
       setR(s.frames === 0 ? { state: 'none' } : { state: 'done', ...s });
     } finally {
       setBusy(false);
@@ -171,12 +199,13 @@ export function SetupScreen(props: {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [refresh]);
 
-  const trial = useRef(false);
+  const trial = useRef<Trial | null>(null);
   /** 돌고 있는 시험 캡처를 끈다. 끄지 못해도 앱은 열려야 하므로 오류는 삼킨다 */
   const stopTrial = useCallback(async () => {
-    if (!trial.current) return;
-    trial.current = false;
-    await bridge.capture.stop().catch(() => undefined);
+    const mine = trial.current;
+    if (!mine) return;
+    trial.current = null;
+    await endTrial(bridge, mine).catch(() => undefined);
   }, [bridge]);
   useEffect(() => () => void stopTrial(), [stopTrial]);
   /** 시험 캡처를 끄고 나간다. 꺼져 있으면 바로 */
@@ -197,6 +226,11 @@ export function SetupScreen(props: {
   }, [onBack, leave]);
 
   const act = (fn: () => Promise<unknown>) => () => void fn().finally(refresh);
+  const toggleBubble = () => {
+    // 시험하는 동안 직접 띄운 버블은 시험이 끝나도 둔다
+    if (!bubble && trial.current) trial.current.ownBubble = true;
+    return bubble ? bridge.overlay.hide() : bridge.overlay.show();
+  };
   const next = perm && nextRequired(perm);
   const allow = {
     notifications: act(() => bridge.device.requestNotifications()),
@@ -238,13 +272,9 @@ export function SetupScreen(props: {
           </Row>
         </Group>
         <Group title={M.trial}>
-          <CaptureRow bridge={bridge} trial={trial} />
+          <CaptureRow bridge={bridge} trial={trial} onChange={() => void refresh()} />
           <Row label={M.bubble} use={M.bubbleUse} help={M.bubbleHelp}>
-            <Button
-              size="sm"
-              disabled={!perm?.overlay}
-              onClick={act(() => (bubble ? bridge.overlay.hide() : bridge.overlay.show()))}
-            >
+            <Button size="sm" disabled={!perm?.overlay} onClick={act(toggleBubble)}>
               {bubble ? M.hide : M.show}
             </Button>
           </Row>

@@ -62,23 +62,21 @@ class ScreenCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_SHOW_BUBBLE) {
             // 상시 알림의 [버블 띄우기]: 패널을 닫아 버블이 사라졌을 때 다시 띄운다(캡처 중일 때만 알림이 있다)
-            if (session == 0) stopSelf(startId) else OverlayController.show(this)
+            if (session == 0) closeStray(startId) else OverlayController.show(this)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_HIDE_BUBBLE) {
             // 상시 알림의 [버블 숨기기]: 오버레이(버블·패널)를 끈다. 캡처는 계속한다
-            if (session == 0) stopSelf(startId) else OverlayController.hide()
+            if (session == 0) closeStray(startId) else OverlayController.hide()
             return START_NOT_STICKY
         }
         if (intent == null || intent.action == ACTION_STOP) {
             if (session == 0) {
-                // 맡은 공유가 없다. 바로 뒤에 새 시작이 와 있으면 그것까지 끄지 않게 startId로 멈춘다
-                stopSelf(startId)
+                closeStray(startId)
                 return START_NOT_STICKY
             }
             endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
-            CaptureSession.stopping()
-            stopSelf()
+            finish()
             return START_NOT_STICKY
         }
         val id = intent.getIntExtra(EXTRA_SESSION, 0)
@@ -92,19 +90,37 @@ class ScreenCaptureService : Service() {
         val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
         if (resultCode != Activity.RESULT_OK || data == null) {
             endReason = "error"
-            stopSelf()
+            finish()
             return START_NOT_STICKY
         }
         opts = CaptureOptions.readFrom(intent)
         try {
             startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            notice.raised(session)
             begin(resultCode, data)
         } catch (e: Exception) {
             if (isDevBuild) Log.e(TAG, "capture start failed", e)
             endReason = "error"
-            stopSelf()
+            finish()
         }
         return START_NOT_STICKY
+    }
+
+    /** 맡은 공유를 끝내기 시작한다. 이때부터 상시 알림을 다시 그리지 않는다(D490) */
+    private fun finish() {
+        notice.ending(session)
+        CaptureSession.stopping()
+        stopSelf()
+    }
+
+    /** 맡은 공유가 없는데 알림의 단추가 눌렸다: 남은 알림을 지운다. 바로 뒤에 새 시작이 와 있으면 그것까지 끄지 않게 startId로 멈춘다 */
+    private fun closeStray(startId: Int) {
+        clearNotification(0)
+        stopSelf(startId)
+    }
+
+    private fun clearNotification(session: Int) {
+        if (notice.closed(session)) getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
     }
 
     private fun begin(resultCode: Int, data: Intent) {
@@ -120,8 +136,7 @@ class ScreenCaptureService : Service() {
                 override fun onStop() {
                     // 사용자가 시스템 UI에서 공유를 멈추거나 다른 앱이 캡처를 가져감
                     if (endReason == "stopped") endReason = "ended"
-                    CaptureSession.stopping()
-                    stopSelf()
+                    finish()
                 }
 
                 override fun onCapturedContentResize(width: Int, height: Int) {
@@ -163,7 +178,8 @@ class ScreenCaptureService : Service() {
         scheduleKeepAlive()
         CaptureSession.passSimilar = { ms -> h.post { passSimilar(h, ms) } }
         // 캡처 중에는 버블을 띄워 둔다(발견 0건이어도). 허락 창에서 시스템이 버블을 떼어 냈으면 다시 만든다
-        Handler(mainLooper).post { OverlayController.show(this) }
+        // 그사이 끝내라고 했으면 띄우지 않는다: 앱이 이미 버블을 내렸을 수 있다(D491)
+        Handler(mainLooper).post { if (CaptureSession.joinable) OverlayController.show(this) }
     }
 
     private fun targetSize(): Pair<Int, Int> {
@@ -353,7 +369,7 @@ class ScreenCaptureService : Service() {
 
     /** 버블이 뜨고 사라질 때 상시 알림을 다시 그린다([버블 띄우기]를 보였다 숨김) */
     private val refreshNotification: () -> Unit = {
-        if (projection != null) {
+        if (notice.canRefresh(session)) {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
         }
     }
@@ -383,6 +399,7 @@ class ScreenCaptureService : Service() {
             t?.quitSafely()
         }
         CaptureSession.ended(session, endReason)
+        clearNotification(session)
         super.onDestroy()
     }
 
@@ -404,6 +421,7 @@ class ScreenCaptureService : Service() {
 
     companion object {
         private const val TAG = "UmaCapture"
+        private val notice = CaptureNotice()
         private const val FLOW_LOG_MS = 30_000L
 
         /** 가려졌던 앱이 돌아온 뒤 비슷한 프레임도 보내는 시간 */
