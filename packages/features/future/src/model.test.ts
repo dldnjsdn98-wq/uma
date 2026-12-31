@@ -59,6 +59,7 @@ import {
   type FuturePlanV1,
 } from './store.ts';
 import { csvCell, planCsv } from './csv.ts';
+import { monthRail } from './month-rail.ts';
 import { changedFields, editBannerId, editIncomeId, overrideRows } from './overrides.ts';
 import { GROUP_LABEL, fmtDate, m } from './messages.ts';
 import { makeKrCalibration } from '@uma/domain/kr-release';
@@ -1049,12 +1050,34 @@ describe('UI 점검(2026-12-16) #06·#23·#26', () => {
     expect(labeled.length).toBeGreaterThan(1);
     expect(labeled.length).toBeLessThanOrEqual(5);
     const at = labeled.map((x) => x.at).sort((a, b) => a - b);
-    const length = (Date.parse(view.horizon) - Date.parse(view.base)) / 86_400_000;
+    const { length } = monthRail(view.base, view.horizon);
     for (let i = 1; i < at.length; i++)
       expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(length / 5);
     // 잔액이 모자라는 픽업은 먼저 라벨을 단다
     const short = view.projections.find((p) => p.after.jewels < 0);
     if (short) expect(marks.find((x) => x.bannerId === short.bannerId)!.label).not.toBe('');
+  });
+
+  it('달 끝에 시작하는 짧은 계획도 표지를 레일의 자리로 띄운다(D473)', () => {
+    const base = '2026-12-31';
+    const horizon = '2027-01-14';
+    const upcoming = [2, 5, 8, 11].map((d) => ({
+      id: `p${d}`,
+      name: `픽업 ${d}`,
+      start: addDays(base, d),
+      end: null,
+      estimated: false,
+      freePulls: 0,
+      kind: 'chara' as const,
+    }));
+    const plans = Object.fromEntries(
+      upcoming.map((b) => [b.id, { ...EMPTY_PLAN, pull: true }] as const),
+    );
+    const rail = monthRail(base, horizon);
+    const marks = railMarkers({ base, horizon, upcoming, projections: [], plans }, null);
+    expect(marks[0]!.at).toBe(rail.at(upcoming[0]!.start));
+    for (const [i, k] of marks.entries())
+      if (i) expect(k.at - marks[i - 1]!.at).toBeGreaterThanOrEqual(rail.length / 5);
   });
 
   it('#06 레일: 아무것도 켜지 않으면 다음 픽업 하나만', () => {

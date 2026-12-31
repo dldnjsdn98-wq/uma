@@ -15,13 +15,10 @@ import {
   type PlanView,
 } from './model.ts';
 import type { FutureOverride, FuturePlan } from './store.ts';
+import { monthRail } from './month-rail.ts';
 import { PlanTable } from './PlanTable.tsx';
 import { PlanDrawer } from './PlanDrawer.tsx';
 import { AddBannerDrawer } from './BannerForms.tsx';
-
-/** a − b(일). 진행 중 픽업은 기준일 전에 시작하므로 그래프·레일 위치는 0에서 자른다 */
-const days = (a: string, b: string) =>
-  Math.max(0, Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000));
 
 export function PlanTab({
   data,
@@ -41,11 +38,11 @@ export function PlanTab({
   // 그래프는 주 단위로 줄인다
   const weekly = series.filter((_, i) => i % 7 === 0 || i === series.length - 1);
   const min = Math.min(...series.map((s) => s.value));
-  const length = Math.max(1, days(horizon, base));
+  const rail = monthRail(base, horizon);
   // 잔액이 0보다 작은 날이 이어지는 구간(UI 점검 #06: 픽업마다 따로 그리면 레일이 빽빽해진다)
   const shortRanges = negativeRuns(series).map((r) => ({
-    from: days(r.from, base),
-    to: Math.min(length, days(r.to, base)),
+    from: rail.at(r.from),
+    to: Math.min(rail.length, rail.at(r.to)),
     tone: 'danger' as const,
   }));
 
@@ -85,13 +82,11 @@ export function PlanTab({
       </StatRow>
       <CourseRail
         label={m.plan.chartTitle}
-        length={length}
-        step={30}
-        minLabelSpacing={110}
-        format={(d) => {
-          const date = new Date(Date.parse(base) + d * 86_400_000);
-          return `${date.getUTCMonth() + 1}월`;
-        }}
+        length={rail.length}
+        step={1}
+        // 폰은 석 달, 넓은 화면은 두 달마다
+        minLabelSpacing={narrow ? 56 : 110}
+        format={rail.format}
         // 켠 픽업·다음 픽업·잔액 부족만 표지, 라벨은 겹치지 않게 골라 단다(UI 점검 #06)
         markers={railMarkers(view, names, narrow ? 2 : 5)}
         ranges={shortRanges}

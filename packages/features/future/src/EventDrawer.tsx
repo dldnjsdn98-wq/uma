@@ -7,7 +7,7 @@ import { keepDates } from './keep-dates.tsx';
 import { fmtDate, m } from './messages.ts';
 import { estimatedTip, goalTargetFor, listedCompetition } from './model.ts';
 import { Opinions, eventOpinionTarget } from './Opinions.tsx';
-import { RewardCell } from './rewards.tsx';
+import { RewardCell, hasReward } from './rewards.tsx';
 
 /** 일정 상세 드로어. 챔피언스 미팅·리그 오브 히어로스는 목표로 보낼 수 있다 */
 export function EventDrawer({
@@ -112,25 +112,33 @@ function EventDetail({ row: r, today }: { row: EventRow; today: string }) {
           </dd>
         </>
       )}
-      <dt>{m.events.reward}</dt>
-      <dd>
-        <RewardCell r={r} named />
-      </dd>
-      <dt>{m.events.source}</dt>
-      <dd>
-        {e.sources.map((s, i) => (
-          <div key={i}>
-            {s.url ? (
-              <a href={s.url} target="_blank" rel="noopener noreferrer">
-                {s.name}
-              </a>
-            ) : (
-              s.name
-            )}
-            {s.checkedAt && <small> ({s.checkedAt})</small>}
-          </div>
-        ))}
-      </dd>
+      {hasReward(r) && (
+        <>
+          <dt>{m.events.reward}</dt>
+          <dd>
+            <RewardCell r={r} named />
+          </dd>
+        </>
+      )}
+      {e.sources.length > 0 && (
+        <>
+          <dt>{m.events.source}</dt>
+          <dd>
+            {e.sources.map((s, i) => (
+              <div key={i}>
+                {s.url ? (
+                  <a href={s.url} target="_blank" rel="noopener noreferrer">
+                    {s.name}
+                  </a>
+                ) : (
+                  s.name
+                )}
+                {s.checkedAt && <small> ({s.checkedAt})</small>}
+              </div>
+            ))}
+          </dd>
+        </>
+      )}
     </dl>
   );
 }
