@@ -47,6 +47,7 @@ import {
   type ProjectionOptions,
 } from '@uma/domain/future-plan';
 import { copiesNeeded, exactModel, successProbability, type GachaModel } from '@uma/domain/gacha';
+import { monthRail } from './month-rail.ts';
 import type { FutureOverride, FuturePlan } from './store.ts';
 
 export interface FutureData {
@@ -310,6 +311,7 @@ export function pickupTitle(b: PlanBanner, names: NameLookup | null): string {
 
 export interface PickupRailMarker {
   bannerId: string;
+  /** 레일의 자리(달, `monthRail`) */
   at: number;
   label: string;
   tone: 'ink' | 'accent';
@@ -325,8 +327,9 @@ export function railMarkers(
   names: NameLookup | null,
   maxLabels = 5,
 ): PickupRailMarker[] {
-  const day = (a: string) => Math.max(0, diffDays(a, view.base));
-  const length = Math.max(1, day(view.horizon));
+  // 자리와 간격을 레일과 같은 자(달)로 잰다. 진행 중 픽업은 기준일 자리에 둔다
+  const rail = monthRail(view.base, view.horizon);
+  const place = (b: PlanBanner) => rail.at(b.start < view.base ? view.base : b.start);
   const short = new Set(view.projections.filter((p) => p.after.jewels < 0).map((p) => p.bannerId));
   const next = view.upcoming.find((b) => b.start >= view.base) ?? view.upcoming[0];
   const shown = view.upcoming.filter(
@@ -336,11 +339,11 @@ export function railMarkers(
   const order = [...shown].sort(
     (a, b) => rank(a.id) - rank(b.id) || a.start.localeCompare(b.start),
   );
-  const gap = length / maxLabels;
+  const gap = rail.length / maxLabels;
   const labeled: number[] = [];
   const labels = new Map<string, string>();
   for (const b of order) {
-    const at = day(b.start);
+    const at = place(b);
     if (labeled.length >= maxLabels || labeled.some((x) => Math.abs(x - at) < gap)) continue;
     labeled.push(at);
     const t = pickupTitle(b, names);
@@ -350,7 +353,7 @@ export function railMarkers(
     .filter((b) => labels.has(b.id))
     .map((b) => ({
       bannerId: b.id,
-      at: day(b.start),
+      at: place(b),
       label: labels.get(b.id)!,
       tone: view.plans[b.id]?.pull ? 'accent' : 'ink',
     }));

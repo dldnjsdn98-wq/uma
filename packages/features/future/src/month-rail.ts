@@ -18,5 +18,10 @@ export function monthRail(base: string, horizon: string): MonthRail {
     const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
     return (y - year) * 12 + (m - month) + (d - 1) / daysInMonth;
   };
-  return { length: at(horizon), at, format: (tick) => `${((month - 1 + tick) % 12) + 1}월` };
+  // CourseRail은 폭을 1보다 짧게 나누지 않는다. 한 달이 안 되는 계획은 한 달로 그린다
+  return {
+    length: Math.max(1, at(horizon)),
+    at,
+    format: (tick) => `${((month - 1 + tick) % 12) + 1}월`,
+  };
 }

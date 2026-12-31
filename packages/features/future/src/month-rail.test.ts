@@ -21,6 +21,13 @@ describe('달 눈금(D473)', () => {
         }
   });
 
+  it('한 달이 안 되는 계획도 레일을 한 달로 그린다', () => {
+    // CourseRail은 폭을 1보다 짧게 나누지 않는다. 더 짧으면 오른쪽이 빈다
+    const rail = monthRail('2026-12-02', '2026-12-08');
+    expect(rail.length).toBe(1);
+    expect(rail.at('2026-12-08')).toBeLessThan(1);
+  });
+
   it('눈금은 달의 첫날이고, 날짜는 그 달 안의 제자리에 놓인다', () => {
     const { at, length } = monthRail('2026-12-31', '2027-12-31');
     expect(at('2026-12-01')).toBe(0);

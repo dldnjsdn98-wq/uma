@@ -1,7 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import type { PersistedValue } from '@uma/runtime';
-import { addDays } from '@uma/domain/income';
 import { EMPTY_PLAN, balanceSeries, type BannerPlan } from '@uma/domain/future-plan';
 import { Button, Chart, CourseRail, EmptyState, Stat, StatRow, toast } from '@uma/ui';
 import { fmtDay, m } from './messages.ts';
@@ -89,10 +88,7 @@ export function PlanTab({
         minLabelSpacing={narrow ? 56 : 110}
         format={rail.format}
         // 켠 픽업·다음 픽업·잔액 부족만 표지, 라벨은 겹치지 않게 골라 단다(UI 점검 #06)
-        markers={railMarkers(view, names, narrow ? 2 : 5).map((k) => ({
-          ...k,
-          at: rail.at(addDays(base, k.at)),
-        }))}
+        markers={railMarkers(view, names, narrow ? 2 : 5)}
         ranges={shortRanges}
       />
       <Chart
