@@ -315,16 +315,69 @@ describe('편집기: 모두 맞아요, 저장', () => {
     });
   });
 
-  it('편집기에 열려 있는 개체는 되돌리기로 지우지 않고, 떠나면 지운다', async () => {
-    const { individualId } = await intents.send('factors.addIndividual', {
-      source: 'capture',
-      factors: [{ name: '스피드', stars: 3 }],
+  describe('열려 있는 개체와 버블의 되돌리기(D479)', () => {
+    const add = async () =>
+      (
+        await intents.send('factors.addIndividual', {
+          source: 'capture',
+          factors: [{ name: '스피드', stars: 3 }],
+        })
+      ).individualId;
+    const undo = (individualId: string) =>
+      intents.send('factors.undoAddIndividual', { individualId });
+    const replace = (individualId: string) =>
+      intents.send('factors.replaceAddedIndividual', {
+        individualId,
+        source: 'capture',
+        factors: [
+          { name: '스피드', stars: 3 },
+          { name: '파워', stars: 2 },
+        ],
+      });
+
+    it('열어 보기만 했으면 지우고, 열린 화면은 없는 개체라고 알린다', async () => {
+      const id = await add();
+      await open(id);
+      await act(async () => expect(await undo(id)).toEqual({ removed: true }));
+      expect(await screen.findByText('개체를 찾을 수 없어요')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
+      expect(await deps().individuals.get(id)).toBeUndefined();
     });
-    const undo = () => intents.send('factors.undoAddIndividual', { individualId });
-    const view = await open(individualId);
-    expect(await undo()).toEqual({ removed: false });
-    view.unmount();
-    expect(await undo()).toEqual({ removed: true });
+
+    it('열어 보기만 했으면 바꾸고, 열린 화면도 바뀐 내용이라 [저장]이 옛 내용으로 덮지 않는다', async () => {
+      const id = await add();
+      await open(id);
+      await act(async () => expect(await replace(id)).toEqual({ status: 'replaced' }));
+      expect(await screen.findByRole('button', { name: /^파워/ })).toBeTruthy();
+      await settle();
+      await click('저장');
+      await settle();
+      expect((await deps().individuals.get(id))!.factors.map((f) => f.name)).toEqual([
+        '스피드',
+        '파워',
+      ]);
+    });
+
+    it('고치는 중이면 지우지도 바꾸지도 않는다. 인자 창을 열어 둔 것도 고치는 중이다', async () => {
+      const id = await add();
+      const view = await open(id);
+      await click(/^스피드/);
+      expect(await undo(id)).toEqual({ removed: false });
+      await click('닫기');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.input(screen.getByRole('textbox', { name: '개체 이름' }), {
+        target: { value: '고친 이름' },
+      });
+      await settle();
+      expect(await undo(id)).toEqual({ removed: false });
+      expect(await replace(id)).toEqual({ status: 'kept' });
+      expect(screen.getByRole('textbox', { name: '개체 이름' })).toHaveProperty(
+        'value',
+        '고친 이름',
+      );
+      view.unmount();
+      expect(await undo(id)).toEqual({ removed: true });
+    });
   });
 
   it('[저장]은 확인하지 않은 줄을 확인으로 바꾸지 않는다', async () => {
