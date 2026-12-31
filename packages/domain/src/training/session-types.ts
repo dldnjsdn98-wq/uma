@@ -62,6 +62,8 @@ export interface MenuGains {
   selected: StatName;
   gains: StatValues;
   skillPt: number | null;
+  /** 그때 본 훈련 단추 다섯의 무지개 테두리(우정 훈련). 모르는 단추는 null. 옛 기록에는 없다 */
+  friendshipButtons?: readonly (boolean | null)[];
 }
 
 /** 기록 하나. auto = 화면 인식, 나머지는 사용자 */

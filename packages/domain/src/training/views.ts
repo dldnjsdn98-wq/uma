@@ -10,7 +10,7 @@ import {
   type SkillDictionary,
 } from './catalog.ts';
 import { eventStatus } from './event-progress.ts';
-import { joinedAt } from './joined.ts';
+import { FROM_START, joinedAt } from './joined.ts';
 import type { HintState, MenuGains, TrainingState, TurnSnapshot, Unresolved } from './session.ts';
 import { DEBUT_TURN, STAT_KEYS, type StatName } from './text.ts';
 
@@ -375,6 +375,38 @@ export function racesInRow(state: TrainingState): number | null {
     n++;
   }
   return n >= 2 || last === false || now === 1 ? n : null;
+}
+
+/** 그 턴에 우정 훈련을 했는지. 모르면 null */
+function friendshipAt(state: TrainingState, turn: number): boolean | null {
+  const menu = state.menus[turn] ?? [];
+  const lit = STAT_KEYS.map((_, k) => {
+    const seen = menu.map((r) => r.friendshipButtons?.[k]);
+    return seen.includes(true) || (seen.includes(false) ? false : null);
+  });
+  // 테두리가 하나도 뜨지 않았으면 무엇을 했든 아니다
+  if (lit.every((x) => x === false)) return false;
+  const at = (t: number) => state.turns.find((x) => x.turn === t);
+  const [prev, cur] = [at(turn), at(turn + 1)];
+  const action = prev && cur && inferAction(prev, cur, menu);
+  if (action?.kind === 'rest' || action?.kind === 'race') return false;
+  return action?.kind === 'train' ? lit[STAT_KEYS.indexOf(action.stat)]! : null;
+}
+
+/**
+ * 지금 턴 앞까지 우정 훈련을 한 적이 있는지. 모든 턴을 확실히 알 때만 '없음'(false)이고, 못 읽은 턴이 있거나 도중에 이어받았으면 null이다.
+ * 첫 두 턴은 못 읽는 일이 있어(`joinedAt`) 없는 것으로 본다: 실황 58편에서 우정 훈련은 3턴부터 떴다
+ */
+export function usedFriendship(state: TrainingState): boolean | null {
+  const now = state.turns.at(-1)?.turn;
+  if (!now || joinedAt(state) != null) return null;
+  let known = true;
+  for (let t = FROM_START + 1; t < now; t++) {
+    const used = friendshipAt(state, t);
+    if (used) return true;
+    known &&= used === false;
+  }
+  return known ? false : null;
 }
 
 export function timeline(state: TrainingState): TimelineRow[] {

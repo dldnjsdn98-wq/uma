@@ -3,7 +3,7 @@ import type { TrainingState } from './session-types.ts';
 import { UNKNOWN_TURN } from './turns.ts';
 
 /** 처음부터 본 것으로 치는 첫 턴. 첫 턴은 남은 턴을 못 읽어 빠지는 일이 있다(D106) */
-const FROM_START = 2;
+export const FROM_START = 2;
 
 /**
  * 이어받은 턴. 처음부터 본 육성이거나 아직 모르면 null이고, 그때는 모든 것이 전과 같다.
