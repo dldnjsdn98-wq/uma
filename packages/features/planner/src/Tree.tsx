@@ -205,13 +205,13 @@ function TreeToolbar({
     <div class="pln-row pln-row--end">
       <Switch checked={full} onChange={onFull} label={m.actions.full} />
       <IconButton
-        icon="chevron-left"
+        icon="undo"
         label={m.actions.undo}
         disabled={!history.canUndo.value || disabled}
         onClick={undo}
       />
       <IconButton
-        icon="chevron-right"
+        icon="redo"
         label={m.actions.redo}
         disabled={!history.canRedo.value || disabled}
         onClick={redo}
