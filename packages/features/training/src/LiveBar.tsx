@@ -1,3 +1,4 @@
+import { liveFound } from '@uma/feature-import/selectors';
 import { useState } from 'preact/hooks';
 import { usePlatform } from '@uma/runtime';
 import { Badge, Button, HelpIcon, IconButton, Switch, toast } from '@uma/ui';
@@ -36,7 +37,7 @@ export function LiveBar({ onVideo }: { onVideo?: () => void }) {
         <span class="uma-muted uma-num training-bar__diag">{liveDiag.value}</span>
       )}
       <HelpIcon label={m.live.privacy}>{m.live.privacy}</HelpIcon>
-      {ended.value && (
+      {ended.value && !liveFound.value.running && (
         <Badge tone="warn" icon="warning">
           {m.live.ended}
         </Badge>
@@ -121,7 +122,12 @@ function end() {
  */
 function LiveBadge() {
   const badge = !live.value
-    ? ({ tone: 'neutral', icon: 'info', text: m.live.off } as const)
+    ? ({
+        tone: 'neutral',
+        icon: 'info',
+        // 화면은 가져오기가 읽고 있다(D484)
+        text: liveFound.value.running ? m.live.importing : m.live.off,
+      } as const)
     : paused.value
       ? ({ tone: 'warn', icon: 'warning', text: m.live.paused } as const)
       : stalled.value

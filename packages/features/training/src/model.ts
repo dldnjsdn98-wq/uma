@@ -301,6 +301,9 @@ export function recordDate(createdAt: string): string {
   return Number.isFinite(t) ? kstDate(t) : createdAt.slice(0, 10);
 }
 
+/** 줄이 바뀌어도 갈라지지 않는 날짜(D478): 붙임표마다 뒤에 단어 결합자를 넣는다 */
+export const solidDate = (date: string): string => date.replaceAll('-', '-\u2060');
+
 /** 숫자 표시: 천 단위 쉼표(1,320), 없으면 —(UI 점검 #26) */
 export const fmtNum = (v: number | null | undefined): string =>
   v == null ? '—' : v.toLocaleString('ko-KR');

@@ -248,7 +248,9 @@ function OverlayHead({
   const turn = snap?.turn;
   const now = turn && [
     ...(turn.label ? [turn.label] : []),
-    ...(turn.skillPt != null ? [`${cell(turn.skillPt, turn.carried?.skillPt)}\u00a0Pt`] : []),
+    ...(turn.skillPt != null
+      ? [`${cell(turn.skillPt, turn.carried?.skillPt || turn.ptSpent)}\u00a0Pt`]
+      : []),
     ...(turn.mood ? [turn.mood] : []),
   ];
   return (
@@ -349,6 +351,11 @@ function Stats({ turn, gains }: { turn: NonNullable<Snap['turn']>; gains: Snap['
       {turn.carried && (
         <p class="uma-muted" role="status">
           {m.carried.help}
+        </p>
+      )}
+      {turn.ptSpent && (
+        <p class="uma-muted" role="status">
+          {m.carried.spentHelp}
         </p>
       )}
       {turn.guessed && (

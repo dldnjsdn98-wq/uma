@@ -59,6 +59,7 @@ vi.mock('./data.ts', () => ({
   names: { card: (id: string) => `카드${id}`, support: (id: string) => `서포트${id}` },
 }));
 
+const { solidDate } = await import('./model.ts');
 const { DeckSkillRow } = await import('./DeckSkills.tsx');
 const { deckSlots } = (await import('./overlay-state.ts')) as unknown as {
   deckSlots: Signal<DeckSlotView[]>;
@@ -97,7 +98,7 @@ describe('덱 줄(TRN-09)', () => {
     const list = screen.getByRole('list', { name: '같은 카드의 개체' });
     const buttons = within(list).getAllByRole('button');
     expect(buttons.map((b) => b.textContent)).toEqual(['새 개체 연결', '옛 개체 연결']);
-    expect(list.textContent).toContain('스피드 ★★★ · 2026-12-09');
+    expect(list.textContent).toContain(`스피드 ★★★ · ${solidDate('2026-12-09')}`);
     fireEvent.click(buttons[1]!);
     expect(linkParent).toHaveBeenCalledWith(1, 'ind-3');
   });
