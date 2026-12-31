@@ -55,7 +55,7 @@ import {
 export interface OverlaySnapshot {
   v: 1;
   live: 'off' | 'on' | 'paused';
-  /** 읽지 않는 것이 맞는 때(다른 가져오기가 화면을 읽는 중, 끝난 육성): 연결하라고 하지 않는다 */
+  /** 읽지 않는 것이 맞는 때(육성은 읽지 않고 가져오기만 읽는 중, 끝난 육성): 연결하라고 하지 않는다 */
   idle?: true;
   turn: {
     label: string | null;

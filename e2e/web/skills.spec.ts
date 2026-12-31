@@ -202,4 +202,47 @@ test.describe('스킬 도감', () => {
     await expect(required).toBeChecked();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
+
+  test('별과 필수: 누른 줄이 그 자리에 있어 다시 누르면 원래대로 돌아온다(D475) @phone', async ({
+    page,
+  }) => {
+    const rows = page.locator('.uma-table tbody tr[data-row]');
+    // 둘째 줄: 폰에서도 아래 메뉴에 가리지 않는다. 옮겨 가면 첫 줄이 된다
+    const check = async () => {
+      await expect(rows.nth(1)).toBeVisible();
+      const name = (await rows.nth(1).locator('.skills-name').textContent())!;
+      for (const [role, state] of [
+        ['button', 'aria-pressed'],
+        ['checkbox', 'checked'],
+      ] as const) {
+        const control = rows.nth(1).getByRole(role);
+        await control.scrollIntoViewIfNeeded();
+        const box = (await control.boundingBox())!;
+        const press = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        const on = () =>
+          control.evaluate(
+            (el, s) =>
+              s === 'checked' ? (el as HTMLInputElement).checked : el.getAttribute(s) === 'true',
+            state,
+          );
+        await press();
+        await expect.poll(on).toBe(true);
+        // 저장과 목표 다시 계산이 끝난 뒤에도 그 줄이다
+        await page.waitForTimeout(700);
+        await expect(rows.nth(1).locator('.skills-name')).toHaveText(name);
+        await press();
+        await expect.poll(on).toBe(false);
+        await page.waitForTimeout(700);
+        await expect(rows.nth(1).locator('.skills-name')).toHaveText(name);
+      }
+      await expect(page.getByRole('button', { name: /^북마크, 필수/ })).toContainText('0');
+    };
+    await page.goto('./#/skills');
+    await check();
+    // 목표가 있으면 필수를 누를 때 목표를 다시 계산한다
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/skills');
+    await check();
+  });
 });
