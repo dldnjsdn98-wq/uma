@@ -22,6 +22,7 @@ import {
   startPortrait,
 } from './factor-owner.ts';
 import { resolvePeople, type FactorSegment, type PersonStart } from './factor-people.ts';
+import { sameName, STILL, THUMB } from './factor-same.ts';
 import { attempt, cleanOcrText, covered } from './training-region.ts';
 
 export { cleanOcrText, editDistance };
@@ -215,9 +216,9 @@ async function cropThumb(ctx: RecognizerContext, frameId: number, card: FactorCa
     return await ctx.analyzer.crop(
       frameId,
       {
-        x: r.x - r.width * 0.12,
+        x: r.x - r.width * THUMB.left,
         y: r.y,
-        width: r.width * 1.2,
+        width: r.width * THUMB.width,
         height: card.band.y + card.band.height - r.y + 4,
       },
       120,
@@ -303,6 +304,7 @@ function createPeopleReader() {
   interface Segment {
     id: number;
     owner: string | null;
+    seen: boolean;
     pitch: number;
     starts: Start[];
     tracks: () => { key: string; x: number; y: number; data: FactorTrack }[];
@@ -320,7 +322,7 @@ function createPeopleReader() {
     open(id: number, tracks: Segment['tracks']) {
       // 줄을 하나도 못 본 구간은 남기지 않는다
       if (cur && !cur.tracks().length) segments.pop();
-      cur = { id, owner: null, pitch: 1, starts: [], tracks, middle: 0 };
+      cur = { id, owner: null, seen: false, pitch: 1, starts: [], tracks, middle: 0 };
       segments.push(cur);
     },
     /** 이 프레임에서 사람의 첫 줄을 찾는다. offset = 프레임 y를 구간의 y로 바꾸는 값 */
@@ -333,7 +335,10 @@ function createPeopleReader() {
     ) {
       const seg = cur!;
       // 초상을 못 봤으면 이 구간에서 앞서 안 것을 둔다(새 구간이면 모름)
-      if (watch.cardId !== undefined) seg.owner = watch.cardId;
+      if (watch.cardId !== undefined) {
+        seg.owner = watch.cardId;
+        seg.seen = true;
+      }
       seg.pitch = FACTOR_PITCH * list.width;
       seg.middle = list.x + list.width / 2;
       const add = (frameY: number, self: boolean) => {
@@ -361,6 +366,7 @@ function createPeopleReader() {
       const input: FactorSegment[] = segments.map((g) => ({
         id: g.id,
         owner: g.owner,
+        seen: g.seen,
         pitch: g.pitch,
         starts: g.starts.map(({ id, y, self, cardId }) => ({ id, y, self, cardId })),
         cards: g.tracks().map((t) => {
@@ -421,6 +427,30 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
     return broken;
   };
 
+  const place = (card: FactorCardHit, list: Rect) => ({
+    x: card.center.x,
+    y: card.center.y - list.y + offset,
+  });
+
+  /** 옮긴 자리의 카드가 앞에서 본 카드와 다른지: 견준 이름의 절반 넘게 같아야 같은 목록이다. 견줄 카드가 없으면 다르다고 본다 */
+  const otherList = async (
+    frame: AnalyzedFrame,
+    ctx: RecognizerContext,
+    list: Rect,
+    cards: readonly FactorCardHit[],
+  ): Promise<boolean> => {
+    let [same, other] = [0, 0];
+    for (const card of cards) {
+      const before = tracker.find(place(card, list))?.data.thumb;
+      if (!before || covered(frame, card.name) || covered(frame, card.band)) continue;
+      const now = await cropThumb(ctx, frame.info.id, card);
+      if (!now) continue;
+      if (sameName(before, now, card.name.height / card.name.width)) same++;
+      else other++;
+    }
+    return same <= other;
+  };
+
   return {
     id: 'factor',
     kinds: ['factor-detail'],
@@ -443,14 +473,17 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         out.push({ type: 'individual-change', at: frame.at });
 
       const cards = await ctx.analyzer.factorCards(info.id, widened(list), columns);
+      // 스크롤로 이은 목록이라도, 우리 창이 덮은 화면이면 정말 같은 목록인지 본다
+      const followed = !opened && !frame.kindChanged && info.scroll?.ok;
+      if (followed && info.occlusions?.length && info.scroll!.error > STILL)
+        if (await otherList(frame, ctx, list, cards)) newSegment(radius);
       const touched = new Map<string, FactorTrack>();
       const ocrQueue: { card: FactorCardHit; track: FactorTrack }[] = [];
       for (const card of cards) {
         // 우리 버블·패널이 덮은 이름과 별은 읽지 않는다(D320). 색은 이름의 바탕에서 온다
         const hidden = { name: covered(frame, card.name), stars: covered(frame, card.band) };
         if (hidden.name && hidden.stars) continue;
-        const content = { x: card.center.x, y: card.center.y - list.y + offset };
-        const { track } = tracker.assign(content, newFactorTrack);
+        const { track } = tracker.assign(place(card, list), newFactorTrack);
         found = true;
         const t = track.data;
         if (t.lastFrame === frame.index) continue;

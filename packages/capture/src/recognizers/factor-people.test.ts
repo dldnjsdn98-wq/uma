@@ -23,6 +23,7 @@ function seen(id: number, from: number, to: number, o: Partial<FactorSegment> = 
   return {
     id,
     owner: '111601',
+    seen: true,
     pitch: PITCH,
     starts,
     cards: ALL.slice(from, to).flatMap((names, r) =>
@@ -137,6 +138,20 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
     const b = { ...seen(4, 0, 3), owner: '110501' };
     expect(selfOf([seen(1, 0, 4), lost, b])).toBe('1.0');
     expect(selfOf([b, { ...lost, owner: '100101' }])).toBeUndefined();
+  });
+
+  it('초상을 못 본 구간은 앞 본인에게 붙이지 않는다. 겹친 줄로만 잇는다(D492)', () => {
+    const hidden = { owner: null, seen: false };
+    const lost = resolvePeople([seen(1, 0, 4), seen(3, 6, 9, hidden)]).get('s3:7:0')!.person;
+    expect(lost).toMatchObject({ role: 'unknown', cardId: null });
+    expect(lost.self).toBeUndefined();
+    // 초록 띠가 보여도, 이름을 못 읽었으면 앞 본인으로 보지 않는다
+    const s = seen(2, 0, 5, hidden);
+    const blank = { ...s, cards: s.cards.map((c) => ({ ...c, name: null })) };
+    expect(summary([seen(1, 0, 5), blank])).toHaveLength(2);
+    expect(summary([blank, { ...seen(4, 0, 5), id: 4 }])).toHaveLength(2);
+    expect(summary([seen(1, 0, 5), s])).toEqual([['self', '111601', 5]]);
+    expect(summary([seen(1, 0, 6), seen(2, 3, 8, hidden)])).toEqual([['self', '111601', 8]]);
   });
 
   it('위쪽 초상을 뒤에 알아보면 본인의 카드로 적는다', () => {

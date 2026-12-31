@@ -32,6 +32,8 @@ export interface FactorSegment {
   id: number;
   /** 화면 위쪽 초상으로 알아본 본인의 카드 */
   owner: string | null;
+  /** 이 구간에서 위쪽 초상을 봤는지(누구인지 몰라도). 못 봤으면 그사이 다른 개체를 열었을 수 있다(D492) */
+  seen: boolean;
   /** 줄 간격 */
   pitch: number;
   starts: readonly PersonStart[];
@@ -61,6 +63,7 @@ const at = (row: number, column: number) => `${row}:${column}`;
 interface Part {
   segment: number;
   owner: string | null;
+  seen: boolean;
   start: PersonStart | null;
   cells: Cells;
   cards: { key: string; row: number; column: 0 | 1 }[];
@@ -71,6 +74,7 @@ interface Part {
 interface Known {
   person: FactorPerson;
   owner: string | null;
+  seen: boolean;
   cells: Cells;
   length: number | null;
 }
@@ -100,6 +104,7 @@ function partsOf(s: FactorSegment): Part[] {
     return {
       segment: s.id,
       owner: s.owner,
+      seen: s.seen,
       start,
       cells,
       cards,
@@ -140,8 +145,8 @@ function shiftOnto(k: Known, p: Part): number | null {
     if (p.start.self !== (k.person.role === 'self') || k.person.role === 'unknown') return null;
     if (conflicts(k.person.cardId, p.start.cardId)) return null;
     const { same } = compare(k, p, 0);
-    // 본인은 한 화면에 하나라, 아직 겹친 칸이 모자라면 같은 사람으로 본다
-    return (same ?? p.start.self) ? 0 : null;
+    // 본인은 한 화면에 하나라, 둘 다 초상을 봤으면 아직 겹친 칸이 모자라도 같은 사람으로 본다
+    return (same ?? (p.start.self && k.seen && p.seen)) ? 0 : null;
   }
   const rows = [...k.cells.keys()].map((x) => Number(x.split(':')[0]));
   const height = Math.max(0, ...p.cards.map((c) => c.row)) + 1;
@@ -171,13 +176,15 @@ function absorb(k: Known, p: Part, shift: number): void {
   }
   if (p.length !== null) k.length ??= p.length + shift;
   k.owner ??= p.owner;
+  k.seen ||= p.seen;
   // 본인의 카드는 위쪽 초상으로 안다. 처음에 가려졌다가 뒤에 알 수 있다
   const cardId = p.start?.cardId ?? (k.person.role === 'self' ? k.owner : null);
   if (cardId && !k.person.cardId) k.person = { ...k.person, cardId };
 }
 
-/** 그 구간을 볼 때 열려 있던 본인: 앞에서 가장 가까운 본인, 없으면 뒤에서. 초상이 다르면 다른 개체다 */
+/** 그 구간을 볼 때 열려 있던 본인: 앞에서 가장 가까운 본인, 없으면 뒤에서. 초상이 다르면 다른 개체이고, 못 봤으면 모른다 */
 function selfNear(placed: readonly { part: Part; to: Known }[], p: Part): string | undefined {
+  if (!p.seen) return undefined;
   const selves = placed
     .filter((x) => x.part.start?.self && !conflicts(x.to.owner, p.owner))
     .map((x) => ({ id: x.to.person.id, segment: x.part.segment }))
@@ -208,6 +215,7 @@ export function resolvePeople(segments: readonly FactorSegment[]): Map<string, F
     const k: Known = {
       person: { id, role, cardId },
       owner: p.owner,
+      seen: p.seen,
       cells: new Map(),
       length: null,
     };
