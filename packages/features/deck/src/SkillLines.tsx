@@ -212,13 +212,15 @@ export function ExcludedSkills({ ctx }: { ctx: DesignContext }) {
 export function ExtraCards({ data, design, onPick }: ListProps) {
   if (design.extra.length === 0) return <p class="uma-muted">{m.extra.none}</p>;
   return (
-    <ul class="deck-lines">
+    <ul class="deck-lines" aria-label={m.extra.title}>
       {design.extra.map((x) => (
-        <li key={x.cardId} class="deck-line">
-          <Button size="sm" variant="ghost" onClick={() => onPick(x.cardId)}>
-            {supportLabel(data, x.cardId)}
-          </Button>
-          {!x.owned && <Badge>{m.slot.unowned}</Badge>}
+        <li key={x.cardId} class="deck-extra">
+          <span class="deck-row">
+            <Button size="sm" variant="ghost" onClick={() => onPick(x.cardId)}>
+              {supportLabel(data, x.cardId)}
+            </Button>
+            {!x.owned && <Badge>{m.slot.unowned}</Badge>}
+          </span>
           <span class="deck-chips">
             {x.gains.slice(0, 5).map((g) => (
               <Chip key={g.skillId} factor="white" icon={g.must ? 'star' : undefined}>
