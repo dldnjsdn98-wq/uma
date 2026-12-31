@@ -175,6 +175,23 @@ it('짐작한 턴은 괄호와 까닭을 함께 보인다(D373)', () => {
   expect(screen.getByText(m.guessed)).toBeTruthy();
 });
 
+it('배운 뒤 다시 읽지 못한 스킬 Pt는 괄호와 까닭을 함께 보인다(D483)', () => {
+  const turn = {
+    label: '클래식 10월 전반',
+    stats: [150, 126, 112, 83, 133],
+    skillPt: 305,
+    mood: null,
+    energy: null,
+    turnsLeft: null,
+  };
+  const { rerender } = render(view({ ...full, turn: { ...turn, ptSpent: true as const } }));
+  expect(screen.getByText(/^클래식 10월 전반, \(305\)\s?Pt$/)).toBeTruthy();
+  expect(screen.getByText(m.carried.spentHelp)).toBeTruthy();
+  rerender(view({ ...full, turn }));
+  expect(screen.getByText(/^클래식 10월 전반, 305\s?Pt$/)).toBeTruthy();
+  expect(screen.queryByText(m.carried.spentHelp)).toBeNull();
+});
+
 describe('제안을 빠르게 두 번 누름(D382)', () => {
   const offers = (over: Partial<OverlaySnapshot>): OverlaySnapshot => ({ ...full, ...over });
   const past = (kind: 'ask' | 'used') => ({ kind, entries: 12, purpose: 'main' as const });

@@ -19,6 +19,7 @@ import { deckSlotViews } from './deck-view.ts';
 import { isOverlaySnapshot, overlayDeck, overlaySnapshot } from './overlay-model.ts';
 import {
   recordDate,
+  solidDate,
   gimmickCards,
   gimmickScreenOf,
   describeChoice,
@@ -803,5 +804,7 @@ describe('기록 날짜(리뷰 16)', () => {
     expect(recordDate('2026-12-14T16:30:00.000Z')).toBe('2026-12-15');
     expect(recordDate('2026-12-15T14:59:00.000Z')).toBe('2026-12-15');
     expect(recordDate('2026-12-15T15:00:00.000Z')).toBe('2026-12-16');
+    // 문장 속에서는 줄이 바뀌어도 날짜가 갈라지지 않는다(D478)
+    expect(solidDate('2026-12-15')).toBe('2026-\u206012-\u206015');
   });
 });

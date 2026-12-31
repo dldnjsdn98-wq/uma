@@ -10,6 +10,7 @@ import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { CaptureSourceInfo } from '@uma/capture';
 import type { Platform } from '@uma/platform';
 import type { ComponentType } from 'preact';
+import type * as ImportNs from '@uma/feature-import/selectors';
 import type * as CaptureNs from '@uma/capture';
 import type * as StateNs from './state.ts';
 import { initRuntime } from '@uma/runtime';
@@ -144,6 +145,11 @@ vi.mock('@uma/feature-skill-budget/selectors', async () => {
 vi.mock('@uma/feature-guides/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { scenarioGimmicks: signal(null), activeGuideTargets: signal(null) };
+});
+vi.mock('@uma/feature-import/selectors', async (orig) => {
+  const { signal } = await import('@preact/signals');
+  const real = await orig<typeof ImportNs>();
+  return { ...real, liveFound: signal({ running: false, count: 0 }) };
 });
 vi.mock('@uma/feature-deck/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -895,5 +901,14 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn(m.disconnect));
     expect(S.live.value).toBeNull();
     expect(await screen.findByText(m.live.off)).toBeTruthy();
+    // 가져오기(인자 평가)로 연결한 동안에는 연결되지 않았다고 하지 않는다(D484)
+    const { liveFound } = (await import('@uma/feature-import/selectors')) as unknown as {
+      liveFound: { value: unknown };
+    };
+    const was = liveFound.value;
+    liveFound.value = { running: true, count: 0 };
+    expect(await screen.findByText(m.live.importing)).toBeTruthy();
+    expect(screen.queryByText(m.live.off)).toBeNull();
+    liveFound.value = was;
   });
 });

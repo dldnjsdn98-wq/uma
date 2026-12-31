@@ -442,10 +442,24 @@ export async function persistNow(): Promise<void> {
   }
 }
 
+/** '스킬 획득 완료' 창에서 적은 기록(인식기의 key) */
+const LEARNED = /(^|:)learned\d+:/;
+const spentIn = signal<string | null>(null);
+/** 스킬을 배웠는데 스킬 Pt를 아직 다시 읽지 못함(D483): 지금 값은 배우기 전의 것이다. 얼마가 들었는지로 셈하지 않는다 */
+export const ptSpent = computed(() => !!activeId.value && spentIn.value === activeId.value);
+function notePt(body: TrainingEntryBody, key?: string): void {
+  if (body.kind === 'skill-seen' && body.acquired && key && LEARNED.test(key))
+    spentIn.value = activeId.value;
+  // agree 0 = 가려져 앞의 값을 그대로 낸 것
+  const read = body.kind === 'hud' && body.skillPt != null && body.agree?.skillPt !== 0;
+  if (read || (body.kind === 'set-turn' && body.skillPt !== undefined)) spentIn.value = null;
+}
+
 /** 기록 하나 더하기. key를 주지 않으면 사용자 기록(새 key) */
 /** at = 읽은 시각(기본은 지금). 상태 계산이 시각의 차이를 보므로 늦게 적을 때는 읽은 때를 넘긴다 */
 export function append(body: TrainingEntryBody, key?: string, at = Date.now()): void {
   if (!activeId.value) return;
+  notePt(body, key);
   const entry = {
     // 인식기는 육성이 바뀐 것을 모른다: 이 기록에서 읽은 적 없는 칸에 앞 육성의 값이 들어가지 않게 한다(D126, D152)
     ...(body.kind === 'hud' ? withoutUnread(body, activeLog.value) : body),

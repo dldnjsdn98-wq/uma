@@ -44,6 +44,8 @@ let timer: ReturnType<typeof setInterval> | undefined;
 let covered = 0;
 /** 이 연결에서 육성 화면을 본 적이 있는지(게임 밖 화면에서 알리지 않게) */
 let inTraining = false;
+/** 마지막으로 알아본 화면이 육성을 하는 중의 것인지. 시작 화면은 아직 아니다. 이벤트의 제목이 덮이면 화면을 못 알아보므로 이것이 근거다(D481) */
+let raising = false;
 
 /** 육성과 상관없는 화면만 이만큼(ms) 이어지면 육성 화면을 열라고 알린다 */
 const AWAY_MS = 5_000;
@@ -76,6 +78,7 @@ export function stopFrameWatch(): void {
   timer = undefined;
   covered = 0;
   inTraining = false;
+  raising = false;
   awaySince = null;
   awaitingTraining.value = false;
   stalled.value = false;
@@ -104,7 +107,8 @@ export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
   if (metTraining || kind === 'factor-detail') awaySince = null;
   else awaySince ??= lastAt;
   checkAway();
-  covered = on && inTraining ? covered + 1 : 0;
+  if (kind !== 'other') raising = kind.startsWith('training-') && kind !== 'training-start';
+  covered = on && inTraining && (on !== 'event' || raising) ? covered + 1 : 0;
   cover.value = covered >= COVER_FRAMES ? on : null;
   const now = kind === 'training-hud' ? 'hud' : kind === 'training-event' ? 'event' : null;
   const from = reading.peek();

@@ -66,6 +66,8 @@ export interface OverlaySnapshot {
     turnsLeft: number | null;
     /** 패널이 가려 앞 턴의 값을 보이는 칸(D350). 없으면 생략 */
     carried?: CarriedCells;
+    /** 스킬을 배운 뒤 스킬 Pt를 다시 읽지 못함(D483) */
+    ptSpent?: true;
     /** 턴을 읽지 못해 짐작했다(D373). label에 괄호가 있다 */
     guessed?: true;
   } | null;
@@ -212,6 +214,7 @@ interface SnapshotInput {
   eventSaved?: boolean;
   cover?: TrainingCover;
   carried?: CarriedCells | null;
+  ptSpent?: boolean;
   advice?: readonly AdviceView[];
   gains?: readonly (number | null)[] | null;
   wait?: AdviceWait | null;
@@ -238,7 +241,7 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
     v: 1,
     live: i.live,
     ...(i.idle ? { idle: true as const } : {}),
-    turn: s ? overlayTurn(s, i.carried) : null,
+    turn: s ? overlayTurn(s, i) : null,
     event: shown.event,
     hints: s ? overlayHints(s, i) : [],
     ...(i.missing?.length ? { missing: [...i.missing] } : {}),
@@ -266,7 +269,10 @@ export function overlaySnapshot(i: SnapshotInput): OverlaySnapshot {
   };
 }
 
-function overlayTurn(s: TrainingState, carried?: CarriedCells | null): OverlaySnapshot['turn'] {
+function overlayTurn(
+  s: TrainingState,
+  { carried, ptSpent }: Pick<SnapshotInput, 'carried' | 'ptSpent'>,
+): OverlaySnapshot['turn'] {
   const t = latestTurn(s);
   if (!t) return null;
   return {
@@ -277,6 +283,7 @@ function overlayTurn(s: TrainingState, carried?: CarriedCells | null): OverlaySn
     energy: t.energy,
     turnsLeft: t.turnsLeft,
     ...(carried ? { carried } : {}),
+    ...(ptSpent ? { ptSpent } : {}),
     ...(t.guessed ? { guessed: true } : {}),
   };
 }

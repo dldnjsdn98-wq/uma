@@ -7,7 +7,7 @@ import { useState } from 'preact/hooks';
 import { names } from './data.ts';
 import { m } from './messages.ts';
 import type { DeckSlotView } from './deck-view.ts';
-import { recordDate, slotLabel } from './model.ts';
+import { recordDate, slotLabel, solidDate } from './model.ts';
 import { deckSlots } from './overlay-state.ts';
 import { linkParent, setAcquired } from './state.ts';
 
@@ -105,7 +105,10 @@ function SkillSheet({ slot, onClose }: { slot: DeckSlotView | null; onClose: () 
 /** 이름이 같은 개체를 가리는 데 쓰는 한 줄: 청인자와 고친 날 */
 const describe = (x: FactorIndividual): string => {
   const blue = x.factors.find((f) => (f.category ?? f.colorCategory) === 'stat');
-  return [blue && `${blue.name} ${'★'.repeat(blue.stars ?? 0)}`.trim(), recordDate(x.updatedAt)]
+  return [
+    blue && `${blue.name} ${'★'.repeat(blue.stars ?? 0)}`.trim(),
+    solidDate(recordDate(x.updatedAt)),
+  ]
     .filter(Boolean)
     .join(' · ');
 };
