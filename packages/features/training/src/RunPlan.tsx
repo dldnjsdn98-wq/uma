@@ -6,12 +6,14 @@ import {
   lastEntries,
   longStreaks,
   raceTable,
+  sameEntries,
   withEntry,
   type RaceAptitudes,
   type RaceEntry,
   type TrainingPurpose,
   type TurnRaces,
 } from '@uma/domain/training';
+import { raceAllowed } from '@uma/domain/training-advice';
 import { GRADE_LABELS } from '@uma/domain/grades';
 import { distanceType } from '@uma/domain/race';
 import { Button, Checkbox, Chip, ChipGroup, Collapsible, HelpIcon, Select } from '@uma/ui';
@@ -145,11 +147,14 @@ export function AptitudeField({
 /** 접힌 한 줄('출주표 12개')에서 연다 */
 export function EntriesField({
   trainee,
+  scenario,
   aptitudes,
   entries,
   onChange,
 }: {
   trainee: string | null;
+  /** 시나리오 id. 레이스를 고를 수 없는 턴을 가린다 */
+  scenario: string | null;
   /** 이번 육성의 적성. 모르면 null(거르지 않는다) */
   aptitudes: RaceAptitudes | null;
   entries: readonly RaceEntry[];
@@ -159,6 +164,7 @@ export function EntriesField({
     <Collapsible title={m.plan.entries(entries.length)}>
       <EntriesEditor
         trainee={trainee}
+        scenario={scenario}
         aptitudes={aptitudes}
         entries={entries}
         onChange={onChange}
@@ -248,6 +254,7 @@ const yearOf = (turn: number) => Math.floor((turn - 1) / 24);
 
 function EntriesEditor({
   trainee,
+  scenario,
   aptitudes,
   entries,
   onChange,
@@ -255,19 +262,16 @@ function EntriesEditor({
   const [filter, setFilter] = useState(NO_FILTER);
   /** 고른 적이 있는 것. 빼도 거르기를 바꾸기 전까지는 줄을 남겨, 누른 자리가 움직이거나 다시 고를 수 없게 되지 않게 한다 */
   const [keep, setKeep] = useState<readonly RaceEntry[]>([]);
-  /** 한 번에 바꾼 것. 그 뒤에 고르면 되돌리기는 사라진다 */
   const [bulk, setBulk] = useState<{
     before: readonly RaceEntry[];
-    after: RaceEntry[];
+    after: readonly RaceEntry[];
     text: string;
   } | null>(null);
+  /** 한 번에 바꾼 것. 그 뒤에 고르면 되돌리기는 사라진다 */
+  const done = bulk?.after === entries ? bulk : null;
+  const shown = { ...filter, aptitudes: filter.anyAptitude ? null : aptitudes };
   const rows = useMemo(
-    () =>
-      raceTable(races.value, entries, {
-        ...filter,
-        aptitudes: filter.anyAptitude ? null : aptitudes,
-        keep,
-      }),
+    () => raceTable(races.value, entries, { ...shown, keep }),
     [races.value, entries, aptitudes, filter, keep],
   );
   const past = useMemo(
@@ -281,6 +285,9 @@ function EntriesEditor({
     [records.value, activeId.value, trainee],
   );
   const change = (after: RaceEntry[], text: string) => {
+    // 바뀐 것이 없으면 알리기만 한다: 앞의 것을 되돌릴 수 있게 두고, 고친 것으로도 치지 않는다
+    if (sameEntries(after, entries))
+      return setBulk({ before: entries, ...done, after: entries, text });
     setBulk({ before: entries, after, text });
     onChange(after);
   };
@@ -289,10 +296,16 @@ function EntriesEditor({
     onChange(withEntry(entries, turn, raceId));
   };
   const fill = () => {
-    const { entries: after, added, left } = fillEntries(rows, entries);
+    // 뺀 뒤 남겨 둔 줄은 넣을 것이 아니다
+    const {
+      entries: after,
+      added,
+      left,
+    } = fillEntries(raceTable(races.value, entries, shown), entries, (turn) =>
+      raceAllowed(scenario, turn),
+    );
     change(after, m.plan.filled(added, left));
   };
-  const done = bulk?.after === entries ? bulk : null;
   const streaks = longStreaks(entries);
   const years = [...new Set(rows.map((x) => yearOf(x.turn)))];
   return (
@@ -329,7 +342,7 @@ function EntriesEditor({
           ].join('. ')}
         </span>
         {streaks.length > 0 && <HelpIcon label={m.plan.inRowHelp}>{m.plan.inRowHelp}</HelpIcon>}
-        {done && (
+        {done && done.before !== entries && (
           <Button
             size="sm"
             variant="ghost"

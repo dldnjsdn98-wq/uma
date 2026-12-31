@@ -172,6 +172,9 @@ describe('출주표를 고칠 목록', () => {
       left: 1,
     });
     expect(fillEntries([], mine)).toMatchObject({ added: 0, left: 0 });
+    // 시나리오가 레이스를 막는 턴은 넣지도 세지도 않는다
+    const closed = (turn: number) => turn !== 60 && turn !== 30;
+    expect(fillEntries(rows, mine, closed)).toMatchObject({ added: 1, left: 0 });
   });
 
   it('세 턴 넘게 이어지는 자리만 알린다. 해가 바뀌어도 이어진 것이다', () => {

@@ -474,6 +474,11 @@ describe('육성 목적과 출주표', () => {
     press('국화상');
     click(m.deck.clear);
     expect(screen.getByRole('status').textContent).toBe(m.plan.cleared);
+    // 거르기에 맞는 것이 없어 아무것도 넣지 못해도 비우기는 되돌릴 수 있다
+    click('더트');
+    click(m.plan.fill);
+    expect(screen.getByRole('status').textContent).toBe(m.plan.filled(0, 0));
+    click('더트');
     click(m.match.undo);
     expect(screen.getByRole('button', { name: '출주표 1개' })).toBeTruthy();
     click(m.deck.clear);
@@ -506,6 +511,10 @@ describe('육성 목적과 출주표', () => {
     expect(boxes('주니어 10월 후반')).toEqual([[m.plan.unknownRace, true]]);
     press('국화상');
     expect(boxes('클래식 10월 후반')).toEqual([['G1 국화상 잔디 장거리', false]]);
+    // 뺀 뒤 남겨 둔 줄은 거르기에 맞지 않으면 넣지 않는다
+    click(m.plan.fill);
+    expect(boxes('클래식 10월 후반')).toEqual([['G1 국화상 잔디 장거리', false]]);
+    click(m.match.undo);
     press('국화상');
     for (const x of ['이어짐 1', '이어짐 2', '이어짐 3']) press(x);
     expect(screen.getByRole('status').textContent).toContain(m.plan.inRow('클래식 9월 전반', 4));

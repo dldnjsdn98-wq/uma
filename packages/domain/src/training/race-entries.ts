@@ -113,9 +113,11 @@ export function raceTable(
 export function fillEntries(
   rows: readonly TurnRaces[],
   entries: readonly RaceEntry[],
+  /** 레이스를 고를 수 있는 턴인지(시나리오에 따라 다르다) */
+  allowed: (turn: number) => boolean = () => true,
 ): { entries: RaceEntry[]; added: number; left: number } {
   const taken = new Set(entries.map((e) => e.turn));
-  const open = rows.filter((x) => !taken.has(x.turn) && x.races.length);
+  const open = rows.filter((x) => !taken.has(x.turn) && x.races.length && allowed(x.turn));
   const only = open.filter((x) => x.races.length === 1);
   return {
     entries: cleanEntries([
@@ -145,6 +147,10 @@ export function longStreaks(entries: readonly RaceEntry[]): RaceStreak[] {
   }
   return runs.filter((x) => x.count > STREAK_OK);
 }
+
+/** 두 출주표가 같은지 */
+export const sameEntries = (a: readonly RaceEntry[], b: readonly RaceEntry[]): boolean =>
+  a.length === b.length && a.every((e, i) => e.turn === b[i]!.turn && e.raceId === b[i]!.raceId);
 
 /** 그 턴의 레이스를 바꾼 출주표(null = 뺌) */
 export const withEntry = (
