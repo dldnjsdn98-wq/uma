@@ -143,17 +143,18 @@ function against(
   // 실패율이 다르면 그것부터 알린다
   const worse = (['fail', ...points] as const).find((p) => diff(p, pick, f) > 0);
   if (!better || !worse) return null;
-  const known =
-    better !== 'friendship' || (f.friends != null && (!pick.friendship || pick.friends != null));
-  // 쌓을 서포트는 2명부터 세지만 말할 때는 화면의 인원으로 견준다
-  const { bond } = f.shown;
+  // 인원의 차이는 화면의 표에 보이는 값으로, 두 쪽을 모두 읽었을 때만 말한다(D419). 쌓을 서포트는 2명부터 이유로 세지만 말할 때는
+  // 실제 인원이다. 우정 훈련이 아닌 것을 알면 0명이다
+  const gap = (a: number | null, b: number | null) => (a == null || b == null ? null : a - b);
   const by =
-    better === 'bond' && bond != null && pick.shown.bond != null
-      ? bond - pick.shown.bond
-      : diff(better, f, pick);
+    better === 'bond'
+      ? gap(f.shown.bond, pick.shown.bond)
+      : better === 'friendship'
+        ? gap(f.shown.friends, pick.shown.friends)
+        : diff(better, f, pick);
   return {
     ...asTraining(f, all, factor),
-    versus: { better, by: known ? by : null, worse },
+    versus: { better, by, worse },
   };
 }
 
@@ -408,7 +409,10 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   // 섬 특훈을 막지 않는다
   const fit = (f: TrainingFacts) =>
     energy == null ? (f.failRate ?? 0) <= f.safeFail : worthRisk({ facts: f });
-  const friends = facts.filter(fit).map((f) => f.friends ?? 0);
+  // 체력도 실패율도 모르는 훈련의 우정은 섬 특훈과 견주지 않는다(D416). 여기의 `energy`는 낮을 때만 값이 있어, 넉넉한 것을 알면
+  // 전과 같다. `fit`은 마감 훈련에도 쓰여 그대로 둔다
+  const blind = (f: TrainingFacts) => i.turn?.energy == null && f.failRate == null;
+  const friends = facts.filter((f) => fit(f) && !blind(f)).map((f) => f.friends ?? 0);
   const ranked = off.has('scenario')
     ? null
     : scenarioSpecial(i, off.has('bond') ? null : Math.max(0, ...friends));
@@ -604,7 +608,10 @@ function reread(
   const resting = pick?.kind === 'rest' || pick?.kind === 'outing';
   if (pick && pick.kind !== 'training' && !(resting && pick.why === 'energy')) return null;
   // 기믹이 권한 훈련은 순서로 고른 것이 아니라 그 훈련의 실패율만 묻는다
-  if (pick?.gimmick && !(pick.kind === 'training' && pick.facts.failRate == null)) return null;
+  if (pick?.gimmick)
+    return pick.kind === 'training' && pick.facts.failRate == null
+      ? { kind: 'press', why: 'reread', stats: [pick.facts.stat], names: [] }
+      : null;
   const order = orderBy(pointsOf(i));
   // 본육성에서 스킬 Pt만 이유인 훈련은 다른 이유가 있는 훈련과 휴식의 뒤다
   const points =
@@ -704,10 +711,8 @@ function withTicket(
 }
 
 export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnAdvice {
-  // 레이스만 할 수 있는 날에는 고를 것이 없다. '실전'(남은 턴 0)을 읽었으면 눌러 본 훈련은 앞 턴의 것이다. 못 읽고 데뷔전 턴으로
-  // 짐작했을 때만, 훈련을 눌러 봤으면 짐작이 틀린 것으로 본다
-  if (raceOnly(i) && (i.turn?.turnsLeft === 0 || !i.menus?.length))
-    return { pick: null, alt: null };
+  // 레이스만 할 수 있는 날에는 고를 것이 없다
+  if (raceOnly(i)) return { pick: null, alt: null };
   const lined = lineUp(i, off);
   const { pick, alt } = withTicket(i, off, lined, withReread(i, lined, withEntry(i, off, lined)));
   const book = off.has('scenario') ? null : scenarioOuting(i);
@@ -776,14 +781,18 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
     return { pick, alt: { ...alt, gimmick: ask.gimmick } };
   // 특훈권을 곧 잃는다는 것도 남는다
   const lost = (c: TurnChoice | null) => losing(c) && lined.rank === 'first';
+  // 평가회 전에 계획을 채울 마지막 훈련도 남는다(D418). 기믹이 바로 그 훈련을 권하면 기믹도 권한다고 알린다
+  const fills = !!alt && completes(alt) && !same(ask, alt);
   const late = isLate(ask);
   const kept =
-    lost(alt) || (!!lit && !!alt && same(lit, alt)) || (late && keepsFrom(i, lined, base));
+    lost(alt) || fills || (!!lit && !!alt && same(lit, alt)) || (late && keepsFrom(i, lined, base));
   if (pick && same(ask, pick)) {
     // 이미 추천이면 이유는 그대로 두고 기믹도 권한다고 알린다
     const next = second && !same(second, pick) && !kept ? second : alt;
     return { pick: { ...pick, gimmick: ask.gimmick }, alt: next };
   }
+  // 추천이 이미 눌러 보라고 한 훈련이면 나누어 다시 말하지 않는다. 다른 훈련도 함께 말하고 있어 기믹 표시는 붙이지 않는다(D418)
+  if (ask.kind === 'press' && pick?.kind === 'press' && !without(ask, pick)) return { pick, alt };
   // 때를 놓치면 안 되는 것과 체력은 기믹보다 앞선다. 추천할 것이 없는데 급하지 않은 기믹만 있으면 대안만 내지 않는다
   const must =
     !!pick &&
@@ -794,7 +803,7 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
       (lost(alt) && isBuild(lined, pick)));
   if (must || late || !fitsNow(i, off, ask)) return pick ? { pick, alt: kept ? alt : ask } : base;
   const open = openPress(i, lined.trainings, ask);
-  const next = [lost(alt) ? alt : null, without(open, ask), second, pick, alt].find(
+  const next = [lost(alt) || fills ? alt : null, without(open, ask), second, pick, alt].find(
     (c) => c && !same(c, ask) && !tooRiskyAlt(c),
   );
   return { pick: ask, alt: next ?? null };

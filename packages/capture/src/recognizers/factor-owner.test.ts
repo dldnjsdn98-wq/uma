@@ -1,0 +1,149 @@
+/** 화면에서 본인을 알아보고 줄을 나누기: 위쪽 초상이 우리 창에 가렸을 때(D405) */
+import { describe, expect, it } from 'vitest';
+import type { FactorOwner } from '@uma/schema/capture';
+import type { FactorCardHit, FrameInfo, Rect } from '@uma/vision';
+import type { AnalyzedFrame, FrameAnalyzerPort, RecognizerContext } from '../registry.ts';
+import { factorRecognizer } from './factor.ts';
+
+const LIST: Rect = { x: 100, y: 400, width: 300, height: 400 };
+/** 위쪽 초상을 덮는 버블 */
+const BUBBLE: Rect = { x: 40, y: 80, width: 120, height: 120 };
+const PITCH = 0.108 * LIST.width;
+
+interface Uma {
+  card: string;
+  /** 초상 그림의 밝기(서로 다르게) */
+  face: [number, number];
+  /** 줄마다 왼쪽·오른쪽 이름 */
+  names: string[];
+}
+const A: Uma = {
+  card: '111601',
+  face: [20, 220],
+  names: ['스피드', '중거리', '첫째 고유기', '일본 더비', '직선 회복', '아리마 기념'],
+};
+const B: Uma = {
+  card: '110501',
+  face: [230, 40],
+  names: ['근성', '마일', '둘째 고유기', '재팬 컵', '코너 가속', '오사카배'],
+};
+
+interface Shot {
+  uma: Uma;
+  covered?: boolean;
+  /** 다른 화면에서 막 들어왔다 */
+  entered?: boolean;
+  /** 스크롤을 놓쳤다 */
+  broken?: boolean;
+}
+
+/** 프레임을 차례로 보이고, 인자마다 마지막으로 정한 주인을 돌려준다 */
+async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
+  const recognizer = factorRecognizer({ people: true });
+  let shot = shots[0]!;
+  const image = (width: number, height: number, at: (y: number) => readonly number[]) => {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) data.set([...at(y), 255], (y * width + x) * 4);
+    return { width, height, data };
+  };
+  const cards = (): FactorCardHit[] =>
+    shot.uma.names.map((_, i) => {
+      const column = i % 2;
+      const y = LIST.y + 20 + Math.floor(i / 2) * PITCH;
+      const x = LIST.x + column * 150;
+      return {
+        column,
+        name: { x: x + 18, y: y - 10, width: 120, height: 14 },
+        band: { x, y: y + 5, width: 150, height: 8 },
+        center: { x: x + 75, y },
+        stars: 2,
+        color: i === 0 ? 'blue' : i === 1 ? 'red' : 'white',
+        whiteText: false,
+        background: [0, 0, 0],
+      };
+    });
+  const analyzer = {
+    async crop(_id: number, r: Rect) {
+      // 목록 위 끝에 걸친 자리는 초록 '인자' 띠, 그 위는 초상
+      if (r.width === LIST.width)
+        return image(40, 20, (y) => (y < 8 ? [140, 216, 40] : [250, 250, 250]));
+      return image(20, 20, (y) => Array(3).fill(shot.uma.face[y < 10 ? 0 : 1]));
+    },
+    match: async () => [{ hits: [{ id: shot.uma.card, count: 80 }] }],
+    factorCards: async () => cards(),
+    factorNames: async (_id: number, hits: { name: Rect }[]) =>
+      hits.map((h) => ({
+        ...image(1, 1, () => [0, 0, 0]),
+        text: shot.uma.names[
+          cards().findIndex((c) => c.name.x === h.name.x && c.name.y === h.name.y)
+        ],
+      })),
+  } as unknown as FrameAnalyzerPort;
+  const ctx = {
+    analyzer,
+    ocr: { recognize: async (i: { text: string }) => ({ text: i.text, lines: [] }) },
+    signal: new AbortController().signal,
+    options: { factorNames: [...A.names, ...B.names] },
+  } as unknown as RecognizerContext;
+  const owners = new Map<string, FactorOwner>();
+  for (const [index, s] of shots.entries()) {
+    shot = s;
+    const info = {
+      id: index,
+      width: 500,
+      height: 1000,
+      area: { x: 0, y: 0, width: 500, height: 1000 },
+      list: LIST,
+      layout: { columns: 2 },
+      scroll: s.entered ? null : { dy: 0, ok: !s.broken, error: s.broken ? 60 : 0 },
+      occlusions: s.covered ? [BUBBLE] : [],
+    } as unknown as FrameInfo;
+    const frame: AnalyzedFrame = { index, at: index, info, kindChanged: !!s.entered };
+    for (const e of await recognizer.recognize(frame, ctx))
+      if (e.type === 'factor' && e.name && e.owner) owners.set(e.name, e.owner);
+  }
+  return owners;
+}
+const times = (n: number, s: Shot, first: Partial<Shot> = {}): Shot[] =>
+  Array.from({ length: n }, (_, i) => (i ? s : { ...s, ...first }));
+
+describe('초상이 가려진 채 다른 개체를 열었을 때(D405)', () => {
+  it('다른 화면에 다녀와 연 개체에 앞 개체의 카드를 붙이지 않고, 한 사람으로 합치지도 않는다', async () => {
+    const got = await watch([
+      ...times(3, { uma: A }, { entered: true }),
+      ...times(3, { uma: B, covered: true }, { entered: true }),
+    ]);
+    const [a, b] = [got.get('스피드')!, got.get('근성')!];
+    expect(a).toMatchObject({ role: 'self', cardId: A.card });
+    expect(b).toMatchObject({ role: 'self', cardId: null });
+    expect(b.id).not.toBe(a.id);
+  });
+
+  it('화면 종류가 그대로인 채 스크롤이 끊기며 바뀌어도 마찬가지다', async () => {
+    const got = await watch([
+      ...times(3, { uma: A }, { entered: true }),
+      ...times(3, { uma: B, covered: true }, { broken: true }),
+    ]);
+    expect(got.get('근성')).toMatchObject({ role: 'self', cardId: null });
+    expect(got.get('근성')!.id).not.toBe(got.get('스피드')!.id);
+  });
+
+  it('버블을 치우면 그 개체의 초상으로 카드를 안다', async () => {
+    const got = await watch([
+      ...times(3, { uma: A }, { entered: true }),
+      ...times(2, { uma: B, covered: true }, { entered: true }),
+      ...times(2, { uma: B }),
+    ]);
+    expect(got.get('스피드')!.cardId).toBe(A.card);
+    expect(got.get('근성')!.cardId).toBe(B.card);
+  });
+
+  it('이미 알아본 개체는 도중에 초상이 가려도 그대로다', async () => {
+    const got = await watch([
+      ...times(2, { uma: A }, { entered: true }),
+      ...times(3, { uma: A, covered: true }),
+    ]);
+    expect(got.get('아리마 기념')).toMatchObject({ role: 'self', cardId: A.card });
+  });
+});

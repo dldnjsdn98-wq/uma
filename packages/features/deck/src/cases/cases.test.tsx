@@ -195,6 +195,24 @@ describe('경우 보기', () => {
     expect(deckState.value.value.chosen).toEqual(chosen);
   });
 
+  it('고정한 카드가 없는 덱을 골라 두었어도, 되돌리면 그 덱과 고정이 함께 돌아온다(D451)', async () => {
+    const goalId = ctxNow().profile.goal.id;
+    const before = {
+      ...DEFAULT_DECK_STATE,
+      required: ['2'],
+      locked: ['30001', null, null, null, null, null],
+      chosen: { [goalId]: { slots: ['30002', null, null, null, null, null], eventChoices: [] } },
+    };
+    const success = vi.spyOn(toast, 'success');
+    await deckState.set(before);
+    await open();
+    await click(button('덱에 적용'));
+    expect(deckState.value.value.chosen).toEqual({});
+    await act(async () => success.mock.calls.at(-1)![1]!.action!.onClick());
+    await settle();
+    expect(deckState.value.value).toEqual(before);
+  });
+
   it('선택지 자료가 없으면 미확인으로, 주는 카드가 없으면 얻을 수 없는 스킬로 보여 준다', async () => {
     await want('4', '9');
     await open();

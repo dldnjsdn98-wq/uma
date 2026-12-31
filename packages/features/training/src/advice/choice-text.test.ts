@@ -308,6 +308,13 @@ describe('이유', () => {
       if (text(c).reason.length > REASON_MAX) long.push(text(c).reason);
     expect(long).toEqual([]);
   });
+  it('몇 명 차이인지 모르면 숫자를 말하지 않는다(D419)', () => {
+    const reason = (better: 'bond' | 'friendship', by: number | null) =>
+      text(training({}, { versus: { better, by, worse: 'skillPt' } })).reason;
+    expect(reason('bond', 2)).toBe('우정 쌓을 서포트가 2명 많지만 스킬 Pt가 적어요');
+    expect(reason('bond', null)).toBe('우정 쌓을 서포트가 있지만 스킬 Pt가 적어요');
+    expect(reason('friendship', null)).toBe('우정 훈련이지만 스킬 Pt가 적어요');
+  });
   it('다섯을 다 눌러 보지 않았으면 몇 개 중인지 적는다', () => {
     expect(text(training({}, { seen: 3 })).scope).toBe('눌러 본 3개 중');
     expect(text(training({}))).not.toHaveProperty('scope');

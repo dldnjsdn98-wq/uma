@@ -43,8 +43,8 @@ function scaleOf(plan: SearchPlan): Scale {
   const guide = new Set(plan.core.filter((s) => s.guide).map((s) => s.id));
   const ids = [...new Set([...required, ...core.keys()])];
   const top = Math.max(1e-9, ...core.values());
-  // 뒤 순서부터: 두 장 이상(하나에 1) < 가치 < 핵심 수 < 공략 수 < 필수 수
-  const perValue = ids.length + 1;
+  // 뒤 순서부터: 챙긴 것과 두 장 이상(하나에 1씩, 많으면 스킬 수의 두 배, D449) < 가치 < 핵심 수 < 공략 수 < 필수 수
+  const perValue = 2 * ids.length + 1;
   const values = ids.map((id) => Math.round((Math.max(0, core.get(id) ?? 0) / top) * VALUE_STEPS));
   const perCore = perValue * (values.reduce((a, b) => a + b, 0) + 1);
   const perGuide = perCore * (ids.length + 1);

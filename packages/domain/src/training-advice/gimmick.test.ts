@@ -156,6 +156,41 @@ describe('기믹이 권하는 행동', () => {
     const risky = press('power', 0, { failRate: 12 });
     expect(plan([train('power')], {}, [press('speed', 2), risky])).toBe('speed / -');
   });
+  it('권한 훈련의 실패율을 못 읽었으면 그 훈련만 다시 묻는다(D417)', () => {
+    const blind = (stat: StatName, friends = 0) => press(stat, friends, { failRate: null });
+    // 우정, 쌓기, 힌트가 없어도 묻는다
+    expect(plan([train('speed')], {}, [blind('speed')])).toMatch(/^\*press:speed /);
+    // 실패율을 못 읽은 다른 훈련은 우정 훈련이어도 묻지 않는다
+    expect(plan([train('speed')], {}, [blind('speed'), blind('power', 2)])).toMatch(
+      /^\*press:speed /,
+    );
+    expect(plan([train('speed')], {}, [press('speed'), blind('power', 2)])).toMatch(/^\*speed /);
+  });
+  it('평가회 전에 계획을 채울 마지막 훈련은 기믹이 레이스를 권해도 대안에 남는다(D418)', () => {
+    const chance = press('speed', 1, {
+      island: { gain: 90, left: 0, goal: 'plan', evalTurns: 1, done: false },
+      islandSpecial: { state: 'none', friends: null, hint: false },
+    });
+    const at = (a: GimmickAction[], t: Partial<AdviceTurn>, failRate = 0) =>
+      plan(a, t, [{ ...chance, failRate }], { scenarioId: 'mujinto' });
+    expect(at([], { energy: 40 }, 38)).toBe('outing:energy / speed');
+    expect(at([RACE], { energy: 40 }, 38)).toBe('outing:energy / speed');
+    // 기믹의 레이스가 추천 자리에 설 때도 남는다
+    expect(at([], { mood: 'bad' })).toBe('outing:low / speed');
+    expect(at([RACE], { mood: 'bad' })).toBe('*race:gimmick / speed');
+  });
+  it('이미 눌러 보라고 한 훈련을 기믹이 권해도 나누어 두 번 말하지 않고 대안을 남긴다(D418)', () => {
+    const blue = { type: 'power', bond: 20, band: 'blue', hint: false, friendship: false } as const;
+    const lit = press('power', 0, {
+      partners: [blue, blue],
+      friendshipButtons: [true, false, false, false, true],
+    });
+    const at = (a: GimmickAction[]) => plan(a, { energy: 40 }, [lit], { scenarioId: 'ura' });
+    expect(at([])).toBe('press:speed,wit / rest:energy');
+    expect(at([train('speed')])).toBe('press:speed,wit / rest:energy');
+    // 추천이 말하지 않은 훈련이면 함께 알린다
+    expect(at([train('guts')])).toContain('*press:guts');
+  });
   it('목표의 레이스가 이번뿐이면 기믹보다 먼저다', () => {
     const goal = { text: null, status: 'short' as const, fansLeft: 100 };
     expect(plan([OUTING], { goal })).toBe('race:goal / *outing:gimmick');

@@ -56,6 +56,8 @@ const SPEEDS = {
 let delay: Record<string, number> = SPEEDS['쓰기가 느림'];
 /** 이 이름의 일이 실패하게 한다 */
 let failing: string | null = null;
+/** 기록 목록을 통째로 읽은 횟수 */
+let listed = 0;
 const slow = (b: StorageBackend): StorageBackend =>
   new Proxy(b, {
     get(target, name: string) {
@@ -64,6 +66,7 @@ const slow = (b: StorageBackend): StorageBackend =>
       return async (...args: unknown[]) => {
         await wait(delay[name] ?? delay['other']!);
         if (failing === name) throw new Error('storage');
+        if (name === 'entries' && args[0] === sessionsStore.name) listed++;
         const out = await (f as (...a: unknown[]) => unknown).apply(target, args);
         await wait(delay[name] ?? delay['other']!);
         return out;
@@ -170,6 +173,24 @@ describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록
     await S.startNextRun();
     on(hud('h3', 10, NEW));
     await expectKept(2, [first]);
+  });
+
+  it('[새 육성 시작]을 거듭 눌러도 새 기록은 하나다(D447)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const on = await connect();
+    on(hud('h1', 6, OLD));
+    S.endSession();
+    on(hud('h2', 11, NEW));
+    await S.persistNow();
+    const count = S.records.value.length;
+    const first = S.startNextRun();
+    expect(S.startingNext.value).toBe(true);
+    await wait(5);
+    await Promise.all([first, S.startNextRun(), S.startNextRun()]);
+    await settle();
+    expect(S.startingNext.value).toBe(false);
+    expect(S.records.value).toHaveLength(count + 1);
+    expect(turns()).toEqual([1]);
   });
 
   it('끝낸 육성의 남은 턴은 [새 육성 시작]으로 옮기지 않는다: 기록은 둘뿐이고 또 넘어가지 않는다(D101)', async () => {
@@ -387,6 +408,64 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
     expect(id).not.toBeNull();
   });
 
+  it('내가 저장한 것의 알림으로는 목록을 다시 읽지 않고, 다른 기록이 바뀌면 읽는다(D425)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const other = S.activeId.value!;
+    await S.startSession({ trainee: '100201' });
+    await settle();
+    const put = async (trainee: string) => {
+      const rec = (await stored().get(other))!;
+      await stored().put(other, {
+        ...rec,
+        summary: { ...rec.summary, trainee },
+      });
+    };
+    const shown = () => S.records.value.find((r) => r.id === other)!.summary.trainee;
+    listed = 0;
+    S.editDeck({ trainee: '100301' });
+    await S.persistNow();
+    await Promise.all([S.persistNow(), S.persistNow()]);
+    await settle();
+    expect(listed).toBe(0);
+    expect(S.records.value[0]!.summary.trainee).toBe('100301');
+    // 바깥의 변경은 내 저장과 겹쳐도 놓치지 않는다
+    await put('100401');
+    await settle();
+    expect(shown()).toBe('100401');
+    const mine = S.persistNow();
+    await Promise.all([put('100501'), mine]);
+    await settle();
+    expect(shown()).toBe('100501');
+    const first = put('100601');
+    await Promise.all([S.persistNow(), first]);
+    await settle();
+    expect(shown()).toBe('100601');
+    // 저장에 실패하면 알림이 없다: 그 뒤의 바깥 변경도 놓치지 않는다
+    failing = 'put';
+    await S.persistNow();
+    failing = null;
+    await put('100701');
+    await settle();
+    expect(shown()).toBe('100701');
+  });
+
+  it('목록을 읽는 사이에 저장한 것을 옛 목록이 되돌리지 않는다(D425)', async () => {
+    await S.startSession({ trainee: '100101' });
+    const id = S.activeId.value;
+    await settle();
+    for (let ms = 0; ms <= 50; ms += 5) {
+      delay = { ...d, entries: 25, put: 2 };
+      const trainee = `1002${ms + 10}`;
+      const reading = S.reloadFromStore();
+      await wait(ms);
+      S.editDeck({ trainee });
+      await S.persistNow();
+      await reading;
+      await wait(120);
+      expect(S.records.value.find((r) => r.id === id)!.summary.trainee).toBe(trainee);
+    }
+  });
+
   it('바깥에서 지운 세션은 닫고, 바뀐 세션은 저장소 값으로 바꾼다', async () => {
     await S.startSession({ trainee: '100101' });
     await settle();
@@ -493,6 +572,55 @@ describe.each(Object.entries(SPEEDS))('저장소 알림과 지금 세션: %s', (
       // 그 뒤에 읽은 턴은 연 기록에 적는다
       on(hud('h5', 8, NEW));
       expect(turns()).toEqual([4]);
+    });
+
+    // 새 기록을 만든 뒤 저장이 끝나기까지의 여러 때에 연다
+    it.each([0, 20, 35, 50, 65])(
+      '새 기록을 저장하는 사이(%ims 뒤): [되돌리기]를 권하지 않고, 연 기록을 지우지 않는다(D407)',
+      async (late) => {
+        const { a, b, count } = await two();
+        const on = await connect();
+        on(hud('h1', 6, OLD));
+        on(hud('h2', 11, NEW));
+        on(hud('h3', 10, NEW));
+        await vi.waitFor(() => expect(S.activeId.value).not.toBe(a), { interval: 1 });
+        const made = S.activeId.value!;
+        await wait(late);
+        await S.openSession(b);
+        await expectOpen(b);
+        expect(S.rolledFrom.value).toBeNull();
+        await S.undoRollover();
+        await expectOpen(b);
+        // 만든 새 기록도 읽은 턴과 함께 남는다
+        expect((await stored().get(made))!.log.some((e) => e.kind === 'hud')).toBe(true);
+        expect(S.records.value).toHaveLength(count + 1);
+      },
+    );
+
+    it('새 기록을 저장하는 사이에 그 기록을 눌러도, 그동안 읽은 턴이 남는다(D407)', async () => {
+      const { a } = await two();
+      const on = await connect();
+      on(hud('h1', 6, OLD));
+      on(hud('h2', 11, NEW));
+      on(hud('h3', 10, NEW));
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(a), { interval: 1 });
+      const made = S.activeId.value!;
+      on(hud('h4', 9, NEW));
+      await S.openSession(made);
+      await settle();
+      expect(S.activeId.value).toBe(made);
+      expect(turns()).toEqual([1, 2, 3]);
+    });
+
+    it('[되돌리기]는 넘어오며 만든 기록만 지운다(D407)', async () => {
+      const { a, b, count } = await two();
+      await S.openSession(b);
+      S.rolledFrom.value = a;
+      await S.undoRollover();
+      await settle();
+      expect(S.activeId.value).toBe(a);
+      expect(await stored().get(b)).toBeDefined();
+      expect(S.records.value).toHaveLength(count);
     });
 
     it('닫는 사이에 새 육성을 알아봐도 닫는다', async () => {

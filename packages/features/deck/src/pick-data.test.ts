@@ -16,6 +16,7 @@ import {
   deckChoices,
   designOf,
   mainPresets,
+  othersInput,
   type Design,
   type DesignContext,
 } from './model.ts';
@@ -28,7 +29,7 @@ const today = '2026-12-26';
 const PINNED = '30032';
 const TENSION = '텐션 오르는데!';
 
-async function setup() {
+async function setup(competitionId = 'cm40') {
   const c = createDataClient({ fetchJson: readFromDirectory() });
   const [catalog, idx, details, perf, comp, guides, options, events] = await Promise.all([
     c.catalog(),
@@ -43,7 +44,7 @@ async function setup() {
   const goal: Goal = {
     id: 'g',
     name: '목표',
-    target: { kind: 'competition', competitionId: 'cm40' },
+    target: { kind: 'competition', competitionId },
     pace: '3',
     runnerCardId: null,
     adjustments: { required: [], excluded: [], weights: {} },
@@ -151,6 +152,26 @@ describe('추천 덱 고르기(실제 데이터)', () => {
     expect(compared).toBeGreaterThan(40);
   }, 30_000);
 });
+
+it('다른 추천 덱은 끝까지 찾은 것과 같다: 화면에서 추천을 찾는 한도를 쓰지 않는다(D448)', async () => {
+  const { data, profile } = await setup('cm39');
+  const best = computeDesign({
+    data,
+    profile,
+    state: { ...DEFAULT_DECK_STATE, includeLowerRarity: true },
+    ownership: { hasSupport: () => true, supportLB: () => 4 },
+    includeUpcoming: false,
+    today,
+    skillRequired: new Set(),
+    skillBookmarks: new Set(),
+  });
+  const { search, first } = othersInput(best);
+  const cards = (budget?: number) =>
+    otherDecks({ ...search, options: { ...search.options, budget } }, first).map((d) =>
+      d.slots.map((s) => s?.cardId),
+    );
+  expect(cards(search.options.budget)).toEqual(cards());
+}, 30_000);
 
 it('스킬 수만큼 강해지는 카드마다 문구가 된다', async () => {
   const c = createDataClient({ fetchJson: readFromDirectory() });

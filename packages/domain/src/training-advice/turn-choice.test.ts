@@ -101,6 +101,17 @@ describe('쓸 수 없는 턴과 행동', () => {
         plan(input({ energy: 20, mood: 'bad', goal: short, ...t }, [], { races: [race('1', 20)] })),
       ).toEqual([null, null]);
   });
+  it('데뷔전으로 짐작한 턴이라도 훈련을 눌러 봤으면 체력과 의욕을 본다(D420)', () => {
+    const at = (t: Partial<AdviceTurn>, menus: TrainingMenuRead[]) =>
+      plan(input({ turn: 12, turnsLeft: null, ...t }, menus))[0];
+    const seen = [press('speed', { failRate: 35 })];
+    expect(at({ energy: 20 }, seen)).toBe('rest:energy');
+    expect(at({ mood: 'bad' }, seen)).toBe('outing');
+    // 눌러 보지 않았으면 데뷔전이고, '실전'을 읽었으면 눌러 본 것은 앞 턴의 것이다
+    expect(at({ energy: 20 }, [])).toBeNull();
+    expect(at({ energy: 20, turnsLeft: 0 }, seen)).toBeNull();
+    expect(at({ energy: 20, turn: 20, turnsLeft: 0 }, seen)).toBeNull();
+  });
   it('데뷔 전에는 레이스를, 개선문에서는 휴식·외출을 말하지 않는다', () => {
     const races = [race('1', 11), race('2', 12), race('3', 13)];
     for (const [turn, want] of [
@@ -235,6 +246,55 @@ describe('훈련끼리', () => {
     expect(trainingAdvice(input({}, [press('speed', FRIEND), unread])).pick).toMatchObject({
       best: false,
       onlySafe: false,
+    });
+  });
+  describe('덜 읽은 인원으로는 몇 명 차이인지 말하지 않는다(D419)', () => {
+    /** 누구인지, 우정이 켜졌는지 못 읽은 얼굴 */
+    const hidden = { type: null, bond: null, band: null, hint: null, friendship: null };
+    const by = (i: AdviceInput) => {
+      const { alt } = trainingAdvice(i);
+      return alt?.kind === 'training' && alt.versus
+        ? `${alt.facts.stat}:${alt.versus.better}:${alt.versus.by}`
+        : null;
+    };
+    it('쌓을 서포트', () => {
+      const two = [face('power'), face('power')];
+      const at = (pick: object[], alt: object[]) =>
+        by(
+          input({}, [
+            press('speed', { partners: [face('speed', true), ...pick] as never }),
+            press('power', { partners: alt as never }),
+          ]),
+        );
+      expect(at([], two)).toBe('power:bond:2');
+      expect(at([hidden], two)).toBe('power:bond:null');
+      expect(at([], [...two, hidden])).toBe('power:bond:null');
+    });
+    it('우정 서포트. 우정 훈련이 아닌 것을 알면 0명으로 센다', () => {
+      // 스탯이 훨씬 더 올라 우정 1명인 스피드보다 먼저 둔 파워(시나리오 규칙)
+      const at = (pick: Partial<TrainingMenuRead>, alt: object[] = []) =>
+        by(
+          input(
+            {},
+            [
+              press('speed', {
+                gains: [42, 0, 0, 0, 0],
+                partners: [face('speed', true), ...alt] as never,
+                friendshipButtons: [true, false, null, false, false],
+              }),
+              press('power', {
+                gains: [0, 0, 80, 0, 0],
+                skillPt: 40,
+                friendshipButtons: [true, false, null, false, false],
+                ...pick,
+              }),
+            ],
+            { scenarioId: 'mujinto', targetStats: null },
+          ),
+        );
+      expect(at({})).toBe('speed:friendship:1');
+      expect(at({ partners: [hidden] as never })).toBe('speed:friendship:null');
+      expect(at({ partners: undefined })).toBe('speed:friendship:null');
     });
   });
   it('추천에 힌트가 없으면 안 눌러 본 핵심 힌트가 대안이다', () => {

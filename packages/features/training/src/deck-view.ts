@@ -29,14 +29,18 @@ export interface DeckSlotView {
   rows: DeckSkillView[] | null;
   /** 부모 칸에 연결한 인자 개체 id */
   linked: string | null;
+  /** 그 개체의 이름 */
+  linkedName?: string | undefined;
 }
 
 interface DeckSlotInput {
   state: TrainingState;
   card: (id: string) => CardSkills | undefined;
   support: (id: string) => SupportSkills | undefined;
-  /** 연결한 인자 개체의 인자 목록(없으면 undefined) */
-  individual: (id: string) => readonly FactorLike[] | undefined;
+  /** 연결한 인자 개체(없으면 undefined) */
+  individual: (
+    id: string,
+  ) => { name?: string | undefined; factors: readonly FactorLike[] } | undefined;
   skills: SkillDictionary | null;
   profile: GoalProfile | null;
 }
@@ -79,16 +83,16 @@ export function deckSlotViews(i: DeckSlotInput): DeckSlotView[] {
   });
   ([0, 1] as const).forEach((index) => {
     // 연결한 개체가 지워졌으면 연결 없음으로 본다(다시 고를 수 있게)
-    const factors = s.parentLinks[index] ? i.individual(s.parentLinks[index]!) : undefined;
-    const linked = factors ? s.parentLinks[index]! : null;
+    const found = s.parentLinks[index] ? i.individual(s.parentLinks[index]!) : undefined;
     out.push({
       ref: { kind: 'parent', index },
       id: s.deck.parents[index] ?? null,
       rows:
-        factors && i.skills
-          ? view(parentSkillRows(s, parentSkillFactors(factors, i.skills)))
+        found && i.skills
+          ? view(parentSkillRows(s, parentSkillFactors(found.factors, i.skills)))
           : null,
-      linked,
+      linked: found ? s.parentLinks[index]! : null,
+      linkedName: found?.name,
     });
   });
   return out;

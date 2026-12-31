@@ -77,6 +77,8 @@ interface Known {
 
 /** 글자 몇 개를 다르게 읽은 같은 이름 */
 const SAME_NAME = 0.66;
+/** 겹친 칸이 적어도 이만큼 뚜렷이 어긋나면 다른 목록이다. 한 칸은 잘못 읽은 것일 수 있다 */
+const CLASHES = 2;
 
 function partsOf(s: FactorSegment): Part[] {
   const starts = [...s.starts].sort((a, b) => a.y - b.y);
@@ -111,7 +113,7 @@ function partsOf(s: FactorSegment): Part[] {
 
 /** 겹친 칸 견주기. same: 같은 목록이면 true, 다른 목록이면 false, 겹친 칸이 모자라면 null. exact = 글자까지 같은 이름의 수 */
 function compare(a: Known, p: Part, shift: number): { same: boolean | null; exact: number } {
-  let [cells, names, wrongStars, exact] = [0, 0, 0, 0];
+  let [cells, names, wrongStars, exact, clashes] = [0, 0, 0, 0, 0];
   for (const [k, c] of p.cells) {
     const [row, column] = k.split(':').map(Number) as [number, number];
     const o = a.cells.get(at(row + shift, column));
@@ -119,11 +121,14 @@ function compare(a: Known, p: Part, shift: number): { same: boolean | null; exac
     cells++;
     if (o.name === c.name) exact++;
     const wrong = editDistance(o.name, c.name) / Math.max(o.name.length, c.name.length);
-    if (1 - wrong >= SAME_NAME) names++;
-    if (o.stars && c.stars && o.stars !== c.stars) wrongStars++;
+    const sameName = 1 - wrong >= SAME_NAME;
+    const otherStars = !!o.stars && !!c.stars && o.stars !== c.stars;
+    if (sameName) names++;
+    if (otherStars) wrongStars++;
+    if (!sameName || otherStars) clashes++;
   }
   if (names >= Math.max(2, cells / 2) && wrongStars <= cells / 5) return { same: true, exact };
-  return { same: cells >= 4 ? false : null, exact };
+  return { same: cells >= 4 || clashes >= CLASHES ? false : null, exact };
 }
 
 const conflicts = (a: string | null, b: string | null) => !!a && !!b && a !== b;

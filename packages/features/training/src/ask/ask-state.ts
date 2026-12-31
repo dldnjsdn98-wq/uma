@@ -32,6 +32,13 @@ export const aiModels = signal<PerProvider<ModelList | undefined>>({});
 export const aiSettingsOpen = signal(false);
 export const openAiSettings = () => void (aiSettingsOpen.value = true);
 
+/** 쓰는 제공자: 고른 것, 없거나 이 기기에서 못 쓰면 첫 번째. 설정 화면도 이것을 보인다(D443) */
+export const aiProvider = computed<AiProvider | null>(() => {
+  const all = getPlatform().ai?.providers ?? [];
+  const { provider } = aiSettings.value.value;
+  return provider && all.includes(provider) ? provider : (all[0] ?? null);
+});
+
 interface Situation {
   /**
    * 같으면 같은 상황이다: 받을 곳, 턴, 눌러 본 훈련. 바뀌면 기다리던 질문과 답을 버린다.
@@ -47,7 +54,8 @@ interface Situation {
 
 /** 지금 물을 수 있는 것. 키가 없으면 만들지도 않는다 */
 const situation = computed<Situation | null>(() => {
-  const { provider, models } = aiSettings.value.value;
+  const { models } = aiSettings.value.value;
+  const provider = aiProvider.value;
   const session = activeId.value;
   if (!provider || !session || !aiKeys.value[provider]) return null;
   const advice = adviceInput.value;

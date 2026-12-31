@@ -38,9 +38,12 @@ export function freeTurn(i: AdviceInput): AdviceTurn | null {
   const t = i.turn;
   return !t || t.turn <= 0 || t.turn > LAST_YEAR_TURN || raceOnly(i) ? null : t;
 }
-/** 목표 레이스의 날과 데뷔전: 레이스만 할 수 있다 */
-export const raceOnly = ({ turn }: AdviceInput) =>
-  turn?.turn === DEBUT_TURN || turn?.turnsLeft === 0;
+/**
+ * 목표 레이스의 날과 데뷔전: 레이스만 할 수 있다. '실전'(남은 턴 0)을 읽었으면 눌러 본 훈련은 앞 턴의 것이다. 못 읽고 데뷔전 턴으로
+ * 짐작했을 때만, 훈련을 눌러 봤으면 짐작이 틀린 것으로 본다
+ */
+export const raceOnly = ({ turn, menus }: AdviceInput) =>
+  turn?.turnsLeft === 0 || (turn?.turn === DEBUT_TURN && !menus?.length);
 /** 쉬거나 외출할 수 있는 턴 */
 const restTurn = (i: AdviceInput) => (styleOf(i.scenarioId)?.refill ? null : freeTurn(i));
 

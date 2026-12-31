@@ -12,6 +12,7 @@ import {
   chosenDesign,
   computeDesign,
   designOf,
+  othersInput,
   deckChoices,
   pickCards,
   type Design,
@@ -102,20 +103,8 @@ function useWorker<T>(
 /** 화면에서 다 찾지 못한 덱을 끝까지 찾는다 */
 const askBest = ({ search }: Design) =>
   worker.call('best', { ...search, options: { ...search.options, budget: undefined } });
-/** 추천과 다른 덱들. 덱을 찾는 데 쓰지 않는 값은 넘기지 않는다 */
-const askOthers = ({ search, ...d }: Design) =>
-  othersWorker.call('others', {
-    search,
-    first: {
-      slots: d.slots,
-      covered: d.covered,
-      required: d.required,
-      requiredCovered: d.requiredCovered,
-      missingRequired: d.missingRequired,
-      total: d.total,
-      proven: d.proven,
-    },
-  });
+/** 추천과 다른 덱들 */
+const askOthers = (d: Design) => othersWorker.call('others', othersInput(d));
 
 export interface ShownDesign {
   ctx: DesignContext;

@@ -41,15 +41,22 @@ export function updateDeck(patch: Partial<DeckState> | ((s: DeckState) => Partia
   });
 }
 
-/** 화면에서 저장: 실패만 알린다. 저장했으면 true */
-export const save = (patch: Parameters<typeof updateDeck>[0]) =>
-  updateDeck(patch).then(
+/** 실패만 알린다. 저장했으면 true */
+const reported = (saving: Promise<unknown>) =>
+  saving.then(
     () => true,
     () => {
       toast.error(m.saveFailed);
       return false;
     },
   );
+
+/** 화면에서 저장 */
+export const save = (patch: Parameters<typeof updateDeck>[0]) => reported(updateDeck(patch));
+
+/** 되돌리기: 앞의 값을 거르지 않고 그대로 저장한다. `updateDeck`은 고정이 바뀐 것으로 보고 고른 덱을 지운다(D451) */
+export const restoreDeck = (before: Partial<DeckState>) =>
+  reported(deckState.update((cur) => ({ ...cur, ...before })));
 
 /** 필수 켜고 끄기. 끌 때는 가계도 계획의 목표 스킬에서도 뺀다(남으면 필수가 풀리지 않는다, D268) */
 export const setRequired = (skillId: string, on: boolean) =>
