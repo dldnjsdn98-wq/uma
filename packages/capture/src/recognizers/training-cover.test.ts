@@ -313,6 +313,9 @@ describe('가렸는지 알리기', () => {
     const info = infoOf('other', undefined, [edge]);
     expect(trainingCover(info, profiles)).toBeNull();
     expect(trainingCover(info, profiles, 'event')).toBe('event');
+    // 보이는 자리가 이벤트와 다르면 다음 화면으로 넘어간 것이다(D488)
+    const gone: FrameInfo = { ...info, ruledOut: ['training-event'] };
+    expect(trainingCover(gone, profiles, 'event')).toBeNull();
     // 덮은 자리가 상관없으면 이벤트가 끝난 것이다
     const below = { x: 100, y: 1200, width: 600, height: 500 };
     expect(trainingCover(infoOf('other', undefined, [below]), profiles, 'event')).toBeNull();

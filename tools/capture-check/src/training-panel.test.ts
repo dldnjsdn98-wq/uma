@@ -14,6 +14,10 @@ const profiles = loadScreenProfiles();
 
 /** 720×1148 프레임. 패널은 폭이 같고 세로 자리만 다르다 */
 async function frame(name: string, ...panels: NormRect[]) {
+  return (await frames(name, panels))[0]!;
+}
+/** 같은 화면에서 창이 차례로 바뀔 때 */
+async function frames(name: string, ...steps: NormRect[][]) {
   const { data, info } = await sharp(
     path.join(ROOT, 'fixtures/capture/tablet', `tablet_${name}.jpg`),
   )
@@ -26,20 +30,24 @@ async function frame(name: string, ...panels: NormRect[]) {
       templates: async () => [],
     }),
   );
-  return analyzer.ingest(
-    {
-      index: 0,
-      at: 0,
-      width: info.width,
-      height: info.height,
-      pixels: {
+  const one = (occlusions: NormRect[]) =>
+    analyzer.ingest(
+      {
+        index: 0,
+        at: 0,
         width: info.width,
         height: info.height,
-        data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length),
+        pixels: {
+          width: info.width,
+          height: info.height,
+          data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length),
+        },
       },
-    },
-    { profiles, occlusions: panels },
-  );
+      { profiles, occlusions },
+    );
+  const out = [];
+  for (const s of steps) out.push(await one(s));
+  return out;
 }
 
 const at = (top: number, height: number): NormRect => [
@@ -87,8 +95,12 @@ describe('이벤트가 아닌 화면에서 제목 자리를 덮음(D488)', () =>
     'runner_skill_top',
     'effect159_two_hints',
   ])('%s: 알리지 않는다', async (name) => {
-    for (const panel of PANELS)
-      expect(trainingCover(await frame(name, panel), profiles), `${panel}`).toBeNull();
+    for (const panel of PANELS) {
+      const info = await frame(name, panel);
+      expect(trainingCover(info, profiles), `${panel}`).toBeNull();
+      // 이벤트를 읽다가 패널을 편 채 넘어온 것이어도 같다
+      expect(trainingCover(info, profiles, 'event'), `${panel}`).toBeNull();
+    }
   });
   it('event132_title_covered: 캡처에 찍힌 패널과 버블 그대로 알린다', async () => {
     const info = await frame(
@@ -102,8 +114,26 @@ describe('이벤트가 아닌 화면에서 제목 자리를 덮음(D488)', () =>
   it.each(['event152_choice', 'event_support_sr', 'event_scenario', 'event_hint_hanshin'])(
     '%s: 진짜 이벤트는 알린다',
     async (name) => {
-      for (const panel of PANELS)
-        expect(trainingCover(await frame(name, panel), profiles), `${panel}`).toBe('event');
+      for (const panel of PANELS) {
+        const info = await frame(name, panel);
+        expect(trainingCover(info, profiles), `${panel}`).toBe('event');
+        expect(trainingCover(info, profiles, 'event'), `${panel}`).toBe('event');
+      }
+      // 화면을 알아보는 자리가 모두 덮이면 모른다: 읽던 이벤트는 잇고, 처음 보는 화면이면 알리지 않는다
+      const all = await frame(name, [0, 0, 0.95, 0.4]);
+      expect(trainingCover(all, profiles, 'event')).toBe('event');
+      expect(trainingCover(all, profiles)).toBeNull();
     },
   );
+});
+
+it('인자 화면을 보다가 패널을 펴도 [선택지 효과] 창으로 보지 않는다(D469의 회귀)', async () => {
+  // [선택지 효과] 창의 빨간 줄 자리(0.18), 인자 화면의 스탯 줄(0.24)과 탭(0.42)을 함께 덮는다
+  for (const y of [0.1, 0.13, 0.16]) {
+    const seen = await frames('factor153_mid', [], [[0.1, y, 0.85, 0.35]]);
+    expect(
+      seen.map((i) => i.kind),
+      `${y}`,
+    ).toEqual(['factor-detail', 'factor-detail']);
+  }
 });

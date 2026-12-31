@@ -81,6 +81,11 @@ export interface FrameInfo {
    * 하나만 맞은 것도 넣으므로 `blocked`보다 약한 근거다. 없으면 칸이 없다
    */
   partial?: ScreenKind[];
+  /**
+   * kind가 'other'이고 앱 오버레이가 있을 때만: 가리지 않은 탐침이 틀려 아닌 것이 분명한 화면 종류들(D488). 탐침이 모두 가린
+   * 종류는 `partial`에도 여기에도 없다. 영역 후보가 여럿이면 모두에서 아닌 것만 넣는다
+   */
+  ruledOut?: ScreenKind[];
   /** 개발용 판정 진단(IngestOptions.diagnostics일 때만): 화면 후보별 탐침 결과, 맞은 비율 순 최대 4개 */
   candidates?: ScreenCandidate[];
 }
@@ -244,6 +249,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         ...(occluded.length ? { occlusions: occluded } : {}),
         ...(pick.blocked ? { blocked: pick.blocked } : {}),
         ...(pick.partial ? { partial: pick.partial } : {}),
+        ...(pick.ruledOut ? { ruledOut: pick.ruledOut } : {}),
       };
     },
     async match(id, rect, kind, params, signal) {
