@@ -46,4 +46,15 @@ class FrameFlowTest {
         f.onPublished()
         assertFalse(f.stalledOnce(FrameFlow.STALL_MS * 2))
     }
+
+    @Test
+    fun `요청이 한 번도 없던 공유(폰 준비의 시험)는 멈춤으로 보지 않는다`() {
+        val f = FrameFlow()
+        f.reset(0)
+        repeat(100) { f.onPublished() }
+        assertFalse(f.stalledOnce(60_000))
+        f.onRequest(60_000)
+        repeat(FrameFlow.MIN_BACKLOG) { f.onPublished() }
+        assertTrue(f.stalledOnce(60_000 + FrameFlow.STALL_MS))
+    }
 }
