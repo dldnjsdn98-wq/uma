@@ -66,6 +66,7 @@ import {
   liveDiag,
   myEventIndex,
   paused,
+  ptSpent,
   screenKind,
   settings,
   state,
@@ -191,10 +192,13 @@ const snapshot = computed<OverlaySnapshot>(() =>
   overlaySnapshot({
     state: activeId.value ? state.value : null,
     live: live.value ? (paused.value ? 'paused' : 'on') : 'off',
-    idle: liveFound.value.running || state.value.ended,
+    // 안드로이드는 육성을 읽는 동안에도 가져오기가 함께 읽는다(D471)
+    idle: state.value.ended || (!live.value && liveFound.value.running),
     eventOnScreen: eventOnScreen.value,
-    cover: cover.value,
+    // 끝낸 육성에는 이벤트가 없다
+    cover: cover.value === 'event' && state.value.ended ? null : cover.value,
     carried: carriedNow.value,
+    ptSpent: ptSpent.value,
     events: deckEvents.value?.index ?? null,
     skills: skills.value,
     tiers: tiers.value,

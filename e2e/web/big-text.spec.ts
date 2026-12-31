@@ -89,7 +89,9 @@ test('덱의 펼친 추가 후보와 하단 탭이 화면 밖으로 나가거나
     .getByRole('main')
     .getByRole('button', { name: /^추가 후보/ })
     .click();
-  await expect(page.locator('.deck-line > .uma-btn').first()).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: '추가 후보' }).getByRole('button').first(),
+  ).toBeVisible();
   const size = () =>
     page.evaluate(() => {
       const bar = document.querySelector('.uma-shell-tabs')!;

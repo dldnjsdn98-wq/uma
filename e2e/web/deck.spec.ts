@@ -282,6 +282,29 @@ test.describe('인자작 덱', () => {
     await expect(drawer).toBeHidden();
   });
 
+  test('추가 후보의 스킬은 이름 길이와 상관없이 늘 같은 자리에서 시작한다(D477)', async ({
+    page,
+  }) => {
+    // 한 단으로 보이는 가장 넓은 폭쯤이라 짧은 이름 옆에는 스킬이 들어갈 자리가 있다
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm39', '한신');
+    await page.goto('./#/deck');
+    await page.getByRole('button', { name: '추가 후보' }).click();
+    const lines = page.getByRole('list', { name: '추가 후보' }).getByRole('listitem');
+    await expect(lines).not.toHaveCount(0);
+    const at = await lines.evaluateAll((all) =>
+      all.map((li) => {
+        const [name, skills] = ['.uma-btn', '.deck-chips'].map((s) =>
+          li.querySelector(s)!.getBoundingClientRect(),
+        );
+        return { x: Math.round(skills!.left), below: skills!.top >= name!.bottom };
+      }),
+    );
+    expect(new Set(at.map((a) => a.x)).size).toBe(1);
+    expect(at.every((a) => a.below)).toBe(true);
+  });
+
   test('본육성에서 얻는 스킬을 빼고 추천하고, 다시 넣거나 끌 수 있다 @phone', async ({ page }) => {
     await page.goto('./#/goal');
     await saveNewGoal(page, 'cm39', '한신');

@@ -17,10 +17,16 @@ data class OutlineShape(val target: Box, val color: Int, val label: String, val 
 
     val lines get() = listOf(top, bottom, left, right)
 
+    private fun touches(b: Box) = (listOf(target, tag) + lines).any { it.x < b.x + b.w && b.x < it.x + it.w && it.y < b.y + b.h && b.y < it.y + it.h }
+
     companion object {
         private const val TAG_FROM = 0.62
         private const val TAG_TO = 0.72
         private const val TAG_HEIGHT = 0.25
+
+        /** [panel](펼친 패널)과 겹치지 않는 것만. 테두리 창은 패널보다 위에 있어 그대로 두면 패널의 글 위에 그려진다(D482) */
+        fun outside(shapes: List<OutlineShape>, panel: Box?): List<OutlineShape> =
+            if (panel == null) shapes else shapes.filterNot { it.touches(panel) }
 
         /**
          * tagW×tagH: 표시 칸의 알맞은 크기. 자리가 작으면 그 안으로 줄인다.

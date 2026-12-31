@@ -82,6 +82,8 @@ export interface LiveSession {
   source: FrameSource;
   pipeline: CapturePipeline;
   keeper: FrameKeeper;
+  /** 목록을 비운 뒤: 연결은 두고 지금까지 읽은 것을 잊는다 */
+  forget(): void;
 }
 
 export const session = signal<LiveSession | null>(null);
@@ -175,12 +177,17 @@ let lastPreviewAt = -Infinity;
 let lastPickLine: string | null = null;
 /** startLive 호출 순번(겹친 호출 중 마지막 것만 산다) */
 let generation = 0;
+/** 인자의 줄과 사람을 구별하는 번호. 연결하거나 목록을 비울 때마다 새로 매긴다 */
+let marks = 0;
+/** 마지막으로 읽은 본인(FactorOwner.id). 버블에 이름을 낼 때 쓴다 */
+export const viewing = signal<string | null>(null);
 
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {
   stopLive(); // 이전 세션을 끝내고 순번을 올린다
   forgetSaved();
   const gen = ++generation;
+  let mark = ++marks;
   syncThreshold();
   const assetBase = absoluteAssetBase(ASSET_BASE);
   const registry = createRecognizerRegistry();
@@ -214,7 +221,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     onEvent(e) {
       // 끊은 연결이 늦게 낸 회차를 새 연결의 것과 섞지 않는다
       if (e.type === 'factor-reroll' && session.value?.source !== source) return;
-      onEvent(ofConnection(gen, e));
+      onEvent(ofConnection(mark, e));
     },
     async beforeIngest(frame) {
       // 녹화 영상에는 [지금 화면 저장]이 없다
@@ -256,7 +263,15 @@ export async function startLive(source: FrameSource): Promise<void> {
   if (clockTimer) clearInterval(clockTimer);
   clockTimer = setInterval(() => (clock.value = Date.now()), 1000);
   batch(() => {
-    session.value = { source, pipeline, keeper };
+    session.value = {
+      source,
+      pipeline,
+      keeper,
+      forget() {
+        mark = ++marks;
+        pipeline.forget(['factor-reroll']);
+      },
+    };
     paused.value = false;
     ended.value = null;
     frames.value = 0;
@@ -291,7 +306,7 @@ function onSourceEnded(source: FrameSource, reason: 'stopped' | 'ended' | 'error
   ended.value = reason === 'error' ? 'error' : 'ended';
 }
 
-/** 인자의 줄과 사람 번호는 연결마다 처음부터 다시 매겨진다. 앞의 연결에서 남은 줄과 섞이지 않게 구별한다 */
+/** 인자의 줄과 사람 번호는 연결하거나 목록을 비울 때마다 처음부터 다시 매겨진다. 앞의 줄과 섞이지 않게 구별한다 */
 export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent {
   if (e.type !== 'factor') return e;
   const mark = (id: string) => `${gen}:${id}`;
@@ -308,7 +323,8 @@ export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent
   };
 }
 
-function onEvent(e: RecognitionEvent): void {
+/** 인식 사건 하나를 목록에 넣는다(연결의 파이프라인이 부른다) */
+export function onEvent(e: RecognitionEvent): void {
   if (e.type === 'screen') {
     screenKind.value = e.kind;
     if (e.kind !== 'factor-reroll') leaveReroll();
@@ -318,6 +334,8 @@ function onEvent(e: RecognitionEvent): void {
     onReroll(e);
     return;
   }
+  if (e.type === 'factor' && e.owner && e.owner.role !== 'ancestor')
+    viewing.value = e.owner.self ?? e.owner.id;
   live.value = applyEvent(live.value, e);
 }
 
@@ -360,9 +378,14 @@ export async function saveScreen(): Promise<SnapshotResult> {
   return keeper.save((image) => intents.send('screens.add', { image, name: m.live.snapshot.name }));
 }
 
+/**
+ * 목록과 저장한 기억을 비운다. 연결은 그대로 두고(D480), 지금 화면부터 다시 읽는다: 인식기는 이미 낸 줄을 다시 내지 않으므로
+ * 함께 잊게 한다. 재획득 회차는 따로 비우는 목록이라 남긴다
+ */
 export function resetLive(): void {
-  stopLive();
+  session.value?.forget();
   forgetSaved();
+  viewing.value = null;
   live.value = emptyLive(live.value.threshold);
 }
 

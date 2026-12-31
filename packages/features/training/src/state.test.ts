@@ -1643,6 +1643,63 @@ describe('시작 화면을 본 뒤에는 한 턴만 되돌아가도 새 육성(D
   });
 });
 
+describe('스킬을 배운 뒤의 스킬 Pt(D483)', () => {
+  it('다시 읽기 전에는 배우기 전의 값이라고 구별하고, 읽으면 푼다', async () => {
+    const hud = (skillPt: number, at: number, agree = 2, key = 'c1:h1') =>
+      S.append(
+        {
+          kind: 'hud',
+          dateText: '클래식급 4월 전반',
+          turnsLeft: 12,
+          stats: [300, 200, 250, 150, 220],
+          skillPt,
+          moodText: null,
+          energy: 80,
+          agree: { stats: [2, 2, 2, 2, 2], skillPt: agree },
+        },
+        key,
+        at,
+      );
+    const skill = (key: string, at: number) =>
+      S.append(
+        { kind: 'skill-seen', name: '외장 탱크', hintLv: null, cost: null, acquired: true },
+        key,
+        at,
+      );
+    await S.startSession({});
+    hud(305, 1000);
+    expect(S.ptSpent.value).toBe(false);
+    // 스킬 화면에서 전에 배운 것을 본 것뿐이다
+    skill('c1:k1:0', 2000);
+    expect(S.ptSpent.value).toBe(false);
+    skill('c1:learned1:0', 3000);
+    expect(S.ptSpent.value).toBe(true);
+    // 육성 화면으로 왔지만 Pt가 가려져 있다
+    hud(305, 4000, 0);
+    expect(S.ptSpent.value).toBe(true);
+    hud(145, 5000);
+    expect(S.ptSpent.value).toBe(false);
+    // 크게 준 값을 한 번 읽어 아직 받아들이지 않았으면 앞의 값이 보인다. 옛 턴을 고쳐도 지금 값은 그대로다
+    skill('c1:learned2:0', 5100);
+    hud(1, 5200, 1, 'c2:h1');
+    expect(S.state.value.turns.at(-1)?.skillPt).toBe(145);
+    S.setTurn(20, [1, 2, 3, 4, 5], 50);
+    expect(S.ptSpent.value).toBe(true);
+    // 다른 기록의 값과 섞이지 않는다
+    const id = S.activeId.value!;
+    await S.startSession({});
+    hud(900, 5300);
+    expect(S.ptSpent.value).toBe(false);
+    await S.openSession(id);
+    expect(S.ptSpent.value).toBe(true);
+    hud(100, 5400, 2, 'c2:h1');
+    expect(S.ptSpent.value).toBe(false);
+    // 다시 가려져도 읽은 값이다
+    hud(100, 6000, 0, 'c2:h1');
+    expect(S.ptSpent.value).toBe(false);
+  });
+});
+
 describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
   it('몇 프레임 이어지면 알리고, 보던 선택지는 그대로 둔다. 육성 화면을 보기 전에는 알리지 않는다', async () => {
     const W = await import('./frame-watch.ts');
@@ -1660,6 +1717,27 @@ describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
     for (let i = 0; i < 3; i++) W.watchFrame('other', null);
     expect(W.cover.value).toBeNull();
     expect(W.eventHeld.value).toBe(false);
+    W.stopFrameWatch();
+  });
+
+  it('육성을 하는 중에만 알린다: 육성 시작 화면이나 육성 밖의 화면에서 이어졌으면 아니다(D481)', async () => {
+    const W = await import('./frame-watch.ts');
+    const covered = (...before: Parameters<typeof W.watchFrame>[0][]) => {
+      W.stopFrameWatch();
+      for (const kind of before) W.watchFrame(kind, null);
+      for (let i = 0; i < 5; i++) W.watchFrame('other', 'event');
+      return W.cover.value;
+    };
+    // 앞 육성이 끝나고 다음 육성의 카드를 고르다 시작을 확인하는 화면
+    expect(covered('training-hud', 'other', 'training-start')).toBeNull();
+    expect(covered('training-hud', 'training-skills', 'factor-detail')).toBeNull();
+    expect(covered('training-start', 'owned-cards')).toBeNull();
+    // 이벤트가 뜰 때부터 제목이 덮여 있었다
+    expect(covered('training-start', 'training-hud')).toBe('event');
+    expect(covered('training-hud', 'other', 'other', 'other')).toBe('event');
+    expect(covered('training-event')).toBe('event');
+    // 덮인 확인 창이 서포트 상세로 읽혀도 육성 중이다
+    expect(covered('training-hud', 'support-detail')).toBe('event');
     W.stopFrameWatch();
   });
 

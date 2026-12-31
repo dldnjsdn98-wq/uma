@@ -37,8 +37,10 @@ export interface LiveRerollPick {
 }
 
 export interface LiveOwn {
-  /** 우마무스메 이름. 모르거나 여러 개체를 열어 봤으면 null */
+  /** 우마무스메 이름. 여럿이면 마지막으로 본 개체의 것이고, 모르면 null */
   name: string | null;
+  /** 함께 저장할(저장한) 다른 본인 개체 수. 없으면 싣지 않는다 */
+  others?: number;
   /** 저장하면 들어갈 인자 수 */
   ready: number;
   /** 확실하지 않아 저장에 들어가지 않는 줄 수. 저장은 할 수 있다 */

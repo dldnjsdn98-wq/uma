@@ -108,6 +108,7 @@ object OverlayController {
             panelMarginPx = e?.screen?.dp(PanelWindow.TOP_MARGIN_DP) ?: 0,
             panelAlpha = panel?.let { it.params.alpha * it.root.alpha } ?: 1f,
         )
+        OutlineOverlay.panelMoved()
     }
 
     /** 바꾼 params를 떠 있는 창에 반영한다. 시스템이 창을 먼저 떼어 냈으면 넘어간다: detachWatcher가 곧 정리한다 */

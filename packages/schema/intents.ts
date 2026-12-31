@@ -108,7 +108,7 @@ export type IntentMap = {
    * 방금 `factors.addIndividual`로 등록한 개체 되돌리기. 받는 쪽: factors — T12, 보내는 쪽: import(T04)
    * - 이번 실행에서 등록했고 그 뒤로 한 번도 저장하지 않은 개체만 지운다. 이미 없으면 `removed: true`.
    * - 지우지 않고 `removed: false`: 직접 등록한 개체, 저장한 개체, 키운 정보가 연결된 개체, 다른 개체의 부모,
-   *   편집기나 임시 입력에 있는 개체, 다른 기능이 쓰고 있다고 알린 개체(`keepIndividualsUsed`), 앱을 다시 켠 뒤.
+   *   편집기나 임시 입력에서 고치는 중인 개체(열어 보기만 했으면 지우고 화면이 다시 읽는다), 다른 기능이 쓰고 있다고 알린 개체(`keepIndividualsUsed`), 앱을 다시 켠 뒤.
    * - 사진은 이 개체의 참조만 놓는다. 화면은 옮기지 않는다.
    */
   'factors.undoAddIndividual': {

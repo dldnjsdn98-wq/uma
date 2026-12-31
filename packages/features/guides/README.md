@@ -235,6 +235,7 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
 | `data.ts`            | `client.guides()`·대회·카탈로그 로딩                                                                   |
 | `GuidesPage.tsx`     | 목록 화면                                                                                              |
 | `SkillList.tsx`      | 스킬 목록(이유 한 줄, 어긋남 배지, 앞 5개만 펼침)                                                      |
+| `CheckedAt.tsx`      | 확인한 날(줄이 바뀌어도 날짜는 갈라지지 않는다)                                                        |
 | `GuideDrawer.tsx`    | 상세 패널                                                                                              |
 | `ScenarioTab.tsx`    | 시나리오 기믹 화면(GDE-04)                                                                             |
 | `GimmickEditor.tsx`  | 기믹 편집 패널                                                                                         |

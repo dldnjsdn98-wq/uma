@@ -583,6 +583,34 @@ describe('등록한 개체 되돌리기와 바꾸기', () => {
     expect(await deps.raisings.get(gone)).toBeUndefined();
   });
 
+  it('임시 입력이 저장된 것과 같으면 손대지 않은 것으로 보고, 지우거나 바꿀 때 함께 비운다(D479)', async () => {
+    const { media, deps, add, undo } = await world();
+    const a = await media.put(png('a'), { owner: 'screens:x' });
+    const draftOf = async () => (await deps.draft.get()).individual;
+    const same = async (id: string) => saveDraft(deps, (await deps.individuals.get(id))!);
+    const id = await add([a.id]);
+    await same(id);
+    expect(await replace(deps, id, ['파워'])).toBe('replaced');
+    expect(await draftOf()).toBeNull();
+    await same(id);
+    // 임시 입력을 열어 두었거나 영수증을 기다리면 쓰는 중이다
+    const close = holdOpen('draft');
+    expect(await undo(id)).toBe(false);
+    close();
+    await saveDraft(deps, (await deps.individuals.get(id))!, { receipts: true });
+    expect(await undo(id)).toBe(false);
+    await clearDraft(deps);
+    await same(id);
+    expect(await undo(id)).toBe(true);
+    expect(await draftOf()).toBeNull();
+    expect((await media.info(a.id))?.owners).toEqual(['screens:x']);
+    // 다른 개체의 임시 입력은 그대로 둔다
+    const [x, y] = [await add(), await add()];
+    await same(y);
+    expect(await undo(x)).toBe(true);
+    expect((await draftOf())?.id).toBe(y);
+  });
+
   it('편집기·임시 입력에 있거나 다른 기능이 쓰면 지우지 않고, 놓으면 지운다', async () => {
     const { deps, add, undo } = await world();
     const id = await add();
@@ -590,7 +618,7 @@ describe('등록한 개체 되돌리기와 바꾸기', () => {
     close[0]!();
     expect(await undo(id)).toBe(false);
     close[1]!();
-    await saveDraft(deps, (await deps.individuals.get(id))!);
+    await saveDraft(deps, { ...(await deps.individuals.get(id))!, memo: '고침' });
     expect(await undo(id)).toBe(false);
     await clearDraft(deps);
     const off = keepIndividualsUsed(async (x) => x === id);

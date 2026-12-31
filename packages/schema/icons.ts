@@ -48,6 +48,9 @@ export const ICON_NAMES = [
   'plus',
   'minus',
   'trash',
+  /** 되돌리기 · 다시 실행(이전·다음으로 옮기는 chevron과 다르다) */
+  'undo',
+  'redo',
   'chevron-left',
   'chevron-right',
   'chevron-down',

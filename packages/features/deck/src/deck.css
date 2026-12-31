@@ -85,6 +85,8 @@
   gap: var(--uma-space-2);
   padding: var(--uma-space-2) 0;
 }
+/* 카드 이름 아래에 스킬: 이름 길이와 상관없이 스킬이 늘 같은 자리에서 시작한다(D477) */
+.deck-extra,
 .deck-bonus-line {
   display: flex;
   flex-direction: column;

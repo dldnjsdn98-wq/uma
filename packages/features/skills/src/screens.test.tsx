@@ -277,6 +277,74 @@ describe('터치로 읽는 설명(D63)', () => {
   });
 });
 
+describe('누른 줄의 자리(D475)', () => {
+  const abc = buildSkillIndex(
+    file(['가 스킬', '나 스킬', '다 스킬'].map((n, i) => item(`${i + 1}`, n))),
+    file([]),
+  );
+  const names = () =>
+    [...document.querySelectorAll('[data-row] .skills-name')].map((e) => e.textContent);
+  const starAt = (i: number) =>
+    document.querySelectorAll('[data-row]')[i]!.querySelector<HTMLElement>('button')!;
+  const requiredAt = (i: number) =>
+    document.querySelectorAll('[data-row]')[i]!.querySelector<HTMLElement>('input')!;
+  beforeEach(() => {
+    load.loadSkillsData.mockResolvedValue({ index: abc, competitions: [competition] });
+  });
+
+  it.each([
+    ['별', starAt, 'bookmarks'],
+    ['필수', requiredAt, 'required'],
+  ] as const)('%s: 같은 자리를 두 번 누르면 원래대로 돌아온다', async (_, at, key) => {
+    render(<SkillsPage {...props} />);
+    await screen.findByText('다 스킬');
+    fireEvent.click(at(2));
+    await waitFor(() => expect(prefs.value.value.base[key]).toEqual(['3']));
+    await act(async () => {});
+    expect(names()).toEqual(['가 스킬', '나 스킬', '다 스킬']);
+    fireEvent.click(at(2));
+    await waitFor(() => expect(prefs.value.value.base[key]).toEqual([]));
+    expect(names()).toEqual(['가 스킬', '나 스킬', '다 스킬']);
+  });
+
+  it('검색을 바꾸거나 화면을 다시 열면 새 순서로 정렬한다', async () => {
+    const first = render(<SkillsPage {...props} />);
+    await screen.findByText('다 스킬');
+    fireEvent.click(starAt(2));
+    await waitFor(() => expect(prefs.value.value.base.bookmarks).toEqual(['3']));
+    const box = screen.getByRole('searchbox', { name: '스킬 검색' });
+    fireEvent.input(box, { target: { value: '스킬' } });
+    await waitFor(() => expect(names()).toEqual(['다 스킬', '가 스킬', '나 스킬']));
+    fireEvent.click(starAt(2));
+    await waitFor(() => expect(prefs.value.value.base.bookmarks).toEqual(['3', '2']));
+    expect(names()).toEqual(['다 스킬', '가 스킬', '나 스킬']);
+    fireEvent.input(box, { target: { value: '' } });
+    await waitFor(() => expect(names()).toEqual(['나 스킬', '다 스킬', '가 스킬']));
+    fireEvent.click(starAt(0));
+    await waitFor(() => expect(prefs.value.value.base.bookmarks).toEqual(['3']));
+    first.unmount();
+    render(<SkillsPage {...props} />);
+    await screen.findByText('다 스킬');
+    expect(names()).toEqual(['다 스킬', '가 스킬', '나 스킬']);
+  });
+
+  it('북마크, 필수만 볼 때 별을 꺼도 줄이 남고, 필터를 다시 켜면 빠진다', async () => {
+    await prefs.update((p) => ({ ...p, base: { bookmarks: ['1', '2'], required: [] } }));
+    render(<SkillsPage {...props} />);
+    const chip = await screen.findByRole('button', { name: /^북마크, 필수/ });
+    fireEvent.click(chip);
+    await waitFor(() => expect(names()).toEqual(['가 스킬', '나 스킬']));
+    fireEvent.click(starAt(0));
+    await waitFor(() => expect(chip.textContent).toBe('북마크, 필수1'));
+    expect(names()).toEqual(['가 스킬', '나 스킬']);
+    expect(starAt(0).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(chip);
+    fireEvent.click(chip);
+    await waitFor(() => expect(names()).toEqual(['나 스킬']));
+    fireEvent.click(chip);
+  });
+});
+
 describe('판정을 다시 하지 않는 때(D263)', () => {
   it('북마크나 필수를 누르면 표시만 바뀐다', async () => {
     render(<SkillsPage {...props} />);

@@ -10,11 +10,14 @@ vi.mock('@uma/feature-import/selectors', async () => {
   const s = signal(found.value);
   const st = signal<unknown>({ running: false });
   const kind = signal<string | null>(null);
+  const epoch = signal(0);
   return {
     liveScreen: kind,
     __screen: (v: string | null) => (kind.value = v),
     liveFound: s,
     liveStatus: st,
+    liveEpoch: epoch,
+    __clear: () => void epoch.value++,
     __set: (v: { running: boolean; count: number }) => (s.value = v),
     __status: (v: unknown) => (st.value = v),
   };
@@ -30,12 +33,13 @@ vi.mock('@uma/runtime', () => ({
 
 const { ownOutcome, badgeText, panelIntent, syncColorMode, wireBubble } =
   await import('./bubble.ts');
-const { LEFT_MS } = await import('./training-now.ts');
+const { AWAY_MS } = await import('./training-now.ts');
 const { eventOnScreen } = await import('./event-on-screen.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
   __status: (v: unknown) => void;
   __screen: (v: string | null) => void;
+  __clear: () => void;
 };
 
 describe('badgeText', () => {
@@ -107,17 +111,30 @@ describe('육성 화면을 읽는 동안(T28 G3·G4)', () => {
     training();
     sel.__screen('owned-cards');
     expect([badge(), card()]).toEqual(['31', undefined]);
-    // 오래 못 알아보면 육성을 나간 것이다. 일시 정지한 동안은 세지 않는다
+    // 모르는 화면이 길게 이어져도 육성으로 둔다(D470). 나가서 인자 화면을 보면 숫자로 돌아온다
     sel.__screen('training-hud');
     sel.__screen('other');
     sel.__screen(null);
-    vi.advanceTimersByTime(LEFT_MS * 2);
-    expect(badge()).toBeNull();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect([badge(), card()]).toEqual([null, true]);
     sel.__screen('other');
-    vi.advanceTimersByTime(LEFT_MS);
-    expect(badge()).toBe('31');
+    vi.advanceTimersByTime(AWAY_MS);
+    expect(badge()).toBeNull();
+    sel.__screen('factor-detail');
+    expect([badge(), card()]).toEqual(['31', undefined]);
+    // 이벤트의 창이 인자 화면으로 읽혀도 그대로다(D469)
+    sel.__screen('training-event');
+    sel.__screen('factor-detail');
+    expect([badge(), card()]).toEqual([null, true]);
     sel.__screen('training-hud');
     training(null, 'off');
+    expect(badge()).toBe('31');
+    // 끊었다가 다시 연결하면 앞의 육성을 잊는다
+    training();
+    expect(badge()).toBeNull();
+    sel.__screen(null);
+    sel.__set({ running: false, count: 0 });
+    sel.__set({ running: true, count: 31 });
     expect(badge()).toBe('31');
     sel.__screen(null);
     sel.__set({ running: false, count: 0 });
@@ -253,6 +270,28 @@ describe('버블에서 본인 인자 저장·되돌리기(T19b)', () => {
     sel.__set({ running: true, count: 0 });
     sel.__set({ running: false, count: 0 });
     expect(ownOutcome.value).toBeNull();
+  });
+
+  it('목록을 비우면 앞의 결과를 거두고, 비우기 전에 누른 저장의 결과도 남기지 않는다(D480)', async () => {
+    const overlay = { show: async () => true, setBadge: async () => {} };
+    wireBubble({ overlay } as unknown as AndroidBridge, {} as Platform);
+    own(3);
+    answer.next = async () => ({ saved: 0, individualIds: [], edited: true });
+    await press('imports-apply');
+    const { id } = ownOutcome.value!;
+    sel.__clear();
+    expect(ownOutcome.value).toBeNull();
+    let done: (v: unknown) => void = () => {};
+    answer.next = () => new Promise((r) => (done = r));
+    const late = press('imports-apply');
+    sel.__clear();
+    done({ saved: 3, individualIds: ['a'] });
+    await late;
+    expect(ownOutcome.value).toBeNull();
+    // 번호는 이어진다: 카드가 앞서 닫은 결과와 헷갈리지 않게
+    answer.next = async () => ({ saved: 3, individualIds: ['b'] });
+    await press('imports-apply');
+    expect(ownOutcome.value!.id).toBeGreaterThan(id);
   });
 
   it('기다리는 사이 인식을 끝내면 늦은 결과를 남기지 않고, 다음에는 다시 누를 수 있다(D457)', async () => {

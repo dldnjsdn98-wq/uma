@@ -12,7 +12,7 @@ import { effect, signal } from '@preact/signals';
 import type { AndroidBridge, Platform, PlatformOverlay } from '@uma/platform';
 import { intents } from '@uma/runtime';
 import type { ColorMode } from '@uma/ui';
-import { liveFound, liveScreen, liveStatus } from '@uma/feature-import/selectors';
+import { liveEpoch, liveFound, liveScreen, liveStatus } from '@uma/feature-import/selectors';
 import { eventOnScreen } from './event-on-screen.ts';
 import type { OwnOutcome } from './overlay/protocol.ts';
 import { trainingNow } from './training-now.ts';
@@ -20,6 +20,8 @@ import { trainingNow } from './training-now.ts';
 /** 버블에서 마지막으로 저장하거나 되돌린 결과. 가져오기 카드가 보인다 */
 export const ownOutcome = signal<OwnOutcome | null>(null);
 let working = false;
+/** 결과 번호. 결과를 지운 뒤에도 이어서 매긴다: 카드가 닫은 결과를 번호로 기억한다 */
+let outcomes = 0;
 
 /** 육성 패널 단추 이름의 한도. 뒤에 대상 id가 붙을 수 있다 */
 const ACTION_MAX = 200;
@@ -32,11 +34,13 @@ async function settle(
   if (working) return;
   working = true;
   try {
-    const id = (ownOutcome.value?.id ?? 0) + 1;
+    const epoch = liveEpoch.value;
     const skipped = did === 'apply' ? (liveStatus.value.own?.check ?? 0) : 0;
     const done = await run().catch(() => ({ ok: false }));
     // 기다리는 사이 인식을 끝냈으면 결과를 보일 카드가 없다(D457)
-    if (!liveStatus.value.running) return;
+    // 목록을 비웠으면 그 결과는 지금 목록의 것이 아니다(D480)
+    if (!liveStatus.value.running || epoch !== liveEpoch.value) return;
+    const id = ++outcomes;
     ownOutcome.value = {
       ...{ id, did, ok: true, count: 0, skipped, partial: false, edited: false, kept: 0 },
       ...done,
@@ -142,6 +146,10 @@ export function wireBubble(
 
   let announced = false;
   effect(() => {
+    void liveEpoch.value;
+    ownOutcome.value = null;
+  });
+  effect(() => {
     const { running, count } = liveFound.value;
     if (!running) {
       announced = false;
@@ -157,6 +165,9 @@ export function wireBubble(
     render();
   });
   effect(() => training.screen(liveScreen.value));
+  effect(() => {
+    if (!liveFound.value.running) training.reset();
+  });
 
   let collapseTimer: ReturnType<typeof setTimeout> | undefined;
   const alertEvent = () => {

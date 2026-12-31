@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { useMemo } from 'preact/hooks';
+import { useMemo, useRef } from 'preact/hooks';
 import type { FeaturePageProps } from '@uma/schema';
 import { intents, navigate, persisted, todayKst, useLoad } from '@uma/runtime';
 import {
@@ -21,6 +21,7 @@ import {
   DEFAULT_FILTERS,
   filterRows,
   judgeRows,
+  keepOrder,
   withMarks,
   type RacePrefs,
   type RowFilters,
@@ -55,14 +56,18 @@ function SkillsTab({ data }: { data: SkillsData }) {
   const goalMarks = activeGoalMarks.value;
   const marks = useMemo(() => effectiveMarks(p, goalMarks), [p, goalMarks]);
   const goalId = goalMarks?.goalId ?? null;
-  const toggleBookmark = (id: string, on: boolean) =>
+  const toggleBookmark = (id: string, on: boolean) => {
+    holdOrder();
     prefs.update((cur) => setBookmark(cur, goalId, id, on)).catch(() => toast.error(m.saveFailed));
+  };
   // 목표가 있으면 필수는 목표의 것(goal.setSkillRequired), 없으면 도감의 기본 세트
-  const toggleRequired = (id: string, on: boolean) =>
+  const toggleRequired = (id: string, on: boolean) => {
+    holdOrder();
     (goalId
       ? intents.send('goal.setSkillRequired', { goalId, skillId: id, required: on })
       : prefs.update((cur) => setBaseRequired(cur, id, on))
     ).catch(() => toast.error(m.saveFailed));
+  };
 
   const goal = activeGoalProfile.value;
   // 북마크나 필수를 고쳐도 다시 판정하지 않게 대회 설정만, 그것도 내용으로 견준다(D263).
@@ -84,7 +89,19 @@ function SkillsTab({ data }: { data: SkillsData }) {
   const judged = useMemo(() => (race ? judgeRows(data.index, race) : []), [data, race]);
   const rows = useMemo(() => withMarks(judged, marks, values), [judged, marks, values]);
   const f = filters.value;
-  const visible = useMemo(() => filterRows(rows, f), [rows, f]);
+  // 별이나 필수를 누르면 그때 보이던 순서를 붙잡아, 줄이 손가락 아래에서 옮겨 가거나 사라지지 않게 한다(D475).
+  // 필터, 정렬, 대회, 목표를 바꾸거나 화면을 다시 열면 새로 정렬한다
+  const orderKey = useMemo(() => JSON.stringify([f, goalId, race]), [f, goalId, race]);
+  const held = useRef<{ key: string; ids: string[] } | null>(null);
+  if (held.current?.key !== orderKey) held.current = null;
+  const heldIds = held.current?.ids;
+  const visible = useMemo(
+    () => (heldIds ? keepOrder(rows, heldIds) : filterRows(rows, f)),
+    [rows, f, heldIds],
+  );
+  const holdOrder = () => {
+    held.current ??= { key: orderKey, ids: visible.map((r) => r.id) };
+  };
   const goalStatus = goalProfileStatus.value;
   // 목표가 있는데 프로필이 아직 없으면 임시 선택으로 판정하지 않는다
   if (!goal && goalStatus === 'loading')
@@ -103,8 +120,8 @@ function SkillsTab({ data }: { data: SkillsData }) {
     );
   if (!race) return <EmptyState title={m.loadFailed} />;
   const columns = skillColumns({
-    onBookmark: (id, on) => void toggleBookmark(id, on),
-    onRequired: (id, on) => void toggleRequired(id, on),
+    onBookmark: toggleBookmark,
+    onRequired: toggleRequired,
   });
   const selectedRow = selected.value ? (rows.find((r) => r.id === selected.value) ?? null) : null;
 

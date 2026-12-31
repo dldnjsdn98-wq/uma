@@ -3,7 +3,7 @@ import { CourseRail, Panel, Stat, StatRow } from '@uma/ui';
 import { m } from './messages.ts';
 import { fmtNum } from './model.ts';
 import { carriedNow } from './overlay-state.ts';
-import { state } from './state.ts';
+import { ptSpent, state } from './state.ts';
 
 /** 패널이 가려 앞 턴에서 이어 온 값(D350) */
 const old = (carried?: boolean) => (carried ? { hint: m.carried.label } : {});
@@ -29,7 +29,7 @@ export function TurnStats() {
           value={fmtNum(t.skillPt)}
           unit="Pt"
           accent
-          {...old(carried?.skillPt)}
+          {...(ptSpent.value ? { hint: m.carried.spent } : old(carried?.skillPt))}
         />
         <Stat label="의욕" value={t.mood ? m.mood[t.mood] : '—'} />
       </StatRow>
