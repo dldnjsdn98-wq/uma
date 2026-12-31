@@ -68,6 +68,10 @@ vi.mock('@uma/feature-shell/selectors', async (orig) => {
   const real = await orig<typeof ShellNs>();
   return { ...real, appSettings: signal({ ...real.appSettings.value, showPreview: false }) };
 });
+vi.mock('@uma/feature-import/selectors', async (orig) => {
+  const { signal } = await import('@preact/signals');
+  return { ...(await orig<object>()), liveFound: signal({ running: false, count: 0 }) };
+});
 vi.mock('@uma/feature-goal/selectors', async () => {
   const { signal } = await import('@preact/signals');
   return { activeGoalProfile: signal(null), goalList: signal([]) };
@@ -688,6 +692,38 @@ describe('오버레이·버블', () => {
     expect(snap.wait).toBe('press');
     expect(card.querySelector('h1')!.textContent).toBe(m.advice.say.wait.press);
     expect(card.textContent).toContain('스피드가 가장 모자라요');
+  });
+  describe('가져오기가 같은 화면을 함께 읽는 동안(안드로이드, D471)', () => {
+    let importing: Signal<{ running: boolean; count: number }>;
+    beforeEach(async () => {
+      const { liveFound } = await import('@uma/feature-import/selectors');
+      importing = liveFound as typeof importing;
+      importing.value = { running: true, count: 0 };
+    });
+    afterEach(() => void (importing.value = { running: false, count: 0 }));
+    const title = () => {
+      cleanup();
+      render(<OverlayView snap={published.at(-1)!} clickThrough={false} />);
+      return screen.queryByRole('heading', { level: 1 })?.textContent ?? null;
+    };
+
+    it('육성을 읽는 중이면 훈련을 눌러 보라고 한다', () => {
+      expect(title()).toBe(m.advice.say.wait.press);
+    });
+    it('가져오기만 쓰는 중이거나 끝난 육성이면 눌러 보라고도, 연결하라고도 하지 않는다', () => {
+      S.stopLive();
+      expect(title()).toBeNull();
+      // 가져오기가 끝나면 전처럼 연결하라고 한다
+      importing.value = { running: false, count: 0 };
+      expect(title()).toBe(m.panel.off);
+      importing.value = { running: true, count: 0 };
+      S.endSession();
+      expect(title()).toBeNull();
+    });
+    it('육성을 끝냈으면 연결이 남아 있어도 말하지 않는다', () => {
+      S.endSession();
+      expect(title()).toBeNull();
+    });
   });
   it('추천이 없으면 칸도 자리도 없다(옛 값도 그대로 그린다)', () => {
     S.endSession();
