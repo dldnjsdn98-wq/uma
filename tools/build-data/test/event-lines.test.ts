@@ -140,6 +140,15 @@ describe('생성 데이터', () => {
     ]);
   });
 
+  it('30186의 선택지 문구는 게임 표기다(D485)', () => {
+    const e = file('30186').find((x) => x.nameKo === '강한 그릇에 강한 마음')!;
+    expect(e.id).toBe('s30186-ad30dd59');
+    expect(e.choices.map((c) => c.label)).toEqual([
+      '싸움으로 번지지 않아서 다행이야…',
+      '자제력이 대단한걸',
+    ]);
+  });
+
   it('몸조심!은 갈래마다 받는 것이 다르다(D401)', () => {
     const common = readJson<TrainingEventsCommonFile>(path.join(GENERATED, 'events/common.json'));
     const lose = (value: number) => [
