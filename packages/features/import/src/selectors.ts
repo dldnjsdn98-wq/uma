@@ -21,7 +21,7 @@ import {
 } from './live-state.ts';
 import { catalog } from './catalog.ts';
 import { ownFactors } from './live-review.ts';
-import { undoable } from './live-saved.ts';
+import { savedEpoch, undoable } from './live-saved.ts';
 import { rerollPick, rerollStatus } from './reroll-state.ts';
 import { diagText } from '@uma/capture';
 import { staleNote, toLiveStatus, type LiveOwn, type LiveStatus } from './live-status.ts';
@@ -39,6 +39,9 @@ export const liveFound = computed<LiveFound>(() => {
   const s = summary.value;
   return { running: session.value !== null, count: s.cards + s.supports + s.factors };
 });
+
+/** 목록을 비우거나 새로 연결할 때마다 바뀐다. 앞에서 저장한 결과를 거둘 때 쓴다 */
+export const liveEpoch = computed<number>(() => savedEpoch());
 
 export type LiveScreen = ScreenKind;
 

@@ -10,11 +10,14 @@ vi.mock('@uma/feature-import/selectors', async () => {
   const s = signal(found.value);
   const st = signal<unknown>({ running: false });
   const kind = signal<string | null>(null);
+  const epoch = signal(0);
   return {
     liveScreen: kind,
     __screen: (v: string | null) => (kind.value = v),
     liveFound: s,
     liveStatus: st,
+    liveEpoch: epoch,
+    __clear: () => void epoch.value++,
     __set: (v: { running: boolean; count: number }) => (s.value = v),
     __status: (v: unknown) => (st.value = v),
   };
@@ -36,6 +39,7 @@ const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
   __status: (v: unknown) => void;
   __screen: (v: string | null) => void;
+  __clear: () => void;
 };
 
 describe('badgeText', () => {
@@ -253,6 +257,28 @@ describe('버블에서 본인 인자 저장·되돌리기(T19b)', () => {
     sel.__set({ running: true, count: 0 });
     sel.__set({ running: false, count: 0 });
     expect(ownOutcome.value).toBeNull();
+  });
+
+  it('목록을 비우면 앞의 결과를 거두고, 비우기 전에 누른 저장의 결과도 남기지 않는다(D480)', async () => {
+    const overlay = { show: async () => true, setBadge: async () => {} };
+    wireBubble({ overlay } as unknown as AndroidBridge, {} as Platform);
+    own(3);
+    answer.next = async () => ({ saved: 0, individualIds: [], edited: true });
+    await press('imports-apply');
+    const { id } = ownOutcome.value!;
+    sel.__clear();
+    expect(ownOutcome.value).toBeNull();
+    let done: (v: unknown) => void = () => {};
+    answer.next = () => new Promise((r) => (done = r));
+    const late = press('imports-apply');
+    sel.__clear();
+    done({ saved: 3, individualIds: ['a'] });
+    await late;
+    expect(ownOutcome.value).toBeNull();
+    // 번호는 이어진다: 카드가 앞서 닫은 결과와 헷갈리지 않게
+    answer.next = async () => ({ saved: 3, individualIds: ['b'] });
+    await press('imports-apply');
+    expect(ownOutcome.value!.id).toBeGreaterThan(id);
   });
 
   it('기다리는 사이 인식을 끝내면 늦은 결과를 남기지 않고, 다음에는 다시 누를 수 있다(D457)', async () => {
