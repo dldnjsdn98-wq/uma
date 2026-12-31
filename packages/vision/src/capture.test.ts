@@ -152,6 +152,69 @@ describe('screen', () => {
     const panel = { x: 70, y: 20, width: 60, height: 16 };
     expect(classifyScreen(img, area, twin, { occluded: [panel] }).kind).toBe('other');
   });
+  it('classifyScreen: 가려서 못 정했을 때 보이는 탐침이 맞은 화면(partial)과 틀린 화면(ruledOut)을 알린다(D488)', () => {
+    const probe = (y: number, color: [number, number, number]) => ({
+      at: [0.1, y, 0.2, 0.05] as NormRect,
+      color,
+      tolerance: 20,
+    });
+    const event: ScreenProfile = {
+      ...profile,
+      screens: [
+        { kind: 'training-event', probes: [probe(0, [230, 130, 80]), probe(0.5, [120, 200, 30])] },
+        { kind: 'training-hud', probes: [probe(0, [40, 40, 200]), probe(0.5, [120, 200, 30])] },
+      ],
+    };
+    const area = { x: 0, y: 0, width: 200, height: 400 };
+    const see = (color: [number, number, number], occluded?: Rect[]) => {
+      const img = canvas(200, 400);
+      fill(img, 0, 0, 200, 40, color);
+      return classifyScreen(img, area, event, occluded && { occluded });
+    };
+    const low = { x: 0, y: 180, width: 200, height: 60 };
+    expect(see([230, 130, 80], [low])).toMatchObject({
+      kind: 'other',
+      partial: ['training-event'],
+      ruledOut: ['training-hud'],
+    });
+    // 보이는 탐침이 틀리면 아니다. 다 가렸거나, 가린 것이 없어도 모른다
+    const other = see([132, 204, 245], [low]);
+    expect(other).not.toHaveProperty('partial');
+    expect(other.ruledOut).toEqual(['training-event', 'training-hud']);
+    for (const unknown of [see([230, 130, 80], [area]), see([230, 130, 80])]) {
+      expect(unknown).not.toHaveProperty('partial');
+      expect(unknown).not.toHaveProperty('ruledOut');
+    }
+    expect(see([230, 130, 80], [{ x: 0, y: 350, width: 50, height: 50 }])).not.toHaveProperty(
+      'partial',
+    );
+  });
+  it('분석기: 영역 후보가 여럿이면 모두에서 틀린 화면만 ruledOut이다(D488)', async () => {
+    const at = (y: number, color: [number, number, number]) => ({
+      at: [0.1, y, 0.8, 0.05] as NormRect,
+      color,
+      tolerance: 20,
+    });
+    const screens: ScreenProfile['screens'] = [
+      { kind: 'training-event', probes: [at(0, [230, 130, 80]), at(0.5, [120, 200, 30])] },
+      { kind: 'training-hud', probes: [at(0.1, [40, 40, 200]), at(0.8, [40, 40, 200])] },
+    ];
+    // 게임은 위 40px 아래부터다: 전체 프레임으로 보면 이벤트의 첫 탐침이 틀리고, 후보로 보면 맞는다
+    const img = canvas(200, 400);
+    fill(img, 0, 40, 200, 30, [230, 130, 80]);
+    const a = createFrameAnalyzer({
+      matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+      templates: async () => [],
+    });
+    const info = await a.ingest(img, {
+      profiles: [{ ...profile, tolerance: 0.1, screens }],
+      areaCandidates: [[0, 0.1, 1, 0.9]],
+      occlusions: [[0, 0.48, 1, 0.2]],
+    });
+    expect(info.kind).toBe('other');
+    expect(info.partial).toEqual(['training-event']);
+    expect(info.ruledOut).toEqual(['training-hud']);
+  });
   describe('가르는 띠가 패널에 가렸을 때(D369)', () => {
     const area = { x: 0, y: 0, width: 200, height: 400 };
     const shared: ScreenProfile['screens'][number]['probes'] = [

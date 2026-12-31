@@ -25,6 +25,10 @@ export interface AreaPick {
   from: AreaSource;
   /** 'other'일 때만: 앱 오버레이가 가려 정하지 못한 화면 종류들 */
   blocked?: ScreenKind[];
+  /** 'other'일 때만: 가리지 않은 탐침은 모두 맞은 화면 종류들 */
+  partial?: ScreenKind[];
+  /** 'other'일 때만: 견준 영역 모두에서 가리지 않은 탐침이 틀린 화면 종류들 */
+  ruledOut?: ScreenKind[];
 }
 
 export interface AreaRequest {
@@ -105,9 +109,20 @@ function fitsAsWell(own: AreaPick, cand: AreaPick): boolean {
 function better(a: AreaPick, b: AreaPick): AreaPick {
   if (b.kind !== 'other' && (a.kind === 'other' || b.score > a.score)) return b;
   if (a.kind === 'other' && b.kind === 'other') {
-    if (!a.profile && b.profile) return b;
-    if (!a.blocked && b.blocked) return b;
+    const best = betterUnknown(a, b);
+    // 한 영역에서만 틀린 것은 영역이 어긋나서일 수 있다
+    const ruledOut = a.ruledOut?.filter((k) => b.ruledOut?.includes(k));
+    const { ruledOut: _own, ...rest } = best;
+    return { ...rest, ...(ruledOut?.length && { ruledOut }) };
   }
+  return a;
+}
+
+/** 둘 다 못 알아봤을 때: 프로필, 비긴 화면, 보이는 탐침이 맞은 화면이 있는 쪽 차례로, 같으면 앞의 것 */
+function betterUnknown(a: AreaPick, b: AreaPick): AreaPick {
+  if (!a.profile && b.profile) return b;
+  if (!a.blocked && b.blocked) return b;
+  if (!a.blocked && !a.partial && b.partial) return b;
   return a;
 }
 
@@ -140,6 +155,8 @@ function tryArea(pixels: RgbaImage, area: Rect, from: AreaSource, req: Request):
     landmarks,
     from,
     ...(c.blocked && { blocked: c.blocked }),
+    ...(c.partial && { partial: c.partial }),
+    ...(c.ruledOut && { ruledOut: c.ruledOut }),
   };
 }
 
