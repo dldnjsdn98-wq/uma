@@ -355,6 +355,7 @@ function DeckForm({ initial, plan = EMPTY_PLAN, onClose, onSave }: Omit<DeckDial
         {auto && <AptitudeField auto={auto} edits={aptitudes} onChange={setAptitudes} />}
         <EntriesField
           trainee={deck.trainee}
+          scenario={resolveScenario(deck.scenario, scenarios.value)?.id ?? null}
           aptitudes={auto && { ...auto.values, ...aptitudes }}
           entries={entries}
           onChange={setEntries}

@@ -141,22 +141,63 @@
     display: none;
   }
 }
-/* 출주표: 턴 이름과 고르는 칸 */
-.training-entries,
-.training-entries__list {
+/* 출주표: 턴 이름과 누르는 레이스들 */
+.training-entries {
   display: grid;
   gap: var(--uma-space-2);
 }
-.training-entries__list {
+.training-races {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .training-entry {
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0 var(--uma-space-2);
+}
+.training-entry__turn {
+  display: flex;
+  min-height: var(--uma-touch-min);
   align-items: center;
+}
+/* 누르는 자리는 칸 전체다. 넓으면 두세 줄로 */
+.training-entry__races {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0 var(--uma-space-3);
+}
+.training-entry__races > .uma-check {
+  display: flex;
+  min-height: var(--uma-touch-min);
+}
+.training-entry__races > .uma-check > input {
+  flex: none;
+}
+/* 키보드로 옮길 때 위의 고정된 줄에 가리지 않게. 눌렀을 때는 움직이지 않는다 */
+.training-entry__races > .uma-check > input:focus-visible {
+  scroll-margin-block: 6rem;
+}
+.training-entry__course {
+  white-space: nowrap;
+}
+/* 고른 수와 되돌리기: 긴 목록을 내려도 보인다. 되돌리기는 글이 두 줄이어도 오른쪽에 남는다 */
+.training-entries__now > .uma-btn {
+  flex: none;
+}
+.training-entries__now {
+  position: sticky;
+  z-index: 1;
+  /* 창 본문의 위 여백까지 덮는다 */
+  top: calc(-1 * var(--uma-space-1));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--uma-space-2);
+  min-height: var(--uma-touch-min);
+  /* uma-style-ok: 아래로 지나가는 목록이 비치지 않게 창과 같은 바탕 */
+  background: var(--uma-surface);
 }
 /* 적성: 이름과 고르는 칸을 좁으면 한 줄, 넓으면 두세 줄로 */
 .training-aptitudes {

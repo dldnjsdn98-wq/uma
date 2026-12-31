@@ -26,9 +26,10 @@ import type { AdviceInput, FanMilestone, RaceChoice, EntryChoice } from './types
 
 const GRADES: readonly Race['grade'][] = ['G1', 'G2', 'G3', 'OP', 'Pre-OP'];
 
-/** 레이스에 나갈 수 있는 턴 */
-const canRace = (i: AdviceInput, turn: number) =>
-  turn > DEBUT_TURN && turn <= LAST_YEAR_TURN && !within(styleOf(i.scenarioId)?.noRace ?? [], turn);
+/** 이 시나리오에서 레이스를 고를 수 있는 턴인지. 시나리오를 모르면 모두 된다고 본다 */
+export const raceAllowed = (scenarioId: string | null, turn: number): boolean =>
+  turn > DEBUT_TURN && turn <= LAST_YEAR_TURN && !within(styleOf(scenarioId)?.noRace ?? [], turn);
+const canRace = (i: AdviceInput, turn: number) => raceAllowed(i.scenarioId, turn);
 
 /** 이번 턴의 출주표. 없거나 레이스를 고를 수 없는 턴이면 null */
 export function raceEntry(i: AdviceInput): EntryChoice | null {

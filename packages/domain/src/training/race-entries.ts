@@ -32,6 +32,14 @@ export interface RaceFilter {
   aptitudes?: RaceAptitudes | null;
   /** OP와 Pre-OP도 넣는다 */
   minor?: boolean;
+  /** 이 등급만(G1~G3). 비었거나 없으면 모두. OP 이하는 `minor`가 정한다 */
+  grades?: readonly Race['grade'][];
+  /** 이 마장만. 비었거나 없으면 모두 */
+  terrains?: readonly Race['terrain'][];
+  /** 이 거리만. 비었거나 없으면 모두 */
+  distances?: readonly DistanceType[];
+  /** 거르기와 관계없이 보일 것(방금 뺀 레이스). 줄이 사라지지 않게 */
+  keep?: readonly RaceEntry[];
 }
 
 export interface TurnRaces {
@@ -40,6 +48,8 @@ export interface TurnRaces {
   races: Race[];
   /** 출주표에 있는 레이스 id */
   picked: string | null;
+  /** 고른 것(과 `keep`) 가운데 자료에 그 턴의 것이 없는 레이스 id */
+  unknown: string[];
 }
 
 /** 레이스가 열리는 턴들 */
@@ -62,31 +72,85 @@ export function findRace(races: readonly Race[], name: string, turn: number): Ra
 export function raceTable(
   races: readonly Race[],
   entries: readonly RaceEntry[],
-  { aptitudes, minor }: RaceFilter = {},
+  { aptitudes, minor, grades, terrains, distances, keep = [] }: RaceFilter = {},
 ): TurnRaces[] {
   const picked = new Map(entries.map((e) => [e.turn, e.raceId]));
+  const always = new Map<number, Set<string>>();
+  for (const { turn, raceId } of [...entries, ...keep])
+    always.set(turn, (always.get(turn) ?? new Set()).add(raceId));
+  const among = <T>(only: readonly T[] | undefined, x: T) => !only?.length || only.includes(x);
   const byTurn = new Map<number, Race[]>();
   for (const r of races) {
     const shown =
-      (minor || isGraded(r)) &&
+      (isGraded(r) ? among(grades, r.grade) : minor) &&
+      among(terrains, r.terrain) &&
+      among(distances, distanceType(r.distance)) &&
       (!aptitudes ||
         Math.min(aptitudes[r.terrain], aptitudes[distanceType(r.distance)]) >= FIT_APTITUDE);
     for (const turn of turnsOf(r)) {
       if (turn <= DEBUT_TURN || turn > LAST_TURN) continue;
-      if (shown || picked.get(turn) === r.id) byTurn.set(turn, [...(byTurn.get(turn) ?? []), r]);
+      if (shown || always.get(turn)?.has(r.id)) byTurn.set(turn, [...(byTurn.get(turn) ?? []), r]);
     }
   }
-  const turns = new Set([...byTurn.keys(), ...picked.keys()]);
+  const turns = new Set([...byTurn.keys(), ...always.keys()]);
   return [...turns]
     .sort((a, b) => a - b)
-    .map((turn) => ({
-      turn,
-      races: (byTurn.get(turn) ?? []).sort(
-        (a, b) => GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade),
-      ),
-      picked: picked.get(turn) ?? null,
-    }));
+    .map((turn) => {
+      const list = byTurn.get(turn) ?? [];
+      return {
+        turn,
+        races: list.sort((a, b) => GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade)),
+        picked: picked.get(turn) ?? null,
+        unknown: [...(always.get(turn) ?? [])].filter((id) => !list.some((r) => r.id === id)),
+      };
+    });
 }
+
+/**
+ * 보이는 레이스를 한 번에 넣는다. 비어 있는 턴에 보이는 것이 하나뿐일 때만이다: 어느 것이 나은지는 정하지 않는다
+ * @returns added = 넣은 수, left = 둘 이상이라 고르지 않은 턴의 수
+ */
+export function fillEntries(
+  rows: readonly TurnRaces[],
+  entries: readonly RaceEntry[],
+  /** 레이스를 고를 수 있는 턴인지(시나리오에 따라 다르다) */
+  allowed: (turn: number) => boolean = () => true,
+): { entries: RaceEntry[]; added: number; left: number } {
+  const taken = new Set(entries.map((e) => e.turn));
+  const open = rows.filter((x) => !taken.has(x.turn) && x.races.length && allowed(x.turn));
+  const only = open.filter((x) => x.races.length === 1);
+  return {
+    entries: cleanEntries([
+      ...entries,
+      ...only.map((x) => ({ turn: x.turn, raceId: x.races[0]!.id })),
+    ]),
+    added: only.length,
+    left: open.length - only.length,
+  };
+}
+
+/** 이만큼 이어지는 것까지는 알리지 않는다 */
+const STREAK_OK = 3;
+export interface RaceStreak {
+  /** 이어지기 시작하는 턴 */
+  from: number;
+  /** 쉬지 않고 이어지는 레이스의 수 */
+  count: number;
+}
+/** 출주표에서 세 턴 넘게 쉬지 않고 이어지는 자리. 사실만 알린다: 막거나 빼지 않는다 */
+export function longStreaks(entries: readonly RaceEntry[]): RaceStreak[] {
+  const runs: RaceStreak[] = [];
+  for (const { turn } of cleanEntries(entries)) {
+    const last = runs.at(-1);
+    if (last && last.from + last.count === turn) last.count++;
+    else runs.push({ from: turn, count: 1 });
+  }
+  return runs.filter((x) => x.count > STREAK_OK);
+}
+
+/** 두 출주표가 같은지 */
+export const sameEntries = (a: readonly RaceEntry[], b: readonly RaceEntry[]): boolean =>
+  a.length === b.length && a.every((e, i) => e.turn === b[i]!.turn && e.raceId === b[i]!.raceId);
 
 /** 그 턴의 레이스를 바꾼 출주표(null = 뺌) */
 export const withEntry = (

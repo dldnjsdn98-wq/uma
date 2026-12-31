@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Race } from '@uma/schema/data';
 import {
+  fillEntries,
   findRace,
   isFactorRun,
   lastEntries,
+  longStreaks,
   raceTable,
   replay,
   withEntry,
@@ -119,6 +121,69 @@ describe('출주표를 고칠 목록', () => {
     expect(table(picked, { aptitudes }).filter((x) => x[2])).toEqual([
       [40, [], 'gone'],
       [60, ['dirt'], 'dirt'],
+    ]);
+  });
+
+  it('등급·마장·거리로 거른다. 고르지 않은 종류는 모두 보인다', () => {
+    const ids = (f: Parameters<typeof table>[1]) =>
+      table([], f).map(([turn, races]) => [turn, races]);
+    expect(ids({ grades: ['G3'] })).toEqual([[30, ['g3']]]);
+    expect(ids({ grades: ['G3'], minor: true })).toEqual([
+      [20, ['op']],
+      [30, ['g3', 'op']],
+    ]);
+    expect(ids({ terrains: ['dirt'] })).toEqual([
+      [30, ['dirt']],
+      [60, ['dirt']],
+    ]);
+    expect(ids({ distances: ['long'], grades: [] })).toEqual([[44, ['long']]]);
+    // 적성 거르기와 함께 쓴다
+    expect(ids({ distances: ['long'], aptitudes })).toEqual([]);
+  });
+
+  it('방금 뺀 레이스는 거르기와 관계없이 줄이 남는다. 자료에 없는 것도 그렇다', () => {
+    const keep = [
+      { turn: 60, raceId: 'dirt' },
+      { turn: 40, raceId: 'gone' },
+    ];
+    const rows = raceTable(RACES, [], { aptitudes, keep });
+    expect(rows.map((x) => [x.turn, x.races.map((r) => r.id), x.unknown, x.picked])).toEqual([
+      [30, ['g1', 'g3'], [], null],
+      [40, [], ['gone'], null],
+      [54, ['g1'], [], null],
+      [60, ['dirt'], [], null],
+    ]);
+  });
+
+  it('한 번에 넣기: 비어 있는 턴에 보이는 것이 하나뿐일 때만. 이미 고른 턴은 그대로다', () => {
+    const mine = [
+      { turn: 54, raceId: 'mine' },
+      { turn: 40, raceId: 'gone' },
+    ];
+    const rows = raceTable(RACES, mine);
+    expect(fillEntries(rows, mine)).toEqual({
+      entries: [
+        { turn: 40, raceId: 'gone' },
+        { turn: 44, raceId: 'long' },
+        { turn: 54, raceId: 'mine' },
+        { turn: 60, raceId: 'dirt' },
+      ],
+      added: 2,
+      left: 1,
+    });
+    expect(fillEntries([], mine)).toMatchObject({ added: 0, left: 0 });
+    // 시나리오가 레이스를 막는 턴은 넣지도 세지도 않는다
+    const closed = (turn: number) => turn !== 60 && turn !== 30;
+    expect(fillEntries(rows, mine, closed)).toMatchObject({ added: 1, left: 0 });
+  });
+
+  it('세 턴 넘게 이어지는 자리만 알린다. 해가 바뀌어도 이어진 것이다', () => {
+    const at = (...turns: number[]) => longStreaks(turns.map((turn) => ({ turn, raceId: 'x' })));
+    expect(at(30, 31, 32, 40)).toEqual([]);
+    expect(at(33, 30, 32, 31, 40)).toEqual([{ from: 30, count: 4 }]);
+    expect(at(47, 48, 49, 50, 51, 60, 61, 62, 63)).toEqual([
+      { from: 47, count: 5 },
+      { from: 60, count: 4 },
     ]);
   });
 
