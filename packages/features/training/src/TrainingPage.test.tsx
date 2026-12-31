@@ -266,7 +266,9 @@ describe('육성 도우미 화면', () => {
     fireEvent.click(btn(m.deck.edit));
     click(m.plan.purposes.factor);
     click('출주표');
-    fireEvent.change(dialog().getByLabelText('클래식 4월 후반 레이스'), { target: { value: '1' } });
+    fireEvent.click(
+      within(dialog().getByRole('group', { name: '클래식 4월 후반' })).getAllByRole('checkbox')[0]!,
+    );
     click(m.deck.apply);
     expect(S.state.value).toMatchObject({
       purpose: 'factor',

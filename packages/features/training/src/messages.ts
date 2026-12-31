@@ -465,9 +465,21 @@ export const m = {
     helpLabel: '출주표 도움말',
     help: '일본 서버 일정이라 한국 서버에 없는 레이스가 있을 수 있어요',
     loadPast: '지난 육성에서 불러오기',
-    pick: (turn: string) => `${turn} 레이스`,
-    race: (name: string, grade: string, terrain: string, distance: string) =>
-      `${grade} ${name} (${terrain} ${distance})`,
+    course: '마장과 거리',
+    raceCourse: (terrain: string, distance: string) => `${terrain} ${distance}`,
+    fill: '보이는 레이스 모두 넣기',
+    filled: (added: number, left: number) =>
+      [
+        added ? `${added}개 넣었어요` : '한 번에 넣을 레이스가 없어요',
+        left && `둘 이상인 ${left}턴은 골라 주세요`,
+      ]
+        .filter(Boolean)
+        .join('. '),
+    loaded: (n: number) => `지난 출주표 ${n}개를 불러왔어요`,
+    cleared: '출주표를 비웠어요',
+    picked: (n: number) => `${n}개 골랐어요`,
+    inRow: (from: string, n: number) => `${from}부터 ${n}번 이어 나가요`,
+    inRowHelp: '이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요',
     terrain: { turf: '잔디', dirt: '더트' },
     distance: { short: '단거리', mile: '마일', middle: '중거리', long: '장거리' },
     unknownRace: '알 수 없는 레이스',
