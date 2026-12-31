@@ -213,14 +213,32 @@ describe('경우 보기', () => {
     expect(deckState.value.value).toEqual(before);
   });
 
-  it('선택지 자료가 없으면 미확인으로, 주는 카드가 없으면 얻을 수 없는 스킬로 보여 준다', async () => {
+  it('선택지 자료가 없으면 미확인으로, 주는 카드가 없으면 필수 스킬과 같은 말(경로 미확인)로 보여 준다', async () => {
     await want('4', '9');
     await open();
     // 카드 줄의 표시와, 위에 한 번 두는 뜻(D63)
     expect(screen.getAllByText('선택지 미확인')).toHaveLength(2);
-    const none = screen.getByRole('region', { name: '얻을 수 없는 스킬' });
-    expect(within(none).getByText('주는 서포트 카드가 없어요')).toBeTruthy();
+    const none = screen.getByRole('region', { name: '덱에 넣을 카드가 없는 스킬' });
+    expect(within(none).getAllByText('경로 미확인').length).toBeGreaterThan(0);
     expect(button('얻을 수 있는 스킬은 모두 덮어요')).toBeTruthy();
+  });
+
+  it('금색 스킬은 찾되, 인자로 남지 않는다고 알린다', async () => {
+    await want('1', '2');
+    const { data } = ctxNow();
+    const byId = (id: string) => {
+      const s = data.index.byId(id);
+      return s && id === '1' ? { ...s, kind: 'rare' as const, factorEligible: false } : s;
+    };
+    render(<Page data={{ ...data, index: { ...data.index, byId } }} />);
+    await settle();
+    // 못 얻는 스킬이 아니다
+    expect(await screen.findByRole('button', { name: '모두 얻을 수 있어요' })).toBeTruthy();
+    const basket = within(screen.getByRole('group', { name: '챙길 스킬' }));
+    expect(basket.getAllByText('인자로 남지 않음')).toHaveLength(1);
+    await click(basket.getByRole('button', { name: '인자로 남지 않음' }));
+    const help = screen.getAllByRole('tooltip').map((t) => t.textContent);
+    expect(help.join()).toContain('육성 중에는 얻을 수 있어요');
   });
 
   it('인자작에서 뺀 스킬도 직접 담았으면 찾고, 한 번에 담기에서는 뺀다(FAC-12)', async () => {
