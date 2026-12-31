@@ -15,6 +15,7 @@ import {
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme } from '@uma/ui';
 import '@uma/ui/styles.css';
 import { createNativeBridge, isNativeAndroid, syncSystemBars } from './native.ts';
+import { endOrphanCapture } from './orphan-capture.ts';
 import { leaveOnConnect, wireQuickStart } from './quick-start.ts';
 import { needsSetup } from './setup/needs-setup.ts';
 import { goBack } from './setup/back.ts';
@@ -66,6 +67,7 @@ async function main() {
     return;
   }
   const bridge = await createNativeBridge();
+  await endOrphanCapture(bridge);
   syncSystemBars();
   const android = leaveOnConnect(
     bridge,
