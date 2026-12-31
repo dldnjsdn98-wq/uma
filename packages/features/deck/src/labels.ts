@@ -1,11 +1,17 @@
 /** 여러 탭이 같이 쓰는 이름 표시. 데이터에 없는 id는 id 그대로 보여 준다 */
-import type { AcquireRoute } from '@uma/domain/deck';
+import { factorEligible, type AcquireRoute } from '@uma/domain/deck';
 import { listedCards } from '@uma/feature-collection/selectors';
 import type { DeckData } from './data.ts';
 import { m } from './messages.ts';
 import type { DesignContext } from './model.ts';
 
 export const skillName = (data: DeckData, id: string) => data.index.byId(id)?.name ?? id;
+
+/** 금색처럼 육성 중에 얻어도 흰 인자로 남지 않는 스킬. 필수 스킬의 '상위 스킬'과 같은 기준이다 */
+export const isUpper = ({ index }: Pick<DeckData, 'index'>, id: string) => {
+  const kind = index.byId(id)?.kind;
+  return (kind === 'normal' || kind === 'rare') && !factorEligible(index)(id);
+};
 
 export const supportLabel = (data: DeckData, id: string) =>
   data.catalog.support(id)?.display.label ?? id;

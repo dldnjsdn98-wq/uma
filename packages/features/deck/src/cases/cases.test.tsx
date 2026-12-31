@@ -223,6 +223,24 @@ describe('경우 보기', () => {
     expect(button('얻을 수 있는 스킬은 모두 덮어요')).toBeTruthy();
   });
 
+  it('금색 스킬은 찾되, 인자로 남지 않는다고 알린다', async () => {
+    await want('1', '2');
+    const { data } = ctxNow();
+    const byId = (id: string) => {
+      const s = data.index.byId(id);
+      return s && id === '1' ? { ...s, kind: 'rare' as const, factorEligible: false } : s;
+    };
+    render(<Page data={{ ...data, index: { ...data.index, byId } }} />);
+    await settle();
+    // 못 얻는 스킬이 아니다
+    expect(await screen.findByRole('button', { name: '모두 얻을 수 있어요' })).toBeTruthy();
+    const basket = within(screen.getByRole('group', { name: '챙길 스킬' }));
+    expect(basket.getAllByText('인자로 남지 않음')).toHaveLength(1);
+    await click(basket.getByRole('button', { name: '인자로 남지 않음' }));
+    const help = screen.getAllByRole('tooltip').map((t) => t.textContent);
+    expect(help.join()).toContain('육성 중에는 얻을 수 있어요');
+  });
+
   it('인자작에서 뺀 스킬도 직접 담았으면 찾고, 한 번에 담기에서는 뺀다(FAC-12)', async () => {
     await want('1');
     await deckState.set({

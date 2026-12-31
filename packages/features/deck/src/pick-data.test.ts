@@ -2,13 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { createDataClient } from '@uma/data';
 import { readFromDirectory } from '@uma/data/node';
-import { cardOptions, otherDecks } from '@uma/domain/deck';
+import { cardOptions, findDeckCases, MAX_WANTED, otherDecks } from '@uma/domain/deck';
 import { buildGoalProfile, targetCourseKey } from '@uma/domain/goal';
 import { guideTargetsFor } from '@uma/domain/guides';
 import { buildSkillIndex } from '@uma/domain/skills';
 import { listedSupports } from '@uma/feature-collection/selectors';
 import type { LimitBreak } from '@uma/schema';
 import type { Goal } from '@uma/schema/goal';
+import { caseCards } from './cases/model.ts';
 import {
   choicesOf,
   chosenDesign,
@@ -172,6 +173,66 @@ it('다른 추천 덱은 끝까지 찾은 것과 같다: 화면에서 추천을 
     );
   expect(cards(search.options.budget)).toEqual(cards());
 }, 30_000);
+
+it.each([
+  ['SSR만', false, false],
+  ['R·SR도', true, false],
+  ['미출시도', false, true],
+])(
+  '필수 스킬의 상태와 카드 찾기의 답이 모든 스킬에서 같다: %s',
+  async (_, includeLowerRarity, includeUpcoming) => {
+    const { data, profile } = await setup();
+    const required = data.index.all.filter((s) => s.localized).map((s) => s.id);
+    const listed = listedSupports(data.catalog, { includeUpcoming: false, today });
+    const owned = new Set(listed.filter((_, i) => i % 3 === 0).map((s) => s.id));
+    const ctx: DesignContext = {
+      data,
+      profile,
+      state: {
+        ...DEFAULT_DECK_STATE,
+        includeLowerRarity,
+        required,
+        trainee: data.catalog.cards[0]!.id,
+      },
+      ownership: { hasSupport: (id) => owned.has(id), supportLB: () => undefined },
+      includeUpcoming,
+      today,
+      skillRequired: new Set(),
+      skillBookmarks: new Set(),
+    };
+    const design = computeDesign(ctx);
+    const cards = caseCards(ctx, design);
+    // 덱으로 얻는지를 말하는 상태만 견준다. 금지·불일치·고유·상위는 다른 까닭을 말한다
+    const states = new Map(design.requiredStatus.map((r) => [r.skillId, r.state]));
+    const asked = required.filter((id) => states.get(id)! in m.status);
+    expect(asked.length).toBeGreaterThan(150);
+    const seen = new Set<string>();
+    for (let i = 0; i < asked.length; i += MAX_WANTED) {
+      const wanted = asked.slice(i, i + MAX_WANTED);
+      const { unreachable, already } = findDeckCases({
+        cards,
+        events: new Map(),
+        wanted,
+        covered: new Set(design.trainee!.skills.innate),
+        limit: 1,
+      });
+      const none = new Map(unreachable.map((u) => [u.skillId, u.cards]));
+      for (const id of wanted) {
+        const state = states.get(id)!;
+        const name = data.index.byId(id)!.name;
+        expect(state === 'body', name).toBe(already.includes(id));
+        expect(state === 'inherit', name).toBe(none.has(id));
+        if (none.has(id)) seen.add(none.get(id)![0]?.blocked ?? 'none');
+      }
+      // 목표의 대상 목록도 같은 상태다
+      for (const t of design.coverage.targets)
+        if (states.has(t.skillId)) expect(states.get(t.skillId)).toBe(t.status);
+    }
+    expect(seen).toContain('none');
+    if (!includeUpcoming) expect(seen).toContain('unreleased');
+  },
+  60_000,
+);
 
 it('스킬 수만큼 강해지는 카드마다 문구가 된다', async () => {
   const c = createDataClient({ fetchJson: readFromDirectory() });

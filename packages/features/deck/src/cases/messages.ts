@@ -1,6 +1,4 @@
 /** 챙길 스킬로 카드 찾기 문구(DECK-14). 확률이라 획득을 보장하는 말은 쓰지 않는다 */
-import type { CardBlock } from '@uma/domain/deck';
-
 export const cm = {
   title: '챙길 스킬로 카드 찾기',
   pick: '챙길 스킬',
@@ -55,10 +53,8 @@ export const cm = {
   conditional: '결과에 따라',
   level: (lv: number) => `힌트 Lv${lv}`,
   unreachable: '덱에 넣을 카드가 없는 스킬',
-  blocked: {
-    trainee: '대상과 같은 캐릭터',
-    unreleased: '미출시',
-    rarity: 'R·SR 제외 중',
-  } satisfies Record<CardBlock, string>,
+  noFactor: '인자로 남지 않음',
+  noFactorHelp:
+    '육성 중에는 얻을 수 있어요. 다만 금색 등은 흰 인자로 남지 않아 부모로 물려줄 수 없어요',
   already: '대상 본체로 확보',
 };

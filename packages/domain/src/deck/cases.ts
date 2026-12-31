@@ -23,6 +23,25 @@ export interface CaseCard extends EventCard {
   blocked?: CardBlock;
 }
 
+/** 이 스킬을 주지만 덱에 쓸 수 없는 카드와 이유 */
+export interface BlockedCard {
+  cardId: string;
+  blocked: CardBlock;
+}
+
+/** 이유가 섞이면 사용자가 바로 바꿀 수 있는 것부터 */
+const BLOCK_ORDER: readonly CardBlock[] = ['rarity', 'trainee', 'unreleased'];
+
+/** 이 스킬을 주지만 덱에 쓸 수 없는 카드들. 첫 카드의 이유를 대표로 보인다 */
+export const blockedCards = (cards: readonly CaseCard[], skillId: string): BlockedCard[] =>
+  cards
+    .flatMap(({ id, blocked, hintSkills, eventSkills }) =>
+      blocked && (hintSkills.includes(skillId) || eventSkills.includes(skillId))
+        ? [{ cardId: id, blocked }]
+        : [],
+    )
+    .sort((a, b) => BLOCK_ORDER.indexOf(a.blocked) - BLOCK_ORDER.indexOf(b.blocked));
+
 export interface CaseInput {
   cards: readonly CaseCard[];
   /** 카드 id → 이벤트. 자료가 없으면 그 카드의 이벤트 스킬은 "선택지 미확인" */
@@ -73,7 +92,7 @@ export interface CaseResult {
   /** 어떤 경우에도 못 얻는 스킬과, 그 스킬을 주지만 쓸 수 없는 카드 */
   unreachable: readonly {
     skillId: string;
-    cards: readonly { cardId: string; blocked: CardBlock }[];
+    cards: readonly BlockedCard[];
   }[];
   /** 이미 확보해 찾지 않은 스킬 */
   already: readonly string[];
@@ -319,14 +338,7 @@ export function findDeckCases(input: CaseInput): CaseResult {
     complete,
     unreachable: targets
       .filter((id) => !reachable.has(id))
-      .map((skillId) => ({
-        skillId,
-        cards: input.cards.flatMap((c) =>
-          c.blocked && (c.hintSkills.includes(skillId) || c.eventSkills.includes(skillId))
-            ? [{ cardId: c.id, blocked: c.blocked }]
-            : [],
-        ),
-      })),
+      .map((skillId) => ({ skillId, cards: blockedCards(input.cards, skillId) })),
     already,
   };
 }

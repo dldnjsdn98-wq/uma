@@ -1,5 +1,6 @@
 /** 덱 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
 import type {
+  CardBlock,
   FactorBenefit,
   MainDeckWarning,
   PickReason,
@@ -145,6 +146,17 @@ export const m = {
   } satisfies Record<PickReason, string>,
   status: STATUS,
   statusHelp: STATUS_HELP,
+  /** 주는 카드가 있지만 덱에 쓸 수 없음 */
+  blocked: {
+    rarity: 'R·SR 제외 중',
+    trainee: '대상과 같은 캐릭터',
+    unreleased: '미출시',
+  } satisfies Record<CardBlock, string>,
+  blockedHelp: {
+    rarity: 'R·SR 카드가 줘요. 추천 조건의 고급에서 ‘R·SR도 후보에 넣기’를 켜면 쓸 수 있어요',
+    trainee: '인자작 대상과 같은 캐릭터의 카드라 덱에 넣을 수 없어요',
+    unreleased: '아직 나오지 않은 카드가 줘요',
+  } satisfies Record<CardBlock, string>,
   tree: { title: '카드별 스킬' },
   missing: {
     title: '따로 챙길 스킬',
@@ -167,7 +179,7 @@ export const m = {
       unique: '본체 고유·진화 스킬이라 인자나 구입으로 얻을 수 없어요. 따로 확인해 주세요',
       parent: '다른 우마무스메의 고유 스킬이라 부모로 계승해야 얻어요',
       upper:
-        '금색 등 흰 인자로 남길 수 없는 스킬이에요. 하위 흰 스킬로 이어지는지 따로 확인해 주세요',
+        '금색 등 흰 인자로 남길 수 없는 스킬이에요. 카드가 주면 육성 중에는 얻을 수 있어요. 하위 흰 스킬로 이어지는지 따로 확인해 주세요',
       ...STATUS_HELP,
     } as Partial<Record<RequiredState, string>>,
     /** 계승 고유의 도움말 뒤에 붙인다 */
