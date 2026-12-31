@@ -58,11 +58,12 @@ class FrameFlow {
 
     /**
      * JS 처리 루프가 멈췄는지: 마지막 요청 뒤 STALL_MS가 지났고 그동안 네이티브는 MIN_BACKLOG장 넘게 올렸다.
+     * 요청이 한 번도 없었으면 멈춤이 아니다: 폰 준비의 시험은 프레임을 받지 않고 수만 센다.
      * 한 번 멈춤에 한 번만 true(다음 요청이 오면 다시 센다) — 로그를 한 번만 남기려고.
      */
     @Synchronized
     fun stalledOnce(now: Long): Boolean {
-        if (warned) return false
+        if (warned || requests == 0) return false
         val stalled = now - lastRequestAt >= STALL_MS && published - publishedAtLastRequest >= MIN_BACKLOG
         if (stalled) warned = true
         return stalled
