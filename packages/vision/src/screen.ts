@@ -396,7 +396,9 @@ export function classifyScreen(
     if (hit.score > (matched.get(layout.kind)?.score ?? -1)) matched.set(layout.kind, hit);
     if (!best || hit.score > best.score) best = hit;
   }
-  if (!best) return { kind: 'other', layout: null, score: 0 };
+  // 'other'로 적은 화면은 닮은 화면으로 잘못 보지 않게 두는 것이다: 읽을 것이 없다(D469)
+  if (!best || best.layout.kind === 'other') return { kind: 'other', layout: null, score: 0 };
+  matched.delete('other');
   // 어느 한쪽의 탐침 일부가 가렸고 다른 종류의 화면도 남은 탐침이 모두 맞으면, 가른 지점이 가려졌을 수 있다:
   // 정하지 않는다(APK 109: 패널을 연 채 서포트 목록을 보유 목록으로 오판 — 두 화면은 제목 띠 탐침 하나만 다르다).
   // 가린 탐침이 두 화면에 똑같이 있는 것뿐이면 가르는 데 쓰이지 않으므로 그대로 정한다
