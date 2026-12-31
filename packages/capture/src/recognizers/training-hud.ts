@@ -252,6 +252,16 @@ const RACE_TRIES = 3;
 
 type Hp = Awaited<ReturnType<typeof readHp>>;
 
+/** 시기로 읽히는 글자인지. 아니면 잘못 읽은 것이다. 뜻은 domain의 `parseTrainingDate`가 정한다 */
+const isDate = (text: string) => {
+  const t = text.normalize('NFKC').replace(/\s/g, '');
+  const month = Number(/(\d{1,2})월/.exec(t)?.[1]);
+  return (
+    /데뷔|파이널|final/i.test(t) ||
+    (/주니어|클래식|시니어/.test(t) && /[전후]반/.test(t) && month >= 1 && month <= 12)
+  );
+};
+
 /** 데뷔 전의 턴 key에서 남은 턴을 뺀 것: 그 프레임에서 남은 턴만 못 읽은 것이다 */
 const withoutTurns = (key: string) => (key.includes('|') ? `${key.split('|')[0]}|` : null);
 
@@ -294,7 +304,9 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         // 우리 패널이 덮은 칸은 읽지 않고 앞의 값을 지킨다(D85)
         if (!rect || covered(frame, rect)) return prev?.text ?? null;
         // 아직 한 번도 못 읽었으면 그림이 그대로여도 몇 번은 다시 읽는다(D317)
-        const settled = !!prev && (prev.text !== null || (prev.tries ?? 0) >= MAX_TEXT_READS);
+        // 화면이 바뀌는 중에 잘못 읽은 시기도 그렇다: 그대로 두면 그림이 바뀔 때까지 턴을 모른다(D486)
+        const known = !!prev?.text && (name !== 'date' || isDate(prev.text));
+        const settled = !!prev && (known || (prev.tries ?? 0) >= MAX_TEXT_READS);
         const r = await readRegion(frame, ctx, rect, {
           skipIf: settled ? prev.sig : null,
           // 기분 단추는 색 바탕 위 흰(크림색) 글씨
@@ -302,11 +314,10 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         });
         if (r.skipped) return prev!.text;
         // 못 읽었으면 이전 값을 지우지 않는다(서명만 갱신하면 다음에 다시 읽지 않으므로 그대로 둔다)
-        if (r.text !== null) cache.set(name, { sig: r.sig, text: r.text });
-        else if (!prev || prev.text === null) {
-          const same = !!prev && signatureMaxDiff(r.sig, prev.sig) <= CHANGED;
-          cache.set(name, { sig: r.sig, text: null, tries: same ? (prev.tries ?? 0) + 1 : 1 });
-        }
+        const same = !!prev && signatureMaxDiff(r.sig, prev.sig) <= CHANGED;
+        const tries = same ? (prev.tries ?? 0) + 1 : 1;
+        if (r.text !== null) cache.set(name, { sig: r.sig, text: r.text, tries });
+        else if (!known) cache.set(name, { sig: r.sig, text: prev?.text ?? null, tries });
         return r.text ?? prev?.text ?? null;
       };
       const readNumber = async (name: string, rule: NumberRule) => {

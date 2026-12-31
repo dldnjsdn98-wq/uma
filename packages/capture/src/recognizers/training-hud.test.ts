@@ -185,6 +185,30 @@ describe('처음에 못 읽은 시기(D317)', () => {
   });
 });
 
+describe('화면이 바뀌는 중에 잘못 읽은 시기(D486)', () => {
+  it('시기로 읽히지 않는 글자는 그림이 그대로여도 다시 읽는다', async () => {
+    const { cells, frame } = setup();
+    expect(await frame()).toMatchObject({ dateText: '주니어급 데뷔 이전', turnsLeft: 10 });
+    cells.date = { text: '주니어급 데뷰 이전', look: 1 };
+    cells.turns = { text: '9', look: 1 };
+    expect(await frame()).toMatchObject({ dateText: '주니어급 데뷰 이전' });
+    // 그림은 거의 그대로인데 이제 바로 읽힌다
+    cells.date = { ...cells.date, text: '주니어급 데뷔 이전' };
+    expect(await frame()).toMatchObject({ dateText: '주니어급 데뷔 이전', turnsLeft: 9 });
+  });
+  it('끝내 안 읽히면 같은 그림은 다섯 번까지만 읽고, 읽힌 시기는 다시 읽지 않는다', async () => {
+    const { cells, frame, reads } = setup();
+    for (let i = 0; i < 4; i++) await frame();
+    expect(reads.date).toBe(1);
+    cells.date = { text: '클래식급 14월 후반', look: 1 };
+    for (let i = 0; i < 9; i++) await frame();
+    expect(reads.date).toBe(1 + 5);
+    cells.date = { text: 'URA 파이널즈 예선', look: 2 };
+    for (let i = 0; i < 4; i++) await frame();
+    expect(reads.date).toBe(1 + 5 + 1);
+  });
+});
+
 describe('시기를 읽다가 난 오류(1-B2)', () => {
   it('아는 시기가 있으면 그 프레임은 버린다: 새 턴의 값을 앞 턴에 적지 않는다', async () => {
     const { cells, frame, reads } = setup();
