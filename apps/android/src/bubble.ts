@@ -146,6 +146,7 @@ export function wireBubble(
     if (!running) {
       announced = false;
       ownOutcome.value = null;
+      training.reset();
     }
     // 화면을 읽기 시작하면(발견 0건이어도) 버블을 띄운다. 배지는 발견이 있을 때만
     if (running && !announced) {

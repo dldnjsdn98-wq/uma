@@ -30,7 +30,7 @@ vi.mock('@uma/runtime', () => ({
 
 const { ownOutcome, badgeText, panelIntent, syncColorMode, wireBubble } =
   await import('./bubble.ts');
-const { LEFT_MS } = await import('./training-now.ts');
+const { AWAY_MS } = await import('./training-now.ts');
 const { eventOnScreen } = await import('./event-on-screen.ts');
 const sel = (await import('@uma/feature-import/selectors')) as unknown as {
   __set: (v: { running: boolean; count: number }) => void;
@@ -107,15 +107,21 @@ describe('육성 화면을 읽는 동안(T28 G3·G4)', () => {
     training();
     sel.__screen('owned-cards');
     expect([badge(), card()]).toEqual(['31', undefined]);
-    // 오래 못 알아보면 육성을 나간 것이다. 일시 정지한 동안은 세지 않는다
+    // 모르는 화면이 길게 이어져도 육성으로 둔다(D470). 나가서 인자 화면을 보면 숫자로 돌아온다
     sel.__screen('training-hud');
     sel.__screen('other');
     sel.__screen(null);
-    vi.advanceTimersByTime(LEFT_MS * 2);
-    expect(badge()).toBeNull();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect([badge(), card()]).toEqual([null, true]);
     sel.__screen('other');
-    vi.advanceTimersByTime(LEFT_MS);
-    expect(badge()).toBe('31');
+    vi.advanceTimersByTime(AWAY_MS);
+    expect(badge()).toBeNull();
+    sel.__screen('factor-detail');
+    expect([badge(), card()]).toEqual(['31', undefined]);
+    // 이벤트의 창이 인자 화면으로 읽혀도 그대로다(D469)
+    sel.__screen('training-event');
+    sel.__screen('factor-detail');
+    expect([badge(), card()]).toEqual([null, true]);
     sel.__screen('training-hud');
     training(null, 'off');
     expect(badge()).toBe('31');
