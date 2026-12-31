@@ -18,7 +18,11 @@ describe('ownership.ready', () => {
     setCollectionDataLoader(async () => {
       calls += 1;
       return {
-        catalog: { card: () => undefined, support: () => undefined } as unknown as CatalogView,
+        catalog: {
+          supports: [],
+          card: () => undefined,
+          support: () => undefined,
+        } as unknown as CatalogView,
         limitBreak: [],
       };
     });

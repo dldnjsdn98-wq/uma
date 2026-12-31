@@ -30,7 +30,7 @@ export function shellActionSource(a: ShellActions): CommandSource {
     {
       id: 'shell:theme',
       title: '테마 바꾸기',
-      group: '설정',
+      group: '화면',
       icon: 'moon',
       keywords: ['다크', '라이트', 'theme'],
       run: a.toggleTheme,
@@ -38,7 +38,7 @@ export function shellActionSource(a: ShellActions): CommandSource {
     {
       id: 'shell:density',
       title: '밀도 바꾸기',
-      group: '설정',
+      group: '화면',
       icon: 'sliders',
       keywords: ['조밀', 'density'],
       run: a.toggleDensity,
@@ -46,7 +46,7 @@ export function shellActionSource(a: ShellActions): CommandSource {
     {
       id: 'shell:sidebar',
       title: '사이드바 접기 전환',
-      group: '설정',
+      group: '화면',
       icon: 'panel-left',
       keywords: ['sidebar'],
       run: a.toggleSidebar,

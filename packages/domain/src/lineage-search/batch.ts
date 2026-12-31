@@ -5,7 +5,7 @@
 import { asFailure, type LineageFailure } from '../lineage/errors.ts';
 import { pinCandidate, type EditBase } from '../lineage/edits.ts';
 import type { Draft } from '../lineage/draft.ts';
-import type { SearchInput } from './beam.ts';
+import type { SearchInput } from './types.ts';
 import { preciseSearch, type PreciseOutcome } from './precise.ts';
 
 export type BatchEvent =

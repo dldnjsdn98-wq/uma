@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
-import { encodePng } from './web/png.ts';
+import { saveNewGoal } from './helpers.ts';
+import { encodePng } from './png.ts';
 
 /**
  * T18 전체 흐름: 보유 등록 → 목표 → 덱 → 가계도 → 평가 → 구입장.
@@ -31,38 +32,38 @@ const OWNED = {
   supports: ['30001', '30002', '30003', '30004', '30005', '30006', '30007', '30008', '30009'],
 };
 
-export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
-  const { go } = env;
-  // 1) 보유 등록(JSON) → 보유 화면에 반영
-  await go('/import/json');
-  await env.chooseFile(() => page.getByRole('button', { name: '파일 열기' }).click(), {
+/** 1) 보유 등록(JSON) → 보유 화면에 반영 */
+async function registerOwned(page: Page, env: FlowEnv) {
+  await env.go('/import/json');
+  await env.chooseFile(() => page.getByRole('button', { name: 'JSON 가져오기' }).click(), {
     name: 'owned.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(OWNED)),
   });
   await page.getByRole('button', { name: '반영', exact: true }).click();
-  await expect(page.getByText(/\d+종 반영됨/)).toBeVisible();
-  await go('/collection/cards');
+  await expect(page.getByText(/\d+종을 반영했어요/)).toBeVisible();
+  await env.go('/collection/cards');
   await expect(page.getByRole('heading', { level: 1, name: '보유' })).toBeVisible();
+}
 
-  // 2) 목표: 11월 챔미(한신 2200) 선행
+/** 2) 목표: 11월 챔미(한신 2200) 선행 */
+async function makeGoal(page: Page, { go }: FlowEnv) {
   await go('/goal');
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const goal = page.getByRole('dialog', { name: '새 목표' });
-  await goal.getByLabel('대회').selectOption('cm39');
-  await goal.getByLabel('이름').fill('한신');
-  await goal.getByRole('button', { name: '저장' }).click();
-  await expect(page.getByTestId('goal-chip')).toContainText('한신');
+  await saveNewGoal(page, 'cm39', '한신');
+}
 
-  // 3) 인자작 덱: 목표로 6장 추천이 바로 나온다
+/** 3) 인자작 덱: 목표로 6장 추천이 바로 나온다 */
+async function checkDeck(page: Page, { go }: FlowEnv) {
   await go('/deck');
-  await expect(page.getByRole('heading', { level: 1, name: '인자작 덱' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /챙길 수 있어요/ })).toBeVisible();
   await expect(page.getByTestId('goal-chip')).toContainText('한신');
   const deck = page.getByLabel(/^추천 덱 6장/);
   await expect(deck).toBeVisible();
-  await expect(deck.getByRole('button', { name: /돌파/ })).toHaveCount(6);
+  await expect(deck.getByRole('button', { name: /스킬 \d+개|성능 보완/ })).toHaveCount(6);
+}
 
-  // 4) 가계도: 주자를 고르고 자동 설계 → 결과를 트리에 반영
+/** 4) 가계도: 주자를 고르고 자동 설계 → 결과를 트리에 반영 */
+async function designLineage(page: Page, { go }: FlowEnv) {
   await go('/planner');
   // 데스크톱은 실행 사이에 데이터가 남으므로 이미 주자가 있으면 그대로 쓴다
   await expect(page.getByRole('heading', { name: '가계도 트리' })).toBeVisible();
@@ -80,41 +81,59 @@ export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
   const design = page.getByRole('button', { name: '자동 설계' });
   await expect(design).toBeEnabled();
   await design.click();
-  await expect(page.getByText('빠른 추천 완료')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('빠르게 찾은 결과예요')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/최고 [\d,]+점/)).toBeVisible();
   await page.getByRole('button', { name: '트리에 표시' }).first().click();
   // 부모·조부모 6칸이 채워진다(채운 칸마다 [이동])
   await expect
     .poll(() => page.getByRole('button', { name: '이동', exact: true }).count())
     .toBeGreaterThanOrEqual(6);
+}
 
-  // 5) 인자 평가: 개체를 하나 만들고 텍스트로 인자를 넣으면 목표 점수가 붙는다
+/** 5) 인자 평가: 개체를 하나 만들고 텍스트로 인자를 넣으면 목표 점수가 붙는다 */
+async function addIndividual(page: Page, { go }: FlowEnv) {
   await go('/factors');
   await page.getByRole('button', { name: '추가' }).first().click();
   await page.getByRole('button', { name: '텍스트로 추가' }).click();
   await page.getByRole('textbox').last().fill('스피드 3\n코너 회복○ 2');
   await page.getByRole('button', { name: '추가', exact: true }).last().click();
-  await expect(page.getByText(/\d+종 추가됨/)).toBeVisible();
+  await expect(page.getByText(/\d+종을 추가했어요/)).toBeVisible();
   // 목표(한신 2200)에 맞춘 목표 점수가 바로 붙는다
   await expect(page.getByRole('progressbar', { name: '목표 스킬' })).toBeVisible();
   await page.getByLabel('개체 이름').fill('E2E 개체');
-  await page.getByRole('button', { name: '모두 확인' }).click();
-  await page.getByRole('checkbox', { name: '전체 목록 확인' }).check();
-  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '모두 맞아요, 저장' }).click();
+  // 앞에서 저장한 알림이 아직 떠 있으면 같은 글이 둘이다: 나중에 뜬 것을 본다
+  await expect(page.getByText('저장했어요', { exact: true }).last()).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '전체 목록 확인' })).toBeChecked();
   await page.getByRole('button', { name: '목록' }).click();
   await expect(page.getByText('E2E 개체', { exact: true }).first()).toBeVisible();
+}
 
-  // 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록
+/** 6) 스킬 구입: 보유 Pt와 후보 → 추천 구입 목록 */
+async function planPurchase(page: Page, { go }: FlowEnv) {
   await go('/skill-budget');
-  await page.getByRole('spinbutton', { name: '보유 Pt' }).fill('1200');
-  await page.getByRole('button', { name: '스킬 추가' }).click();
+  // 보유 Pt는 쉼표 표기 입력칸(text), 스킬 추가는 추천 목록 아래 검색 칸(UI 점검 #26·스킬 추가 위치)
+  await page.getByRole('textbox', { name: '보유 Pt' }).fill('1,200');
   await page.getByRole('combobox', { name: '추가할 스킬' }).fill('코너 회복○');
   await page.getByRole('option', { name: '코너 회복○', exact: true }).click();
   // 목표(균형 규칙: 회복)로 고른 추천 구입 목록
   const picks = page.getByRole('table', { name: '추천 구입 목록' });
   await expect(picks.getByRole('cell', { name: '코너 회복○' })).toBeVisible();
   await expect(picks.getByRole('cell', { name: '균형: 회복' })).toBeVisible();
-  await expect(page.getByText('남는 Pt')).toBeVisible();
+  // 제목이 무엇을 사는지, 그 아래 줄이 남는 Pt를 말한다
+  await expect(
+    page.getByRole('heading', { level: 1, name: '1,200 Pt로 스킬 1개를 사면 돼요' }),
+  ).toBeVisible();
+  await expect(page.getByText(/^[\d,]+\sPt를 쓰고 [\d,]+\sPt가 남아요$/)).toBeVisible();
+}
+
+export async function runFullFlow(page: Page, env: FlowEnv): Promise<void> {
+  await registerOwned(page, env);
+  await makeGoal(page, env);
+  await checkDeck(page, env);
+  await designLineage(page, env);
+  await addIndividual(page, env);
+  await planPurchase(page, env);
 }
 
 /** 앱 저장소(IndexedDB)의 모든 기록을 지운다. 연결이 열려 있어도 되도록 DB를 지우지 않고 store를 비운다. */
@@ -147,21 +166,21 @@ export async function backupRoundTrip(page: Page, env: FlowEnv): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: '보관함' })).toBeVisible();
   const data = new Uint8ClampedArray(64 * 64 * 4).fill(200);
   await env.chooseFile(
-    () => page.getByRole('button', { name: '추가', exact: true }).first().click(),
+    () => page.getByRole('button', { name: '사진 추가', exact: true }).first().click(),
     {
       name: 'flow-shot.png',
       mimeType: 'image/png',
       buffer: encodePng({ width: 64, height: 64, data }),
     },
   );
-  await expect(page.getByText(/1장 추가됨/)).toBeVisible();
+  await expect(page.getByText(/사진 1장을 추가했어요/)).toBeVisible();
   const shots = await page.getByTestId('screens-tile').count();
   expect(shots).toBeGreaterThan(0);
 
   await go('/settings');
   const zip = await env.saveFile(() => page.getByRole('button', { name: '내보내기' }).click());
   expect(zip.subarray(0, 2).toString()).toBe('PK');
-  await expect(page.getByRole('status').last()).toContainText(/영역/);
+  await expect(page.getByRole('status').last()).toContainText(/담았어요/);
 
   await clearAppData(page);
   await env.reload();
@@ -175,9 +194,9 @@ export async function backupRoundTrip(page: Page, env: FlowEnv): Promise<void> {
     mimeType: 'application/zip',
     buffer: zip,
   });
-  const confirm = page.getByRole('dialog', { name: '백업으로 교체' });
-  await confirm.getByRole('button', { name: '교체' }).click();
-  await expect(page.getByRole('status').last()).toContainText('영역 복원됨');
+  const confirm = page.getByRole('dialog', { name: '이 백업을 가져올까요?' });
+  await confirm.getByRole('button', { name: '백업으로 바꾸기' }).click();
+  await expect(page.getByRole('status').last()).toContainText('가지를 가져왔어요');
 
   await expect(page.getByTestId('goal-chip')).toContainText('한신');
   await go('/factors');

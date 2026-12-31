@@ -6,6 +6,8 @@
  * 화면은 읽기만 한다: 접근성 서비스·입력 주입·메모리 접근 없음. 프레임은 저장·전송하지 않는다.
  */
 import type { AndroidEncodedFrame, AndroidEndReason } from '@uma/capture/android';
+import type { AiAnswer, AiUsage, PlatformAi } from './ai.ts';
+import type { BubbleLine, OverlayOutline } from './outlines.ts';
 
 export interface AndroidCaptureStartOptions {
   /**
@@ -35,6 +37,8 @@ export interface AndroidCaptureBridge {
    */
   start(opts?: AndroidCaptureStartOptions): Promise<{ started: boolean }>;
   nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<AndroidEncodedFrame | null>;
+  /** 비슷한 프레임 거르기를 ms 동안 멈춘다(최대 3초, 초당 장수 제한은 그대로). 이전 앱에는 없다 */
+  passSimilar?(ms: number): Promise<void>;
   stop(): Promise<void>;
   isRunning(): Promise<boolean>;
   /**
@@ -90,6 +94,14 @@ export interface AndroidOverlayBridge {
   onState(cb: (s: AndroidOverlayState) => void): () => void;
   /** 패널 투명도(0.3~1) */
   setOpacity(opacity: number): Promise<void>;
+  /** 버블·패널의 밝기(앱 설정의 색 모드). system이면 시스템을 따른다. 이전 앱에는 없다 */
+  setColorMode?(mode: 'system' | 'light' | 'dark'): Promise<void>;
+  /** 게임 화면 위 테두리(TRN-12). 전체를 바꾸고 빈 목록이면 지운다. 그리지 못하면 false. 이전 앱에는 없다 */
+  setOutlines?(outlines: readonly OverlayOutline[]): Promise<boolean>;
+  /** 스스로 지웠거나 그리지 못한 테두리를 다시 그릴 수 있게 됐을 때. 이전 앱에는 없다 */
+  onOutlinesLost?(cb: () => void): () => void;
+  /** 버블 옆 한 줄(T26). null이면 지운다. 버블이 없으면 false. 이전 앱에는 없다 */
+  setBubbleLine?(line: BubbleLine | null): Promise<boolean>;
   /** 앱 → 패널 메시지(JSON 직렬화 가능한 값) */
   post(message: unknown): Promise<void>;
   /** 패널 → 앱 메시지 */
@@ -144,6 +156,22 @@ export interface AndroidDeviceBridge {
   notify(req: { title: string; body?: string }): Promise<boolean>;
   /** 짧게 진동(ms, 20~1000). 진동기가 없으면 조용히 넘어간다 */
   vibrate(ms?: number): Promise<void>;
+  /** 게임을 연다(T19b). 게임을 찾지 못하면 앱을 뒤로 보내 바로 앞에 쓰던 앱이나 홈이 보인다. 둘 다 못 했으면 false */
+  leaveApp?(): Promise<boolean>;
+  /** 빠른 설정 타일·바로 가기로 연결을 부탁했는지. 한 번 가져가면 사라진다 */
+  takeQuickStart?(): Promise<boolean>;
+  /** 앱이 떠 있는 동안 타일·바로 가기로 다시 앞에 왔을 때 */
+  onQuickStart?(cb: () => void): () => void;
+}
+
+/**
+ * AiPlugin(T23): 요청과 키는 네이티브가 맡는다. 답은 글 그대로 오고 JSON인지는 `createAndroidPlatform`이 확인한다
+ * (안드로이드의 JSON 해석기는 JSON이 아닌 글도 받아들인다).
+ */
+export interface AndroidAiBridge extends Omit<PlatformAi, 'providers' | 'ask'> {
+  ask(
+    req: Parameters<PlatformAi['ask']>[0],
+  ): Promise<{ ok: true; text: string; usage: AiUsage } | Extract<AiAnswer, { ok: false }>>;
 }
 
 export interface AndroidBridge {
@@ -153,5 +181,7 @@ export interface AndroidBridge {
   overlay: AndroidOverlayBridge;
   ocr: AndroidOcrBridge;
   device: AndroidDeviceBridge;
+  /** 없으면 AI에게 물어보기를 켜지 않는다 */
+  ai?: AndroidAiBridge;
 }
 export type { AndroidEncodedFrame, AndroidEndReason } from '@uma/capture/android';

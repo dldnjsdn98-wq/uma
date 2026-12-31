@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { BackupPayload, BackupSlice } from '@uma/schema';
@@ -261,5 +261,55 @@ describe('백업 ZIP', () => {
     expect(
       backupFileName({ createdDateKst: '2026-12-10', slices }, { prefix: '인자공방-자동백업' }),
     ).toBe('인자공방-자동백업-2026-12-10.zip');
+  });
+});
+
+/** 중앙 디렉터리에 적힌 "풀었을 때 크기"만 바꾼다(실제 내용은 그대로) */
+function forgeSize(zip: Uint8Array, name: string, size: number): Uint8Array {
+  const out = zip.slice();
+  const view = new DataView(out.buffer);
+  for (let i = 0; i < out.length - 46; i++) {
+    if (view.getUint32(i, true) !== 0x02014b50) continue;
+    const len = view.getUint16(i + 28, true);
+    if (new TextDecoder().decode(out.subarray(i + 46, i + 46 + len)) !== name) continue;
+    view.setUint32(i + 24, size, true);
+    return out;
+  }
+  throw new Error('항목 없음');
+}
+
+describe('가져오기 한도', () => {
+  const manifest = strToU8(
+    JSON.stringify({
+      format: BACKUP_FORMAT,
+      formatVersion: 1,
+      createdAt: '',
+      createdDateKst: '',
+      slices: [{ id: 'demo', title: '데모', version: 1, mediaCount: 0 }],
+    }),
+  );
+  const blob = (z: Uint8Array) => new Blob([z as BlobPart]);
+  // 압축되지 않는 내용이라야 큰 크기를 적어도 fflate의 압축률 검사(1032배)를 지난다
+  const noise = new Uint8Array(1024 ** 2);
+  for (let i = 0, x = 1; i < noise.length; i++) noise[i] = (x = (x * 48271) % 2147483647) & 255;
+
+  it.each(['manifest.json', 'data/demo.json'])(
+    '너무 큰 %s은 풀기 전에 거부한다(D284)',
+    async (name) => {
+      const files = { 'manifest.json': manifest, 'data/demo.json': noise, [name]: noise };
+      const zip = forgeSize(zipSync(files), name, 300 * 1024 ** 2);
+      await expect(unpackBackup(blob(zip))).rejects.toThrow('백업 파일이 너무 큽니다');
+    },
+  );
+
+  it('크기를 작게 속여도 적힌 크기보다 많이 풀지 않는다(5-B1)', async () => {
+    const zip = forgeSize(
+      zipSync({ 'manifest.json': manifest, 'data/demo.json': new Uint8Array(20 * 1024 ** 2) }),
+      'data/demo.json',
+      100,
+    );
+    expect(zip.length).toBeLessThan(100_000);
+    await expect(unpackBackup(blob(zip))).rejects.toBeInstanceOf(BackupError);
+    expect(unzipSync(zip)['data/demo.json']?.length ?? 0).toBeLessThanOrEqual(100);
   });
 });

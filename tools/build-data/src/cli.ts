@@ -1,5 +1,6 @@
 import { snapshot } from './snapshot';
-import { STALE_ESTIMATE_DAYS, buildAll, diffAll, writeAll } from './build';
+import { STALE_ESTIMATE_DAYS, buildAll } from './build';
+import { diffAll, writeAll } from './output';
 
 const [cmd = 'build', ...rest] = process.argv.slice(2);
 const arg = (name: string): string | undefined => {
@@ -59,6 +60,11 @@ async function main(): Promise<void> {
       await buildVision(required('src', '원본 dist/assets 경로'));
       return;
     }
+    case 'vision-low': {
+      const { buildLowSupports } = await import('./vision');
+      await buildLowSupports();
+      return;
+    }
     case 'collect': {
       const { collect } = await import('./collect/index');
       // 사용법: collect <대상> [--out …] [--raw …] [--source inven] [--refresh|--refresh-all|--offline] — 대상은 첫 인자
@@ -66,10 +72,12 @@ async function main(): Promise<void> {
         out: arg('out'),
         raw: arg('raw'),
         src: arg('src'),
+        owners: arg('owners'),
         source: rest.includes('--source') ? rest[rest.indexOf('--source') + 1] : undefined,
         refresh: rest.includes('--refresh'),
         refreshAll: rest.includes('--refresh-all'),
         offline: rest.includes('--offline'),
+        check: rest.includes('--check'),
       });
       return;
     }

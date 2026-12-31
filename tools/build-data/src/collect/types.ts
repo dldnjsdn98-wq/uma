@@ -7,6 +7,10 @@ export interface CollectOptions {
   refresh?: boolean;
   refreshAll?: boolean;
   offline?: boolean;
+  /** 쓰지 않고 다른 수만 알린다 */
+  check?: boolean;
+  /** choiceless-events: 서포트 id(쉼표로 여럿) */
+  owners?: string;
   /** future-sheet: 미래시 계산기 xlsx 경로(T14) */
   src?: string;
 }

@@ -4,7 +4,7 @@
 import { createId } from '@uma/core';
 import type { CatalogView } from '@uma/data';
 import type { Competition, CoursesIndex, Race } from '@uma/schema/data';
-import type { BalanceRule, Goal, GoalPace, GoalTarget } from '@uma/schema/goal';
+import type { BalanceRule, Goal, GoalPace, GoalProfile, GoalTarget } from '@uma/schema/goal';
 import type { GoalState } from './store.ts';
 
 export const MAX_GOALS = 30;
@@ -12,7 +12,15 @@ export const MAX_GOALS = 30;
 const startOf = (c: Competition) => c.dates.krDate ?? c.dates.krEstimated ?? c.dates.jpDate ?? '';
 const endOf = (c: Competition) => c.endKr ?? startOf(c);
 export const competitionStart = startOf;
-export const isEnded = (c: Competition, today: string) => endOf(c) < today;
+
+/** 목표 레이스가 끝났는지(한국 서버 종료일이 지남). 날짜가 없는 레이스·직접 입력은 끝나지 않는다 */
+export function raceEnded(
+  race: Pick<GoalProfile['race'], 'startKr' | 'endKr'>,
+  today: string,
+): boolean {
+  const end = race.endKr ?? race.startKr;
+  return end != null && end < today;
+}
 
 /** 진행 중 → 가장 가까운 다음 대회 → 가장 최근 대회 */
 export function defaultCompetition(
@@ -26,6 +34,26 @@ export function defaultCompetition(
     sorted.at(-1) ??
     null
   );
+}
+
+/** 고른 대회를 뺀 진행 중·앞으로의 대회(가까운 것 먼저) */
+export const otherUpcoming = (
+  list: readonly Competition[],
+  today: string,
+  chosen: string | undefined,
+): Competition[] =>
+  list
+    .filter((c) => c.id !== chosen && endOf(c) >= today)
+    .sort((a, b) => startOf(a).localeCompare(startOf(b)));
+
+export type CompetitionDay = { kind: 'ended' } | { kind: 'until' | 'from'; date: string };
+
+/** 대회 날짜의 뜻: 끝났는지, 진행 중이면 끝나는 날, 앞으로면 시작하는 날 */
+export function competitionDay(c: Competition, today: string): CompetitionDay {
+  if (endOf(c) < today) return { kind: 'ended' };
+  return startOf(c) <= today
+    ? { kind: 'until', date: endOf(c) }
+    : { kind: 'from', date: startOf(c) };
 }
 
 /** 대회 목록(최근 시작 먼저) */
@@ -89,6 +117,8 @@ export interface NewGoal {
   pace: GoalPace;
   required?: readonly string[];
   runnerCardId?: string | null;
+  guideKey?: string;
+  valuator?: Goal['valuator'];
 }
 
 export function createGoal(input: NewGoal, now: string): Goal {
@@ -100,7 +130,8 @@ export function createGoal(input: NewGoal, now: string): Goal {
     runnerCardId: input.runnerCardId ?? null,
     adjustments: { required: [...new Set(input.required ?? [])], excluded: [], weights: {} },
     balance: null,
-    valuator: 'auto',
+    valuator: input.valuator ?? 'auto',
+    ...(input.guideKey ? { guideKey: input.guideKey } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -135,12 +166,6 @@ export function updateGoal(
   };
 }
 
-export function removeGoal(state: GoalState, id: string): GoalState {
-  const goals = state.goals.filter((g) => g.id !== id);
-  const activeId = state.activeId === id ? (goals[0]?.id ?? null) : state.activeId;
-  return { activeId, goals };
-}
-
 export function activate(state: GoalState, id: string): GoalState {
   return state.goals.some((g) => g.id === id) ? { ...state, activeId: id } : state;
 }
@@ -157,6 +182,7 @@ export function applySetActive(
     name?: string;
     required?: readonly string[];
     runnerCardId?: string;
+    guideKey?: string;
   },
   defaults: { name: string; pace: GoalPace },
   now: string,
@@ -166,14 +192,16 @@ export function applySetActive(
   if (hit) {
     const add = (input.required ?? []).filter((id) => !hit.adjustments.required.includes(id));
     const fillRunner = input.runnerCardId != null && hit.runnerCardId == null;
+    const newGuide = input.guideKey != null && input.guideKey !== hit.guideKey;
     const next =
-      add.length || fillRunner
+      add.length || fillRunner || newGuide
         ? updateGoal(
             state,
             hit.id,
             (g) => ({
               ...g,
               runnerCardId: fillRunner ? input.runnerCardId! : g.runnerCardId,
+              ...(newGuide ? { guideKey: input.guideKey } : {}),
               adjustments: {
                 ...g.adjustments,
                 required: [...g.adjustments.required, ...add],
@@ -194,6 +222,7 @@ export function applySetActive(
         pace,
         required: input.required,
         runnerCardId: input.runnerCardId ?? null,
+        guideKey: input.guideKey,
       },
       now,
     ),
@@ -201,7 +230,7 @@ export function applySetActive(
 }
 
 /** 목록에 id를 넣거나 뺀다(순서 유지, 중복 없음) */
-export function toggleId(list: readonly string[], id: string, on: boolean): string[] {
+function toggleId(list: readonly string[], id: string, on: boolean): string[] {
   const rest = list.filter((x) => x !== id);
   return on ? [...rest, id] : rest;
 }

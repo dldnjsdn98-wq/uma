@@ -1,5 +1,6 @@
 import type { LimitBreak } from '@uma/schema';
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import type { ThumbSize } from '../tokens/index.ts';
 
 export interface LimitBreakMarksProps {
@@ -66,6 +67,11 @@ export function ImageCard({
   onClick,
   overlay,
 }: ImageCardProps) {
+  // 이미지가 없거나, 아직 불러오는 중(lazy)이거나, 못 불러오면 빈칸 대신 이름 첫 글자를 보인다(UI/UX #02).
+  // src가 바뀌면 다시 시도
+  const [failed, setFailed] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const showImage = !!src && failed !== src;
   const cls = [
     'uma-image-card',
     !owned && 'uma-image-card--unowned',
@@ -80,8 +86,24 @@ export function ImageCard({
   const inner = (
     <>
       <span class="uma-image-card__frame">
-        {src ? (
-          <img src={src} alt={alt} loading="lazy" decoding="async" />
+        {showImage && loaded !== src && (
+          // 불러오는 동안 이미지 밑에 깔리는 첫 글자(이미지가 덮으면 사라진다)
+          <span
+            class="uma-image-card__placeholder uma-image-card__placeholder--under"
+            aria-hidden="true"
+          >
+            {alt.slice(0, 1)}
+          </span>
+        )}
+        {showImage ? (
+          <img
+            src={src}
+            alt={alt}
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setLoaded(src)}
+            onError={() => setFailed(src)}
+          />
         ) : (
           <span class="uma-image-card__placeholder" aria-label={alt} role="img">
             {alt.slice(0, 1)}

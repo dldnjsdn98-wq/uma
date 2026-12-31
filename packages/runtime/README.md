@@ -44,7 +44,9 @@ const individuals = keyedStore(individualsStore); // keyed store 핸들(시작 �
 await individuals.put(id, value);
 ```
 
-같은 정의에는 항상 같은 객체가 돌아온다. 다른 탭·화면에서 저장해도(같은 storage 인스턴스) 자동으로 다시 읽는다.
+같은 정의에는 항상 같은 객체가 돌아온다. 같은 탭에서 저장하면(백업 복원 포함) 어느 화면이든 다시 읽는다. 브라우저의 다른 탭이 저장한 것은 바로 보이지 않는다.
+
+`update(fn)`은 `fn(화면의 값)`으로 화면을 먼저 바꾸고 저장한다. 저장된 값이 화면과 다르면(아직 다 읽지 못했거나 다른 탭이 바꿈) 저장된 값에서 `fn`을 다시 불러 저장하고 화면도 맞춘다. 그래서 `fn`은 바깥 값을 바꾸지 말고 받은 값만 고쳐 돌려준다. `set(값)`은 받은 값으로 통째로 바꾸므로, 일부만 고칠 때는 `update`를 쓴다.
 
 ### 다른 기능에 상태 공개: selectors.ts
 
@@ -63,6 +65,18 @@ export const ownedCardIds = computed(() => new Set(ownership.value.value.ownedCa
 // 다른 기능에서
 import { ownedCardIds } from '@uma/feature-collection/selectors';
 ```
+
+## 화면 데이터 읽기
+
+```tsx
+import { useLoad } from '@uma/runtime';
+
+const { data, error, retry } = useLoad(loadDeckData); // 열릴 때 한 번 읽음
+if (error) return <EmptyState … action={<Button onClick={retry}>다시 시도</Button>} />;
+if (!data) return <Skeleton />;
+```
+
+`load`는 열릴 때와 `retry()` 때만 부른다. 값이 바뀔 때마다 다시 읽는 용도가 아니다. 캐시는 `load`(기능의 `data.ts`)가 맡는다.
 
 ## 그 밖에
 

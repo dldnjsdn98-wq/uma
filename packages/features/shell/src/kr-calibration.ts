@@ -9,7 +9,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
  * 사용자가 확인한 (일본 날짜, 한국 날짜) 쌍 1~3개. 격차 모델에 기준점으로 더해 예상일을 고친다.
  * 백업에 넣는다(설정 묶음).
  */
-export const krCalibrationSchema = z.object({
+const krCalibrationSchema = z.object({
   pairs: z
     .array(
       z.object({

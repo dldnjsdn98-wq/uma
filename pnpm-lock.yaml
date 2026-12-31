@@ -63,7 +63,7 @@ importers:
         version: 8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   apps/android:
     dependencies:
@@ -79,9 +79,6 @@ importers:
       '@uma/app':
         specifier: workspace:*
         version: link:../../packages/app
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@uma/feature-import':
         specifier: workspace:*
         version: link:../../packages/features/import
@@ -97,9 +94,6 @@ importers:
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
-      '@uma/schema':
-        specifier: workspace:*
-        version: link:../../packages/schema
       '@uma/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -119,6 +113,9 @@ importers:
 
   apps/desktop:
     devDependencies:
+      '@anthropic-ai/sdk':
+        specifier: 1.25.0
+        version: 1.25.0(zod@4.6.7)
       '@preact/preset-vite':
         specifier: ^2.10.6
         version: 2.10.6(@babel/core@7.29.17)(preact@10.29.8)(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
@@ -186,12 +183,6 @@ importers:
       '@uma/platform':
         specifier: workspace:*
         version: link:../../packages/platform
-      '@uma/schema':
-        specifier: workspace:*
-        version: link:../../packages/schema
-      '@uma/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       preact:
         specifier: ^10.29.8
         version: 10.29.8
@@ -223,6 +214,9 @@ importers:
       '@uma/feature-guides':
         specifier: workspace:*
         version: link:../features/guides
+      '@uma/feature-home':
+        specifier: workspace:*
+        version: link:../features/home
       '@uma/feature-import':
         specifier: workspace:*
         version: link:../features/import
@@ -232,6 +226,9 @@ importers:
       '@uma/feature-receipts':
         specifier: workspace:*
         version: link:../features/receipts
+      '@uma/feature-runners':
+        specifier: workspace:*
+        version: link:../features/runners
       '@uma/feature-screens':
         specifier: workspace:*
         version: link:../features/screens
@@ -282,7 +279,7 @@ importers:
         version: link:../schema
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/capture:
     dependencies:
@@ -301,7 +298,7 @@ importers:
     devDependencies:
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/core: {}
 
@@ -322,7 +319,7 @@ importers:
         version: 22.20.7
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/domain:
     dependencies:
@@ -444,6 +441,9 @@ importers:
       '@uma/ui':
         specifier: workspace:*
         version: link:../../ui
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
       preact:
         specifier: ^10.29.8
         version: 10.29.8
@@ -459,6 +459,9 @@ importers:
       '@uma/assets':
         specifier: workspace:*
         version: link:../../assets
+      '@uma/capture':
+        specifier: workspace:*
+        version: link:../../capture
       '@uma/core':
         specifier: workspace:*
         version: link:../../core
@@ -468,9 +471,18 @@ importers:
       '@uma/domain':
         specifier: workspace:*
         version: link:../../domain
+      '@uma/feature-deck':
+        specifier: workspace:*
+        version: link:../deck
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../goal
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
+      '@uma/feature-skills':
+        specifier: workspace:*
+        version: link:../skills
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -501,7 +513,7 @@ importers:
         version: 22.20.7
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/features/future:
     dependencies:
@@ -592,7 +604,7 @@ importers:
         version: 22.20.7
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/features/guides:
     dependencies:
@@ -639,12 +651,57 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@testing-library/preact':
+        specifier: ^3.2.6
+        version: 3.2.6(preact@10.29.8)
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/features/home:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@uma/feature-deck':
+        specifier: workspace:*
+        version: link:../deck
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../factors
+      '@uma/feature-future':
+        specifier: workspace:*
+        version: link:../future
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@uma/feature-planner':
+        specifier: workspace:*
+        version: link:../planner
+      '@uma/feature-training':
+        specifier: workspace:*
+        version: link:../training
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
 
   packages/features/import:
     dependencies:
@@ -666,6 +723,9 @@ importers:
       '@uma/feature-collection':
         specifier: workspace:*
         version: link:../collection
+      '@uma/feature-factors':
+        specifier: workspace:*
+        version: link:../factors
       '@uma/feature-shell':
         specifier: workspace:*
         version: link:../shell
@@ -778,6 +838,70 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/features/runners:
+    dependencies:
+      '@preact/signals':
+        specifier: ^2.11.4
+        version: 2.12.0(preact@10.29.8)
+      '@uma/assets':
+        specifier: workspace:*
+        version: link:../../assets
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../domain
+      '@uma/feature-collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@uma/feature-goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@uma/feature-guides':
+        specifier: workspace:*
+        version: link:../guides
+      '@uma/feature-shell':
+        specifier: workspace:*
+        version: link:../shell
+      '@uma/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@uma/storage':
+        specifier: workspace:*
+        version: link:../../storage
+      '@uma/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../vision
+      '@uma/workers':
+        specifier: workspace:*
+        version: link:../../workers
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@testing-library/preact':
+        specifier: ^3.2.6
+        version: 3.2.6(preact@10.29.8)
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   packages/features/screens:
     dependencies:
       '@preact/signals':
@@ -886,12 +1010,18 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@testing-library/preact':
+        specifier: ^3.2.6
+        version: 3.2.6(preact@10.29.8)
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@uma/platform':
+        specifier: workspace:*
+        version: link:../../platform
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/features/skills:
     dependencies:
@@ -910,9 +1040,6 @@ importers:
       '@uma/feature-goal':
         specifier: workspace:*
         version: link:../goal
-      '@uma/feature-shell':
-        specifier: workspace:*
-        version: link:../shell
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -973,7 +1100,7 @@ importers:
         version: 22.20.7
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/features/training:
     dependencies:
@@ -1010,6 +1137,9 @@ importers:
       '@uma/feature-guides':
         specifier: workspace:*
         version: link:../guides
+      '@uma/feature-import':
+        specifier: workspace:*
+        version: link:../import
       '@uma/feature-planner':
         specifier: workspace:*
         version: link:../planner
@@ -1034,9 +1164,6 @@ importers:
       '@uma/ui':
         specifier: workspace:*
         version: link:../../ui
-      '@uma/vision':
-        specifier: workspace:*
-        version: link:../../vision
       '@uma/workers':
         specifier: workspace:*
         version: link:../../workers
@@ -1053,12 +1180,18 @@ importers:
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@uma/vision':
+        specifier: workspace:*
+        version: link:../../vision
       fake-indexeddb:
         specifier: ^6.2.9
         version: 6.2.9
+      sharp:
+        specifier: 0.34.4
+        version: 0.34.4
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/features/ui-gallery:
     dependencies:
@@ -1068,9 +1201,6 @@ importers:
       '@uma/assets':
         specifier: workspace:*
         version: link:../../assets
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../../core
       '@uma/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -1177,31 +1307,28 @@ importers:
 
   packages/vision:
     dependencies:
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../core
       '@uma/schema':
         specifier: workspace:*
         version: link:../schema
     devDependencies:
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/workers:
     dependencies:
       '@techstark/opencv-js':
         specifier: 5.0.0-release.1
         version: 5.0.0-release.1
+      '@tesseract.js-data/eng':
+        specifier: 1.0.0
+        version: 1.0.0
       '@tesseract.js-data/kor':
         specifier: 1.0.0
         version: 1.0.0
       '@uma/assets':
         specifier: workspace:*
         version: link:../assets
-      '@uma/core':
-        specifier: workspace:*
-        version: link:../core
       '@uma/domain':
         specifier: workspace:*
         version: link:../domain
@@ -1223,7 +1350,7 @@ importers:
         version: 22.20.7
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   tools/build-data:
     dependencies:
@@ -1251,7 +1378,7 @@ importers:
         version: 4.23.15
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
     optionalDependencies:
       '@techstark/opencv-js':
         specifier: 5.0.0-release.1
@@ -1265,6 +1392,9 @@ importers:
       '@techstark/opencv-js':
         specifier: 5.0.0-release.1
         version: 5.0.0-release.1
+      '@tesseract.js-data/eng':
+        specifier: 1.0.0
+        version: 1.0.0
       '@tesseract.js-data/kor':
         specifier: 1.0.0
         version: 1.0.0
@@ -1274,6 +1404,9 @@ importers:
       '@uma/capture':
         specifier: workspace:*
         version: link:../../packages/capture
+      '@uma/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@uma/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -1294,7 +1427,7 @@ importers:
         version: 4.23.15
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   tools/golden:
     dependencies:
@@ -1323,23 +1456,53 @@ importers:
         specifier: workspace:*
         version: link:../../packages/features/_example
 
+  tools/live-runs:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@uma/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@uma/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@uma/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      tsx:
+        specifier: ^4.20.6
+        version: 4.23.15
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   tools/vision-check:
     devDependencies:
       '@techstark/opencv-js':
         specifier: 5.0.0-release.1
         version: 5.0.0-release.1
+      '@tesseract.js-data/eng':
+        specifier: 1.0.0
+        version: 1.0.0
       '@tesseract.js-data/kor':
         specifier: 1.0.0
         version: 1.0.0
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@uma/capture':
+        specifier: workspace:*
+        version: link:../../packages/capture
       '@uma/domain':
         specifier: workspace:*
         version: link:../../packages/domain
       '@uma/feature-factors':
         specifier: workspace:*
         version: link:../../packages/features/factors
+      '@uma/feature-runners':
+        specifier: workspace:*
+        version: link:../../packages/features/runners
       '@uma/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -1354,7 +1517,7 @@ importers:
         version: 7.0.0
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   tools/vite-static:
     devDependencies:
@@ -1369,6 +1532,15 @@ importers:
         version: 8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
 
 packages:
+
+  '@anthropic-ai/sdk@1.25.0':
+    resolution: {integrity: sha512-+PBRxK7amKUKyBpP32pyTOZlStogmvBf36RBeBK5osjWmpCupq9Z6FrdN+UiIR6+KdwbCR6196UWH9YOJAiuQQ==}
+    hasBin: true
+    peerDependencies:
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      zod:
+        optional: true
 
   '@axe-core/playwright@4.10.2':
     resolution: {integrity: sha512-6/b5BJjG6hDaRNtgzLIfKr5DfwyiLHO4+ByTLB0cJgWSM8Ll7KqtdblIS6bEkwSF642/Ex91vNqIl3GLXGlceg==}
@@ -1990,6 +2162,10 @@ packages:
     resolution: {integrity: sha512-VikVyIydzTgljeRv24Tm3dC6OlUzV9maz6WNtXgNsXXqSWsLggZ5SiVRjnIOuPIscCxpV/8PszvRW2mpsVgKBA==}
     engines: {node: ^14.21.3 || >=16}
 
+  '@opentelemetry/api@1.10.0':
+    resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
+    engines: {node: '>=8.0.0'}
+
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
@@ -2259,12 +2435,18 @@ packages:
     resolution: {integrity: sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw==}
     engines: {node: '>=10'}
 
+  '@stablelib/base64@1.0.1':
+    resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
+
   '@szmarczak/http-timer@4.0.6':
     resolution: {integrity: sha512-4BAffykYOgO+5nzBWYwE3W90sBgLJoUPRWWcL8wlyiM8IB8ipJz3UMJ9KXQd1RKQXpKp8Tutn80HZtWsu2u76w==}
     engines: {node: '>=10'}
 
   '@techstark/opencv-js@5.0.0-release.1':
     resolution: {integrity: sha512-PIm+eB0MFtieXoNC2GRao0dv/02sehG+Nv2nSW5D6pQm6J/4WqvDHm0RyoqOmGYQm67jdGiaOdIeTShCY3PIUg==}
+
+  '@tesseract.js-data/eng@1.0.0':
+    resolution: {integrity: sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg==}
 
   '@tesseract.js-data/kor@1.0.0':
     resolution: {integrity: sha512-tepYhsYiRJ8E44R27MHxVteEDDLfYQxuvM6u4JlEHcCYqwpefvI5TGzoMgB67kunOvtyEJYtT5zfJ/6R6FVU9w==}
@@ -2997,6 +3179,9 @@ packages:
   fast-levenshtein@2.0.6:
     resolution: {integrity: sha512-DCXu6Ifhqcks7TZKY3Hxp3y6qphY5SJZmrWMDrKcERSOXWQdMhU9Ig/PYrzyw/ul9jOIyh0N4M0tbC5hodg8dw==}
 
+  fast-sha256@1.3.0:
+    resolution: {integrity: sha512-n11RGP/lrWEFI/bWdygLxhI+pVeo1ZYIVwvvPkW7azl/rOy+F3HYRZ2K5zeE9mmkhQppyv9sQFx0JM9UabnpPQ==}
+
   fast-uri@3.1.9:
     resolution: {integrity: sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==}
 
@@ -3329,6 +3514,10 @@ packages:
 
   json-buffer@3.0.1:
     resolution: {integrity: sha512-4bV5BfR2mqfQTJm+V5tPPdf+ZpuhiIvTuAB5g8kcrXOZpTT/QwwVRWBywX1ozr6lEuPdbHxwaJlm9G6mI2sfSQ==}
+
+  json-schema-to-ts@3.1.1:
+    resolution: {integrity: sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g==}
+    engines: {node: '>=16'}
 
   json-schema-traverse@0.4.1:
     resolution: {integrity: sha512-xbbCH5dCYU5T8LcEhhuh7HJ88HXuW3qsI3Y0zOZFKfZEHcpWiHU/Jxzk629Brsab/mMiHQti9wMP+845RPe3Vg==}
@@ -3971,6 +4160,9 @@ packages:
     resolution: {integrity: sha512-H6D7134xi6qONvh7ZHKgviXf+rd3vhGBSvebPZCaUkd8zvQ+7PtDw6CljPTe4cXWNf2IKZGNqw6VJXSb9IgBpA==}
     engines: {node: '>=20.0.0'}
 
+  standardwebhooks@1.3.0:
+    resolution: {integrity: sha512-5W9skHjqAm2dlA9wWvglTP+oX47JX4lFXVk1aJV7+TG1snvTR4QXaVgPscEzvOw9GRreeavMwbqEeL+MGhZHCg==}
+
   stat-mode@1.0.0:
     resolution: {integrity: sha512-jH9EhtKIjuXZ2cWxmXS8ZP80XyC3iasQxMDV8jzhNJpfDb7VbQLVW4Wvsxz9QZvzV+G4YoSfBUVKDOyxLzi/sg==}
     engines: {node: '>= 6'}
@@ -4082,6 +4274,9 @@ packages:
 
   truncate-utf8-bytes@1.0.2:
     resolution: {integrity: sha512-95Pu1QXQvruGEhv62XCMO3Mm90GscOCClvrIUwCM0PYOXK3kaF3l3sIHxx71ThJfcbM2O5Au6SO3AWCSEfW4mQ==}
+
+  ts-algebra@2.0.0:
+    resolution: {integrity: sha512-FPAhNPFMrkwz76P7cdjdmiShwMynZYN6SgOujD1urY4oNm80Ou9oMdmbR45LotcKOXoy7wSmHkRFE6Mxbrhefw==}
 
   ts-api-utils@2.5.0:
     resolution: {integrity: sha512-OJ/ibxhPlqrMM0UiNHJ/0CKQkoKF243/AEmplt3qpRgkW8VG7IfOS41h7V8TjITqdByHzrjcS/2si+y4lIh8NA==}
@@ -4394,6 +4589,14 @@ packages:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
+
+  '@anthropic-ai/sdk@1.25.0(zod@4.6.7)':
+    dependencies:
+      '@opentelemetry/api': 1.10.0
+      json-schema-to-ts: 3.1.1
+      standardwebhooks: 1.3.0
+    optionalDependencies:
+      zod: 4.6.7
 
   '@axe-core/playwright@4.10.2(playwright-core@1.63.0)':
     dependencies:
@@ -5048,6 +5251,8 @@ snapshots:
 
   '@noble/hashes@1.8.2': {}
 
+  '@opentelemetry/api@1.10.0': {}
+
   '@oxc-project/types@0.156.0': {}
 
   '@oxc-project/types@0.161.0': {}
@@ -5274,11 +5479,15 @@ snapshots:
 
   '@sindresorhus/is@4.6.0': {}
 
+  '@stablelib/base64@1.0.1': {}
+
   '@szmarczak/http-timer@4.0.6':
     dependencies:
       defer-to-connect: 2.0.1
 
   '@techstark/opencv-js@5.0.0-release.1': {}
+
+  '@tesseract.js-data/eng@1.0.0': {}
 
   '@tesseract.js-data/kor@1.0.0': {}
 
@@ -6186,6 +6395,8 @@ snapshots:
 
   fast-levenshtein@2.0.6: {}
 
+  fast-sha256@1.3.0: {}
+
   fast-uri@3.1.9: {}
 
   fd-slicer@1.1.0:
@@ -6533,6 +6744,11 @@ snapshots:
   jsesc@3.1.0: {}
 
   json-buffer@3.0.1: {}
+
+  json-schema-to-ts@3.1.1:
+    dependencies:
+      '@babel/runtime': 7.29.17
+      ts-algebra: 2.0.0
 
   json-schema-traverse@0.4.1: {}
 
@@ -7165,6 +7381,11 @@ snapshots:
 
   stack-trace@1.0.0: {}
 
+  standardwebhooks@1.3.0:
+    dependencies:
+      '@stablelib/base64': 1.0.1
+      fast-sha256: 1.3.0
+
   stat-mode@1.0.0: {}
 
   std-env@4.3.0: {}
@@ -7281,6 +7502,8 @@ snapshots:
   truncate-utf8-bytes@1.0.2:
     dependencies:
       utf8-byte-length: 1.0.5
+
+  ts-algebra@2.0.0: {}
 
   ts-api-utils@2.5.0(typescript@6.0.3):
     dependencies:
@@ -7417,7 +7640,7 @@ snapshots:
       napi-windows-process-start-time: 0.1.0
       tsx: 4.23.15
 
-  vitest@5.1.2(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)):
+  vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
@@ -7434,12 +7657,13 @@ snapshots:
       vite: 8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
       why-is-node-running: 3.2.1
     optionalDependencies:
+      '@opentelemetry/api': 1.10.0
       '@types/node': 22.20.7
       jsdom: 31.0.1(@noble/hashes@1.8.2)
     transitivePeerDependencies:
       - msw
 
-  vitest@5.1.2(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)):
+  vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(jsdom@31.0.1(@noble/hashes@1.8.2))(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
@@ -7456,6 +7680,7 @@ snapshots:
       vite: 8.4.2(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
       why-is-node-running: 3.2.1
     optionalDependencies:
+      '@opentelemetry/api': 1.10.0
       '@types/node': 24.19.4
       jsdom: 31.0.1(@noble/hashes@1.8.2)
     transitivePeerDependencies:

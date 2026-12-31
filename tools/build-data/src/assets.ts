@@ -12,7 +12,7 @@ import { AssetsManifest as AssetsManifestSchema } from '@uma/schema/data';
 import { ASSETS_ROOT, GENERATED } from './paths';
 import { readJson, stringify, writeFile } from './util';
 
-export const ASSET_SETTINGS = {
+const ASSET_SETTINGS = {
   format: 'webp' as const,
   quality: 82,
   thumbQuality: 78,

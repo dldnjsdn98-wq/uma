@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./overlay": "./src/overlay-entry.tsx"
+    "./overlay": "./src/overlay-entry.tsx",
+    "./selectors": "./src/selectors.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
@@ -22,6 +23,7 @@
     "@uma/feature-factors": "workspace:*",
     "@uma/feature-goal": "workspace:*",
     "@uma/feature-guides": "workspace:*",
+    "@uma/feature-import": "workspace:*",
     "@uma/feature-planner": "workspace:*",
     "@uma/feature-shell": "workspace:*",
     "@uma/feature-skill-budget": "workspace:*",
@@ -30,7 +32,6 @@
     "@uma/schema": "workspace:*",
     "@uma/storage": "workspace:*",
     "@uma/ui": "workspace:*",
-    "@uma/vision": "workspace:*",
     "@uma/workers": "workspace:*",
     "preact": "^10.29.8",
     "zod": "^4.6.7"
@@ -38,7 +39,9 @@
   "devDependencies": {
     "@testing-library/preact": "^3.2.6",
     "@types/node": "^22.20.7",
+    "@uma/vision": "workspace:*",
     "fake-indexeddb": "^6.2.9",
+    "sharp": "0.34.4",
     "vitest": "^5.1.2"
   }
 }

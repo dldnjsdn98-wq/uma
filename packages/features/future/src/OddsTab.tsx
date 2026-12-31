@@ -7,11 +7,22 @@ import {
   monteCarloModel,
   pullsFromBudget,
   successProbability,
+  type PullDistribution,
 } from '@uma/domain/gacha';
-import { Button, Chart, HelpIcon, Segmented, Stat, StatRow, Table, ThemeProvider } from '@uma/ui';
+import {
+  Button,
+  Chart,
+  Collapsible,
+  HelpIcon,
+  Segmented,
+  Stat,
+  StatRow,
+  Table,
+  ThemeProvider,
+} from '@uma/ui';
 import { m } from './messages.ts';
 import type { FutureData } from './model.ts';
-import { FieldGrid, NumberField } from './fields.tsx';
+import { FieldGrid, NumberField, POOL_ITEMS } from './fields.tsx';
 
 type Pool = 'chara' | 'support';
 
@@ -25,7 +36,8 @@ export function OddsTab({ data }: { data: FutureData }) {
   const jewels = useSignal<number | null>(30000);
   const tickets = useSignal<number | null>(0);
   const free = useSignal<number | null>(0);
-  const mc = useSignal<string | null>(null);
+  /** 몬테카를로 확인 결과와 그때의 분포. 조건이 바뀌어 분포가 달라지면 보이지 않는다 */
+  const mc = useSignal<{ dist: PullDistribution; text: string } | null>(null);
 
   const copies =
     pool.value === 'chara'
@@ -47,27 +59,13 @@ export function OddsTab({ data }: { data: FutureData }) {
   const step = Math.max(1, Math.ceil(dist.max / 40));
   const points = Array.from({ length: Math.floor(dist.max / step) + 1 }, (_, i) => i * step);
 
-  const splitPools = useSignal<[Pool, Pool]>(['support', 'support']);
-  const split = allocationTable(
-    { rule: rules.pools[splitPools.value[0]], copies: splitPools.value[0] === 'chara' ? 1 : 5 },
-    { rule: rules.pools[splitPools.value[1]], copies: splitPools.value[1] === 'chara' ? 1 : 5 },
-    pulls,
-    4,
-  );
-
   return (
     <div class="future-stack">
       <Segmented
         label={m.odds.pool}
         value={pool.value}
-        onChange={(v) => {
-          pool.value = v;
-          mc.value = null;
-        }}
-        items={[
-          { value: 'chara', label: m.plan.poolChara },
-          { value: 'support', label: m.plan.poolSupport },
-        ]}
+        onChange={(v) => (pool.value = v)}
+        items={POOL_ITEMS}
       />
       {pool.value === 'support' && (
         <FieldGrid>
@@ -127,19 +125,36 @@ export function OddsTab({ data }: { data: FutureData }) {
         ]}
         format={(v) => `${v}%`}
       />
-      <div class="future-inline">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            const r = monteCarloModel(200_000, Date.now() >>> 0).distribution(rule, copies);
-            mc.value = m.odds.mcResult(r.mean, Math.abs(r.mean - dist.mean));
-          }}
-        >
-          {m.odds.checkMc}
-        </Button>
-        {mc.value && <small data-testid="odds-mc">{mc.value}</small>}
-      </div>
+      <Collapsible title={m.more}>
+        <div class="future-stack">
+          <SplitSection rules={rules} pulls={pulls} />
+          <div class="future-inline">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                const r = monteCarloModel(200_000, Date.now() >>> 0).distribution(rule, copies);
+                mc.value = { dist, text: m.odds.mcResult(r.mean, Math.abs(r.mean - dist.mean)) };
+              }}
+            >
+              {m.odds.checkMc}
+            </Button>
+            {mc.value?.dist === dist && <small data-testid="odds-mc">{mc.value.text}</small>}
+          </div>
+        </div>
+      </Collapsible>
+    </div>
+  );
+}
+
+/** 가진 횟수를 두 픽업에 나눌 때의 확률 표(말 1장, 서포트 풀돌 5장 기준) */
+function SplitSection({ rules, pulls }: { rules: FutureData['gachaRules']; pulls: number }) {
+  const splitPools = useSignal<[Pool, Pool]>(['support', 'support']);
+  const side = (pool: Pool) => ({ rule: rules.pools[pool], copies: pool === 'chara' ? 1 : 5 });
+  const split = allocationTable(side(splitPools.value[0]), side(splitPools.value[1]), pulls, 4);
+
+  return (
+    <>
       <h3 class="future-subhead">
         {m.odds.split} <HelpIcon label={m.odds.split}>{m.odds.splitHelp}</HelpIcon>
       </h3>
@@ -148,19 +163,13 @@ export function OddsTab({ data }: { data: FutureData }) {
           label={m.odds.splitA}
           value={splitPools.value[0]}
           onChange={(v) => (splitPools.value = [v, splitPools.value[1]])}
-          items={[
-            { value: 'chara', label: m.plan.poolChara },
-            { value: 'support', label: m.plan.poolSupport },
-          ]}
+          items={POOL_ITEMS}
         />
         <Segmented
           label={m.odds.splitB}
           value={splitPools.value[1]}
           onChange={(v) => (splitPools.value = [splitPools.value[0], v])}
-          items={[
-            { value: 'chara', label: m.plan.poolChara },
-            { value: 'support', label: m.plan.poolSupport },
-          ]}
+          items={POOL_ITEMS}
         />
       </FieldGrid>
       <ThemeProvider density="compact">
@@ -177,6 +186,6 @@ export function OddsTab({ data }: { data: FutureData }) {
           ]}
         />
       </ThemeProvider>
-    </div>
+    </>
   );
 }

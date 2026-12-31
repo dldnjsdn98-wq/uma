@@ -8,6 +8,7 @@ import { classifyHarm, type SkillHarm } from '../event-rules/index.ts';
 
 export * from './describe.ts';
 export * from './rank.ts';
+export * from './remaining.ts';
 
 export type SkillKind = 'normal' | 'rare' | 'unique' | 'evolution' | 'inherited';
 
@@ -27,6 +28,10 @@ export interface SkillEntry extends SkillIndexItem {
   /** 검색용 정규화 문자열(이름·id, 상세가 있으면 설명 포함) */
   searchKey: string;
 }
+
+/** 약점 스킬인지(×, 자기 페널티). 페널티는 상세로 만든 색인에서만 안다 */
+export const isWeakness = (s: Pick<SkillEntry, 'name' | 'harm'>): boolean =>
+  s.harm === 'penalty' || s.name.endsWith('×');
 
 export interface SkillIndex {
   readonly all: readonly SkillEntry[];
@@ -129,6 +134,8 @@ export function buildSkillIndex(index: SkillIndexFile, details?: SkillDetailsFil
   const tiers = families(all, (s) => s.versions);
   const ordered = new Map<string, readonly string[]>();
   const tierList = (id: string) => {
+    // 자료에 없는 id(저장해 둔 옛 id 등)는 family처럼 자기 하나뿐인 것으로 본다
+    if (!byId.has(id)) return [id];
     let list = ordered.get(id);
     if (!list) {
       list = (tiers.get(id) ?? [id])

@@ -11,25 +11,25 @@ import {
   type TrainingEntry,
   type TrainingEntryBody,
 } from '@uma/domain/training';
-import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
+import type { EventReward, TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
 import type { MergedGimmick } from '@uma/domain/guides';
 import feature from './index.ts';
+import { deckSlotViews } from './deck-view.ts';
+import { isOverlaySnapshot, overlayDeck, overlaySnapshot } from './overlay-model.ts';
 import {
-  deckSlotViews,
   recordDate,
   gimmickCards,
   gimmickScreenOf,
-  overlayDeck,
   describeChoice,
-  isOverlaySnapshot,
+  eventName,
   matchDiag,
-  overlaySnapshot,
   sameDeck,
   statTotal,
   summarize,
   turnLabel,
 } from './model.ts';
+import { GimmickCards } from './Gimmicks.tsx';
 import { OverlayView } from './Overlay.tsx';
 import { m } from './messages.ts';
 
@@ -92,6 +92,8 @@ let seq = 0;
 const E = (key: string, body: TrainingEntryBody) =>
   ({ ...body, key, seq: ++seq, at: seq }) as TrainingEntry;
 const log = [
+  // 처음부터 본 육성
+  E('start', { kind: 'deck-seen', deck: {} }),
   E('deck', { kind: 'deck', deck: { trainee: '100101', supports: ['30001'] } }),
   E('hud:1', {
     kind: 'hud',
@@ -108,11 +110,14 @@ const log = [
 const state = replay(log, { events: index, skills });
 
 describe('육성 도우미 FeatureModule', () => {
-  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.saveUnknownEvent·setPaused', () => {
+  it('등록표 검사 통과, 육성 메뉴, 받는 intent는 training.askAi·connect·overlayAction·saveUnknownEvent·setPaused', () => {
     expect(validateFeatures([feature])).toEqual([]);
     expect(feature.nav).toEqual({ group: 'train' });
     // TRN-10: 오버레이·버블 [이 이벤트 저장]
     expect(Object.keys(feature.intents ?? {}).sort()).toEqual([
+      'training.askAi',
+      'training.connect',
+      'training.overlayAction',
       'training.saveUnknownEvent',
       'training.setPaused',
     ]);
@@ -120,6 +125,10 @@ describe('육성 도우미 FeatureModule', () => {
       'training.sessions',
       'training.settings',
       'training.myEvents',
+      'training.ai',
+      'training.aiDevice',
+      'training.faces',
+      'training.runFaces',
     ]);
   });
 });
@@ -134,6 +143,77 @@ describe('표시 계산', () => {
       '체력 -20~-5',
       '스킬 Pt +20',
     ]);
+  });
+
+  it('갈래의 종류가 다르거나 이름이 있으면 나눠 적고, 값만 다르면 범위로 적는다(D339)', () => {
+    const say = (...outcomes: [string | null, ...EventReward[]][]) =>
+      describeChoice(
+        summarizeChoice({
+          index: 0,
+          label: null,
+          kind: 'choice',
+          outcomes: outcomes.map(([when, ...rewards]) => ({ when, rewards, raw: [] })),
+        }),
+      );
+    const hp = (value: number): EventReward => ({ type: 'energy', value });
+    const pt = (value: number): EventReward => ({ type: 'skillPt', value });
+    const stat = (name: 'speed' | 'power', value: number): EventReward => ({
+      type: 'stat',
+      stat: name,
+      value,
+    });
+    // '마음을 담은 컵케이크'
+    expect(
+      say([null, hp(30), pt(10)], ['또는', hp(30), pt(10), stat('speed', -5), stat('power', 5)]),
+    ).toEqual(['체력 +30', '스킬 Pt +10', '갈래 1: 더 없음', '갈래 2: 스피드 -5 · 파워 +5']);
+    // '우당탕탕 대운동회!'
+    expect(say([null, pt(30)], ['또는', hp(-5)])).toEqual([
+      '갈래 1: 스킬 Pt +30',
+      '갈래 2: 체력 -5',
+    ]);
+    // '레이스 우승!'
+    expect(say(['G1', pt(45)], ['op', pt(30)], ['공통', hp(-15)])).toEqual([
+      '체력 -15',
+      'G1: 스킬 Pt +45',
+      'op: 스킬 Pt +30',
+    ]);
+    expect(say([null, hp(-5)], ['또는', hp(-20)])).toEqual(['체력 -20~-5']);
+  });
+
+  it("조건이 맞아야 더해 받는 것은 섞지 않고 조건을 붙인다('전설급 회식!?', T01 자료)", () => {
+    const gain = (when: string | null, ...rewards: EventReward[]) => ({ when, rewards, raw: [] });
+    const outcomes = [
+      gain(null, { type: 'energy', value: 3 }, { type: 'skillPt', value: 3 }),
+      gain('정열 존 상태일 때', { type: 'skillPt', value: 5, max: 6 }),
+      gain('외출 이벤트 해금 + 정열 존 상태가 아닐 때', {
+        type: 'status',
+        nameKo: '정열 존',
+        gain: true,
+      } as EventReward),
+      gain('「② 다양한 얼굴의 마스크」이벤트에서 1번째 선택지 선택 후 성공 시', {
+        type: 'skillHint',
+        skillId: '200762',
+        nameKo: '외장 탱크',
+        hintLv: 2,
+      }),
+      // 자료에 원문만 있는 것은 적을 것이 없다
+      gain('시나리오 링크 시'),
+    ];
+    const sum = summarizeChoice({ index: 0, label: null, kind: 'choice', outcomes });
+    expect(sum.branched).toBe(false);
+    expect(describeChoice(sum)).toEqual([
+      '체력 +3',
+      '스킬 Pt +3',
+      '스킬 Pt +5~+6 (정열 존일 때)',
+      '정열 존 (외출 이벤트 해금 + 정열 존이 아닐 때)',
+      '힌트 외장 탱크 Lv2 (②에서 1번째 선택지 성공 시)',
+    ]);
+  });
+
+  it('이벤트 이름에 단계를 붙이되, 이름에 번호가 있으면 두 번 적지 않는다(D52)', () => {
+    expect(eventName({ nameKo: '함께 달리는 아침', step: 2 })).toBe('함께 달리는 아침 (2)');
+    expect(eventName({ nameKo: '취재① : 취재, 그리고', step: 1 })).toBe('취재① : 취재, 그리고');
+    expect(eventName({ nameKo: '단계 없음', step: null })).toBe('단계 없음');
   });
 
   it('턴 이름', () => {
@@ -157,12 +237,30 @@ describe('표시 계산', () => {
     expect(off.event).toBeNull();
     expect(off.turn).toMatchObject({ label: '클래식 4월 후반', skillPt: 340, mood: '양호' });
     expect(off.hints).toEqual([{ name: '외장 탱크', lv: 1, important: true, uncertain: false }]);
+    // 배운 스킬은 힌트에서 뺀다(D180)
+    const learned = { ...state, acquired: { '200762': { acquired: true, manual: false } } };
+    expect(overlaySnapshot({ ...base, state: learned, eventOnScreen: false }).hints).toEqual([]);
     expect(off.remaining).toEqual([{ label: '서포트 A', remaining: 1, total: 2, important: 0 }]);
     const on = overlaySnapshot({ ...base, eventOnScreen: true });
     expect(on.event!.choices[0]).toMatchObject({
       important: true,
       effects: ['스피드 +10', '힌트 외장 탱크 Lv1'],
     });
+    // 못 받은 힌트(TRN-14)는 있을 때만 싣는다
+    expect(on).not.toHaveProperty('missing');
+    const missing = [
+      {
+        name: '좋은 출발',
+        cards: ['서포트 A'],
+        ways: ['training' as const],
+        gone: false,
+        planned: false,
+        important: false,
+      },
+    ];
+    const more = overlaySnapshot({ ...base, eventOnScreen: false, missing });
+    expect(more).toEqual({ ...off, missing });
+    expect(JSON.parse(JSON.stringify(more))).toEqual(more);
     // 직렬화해도 같다(BroadcastChannel로 보냄)
     expect(JSON.parse(JSON.stringify(on))).toEqual(on);
     expect(isOverlaySnapshot(on)).toBe(true);
@@ -191,10 +289,29 @@ describe('오버레이 화면', () => {
       attribution: '이벤트 데이터: 인벤 우마무스메 DB',
     });
     render(<OverlayView snap={snap} clickThrough={false} />);
-    expect(screen.getByText('클래식 4월 후반')).toBeTruthy();
+    expect(screen.getByText(/^클래식 4월 후반/)).toBeTruthy();
     expect(screen.getByText('지금 힘을 다 안 쓰는 게 좋아')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: `${m.now.hints} 1개` }));
     expect(screen.getByText('외장 탱크 Lv1')).toBeTruthy();
     expect(screen.getByText('이벤트 데이터: 인벤 우마무스메 DB')).toBeTruthy();
+  });
+  it('패널이 읽을 자리를 가리면 짧게 알린다(D85)', () => {
+    const make = (cover: 'event' | null) =>
+      overlaySnapshot({
+        state,
+        live: 'on',
+        eventOnScreen: false,
+        events: index,
+        skills,
+        profile,
+        names: null,
+        attribution: null,
+        cover,
+      });
+    const { rerender } = render(<OverlayView snap={make('event')} clickThrough={false} />);
+    expect(screen.getByRole('status').textContent).toContain('패널이 이벤트 제목을 가려요');
+    rerender(<OverlayView snap={make(null)} clickThrough={false} />);
+    expect(screen.queryByRole('status')).toBeNull();
   });
   it('내용이 없으면 빈 상태', () => {
     render(<OverlayView snap={null} clickThrough={false} />);
@@ -323,7 +440,9 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
     card: () => ({ skills: { unique: [], innate: ['200012'], awakening: [], event: [] } }),
     support: () => ({ hintSkills: ['200012', '200762'], eventSkills: [] }),
     individual: (id) =>
-      id === 'ind-1' ? [{ name: '외장 탱크', stars: 3, category: 'skill' }] : undefined,
+      id === 'ind-1'
+        ? { factors: [{ name: '외장 탱크', stars: 3, category: 'skill' }] }
+        : undefined,
     skills: sk,
     profile,
   });
@@ -360,6 +479,33 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
     expect(gone[7]).toMatchObject({ rows: null, linked: null });
   });
 
+  it('오버레이: 카드를 모르는 부모 칸도 개체를 연결했으면 나온다(D412)', () => {
+    const at = (parents: (string | null)[], name?: string) =>
+      overlayDeck(
+        deckSlotViews({
+          state: replay(
+            [
+              E('m:p', { kind: 'link-parent', slot: 0, individualId: 'ind-1' }),
+              E('d', { kind: 'deck', deck: { parents } as never }),
+            ],
+            { events: index, skills: sk },
+          ),
+          card: () => undefined,
+          support: () => undefined,
+          individual: () => ({
+            name,
+            factors: [{ name: '외장 탱크', stars: 3, category: 'skill' }],
+          }),
+          skills: sk,
+          profile,
+        }),
+        { card: (id) => `카드${id}`, support: () => undefined },
+      ).map((x) => [x.kind, x.label, x.skills?.map((k) => k.name)]);
+    expect(at([null, null], '내 개체')).toEqual([['parent', '내 개체', ['외장 탱크']]]);
+    expect(at([null, null])).toEqual([['parent', '부모 1번', ['외장 탱크']]]);
+    expect(at(['100201', null], '내 개체')).toEqual([['parent', '카드100201', ['외장 탱크']]]);
+  });
+
   it('오버레이: 빈 칸은 빼고 이름·스킬만', () => {
     const d = overlayDeck(slots, { card: (id) => `카드${id}`, support: (id) => `서포트${id}` });
     expect(d.map((x) => [x.kind, x.label])).toEqual([
@@ -387,6 +533,8 @@ describe('덱 카드·인자별 스킬(TRN-09)', () => {
         clickThrough={false}
       />,
     );
+    // 덱은 접힌 채 시작한다
+    fireEvent.click(screen.getByRole('button', { name: `${m.deckSkills.row} 4개` }));
     fireEvent.click(screen.getByRole('button', { name: '서포트30001' }));
     expect(screen.getByText('좋은 출발')).toBeTruthy();
     expect(screen.getByText(m.deckSkills.acquired)).toBeTruthy();
@@ -452,6 +600,16 @@ describe('기믹 시점 공략(TRN-08)', () => {
     expect(gimmickCards(items, { scenarioId: null, turn: 25 })).toEqual([]);
     expect(gimmickCards(items, { scenarioId: 'mujinto', turn: null })).toEqual([]);
     expect(gimmickCards(null, { scenarioId: 'mujinto', turn: 25 })).toEqual([]);
+  });
+
+  it('마감이 있는 조건은 이름과 마감만 한 줄로 보이고, 추천 선택과 원문은 뺀다', () => {
+    const fans = g({ name: '팬 6만', timing: { kind: 'turns', from: 41, to: 51 }, deadline: true });
+    const cards = gimmickCards([fans], { scenarioId: 'mujinto', turn: 41 });
+    const { container } = render(<GimmickCards cards={cards} />);
+    const line = container.querySelector('p')!.textContent;
+    expect(line).toContain('팬 6만');
+    expect(line).toContain('시니어 2월 전반까지');
+    expect(container.querySelector('ol, a')).toBeNull();
   });
 
   it('오버레이에 카드: 첫 추천이 앞, 이유는 ⓘ, 원문 링크', () => {
@@ -530,11 +688,15 @@ describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
   });
 
   it('어디에도 없는 이벤트: 제목만, 저장 단추는 onSaveEvent를 준 곳에서만', () => {
-    const st = replay([E('e:9', { kind: 'event', title: '처음 보는 이벤트', choices: [] })], {
-      events: index,
-      skills,
-    });
-    const snap = overlaySnapshot({ ...base, state: st });
+    const read = (choices: string[]) =>
+      overlaySnapshot({
+        ...base,
+        state: replay([E('e:9', { kind: 'event', title: '처음 보는 이벤트', choices })], {
+          events: index,
+          skills,
+        }),
+      });
+    const snap = read(['다음은 술래 교대!', '핸디캡을 좀 주는 게 어때?']);
     expect(snap.unknownEvent).toEqual({ title: '처음 보는 이벤트' });
     const { unmount } = render(<OverlayView snap={snap} clickThrough={false} />);
     expect(screen.queryByRole('button', { name: m.myEvents.saveThis })).toBeNull();
@@ -543,6 +705,55 @@ describe('오버레이: 내 이벤트 기록(TRN-10)', () => {
     render(<OverlayView snap={snap} clickThrough={false} onSaveEvent={onSave} />);
     fireEvent.click(screen.getByRole('button', { name: m.myEvents.saveThis }));
     expect(onSave).toHaveBeenCalled();
+    // 선택지가 없는 이벤트와 훈련 이름은 알리지 않는다(D114). 잡글을 읽었어도
+    for (const none of [read([]), read(['7 、툴튜ㆍ 즈7'])]) {
+      expect(none.unknownEvent).toBeUndefined();
+      expect(none.event).toBeNull();
+    }
+  });
+
+  it('카드마다 결과가 다른 이벤트에는 표시를 붙인다(D127)', () => {
+    const one = index.all.find((x) => x.event.choices.some((c) => c.kind === 'choice'))!;
+    const a = { ...one, owner: { kind: 'shared' as const } };
+    const b = { ...a, event: { ...a.event, id: 'other' } };
+    const shown = (...all: (typeof a)[]) => {
+      const events = { all, owners: [], byId: (id: string) => all.find((x) => x.event.id === id) };
+      const state = replay([E('e:9', { kind: 'event', title: one.event.nameKo, choices: [] })], {
+        events,
+        skills,
+      });
+      return overlaySnapshot({ ...base, events, state });
+    };
+    expect(shown(a).event!.varies).toBeUndefined();
+    const snap = shown(a, b);
+    expect(snap.event!.varies).toBe(true);
+    render(<OverlayView snap={snap} clickThrough={false} />);
+    expect(screen.getByText(m.events.varies)).toBeTruthy();
+  });
+
+  it('고를 것이 없는 이벤트는 자료에 있어도, 내 기록이어도 알리지 않는다(D114)', () => {
+    const none = {
+      ...index.all[0]!,
+      event: {
+        ...index.all[0]!.event,
+        choices: [{ index: 0, label: null, kind: 'none' as const, outcomes: [] }],
+      },
+    };
+    const events = { all: [none], owners: [], byId: () => none };
+    const title = none.event.nameKo;
+    const st = replay([E('e:9', { kind: 'event', title, choices: [] })], { events, skills });
+    expect(st.current!.eventId).toBe(none.event.id);
+    expect(overlaySnapshot({ ...base, events, state: st }).event).toBeNull();
+
+    const my = buildMyEventIndex([{ ...myEv, choices: [] }]);
+    const mine = replay([E('e:9', { kind: 'event', title: myEv.title, choices: [] })], {
+      events: index,
+      skills,
+      myEvents: my,
+    });
+    expect(mine.current!.myEventId).toBe(myEv.id);
+    const snap = overlaySnapshot({ ...base, state: mine, myEvents: my });
+    expect([snap.event, snap.unknownEvent]).toEqual([null, undefined]);
   });
 });
 
@@ -566,10 +777,13 @@ describe('오버레이 UI 점검(#10·#21·#26)', () => {
   it('스탯·Pt 쉼표, 불확실 힌트는 ? 대신 확인 필요, 일시 정지면 [다시 시작]', () => {
     const onResume = vi.fn();
     render(<OverlayView snap={snap} clickThrough={false} onResume={onResume} />);
-    expect(screen.getByText('1,320 Pt')).toBeTruthy();
+    expect(screen.getByText('클래식 7월 전반, 1,320 Pt')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: m.panel.paused })).toBeTruthy();
     expect(screen.getByText('1,205')).toBeTruthy();
+    // 접은 행에서도 확인할 힌트가 있는지 안다
+    fireEvent.click(screen.getByRole('button', { name: `${m.now.hints} ${m.panel.unsure}` }));
     expect(screen.queryByText(/\?$/)).toBeNull();
-    expect(screen.getByText(/확인 필요/)).toBeTruthy();
+    expect(screen.getByText(/직선 가속/).textContent).toContain(m.hints.check);
     fireEvent.click(screen.getByRole('button', { name: m.resume }));
     expect(onResume).toHaveBeenCalled();
   });

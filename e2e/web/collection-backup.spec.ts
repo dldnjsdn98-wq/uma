@@ -2,16 +2,14 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { chooseFiles, disableSavePicker, saveNewGoal, storedRecord } from '../helpers.ts';
 
 /**
  * T02 완료 기준 1·2: 보유·돌파 입력 → ZIP 내보내기 → 초기화 → 가져오기(같은 파일 두 번)하면 그대로 복원.
  */
 test.describe('보유 관리·백업', () => {
   test.beforeEach(async ({ page }) => {
-    // 파일 저장 창 대신 다운로드로 받게 한다(Playwright가 저장 창을 다룰 수 없음)
-    await page.addInitScript(() => {
-      Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
-    });
+    await disableSavePicker(page);
   });
 
   test('보유 화면에 [가져오기] 버튼이 있고 가져오기 화면으로 간다', async ({ page }) => {
@@ -73,13 +71,15 @@ test.describe('보유 관리·백업', () => {
     // 가져오기: 같은 파일을 두 번 연속으로
     await page.goto('./#/settings');
     for (let i = 0; i < 2; i++) {
-      const choosing = page.waitForEvent('filechooser');
-      await page.getByRole('button', { name: '가져오기' }).click();
-      await (await choosing).setFiles(zipPath);
-      const dialog = page.getByRole('dialog', { name: '백업으로 교체' });
+      await chooseFiles(
+        page,
+        () => page.getByRole('button', { name: '가져오기' }).click(),
+        zipPath,
+      );
+      const dialog = page.getByRole('dialog', { name: '이 백업을 가져올까요?' });
       await expect(dialog).toBeVisible();
-      await dialog.getByRole('button', { name: '교체' }).click();
-      await expect(page.getByRole('status').last()).toContainText('영역 복원됨');
+      await dialog.getByRole('button', { name: '백업으로 바꾸기' }).click();
+      await expect(page.getByRole('status').last()).toContainText('가지를 가져왔어요');
       await expect(dialog).toHaveCount(0);
     }
 
@@ -103,42 +103,44 @@ test.describe('보유 관리·백업', () => {
   }) => {
     // 덱 화면은 목표가 있어야 보유 데이터를 기다린다
     await page.goto('./#/goal');
-    await page.getByRole('button', { name: '새 목표' }).first().click();
-    const goal = page.getByRole('dialog', { name: '새 목표' });
-    await goal.getByLabel('대회').selectOption('cm39');
-    await goal.getByLabel('이름').fill('한신');
-    await goal.getByRole('button', { name: '저장' }).click();
-    await expect(page.getByTestId('goal-chip')).toContainText('한신');
+    await saveNewGoal(page, 'cm39', '한신');
     // 저장이 끝난 뒤 새로고침한다(저장 전에 새로고침하면 목표가 없어 덱이 "목표를 정하면" 화면이 된다)
     await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            new Promise<string | null>((resolve, reject) => {
-              const open = indexedDB.open('uma-gongbang');
-              open.onerror = () => reject(open.error);
-              open.onsuccess = () => {
-                const req = open.result
-                  .transaction('records')
-                  .objectStore('records')
-                  .get(['goal.state', '']);
-                req.onsuccess = () =>
-                  resolve(
-                    (req.result as { activeId?: string | null } | undefined)?.activeId ?? null,
-                  );
-                req.onerror = () => reject(req.error);
-              };
-            }),
-        ),
-      )
+      .poll(async () => (await storedRecord(page, 'goal.state'))?.activeId ?? null)
       .not.toBeNull();
 
     // 새로고침 후 첫 화면을 덱으로(보유 selector를 처음 읽는 곳이 ready)
     await page.goto('./#/deck');
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: '인자작 덱' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /챙길 수 있어요/ })).toBeVisible();
     // 보유가 없어도 추천 결과(덱 그룹)가 나오면 로딩이 끝난 것
-    await expect(page.getByRole('group', { name: /^추천 덱/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('list', { name: /^추천 덱/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   });
+});
+
+test.describe('폭 360, 글자 두 배', () => {
+  test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+
+  for (const route of ['collection/cards', 'collection/supports', 'settings', 'import/live'])
+    test(`${route}: 화면이 옆으로 넘치지 않는다`, async ({ page }) => {
+      await page.goto(`./#/${route}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      if (route === 'import/live') await expect(page.locator('.import-results__bar')).toBeVisible();
+      const over = await page.evaluate(() => {
+        const root = document.documentElement;
+        const names = new Set(
+          [...document.styleSheets]
+            .flatMap((s) => [...s.cssRules])
+            .flatMap((r) => r.cssText.match(/--uma-text-(?:xs|sm|md|lg|xl|\dxl)(?=:)/g) ?? []),
+        );
+        for (const name of names) {
+          const now = parseFloat(getComputedStyle(root).getPropertyValue(name));
+          root.style.setProperty(name, `${now * 2}px`);
+        }
+        return { names: names.size, over: root.scrollWidth - root.clientWidth };
+      });
+      expect(over.names).toBeGreaterThan(3);
+      expect(over.over).toBe(0);
+    });
 });

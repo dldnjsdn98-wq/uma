@@ -9,12 +9,15 @@
   "devDependencies": {
     "@techstark/opencv-js": "5.0.0-release.1",
     "@types/node": "^22.20.7",
+    "@uma/capture": "workspace:*",
     "@uma/vision": "workspace:*",
     "sharp": "0.34.4",
     "vitest": "^5.1.2",
     "tesseract.js": "7.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/kor": "1.0.0",
     "@uma/feature-factors": "workspace:*",
+    "@uma/feature-runners": "workspace:*",
     "@uma/domain": "workspace:*",
     "@uma/schema": "workspace:*"
   }

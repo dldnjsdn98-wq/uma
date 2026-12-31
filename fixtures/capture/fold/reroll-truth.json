@@ -1,0 +1,535 @@
+{
+  "note": "캡처를 원본 크기로 보고 사람이 읽듯 옮겨 적은 정답(인식 결과 아님, 2026-12-23). rounds는 위에서부터 모든 줄(color가 없으면 흰 인자), frames는 파일마다 회차와 온전히 보이는 줄의 첫·마지막 번호(0부터). turning과 confirm은 회차로 세면 안 되는 화면",
+  "rounds": {
+    "4": [
+      {
+        "name": "지능",
+        "stars": 1,
+        "color": "blue"
+      },
+      {
+        "name": "중거리",
+        "stars": 1,
+        "color": "red"
+      },
+      {
+        "name": "Joy to the World",
+        "stars": 2,
+        "color": "green"
+      },
+      {
+        "name": "사츠키상",
+        "stars": 2
+      },
+      {
+        "name": "NHK 마일컵",
+        "stars": 2
+      },
+      {
+        "name": "빅토리아 마일",
+        "stars": 1
+      },
+      {
+        "name": "타카라즈카 기념",
+        "stars": 3
+      },
+      {
+        "name": "재팬컵",
+        "stars": 2
+      },
+      {
+        "name": "아사히배 FS",
+        "stars": 1
+      },
+      {
+        "name": "JD 더비",
+        "stars": 2
+      },
+      {
+        "name": "도쿄 대상전",
+        "stars": 3
+      },
+      {
+        "name": "교토 경기장○",
+        "stars": 1
+      },
+      {
+        "name": "우마무스메 애호가",
+        "stars": 2
+      },
+      {
+        "name": "고요한 열기",
+        "stars": 2
+      },
+      {
+        "name": "틈새 공략",
+        "stars": 2
+      },
+      {
+        "name": "레이스의 진수·속",
+        "stars": 2
+      },
+      {
+        "name": "있는 그대로",
+        "stars": 2
+      },
+      {
+        "name": "무인도 시나리오",
+        "stars": 2
+      },
+      {
+        "name": "더트 유전자",
+        "stars": 1
+      },
+      {
+        "name": "시계(우) 방향 각성",
+        "stars": 2
+      },
+      {
+        "name": "여름 각성",
+        "stars": 3
+      },
+      {
+        "name": "연전연승",
+        "stars": 2
+      },
+      {
+        "name": "새해 목표는",
+        "stars": 2
+      }
+    ],
+    "3": [
+      {
+        "name": "스태미나",
+        "stars": 1,
+        "color": "blue"
+      },
+      {
+        "name": "중거리",
+        "stars": 1,
+        "color": "red"
+      },
+      {
+        "name": "Joy to the World",
+        "stars": 2,
+        "color": "green"
+      },
+      {
+        "name": "오사카배",
+        "stars": 3
+      },
+      {
+        "name": "텐노상 (봄)",
+        "stars": 3
+      },
+      {
+        "name": "재팬컵",
+        "stars": 2
+      },
+      {
+        "name": "호프풀 S",
+        "stars": 2
+      },
+      {
+        "name": "코너 달인○",
+        "stars": 1
+      },
+      {
+        "name": "코너 가속○",
+        "stars": 2
+      },
+      {
+        "name": "직선 가속",
+        "stars": 2
+      },
+      {
+        "name": "페이스 업",
+        "stars": 2
+      },
+      {
+        "name": "선입 주저",
+        "stars": 1
+      },
+      {
+        "name": "중거리 코너○",
+        "stars": 3
+      },
+      {
+        "name": "장난은 끝이야!",
+        "stars": 2
+      },
+      {
+        "name": "폭발하는 다리",
+        "stars": 2
+      },
+      {
+        "name": "넘치는 정열",
+        "stars": 2
+      },
+      {
+        "name": "날것의 정열",
+        "stars": 1
+      },
+      {
+        "name": "발판",
+        "stars": 2
+      },
+      {
+        "name": "광명",
+        "stars": 2
+      },
+      {
+        "name": "고요한 열기",
+        "stars": 2
+      },
+      {
+        "name": "레이스의 진수·속",
+        "stars": 2
+      },
+      {
+        "name": "반시계(좌) 방향 각성",
+        "stars": 2
+      },
+      {
+        "name": "S2000",
+        "stars": 1
+      }
+    ],
+    "2": [
+      {
+        "name": "근성",
+        "stars": 2,
+        "color": "blue"
+      },
+      {
+        "name": "중거리",
+        "stars": 2,
+        "color": "red"
+      },
+      {
+        "name": "Joy to the World",
+        "stars": 2,
+        "color": "green"
+      },
+      {
+        "name": "사츠키상",
+        "stars": 2
+      },
+      {
+        "name": "JD 더비",
+        "stars": 2
+      },
+      {
+        "name": "가와사키 기념",
+        "stars": 2
+      },
+      {
+        "name": "코너 가속○",
+        "stars": 2
+      },
+      {
+        "name": "직선 회복",
+        "stars": 2
+      },
+      {
+        "name": "물고 늘어지기",
+        "stars": 2
+      },
+      {
+        "name": "선입 주저",
+        "stars": 2
+      },
+      {
+        "name": "장난은 끝이야!",
+        "stars": 2
+      },
+      {
+        "name": "발판",
+        "stars": 2
+      },
+      {
+        "name": "활로를 뚫는다!",
+        "stars": 3
+      },
+      {
+        "name": "틈새 공략",
+        "stars": 2
+      },
+      {
+        "name": "레이스의 진수·속",
+        "stars": 2
+      },
+      {
+        "name": "레이스의 진수·지",
+        "stars": 2
+      }
+    ],
+    "1": [
+      {
+        "name": "지능",
+        "stars": 2,
+        "color": "blue"
+      },
+      {
+        "name": "중거리",
+        "stars": 2,
+        "color": "red"
+      },
+      {
+        "name": "Joy to the World",
+        "stars": 1,
+        "color": "green"
+      },
+      {
+        "name": "오사카배",
+        "stars": 1
+      },
+      {
+        "name": "텐노상 (봄)",
+        "stars": 2
+      },
+      {
+        "name": "NHK 마일컵",
+        "stars": 2
+      },
+      {
+        "name": "타카라즈카 기념",
+        "stars": 2
+      },
+      {
+        "name": "아사히배 FS",
+        "stars": 2
+      },
+      {
+        "name": "JD 더비",
+        "stars": 2
+      },
+      {
+        "name": "도쿄 대상전",
+        "stars": 2
+      },
+      {
+        "name": "가와사키 기념",
+        "stars": 1
+      },
+      {
+        "name": "교토 경기장○",
+        "stars": 2
+      },
+      {
+        "name": "대항 의식○",
+        "stars": 2
+      },
+      {
+        "name": "코너 가속○",
+        "stars": 2
+      },
+      {
+        "name": "직선 가속",
+        "stars": 2
+      },
+      {
+        "name": "뒤처지기 방지",
+        "stars": 2
+      },
+      {
+        "name": "추월 확정 태세",
+        "stars": 2
+      },
+      {
+        "name": "우마무스메 애호가",
+        "stars": 2
+      },
+      {
+        "name": "폭발하는 다리",
+        "stars": 2
+      },
+      {
+        "name": "날것의 정열",
+        "stars": 2
+      },
+      {
+        "name": "발판",
+        "stars": 1
+      },
+      {
+        "name": "밀어붙여!",
+        "stars": 2
+      },
+      {
+        "name": "있는 그대로",
+        "stars": 2
+      },
+      {
+        "name": "더트 유전자",
+        "stars": 2
+      },
+      {
+        "name": "여름 각성",
+        "stars": 1
+      },
+      {
+        "name": "동쪽의 영웅",
+        "stars": 2
+      },
+      {
+        "name": "퍼펙트 크라운",
+        "stars": 2
+      }
+    ],
+    "0": [
+      {
+        "name": "파워",
+        "stars": 1,
+        "color": "blue"
+      },
+      {
+        "name": "중거리",
+        "stars": 2,
+        "color": "red"
+      },
+      {
+        "name": "Joy to the World",
+        "stars": 2,
+        "color": "green"
+      },
+      {
+        "name": "텐노상 (봄)",
+        "stars": 2
+      },
+      {
+        "name": "빅토리아 마일",
+        "stars": 2
+      },
+      {
+        "name": "일본 더비",
+        "stars": 2
+      },
+      {
+        "name": "텐노상 (가을)",
+        "stars": 1
+      },
+      {
+        "name": "호프풀 S",
+        "stars": 2
+      },
+      {
+        "name": "페이스 업",
+        "stars": 2
+      },
+      {
+        "name": "꼬리 올리기",
+        "stars": 2
+      },
+      {
+        "name": "날것의 정열",
+        "stars": 1
+      },
+      {
+        "name": "있는 그대로",
+        "stars": 2
+      },
+      {
+        "name": "무인도 시나리오",
+        "stars": 2
+      },
+      {
+        "name": "더트 유전자",
+        "stars": 1
+      },
+      {
+        "name": "시계(우) 방향 각성",
+        "stars": 1
+      },
+      {
+        "name": "여름 각성",
+        "stars": 2
+      },
+      {
+        "name": "퍼펙트 크라운",
+        "stars": 2
+      }
+    ]
+  },
+  "frames": {
+    "fold_reroll_r4_1": {
+      "round": 4,
+      "first": 0,
+      "last": 7
+    },
+    "fold_reroll_r4_2": {
+      "round": 4,
+      "first": 7,
+      "last": 14
+    },
+    "fold_reroll_r4_3": {
+      "round": 4,
+      "first": 15,
+      "last": 22
+    },
+    "fold_reroll_r3_1": {
+      "round": 3,
+      "first": 0,
+      "last": 7
+    },
+    "fold_reroll_r3_2": {
+      "round": 3,
+      "first": 7,
+      "last": 14
+    },
+    "fold_reroll_r3_3": {
+      "round": 3,
+      "first": 15,
+      "last": 22
+    },
+    "fold_reroll_r2_1": {
+      "round": 2,
+      "first": 0,
+      "last": 7
+    },
+    "fold_reroll_r2_2": {
+      "round": 2,
+      "first": 8,
+      "last": 15
+    },
+    "fold_reroll_r1_1": {
+      "round": 1,
+      "first": 0,
+      "last": 7
+    },
+    "fold_reroll_r1_2": {
+      "round": 1,
+      "first": 4,
+      "last": 11
+    },
+    "fold_reroll_r1_3": {
+      "round": 1,
+      "first": 11,
+      "last": 18
+    },
+    "fold_reroll_r1_4": {
+      "round": 1,
+      "first": 19,
+      "last": 26
+    },
+    "fold_reroll_r0_1": {
+      "round": 0,
+      "first": 0,
+      "last": 7
+    },
+    "fold_reroll_r0_2": {
+      "round": 0,
+      "first": 6,
+      "last": 13
+    },
+    "fold_reroll_r0_3": {
+      "round": 0,
+      "first": 9,
+      "last": 16
+    }
+  },
+  "none": [
+    "fold_reroll_turning",
+    "fold_reroll_confirm"
+  ]
+}

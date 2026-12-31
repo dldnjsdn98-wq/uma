@@ -26,9 +26,23 @@ test.describe('미래시', () => {
     await page.getByTestId('future-hold-charTickets').fill('17');
     await expect(page.getByTestId('future-hold-charTickets')).toHaveValue('17');
 
+    // 값이 있으면 보유 줄은 한 줄로 접혀 있다
     await page.reload();
+    const line = page.getByTestId('future-holdings-line').getByRole('button').first();
+    await expect(line).toHaveText(/쥬얼 123,456, 육성마 티켓 17/);
+    await line.click();
     await expect(page.getByTestId('future-hold-jewels')).toHaveValue('123456');
     await expect.poll(() => finalJewels(page)).toBe(before + 123456);
+  });
+
+  test('첫 줄에 다음 픽업까지 몇 연인지 보인다 @phone', async ({ page }) => {
+    await page.goto('./#/future');
+    const next = page.getByTestId('future-next').locator('.uma-page-header__title');
+    await expect(next).toBeInViewport();
+    const pulls = async () => Number(((await next.textContent()) ?? '').replace(/\D/g, ''));
+    const before = await pulls();
+    await page.getByTestId('future-hold-jewels').fill('15000');
+    await expect.poll(pulls).toBe(before + 100);
   });
 
   test('구매 계획: 데일리 쥬얼팩을 넣으면 최종 잔액이 늘고, 지우면 돌아온다', async ({ page }) => {
@@ -36,7 +50,7 @@ test.describe('미래시', () => {
     await expect(page.getByTestId('future-holdings')).toBeVisible();
     const before = await finalJewels(page);
 
-    await page.getByTestId('future-open-state').click();
+    await page.getByTestId('future-open-state').getByRole('button').click();
     const editor = page.getByTestId('future-purchases');
     await editor.getByRole('combobox', { name: '패키지' }).selectOption({ label: '데일리 쥬얼팩' });
     await page.getByTestId('purchase-add').click();
@@ -50,7 +64,7 @@ test.describe('미래시', () => {
   test('구매 계획: 줄을 눌러 고치면 같은 줄이 바뀐다', async ({ page }) => {
     await page.goto('./#/future/plan');
     await expect(page.getByTestId('future-holdings')).toBeVisible();
-    await page.getByTestId('future-open-state').click();
+    await page.getByTestId('future-open-state').getByRole('button').click();
     const editor = page.getByTestId('future-purchases');
     await editor.getByRole('combobox', { name: '패키지' }).selectOption({ label: '데일리 쥬얼팩' });
     await page.getByTestId('purchase-add').click();
@@ -76,9 +90,13 @@ test.describe('미래시', () => {
 
   test('수입 항목을 고치면 기간 수입이 바뀌고, 내가 바꾼 항목에서 되돌린다', async ({ page }) => {
     await page.goto('./#/future/income');
+    // 기본 30일에는 날짜가 정해진 보상이 없는 때가 있다(2026-12-30부터). 그 보상이 언제나 드는 180일로 본다
+    const to = new Date(await page.getByTestId('income-from').inputValue());
+    to.setUTCDate(to.getUTCDate() + 179);
+    await page.getByTestId('income-to').fill(to.toISOString().slice(0, 10));
     const table = page.getByRole('table', { name: '기간 수입' });
     const total = table.getByRole('row').filter({ hasText: '총합' });
-    await expect(total).toBeVisible();
+    await expect(table.getByRole('row').filter({ hasText: '시나리오, 로그인 보상' })).toBeVisible();
     const before = await total.textContent();
 
     // 날짜가 정해진 수입원(일일 미션 같은 매일 규칙이 아닌 것)을 연다
@@ -94,7 +112,7 @@ test.describe('미래시', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => total.textContent()).not.toBe(before);
 
-    await page.getByTestId('future-open-state').click();
+    await page.getByTestId('future-open-state').getByRole('button').click();
     const panel = page.getByRole('button', { name: /내가 바꾼 항목 1/ });
     await panel.click();
     await page.getByRole('button', { name: '되돌리기' }).first().click();

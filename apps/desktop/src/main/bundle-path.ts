@@ -6,7 +6,7 @@ import { isAbsolute, join, normalize, relative } from 'node:path';
  * DATA_BASE·ASSET_BASE는 상대 경로라 이 주소 아래에서 그대로 동작한다.
  */
 export const APP_SCHEME = 'app';
-export const APP_HOST = 'bundle';
+const APP_HOST = 'bundle';
 export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
 export const APP_ENTRY = `${APP_ORIGIN}/index.html`;
 

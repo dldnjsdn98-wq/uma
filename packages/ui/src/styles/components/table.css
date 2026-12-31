@@ -1,0 +1,138 @@
+.uma-table-wrap {
+  /* 안의 숨긴 글자(absolute)가 스크롤 상자를 빠져나가 페이지 아래에 빈 자리를 만들지 않게 */
+  position: relative;
+  min-width: 0;
+  overflow: auto;
+  border-top: 1px solid var(--uma-line);
+}
+.uma-table-wrap:focus-visible {
+  outline-offset: -2px;
+}
+.uma-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--uma-text-sm);
+}
+.uma-table th,
+.uma-table td {
+  height: var(--uma-row-h);
+  padding: var(--uma-row-pad) var(--uma-space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--uma-line);
+  white-space: nowrap;
+}
+.uma-table th:first-child,
+.uma-table td:first-child {
+  padding-left: var(--uma-space-1);
+}
+.uma-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 36px;
+  background: var(--uma-bg);
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+  font-weight: var(--uma-weight-strong);
+  /* 합친 테두리는 붙은 머리글을 따라오지 않아 칸 안에 줄을 긋는다 */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--uma-line);
+}
+/*
+ * 가로로 넘치지 않고 높이 제한도 없는 표: 스크롤 상자를 만들지 않아 머리글이 페이지를 따라 상단 바 아래에 붙는다.
+ * 드로어·대화상자 안에서는 그 본문의 맨 위에 붙는다.
+ */
+.uma-table-wrap--page {
+  overflow: visible;
+}
+.uma-shell-main .uma-table-wrap--page th {
+  top: var(--uma-topbar-h);
+}
+/* 키보드로 거슬러 올라갈 때 고른 행이 붙은 머리글에 가리지 않게 */
+.uma-table-wrap--page tbody :is(tr, a, button, input) {
+  scroll-margin-top: calc(var(--uma-topbar-h) + 36px);
+}
+.uma-table tbody tr:hover td {
+  background: var(--uma-surface);
+}
+.uma-table tbody tr[aria-selected='true'] td {
+  background: var(--uma-accent-soft);
+}
+.uma-table__spacer,
+.uma-table__spacer:hover {
+  border: 0;
+  background: none;
+}
+.uma-table__num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+.uma-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.uma-table__sort:hover {
+  color: var(--uma-text);
+}
+/*
+ * 터치: 글자만이 아니라 머리글 칸 전체를 누를 수 있게 한다(칸이 sticky라 이 영역의 기준이 된다).
+ * 머리글 높이(36px)는 그대로 두고 위아래로 4px씩 더해 44px로 한다.
+ */
+@media (pointer: coarse) {
+  .uma-table__sort::before {
+    content: '';
+    position: absolute;
+    inset: calc((36px - var(--uma-touch-min)) / 2) 0;
+  }
+}
+/* 폰에서 다른 열 아래로 접힌 둘째 줄 */
+.uma-table__stack {
+  display: none;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+  white-space: normal;
+}
+.uma-table__stack-label {
+  white-space: nowrap;
+  color: var(--uma-text-subtle);
+}
+/*
+ * 가로로 넘치면 가장자리에 그림자(스크롤할 수 있다는 힌트). 끝까지 밀면 그 쪽 그림자가 사라진다.
+ * 그림자를 덮는 색은 표가 놓인 면의 색이어야 한다(면 위 표는 --uma-table-cover를 면 색으로 바꾼다).
+ */
+.uma-panel,
+.uma-drawer,
+.uma-dialog {
+  --uma-table-cover: var(--uma-surface);
+}
+.uma-table-wrap {
+  background:
+    linear-gradient(to right, var(--uma-table-cover, var(--uma-bg)) 30%, transparent) left / 24px
+      100% no-repeat local,
+    linear-gradient(to left, var(--uma-table-cover, var(--uma-bg)) 30%, transparent) right / 24px
+      100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--uma-scroll-shadow), transparent) left / 10px 100%
+      no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--uma-scroll-shadow), transparent) right / 10px
+      100% no-repeat scroll;
+}
+@media (max-width: 1023px) {
+  .uma-table .uma-table__col--narrow-hide {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .uma-table .uma-table__col--phone-hide {
+    display: none;
+  }
+  .uma-table__stack {
+    display: block;
+  }
+}

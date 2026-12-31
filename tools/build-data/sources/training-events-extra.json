@@ -1,0 +1,329 @@
+{
+  "note": "인벤 이벤트 선택지 검색기에 없는 이벤트(선택지 없음)를 다른 출처에서 확인해 더한다. 인벤 수집 결과(training-events-kr)와 따로 두어 다시 수집해도 남는다. rewards는 인벤과 같은 문구로 적는다. 스킬은 이름{id}로 적는다. 값은 GameTora의 기본값(카드의 이벤트 효과 증가 전)",
+  "items": [
+    {
+      "kind": "support",
+      "ownerId": "30241",
+      "nameKo": "누구를 향한 환호성인가?",
+      "rewards": [
+        "모든 파라미터+5",
+        "전설을 구현한 자의 우정도+10",
+        "모든 지침 게이지+3"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30241-group",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 한국 서버에서 서포트 카드 이벤트로 나왔는데 인벤에 없다. 일본어 이름 その歓声は誰のもの？. 값은 이벤트 효과 증가를 뺀 기본값. 한국 서버 화면(2026-12-24)에서는 파워·근성·지능 +3만 확인"
+    },
+    {
+      "kind": "chara",
+      "ownerId": "109701",
+      "nameKo": "Still Dreaming",
+      "rewards": [
+        "파워+5"
+      ],
+      "source": {
+        "name": "GameTora 육성마 이벤트",
+        "url": "https://gametora.com/ko/umamusume/characters/109701-still-in-love",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 한국 서버에서 나왔는데 인벤에 없다. 한국에 나온 서포트 487장과 육성마 222장의 GameTora 페이지 가운데 이 제목은 여기에만 있다"
+    },
+    {
+      "kind": "support",
+      "ownerId": "10074",
+      "nameKo": "모든 길은 세침으로 통한다",
+      "rewards": [
+        "파라미터 1개+10",
+        "안심자와 사사미의 우정도+5",
+        "랜덤으로 『수완가』 획득",
+        "또는",
+        "스킬 Pt+50",
+        "내향적인 성격{200283} 획득",
+        "안심자와 사사미의 우정도+5"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/10074-sasami-anshinzawa",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 全ての道は笹針に通じる"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30067",
+      "nameKo": "견현사제",
+      "rewards": [
+        "스피드+5",
+        "지능+15",
+        "스킬 Pt+5",
+        "『정열 존: 옥좌에 모인 자들』 획득",
+        "옥좌에 모인 자들의 우정도+5",
+        "옥좌에 모인 자들과 외출 가능"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30067-the-thrones-assemblage",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 見賢思斉"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30067",
+      "nameKo": "#학생답게",
+      "rewards": [
+        "체력+10",
+        "지능+30",
+        "투쟁심{202092} 힌트 LV+1",
+        "옥좌에 모인 자들의 우정도+5"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30067-the-thrones-assemblage",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 #学生らしく"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30067",
+      "nameKo": "Emperor's pride.",
+      "rewards": [
+        "체력+10",
+        "컨디션+1",
+        "스피드+20",
+        "포지션 센스{200452} 힌트 LV+1",
+        "옥좌에 모인 자들의 우정도+5"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30067-the-thrones-assemblage",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 Emperor's pride."
+    },
+    {
+      "kind": "support",
+      "ownerId": "30067",
+      "nameKo": "느긋하게, 보폭을 맞춰서",
+      "rewards": [
+        "체력+30",
+        "스킬 Pt+15",
+        "풀 스로틀{202152} 힌트 LV+1",
+        "옥좌에 모인 자들의 우정도+5"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30067-the-thrones-assemblage",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 のんびり、歩幅を合わせて"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30067",
+      "nameKo": "회장처럼!",
+      "rewards": [
+        "체력+20",
+        "스피드+10",
+        "지능+25",
+        "스킬 Pt+15",
+        "나카야마 경기장○{200042} 힌트 LV+1",
+        "『밤샘 습관』 해소",
+        "『땡땡이 기질』 해소",
+        "옥좌에 모인 자들의 우정도+5"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30067-the-thrones-assemblage",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 カイチョーみたいに！"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30067",
+      "nameKo": "회장님처럼!",
+      "rewards": [
+        "체력+20",
+        "컨디션+1",
+        "스피드+15",
+        "지능+30",
+        "스킬 Pt+20",
+        "광망원인{201113} 힌트 LV+1",
+        "『정열 존: 옥좌에 모인 자들』 획득",
+        "옥좌에 모인 자들의 우정도+5"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30067-the-thrones-assemblage",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 会長みたいに！"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30080",
+      "nameKo": "모든 길은 세침으로 통한다",
+      "rewards": [
+        "파라미터 1개+10",
+        "안심자와 사사미의 우정도+5",
+        "랜덤으로 『수완가』 획득",
+        "또는",
+        "스킬 Pt+50",
+        "내향적인 성격{200283} 획득",
+        "안심자와 사사미의 우정도+5"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30080-sasami-anshinzawa",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 全ての道は笹針に通じる"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30081",
+      "nameKo": "모두가 일등성",
+      "rewards": [
+        "스피드+6",
+        "스태미나+5",
+        "파워+5",
+        "『정열 존: 팀＜시리우스＞』 획득",
+        "팀 ＜시리우스＞의 우정도+5",
+        "팀 ＜시리우스＞와 외출 가능"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30081-team-sirius",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 それぞれが一等星"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30137",
+      "nameKo": "흉내 내며 배우는 세 여신",
+      "rewards": [
+        "모든 파라미터+5",
+        "스킬 Pt+10",
+        "『정열 존: 시조이자 인도하는 자』 획득",
+        "시조이자 인도하는 자의 우정도+5",
+        "시조이자 인도하는 자와 외출 가능"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30137-ancestors-guides",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 真似び学ぶ三女神"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30180",
+      "nameKo": "땀 흘린 뒤의 즐거움",
+      "rewards": [
+        "스태미나+10",
+        "새겨 나가는 자들의 우정도+5"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30180-group",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 頑張ったあとのお楽しみ"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30180",
+      "nameKo": "스타 우마무스메의 위엄을!",
+      "rewards": [
+        "스태미나+8",
+        "근성+8",
+        "『정열 존: 새겨 나가는 자들』 획득",
+        "새겨 나가는 자들의 우정도+5",
+        "새겨 나가는 자들과 외출 가능"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30180-group",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 スターウマ娘の威厳を！"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30241",
+      "nameKo": "교차하는 궤적",
+      "rewards": [
+        "체력+35",
+        "스킬 Pt+10",
+        "중반 달인{202792} 힌트 LV+3",
+        "『긍정적 사고』 획득",
+        "『정열 존: 전설을 구현한 자』 획득",
+        "모든 지침 게이지+3",
+        "전설을 구현한 자의 우정도+5",
+        "전설을 구현한 자와 외출 가능"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30241-group",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 交差する軌跡"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30241",
+      "nameKo": "다음으로 이끌 '빛'은",
+      "rewards": [
+        "모든 파라미터+12",
+        "스킬 Pt+12"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30241-group",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 次に導く“光”は、"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30241",
+      "nameKo": "그 나날들은 지금도, 미래에도",
+      "rewards": [
+        "모든 파라미터+8",
+        "스킬 Pt+8"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30241-group",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 あの日々は今も、未来にも"
+    },
+    {
+      "kind": "support",
+      "ownerId": "30241",
+      "nameKo": "새로운 해에, 기도를",
+      "rewards": [
+        "체력 최대치+4",
+        "컨디션+1",
+        "모든 파라미터+4",
+        "스킬 Pt+5",
+        "비할 바 없는{203502} 힌트 LV+3",
+        "전설을 구현한 자의 우정도+5",
+        "모든 지침 게이지+2"
+      ],
+      "source": {
+        "name": "GameTora 서포트 카드 이벤트",
+        "url": "https://gametora.com/ko/umamusume/supports/30241-group",
+        "checkedAt": "2026-12-24"
+      },
+      "reason": "D192. 인벤에 없는 선택지 없는 이벤트. 일본어 이름 新たな年に、祈りを"
+    }
+  ]
+}

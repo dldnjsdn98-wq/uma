@@ -11,7 +11,7 @@ const roundTo = (n: number, d: number) => {
 
 export const MARGINS_SCOPE =
   '일본 u-tools의 코스·각질별 기본 가정 참고치. 한섭 스탯·패치·날씨·계절·출전 구성의 완전 일치를 보장하지 않음.';
-export const MARGINS_ASSUMPTIONS = {
+const MARGINS_ASSUMPTIONS = {
   stats: '페이지에 세부 스탯 미제공',
   season: null,
   weather: null,

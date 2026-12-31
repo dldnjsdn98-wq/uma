@@ -4,42 +4,8 @@
  * - @uma/vision 테스트와 tools/golden(현행 엔진 기준값)이 같은 입력을 쓴다.
  */
 
-/** mulberry32 */
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function image(width, height, rgb) {
-  const data = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0; i < width * height; i++) {
-    data[i * 4] = rgb[0];
-    data[i * 4 + 1] = rgb[1];
-    data[i * 4 + 2] = rgb[2];
-    data[i * 4 + 3] = 255;
-  }
-  return { width, height, data };
-}
-
-function fill(img, x, y, w, h, rgb) {
-  const x0 = Math.max(0, Math.round(x));
-  const y0 = Math.max(0, Math.round(y));
-  const x1 = Math.min(img.width, Math.round(x + w));
-  const y1 = Math.min(img.height, Math.round(y + h));
-  for (let yy = y0; yy < y1; yy++)
-    for (let xx = x0; xx < x1; xx++) {
-      const o = (yy * img.width + xx) * 4;
-      img.data[o] = rgb[0];
-      img.data[o + 1] = rgb[1];
-      img.data[o + 2] = rgb[2];
-    }
-}
+import { fill, image } from '../shared/pixels.mjs';
+import { rng } from '../shared/random.mjs';
 
 /** 2열 인자 카드 목록(행마다 내용이 다르다) */
 export function receiptList({ width = 1080, height = 3600, seed = 7 } = {}) {
@@ -141,4 +107,3 @@ export function stitchScenarios() {
     },
   ];
 }
-

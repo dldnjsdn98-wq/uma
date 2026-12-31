@@ -4,11 +4,13 @@
 import { createHash } from 'node:crypto';
 import type { EventChoice, EventReward, TrainingEvent } from '@uma/schema/data';
 import type { RawEvent } from './fetch';
+import { textOf } from './html';
 import { parseChoiceHtml, splitStep } from './reward-parser';
 
 export type OwnerPrefix = 'c' | 's' | 'g';
 
-const hash8 = (s: string): string => createHash('sha256').update(s).digest('hex').slice(0, 8);
+export const hash8 = (s: string): string =>
+  createHash('sha256').update(s).digest('hex').slice(0, 8);
 
 /** 원문 이벤트 목록 → TrainingEvent[] (jpRef는 나중에 채운다). 순서는 인벤 순서 유지 */
 export function normalizeEvents(
@@ -19,6 +21,8 @@ export function normalizeEvents(
   const used = new Map<string, number>();
   return raw.map((r) => {
     const { nameKo, step } = splitStep(r.name);
+    // 번호를 떼어 낸 이름만 id에 단계를 섞는다(번호가 이름에 남으면 이름만으로 구분된다)
+    const stripped = step !== null && nameKo !== textOf(r.name);
     let condition: string[] | null = null;
     const choices: EventChoice[] = [];
     for (const html of r.content) {
@@ -26,7 +30,7 @@ export function normalizeEvents(
       if (p.condition) condition = [...(condition ?? []), ...p.condition];
       if (p.choice) choices.push(p.choice);
     }
-    const base = `${prefix}${ownerId}-${hash8(step ? `${step}|${nameKo}` : nameKo)}`;
+    const base = `${prefix}${ownerId}-${hash8(stripped ? `${step}|${nameKo}` : nameKo)}`;
     const n = (used.get(base) ?? 0) + 1;
     used.set(base, n);
     return { id: n > 1 ? `${base}-${n}` : base, nameKo, step, condition, choices, jpRef: null };
@@ -38,7 +42,7 @@ export const eventKey = (e: { step: number | null; nameKo: string }): string =>
   `${e.step ?? ''}|${e.nameKo}`;
 
 /** 내용 비교용 키(id·jpRef 제외) */
-export const contentKey = (e: TrainingEvent): string =>
+const contentKey = (e: TrainingEvent): string =>
   JSON.stringify([e.nameKo, e.step, e.condition, e.choices]);
 
 /**
@@ -75,7 +79,7 @@ const LEGACY_STAT: Record<number, string> = {
 const BASIC_STATS = new Set<string>(Object.values(LEGACY_STAT));
 
 /** 선택지별 보상 토큰(스탯·체력·스킬 Pt·힌트 스킬) — 한·일 공통으로 비교 가능한 것만 */
-export function eventTokens(e: TrainingEvent): Set<string> {
+function eventTokens(e: TrainingEvent): Set<string> {
   const out = new Set<string>();
   for (const c of e.choices) {
     for (const o of c.outcomes) {

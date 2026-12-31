@@ -16,7 +16,7 @@ import type {
 import type { CardAptitudes } from '@uma/schema/data';
 import { applyPlan, plannerState } from './actions.ts';
 import type { PlannerData } from './data.ts';
-import { requestSignature } from './model.ts';
+import { conditionSignature, requestSignature } from './model.ts';
 
 export type SearchEnd =
   'completed' | 'time-limit' | 'cancelled' | 'fast' | 'changed' | 'error' | null;
@@ -33,6 +33,8 @@ export interface SearchView {
   elapsedMs: number;
   end: SearchEnd;
   output: AptitudeKey;
+  /** 탐색을 시작한 때의 설계 조건(`conditionSignature`) */
+  conditions: string;
 }
 
 export const search = signal<SearchView | null>(null);
@@ -43,8 +45,6 @@ export const selectedAlt = signal(0);
 
 let controller: AbortController | null = null;
 let signature = '';
-
-export const isRunning = () => !!search.value?.running;
 
 function update(patch: Partial<SearchView>) {
   if (search.value) search.value = { ...search.value, ...patch };
@@ -77,6 +77,7 @@ export async function startSearch(
       elapsedMs: 0,
       end: null,
       output: request.output,
+      conditions: conditionSignature(request),
     };
     selectedAlt.value = 0;
     preview.value = null;
@@ -225,7 +226,7 @@ export function workerInput(
 }
 
 /** 카드 id 목록 요약(FNV-1a 32비트). 고를 수 있는 카드 구성이 바뀌면 Worker 데이터를 다시 보낸다 */
-export function idsDigest(cards: readonly { id: string }[]): string {
+function idsDigest(cards: readonly { id: string }[]): string {
   let h = 0x811c9dc5;
   for (const c of cards) {
     for (let i = 0; i < c.id.length; i++) h = Math.imul(h ^ c.id.charCodeAt(i), 0x01000193);

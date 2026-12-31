@@ -234,6 +234,30 @@ describe('prepareCandidates', () => {
     expect(c[0]!.value).toBeCloseTo(1.2 - 0.4);
   });
 
+  it('같은 하위 단계가 두 줄이면 어느 순서든 습득한 줄을 따른다(D424)', () => {
+    const open = row('1', { key: 'a', hintLv: 0 });
+    const done = row('1', { key: 'b', owned: true });
+    const upper = row('2', { hintLv: 0 });
+    for (const rows of [
+      [open, done, upper],
+      [done, open, upper],
+    ]) {
+      expect(autoCost(upper, rows, skills)).toBe(300);
+      const c = prepareCandidates(rows, { skills, profile: PROFILE });
+      expect(c.find((x) => x.id === '2')).toMatchObject({ cost: 300, reason: null });
+    }
+  });
+
+  it('확인하지 않은 습득 행은 비용에서도 배운 것으로 치지 않는다(D424)', () => {
+    const unread = row('1', { key: 'a', owned: true, reviewed: false });
+    const upper = row('2', { hintLv: 0, required: true });
+    expect(autoCost(upper, [unread, upper], skills)).toBe(300 + 200);
+    expect(autoCost(upper, [unread, row('1', { key: 'b', hintLv: 2 })], skills)).toBe(300 + 160);
+    // 목표가 없으면 우선 구매의 비용만 잡아 두므로, 모자라게 잡으면 살 수 없는 것을 권한다
+    const [c] = prepareCandidates([unread, upper], { skills, profile: null });
+    expect(c).toMatchObject({ id: '2', cost: 500, reason: null });
+  });
+
   it('확인 안 된 습득 행이 같은 계열에 있으면 제외', () => {
     const c = prepareCandidates([row('1', { owned: true, reviewed: false }), row('2')], {
       skills,
@@ -609,5 +633,89 @@ describe('균형 기여는 습득한 같은 계열을 뺀 증분', () => {
     );
     const c = prepareCandidates([row('1', { owned: true }), row('2')], { skills, profile: PA });
     expect(c[0]!.lateAccel).toBe(false);
+  });
+});
+
+describe('습득한 스킬끼리의 상·하위(D250)', () => {
+  // '2'(금색 5.5%)는 '1'(흰색 3.5%)의 상위 단계다. 육성 도우미는 둘 다 습득으로 보낸다
+  const owned = [row('1', { owned: true }), row('2', { owned: true })];
+
+  it('하위의 회복량을 더하지 않아 모자란 만큼 더 추천한다', () => {
+    const P = profileOf(PROFILE.skills as SkillValuation[], rules(7, 0));
+    const plan = planBudget([...owned, row('3')], 500, { skills, profile: P });
+    expect(plan.result.ok && plan.result.items.map((c) => c.id)).toEqual(['3']);
+    expect(plan.result.ok && plan.result.balance).toEqual([
+      { kind: 'recovery', required: 7, actual: 7, met: true },
+    ]);
+    const alone = planBudget(owned, 500, { skills, profile: P });
+    expect(alone.result.ok && alone.result.balance[0]).toMatchObject({ actual: 5.5, met: false });
+    expect(alone.report?.rules.find((r) => r.kind === 'recovery')).toMatchObject({
+      actual: 5.5,
+      status: 'fail',
+    });
+  });
+
+  it('같은 계열의 종반 가속은 하나로 센다', () => {
+    const P = profileOf(
+      [val('1', { lateAccel: true }), val('2', { lateAccel: true }), val('4', { lateAccel: true })],
+      rules(0, 2),
+    );
+    const plan = planBudget([...owned, row('4')], 500, { skills, profile: P });
+    expect(plan.result.ok && plan.result.balance).toEqual([
+      { kind: 'acceleration', required: 2, actual: 2, met: true },
+    ]);
+    const alone = planBudget(owned, 500, { skills, profile: P });
+    expect(alone.result.ok && alone.result.balanceMet).toBe(false);
+  });
+});
+
+describe('회복량은 0.1% 단위로 본다(외부 리뷰 2-B1)', () => {
+  const item = (id: string, recoveryPct: number, value = 1): OptimizeItem => ({
+    id,
+    group: id,
+    cost: 100,
+    value,
+    reason: null,
+    required: false,
+    unvaluedRequired: false,
+    recoveryPct,
+  });
+  const need = (minPct: number) => ({ recovery: { minPct, ownedPct: 0 } });
+
+  it('5.3%가 필요한데 5%면 충족이 아니다', () => {
+    const r = optimizeBudget([item('a', 3.5), item('b', 1.5)], 1000, need(5.3));
+    expect(r.ok && r.balance).toEqual([{ kind: 'recovery', required: 5.3, actual: 5, met: false }]);
+  });
+
+  it('0.4%짜리도 모아서 센다', () => {
+    const rows = [item('a', 0.4, 0.1), item('b', 0.4, 0.1), item('c', 3.5, 0.1), item('d', 0, 5)];
+    const r = optimizeBudget(rows, 300, need(4.3));
+    expect(r.ok && r.items.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect(r.ok && r.balanceMet).toBe(true);
+  });
+});
+
+it('보유 Pt가 커도 후보를 다 사는 값부터는 결과가 같고 오래 걸리지 않는다(D254)', () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ({
+    id: `s${i}`,
+    group: `g${i >> 1}`,
+    cost: 90 + ((i * 37) % 200),
+    value: ((i * 53) % 97) / 30,
+    reason: null,
+    required: false,
+    unvaluedRequired: false,
+    recoveryPct: i % 5 ? 0 : 1.5,
+    lateAccel: i % 7 === 0,
+  }));
+  const balance = {
+    recovery: { minPct: 11, ownedPct: 0 },
+    acceleration: { minCount: 2, ownedCount: 0 },
+  };
+  const start = performance.now();
+  const big = optimizeBudget(rows, 20000, balance);
+  expect(performance.now() - start).toBeLessThan(2000);
+  expect(big.ok && { ...big, remaining: 0 }).toEqual({
+    ...optimizeBudget(rows, 12000, balance),
+    remaining: 0,
   });
 });

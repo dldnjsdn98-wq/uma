@@ -1,16 +1,31 @@
 /**
  * 육성 도우미 문구(docs/05 6장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
+import { be } from './josa.ts';
+import { advice } from './advice/messages.ts';
+import { ask } from './ask/messages.ts';
+import { inherit } from './inherit/messages.ts';
+
 export const m = {
+  advice,
+  ask,
+  inherit,
   title: '육성 도우미',
-  start: '육성 시작',
+  startManual: '직접 시작',
   connect: '게임 화면 연결',
+  /** 기억한 창에 바로 연결. 창의 제목이 길 수 있어 자른다 */
+  connectRemembered: (name: string) =>
+    `${[...name].length > 20 ? `${[...name].slice(0, 20).join('')}…` : name} 연결`,
+  otherWindow: '다른 창',
   video: '녹화 영상',
   disconnect: '연결 끊기',
   pause: '일시 정지',
   resume: '다시 시작',
   openApp: '앱 열기',
   end: '육성 끝내기',
+  endDone: '육성을 끝냈어요',
+  endUndo: '되돌리기',
+  reopen: '이어서 하기',
   overlay: '오버레이',
   overlayOpen: '오버레이 열기',
   overlayClose: '오버레이 닫기',
@@ -27,29 +42,55 @@ export const m = {
   clickThroughOffHint: (kind: string) =>
     kind === 'android' ? '버블을 길게 눌러 끄기' : '육성 화면에서 끄기',
   empty: '진행 중인 육성이 없어요',
+  waiting: '연결하면 턴과 이벤트를 자동으로 읽어요',
+  load: {
+    base: '도감 자료를 불러오지 못했어요',
+    events: '이벤트 자료를 일부 불러오지 못했어요',
+    retry: '다시 시도',
+  },
   live: {
     newRun: '새 육성으로 넘어갔어요',
     undoNewRun: '되돌리기',
+    preparing: '인식 준비 중',
     on: '인식 중',
     paused: '일시 정지',
     off: '연결 안 됨',
     ended: '화면 공유가 끝났어요',
+    stalled: '게임 화면을 기다리는 중',
+    nextRun: '다음 육성을 기다려요',
+    startNext: '새 육성 시작',
+    cover: { event: '패널이 이벤트 제목을 가려요', hud: '패널이 턴·스탯을 가려요' },
     failed: '게임 화면을 연결하지 못했어요',
+    remembered: '기억한 창',
+    windowGone: '기억한 창을 찾지 못했어요. 창을 골라 주세요',
     pickTitle: '게임 창 고르기',
     pickEmpty: '캡처할 수 있는 창이 없어요',
-    privacy: '화면은 기기 안에서만 읽고 저장하지 않아요',
+    privacy: '화면은 기기 안에서만 읽어요. [지금 화면 저장]을 누를 때만 이 기기의 보관함에 남겨요',
+    snapshot: {
+      action: '지금 화면 저장',
+      name: '게임 화면',
+      /** exact가 아니면 그 뒤에 본 화면이 있을 수 있어, 얼마 안 된 것도 언제 것인지 알린다(D343) */
+      saved: (sec: number, exact: boolean) =>
+        exact && sec < 5
+          ? '보관함에 저장했어요'
+          : `${Math.max(1, sec)}초 전 화면을 보관함에 저장했어요`,
+      none: '저장할 게임 화면이 아직 없어요',
+      stale: '게임 화면이 한동안 오지 않아 저장하지 않았어요',
+      failed: '화면을 저장하지 못했어요',
+    },
   },
   tabs: {
     progress: '진행',
+    now: '지금',
     hints: '힌트',
     events: '남은 이벤트',
     helper: '이벤트 선택지',
     records: '기록',
-    mine: '내 이벤트',
   },
+  now: { event: '이벤트 선택지', last: '지난 이벤트', hints: '받은 힌트' },
   stats: ['스피드', '스태미나', '파워', '근성', '지능'],
   statsShort: ['스피', '스태', '파워', '근성', '지능'],
-  mood: { best: '최상', good: '양호', normal: '보통', bad: '부조', worst: '절부조' } as Record<
+  mood: { best: '최상', good: '양호', normal: '보통', bad: '저조', worst: '최악' } as Record<
     string,
     string
   >,
@@ -57,13 +98,15 @@ export const m = {
   turnsLeft: '남은 턴',
   skillPt: '스킬 Pt',
   energy: '체력',
-  noTurn: '아직 HUD를 읽지 못했어요',
+  noTurn: '게임 화면을 아직 못 읽었어요',
   years: ['주니어', '클래식', '시니어', '파이널즈'],
   timeline: {
     chart: '스탯 변화',
     action: '추정 행동',
     train: (s: string) => `${s} 훈련`,
-    rest: '휴식',
+    /** 화면의 변화만으로는 둘을 가릴 수 없다(D346) */
+    rest: '휴식·외출',
+    race: '레이스',
     unknown: '—',
     edit: '고치기',
     goal: '목표 비중',
@@ -71,6 +114,10 @@ export const m = {
   },
   hints: {
     skill: '스킬',
+    confirm: '맞음',
+    more: (n: number) => `외 ${n}개`,
+    confirmLabel: (name: string) => `${name} 맞음`,
+    checkHelp: '세모 표시는 흐리게 읽은 힌트예요. 앱의 힌트 표에서 [맞음]을 누르면 표시가 사라져요',
     lv: '힌트 Lv',
     cost: '필요 Pt',
     grade: '목표 등급',
@@ -84,6 +131,8 @@ export const m = {
       `${cost.toLocaleString('ko-KR')} Pt 사용, ${left.toLocaleString('ko-KR')} Pt 남음`,
     planBalance: '균형 미달',
     planError: '추천을 만들지 못했어요',
+    planFailed: '추천을 받지 못했어요',
+    budgetFailed: '구입장으로 보내지 못했어요',
     budgetDone: (n: number) => `${n}개를 구입장으로 보냈어요`,
     costHelp:
       '구입장과 같은 계산이에요. 힌트 할인에 상위 단계는 아직 안 산 하위 단계를 더해요(상태 할인 제외)',
@@ -95,11 +144,16 @@ export const m = {
     string
   >,
   events: {
-    remaining: (n: number, t: number) => `${n}/${t} 남음`,
+    remaining: (n: number, t: number, unknown = 0) =>
+      unknown ? (n ? `${n}개 남음 · 모름 ${unknown}` : `모름 ${unknown}`) : `${n}/${t} 남음`,
+    unknown: '모름',
     seen: '발생',
     notSeen: '미발생',
     chara: '육성마',
     common: '공통',
+    scenario: '시나리오',
+    shared: '여러 카드',
+    varies: '카드마다 다름',
     noData: '이벤트 자료가 없어요',
     noDeck: '덱을 정하면 카드별 남은 이벤트를 보여 줘요',
     important: '목표 스킬 힌트',
@@ -109,10 +163,161 @@ export const m = {
   helper: {
     none: '이벤트 화면이 뜨면 선택지 결과를 보여 줘요',
     unmatched: '이벤트를 찾지 못했어요',
+    noChoice: '고를 것이 없는 이벤트',
     pick: '이벤트 고르기',
     choice: (i: number) => `선택지 ${i + 1}`,
     branched: '확률',
+    /** 하나만 받는 결과들 */
+    branch: (n: number) => `갈래 ${n}`,
+    nothingMore: '더 없음',
+    unknownResult: '결과 모름',
+    /** 늘 받는 것이 아님. 확률은 모른다 */
+    sometimes: (text: string) => `때때로 ${text}`,
     chainEnd: '연속 이벤트 종료',
+  },
+  /** 게임 화면 위 테두리의 짧은 표시(TRN-12) */
+  outline: { required: '필수', target: '목표' },
+  /** 추천을 게임 화면 위에 보이기(T26). 테두리의 표시는 버블의 배지와 같은 말이다 */
+  onScreen: {
+    setting: '게임 화면 위에 표시',
+    /** 버블 옆 한 줄 */
+    line: (mark: string, name: string) => `${mark}: ${name}`,
+    /** 둘 이상 */
+    press: (stats: readonly string[]) => `눌러 보기 ${stats.join(', ')}`,
+    /** 이름 뒤에 붙는 짧은 까닭. 카드의 이유와 같은 뜻이어야 한다 */
+    brief: {
+      energy: (e: number) => `체력 ${e}%`,
+      mood: (mood: string) => `의욕 ${mood}`,
+      camp: '합숙 준비',
+      refill: '원정 준비',
+      save: '발전 Pt 아끼기',
+      gimmick: '공략 추천',
+      ticket: '특훈권 잃어요',
+      later: '특훈은 다음에',
+      ticketMaybe: '특훈권 주의',
+      race: {
+        entry: '출주표',
+        entryShort: '팬 부족 주의',
+        goal: '목표 팬 부족',
+        first: '성적 Pt',
+        fans: '팬 수 기준',
+        points: '스킬 Pt 부족',
+        weak: '훈련이 약해요',
+        light: '훈련이 약해요',
+        recover: '평가회가 체력 회복',
+        gimmick: '공략 추천',
+      },
+      special: {
+        expiring: '곧 버려져요',
+        builds: '우정도 올라요',
+        camp: '합숙에 사라져요',
+        final: '마지막 기회예요',
+        leftover: '남은 특훈권',
+        friendship: (n: number) => `우정 ${n}명`,
+        spare: '아껴도 돼요',
+      },
+      press: {
+        friendship: '무지개 테두리',
+        hint: '힌트 표시',
+        reread: '실패율을 못 읽었어요',
+        gimmick: '공략 추천',
+      },
+      training: {
+        fail: (rate: number | null) => (rate == null ? '실패율 모름' : `실패 ${rate}%`),
+        plan: '건설 계획을 채워요',
+        friendship: (n: number | null) => (n != null && n > 1 ? `우정 ${n}명` : '우정 훈련'),
+        over: (by: number) => `스탯 +${by}`,
+        bond: (n: number) => `우정 쌓기 ${n}명`,
+        hint: '힌트 표시',
+        points: '스킬 Pt',
+        fill: '모자란 스탯',
+      },
+    },
+  },
+  planned: {
+    mark: '덱에서 정함',
+    chain: '다음 단계로 이어짐',
+    branched: '결과가 갈려요',
+    missed: '놓친 스킬',
+    maybeMissed: '놓침 확인 필요',
+    left: (names: readonly string[]) => `남은 이벤트: ${names.join(', ')}`,
+    noneLeft: '남은 이벤트에는 없어요',
+  },
+  /** 이벤트 선택지 추천(TRN-15). 이유는 한 문장, 40자까지(`choice-advice-view.ts`가 이름을 줄인다) */
+  choice: {
+    mark: '추천',
+    guide: (name: string) => `시나리오 공략 '${name}'의 추천 선택지예요`,
+    grade: { required: '필수', core: '핵심' },
+    hint: (skills: string) => `못 받은 ${skills} 힌트를 주는 선택지예요`,
+    hintBranched: (skills: string) => `${skills} 힌트를 줄 수 있어요. 결과가 갈려요`,
+    /** maybe = 힌트를 못 받을 수도 있음 */
+    hintBut: (skills: string, maybe: boolean, harm: string) =>
+      `${skills} 힌트를 ${maybe ? '줄 수 있지만' : '주지만'} ${harm}`,
+    hintMaybeEnds: (skills: string) => `${skills} 힌트도, 연속 이벤트도 결과에 달렸어요`,
+    hintRisks: (skills: string, name: string) => `${skills} 힌트, 끊김과 '${name}' 위험이 있어요`,
+    guideBut: (harm: string) => `시나리오 공략이 권하지만 ${harm}`,
+    harm: {
+      ends: (sure: boolean) => (sure ? '연속 이벤트가 끊겨요' : '연속 이벤트가 끊길 수 있어요'),
+      status: (name: string) => `'${name}' 위험이 있어요`,
+      both: (name: string) => `이벤트가 끊기고 '${name}' 위험도 있어요`,
+    },
+    chain: (skills: string) => `연속 이벤트가 이어져 ${skills} 힌트가 남아요`,
+    chainBranched: (skills: string) => `${skills} 힌트가 남아 있어 덜 끊기는 쪽이에요`,
+    energy: (now: number, gain: number) => `체력이 ${now}%예요. 체력을 ${gain} 회복하는 선택지예요`,
+    mood: (mood: string) => `의욕이 ${be(mood)}. 의욕을 올려 주는 선택지예요`,
+    stat: (stat: string, gain: number) => `목표에 모자란 ${stat} ${gain} 채우는 선택지예요`,
+    stats: (stats: string) => `목표에 모자란 ${stats} 가장 많이 채워요`,
+    points: (gain: number) => `스킬 Pt를 ${gain} 받는 선택지예요`,
+    /** 이벤트 화면에서는 지금 Pt를 읽지 못한다 */
+    pointsShort: (gain: number) => `마지막에 읽은 Pt로는 스킬값이 모자라요. ${gain} Pt를 받아요`,
+    build: (gain: number) => `발전 Pt를 ${gain} 올리는 선택지예요`,
+    buildKept: '발전 Pt가 오르지 않아 특훈권을 지켜요',
+    bond: (name: string, more: number) => `${name}의 우정도를 ${more} 더 받아요`,
+    bondKept: (name: string, more: number) => `${name}의 우정도가 ${more} 덜 깎여요`,
+    /** 견줬지만 권하지 않는 까닭 */
+    none: {
+      title: '추천 없음',
+      unknown: '이벤트 결과를 아직 몰라요',
+      same: '선택지 차이가 작아요',
+      unclear: '분명히 나은 선택지가 없어요',
+      noTarget: '비교할 목표 스탯이 없어요',
+      unread: {
+        energy: '체력을 못 읽어 비교하지 못했어요',
+        mood: '의욕을 못 읽어 비교하지 못했어요',
+        stat: '스탯을 못 읽어 비교하지 못했어요',
+        build: '훈련을 눌러 봐야 알 수 있어요',
+      },
+      good: {
+        guide: '공략은 권하지만',
+        build: '발전 Pt는 맞지만',
+        hint: '힌트는 좋지만',
+        chain: '연속 이벤트는 이어지지만',
+        energy: '체력은 좋지만',
+        mood: '의욕은 좋지만',
+        stat: '스탯은 좋지만',
+        skillPt: '스킬 Pt는 좋지만',
+        bond: '우정도는 좋지만',
+      },
+      lose: {
+        energy: '다른 쪽이 체력을 아껴요',
+        mood: '다른 쪽이 의욕에 좋아요',
+        stat: '다른 쪽이 스탯을 더 줘요',
+        skillPt: '다른 쪽이 스킬 Pt를 더 줘요',
+        hint: '다른 쪽이 힌트를 더 줘요',
+        status: '다른 쪽이 좋은 상태를 줘요',
+      },
+    },
+  },
+  missing: {
+    title: '더 받을 힌트',
+    ways: { training: '훈련 힌트', event: '이벤트 남음' },
+    gone: '지나감',
+    unknown: '남았는지 모름',
+    fromMain: '본육성에서 얻음',
+    fromMainHelp: '본육성에서 얻는 스킬은 아래에 두고 제목의 개수에서 뺐어요',
+    more: '모두 보기',
+    less: '접기',
+    help: '지금 덱에서 아직 못 받은 힌트예요. 앱이 못 읽은 힌트는 앱의 힌트 표에 넣으면 사라져요',
   },
   review: {
     title: '확인 필요',
@@ -130,14 +335,25 @@ export const m = {
     supports: '서포트 카드',
     parents: '부모',
     slot: (i: number) => `${i + 1}번`,
+    pickFor: (slot: string) => `${slot} 고르기`,
     /** 스크린 리더용 칸 이름(부모 1번과 서포트 1번을 구별) */
     parentSlot: (i: number) => `부모 ${i + 1}번`,
     supportSlot: (i: number) => `서포트 ${i + 1}번`,
     pick: '고르기',
     clear: '비우기',
+    back: '칸으로 돌아가기',
+    types: {
+      speed: '스피드',
+      stamina: '스태미나',
+      power: '파워',
+      guts: '근성',
+      wit: '지능',
+      friend: '친구',
+      group: '그룹',
+    } as Record<string, string>,
     auto: '시작 확인 화면을 연결하면 자동으로 채워요',
     load: '불러오기',
-    loadHelp: '인자작 덱의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
+    loadHelp: '덱 화면의 덱이나 가계도의 육성 단계로 칸을 채워요. 빈 칸은 지우지 않아요',
     loadPick: '고르기',
     fromMain: '본육성 덱',
     fromFactor: '인자작 덱',
@@ -145,6 +361,111 @@ export const m = {
     depth: ['최종 주자', '부모', '조부모', '증조부', '현조부'],
     save: '시작',
     apply: '반영',
+    moved: '새 육성으로 넘어가 고친 것을 반영하지 않았어요',
+  },
+  /** 패널이 가려 이번 턴에 읽지 못해 앞 턴에서 이어 온 값(D350) */
+  carried: { label: '지난 턴', help: '괄호는 지난 턴 값이에요. 패널을 옮기면 다시 읽어요' },
+  /** 남은 턴을 못 읽어 짐작한 턴(D373) */
+  guessed: '괄호의 턴은 짐작이에요. 턴 칸이 보이면 다시 읽어요',
+  /** 버블(T30) */
+  panel: {
+    close: '닫기',
+    paused: '화면 읽기를 멈췄어요',
+    off: '게임 화면을 연결해 주세요',
+    count: (n: number) => `${n}개`,
+    /** 흐리게 읽은 힌트가 있음. 좁은 패널에서 이름과 겹치지 않게 개수 대신 쓴다 */
+    unsure: '확인 필요',
+    /** 스탯 칸을 읽는 말 */
+    gain: (n: number) => `+${n}`,
+  },
+  /** 패널에서 화면을 읽지 못하는 까닭 */
+  trouble: {
+    away: '게임의 육성 화면을 열어 주세요',
+    stalled: '게임 화면이 오지 않아요',
+    ended: '화면 공유가 끝났어요',
+    other: '이 기록의 우마무스메가 아니라서 스킬을 적지 않아요',
+  },
+  /** 버블 패널의 제안(T19b) */
+  offer: { close: (title: string) => `${title} 닫기` },
+  /** 같은 육성마의 지난 출주표와 목적(T25) */
+  past: {
+    title: '지난 출주표',
+    use: '지난 출주표 쓰기',
+    used: (what: string) => `${what}를 넣었어요`,
+  },
+  /** 저장한 덱과 잇기(TRN-11) */
+  /** 진행 중인 육성 이어받기(TRN-18) */
+  join: {
+    title: '진행 중인 육성',
+    saved: { main: '본육성 덱', factor: '인자작 덱' },
+    past: (trainee: string | null) => (trainee ? `지난 육성 덱(${trainee})` : '지난 육성 덱'),
+    other: '고른 덱',
+    use: (deck: string) => `${deck}으로 이어 가기`,
+    linked: (deck: string) => `${deck}으로 이어 가요`,
+    // 버블의 묻는 카드(T30)
+    ask: (deck: string) => `${deck}으로\n이어 갈까요?`,
+    askNone: '어떤 덱으로\n키우고 있어요?',
+    why: '덱을 알면 힌트와 기믹도 알려 드려요',
+    go: '이 덱으로 이어 가기',
+    others: '다른 덱 고르기',
+    inApp: '앱에서 직접 고르기',
+    never: '이번 육성은 묻지 않기',
+    more: '다른 덱',
+    pick: '덱 고르기',
+    change: '바꾸기',
+    none: '덱을 고르면 힌트와 기믹도 알려 드려요',
+    unchecked: '확인 전',
+    uncheckedHelp:
+      '이어받기 전에 받은 힌트가 섞여 있을 수 있어요. 스킬 습득 화면을 끝까지 내리면 채워져요',
+  },
+  match: {
+    title: '저장한 덱',
+    linked: {
+      factor: '저장한 인자작 덱의 선택지를 불러왔어요',
+      main: '저장한 본육성 덱이라 목적을 본육성으로 정했어요',
+    },
+    undo: '되돌리기',
+    near: (changed: number, unread: number) =>
+      changed
+        ? `저장한 인자작 덱과 서포트 ${changed}장이 달라요`
+        : `저장한 인자작 덱과 같아 보여요${unread ? `. ${unread}장은 못 읽었어요` : ''}`,
+    load: '선택지 불러오기',
+    skip: '닫기',
+  },
+  aptitude: {
+    title: (edited: number) => (edited ? `적성 · ${edited}개 고침` : '적성'),
+    help: '연결한 부모와 조부모의 적성 인자로 계산해요. 육성 중에 계승으로 오른 것은 직접 고쳐 주세요',
+    names: {
+      turf: '잔디',
+      dirt: '더트',
+      short: '단거리',
+      mile: '마일',
+      middle: '중거리',
+      long: '장거리',
+    },
+    edited: (grade: string) => `${grade} (고침)`,
+    /** 고치지 않은 칸 */
+    auto: (grade: string, from: 'card' | 'factor' | 'least') =>
+      from === 'card' ? grade : from === 'factor' ? `${grade} (인자)` : `${grade} 이상`,
+  },
+  /** 육성 목적과 출주표 */
+  plan: {
+    purpose: '육성 목적',
+    purposes: { main: '본육성', factor: '인자작' },
+    entries: (n: number) => (n ? `출주표 ${n}개` : '출주표'),
+    filter: '레이스 거르기',
+    anyAptitude: '모든 적성',
+    minor: 'OP 이하도',
+    helpLabel: '출주표 도움말',
+    help: '일본 서버 일정이라 한국 서버에 없는 레이스가 있을 수 있어요',
+    loadPast: '지난 육성에서 불러오기',
+    pick: (turn: string) => `${turn} 레이스`,
+    race: (name: string, grade: string, terrain: string, distance: string) =>
+      `${grade} ${name} (${terrain} ${distance})`,
+    terrain: { turf: '잔디', dirt: '더트' },
+    distance: { short: '단거리', mile: '마일', middle: '중거리', long: '장거리' },
+    unknownRace: '알 수 없는 레이스',
+    noRaces: '맞는 레이스가 없어요',
   },
   myEvents: {
     list: '내 이벤트 기록',
@@ -197,8 +518,10 @@ export const m = {
     acquiredHelp: '습득 화면을 읽으면 채워요. 눌러서 직접 고칠 수 있어요',
     manual: '직접 지정',
     noFactors: '인자 정보 없음',
-    link: '연결',
+    linkOne: (name: string) => `${name} 연결`,
     linkPick: '인자 평가 개체',
+    linkSame: '같은 카드의 개체',
+    linkOther: '다른 개체',
     unlink: '연결 끊기',
     linked: (name: string) => `연결: ${name}`,
     noIndividuals: '인자 평가에 등록한 개체가 없어요',
@@ -208,6 +531,12 @@ export const m = {
     title: '결과 인자',
     send: '인자 평가에 등록',
     sent: '인자 평가에 등록했어요',
+    failed: '인자 평가에 등록하지 못했어요',
+    unlinked: '인자만 등록했어요. 키운 정보는 육성 기록에서 연결할 수 있어요',
+    done: '등록함',
+    whites: (n: number) => `흰 인자 ${n}`,
+    several: '여러 우마무스메를 봤어요. 이번 육성마의 인자를 등록해 주세요',
+    dropped: (n: number) => `누구의 것인지 모르는 인자 ${n}개는 뺐어요`,
   },
   records: {
     empty: '저장된 육성 기록이 없어요',
@@ -216,12 +545,40 @@ export const m = {
     turn: '마지막 턴',
     total: '스탯 합계',
     hints: '힌트',
-    open: '열기',
+    close: '육성 닫기',
     remove: '삭제',
     removeConfirm: '이 육성 기록을 지울까요?',
     sameDeck: '같은 덱만',
     current: '진행 중',
     ended: '종료',
+    act: '기록 관리',
+  },
+  /** 육성 기록 → 인자 평가 개체의 키운 정보(FAC-12) */
+  raising: {
+    open: '인자 평가에 연결',
+    help: '이 육성의 시나리오·육성마·서포트·부모·힌트를 개체에 붙여요. 흰 인자가 어디서 왔는지 볼 때 써요',
+    pick: '연결할 개체',
+    link: '연결',
+    replace: '바꾸기',
+    replaceAsk: '이미 키운 정보가 있어요. 이 기록으로 바꿀까요?',
+    kept: '앞서 넣은 값 유지',
+    keptScenario: (v: string) => `시나리오 ${v}`,
+    keptTrainee: (v: string) => `육성마 ${v}`,
+    keptSupports: (n: number) => `서포트 ${n}장`,
+    keptParents: (v: string) => `부모 ${v}`,
+    keptHints: (n: number) => `힌트 ${n}개`,
+    unknown: '알 수 없음',
+    noIndividuals: '인자 평가에 저장한 개체가 없어요',
+    nothing: '이 기록에는 넘길 정보가 없어요',
+    loading: '기록을 읽는 중',
+    notReady: '자료를 불러오지 못해 연결할 수 없어요',
+    done: (name: string) => `${name}에 연결했어요`,
+    failed: '연결하지 못했어요',
+    noScenario: '시나리오 모름',
+    noTrainee: '육성마 모름',
+    supports: (n: number) => `서포트 ${n}/6`,
+    parents: (n: number) => `부모 ${n}/2`,
+    hints: (n: number) => `힌트 ${n}`,
   },
   unknownCard: '알 수 없는 카드',
 } as const;

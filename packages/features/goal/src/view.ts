@@ -22,7 +22,15 @@ export function raceSummary(p: GoalProfile): string {
 }
 
 export interface RailModel {
-  segments: { from: number; to: number; kind: 'straight' | 'corner'; label?: string }[];
+  segments: {
+    from: number;
+    to: number;
+    kind: 'straight' | 'corner';
+    label?: string;
+    short?: string;
+  }[];
+  /** 오르막·내리막(코너·직선 띠 위 얇은 띠, UI/UX #16) */
+  slopes: { from: number; to: number; kind: 'uphill' | 'downhill' }[];
   markers: { at: number; label: string; tone?: 'ink' | 'accent' }[];
 }
 
@@ -35,14 +43,19 @@ export function courseRail(p: GoalProfile): RailModel {
       to: s.end,
       kind: 'corner' as const,
       label: m.summary.corner(s.number),
+      short: String(s.number),
     })),
   ].sort((a, b) => a.from - b.from);
   const markers: RailModel['markers'] = [
     { at: p.recovery.conserveWindow.start, label: m.summary.conserve, tone: 'ink' },
     { at: c.spurtStart, label: m.summary.spurt, tone: 'accent' },
-    ...c.uphills.map((u) => ({ at: u.start, label: m.summary.uphill, tone: 'ink' as const })),
   ];
-  return { segments, markers };
+  // 오르막은 깃발 대신 구간 띠로 그린다(깃발은 판정·종반 같은 지점 표지만)
+  const slopes: RailModel['slopes'] = [
+    ...c.uphills.map((u) => ({ from: u.start, to: u.end, kind: 'uphill' as const })),
+    ...c.downhills.map((d) => ({ from: d.start, to: d.end, kind: 'downhill' as const })),
+  ].sort((a, b) => a.from - b.from);
+  return { segments, slopes, markers };
 }
 
 export interface SkillRow {

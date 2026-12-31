@@ -181,6 +181,39 @@ describe('편집 연산', () => {
     ]);
     expect(() => swapBranches(base, 1, 3, { output: 'middle' })).toThrow(/swap-nested/);
   });
+  describe('실제 개체 칸 복사·교환(D42)', () => {
+    // #1에 실제 개체를 둔다. 그 아래 #3·#4 카드는 초안에 남아 있지만 가려진다
+    const linked = base.map((n) => (n.index === 1 ? { ...n, individualId: 'ind' } : n));
+    const individual = { id: 'ind', name: '내 개체', cardId: '100101', factors: [], own: null };
+    const hiddenIn = (d: DraftNode[]) =>
+      evaluateTree(d, {
+        card: (id) => ({ ...card(1), id, characterId: id.slice(0, 4) }),
+        isOwned: () => true,
+        race,
+        individuals: () => ({ ...individual, skills: {} }),
+      }).hidden;
+
+    it.each([true, false])('#0으로 복사하면 카드만 옮기고 윗세대가 보인다(한 칸 %s)', (single) => {
+      const c = copyBranch(linked, 1, 0, { single, output: 'middle' });
+      expect(c[0]).toMatchObject({ cardId: '100101', mode: 'auto', factor: null });
+      expect(c[0]).not.toHaveProperty('individualId');
+      // 계통 복사면 #1의 부모(#3·#4)가 #1·#2로 온다. 한 칸이면 #1은 그대로 실제 개체다
+      expect([c[1]!.cardId, c[2]!.cardId]).toEqual(
+        single ? ['100101', '100201'] : ['100301', '100401'],
+      );
+      expect(hiddenIn(c).has(1)).toBe(false);
+      expect(hiddenIn(c).has(2)).toBe(false);
+      expect(hiddenIn(c).has(3)).toBe(single);
+    });
+
+    it('다른 칸으로 복사하거나 교환하면 개체 연결을 지킨다', () => {
+      const c = copyBranch(linked, 1, 2, { output: 'middle' });
+      expect([c[1]!.individualId, c[2]!.individualId]).toEqual(['ind', 'ind']);
+      const s = swapBranches(linked, 1, 2, { output: 'middle' });
+      expect(s[2]!.individualId).toBe('ind');
+      expect(s[1]!.individualId).toBeUndefined();
+    });
+  });
   it('자동 결과 반영은 잠금·메모를 이어받는다', () => {
     const prev = base.map((n) => (n.index === 1 ? { ...n, factorLocked: true, note: '메모' } : n));
     const d = draftFromPlan(
@@ -309,5 +342,53 @@ describe('윗세대 구성', () => {
       affinity,
     });
     expect('error' in r && r.error.code).toBe('runner-start');
+  });
+});
+
+describe('한쪽 부모가 실제 개체인 가계도 평가(D276)', () => {
+  const { cards } = makeWorld(18);
+  // 부모 1은 보유, 그 조부모 둘은 미보유. 부모 2는 육성을 마친 실제 개체(그 아래는 빈칸)
+  const missing = new Set([cards[3]!.id, cards[4]!.id]);
+  const individual = {
+    id: 'ind',
+    name: '내 개체',
+    cardId: cards[2]!.id,
+    factors: [],
+    own: null,
+    skills: {},
+  };
+  const ctx = {
+    card: (id: string) => cards.find((c) => c.id === id),
+    isOwned: (id: string) => !missing.has(id),
+    race,
+    individuals: () => individual,
+  };
+  const draft = fillDraft([], 'middle').map((n) =>
+    n.index <= 4
+      ? {
+          ...n,
+          cardId: cards[n.index]!.id,
+          ...(n.index === 2 ? { individualId: 'ind' } : {}),
+        }
+      : n,
+  );
+  const codesAt = (ev: ReturnType<typeof evaluateTree>, i: number) =>
+    (ev.warnings.get(i) ?? []).map((w) => w.code);
+
+  it('반대쪽 부모를 통째로 빌리는 것으로 본다(자동 설계와 같은 규칙)', () => {
+    const ev = evaluateTree(draft, ctx);
+    expect(codesAt(ev, 1)).not.toContain('two-rentals');
+    expect(ev.rentalStages.map((r) => r.position)).toEqual([1]);
+    expect(ev.nodes.get(3)!.acquisition).toBe('rental');
+  });
+  it('한 칸 추천이 보유한 부모 후보를 막지 않는다', () => {
+    const { affinity } = makeWorld(18);
+    const rows = recommendSlot(draft, 1, [cards[9]!], { ...ctx, affinity });
+    expect(rows[0]!.reasons).toEqual([]);
+    expect(rows[0]!.valid).toBe(true);
+  });
+  it('실제 개체가 없고 반대쪽에도 보유 조부모가 없으면 전처럼 막는다', () => {
+    const plain = draft.map((n) => ({ ...n, individualId: undefined }));
+    expect(codesAt(evaluateTree(plain, ctx), 1)).toContain('two-rentals');
   });
 });

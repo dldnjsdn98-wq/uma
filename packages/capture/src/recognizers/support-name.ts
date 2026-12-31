@@ -27,10 +27,10 @@ export function similarity(a: string, b: string): number {
 }
 
 /** 캐릭터 이름으로 인정하는 비슷함 */
-export const NAME_MIN = 0.7;
+const NAME_MIN = 0.7;
 /** 칭호로 인정하는 비슷함, 그리고 2위와의 차이 */
-export const TITLE_MIN = 0.6;
-export const TITLE_MARGIN = 0.15;
+const TITLE_MIN = 0.6;
+const TITLE_MARGIN = 0.15;
 
 export interface NameMatch {
   /** 정한 카드(없으면 null) */
@@ -97,9 +97,10 @@ export function createSupportNameIndex(list: readonly SupportName[]): SupportNam
       const decided = tries.filter((t) => t.id).sort((a, b) => b.score - a.score);
       if (decided.length) {
         // 서로 다른 카드로 정한 것이 비슷한 점수로 겹치면 정하지 않는다
-        const [a, b] = decided;
-        if (b && b.id !== a!.id && a!.score - b.score < 0.1) return empty;
-        return a!;
+        // (같은 카드가 줄 조합마다 여러 번 나오므로 바로 다음 것이 아니라 다른 카드 중 1위와 견준다, D311)
+        const a = decided[0]!;
+        const other = decided.find((t) => t.id !== a.id);
+        return other && a.score - other.score < 0.1 ? empty : a;
       }
       const chars = tries
         .filter((t) => t.character.length)

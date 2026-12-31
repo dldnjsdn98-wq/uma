@@ -11,7 +11,6 @@ import {
   type RentalRecord,
 } from '@uma/domain/lineage';
 import {
-  AFFINITY_ONLY,
   OBJECTIVE_PRESETS,
   resolveRequired,
   type InheritedChoice,
@@ -35,6 +34,12 @@ export function raceFromProfile(profile: GoalProfile | null): LineageRace | null
     pace: profile.goal.pace,
   };
 }
+
+/** 비어 있는 #0에 목표(또는 설정)의 주자를 넣은 초안 */
+export const withRunner = (draft: PlannerState['draft'], runnerId: string | undefined) =>
+  runnerId && !draft[0]?.cardId
+    ? draft.map((n) => (n.index === 0 ? { ...n, cardId: runnerId } : n))
+    : draft;
 
 /** 남길 적인자 자동: 주자가 A가 아닌 첫 대회 종류(없으면 거리) */
 export function autoOutput(runner: CardView | null, race: LineageRace): AptitudeKey {
@@ -150,5 +155,10 @@ export function buildRequest(
 
 /** 탐색 입력 서명(입력이 바뀌면 결과를 버린다) */
 export const requestSignature = (r: PlannerRequest | null) => (r ? JSON.stringify(r) : '');
+/** 트리를 뺀 설계 조건의 서명. 끝난 결과는 트리에 반영되므로 트리는 따로 견준다(`treeShows`) */
+export const conditionSignature = (r: PlannerRequest | null) =>
+  r ? JSON.stringify({ ...r, draft: [] }) : '';
 
-export { AFFINITY_ONLY };
+/** 부모·조부모 6칸 가운데 빈 칸 수. 실제 개체의 윗세대처럼 채우지 않는 칸은 세지 않는다 */
+export const emptySlots = (draft: PlannerState['draft'], hidden: ReadonlySet<number>) =>
+  draft.filter((n) => n.index >= 1 && n.index <= 6 && !n.cardId && !hidden.has(n.index)).length;

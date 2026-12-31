@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { FutureBannersFile, FutureIncomeFile } from '@uma/schema/data';
+import type { FutureBannersFile, FutureEventsFile, FutureIncomeFile } from '@uma/schema/data';
 import { readJson } from '../src/util';
 import { applyKrNotices, KrNoticesFile } from '../src/future/kr-notices';
 
@@ -44,17 +44,50 @@ describe('한국 공지 확정(kr-notices.json)', () => {
     expect(b.sources.at(-1)!.url).toMatch(/inven\.co\.kr/);
   });
 
-  it('공지에 없는 항목(기념 숍·패키지)은 시트 예상 그대로 둔다', () => {
-    expect(item('scenario-login-2025-08-24-a28dbd').dates.krDate).toBeNull();
+  it('12월 스케줄로 픽업·이벤트·미션·기념 상점 날짜를 확정한다', () => {
+    const banner = (id: string) => out.banners.items.find((x) => x.id === id)!;
+    expect(banner('b-8d2240')).toMatchObject({
+      dates: { krDate: '2026-12-18' },
+      endKr: '2026-12-29',
+    });
+    expect(banner('b-a473b8')).toMatchObject({
+      dates: { krDate: '2026-12-29' },
+      endKr: '2027-01-08',
+    });
+    expect(item('g1-mission-2025-12-22-94b241').dates.krDate).toBe('2026-12-22');
+    expect(item('scenario-login-2025-08-24-a28dbd').dates.krDate).toBe('2026-12-13');
+    expect(item('scenario-login-2025-09-09-5921fa').dates.krDate).toBe('2026-12-29');
+  });
+
+  it('공지에 없는 항목(패키지, 레전드 레이스 보상일)은 시트 예상 그대로 둔다', () => {
+    expect(item('legend-race-2025-09-09-9b579f').dates.krDate).toBeNull();
     expect(item('package-select-2025-08-24-37ded0').dates.krDate).toBeNull();
   });
 
   it('주년 캠페인 일정을 덧붙이고, 보상은 수입원 id로 가리킨다', () => {
-    expect(out.events.map((e) => e.id)).toEqual(['kr-anniv-4-5-1', 'kr-anniv-4-5-2']);
+    expect(out.events.map((e) => e.id)).toEqual([
+      'kr-anniv-4-5-1',
+      'kr-anniv-4-5-2',
+      'kr-story-2026-12',
+      'kr-legend-45',
+      'kr-takion-14',
+      'kr-anniv-4-5-3',
+    ]);
     for (const e of out.events) {
       expect(e.sources[0]!.url).toMatch(/^https:\/\/www\.inven\.co\.kr\//);
       for (const id of e.incomeIds) expect(item(id)).toBeDefined();
     }
+  });
+
+  it('공지 일정이 가리키는 수입원은 일정에 한 번만 나온다', () => {
+    const events = readJson(
+      path.join(__dirname, '../../../packages/data/generated/future/events.json'),
+    ) as FutureEventsFile;
+    for (const e of out.events.filter((x) => x.durationDays !== null))
+      for (const id of e.incomeIds)
+        expect(events.items.filter((x) => x.incomeIds.includes(id)).map((x) => x.id)).toEqual([
+          e.id,
+        ]);
   });
 
   it('없는 id를 가리키면 빌드를 멈춘다', () => {

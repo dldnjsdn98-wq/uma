@@ -1,7 +1,7 @@
 # @uma/capture — 게임 화면 실시간 인식 파이프라인(T04)
 
 `FrameSource → 샘플러 → 분석기(판별·스크롤) → 화면 종류별 인식기 → RecognitionEvent`. 계약 타입은 `@uma/schema/capture`가 단일 출처다.
-프레임은 기기 안 메모리에서만 다루고 저장·전송하지 않는다. 게임 입력 자동화·메모리 접근은 하지 않는다(화면을 보기만 한다).
+프레임은 기기 안 메모리에서만 다루고 전송하지 않는다. 저장은 사용자가 [지금 화면 저장]을 눌렀을 때의 한 장뿐이다(`snapshot.ts`). 게임 입력 자동화·메모리 접근은 하지 않는다(화면을 보기만 한다).
 
 ```ts
 import {
@@ -15,7 +15,7 @@ import { frameAnalyzerClient, absoluteAssetBase } from '@uma/workers/vision';
 import { ocrEngine } from '@uma/workers/ocr';
 
 const registry = createRecognizerRegistry();
-registerDefaultRecognizers(registry); // 말 보유 · 서포트+돌파 · 인자
+registerDefaultRecognizers(registry); // 말 보유 · 서포트+돌파 · 인자 · 재획득 회차
 const source = (await platform.capture?.start()) ?? videoFileSource(file); // 창 캡처·화면 공유 / 녹화 영상
 const pipeline = createCapturePipeline({
   source,
@@ -30,20 +30,20 @@ const pipeline = createCapturePipeline({
 await pipeline.run(); // pause() · resume() · stop()
 ```
 
-| 공개 이름                                                                                   | 설명                                                                                                                   |
-| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `FrameSource`, `Frame`, `ScreenKind`, `RecognitionEvent`, `ScreenProfile` …                 | `@uma/schema/capture` 재수출                                                                                           |
-| `createSampler(source, { fps, skipSimilar, threshold, keepAliveMs })`                       | 프레임 시각 기준 초당 fps장, 16×16 서명 차이가 작으면 건너뜀(2초마다 한 장은 통과 — 다수결 표). 건너뛴 프레임은 닫는다 |
-| `arraySource`, `imageFileSource`, `videoFileSource`                                         | 메모리 RGBA(측정·테스트) / 이미지 파일 / 녹화 영상(seek로 결정적 추출, CAP-06)                                         |
-| `androidFrameSource(port, { label, timeoutMs, decode })` (`@uma/capture/android`)           | 안드로이드(T19): 네이티브가 축소·인코딩·건너뛴 프레임을 `nextFrame({ afterSeq, timeoutMs })`로 당겨 온다               |
-| `loadPhoneProfiles()`                                                                       | 폰 세로 18:9·20:9·21:9 프로필 틀(`profiles/phone.json`, T19). 19.5:9는 default의 `portrait-tall`                       |
-| `loadScreenProfiles(raw?)`                                                                  | `profiles/default.json` 검증 읽기(실기기 보정값)                                                                       |
-| `ScreenRecognizer` `{ id, kinds, recognize(frame, ctx), finish? }`                          | 화면 종류별 인식기 계약. `ctx`: `analyzer`(FrameAnalyzerPort), `ocr`, `signal`, `options`                              |
-| `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`              | 등록표(세션마다 factory로 새 인스턴스). T15 육성 인식기는 `registerTrainingRecognizers`                                |
-| `registerDefaultRecognizers(registry)`, `ownershipRecognizer(target)`, `factorRecognizer()` | 기본 인식기                                                                                                            |
-| `createCapturePipeline(opts)`                                                               | 한 번에 한 프레임(밀린 프레임은 만들지 않음), `screen` 사건, `beforeIngest`(미리보기용), 통계                          |
-| `localAnalyzer(createFrameAnalyzer(...))`                                                   | Node·테스트에서 Worker 없이                                                                                            |
-| `createNameDictionary`, `factorKey`, `fixTrailingSymbol`, `matchScore`                      | 인자 이름 보정(○·◎·× 보존), 일치도(inlier/40)                                                                          |
+| 공개 이름                                                                                                               | 설명                                                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `FrameSource`, `Frame`, `ScreenKind`, `RecognitionEvent`, `ScreenProfile` …                                             | `@uma/schema/capture` 재수출                                                                                           |
+| `createSampler(source, { fps, skipSimilar, threshold, keepAliveMs })`                                                   | 프레임 시각 기준 초당 fps장, 16×16 서명 차이가 작으면 건너뜀(2초마다 한 장은 통과 — 다수결 표). 건너뛴 프레임은 닫는다 |
+| `arraySource`, `imageFileSource`, `videoFileSource`                                                                     | 메모리 RGBA(측정·테스트) / 이미지 파일 / 녹화 영상(seek로 결정적 추출, CAP-06)                                         |
+| `androidFrameSource(port, { label, timeoutMs, decode })` (`@uma/capture/android`)                                       | 안드로이드(T19): 네이티브가 축소·인코딩·건너뛴 프레임을 `nextFrame({ afterSeq, timeoutMs })`로 당겨 온다               |
+| `loadPhoneProfiles()`                                                                                                   | 폰 세로 18:9·20:9·21:9 프로필 틀(`profiles/phone.json`, T19). 19.5:9는 default의 `portrait-tall`                       |
+| `loadScreenProfiles(raw?)`                                                                                              | `profiles/default.json` 검증 읽기(실기기 보정값)                                                                       |
+| `ScreenRecognizer` `{ id, kinds, recognize(frame, ctx), finish? }`                                                      | 화면 종류별 인식기 계약. `ctx`: `analyzer`(FrameAnalyzerPort), `ocr`, `signal`, `options`                              |
+| `createRecognizerRegistry()`, `recognizers`, `registerRecognizer(id, factory)`                                          | 등록표(세션마다 factory로 새 인스턴스). T15 육성 인식기는 `registerTrainingRecognizers`                                |
+| `registerDefaultRecognizers(registry)`, `ownershipRecognizer(target)`, `factorRecognizer()`, `factorRerollRecognizer()` | 기본 인식기                                                                                                            |
+| `createCapturePipeline(opts)`                                                                                           | 한 번에 한 프레임(밀린 프레임은 만들지 않음), `screen` 사건, `beforeIngest`(미리보기용), 통계                          |
+| `localAnalyzer(createFrameAnalyzer(...))`                                                                               | Node·테스트에서 Worker 없이                                                                                            |
+| `createNameDictionary`, `factorKey`, `fixTrailingSymbol`, `matchScore`                                                  | 인자 이름 보정(○·◎·× 보존), 일치도(inlier/40)                                                                          |
 
 ## 인식기 동작
 

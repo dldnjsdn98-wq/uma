@@ -3,14 +3,29 @@
  * 플러그인 이름은 Kotlin의 @CapacitorPlugin(name = ...)과 같아야 한다.
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import type { AndroidBridge, AndroidEncodedFrame, AndroidOverlayState } from '@uma/platform';
+import type {
+  AiAskRequest,
+  AiKeyResult,
+  AiModels,
+  AiProvider,
+  AndroidAiBridge,
+  AndroidBridge,
+  AndroidEncodedFrame,
+  AndroidOverlayState,
+  BubbleLine,
+  OverlayOutline,
+} from '@uma/platform';
+import { captureEnd, type EndReason } from './capture-end.ts';
 import { parseCssColor } from './css-color.ts';
-
-type EndReason = 'stopped' | 'ended' | 'error';
 
 interface ScreenCapturePlugin {
   start(opts: object): Promise<{ started: boolean }>;
-  nextFrame(req: { afterSeq: number; timeoutMs: number }): Promise<{ frame?: AndroidEncodedFrame }>;
+  /** ended: 공유가 이미 끝났을 때만 */
+  nextFrame(req: {
+    afterSeq: number;
+    timeoutMs: number;
+  }): Promise<{ frame?: AndroidEncodedFrame; ended?: EndReason }>;
+  passSimilar(req: { ms: number }): Promise<void>;
   stop(): Promise<void>;
   isRunning(): Promise<{ running: boolean }>;
   stats(): ReturnType<AndroidBridge['capture']['stats']>;
@@ -26,9 +41,13 @@ interface OverlayPlugin {
   setBadge(req: { text: string | null }): Promise<void>;
   setExpanded(req: { expanded: boolean }): Promise<void>;
   setOpacity(req: { opacity: number }): Promise<void>;
+  setColorMode(req: { mode: 'system' | 'light' | 'dark' }): Promise<void>;
+  setOutlines(req: { outlines: readonly OverlayOutline[] }): Promise<{ drawn: boolean }>;
+  setBubbleLine(req: { line: BubbleLine | null }): Promise<{ shown: boolean }>;
   post(req: { message: string }): Promise<void>;
   addListener(ev: 'message', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
   addListener(ev: 'state', cb: (e: AndroidOverlayState) => void): Promise<PluginListenerHandle>;
+  addListener(ev: 'outlinesLost', cb: () => void): Promise<PluginListenerHandle>;
 }
 
 interface NativeOcrPlugin {
@@ -48,12 +67,26 @@ interface DevicePlugin {
   notify(req: { title: string; body?: string }): Promise<{ shown: boolean }>;
   setSystemBars(req: { color: string; dark: boolean }): Promise<void>;
   vibrate(req: { ms: number }): Promise<void>;
+  leaveApp(): Promise<{ left: boolean }>;
+  takeQuickStart(): Promise<{ connect: boolean }>;
+  addListener(ev: 'quickStart', cb: () => void): Promise<PluginListenerHandle>;
+}
+
+/** 키를 돌려주는 메서드는 없다. 인자에 키와 물어본 내용이 들어 있으므로 여기서 로그를 남기지 않는다 */
+interface AiPlugin {
+  hasKey(req: { provider: AiProvider }): Promise<{ has: boolean }>;
+  setKey(req: { provider: AiProvider; key: string }): Promise<AiKeyResult>;
+  clearKey(req: { provider: AiProvider }): Promise<void>;
+  models(req: { provider: AiProvider }): Promise<AiModels>;
+  ask(req: AiAskRequest): ReturnType<AndroidAiBridge['ask']>;
+  cancel(): Promise<void>;
 }
 
 const ScreenCapture = registerPlugin<ScreenCapturePlugin>('ScreenCapture');
 const Overlay = registerPlugin<OverlayPlugin>('Overlay');
 const NativeOcr = registerPlugin<NativeOcrPlugin>('NativeOcr');
 const Device = registerPlugin<DevicePlugin>('UmaDevice');
+const Ai = registerPlugin<AiPlugin>('UmaAi');
 
 /** Capacitor 리스너(Promise 핸들)를 동기 해제 함수로 */
 function listen<T>(
@@ -78,20 +111,27 @@ export const isNativeAndroid = (): boolean =>
 
 export async function createNativeBridge(): Promise<AndroidBridge> {
   const info = await Device.info();
+  const end = captureEnd((cb) =>
+    listen<{ reason: EndReason }>(
+      (h) => ScreenCapture.addListener('ended', h),
+      (e) => cb(e.reason),
+    ),
+  );
   return {
     appVersion: info.appVersion,
     os: info.os,
     capture: {
       start: (opts) => ScreenCapture.start(opts ?? {}),
-      nextFrame: async (req) => (await ScreenCapture.nextFrame(req)).frame ?? null,
+      nextFrame: async (req) => {
+        const { frame, ended } = await ScreenCapture.nextFrame(req);
+        if (ended) end.fire(ended);
+        return frame ?? null;
+      },
+      passSimilar: (ms) => ScreenCapture.passSimilar({ ms }),
       stop: () => ScreenCapture.stop(),
       isRunning: async () => (await ScreenCapture.isRunning()).running,
       stats: () => ScreenCapture.stats(),
-      onEnded: (cb) =>
-        listen<{ reason: EndReason }>(
-          (h) => ScreenCapture.addListener('ended', h),
-          (e) => cb(e.reason),
-        ),
+      onEnded: end.on,
     },
     overlay: {
       state: () => Overlay.state(),
@@ -101,8 +141,12 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       setBadge: (text) => Overlay.setBadge({ text }),
       setExpanded: (expanded) => Overlay.setExpanded({ expanded }),
       setOpacity: (opacity) => Overlay.setOpacity({ opacity }),
+      setColorMode: (mode) => Overlay.setColorMode({ mode }),
       setClickThrough: (on) => Overlay.setClickThrough({ on }),
       onState: (cb) => listen<AndroidOverlayState>((h) => Overlay.addListener('state', h), cb),
+      setOutlines: async (outlines) => (await Overlay.setOutlines({ outlines })).drawn,
+      setBubbleLine: async (line) => (await Overlay.setBubbleLine({ line })).shown,
+      onOutlinesLost: (cb) => listen<void>((h) => Overlay.addListener('outlinesLost', h), cb),
       post: (message) => Overlay.post({ message: JSON.stringify(message) }),
       onMessage: (cb) =>
         listen<{ message: string }>(
@@ -117,6 +161,14 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
         ),
     },
     ocr: { recognize: (req) => NativeOcr.recognize(req) },
+    ai: {
+      hasKey: async (provider) => (await Ai.hasKey({ provider })).has,
+      setKey: (provider, key) => Ai.setKey({ provider, key }),
+      clearKey: (provider) => Ai.clearKey({ provider }),
+      models: (provider) => Ai.models({ provider }),
+      ask: (req) => Ai.ask(req),
+      cancel: () => Ai.cancel(),
+    },
     device: {
       permissions: () => Device.permissions(),
       requestNotifications: async () => (await Device.requestNotifications()).granted,
@@ -128,6 +180,9 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
       endSave: (req) => Device.endSave(req),
       notify: async (req) => (await Device.notify(req)).shown,
       vibrate: (ms = 200) => Device.vibrate({ ms }),
+      leaveApp: async () => (await Device.leaveApp()).left,
+      takeQuickStart: async () => (await Device.takeQuickStart()).connect,
+      onQuickStart: (cb) => listen<void>((h) => Device.addListener('quickStart', h), cb),
     },
   };
 }

@@ -1,0 +1,431 @@
+`5-앱-저장-플랫폼.txt`
+기준: main `76c53102` (2026-12-25)
+
+## A. 결함
+
+### 1. 데이터 폴더 이동이 도중 실패하면 반쪽만 복사된 폴더에 표식 파일이 남아, 재시도 시 복사 없이 손상 폴더로 전환됨
+- **심각도:** 높음 / **확신:** 높음
+- **위치:** `apps/desktop/src/main/locations.ts:11, 14, 29, 61-71`, `apps/desktop/src/main/index.ts:69`
+- **인용:**
+  ```ts
+  // apps/desktop/src/main/index.ts:69
+  writeFile(join(dataDir, DATA_MARKER), '', () => {});
+
+  // apps/desktop/src/main/locations.ts:11, 14
+  export const DATA_MARKER = '.uma-gongbang-data';
+  const SKIP = new Set(['SingletonLock', 'SingletonSocket', 'SingletonCookie', CONFIG_FILE]);
+
+  // apps/desktop/src/main/locations.ts:29
+  if (existsSync(join(target, DATA_MARKER))) return 'ok';
+
+  // apps/desktop/src/main/locations.ts:61-71
+  const reuse = existsSync(join(pending, DATA_MARKER));
+  if (!reuse) {
+    mkdirSync(pending, { recursive: true });
+    if (existsSync(current)) {
+      cpSync(current, pending, {
+        recursive: true,
+        filter: (src) => !SKIP.has(basename(src)),
+      });
+    }
+  }
+  writeFileSync(join(pending, DATA_MARKER), '');
+  ```
+- **재현 예:** 기존 `current` 폴더에는 앱 시작 시 `index.ts:69`가 만든 `.uma-gongbang-data`가 들어 있다. 사용자가 빈 폴더 `D:\uma-data`를 데이터 폴더로 지정해 재시작 → `cpSync(current, pending, ...)`는 `DATA_MARKER`가 `SKIP`에 없으므로 `.uma-gongbang-data`를 먼저 복사한 뒤, `IndexedDB` 파일 복사 중 디스크 공간 부족이나 권한 오류로 예외가 발생한다. `catch`는 `pending`을 정리하지 않고 원래 폴더로 되돌아간다. 사용자가 공간을 비우고 다시 `D:\uma-data`를 지정해 재시작 → `checkDataTarget`이 29줄에서 `DATA_MARKER` 존재를 보고 `'ok'`를 반환하고, 61줄 `reuse`가 `true`가 되어 `cpSync`를 건너뛴 채 반쪽만 복사된 `D:\uma-data`를 활성 데이터 폴더로 전환한다(원래는 `'not-empty'`로 거부하거나 전체를 다시 복사해야 함).
+- **고칠 방향:** `DATA_MARKER`를 `SKIP`에 추가해 복사가 끝까지 성공한 뒤 71줄 `writeFileSync(join(pending, DATA_MARKER), '')`로만 표식을 생성한다. 복사 실패 시 `pending` 안의 `DATA_MARKER` 제거 또는 임시 폴더 복사 후 전환 방식을 검토한다.
+
+### 2. `storage.snapshot()`이 지연 등록되는 사진 저장소(`_media.*`)를 누락해, 백업 복원 롤백 시 사진 데이터가 되돌려지지 않음
+- **심각도:** 높음 / **확신:** 높음
+- **위치:** `packages/storage/src/storage.ts:41, 154-166`, `packages/storage/src/media.ts:119, 136-141`, `packages/storage/src/backup.ts:110, 145-162`, `packages/app/src/bootstrap.tsx:39`
+- **인용:**
+  ```ts
+  // packages/storage/src/storage.ts:41, 154-166
+  /** 등록된 모든 store(사진 포함)의 지금 내용을 뜬다. 백업 가져오기 전에 쓴다. */
+  snapshot(): Promise<StorageSnapshot>;
+  ...
+  async snapshot() {
+    return queue.after([...defs.keys()], async () => {
+      const items: StoreReplacement[] = [];
+      for (const def of defs.values()) {
+        items.push({
+          store: def.name,
+          entries: await backend.entries(def.name),
+          version: (await backend.getVersion(def.name)) ?? def.version,
+        });
+      }
+      return { items };
+    });
+  },
+
+  // packages/storage/src/media.ts:119, 136-141
+  export const MEDIA_STORES = [mediaInfoStore, mediaBlobStore, mediaThumbStore] as const;
+  ...
+  let ready: Promise<void> | null = null;
+  const init = () =>
+    (ready ??= storage.register([...MEDIA_STORES]).catch((e: unknown) => {
+      ready = null; // 다음 호출에서 다시 시도
+      throw e;
+    }));
+  ```
+- **재현 예:** `bootstrap.tsx:39`의 `startFeatures()`는 각 `FeatureModule.storage`만 등록하며(`validateFeatures`가 store 이름에 기능 id 접두어를 강제하므로 `_media.*`는 `MEDIA_STORES`에 따로 존재), `MEDIA_STORES`는 `MediaStore`의 `put`/`get`/`releaseOwners` 등 메서드가 처음 불릴 때만 `init()`으로 등록된다. `MediaStore` 메서드가 아직 호출되지 않은 상태에서 `restoreBackup(slices, backup, { storage })`를 실행 → `storage.snapshot()`(145줄)은 `defs.values()`만 순회하므로 `_media.info`, `_media.blob`, `_media.thumb`가 스냅샷에서 빠진다 → 첫 번째 slice의 `import()`가 `media.releaseOwners(...)` 또는 `media.put(...)`을 호출해 기존 사진을 삭제·변경하고(이때 비로소 `_media.*`가 등록됨), 두 번째 slice의 `import()`가 실패 → 152줄 `restoreSnapshot(snapshot)`은 스냅샷에 있던 일반 store만 되돌리고 `_media.*`는 되돌리지 못해, 원래 있어야 할 사진 Blob/메타가 유실되거나 새 사진과 어긋난 상태로 남는다(주석 `storage.ts:41`·`backup.ts:110`의 "사진 포함"과 코드 동작이 불일치).
+- **고칠 방향:** `bootstrap()` 또는 `createStorage` 초기화 단계에서 `MEDIA_STORES`를 미리 등록하거나, `snapshot()`이 `MEDIA_STORES`를 포함하도록 보장한다.
+
+### 3. `storeBackupSlice`가 `payload.data`의 객체 타입을 검증하지 않아 손상된 백업 JSON이 기존 데이터를 전부 삭제함
+- **심각도:** 높음 / **확신:** 높음
+- **위치:** `packages/storage/src/backup.ts:17-23`, `packages/storage/src/backup-zip.ts:56-60`
+- **인용:**
+  ```ts
+  // packages/storage/src/backup-zip.ts:56-60
+  const dataFileSchema = z.object({
+    version: z.number().int().nonnegative(),
+    data: z.unknown(),
+    media: z.array(z.string().regex(MEDIA_PATH)).optional(),
+  });
+
+  // packages/storage/src/backup.ts:17-23
+  const prepare = (payload: BackupPayload): PreparedRestore[] => {
+    if (payload.version > 1) throw new Error(`"${opts.title}" 백업 형식이 더 새 버전입니다`);
+    const data = (payload.data ?? {}) as Record<string, StoreDump | undefined>;
+    return opts.stores.map((def) =>
+      get().prepareRestore(def, data[def.name] ?? { version: def.version, entries: [] }),
+    );
+  };
+  ```
+- **재현 예:** `data/shell.json`이 `{"version": 1, "data": null}` 또는 `{"version": 1, "data": []}` 또는 `{"version": 1, "data": "broken"}`으로 손상된 백업 ZIP을 가져온다 → `unpackBackup`의 `dataFileSchema`는 `data: z.unknown()`이라 통과 → `restoreBackup`의 `validate()`가 `prepare(payload)`를 호출하면 `data[def.name]`이 `undefined`가 되어 모든 store가 `{ version: def.version, entries: [] }`로 대체되고 `prepareDump`를 통과 → `import()`가 `commitRestoreMany`를 실행해 해당 기능의 모든 저장 데이터를 빈 상태로 덮어쓰고 성공 토스트를 띄운다(원래는 형식 오류로 거부해 기존 데이터를 지켜야 함).
+- **고칠 방향:** `prepare`에서 `payload.data`가 `null`·배열이 아닌 일반 객체(`typeof payload.data === 'object' && payload.data !== null && !Array.isArray(payload.data)`)인지 검사하고, 아니면 오류를 던진다.
+
+### 4. `StoreChannel`이 탭 간 동기화를 하지 않고 `persisted.update`가 메모리 값으로 덮어써, 다중 탭 및 로드 전 갱신 시 저장 값이 유실됨
+- **심각도:** 중간 / **확신:** 높음
+- **위치:** `packages/storage/src/storage.ts:47-48`, `packages/storage/src/store-handle.ts:39-58, 120-125`, `packages/runtime/src/store-signal.ts:31-43, 57-71`
+- **인용:**
+  ```ts
+  // packages/storage/src/storage.ts:47-48
+  /** store가 바뀔 때 알림(다른 화면·탭과 동기화용) */
+  subscribe(name: string, listener: StoreListener): () => void;
+
+  // packages/storage/src/store-handle.ts:39-40
+  export function createStoreChannel(): StoreChannel {
+    const listeners = new Map<string, Set<StoreListener>>();
+
+  // packages/runtime/src/store-signal.ts:35-43, 57-71
+  const reload = async () => {
+    const v = ++version;
+    const data = await getStorage().single(def).get();
+    if (v !== version) return; // 더 나중 요청이 있었음
+    ...
+  };
+  ...
+  async set(next) {
+    const prev = value.value;
+    ++version;
+    value.value = next;
+    try {
+      await getStorage().single(def).set(next);
+  ...
+  async update(fn) {
+    await api.set(fn(value.value));
+  },
+  ```
+- **재현 예:**
+  1. **(다중 탭 — 주석과 코드 불일치):** 웹판에서 두 탭 A·B를 연다(`colorMode: 'system', density: 'comfortable'`). 탭 A에서 `colorMode`를 `'dark'`로 바꾸어도 `createStoreChannel()`은 메모리 `Map`만 쓰므로 탭 B는 알림을 받지 못한다. 이어서 탭 B에서 `density`만 `'compact'`로 바꾸면 `persisted.update`가 탭 B의 옛 `value.value`(`colorMode: 'system'`)로 `set()`을 호출해 탭 A의 `'dark'`를 `'system'`으로 덮어쓴다.
+  2. **(단일 탭 로드 전 갱신):** `whenSettingsLoaded()`가 기다리지 않는 `backupSettingsStore`(`autoSettings`) 등에서 초기 `reload()`가 끝나기 전(`loaded.value === false`) `update((c) => ({ ...c, auto: true }))`가 호출되면, `value.value`가 `def.defaults()`인 채로 `api.set(...)`가 실행되고 `++version` 때문에 진행 중이던 초기 `reload()` 결과까지 38줄에서 버려져 기존 `intervalDays`·`keep`·`lastAutoAt`이 기본값으로 덮어써진다.
+- **고칠 방향:** `persisted.update`는 `storage.single(def).update(fn)`을 호출해 저장소 기준 최신 값을 읽어 갱신하도록 바꾸고, 다중 탭을 지원한다면 `StoreChannel`에 `BroadcastChannel`을 연동한다(다중 탭 동기화를 하지 않을 방침이라면 `storage.ts:47` 주석을 수정한다).
+
+### 5. `OverlayController.updateLayout`에 창 분리(`IllegalArgumentException`) 보호가 없어, 패널이 시스템에 의해 떼어졌을 때 메인 스레드 크래시
+- **심각도:** 중간 / **확신:** 높음
+- **위치:** `apps/android/android/app/src/main/java/kr/gongbang/uma/overlay/OverlayController.kt:107-110, 128-132, 251-255, 313-316, 393-396, 448-451`
+- **인용:**
+  ```kotlin
+  // OverlayController.kt:107-110
+  private fun updateLayout(v: View, p: WindowManager.LayoutParams) {
+      env?.wm?.updateViewLayout(v, p)
+      snapshotOccluders()
+  }
+
+  // OverlayController.kt:313-316
+  val attached = { panel != null }
+  val update = { updateLayout(p.root, p.params) }
+  p.grip.setOnTouchListener(PanelMoveTouch(e.screen, p.params, e.prefs, attached, update, ::placeBubble))
+  p.resize.setOnTouchListener(PanelResizeTouch(e.screen, p.params, e.prefs, attached, update, ::placeBubble))
+
+  // OverlayController.kt:393-396
+  panel?.let {
+      it.setTouchable(!on)
+      updateLayout(it.root, it.params)
+  }
+
+  // OverlayController.kt:448-451
+  panel?.let {
+      it.place(e.prefs)
+      updateLayout(it.root, it.params)
+  }
+  ```
+- **재현 예:** `refreshPanelOpacity`(128-132줄)와 `placeBubble`(251-255줄)은 시스템이 오버레이 창을 먼저 떼어 낸 상황을 가정해 `updateLayout`을 `try/catch (IllegalArgumentException)`으로 감싸고 있다. 그러나 `detachWatcher`는 `b.root`에만 등록되어(`p.root`에는 미등록) 있고 `main.post`로 다음 턴에야 `dropPanel()`을 실행한다. 시스템이 `p.root`를 떼어 낸 직후 `detachWatcher` 실행 전(또는 `p.root`만 떨어진 상태)에 화면 회전(`rotation` → `relayout()` → `placeWindows()`), 버블 탭(`expand()` → `placeWindows()`), 버블 길게 누르기(`setClickThrough`), 또는 패널 드래그/리사이즈(`attached`가 `panel != null`만 확인)가 실행되면 `wm.updateViewLayout(p.root, p.params)`가 메인 스레드에서 `IllegalArgumentException`을 던져 앱이 강제 종료된다.
+- **고칠 방향:** `updateLayout` 내부에서 `if (!v.isAttachedToWindow) return` 확인과 `try { env?.wm?.updateViewLayout(v, p) } catch (_: IllegalArgumentException) { return }` 처리를 일괄 적용하고, `addPanel`의 `attached`도 `{ panel === p && p.root.isAttachedToWindow }`로 확인한다.
+
+### 6. `OverlayPlugin.handleOnDestroy()`가 콜백 소유자 확인 없이 싱글턴 콜백을 `null`로 지워, `MainActivity` 재생성 시 오버레이 통신이 끊김
+- **심각도:** 중간 / **확신:** 높음
+- **위치:** `apps/android/android/app/src/main/java/kr/gongbang/uma/overlay/OverlayPlugin.kt:20-32`
+- **인용:**
+  ```kotlin
+  override fun load() {
+      OverlayController.onPanelMessage = { json ->
+          notifyListeners("message", JSObject().put("message", json))
+      }
+      OverlayController.onStateChange = { notifyListeners("state", stateObject()) }
+      OutlineOverlay.onLost = onOutlinesLost
+  }
+
+  override fun handleOnDestroy() {
+      OverlayController.onPanelMessage = null
+      OverlayController.onStateChange = null
+      if (OutlineOverlay.onLost === onOutlinesLost) OutlineOverlay.onLost = null
+  }
+  ```
+- **재현 예:** `MainActivity`가 재생성(`MainActivity.kt:59` `recreate()` 또는 시스템 구성 변경)될 때 새 액티비티의 `OverlayPlugin.load()`가 먼저 실행되어 `OverlayController.onPanelMessage`·`onStateChange`를 새 인스턴스 콜백으로 덮어쓴 뒤, 이전 액티비티의 `handleOnDestroy()`가 늦게 호출된다(`MainActivity.kt:82`와 `OverlayPlugin.kt:31`이 이미 이 순서를 전제로 가드를 두고 있음). 29-30줄은 소유자 비교 없이 무조건 `null`을 대입하므로, 새 액티비티는 이후 패널 메시지(`ready`, `imports-pause`, `training-save-event`, `training-resume`)와 오버레이 상태 변경 알림을 전혀 받지 못한다.
+- **고칠 방향:** `onPanelMessage`와 `onStateChange` 람다를 인스턴스 필드로 저장해 두고, `handleOnDestroy()`에서 31줄과 동일하게 참조 비교(`===`)로 본인 콜백일 때만 `null`로 비운다.
+
+### 7. `OverlayGuard`가 프레임을 보류한 뒤 정지 화면에서 `keepAlive`가 옛 프레임을 무한 재발행해 `maxHoldMs`(6초)가 영원히 동작하지 않음
+- **심각도:** 중간 / **확신:** 높음
+- **위치:** `apps/android/android/app/src/main/java/kr/gongbang/uma/capture/FrameProcessor.kt:51-64, 100-115`, `apps/android/android/app/src/main/java/kr/gongbang/uma/capture/FrameGate.kt:35-47`, `apps/android/android/app/src/main/java/kr/gongbang/uma/capture/OverlayGuard.kt:12, 23-38`
+- **인용:**
+  ```kotlin
+  // FrameProcessor.kt:51-64
+  fun keepAlive(now: Long) {
+      if (!gate.keepAliveDue(now)) return
+      val bmp = padded
+      // 가려졌다 돌아온 뒤 새 그림이 없으면 화면 정보(view)도 비어 있다: 다시 처리해 채운다
+      if ((gate.hasNewer || CaptureSession.view == null) && bmp != null) {
+          process(now, bmp, frameW)
+          return
+      }
+      if (CaptureSession.mailbox.republish(now - startedAt) != null) {
+          gate.markSent(now)
+          CaptureSession.flow.onPublished()
+          OutlineOverlay.frameSent()
+      }
+  }
+
+  // FrameProcessor.kt:100, 107, 111-115
+  if (!gate.offer(now, sig, sensitive = OutlineOverlay.drawn != null)) return
+  ...
+  val shot = if (guard.offer(now, overlayGrid(sent))) encode(frame, sent, crop) else null
+  ...
+  if (shot == null) {
+      // 위쪽에 알림·상태 표시줄이 겹쳤다: 이 프레임은 버리고 다음 프레임을 기다린다
+      CaptureSession.held()
+      return
+  }
+
+  // OverlayGuard.kt:12
+  *  - maxHoldMs가 지나도 그대로면 게임 자체가 바뀐 것으로 보고 받아들인다(최악의 경우 그만큼 늦을 뿐).
+  ```
+- **재현 예:** `t = 0`에 프레임 A가 정상 발행되어 `mailbox`에 A가 들어가고 `CaptureSession.view != null`이 된다. `t = 1000`에 게임 상단 20% 띠만 바뀐 프레임 B가 들어온 뒤 화면이 정지한다. `process(1000, bmpB)`에서 100줄 `gate.offer(1000, sigB)`가 `true`를 반환하며 `gate.hasNewer = false`, `lastSentAt = 1000`으로 설정한 뒤, 107줄 `guard.offer(1000, gridB)`가 상단 띠 변화로 판단해 `holdSince = 1000`을 기록하고 `false`를 반환한다. `shot == null`로 조기 반환된다. 이후 `t = 3000, 5000, 7000(6초 경과), ...`에 `keepAlive`가 불려도 `gate.hasNewer == false`이고 `CaptureSession.view != null`이라 55줄 조건이 거짓이 되어 `process()`를 다시 부르지 않고 59줄 `mailbox.republish`로 옛 프레임 A를 계속 발행한다(원래는 6초 경과 후 프레임 B를 받아들여야 함).
+- **고칠 방향:** `FrameProcessor.process()`의 `if (shot == null)` 분기에서 `gate.skip(now)`를 호출하거나, `keepAlive()` 55줄 조건에 `guard.holding`을 추가해 보류 중인 동안 주기적으로 `process(now, bmp, frameW)`를 재평가한다.
+
+### 8. 스크린샷 폴더 감시에서 `waitingFrom`이 `pending` 파일과 읽기 실패 파일을 누락해, 동시·이전 `mtimeMs` 파일이 영구 건너뛰기됨
+- **심각도:** 중간 / **확신:** 높음
+- **위치:** `apps/desktop/src/main/screenshot-watch.ts:142, 161, 165-181`
+- **인용:**
+  ```ts
+  // screenshot-watch.ts:142
+  if (!s.isFile() || s.mtimeMs <= since || s.size > MAX_SCREENSHOT_BYTES) {
+    skipped.add(name);
+    continue;
+  }
+
+  // screenshot-watch.ts:161, 165-181
+  const waitingFrom = ready.length > BATCH ? ready[BATCH]!.seen.mtimeMs : Infinity;
+  ...
+  for (const { name, type, seen } of batch) {
+    if (closed) return;
+    const data = await readStable(join(opts.dir, name), seen).catch(() => null);
+    pending.delete(name);
+    if (!data) continue; // 바뀌었으면 다음 검사에서 처음부터
+    sent.add(name);
+    files.push({ name, type, data, lastModified: Math.round(seen.mtimeMs) });
+    if (seen.mtimeMs < waitingFrom) latest = Math.max(latest, seen.mtimeMs);
+  }
+  if (files.length && !closed) {
+    opts.onFiles(files);
+    if (latest > since) {
+      since = latest;
+      opts.onSince?.(since);
+    }
+  }
+  ```
+- **재현 예:** `since = 1000`, `stableMs = 800`. `t = 1100` 첫 스캔에서 `a.png`(`mtimeMs = 1100`)가 `pending`에 등록된다. 직후 같은 `mtimeMs = 1100`(또는 기존 파일 복사로 `mtimeMs = 1050`)인 `b.png`가 폴더에 추가된다. `t = 1900` 두 번째 스캔에서 `a.png`는 `ready`가 되고 `b.png`는 처음 관찰되어 `pending`에 들어간다(`at: 1900`). `sendReady([a.png])`는 `ready.length(1) <= BATCH(8)`이라 `waitingFrom = Infinity`가 되고 `a.png` 전송 후 `since`를 `1100`으로 올린다. `t = 2700` 세 번째 스캔에서 `b.png`를 검사할 때 142줄 `s.mtimeMs <= since`(`1100 <= 1100` 또는 `1050 <= 1100`)가 참이 되어 `b.png`가 `skipped`에 들어가고 영영 가져오지 못한다(또한 `batch` 내 앞 파일의 `readStable`이 잠금 등으로 `null`을 반환해 건너뛰어졌을 때도 뒤 파일의 `mtimeMs`로 `since`가 올라가 앞 파일이 같은 방식으로 누락됨).
+- **고칠 방향:** `waitingFrom` 계산 시 `ready.slice(BATCH)`뿐 아니라 현재 `pending`에 남아 있는 미전송 항목의 최소 `mtimeMs`와, `batch` 내에서 `readStable`이 `null`을 반환한 항목의 `mtimeMs`까지 포함해 `Math.min`으로 상한을 잡는다.
+
+### 9. 백업 ZIP 해제 시 `maxJsonBytes`를 압축 해제 전에 검사하지 않아 대용량 JSON 항목이 메인 스레드에서 전부 풀림
+- **심각도:** 중간 / **확신:** 높음
+- **위치:** `packages/storage/src/backup-zip.ts:25-32, 79-80, 140-148`
+- **인용:**
+  ```ts
+  // backup-zip.ts:25-32
+  export const BACKUP_LIMITS = {
+    /** ZIP 안 파일 수 */
+    maxEntries: 50_000,
+    /** 풀었을 때 전체 크기 */
+    maxTotalBytes: 2 * 1024 ** 3,
+    /** data/*.json, manifest.json 하나의 크기 */
+    maxJsonBytes: 256 * 1024 ** 2,
+  } as const;
+
+  // backup-zip.ts:79-80
+  function parseJson(bytes: Uint8Array, name: string): unknown {
+    if (bytes.byteLength > BACKUP_LIMITS.maxJsonBytes) throw new BackupError(`${name}이 너무 큽니다`);
+
+  // backup-zip.ts:140-148
+  files = unzipSync(bytes, {
+    filter: (f) => {
+      entries += 1;
+      total += f.originalSize;
+      if (entries > BACKUP_LIMITS.maxEntries || total > BACKUP_LIMITS.maxTotalBytes)
+        throw new BackupError('백업 파일이 너무 큽니다');
+      return f.name === 'manifest.json' || /^(data|media)\//.test(f.name);
+    },
+  });
+  ```
+- **재현 예:** `manifest.json`이나 `data/collection.json` 하나가 원본 크기 1.5 GiB(압축 시 수 MB)인 손상·악성 ZIP을 선택한다. `filter`는 `maxTotalBytes`(2 GiB)만 확인하고 `maxJsonBytes`(256 MiB)는 확인하지 않아 `true`를 반환한다. `unzipSync`가 UI 스레드에서 동기적으로 1.5 GiB 버퍼를 할당·압축 해제해 화면이 멈추거나 메모리 부족으로 프로세스가 종료된 뒤에야 80줄 `parseJson`에 도달한다(원래는 압축 해제 전에 `filter`에서 즉시 거부해야 함).
+- **고칠 방향:** `filter` 안에서 `f.name === 'manifest.json' || f.name.startsWith('data/')`인 항목에 대해 `f.originalSize > BACKUP_LIMITS.maxJsonBytes`이면 즉시 `BackupError`를 던진다.
+
+### 10. 데스크톱 자동 백업 폴더 쓰기가 임시 파일 교체 없이 직접 덮어써, 같은 날 재백업 실패 시 기존 정상 백업이 파괴됨
+- **심각도:** 중간 / **확신:** 높음
+- **위치:** `apps/desktop/src/main/backup-folder.ts:41-44`, `packages/features/shell/src/auto-backup.ts:40-41`
+- **인용:**
+  ```ts
+  // apps/desktop/src/main/backup-folder.ts:41-44
+  async write(req: { name: string; data: ArrayBuffer }) {
+    const dir = await dirOrThrow(resolve);
+    await writeFile(fileIn(dir, req?.name), Buffer.from(req.data));
+  },
+
+  // packages/features/shell/src/auto-backup.ts:40-41
+  const { blob, fileName } = await exportBackup(slices, { now, fileNamePrefix: AUTO_PREFIX });
+  await folder.write(fileName, blob);
+  ```
+- **재현 예:** 자동 백업 파일명은 날짜 단위(`인자공방-자동백업-2026-12-25.zip`)다. 오늘 이미 정상 백업 파일이 저장된 상태에서 같은 날 사용자가 '지금 백업'을 누르거나 자동 백업이 재시도되면, `writeFile`이 기존 파일을 먼저 0바이트로 잘라낸(`O_TRUNC`) 뒤 쓰기를 시작한다. 쓰기 도중 디스크 공간 부족·외장/네트워크 드라이브 끊김·앱 종료가 발생하면 기존에 정상이던 당일 백업 파일까지 손상된 반쪽 파일로 남는다(같은 폴더의 `config.ts`는 `renameSync` 기반 원자적 교체를 쓰고 있음).
+- **고칠 방향:** 숨김 임시 파일(예: `.${name}.tmp`, `isAllowedBackupName`이 `.` 시작 이름을 제외하므로 `list()`/`filesToPrune()`에 노출되지 않음)에 먼저 쓴 뒤 `rename`으로 교체하고, 실패 시 임시 파일을 삭제한다.
+
+### 11. 데스크톱 오버레이 창의 저장 좌표를 현재 모니터 범위와 검증하지 않아, 보조 모니터 분리 후 창이 화면 밖에 갇힘
+- **심각도:** 중간 / **확신:** 높음
+- **위치:** `apps/desktop/src/main/overlay.ts:38-52, 72`, `apps/desktop/src/main/windows.ts:132-146`, `apps/desktop/src/main/index.ts:99`
+- **인용:**
+  ```ts
+  // apps/desktop/src/main/overlay.ts:46-52
+  return {
+    x: Math.round(b.x),
+    y: Math.round(b.y),
+    width: Math.round(Math.min(b.width, 1600)),
+    height: Math.round(Math.min(b.height, 2000)),
+  };
+
+  // apps/desktop/src/main/index.ts:99
+  bounds: () => config.get().overlayBounds,
+
+  // apps/desktop/src/main/windows.ts:132-146
+  createOverlay(page: OverlayPage, bounds: Bounds | undefined): BrowserWindow {
+    const w = new BrowserWindow({
+      ...(bounds ?? { width: OVERLAY_SIZE.width, height: OVERLAY_SIZE.height }),
+      minWidth: OVERLAY_SIZE.minWidth,
+      minHeight: OVERLAY_SIZE.minHeight,
+      frame: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      fullscreenable: false,
+      minimizable: false,
+      maximizable: false,
+  ```
+- **재현 예:** 보조 모니터(`x = 2100, y = 120`)에 오버레이 창을 두면 `desktop-config.json`에 `overlayBounds: { x: 2100, y: 120, width: 340, height: 560 }`이 저장된다. 보조 모니터를 분리하고 주 모니터(`1920×1080`)만 남은 상태에서 오버레이를 다시 열면 `parseBounds`와 `createOverlay`가 `x: 2100`을 그대로 넘긴다. `frame: false`, `skipTaskbar: true`, `maximizable: false`라 작업 표시줄이나 앱 UI에서 창을 화면 안으로 되돌릴 수단이 없어 `desktop-config.json`을 직접 편집하기 전까지 보이지 않는 상태가 유지된다.
+- **고칠 방향:** `createOverlay` 전에 `screen.getAllDisplays()`의 `workArea` 중 `bounds`와 일정 면적 이상 겹치는 디스플레이가 있는지 확인하고, 없으면 주 디스플레이 안쪽으로 좌표를 보정한다.
+
+### 12. `overlay.onState`의 초기 `state()` 비동기 응답에 역전·해제 가드가 빠져 잘못된 상태 표시나 해제 후 콜백 호출 발생
+- **심각도:** 낮음 / **확신:** 높음
+- **위치:** `packages/platform/src/electron.ts:22-25`, `packages/platform/src/android.ts:97-112`
+- **인용:**
+  ```ts
+  // packages/platform/src/electron.ts:22-25
+  onState: (cb) => {
+    void overlay.state().then(cb, () => undefined);
+    return overlay.onState(cb);
+  },
+
+  // packages/platform/src/android.ts:97-112
+  onState: (cb) => {
+    let changed = false;
+    const off = bridge.overlay.onState((s) => {
+      changed = true;
+      cb({ open: s.shown, clickThrough: s.clickThrough });
+    });
+    void Promise.resolve()
+      .then(() => bridge.overlay.state())
+      .then(
+        (s) => {
+          if (!changed && s) cb({ open: s.shown, clickThrough: s.clickThrough });
+        },
+        () => undefined,
+      );
+    return off;
+  },
+  ```
+- **재현 예:** (1) 데스크톱에서 `onState(cb)` 호출 직후 `overlay.state()` IPC 응답(`{ open: false }`)이 도착하기 전에 오버레이를 열어 `overlayChanged`(`{ open: true }`)가 먼저 도달하면, 늦게 도착한 `state()` 응답이 `cb({ open: false })`를 다시 호출해 열려 있는 오버레이를 닫힌 상태로 덮어쓴다(`android.ts`에는 `changed` 가드가 있음). (2) 데스크톱·안드로이드 모두 `state()` 응답 전에 구독 해제 함수 `off()`를 불러도(화면 언마운트 등) `active` 가드가 없어 해제된 `cb`가 호출된다.
+- **고칠 방향:** 두 구현 모두 `let active = true; let changed = false;`를 두고, 해제 함수에서 `active = false`로 설정하며, 초기 `state()` 응답 시 `if (active && !changed)`일 때만 `cb`를 호출한다.
+
+### 13. 크롬 확장 `ResultRow`가 청·적인자 요약 칩을 `.find()`로 1개씩만 뽑아 `대표+부모` 범위에서 나머지 인자가 숨겨짐
+- **심각도:** 낮음 / **확신:** 높음
+- **위치:** `apps/extension/src/content/Results.tsx:58-59, 77-78`
+- **인용:**
+  ```tsx
+  const blue = s.rows.find((x) => x.kind === 'st' && (x.stars ?? 0) > 0);
+  const red = s.rows.find((x) => x.kind === 'ap' && (x.stars ?? 0) > 0);
+  ...
+  {blue && <Chip factor="blue">{`${blue.name} ★${blue.stars}`}</Chip>}
+  {red && <Chip factor="red">{`${red.name} ★${red.stars}`}</Chip>}
+  ```
+- **재현 예:** 사용자가 집계 범위를 `대표+부모`(`scope: 'total'`)로 두고 청인자 조건을 `스태미나 ★6`으로 필터링한다. 목록에 `스피드 ★3`과 `스태미나 ★6`을 함께 가진 친구가 일치해 표시되지만, 58줄 `.find()`가 첫 번째 `st` 행인 `스피드 ★3`만 뽑아 77줄에 `스피드 ★3` 칩 하나만 그린다. 사용자는 접힌 '인자 자세히'를 열기 전까지 필터 조건에 맞은 `스태미나 ★6`을 볼 수 없고 총 3성 인자처럼 오인한다.
+- **고칠 방향:** `.find(...)` 대신 `.filter((x) => x.kind === 'st' && (x.stars ?? 0) > 0)` / `'ap'`로 바꿔 해당 범위의 청·적인자를 모두 칩으로 표시한다(`대표만` 범위에서는 어차피 최대 1개씩만 나옴).
+
+---
+
+## B. 의심
+
+1. **`fflate` `unzipSync`의 헤더 `originalSize` 위조(ZIP 폭탄) 방어 여부 (`packages/storage/src/backup-zip.ts:140-148`)**
+   - `filter`가 ZIP 중앙 디렉터리 헤더의 `f.originalSize` 합계만 검사한다. 헤더의 `originalSize`를 작게 위조하고 실제 DEFLATE 스트림이 수 GB로 풀리는 파일에 대해 `fflate`가 헤더 크기 초과 시 즉시 중단하는지 확인하려면 `node_modules/fflate` 구현 코드가 필요하다.
+2. **데스크톱 내부 텍스트 문서(라이선스) 새 창의 `preload` 상속 여부 (`apps/desktop/src/main/windows.ts:57-69`)**
+   - 57줄 주석은 `(preload 없음)`이라고 적었으나 `overrideBrowserWindowOptions.webPreferences`에 `preload: undefined`를 명시하지 않았다. 설치된 Electron 버전에서 부모 창의 `preload`가 상속된다면 라이선스 `.txt` 창이 동일 출처(`app://bundle/`)라 `isAppFrame`을 통과해 `window.umaDesktop` IPC 전체에 접근할 수 있다. `apps/desktop/package.json`(Electron 버전)과 실제 새 창에서의 `window.umaDesktop` 존재 여부 확인이 필요하다.
+3. **백업 복원 진행 중 대화상자 닫기·재진입·중복 실행 가능성 (`packages/features/shell/src/BackupSection.tsx:109-156`)**
+   - `confirm()`이 `restoreBackup(...)`을 수행하는 동안(`busy.value === true`) `Dialog`의 `onClose`(141줄), `취소` 버튼(146줄), `가져오기` 버튼(136줄)에 `busy` 가드가 없어, 복원 도중 창을 닫고 다른 파일을 고를 수 있으며 앞선 `confirm()` 완료 시 120줄 `pending.value = null`이 새 확인창까지 닫아 버린다. 또한 `교체` 버튼(147-154줄)의 `loading={busy.value}`가 클릭 자체를 막아 중복 `restoreBackup` 실행을 차단하는지 확인하려면 `packages/ui`의 `Button`·`Dialog` 구현 파일이 필요하다.
+4. **앱 부팅 시 `MediaStore`의 암묵적 조기 초기화 여부 (A2 영향 범위)**
+   - `packages/app/src/bootstrap.tsx`에서는 `MEDIA_STORES`를 등록하지 않지만, 이 묶음에 없는 `packages/features/screens`·`packages/features/factors` 등의 `setup()`이 앱 시작 직후 `mediaOf(getStorage())` 메서드를 호출하는지에 따라 부팅 직후 `#/settings`에서 백업 복원을 시도할 때 A2가 실제로 즉시 발동하는지가 갈린다. 해당 기능들의 `setup()` 파일이 필요하다.
+
+---
+
+## C. 설계 의견
+
+1. **사진 저장소(`_media.*`)의 수명과 등록 시점을 일반 store와 일원화**
+   - 현재 일반 store는 `startFeatures()`에서 부팅 시 모두 등록되지만, `_media.*`만 `MediaStore` 첫 호출 시 지연 등록되어 `storage.snapshot()`/`restoreSnapshot()`이 사진 포함 보장을 깨뜨리는 구조(A2)가 생겼다.
+   - **얻는 것:** `snapshot()`·백업·롤백이 호출 순서에 관계없이 항상 모든 저장소(사진 포함)를 일관되게 다룬다.
+   - **드는 것:** `bootstrap()`(또는 `createStorage` 옵션)에 `MEDIA_STORES` 등록 1줄이 추가되고, 사진을 전혀 쓰지 않는 실행에서도 `_media.*` 메타 버전 확인이 부팅 시 한 번 일어난다.
+2. **다중 탭 동기화 지원 여부를 저장소·런타임 경계에서 명시적으로 통일**
+   - `idb.ts`의 마이그레이션과 `storage.ts:47` 주석은 웹 다중 탭을 전제로 쓰였으나, `StoreChannel`은 단일 탭 메모리 `Map`이고 `persisted.update`는 메모리 스냅샷으로 `set()`을 덮어쓴다(A4).
+   - **얻는 것:** `StoreChannel`에 `BroadcastChannel`을 붙이고 `persisted.update`가 `SingleStore.update`를 타게 하면 다중 탭 데이터 유실과 로드 전 덮어쓰기를 함께 없앨 수 있다.
+   - **드는 것:** `BroadcastChannel` 미지원 환경 분기와 탭 간 재로드 루프 방지(자기 송신 제외) 코드가 조금 늘어난다.
+3. **데스크톱·안드로이드 플랫폼 방어선의 대칭성 유지**
+   - 같은 성격의 문제인데 한쪽 플랫폼에만 방어가 들어간 곳이 반복된다(원자적 파일 쓰기: `config.ts` 적용 vs `backup-folder.ts` 미적용 / 오버레이 화면 안 보정: 안드로이드 적용 vs 데스크톱 미적용 / `overlay.onState` 초기 응답 역전 방어: 안드로이드 적용 vs 데스크톱 미적용).
+   - **얻는 것:** 플랫폼별 엣지 케이스 결함이 재발하는 것을 줄이고 `@uma/platform` 계약 테스트로 공통 동작을 고정할 수 있다.
+   - **드는 것:** `platform` 공통 계약 테스트(초기 상태 역전·해제 후 무호출 등)와 데스크톱 `screen` 경계 보정 유틸을 추가하는 소량의 초기 작업.
+
+---
+
+## D. 읽지 못했거나 대충 본 파일
+
+- 첨부된 `5-앱-저장-플랫폼.txt`의 모든 파일과 맨 뒤 시험 이름 목록까지 처음부터 끝까지 빠짐없이 읽었습니다.
+- 묶음 밖에 있어 직접 확인하지 못한 코드(`node_modules/fflate`, `apps/desktop/package.json`, `packages/ui`, `packages/features/screens`, `packages/features/factors`)에 의존하는 항목은 결함으로 단정하지 않고 B에 필요한 파일과 함께 분리했습니다.
+
+---
+
+## 지운 항목과 이유
+
+- **[구 A8] `apps/android/src/main.tsx:73-79` · `MainActivity.kt:102-105` (`#/android-setup`에서 뒤로가기 시 화면 고정):** `AndroidSettings.tsx`에서 해시 변경 시 `main.tsx:74`가 `location.reload()`를 실행해 새 문서 인스턴스가 생성되므로, 이후 `web.goBack()`은 동일 문서 `hashchange`가 아니라 이전 엔트리(`#/settings`)로의 문서 이동을 일으켜 재현 예가 성립하지 않아 제거.
+- **[구 B5] `packages/storage/src/storage.ts:56-74` · `packages/runtime/src/features.ts:78-85` (마이그레이션 중 깨진 레코드 1건으로 기능 시작 실패):** 맨 뒤 `idb.test.ts`·`storage.test.ts`에 `변환이 실패하면 아무것도 바뀌지 않는다(IndexedDB)` 시험이 있어 마이그레이션 실패 시 원자적 롤백이 의도된 동작이고, 각 keyed store의 실제 `migrations` 함수는 다른 묶음에 있어 근거가 약하므로 제거.

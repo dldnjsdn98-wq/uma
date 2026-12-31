@@ -21,7 +21,6 @@ export const msg = {
   recent: '최근 2개월',
   recentHelp: (cutoff: string) =>
     `${cutoff} 이후 인벤 표시일만 남깁니다(한국 날짜). 날짜를 못 읽은 게시물은 뺍니다.`,
-  atLeast: '이상',
 
   colorSection: '청·적인자',
   blue: '청인자',

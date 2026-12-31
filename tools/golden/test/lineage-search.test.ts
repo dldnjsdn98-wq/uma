@@ -40,21 +40,24 @@ const inherited = mergeInheritedSkills(
 );
 const ids = new Set(cards.map((c) => c.id));
 
-function runCase(c: Case) {
+function searchInput(c: Case) {
   const missing = new Set(c.missing);
+  return {
+    runner: cards.find((x) => x.id === c.runner)!,
+    cards,
+    isOwned: (id: string) => !missing.has(id),
+    affinity,
+    race: { surface: c.surface, distance: c.distance, pace: c.pace },
+    output: c.output,
+  };
+}
+
+function runCase(c: Case) {
   const req = resolveRequired(c.requiredSkills, c.parentRequiredSkills, inherited, (id) =>
     ids.has(id),
   );
   if ('error' in req) return { alternatives: [], error: req.error, interrupted: false };
-  return searchPlans({
-    runner: cards.find((x) => x.id === c.runner)!,
-    cards,
-    isOwned: (id) => !missing.has(id),
-    affinity,
-    race: { surface: c.surface, distance: c.distance, pace: c.pace },
-    output: c.output,
-    required: req.groups,
-  });
+  return searchPlans({ ...searchInput(c), required: req.groups });
 }
 
 describe('가계도 빠른 탐색 골든', () => {
@@ -82,19 +85,8 @@ describe('정밀 탐색(빠른 결과 + 개선)', () => {
   it.each(ok.map((c, i) => [i, c] as const))(
     '케이스 %i: 1.5초 예산에서 현행 빠른 결과 이상',
     (_, c) => {
-      const missing = new Set(c.missing);
       const out = runToEnd(
-        preciseSearch(
-          {
-            runner: cards.find((x) => x.id === c.runner)!,
-            cards,
-            isOwned: (id) => !missing.has(id),
-            affinity,
-            race: { surface: c.surface, distance: c.distance, pace: c.pace },
-            output: c.output,
-          },
-          { budgetMs: 1500, now: () => performance.now() },
-        ),
+        preciseSearch(searchInput(c), { budgetMs: 1500, now: () => performance.now() }),
       );
       expect(out.alternatives[0]!.score.base).toBeGreaterThanOrEqual(c.score!);
     },

@@ -1,6 +1,6 @@
 import { createId, createLogger } from '@uma/core';
 import type { BackupPayload, BackupSlice } from '@uma/schema';
-import type { KeyedStore, MediaStore } from '@uma/storage';
+import { MediaError, type KeyedStore, type MediaStore } from '@uma/storage';
 import {
   NAME_MAX,
   OWNER_PREFIX,
@@ -28,6 +28,8 @@ export interface AddResult {
   rejected: number;
   /** 너무 큰 파일 */
   tooLarge: number;
+  /** 이미지지만 저장하지 못한 파일(저장 공간 부족 등) */
+  failed: number;
 }
 
 export const isImageFile = (f: Blob) => f.type.startsWith('image/');
@@ -40,6 +42,21 @@ function displayName(file: Blob): string {
   return GENERIC_NAME.test(name) ? '' : name.slice(0, NAME_MAX);
 }
 
+/**
+ * 사진은 넣었지만 레코드는 아직 쓰지 않았을 수 있는 소유자. 정리(`reconcileScreens`)가 고아로 보고
+ * 지우지 않게 표시한다(D297). 잠그지 않으므로 여러 장을 더하는 동안 다른 작업이 기다리지 않는다.
+ */
+const adding = new Set<string>();
+
+async function whileAdding<T>(owner: string, task: () => Promise<T>): Promise<T> {
+  adding.add(owner);
+  try {
+    return await task();
+  } finally {
+    adding.delete(owner);
+  }
+}
+
 /** 사진을 보관한다. 한 장씩 media에 넣고 레코드를 쓴다(실패한 장은 건너뜀). */
 export async function addScreens(
   deps: ScreensDeps,
@@ -47,7 +64,7 @@ export async function addScreens(
   source: ScreenSource,
 ): Promise<AddResult> {
   const now = deps.now ?? (() => new Date());
-  const result: AddResult = { added: [], rejected: 0, tooLarge: 0 };
+  const result: AddResult = { added: [], rejected: 0, tooLarge: 0, failed: 0 };
   for (const file of files) {
     if (!isImageFile(file)) {
       result.rejected++;
@@ -58,65 +75,90 @@ export async function addScreens(
       continue;
     }
     const id = createId('s');
-    let mediaId: string | null = null;
-    try {
-      const info = await deps.media.put(file, { owner: ownerOf(id) });
-      mediaId = info.id;
-      const value: ScreenItem = {
-        mediaId,
-        name: displayName(file),
-        createdAt: now().toISOString(),
-        tags: [],
-        memo: '',
-        width: info.width,
-        height: info.height,
-        size: info.size,
-        source,
-      };
-      await deps.items.put(id, value);
-      result.added.push({ id, value });
-    } catch (e) {
-      log.warn('사진을 보관하지 못했습니다', (e as Error).message);
-      if (mediaId) await deps.media.release(mediaId, ownerOf(id)).catch(() => undefined);
-      result.rejected++;
-    }
+    const owner = ownerOf(id);
+    await whileAdding(owner, async () => {
+      let mediaId: string | null = null;
+      try {
+        const info = await deps.media.put(file, { owner });
+        mediaId = info.id;
+        const value: ScreenItem = {
+          mediaId,
+          name: displayName(file),
+          createdAt: now().toISOString(),
+          tags: [],
+          memo: '',
+          width: info.width,
+          height: info.height,
+          size: info.size,
+          source,
+        };
+        await deps.items.put(id, value);
+        result.added.push({ id, value });
+      } catch (e) {
+        log.warn('사진을 보관하지 못했습니다', (e as Error).message);
+        if (mediaId) await deps.media.release(mediaId, owner).catch(() => undefined);
+        if (e instanceof MediaError) result.rejected++;
+        else result.failed++;
+      }
+    });
   }
   return result;
+}
+
+let last: Promise<unknown> = Promise.resolve();
+
+/** 레코드 수정과 삭제를 한 줄로 실행한다(읽고 쓰는 사이에 다른 것이 끼면 앞의 변경을 덮는다). */
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = last.then(task);
+  last = run.catch(() => undefined);
+  return run;
 }
 
 /** 레코드를 지우고 사진 참조를 놓는다(다른 기능이 쓰지 않으면 사진도 지워진다). */
 export async function removeScreens(deps: ScreensDeps, ids: readonly string[]): Promise<number> {
   let removed = 0;
-  for (const id of ids) {
-    const item = await deps.items.get(id);
-    await deps.items.delete(id);
-    if (item) {
-      await deps.media.release(item.mediaId, ownerOf(id));
-      removed++;
-    }
-  }
+  for (const id of ids)
+    await serial(async () => {
+      const item = await deps.items.get(id);
+      await deps.items.delete(id);
+      if (item) {
+        await deps.media.release(item.mediaId, ownerOf(id));
+        removed++;
+      }
+    });
   return removed;
 }
 
 export type ScreenPatch = Partial<Pick<ScreenItem, 'name' | 'tags' | 'memo'>>;
 
-export async function updateScreen(
+/**
+ * 항목을 고친다. 지금 값에 따라 달라지는 수정(태그 더하기·빼기)은 함수로 넘겨 저장된 최신 값에서 계산한다
+ * (null이면 바꿀 것이 없어 저장하지 않는다).
+ */
+export function updateScreen(
   deps: ScreensDeps,
   id: string,
-  patch: ScreenPatch,
+  patch: ScreenPatch | ((item: ScreenItem) => ScreenPatch | null),
 ): Promise<ScreenItem | null> {
-  const item = await deps.items.get(id);
-  if (!item) return null;
-  const next = { ...item, ...patch };
-  await deps.items.put(id, next);
-  return next;
+  return serial(async () => {
+    const item = await deps.items.get(id);
+    if (!item) return null;
+    const change = typeof patch === 'function' ? patch(item) : patch;
+    if (!change) return item;
+    const next = { ...item, ...change };
+    await deps.items.put(id, next);
+    return next;
+  });
 }
 
 /** 레코드가 가리키지 않는 '보관함 소유' 참조를 정리한다(앱 시작 때 한 번). */
 export async function reconcileScreens(deps: ScreensDeps): Promise<number> {
-  const live = new Set((await deps.items.list()).map((e) => ownerOf(e.id)));
+  // 순서가 중요하다: 사진 목록 → 더하는 중인 것 → 레코드. 목록에 있는 사진은 레코드가 이미 있거나 더하는 중이다
+  const infos = await deps.media.list();
+  const live = new Set(adding);
+  for (const e of await deps.items.list()) live.add(ownerOf(e.id));
   let released = 0;
-  for (const info of await deps.media.list()) {
+  for (const info of infos) {
     for (const owner of info.owners) {
       if (owner.startsWith(OWNER_PREFIX) && !live.has(owner)) {
         await deps.media.release(info.id, owner);
@@ -195,13 +237,16 @@ export function screensBackupSlice(getDeps: () => ScreensDeps): BackupSlice {
       const restored = new Map<string, string>(); // 항목 id → 새 사진 id
       for (const { id, value, media } of data.items) {
         try {
-          const info = await deps.media.put(blobs.get(media)!, {
-            id: value.mediaId,
-            owner: ownerOf(id),
-            createdAt: value.createdAt,
+          const owner = ownerOf(id);
+          await whileAdding(owner, async () => {
+            const info = await deps.media.put(blobs.get(media)!, {
+              id: value.mediaId,
+              owner,
+              createdAt: value.createdAt,
+            });
+            await deps.items.put(id, { ...value, mediaId: info.id });
+            restored.set(id, info.id);
           });
-          await deps.items.put(id, { ...value, mediaId: info.id });
-          restored.set(id, info.id);
         } catch (e) {
           failed.push(media);
           log.warn(`백업 사진을 복원하지 못했습니다: ${media}`, (e as Error).message);

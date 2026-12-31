@@ -141,14 +141,15 @@ export type EstimateBasis = 'confirmed' | 'model' | 'user' | 'none';
 
 /**
  * 보정을 항목 날짜에 반영한다.
- * - krDate가 있으면 그대로(확정)
+ * - krDate가 있으면 그대로(확정). 한국 미출시로 확인한 항목(krUnreleased)도 그대로: 예상이 틀린 것을 이미 안다
  * - jpDate와 빌드 때 예상일(krEstimated)이 있으면 예상일을 보정만큼 옮긴다
  *   (시트·수집 단계의 종류별 격차를 살리고, 사용자 보정은 차이만 더한다)
  * - jpDate만 있으면 보정 모델로 새로 추정
  * - 일본 날짜가 없으면 보정할 수 없어 그대로
  */
 export function calibrateDates<T extends ServerDates>(dates: T, cal: KrCalibration | null): T {
-  if (!cal || cal.pairs.length === 0 || dates.krDate || !dates.jpDate) return dates;
+  if (!cal || cal.pairs.length === 0 || dates.krDate || dates.krUnreleased || !dates.jpDate)
+    return dates;
   const krEstimated = dates.krEstimated
     ? iso(day(dates.krEstimated) + cal.shift(dates.jpDate))
     : cal.estimate(dates.jpDate);
@@ -158,6 +159,6 @@ export function calibrateDates<T extends ServerDates>(dates: T, cal: KrCalibrati
 /** 이 항목의 한국 날짜가 무엇에서 왔는가(툴팁용) */
 export function estimateBasis(dates: ServerDates, cal: KrCalibration | null): EstimateBasis {
   if (dates.krDate) return 'confirmed';
-  if (!dates.krEstimated && !dates.jpDate) return 'none';
+  if (dates.krUnreleased || (!dates.krEstimated && !dates.jpDate)) return 'none';
   return cal && cal.pairs.length > 0 && dates.jpDate ? 'user' : 'model';
 }

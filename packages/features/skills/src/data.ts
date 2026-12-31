@@ -6,7 +6,7 @@ import type { CatalogView } from '@uma/data';
 import type { CompetitionsFile, FactorDetailsFile } from '@uma/schema/data';
 
 let client: DataClient | null = null;
-export function data(): DataClient {
+function data(): DataClient {
   client ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) });
   return client;
 }

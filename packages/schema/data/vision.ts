@@ -20,7 +20,8 @@ export const OrbTemplateMeta = z
 export const OrbTemplateIndex = z
   .object({
     schemaVersion: z.literal(1),
-    kind: z.enum(['cards', 'supports']),
+    /** supports는 SSR만. low-supports는 SR·R(육성 시작 화면에서만 쓴다, D353) */
+    kind: z.enum(['cards', 'supports', 'low-supports']),
     bin: z.string(),
     binBytes: z.number().int(),
     binSha256: z.string(),
@@ -38,3 +39,4 @@ export const OrbTemplateIndex = z
   })
   .strict();
 export type OrbTemplateIndex = z.infer<typeof OrbTemplateIndex>;
+export type OrbTemplateKind = OrbTemplateIndex['kind'];

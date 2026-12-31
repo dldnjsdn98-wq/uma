@@ -1,23 +1,28 @@
 /**
  * 가져오기 화면 문구(docs/05 6·10장). 버튼은 동사, 라벨은 명사, 메시지는 한 줄.
  */
+import type { ScreenKind } from '@uma/schema/capture';
+
 export const m = {
   title: '가져오기',
   entry: {
     label: '가져오는 방법',
     capture: '게임 화면',
-    captureHint: '실시간 인식 · 녹화 영상',
+    captureHint: '실시간 인식, 녹화 영상',
     photo: '사진',
     photoHint: '보유 목록 스크린샷',
-    json: 'JSON',
-    jsonHint: '보유목록 파일',
+    json: '보유 목록 파일',
+    jsonHint: 'JSON 파일로 옮기기, 보관',
   },
+  /** 하위 화면 → 가져오기 첫 화면 */
   back: '가져오기',
+  /** 가져오기 첫 화면 → 보유 */
+  backToCollection: '보유',
   kind: { label: '대조 대상', cards: '육성 우마무스메', supports: 'SSR 서포트' },
   photo: {
     title: '사진으로 등록',
     add: '사진 추가',
-    empty: '보유 목록 스크린샷을 넣으세요',
+    empty: '보유 목록 스크린샷을 넣어 주세요',
     emptyHelp: '파일을 고르거나 Ctrl+V로 붙여 넣어요. 사진은 기기 밖으로 나가지 않아요',
     remove: '사진 빼기',
     cropTop: '위 제외',
@@ -27,21 +32,21 @@ export const m = {
     rerun: '다시 대조',
     cancel: '중단',
     unreadable: '읽을 수 없는 사진이 있어요',
-    tooSmall: '남은 영역이 너무 작아요. 제외 비율을 줄이세요',
-    preparing: (i: number, n: number) => `${i}/${n}장 · 엔진 준비`,
-    templates: (i: number, n: number) => `${i}/${n}장 · 도감 불러오기`,
+    tooSmall: '남은 영역이 너무 작아요. 제외 비율을 줄여 주세요',
+    preparing: (i: number, n: number) => `${i}/${n}장, 엔진 준비`,
+    templates: (i: number, n: number) => `${i}/${n}장, 도감 불러오기`,
     matching: (i: number, n: number, done: number, total: number) =>
-      `${i}/${n}장 · 도감 ${done}/${total}`,
-    done: (sec: string, n: number) => `${sec}초 · 후보 ${n}개`,
+      `${i}/${n}장, 도감 ${done}/${total}`,
+    done: (sec: string, n: number) => `${sec}초, 후보 ${n}개`,
     cancelled: '중단했어요. 찾은 후보는 남아 있어요',
-    failed: '대조하지 못했어요. 다시 시도하세요',
+    failed: '대조하지 못했어요. 다시 시도해 주세요',
     templatesFailed: '도감 대조 자료를 불러오지 못했어요',
     photoN: (n: number) => `사진 ${n}`,
   },
   review: {
     title: '후보',
-    help: '찾지 못한 항목이 미보유라는 뜻은 아니에요. 원본과 비교해 고르세요',
-    none: '후보가 없어요. 이름으로 직접 추가하세요',
+    help: '찾지 못한 항목이 미보유라는 뜻은 아니에요. 원본과 비교해 골라 주세요',
+    none: '후보가 없어요. 이름으로 직접 추가해 주세요',
     selectAll: '전체 선택',
     selectNone: '선택 해제',
     detail: '상세',
@@ -53,23 +58,23 @@ export const m = {
     searchPlaceholder: '누락된 이름 검색',
     apply: '반영',
     applyN: (n: number) => `${n}개 반영`,
-    applied: (n: number) => `${n}종 반영됨`,
-    applyFailed: '반영하지 못했어요. 저장 공간을 확인하세요',
+    applied: (n: number) => `${n}종을 반영했어요`,
+    applyFailed: '반영하지 못했어요. 저장 공간을 확인해 주세요',
     noCollection: '보유 기능이 아직 연결되지 않았어요',
     thumbAlt: '스크린샷 대조 위치',
   },
   json: {
-    title: 'JSON 가져오기·내보내기',
-    open: '파일 열기',
-    export: '내보내기',
+    title: '보유 목록 파일',
+    open: 'JSON 가져오기',
+    export: 'JSON 내보내기',
     exported: (cards: number, supports: number) =>
-      `육성 ${cards}종 · SSR 서포트 ${supports}종 내보냄`,
-    help: 'owned-from-screenshots 형식. id가 하나라도 틀리면 전체를 거부해요',
-    summary: (cards: number, supports: number) => `육성 ${cards}종 · SSR 서포트 ${supports}종`,
+      `육성마 ${cards}종, SSR 서포트 ${supports}종을 내보냈어요`,
+    help: '다른 기기나 예전 버전에서 내보낸 보유 목록을 옮겨요. 도감에 없는 항목이 하나라도 있으면 가져오지 않아요',
+    summary: (cards: number, supports: number) => `육성마 ${cards}종, SSR 서포트 ${supports}종`,
     errors: {
-      'not-json': '이 파일은 읽을 수 없어요. JSON 파일을 고르세요',
-      'wrong-kind': '보유목록 형식이 아니에요(kind: owned-from-screenshots)',
-      'bad-shape': 'cards·supports는 id 배열이어야 해요',
+      'not-json': '이 파일은 읽을 수 없어요. JSON 파일을 골라 주세요',
+      'wrong-kind': '보유 목록 파일이 아니에요',
+      'bad-shape': '보유 목록 파일 내용이 손상됐어요',
       'unknown-card': (ids: string[]) => `도감에 없는 카드: ${ids.slice(0, 5).join(', ')}`,
       'unknown-support': (ids: string[]) => `도감에 없는 서포트: ${ids.slice(0, 5).join(', ')}`,
       'not-ssr': (ids: string[]) => `SSR이 아닌 서포트: ${ids.slice(0, 5).join(', ')}`,
@@ -86,14 +91,26 @@ export const m = {
     pause: '일시정지',
     resume: '재개',
     reset: '목록 비우기',
+    snapshot: {
+      action: '지금 화면 저장',
+      name: '게임 화면',
+      /** exact가 아니면 그 뒤에 본 화면이 있을 수 있어, 얼마 안 된 것도 언제 것인지 알린다(D343) */
+      saved: (sec: number, exact: boolean) =>
+        exact && sec < 5
+          ? '보관함에 저장했어요'
+          : `${Math.max(1, sec)}초 전 화면을 보관함에 저장했어요`,
+      none: '저장할 게임 화면이 아직 없어요',
+      stale: '게임 화면이 한동안 오지 않아 저장하지 않았어요',
+      failed: '화면을 저장하지 못했어요',
+    },
     pickTitle: '캡처할 창',
     pickEmpty: '캡처할 수 있는 창이 없어요',
     remembered: '지난번',
-    windowGone: '창을 찾지 못했어요. 다시 고르세요',
+    windowGone: '창을 찾지 못했어요. 다시 골라 주세요',
     failed: '화면을 연결하지 못했어요',
-    idle: '게임 창을 연결하거나 녹화 영상을 여세요',
+    idle: '게임 창을 연결하거나 녹화 영상을 열어 주세요',
     idleHelp:
-      '보유 목록·서포트 목록·인자 상세 화면을 띄우고 천천히 스크롤하면 후보가 쌓여요. 화면은 저장하지 않아요',
+      '보유 목록·서포트 목록·인자 상세·재획득 인자선택 화면을 띄우고 천천히 스크롤하면 후보가 쌓여요. 화면은 [지금 화면 저장]을 누를 때만 이 기기에 남겨요',
     ended: '화면 연결이 끝났어요',
     endedError: '화면을 읽지 못했어요',
     videoDone: '영상을 끝까지 읽었어요',
@@ -104,9 +121,15 @@ export const m = {
       'support-list': '서포트 카드 목록',
       'support-detail': '서포트 카드 상세',
       'factor-detail': '인자 상세',
+      'factor-reroll': '재획득 인자 선택',
       'skill-purchase': '스킬 구입 · 여기서는 읽지 않아요',
+      'training-hud': '육성',
+      'training-event': '육성 이벤트',
+      'training-hint': '육성 힌트',
+      'training-skills': '육성 스킬',
+      'training-start': '육성 시작 확인',
       other: '인식할 화면 대기 중',
-    } as Record<string, string>,
+    } satisfies Record<ScreenKind, string>,
     waiting: '연결 중',
     area: '인식 영역',
     areaAuto: '자동',
@@ -127,10 +150,21 @@ export const m = {
     factorName: '인자 이름',
     stars: '별',
     conflict: '충돌',
-    conflictHelp: '프레임마다 다르게 읽혔어요. 원본과 비교해 고르세요',
+    conflictHelp: '프레임마다 다르게 읽혔어요. 원본과 비교해 골라 주세요',
     unnamed: '이름 미인식',
     votes: (a: number, b: number) => `${a}/${b}표`,
-    individual: '다른 개체로 보여요. 지금 목록을 먼저 반영하고 새로 읽으세요',
+    people: {
+      self: '본인',
+      ancestor: '계승 근원',
+      unknown: '누구의 인자인지 몰라요',
+      unknownHelp:
+        '스크롤이 끊겨 본인의 목록과 이어지는지 알 수 없어요. 천천히 다시 내리면 저절로 이어져요',
+      count: (n: number) => `인자 ${n}`,
+      include: '따로 담기',
+      includeHelp: '본인과 다른 개체로 등록해요',
+      mine: '본인 것',
+      drop: '빼기',
+    },
     summary: (c: number, s: number, lb: number, f: number) =>
       [c ? `우마무스메 ${c}` : '', s ? `서포트 ${s}(돌파 ${lb})` : '', f ? `인자 ${f}종` : '']
         .filter(Boolean)
@@ -140,27 +174,74 @@ export const m = {
     newBadge: '새로',
     newKinds: (n: number, picked: number) =>
       picked < n ? `보유에 없던 ${n}종 · 선택 ${picked}` : `보유에 없던 ${n}종`,
-    newOnly: '보유에 없던 것만 보기',
     newHelp: (hidden: number) =>
       hidden
-        ? `지금 보유 목록에 없는 후보예요. 그중 ${hidden}종은 미출시라 숨어 있다가 반영하면 보여요`
+        ? `지금 보유 목록에 없는 후보예요. 눌러서 이것만 모아 봐요. 그중 ${hidden}종은 미출시라 숨어 있다가 반영하면 보여요`
         : '지금 보유 목록에 없는 후보예요. 눌러서 이것만 모아 봐요',
     apply: '반영',
     applyN: (n: number) => `${n}개 반영`,
     appliedOwnership: (added: number, changed: number) => `보유 +${added}, 돌파 변경 ${changed}`,
-    appliedFactors: (n: number) => `인자 ${n}종 보냄`,
-    stashedFactors: (n: number) => `인자 ${n}종 임시 보관`,
+    appliedFactors: (n: number, people: number) =>
+      people > 1 ? `개체 ${people} · 인자 ${n}종 보냄` : `인자 ${n}종 보냄`,
+    stashedFactors: (n: number, people: number) =>
+      people > 1 ? `개체 ${people} · 인자 ${n}종 임시 보관` : `인자 ${n}종 임시 보관`,
+    openFactors: '인자 확인',
+    factorsApart: '앞에 저장한 개체를 고치셔서 새로 읽은 줄은 따로 만들었어요',
+    factorsFull:
+      '개체가 200개라 더 만들 수 없어요. 인자 평가에서 안 쓰는 개체를 지우고 다시 반영해 주세요',
+    factorsFailed: '인자는 반영하지 못했어요. 다시 시도해 주세요',
     pending: '임시 보관한 인자',
     pendingHelp: '인자 평가 기능이 연결되면 보낼 수 있어요',
     pendingSet: (n: number, at: string) => `${at} · ${n}종`,
     send: '보내기',
+    pendingSendFailed: '인자를 보내지 못했어요. 다시 시도해 주세요',
+    pendingSentNotRemoved:
+      '인자는 보냈지만 보관 목록에서 지우지 못했어요. 다시 보내지 말고 지워 주세요',
+    pendingRemoveFailed: '보관한 인자를 지우지 못했어요. 다시 시도해 주세요',
     remove: '지우기',
     previewAlt: '연결한 화면 미리보기',
     stale: (sec: number) => `마지막 프레임 ${sec}초 전(다른 기능이 화면을 쓰는 중일 수 있어요)`,
   },
+  reroll: {
+    title: '재획득 회차',
+    help: '회차마다 목록을 맨 아래까지 천천히 내려 주세요. 옆으로 넘긴 뒤에는 잠깐 멈추면 잘 읽혀요. 읽히지 않으면 재획득 비교에서 사진이나 직접 입력으로 넣을 수 있어요. 접은 폴드의 화면 배치만 확인했어요',
+    round: (n: number) => (n === 0 ? '기존 인자' : `재획득 ${n}`),
+    unknown: '회차 모름',
+    which: '어느 회차인지',
+    choose: '회차 고르기',
+    complete: (n: number) => `다 읽음 · ${n}줄`,
+    partial: (n: number, total: number | null) =>
+      total === null ? `덜 읽음 · ${n}줄` : `덜 읽음 · ${n}/${total}줄`,
+    check: '확인 필요',
+    checkN: (n: number) => `확인 필요 ${n}`,
+    rowsOf: (name: string) => `${name} 줄 보기`,
+    sentBadge: '보냄',
+    changed: '보낸 뒤 바뀜',
+    ask: '다른 육성으로 보여요. 새 묶음인가요?',
+    newSet: '새 묶음',
+    sameSet: '앞 묶음에 이어서',
+    send: (n: number) => (n ? `${n}개 회차 보내기` : '보내기'),
+    sent: (n: number) => `${n}개 회차를 재획득 비교로 보냈어요`,
+    failed: '보내지 못했어요. 다시 시도해 주세요',
+    gone: '비교 화면에서 지운 묶음이에요. 다시 보내면 새로 만들어요',
+    compare: '비교 보기',
+    waiting: '읽은 줄이 보이게 위로 올려 주세요',
+    missing: (lines: string) => `못 본 줄 ${lines}`,
+    unread: (lines: string) => `못 읽은 줄 ${lines}`,
+    reading: (
+      round: number | null,
+      n: number,
+      total: number | null,
+      complete: boolean,
+      waiting: boolean,
+    ) =>
+      `${round === null ? '회차 모름' : round === 0 ? '기존 인자' : `재획득 ${round}`} · ${
+        complete ? `다 읽음 ${n}줄` : `${n}${total === null ? '' : `/${total}`}줄`
+      }${waiting ? ' · 위로 올려 주세요' : ''}`,
+  },
   command: {
     photo: '사진으로 보유 등록',
-    json: '보유목록 JSON 가져오기',
+    json: '보유 목록 파일(JSON) 가져오기',
     live: '게임 화면에서 가져오기',
   },
 };

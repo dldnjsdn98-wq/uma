@@ -1,6 +1,5 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
 import { isBackupFolderUnset } from '@uma/platform';
 import { backupSlices, getStorage, persisted, usePlatform } from '@uma/runtime';
 import {
@@ -10,45 +9,16 @@ import {
   unpackBackup,
   type CollectedBackup,
 } from '@uma/storage';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Collapsible,
-  Dialog,
-  HelpIcon,
-  Select,
-  Switch,
-  toast,
-} from '@uma/ui';
+import { Badge, Button, Checkbox, Collapsible, Dialog, Select, Switch, toast } from '@uma/ui';
 import { runAutoBackup } from './auto-backup.ts';
 import { bm } from './backup-messages.ts';
 import { appFolders, loadFolders } from './folders-state.ts';
 import './backup.css';
 import { backupSettingsStore, type BackupSettings } from './backup-store.ts';
+import { Row } from './SettingsRow.tsx';
 
 const autoSettings = persisted(backupSettingsStore);
 const ZIP_FILTER = [{ name: '인자 공방 백업', extensions: ['zip'] }];
-
-function Row({
-  label,
-  help,
-  children,
-}: {
-  label: string;
-  help?: string;
-  children: ComponentChildren;
-}) {
-  return (
-    <div class="uma-shell-settings__row">
-      <span class="uma-shell-settings__label">
-        {label}
-        {help && <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 function ExportRow() {
   const platform = usePlatform();
@@ -89,7 +59,7 @@ function ExportRow() {
           <ImportButton />
         </div>
       </Row>
-      <Collapsible title={bm.scope}>
+      <Collapsible look="row" title={bm.scope} value={bm.picked(chosen.length, slices.length)}>
         <div class="shell-backup__checks">
           {slices.map((s) => (
             <Checkbox
@@ -112,10 +82,11 @@ function ExportRow() {
 /** 확인을 기다리는 가져오기(화면이 다시 그려져도 남게 모듈에 둔다) */
 const pending = signal<CollectedBackup | null>(null);
 const skip = signal<string[]>([]);
+/** 복원하는 중. 화면을 떠났다 돌아와도 두 번 시작하지 않게 함께 둔다 */
+const restoring = signal(false);
 
 function ImportButton() {
   const platform = usePlatform();
-  const busy = useSignal(false);
   const known = new Set(backupSlices().map((s) => s.id));
 
   const pick = async () => {
@@ -137,10 +108,13 @@ function ImportButton() {
       toast.error(bm.badFile);
     }
   };
+  const close = () => {
+    if (!restoring.value) pending.value = null;
+  };
   const confirm = async () => {
     const backup = pending.value;
-    if (!backup) return;
-    busy.value = true;
+    if (!backup || restoring.value) return;
+    restoring.value = true;
     try {
       const only = backup.manifest.slices
         .map((s) => s.id)
@@ -153,7 +127,7 @@ function ImportButton() {
       console.error(e);
       toast.error(bm.restoreFailed(e instanceof BackupError ? e.message : ''));
     } finally {
-      busy.value = false;
+      restoring.value = false;
     }
   };
   const backup = pending.value;
@@ -163,61 +137,75 @@ function ImportButton() {
 
   return (
     <>
-      <Button icon="upload" onClick={() => void pick()}>
+      <Button icon="import" disabled={restoring.value} onClick={() => void pick()}>
         {bm.import}
       </Button>
       <Dialog
         open={!!backup}
-        onClose={() => (pending.value = null)}
+        dismissible={!restoring.value}
+        onClose={close}
         title={bm.confirmTitle}
         size="sm"
         footer={
-          <>
-            <Button onClick={() => (pending.value = null)}>{bm.cancel}</Button>
-            <Button
-              variant="danger"
-              loading={busy.value}
-              disabled={!selectable?.length}
-              onClick={() => void confirm()}
-            >
-              {bm.replace}
-            </Button>
-          </>
+          <Button
+            variant="danger"
+            size="lg"
+            block
+            loading={restoring.value}
+            disabled={!selectable?.length}
+            onClick={() => void confirm()}
+          >
+            {bm.replace}
+          </Button>
         }
       >
         {backup && (
-          <div class="shell-backup__checks">
+          <>
             <p>{bm.confirmBody(backup.manifest.createdDateKst)}</p>
-            {backup.manifest.slices.map((s) =>
-              known.has(s.id) ? (
-                <Checkbox
-                  key={s.id}
-                  label={
-                    <>
-                      {s.title}
-                      {s.mediaCount > 0 && <Badge>{bm.media(s.mediaCount)}</Badge>}
-                    </>
-                  }
-                  checked={!skip.value.includes(s.id)}
-                  onChange={(on) =>
-                    (skip.value = on ? skip.value.filter((x) => x !== s.id) : [...skip.value, s.id])
-                  }
-                />
-              ) : (
-                <Checkbox
-                  key={s.id}
-                  disabled
-                  checked={false}
-                  onChange={() => {}}
-                  label={
-                    <>
-                      {s.title} <Badge tone="warn">{bm.notInApp}</Badge>
-                    </>
-                  }
-                />
-              ),
-            )}
-          </div>
+            <Collapsible
+              look="row"
+              plain
+              title={bm.importScope}
+              value={bm.picked(selectable!.length, backup.manifest.slices.length)}
+              // 이 앱에 없는 것이 있으면 무엇이 빠지는지 바로 보인다
+              defaultOpen={backup.manifest.slices.some((s) => !known.has(s.id))}
+            >
+              <div class="shell-backup__checks">
+                {backup.manifest.slices.map((s) =>
+                  known.has(s.id) ? (
+                    <Checkbox
+                      key={s.id}
+                      disabled={restoring.value}
+                      label={
+                        <>
+                          {s.title}
+                          {s.mediaCount > 0 && <Badge>{bm.media(s.mediaCount)}</Badge>}
+                        </>
+                      }
+                      checked={!skip.value.includes(s.id)}
+                      onChange={(on) =>
+                        (skip.value = on
+                          ? skip.value.filter((x) => x !== s.id)
+                          : [...skip.value, s.id])
+                      }
+                    />
+                  ) : (
+                    <Checkbox
+                      key={s.id}
+                      disabled
+                      checked={false}
+                      onChange={() => {}}
+                      label={
+                        <>
+                          {s.title} <Badge tone="warn">{bm.notInApp}</Badge>
+                        </>
+                      }
+                    />
+                  ),
+                )}
+              </div>
+            </Collapsible>
+          </>
         )}
       </Dialog>
     </>

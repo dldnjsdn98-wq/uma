@@ -1,5 +1,7 @@
 import type { Capability } from '@uma/schema';
 import type { CaptureSourceInfo, FrameSource } from '@uma/schema/capture';
+import type { PlatformAi } from './ai.ts';
+import type { BubbleLine, OverlayOutline } from './outlines.ts';
 import { BACKUP_FOLDER_UNSET } from './backup-folder-error.ts';
 
 export type PlatformKind = 'web' | 'desktop' | 'android';
@@ -181,6 +183,23 @@ export interface PlatformOverlay {
   onState(cb: (s: OverlayState) => void): () => void;
   /** 오버레이에 보여 줄 내용. 마지막 값을 기억했다가 오버레이가 새로 열리면 다시 보낸다 */
   publish(page: OverlayPage, data: unknown): void;
+  /**
+   * 게임 화면 위에 테두리를 그린다(TRN-12). 줄 때마다 전체를 바꾸고, 빈 목록이면 지운다.
+   * 그리거나 지웠으면 true, 지원하지 않는 기기(데스크톱)·권한 없음·실패면 아무 일 없이 false.
+   */
+  setOutlines(outlines: readonly OverlayOutline[]): Promise<boolean>;
+  /**
+   * 기기가 스스로 지웠거나 그리지 못한 테두리를 **다시 그릴 수 있게 됐을 때** 한 번 부른다(회전, 공유한 앱이 가려졌다 돌아옴 등).
+   * 옛 테두리를 되살리지 않으므로 받으면 그때의 목록을 setOutlines로 다시 보낸다. 앱이 `[]`로 지웠으면 부르지 않는다.
+   * 돌려준 함수로 끊는다. 지원하지 않는 기기에서는 부르지 않는다.
+   */
+  onOutlinesLost(cb: () => void): () => void;
+  /**
+   * 버블 옆 한 줄(T26). null이면 지운다. 터치는 모두 게임으로 가고, 패널을 펼치거나 우리 앱이 앞에 있으면 숨는다.
+   * 받아들였거나 지웠으면 true, 버블이 없거나 지원하지 않는 기기면 아무 일 없이 false.
+   * 버블을 닫거나 화면 공유가 끝나면 스스로 지우고 되살리지 않는다: 버블이 다시 뜨면(onState) 그때의 글자를 다시 보낸다.
+   */
+  setBubbleLine(line: BubbleLine | null): Promise<boolean>;
 }
 
 /**
@@ -208,6 +227,8 @@ export interface Platform {
   readonly folderWatch?: PlatformFolderWatch;
   /** 항상 위 오버레이 창(데스크톱 T15, 안드로이드 버블 T19). `has('overlayWindow')`일 때만 */
   readonly overlay?: PlatformOverlay;
+  /** 사용자의 API 키로 AI에게 물어보기(데스크톱 T17, 안드로이드 T19). 웹판에는 없다 */
+  readonly ai?: PlatformAi;
 }
 
 export function capabilitySet(caps: readonly Capability[]): Pick<Platform, 'capabilities' | 'has'> {

@@ -3,7 +3,7 @@ import { assetUrl } from '@uma/assets';
 import type { CatalogView } from '@uma/data';
 import { runnerOptions } from './model.ts';
 import { cardAliases, listedCards, ownership } from '@uma/feature-collection/selectors';
-import { includeUnreleased } from '@uma/feature-shell/selectors';
+import { includeUnreleased, krCalibration } from '@uma/feature-shell/selectors';
 import { ASSET_BASE, todayKst } from '@uma/runtime';
 import { GRADE_LABELS } from '@uma/domain/grades';
 import { suggestRunners, type RunnerFitTarget } from '@uma/domain/goal';
@@ -44,6 +44,10 @@ export function RunnerPicker({ value, onChange, fit }: RunnerPickerProps) {
     };
   }, []);
   const upcoming = includeUnreleased.value;
+  // 목록의 의존: 보유(집합은 보유가 바뀔 때만 바뀐다)·날짜·일정 보정(출시 판정이 읽는다)
+  const ownedCards = ownership.all().cards;
+  const today = todayKst.value;
+  const calibration = krCalibration.value;
   const options = useMemo<PickerOption[]>(
     () =>
       catalog
@@ -54,7 +58,7 @@ export function RunnerPicker({ value, onChange, fit }: RunnerPickerProps) {
               visibleCards: (o) =>
                 listedCards(catalog, {
                   includeUpcoming: o.includeUpcoming,
-                  today: o.today ?? todayKst.value,
+                  today: o.today ?? today,
                 }),
             },
             (id) => ownership.hasCard(id),
@@ -75,8 +79,7 @@ export function RunnerPicker({ value, onChange, fit }: RunnerPickerProps) {
             ),
           }))
         : [],
-    // 보유가 바뀌면 다시 만든다(ownership은 시그널을 읽는다)
-    [catalog, upcoming, value, ownership.ready.value],
+    [catalog, upcoming, value, ownedCards, today, calibration],
   );
   const current = value && catalog ? catalog.card(value) : undefined;
   // 보유 카드 중 목표에 맞는 순(GOAL-01). 보유는 collection selector로만 읽는다
@@ -89,7 +92,7 @@ export function RunnerPicker({ value, onChange, fit }: RunnerPickerProps) {
             SUGGEST_LIMIT,
           )
         : [],
-    [catalog, fit, ownership.ready.value],
+    [catalog, fit, ownedCards],
   );
   return (
     <Field label={m.runner.label} help={m.runner.help}>

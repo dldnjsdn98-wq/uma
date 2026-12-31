@@ -15,6 +15,67 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+/* 폰·태블릿은 한 줄. 넓으면 왼쪽에 할 일과 추천, 오른쪽에 자세한 것과 조건. 가계도는 그 아래 전체 폭 */
+.pln-page {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: var(--uma-space-6) var(--uma-space-12);
+  align-items: start;
+  margin-bottom: var(--uma-space-8);
+}
+.pln-main,
+.pln-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pln-main {
+  gap: var(--uma-space-4);
+}
+.pln-side {
+  gap: var(--uma-space-6);
+}
+.pln-main .uma-page-header {
+  margin-bottom: 0;
+}
+.pln-runner,
+.pln-fresh {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-3);
+}
+.pln-fresh {
+  padding: var(--uma-space-2) 0;
+}
+.pln-runner__text,
+.pln-fresh__name {
+  flex: 1;
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.pln-runner__text {
+  display: flex;
+  flex-direction: column;
+}
+/* 아래 행의 폭은 위의 한 단과 같다 */
+.pln-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr));
+  gap: 0 var(--uma-space-12);
+}
+/* 고른 의상: 이름이 길면 이름만 줄을 바꾼다 */
+.pln-chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+}
+/* 스킬 칩: 글자가 크면 칩 안에서 줄을 바꾼다 */
+.pln-chips .uma-chip {
+  max-width: 100%;
+  white-space: normal;
+  word-break: keep-all;
+}
 .pln-row--end {
   margin-left: auto;
 }
@@ -112,7 +173,78 @@
   align-items: center;
   gap: var(--uma-space-2);
 }
+/* 넓으면 다섯 칸이 바깥 격자에 바로 놓인다 */
+.pln-rental__row {
+  display: contents;
+}
+/* 대화상자 안이 다섯 칸(약 38rem)보다 좁으면 한 명씩 묶어 쌓는다: 이름 / 의상 / 적인자·별 / 스킬 */
+.pln-rental-box {
+  container-type: inline-size;
+}
+@container (max-width: 40rem) {
+  .pln-rental {
+    display: block;
+  }
+  .pln-rental__row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--uma-space-2);
+    padding: var(--uma-space-3) 0;
+    /* uma-style-ok: 일곱 명을 가르는 레일선. uma-row는 글자색도 바꿔 넓은 화면의 모양이 달라진다 */
+    border-bottom: 1px solid var(--uma-line);
+  }
+  .pln-rental__row > :not(select) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+}
 .pln-list {
   max-height: 50vh;
   overflow: auto;
+}
+/* 트리 배율(#05): 바깥 상자는 배율 적용 뒤 크기, 안쪽은 원래 크기로 그리고 줄인다 */
+.pln-zoom {
+  position: relative;
+}
+.pln-zoom__inner {
+  width: max-content;
+  transform-origin: 0 0;
+}
+/* 추천 안의 근거 한 줄은 다음 줄 전체 폭 */
+.pln-reason {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uma-space-3);
+  word-break: keep-all;
+}
+/* 폰 세로 목록(PLN-06): 계통마다 한 묶음, 윗세대는 들여 쓴다. 칸은 줄 전체 폭을 쓰고 글을 자르지 않는다 */
+.pln-lineage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-6);
+}
+.pln-lineage__slot {
+  padding-left: calc(var(--pln-indent) * var(--uma-space-4));
+}
+.pln-lineage .pln-node {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+.pln-lineage .pln-node__head > .pln-clip {
+  flex: 1;
+}
+.pln-lineage .pln-node__body {
+  align-items: flex-start;
+}
+.pln-lineage .pln-node__meta {
+  flex: 1;
+  flex-flow: row wrap;
+  align-items: center;
+}
+.pln-lineage .pln-node__meta > .pln-clip {
+  flex-basis: 100%;
+  white-space: normal;
 }

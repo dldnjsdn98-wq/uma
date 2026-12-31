@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  앱 표시(트랙 괄호선). 옆 메뉴의 BrandMark(packages/features/shell/src/ShellNav.tsx)와 같은 그림이다.
+  20×20 그림을 3배로 키워 가운데 놓는다: 어떤 모양으로 잘려도 보이는 지름 66 원 안에 들어간다.
+  단색 아이콘(monochrome)도 이 그림을 쓴다(시스템이 색을 입힌다).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="3"
+        android:scaleY="3"
+        android:translateX="24"
+        android:translateY="24">
+        <path
+            android:pathData="M3,4h4v12H3M17,4h-4v12h4M7,10h6"
+            android:strokeColor="@color/ic_launcher_mark"
+            android:strokeWidth="1.8" />
+    </group>
+</vector>

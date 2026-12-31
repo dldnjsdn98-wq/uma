@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { chooseFiles, saveNewGoal } from '../helpers.ts';
 
 /**
  * T18 성능 측정: 시작 시간, 탭 전환, 대용량 보유 데이터. 측정값은 테스트 annotation(perf)으로 남기고,
@@ -46,12 +47,12 @@ test('탭 전환: 각 기능 화면 첫 진입과 재진입', async ({ page }) =
   const tabs: [string, string | RegExp][] = [
     ['goal', '목표'],
     ['collection/cards', '보유'],
-    ['deck', '인자작 덱'],
+    ['deck', '덱'],
     ['skills', '스킬'],
-    ['planner', '가계도'],
+    ['planner', '최종 주자를 정하면'],
     ['factors', /인자 평가/],
-    ['skill-budget', '스킬 구입'],
-    ['future', /미래시/],
+    ['skill-budget', /살 스킬을 골라 드려요/],
+    ['future', /다음 픽업에서/],
     ['screens', '보관함'],
   ];
   let worst = 0;
@@ -77,18 +78,14 @@ test('대용량 보유: 출시 카드 전부 보유 → 보유·덱 화면', asy
     .filter((x) => released(x) && x.rarity === 3)
     .map((x) => x.id);
   await page.goto('./#/import/json');
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '파일 열기' }).click();
-  await (
-    await chooser
-  ).setFiles({
+  await chooseFiles(page, () => page.getByRole('button', { name: 'JSON 가져오기' }).click(), {
     name: 'owned.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ kind: 'owned-from-screenshots', cards, supports })),
   });
   const t0 = Date.now();
   await page.getByRole('button', { name: '반영', exact: true }).click();
-  await expect(page.getByText(/\d+종 반영됨/)).toBeVisible();
+  await expect(page.getByText(/\d+종을 반영했어요/)).toBeVisible();
   record(`보유 반영(${cards.length + supports.length}종)`, Date.now() - t0);
 
   const col = await timeRoute(page, 'collection/supports', '보유');
@@ -97,10 +94,7 @@ test('대용량 보유: 출시 카드 전부 보유 → 보유·덱 화면', asy
 
   // 인자작 덱: 목표(11월 챔미)와 보유 SSR 전부로 추천
   await page.evaluate(() => (location.hash = '#/goal'));
-  await page.getByRole('button', { name: '새 목표' }).first().click();
-  const goal = page.getByRole('dialog', { name: '새 목표' });
-  await goal.getByLabel('대회').selectOption('cm39');
-  await goal.getByRole('button', { name: '저장' }).click();
+  await saveNewGoal(page, 'cm39');
   await expect(page.getByTestId('goal-chip')).toBeVisible();
   const t1 = Date.now();
   await page.evaluate(() => (location.hash = '#/deck'));

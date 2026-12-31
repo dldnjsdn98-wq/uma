@@ -218,7 +218,38 @@ export function factorCourseFit(
   return null;
 }
 
-/** 인자 한 줄 분류·판정. 확인(이름·별)되고 충돌이 없을 때만 판정한다 */
+const reviewedOk = (r: FactorEntry) => r.reviewed && isValidStars(r.stars) && !r.conflict;
+
+/** 행 판정. 확인(이름·별)되고 충돌이 없을 때만 판정한다 */
+function judgeRow(
+  row: FactorEntry,
+  category: FactorCategory,
+  custom: boolean,
+  known: FactorCatalogEntry | undefined,
+  courseFit: CourseFit | null,
+  ctx: FactorContext,
+): { status: FactorRowStatus; reason: FactorRowReason } {
+  if (!reviewedOk(row)) return { status: 'pending', reason: { code: 'unreviewed' } };
+  if (category === 'unclassified') return { status: 'pending', reason: { code: 'unclassified' } };
+  if (courseFit && !courseFit.valid) return { status: 'mismatch', reason: courseFit.reason };
+  if (known?.skill) {
+    const fit = skillFit(known.skill, ctx);
+    return {
+      status: !fit.valid ? 'mismatch' : fit.unknown ? 'pending' : 'valid',
+      reason: fit.reason,
+    };
+  }
+  if (courseFit?.unknown) return { status: 'pending', reason: courseFit.reason };
+  if (custom) return { status: 'pending', reason: { code: 'custom' } };
+  if (known?.verified && known.unconditional)
+    return { status: 'valid', reason: { code: 'unconditional' } };
+  return {
+    status: 'pending',
+    reason: known?.note ? { code: 'note', text: known.note } : { code: 'unverified' },
+  };
+}
+
+/** 인자 한 줄 분류·판정 */
 export function classifyFactor(
   row: FactorEntry,
   catalog: FactorCatalog,
@@ -232,37 +263,12 @@ export function classifyFactor(
       ? row.colorCategory
       : (known?.category ?? 'unclassified');
   const courseFit = factorCourseFit(row, catalog, ctx);
-  let status: FactorRowStatus = 'pending';
-  let reason: FactorRowReason = { code: 'unreviewed' };
-  if (row.reviewed && isValidStars(row.stars) && !row.conflict) {
-    if (category === 'unclassified') reason = { code: 'unclassified' };
-    else if (courseFit && !courseFit.valid) {
-      status = 'mismatch';
-      reason = courseFit.reason;
-    } else if (known?.skill) {
-      const fit = skillFit(known.skill, ctx);
-      status = !fit.valid ? 'mismatch' : fit.unknown ? 'pending' : 'valid';
-      reason = fit.reason;
-    } else if (courseFit?.unknown) reason = courseFit.reason;
-    else if (custom) reason = { code: 'custom' };
-    else if (known?.verified && known.unconditional) {
-      status = 'valid';
-      reason = { code: 'unconditional' };
-    } else reason = known?.note ? { code: 'note', text: known.note } : { code: 'unverified' };
-  }
+  const { status, reason } = judgeRow(row, category, custom, known, courseFit, ctx);
   return { ...row, category, customCategory: custom, status, reason, courseFit, known };
 }
 
-const reviewedOk = (r: FactorEntry) => r.reviewed && isValidStars(r.stars) && !r.conflict;
-
-/** 개체 하나를 기준으로 판정한다(FAC-08) */
-export function evaluateIndividual(
-  individual: Pick<FactorIndividual, 'id' | 'name' | 'complete' | 'factors'>,
-  opts: { catalog: FactorCatalog; ctx: FactorContext; criteria: FactorCriteria },
-): FactorEvaluation {
-  const { catalog, ctx, criteria } = opts;
-  const merged = mergeFactors(individual.factors ?? [], catalog);
-  const rows = merged.factors.map((f) => classifyFactor(f, catalog, ctx));
+/** 분류별 종류 수·별 합계 */
+function summarize(rows: readonly ClassifiedFactor[]): Record<FactorCategory, CategorySummary> {
   const summary = Object.fromEntries(
     FACTOR_CATEGORIES.map((c) => [c, { types: 0, stars: 0, unknownStars: 0 }]),
   ) as Record<FactorCategory, CategorySummary>;
@@ -272,88 +278,105 @@ export function evaluateIndividual(
     if (isValidStars(r.stars)) s.stars += r.stars;
     else s.unknownStars++;
   }
+  return summary;
+}
+
+/** 개체 판정에 더하는 근거 하나. 근거 중 하나라도 fail이면 미달, 아니면 pending이면 확인 필요 */
+interface Finding {
+  outcome: 'fail' | 'pending';
+  reason: FactorReason;
+}
+
+/** 최소 유효 스킬·확인 히든. 아직 확인 안 한 행으로 채울 수 있으면 확인 필요 */
+function checkMinimums(
+  rows: readonly ClassifiedFactor[],
+  complete: boolean,
+  actuals: { skills: number; hidden: number },
+  criteria: FactorCriteria,
+): Finding[] {
+  const mayBeSkill = (r: ClassifiedFactor) =>
+    r.status === 'pending' && (r.category === 'skill' || r.category === 'unclassified');
+  const mayBeHidden = (r: ClassifiedFactor) =>
+    r.category === 'unclassified' || (r.category === 'hidden' && !reviewedOk(r));
+  const out: Finding[] = [];
+  for (const [kind, actual, min, possible] of [
+    ['skills', actuals.skills, criteria.minSkills, mayBeSkill],
+    ['hidden', actuals.hidden, criteria.minHidden, mayBeHidden],
+  ] as const) {
+    if (actual >= min) continue;
+    const pending = actual + rows.filter(possible).length >= min || !complete;
+    out.push({
+      outcome: pending ? 'pending' : 'fail',
+      reason: { code: 'min', kind, actual, min, pending },
+    });
+  }
+  return out;
+}
+
+/** 조건 인자 하나. 통과면 null */
+function checkRequired(
+  req: FactorCriteria['required'][number],
+  rows: readonly ClassifiedFactor[],
+  complete: boolean,
+  catalog: FactorCatalog,
+): Finding | null {
+  const { name } = req;
+  const key = normalizeFactorName(catalog.get(name)?.name ?? name);
+  const row = rows.find((r) => normalizeFactorName(r.name) === key);
+  if (!row) {
+    const mayExist = !complete || rows.some((r) => !r.reviewed || r.category === 'unclassified');
+    return {
+      outcome: mayExist ? 'pending' : 'fail',
+      reason: { code: 'required-missing', name, stars: req.stars },
+    };
+  }
+  if (!reviewedOk(row))
+    return { outcome: 'pending', reason: { code: 'required-unreviewed', name } };
+  if (row.stars! < req.stars) return { outcome: 'fail', reason: { code: 'required-stars', name } };
+  if (row.status === 'valid') return null;
+  return {
+    outcome: row.status === 'mismatch' ? 'fail' : 'pending',
+    reason: { code: 'required-row', name, reason: row.reason },
+  };
+}
+
+/** 개체 하나를 기준으로 판정한다(FAC-08) */
+export function evaluateIndividual(
+  individual: Pick<FactorIndividual, 'id' | 'name' | 'complete' | 'factors'>,
+  opts: { catalog: FactorCatalog; ctx: FactorContext; criteria: FactorCriteria },
+): FactorEvaluation {
+  const { catalog, ctx, criteria } = opts;
+  const { complete } = individual;
+  const merged = mergeFactors(individual.factors ?? [], catalog);
+  const rows = merged.factors.map((f) => classifyFactor(f, catalog, ctx));
   const counts: Record<FactorRowStatus, number> = { valid: 0, mismatch: 0, pending: 0 };
   for (const r of rows) counts[r.status]++;
   const skills = rows.filter((r) => r.category === 'skill' && r.status === 'valid').length;
   const hidden = rows.filter((r) => r.category === 'hidden' && reviewedOk(r)).length;
-  const uncertain = counts.pending;
-  const reasons: FactorReason[] = [];
-  let failed = false;
-  let pending = false;
-  for (const [kind, actual, min] of [
-    ['skills', skills, criteria.minSkills],
-    ['hidden', hidden, criteria.minHidden],
-  ] as const) {
-    if (actual >= min) continue;
-    const possible =
-      kind === 'skills'
-        ? rows.filter(
-            (r) =>
-              r.status === 'pending' && (r.category === 'skill' || r.category === 'unclassified'),
-          ).length
-        : rows.filter(
-            (r) =>
-              (r.category === 'unclassified' || r.category === 'hidden') &&
-              (r.category === 'unclassified' || !reviewedOk(r)),
-          ).length;
-    const p = actual + possible >= min || !individual.complete;
-    if (p) pending = true;
-    else failed = true;
-    reasons.push({ code: 'min', kind, actual, min, pending: p });
-  }
+
+  const findings = checkMinimums(rows, complete, { skills, hidden }, criteria);
   for (const req of criteria.required) {
-    const target = catalog.get(req.name)?.name ?? req.name;
-    const key = normalizeFactorName(target);
-    const row = rows.find((r) => normalizeFactorName(r.name) === key);
-    if (!row) {
-      if (!individual.complete || rows.some((r) => !r.reviewed || r.category === 'unclassified'))
-        pending = true;
-      else failed = true;
-      reasons.push({ code: 'required-missing', name: req.name, stars: req.stars });
-    } else if (!reviewedOk(row)) {
-      pending = true;
-      reasons.push({ code: 'required-unreviewed', name: req.name });
-    } else if (row.stars! < req.stars || row.status === 'mismatch') {
-      failed = true;
-      reasons.push(
-        row.stars! < req.stars
-          ? { code: 'required-stars', name: req.name }
-          : { code: 'required-row', name: req.name, reason: row.reason },
-      );
-    } else if (row.status === 'pending') {
-      pending = true;
-      reasons.push({ code: 'required-row', name: req.name, reason: row.reason });
-    }
+    const f = checkRequired(req, rows, complete, catalog);
+    if (f) findings.push(f);
   }
-  if (!individual.complete) {
-    pending = true;
-    reasons.push({ code: 'incomplete' });
-  }
-  if (uncertain) {
-    pending = true;
-    reasons.push({ code: 'uncertain', count: uncertain });
-  }
-  if (!rows.length) {
-    pending = true;
-    reasons.push({ code: 'empty' });
-  }
-  if (!ctx.race) {
-    pending = true;
-    reasons.push({ code: 'no-goal' });
-  } else if (ctx.race.status !== 'confirmed') {
-    pending = true;
-    reasons.push({ code: 'estimated-race' });
-  }
+  const pend = (reason: FactorReason) => findings.push({ outcome: 'pending', reason });
+  if (!complete) pend({ code: 'incomplete' });
+  if (counts.pending) pend({ code: 'uncertain', count: counts.pending });
+  if (!rows.length) pend({ code: 'empty' });
+  if (!ctx.race) pend({ code: 'no-goal' });
+  else if (ctx.race.status !== 'confirmed') pend({ code: 'estimated-race' });
+
+  const failed = findings.some((f) => f.outcome === 'fail');
   return {
     id: individual.id,
     name: individual.name,
     rows,
-    summary,
+    summary: summarize(rows),
     counts,
     skills,
     hidden,
-    status: failed ? 'fail' : pending ? 'pending' : 'pass',
-    reasons: reasons.length ? reasons : [{ code: 'ok' }],
+    status: failed ? 'fail' : findings.length ? 'pending' : 'pass',
+    reasons: findings.length ? findings.map((f) => f.reason) : [{ code: 'ok' }],
     duplicates: merged.duplicates,
   };
 }

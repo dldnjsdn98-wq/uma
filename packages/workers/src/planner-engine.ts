@@ -29,7 +29,7 @@ interface Loaded {
 }
 let loaded: Loaded | null = null;
 
-export class NoDataError extends Error {
+class NoDataError extends Error {
   readonly code = 'no-data';
   constructor() {
     super('planner data not loaded');

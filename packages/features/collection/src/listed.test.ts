@@ -3,6 +3,7 @@ import type { Platform } from '@uma/platform';
 import type { CatalogView } from '@uma/data';
 import { initRuntime } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
+import { releaseNote } from './release-badge.tsx';
 import { listedCards, listedSupports, ownership } from './selectors.ts';
 import { ownershipStore } from './store.ts';
 
@@ -54,4 +55,19 @@ describe('listedCards·listedSupports(DOM-08)', () => {
       '30300',
     ]);
   });
+});
+
+it('한국 미출시로 확인한 카드는 숨기고, 배지는 미출시다(D404)', () => {
+  const dates = {
+    krDate: null,
+    krEstimated: null,
+    jpDate: '2025-02-14',
+    krUnreleased: true as const,
+  };
+  const supports = [{ id: '30240', rarity: 3, dates }] as unknown as CatalogView['supports'];
+  const seen = (includeUpcoming: boolean) =>
+    listedSupports({ supports }, { includeUpcoming, today: '2026-12-30' }).length;
+  expect(seen(false)).toBe(0);
+  expect(seen(true)).toBe(1);
+  expect(releaseNote(dates)).toBe('한국 미출시로 확인함');
 });

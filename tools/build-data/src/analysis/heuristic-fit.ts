@@ -136,7 +136,7 @@ function errors(coef: readonly number[], samples: readonly Sample[]): ErrorStats
   };
 }
 
-export async function collectSamples(): Promise<Sample[]> {
+async function collectSamples(): Promise<Sample[]> {
   const data = createDataClient({ fetchJson: readFromDirectory() });
   const [idx, details, comps, courses, marginsIndex] = await Promise.all([
     data.load('skillIndex'),

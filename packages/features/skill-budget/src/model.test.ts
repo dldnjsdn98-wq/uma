@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PurchaseRead } from '@uma/domain/budget';
+import type { BudgetPlan, PurchaseRead } from '@uma/domain/budget';
 import {
   addSkill,
   applyImport,
@@ -11,6 +11,7 @@ import {
   type SkillInfo,
 } from './model.ts';
 import { budgetStore, type BudgetState } from './store.ts';
+import { headline } from './view.ts';
 
 const S: Record<string, SkillInfo> = {
   '10': { id: '10', name: '직선 가속', cost: 160, rarity: 1, inherited: false },
@@ -59,6 +60,43 @@ describe('mergeReads', () => {
     expect(b.state.rows[0]).toMatchObject({ hintLv: null, cost: null, screenCost: null });
   });
 
+  it('확인했거나 습득한 행은 그대로 두고, 확인 전 행은 빈 값만 채운다', () => {
+    const base = mergeReads(empty(), [read({ hintLv: null })], 'photo', lookup).state;
+    const filled = mergeReads(base, [read({ hintLv: 3, raw: '둘째' })], 'text', lookup);
+    expect(filled).toMatchObject({ added: 0, conflicts: 0 });
+    expect(filled.state.rows[0]).toMatchObject({
+      hintLv: 3,
+      cost: 144,
+      screenCost: 144,
+      raw: '직선 가속 Lv1 144\n둘째',
+      source: 'photo',
+    });
+    for (const flag of ['reviewed', 'owned'] as const) {
+      const state = { ...base, rows: base.rows.map((r) => ({ ...r, [flag]: true })) };
+      const kept = mergeReads(state, [read({ hintLv: 5, screenCost: 1 })], 'photo', lookup);
+      expect(kept).toEqual({ state, added: 0, conflicts: 0, owned: 0 });
+    }
+  });
+
+  it('획득 완료: 있던 후보는 습득함으로 바꾸고, 새 스킬은 습득한 행으로 넣는다(D191)', () => {
+    const base = mergeReads(empty(), [read({}), read({ skillId: '12' })], 'photo', lookup).state;
+    const own = (id: string) =>
+      read({ skillId: id, options: [id], owned: true, hintLv: null, screenCost: null });
+    const r = mergeReads(base, [own('10'), own('12'), own('11')], 'photo', lookup);
+    expect(r).toMatchObject({ added: 0, owned: 3 });
+    expect(r.state.rows.map((x) => [x.skillId, x.owned, x.reviewed])).toEqual([
+      ['10', true, true],
+      ['12', true, true],
+      ['11', true, true],
+    ]);
+    // 금색이어도 습득한 행은 우선 구매가 아니다
+    expect(r.state.rows[2]!.required).toBe(false);
+    expect(budgetStore.schema.safeParse(r.state).success).toBe(true);
+    // 고유와 이름이 같은 스킬은 새로 넣지 않는다(육성마의 고유일 수 있다)
+    const unique = mergeReads(empty(), [own('12')], 'photo', lookup);
+    expect(unique).toMatchObject({ added: 0, owned: 0, state: { rows: [] } });
+  });
+
   it('이름이 정해지지 않은 후보도 행으로 넣는다(options 유지)', () => {
     const r = mergeReads(empty(), [read({ skillId: null, options: ['10', '11'] })], 'text', lookup);
     expect(r.state.rows[0]).toMatchObject({ skillId: null, options: ['10', '11'] });
@@ -97,6 +135,18 @@ describe('applyImport (intent skillBudget.importCandidates)', () => {
       { skillId: '10', hintLv: 3, reviewed: true, cost: null, source: 'training' },
       { skillId: '12', hintLv: 5, required: true },
     ]);
+  });
+
+  it('비용 자료가 없는 계승 스킬의 힌트도 받는다(고유는 unknown)', () => {
+    const inherited = { id: '14', name: '새 계승', cost: null, rarity: 6, inherited: true };
+    const find = (id: string) => (id === '14' ? inherited : lookup(id));
+    const hints = [
+      { skillId: '14', hintLv: 2 },
+      { skillId: '13', hintLv: 1 },
+    ];
+    const r = applyImport(empty(), { hints }, find);
+    expect(r.result).toEqual({ added: 1, updated: 0, unknown: ['13'] });
+    expect(r.state.rows[0]).toMatchObject({ skillId: '14', hintLv: 2, cost: null });
   });
 
   it('merge: 기존 행 힌트를 올리고 owned를 표시, replace: 비우고 넣는다', () => {
@@ -249,5 +299,83 @@ describe('분류·계산 제외 목록', () => {
       { reason: 'unsuitable', names: ['c'] },
     ]);
     expect(excludedGroups(null)).toEqual([]);
+  });
+});
+
+describe('제목(headline)', () => {
+  const candidate = (o: object) => ({ reason: null, value: 1, cost: 160, ...o });
+  const plan = (result: object, candidates: object[] = [candidate({})]) =>
+    ({ candidates, held: [], report: null, result }) as unknown as BudgetPlan;
+  const ok = (items: number, cost = 0, remaining = 0) => ({
+    ok: true,
+    items: Array.from({ length: items }),
+    cost,
+    remaining,
+  });
+  const say = (p: BudgetPlan | null, points: number, o = { rows: 1, working: false }) =>
+    headline(p, points, o);
+
+  it('살 것이 있으면 무엇을 얼마에 사는지 말한다', () => {
+    expect(say(plan(ok(3, 1160, 40)), 1200)).toEqual({
+      title: '1,200 Pt로 스킬 3개를 사면 돼요',
+      note: '1,160 Pt를 쓰고 40 Pt가 남아요',
+    });
+    expect(say(plan(ok(1, 160)), 160).note).toBe('160 Pt를 모두 써요');
+  });
+
+  it('아직 말할 수 없으면 다음에 할 일을 말한다', () => {
+    const none = { rows: 0, working: false };
+    expect(say(null, 0, none).title).toBe('구입 화면을 가져오면\n살 스킬을 골라 드려요');
+    expect(say(null, 500).title).toBe('살 스킬을 고르고 있어요');
+    expect(say(plan(ok(2)), 500, { rows: 1, working: true }).title).toBe('살 스킬을 고르고 있어요');
+    const unread = [candidate({ reason: 'unreviewed' }), candidate({})];
+    expect(say(plan(ok(0), unread), 100).title).toBe('읽은 스킬을 확인하면\n살 스킬을 골라 드려요');
+    expect(say(plan(ok(0)), 0).title).toBe('보유 Pt를 적으면\n살 스킬을 골라 드려요');
+  });
+
+  it('Pt가 모자라면 가장 가까운 스킬까지, 살 만한 것이 없으면 없다고 말한다', () => {
+    const list = [
+      candidate({ cost: 240 }),
+      candidate({ cost: 160 }),
+      candidate({ cost: 90, value: 0 }),
+    ];
+    expect(say(plan(ok(0), list), 100).title).toBe('60 Pt를 더 모으면\n첫 스킬을 살 수 있어요');
+    const no = [candidate({ reason: 'unsuitable' })];
+    expect(say(plan(ok(0), no), 100).title).toBe('지금은 살 스킬이 없어요');
+  });
+
+  it('우선 구매 때문에 고르지 못하면 고칠 것을 말한다', () => {
+    const fail = (error: object) => plan({ ok: false, error });
+    expect(
+      say(fail({ code: 'required-over', required: 240, points: 100, short: 140 }), 100).title,
+    ).toBe('우선 구매 스킬을 다 사려면\n140 Pt가 더 필요해요');
+    expect(say(fail({ code: 'required-same-family', group: 'g' }), 100).title).toBe(
+      '우선 구매 스킬을\n먼저 고쳐 주세요',
+    );
+  });
+});
+
+describe('숫자 표기·균형 문구(UI 점검 #18·#26)', () => {
+  it('fmtInt·parsePoints: 쉼표 표기와 입력 해석', async () => {
+    const { fmtInt, parsePoints } = await import('./view.ts');
+    expect(fmtInt(1200)).toBe('1,200');
+    expect(parsePoints('1,200')).toBe(1200);
+    expect(parsePoints(' 20000 ')).toBe(20000);
+    expect(parsePoints('20001')).toBeNull();
+    expect(parsePoints('1.5')).toBeNull();
+    expect(parsePoints('12x')).toBeNull();
+    // 비우면 0(D140)
+    expect(parsePoints('')).toBe(0);
+    expect(parsePoints(' ')).toBe(0);
+  });
+
+  it('미충족 경고: 내부 수치 없이 해요체, 추천에 이미 있으면 "더 넣거나"', async () => {
+    const { m } = await import('./messages.ts');
+    const some = m.balance.short('recovery', 1);
+    const none = m.balance.short('recovery', 0);
+    expect(some).not.toMatch(/%|권장/);
+    expect(some).toContain('추천한 회복 스킬만으로는');
+    expect(none).toContain('추천에 회복 스킬이 없어요');
+    for (const t of [some, none, m.balance.short('acceleration', 0)]) expect(t).toMatch(/보세요$/);
   });
 });

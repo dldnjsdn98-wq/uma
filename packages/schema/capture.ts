@@ -20,6 +20,8 @@ export const SCREEN_KINDS = [
   'support-detail',
   /** 계승(인자) 상세·육성 결과 인자 목록(CAP-05) */
   'factor-detail',
+  /** 재획득 `인자선택` 화면(회차마다 한 줄 목록, FAC-11) */
+  'factor-reroll',
   /** 스킬 구입 화면(판별만, 처리는 T13 SPB-02) */
   'skill-purchase',
   /** 육성 HUD(시기·남은 턴·스탯·스킬 Pt·의욕·체력, TRN-02) — T15 */
@@ -60,6 +62,11 @@ export interface Frame {
   width: number;
   height: number;
   pixels: FrameBitmap | RgbaPixels;
+  /**
+   * 찍을 때 우리 앱이 화면 앞에 있었는지(안드로이드). 전체 화면을 공유하면 우리 앱도 찍힌다. 없으면 앱이 찍힐 일이 없는
+   * 소스다(데스크톱·웹·영상)
+   */
+  appInFront?: boolean;
 }
 
 export const isRgbaPixels = (p: Frame['pixels']): p is RgbaPixels =>
@@ -77,6 +84,11 @@ export interface FrameSource {
   readonly label: string;
   frames(): AsyncIterable<Frame>;
   stop(): void;
+  /**
+   * 화면이 거의 안 바뀌어도 ms 동안은 프레임을 보내 달라는 요청(예: 목록이 멈춘 직후 바로 다시 읽을 때).
+   * 초당 장수 제한은 그대로고, 시간이 지나면 저절로 원래대로 돌아간다. 스스로 거르지 않는 소스에는 없다.
+   */
+  passSimilar?(ms: number): void;
   /** 소스가 스스로 끝나면(창 닫힘·영상 끝·공유 중지) 부른다. 돌려준 함수로 구독을 끊는다. */
   onEnded?(cb: (reason: 'stopped' | 'ended' | 'error') => void): () => void;
 }
@@ -144,6 +156,11 @@ export const ScreenProbe = z.object({
   anchor: Anchor.optional(),
   /** 가로 기준점(선택, 넓은 화면에서만. 없으면 레이아웃의 anchorsX.default → center) */
   anchorX: AnchorX.optional(),
+  /**
+   * 실제 화면에서 자리를 잰 화면비(폭/높이) 범위(선택). 이 범위 밖에서는 판정에 쓰지 않고
+   * `ScreenLayout.unverified`로 옮겨 진단에만 쓴다. 없으면 모든 화면비에서 판정에 쓴다.
+   */
+  measured: z.tuple([z.number(), z.number()]).optional(),
 });
 export type ScreenProbe = z.infer<typeof ScreenProbe>;
 
@@ -183,6 +200,8 @@ export const ScreenLayout = z.object({
   kind: z.enum(SCREEN_KINDS),
   /** 모두 맞아야 이 화면이다 */
   probes: z.array(ScreenProbe).min(1),
+  /** 이 화면비에서 자리를 재지 않아 판정에 쓰지 않는 탐침. 프로필에 적지 않고 화면비로 옮길 때 채운다 */
+  unverified: z.array(ScreenProbe).optional(),
   /** 스크롤되는 목록 영역(없으면 고정 화면) */
   list: NormRect.optional(),
   /** 목록 열 수(인자 2열 등) */
@@ -277,6 +296,21 @@ export interface CandidateAlternative {
 /** 인자 색 분류 후보 */
 export type FactorColor = 'blue' | 'red' | 'green' | 'white';
 
+/** 인자 상세(계승 탭)의 줄이 누구의 몇 번째 줄인지. 탭에는 본인, 부모, 조부모가 이어진다 */
+export interface FactorOwner {
+  /** 한 사람의 줄은 같은 값 */
+  id: string;
+  /** self: 이 화면의 본인. ancestor: 부모나 조부모. unknown: 스크롤이 끊겨 누구 것인지 모름 */
+  role: 'self' | 'ancestor' | 'unknown';
+  /** 초상으로 알아본 카드. 확실하지 않으면 null. 모르는 줄이면 그때 열려 있던 본인의 카드 */
+  cardId: string | null;
+  /** 모르는 줄을 읽을 때 열려 있던 본인의 id. 본인의 첫 줄을 보지 못했으면 없다 */
+  self?: string;
+  /** 그 사람의 목록에서 몇 번째 줄(0부터), 어느 열인지. 다시 읽은 같은 칸은 같은 값이다 */
+  row: number;
+  column: 0 | 1;
+}
+
 /**
  * 인식기가 내는 사건. 검토 패널(CAP-07)이 key로 모아 후보 목록을 만든다.
  * 같은 key의 사건이 다시 오면 갱신이다(일치도·돌파·다수결이 바뀜).
@@ -309,13 +343,38 @@ export type RecognitionEvent =
       /** 다수결 별 수 */
       stars: 1 | 2 | 3 | null;
       color: FactorColor | null;
-      /** 이름·별 표: 득표/전체 */
+      /** 고른 이름의 표, 고른 별의 표, 이름을 읽은 횟수. 별은 프레임마다 세어 이름보다 훨씬 많다 */
       votes: { name: number; stars: number; total: number };
       /** 프레임마다 다르게 읽혀 다수가 없으면 true */
       conflict: boolean;
       /** 읽은 원문(최다 순) */
       raw: string[];
       thumb?: RgbaPixels;
+      /** 누구의 인자인지(인자 상세). 목록을 더 보면 바뀔 수 있어, 바뀌면 같은 key로 다시 온다 */
+      owner?: FactorOwner;
+    }
+  | {
+      /** 재획득 회차 하나에서 지금까지 읽은 줄 모두(FAC-11). 같은 key가 다시 오면 통째로 바꾼다 */
+      type: 'factor-reroll';
+      at: number;
+      key: string;
+      /**
+       * 몇 번째 묶음(육성)으로 보이는지(1부터). 같은 쪽의 인자가 앞서 읽은 것과 다르거나 쪽 수가 달라지면 늘어난다.
+       * 늘어나면 새 묶음인지 사용자에게 묻는다(저절로 합치거나 나누지 않는다)
+       */
+      set: number;
+      /** 0 = `기존 인자`, n = `재획득 인자 n`. 제목을 읽지 못했거나 쪽 점과 어긋나면 null(사용자에게 묻는다) */
+      round: number | null;
+      /** 화면의 쪽 자리(0부터, 왼쪽부터)와 쪽 수 */
+      page: { index: number; count: number };
+      /** 읽은 줄. index 순서이고, 아직 못 본 줄은 빠져 있다 */
+      rows: FactorRerollRow[];
+      /** 목록 전체 줄 수(스크롤 막대로 잰 값). 아직 모르면 null */
+      total: number | null;
+      /** 맨 위부터 끝까지 모든 줄의 이름과 별을 읽었다. 사이가 비었거나 하나라도 못 읽었으면 false */
+      complete: boolean;
+      /** 돌아온 회차인데 앞서 읽은 줄이 화면에 없어, 같은 목록인지 몰라 읽지 않고 기다리는 중 */
+      waiting?: boolean;
     }
   | { type: 'list-end'; at: number; target: RecognitionTarget }
   | TrainingRecognitionEvent
@@ -325,11 +384,147 @@ export type RecognitionEvent =
       at: number;
     };
 
+/** 재획득 회차의 인자 한 줄(FAC-11) */
+export interface FactorRerollRow {
+  /** 목록에서 몇 번째 줄인지(0부터) */
+  index: number;
+  /** 다수결 이름. 사전에 맞는 이름이 없으면 읽은 글자 그대로(그때 sure는 false), 아무것도 못 읽었으면 null */
+  name: string | null;
+  /** 다수결 별 수. 못 읽었으면 null */
+  stars: 1 | 2 | 3 | null;
+  color: FactorColor | null;
+  /** 이름이 사전과 똑같이 읽혔고, 이름과 별이 두 번 이상 같게 읽혔다. false면 확인이 필요하다 */
+  sure: boolean;
+  /** 읽은 원문(최다 순) */
+  raw: string[];
+  /** 줄 그림(RGBA, 메모리에만) */
+  thumb?: RgbaPixels;
+}
+
+/** 스킬 화면에 보이는 한 줄(TRN-12) */
+export interface TrainingSkillRow {
+  /** 같은 줄의 `training-skill` 사건 key(힌트 Lv·필요 Pt는 그 사건에서) */
+  key: string;
+  /** 줄 자리(캡처한 프레임 전체 기준 정규화. 게임 영역 기준이 아니다) */
+  rect: NormRect;
+  /** 스킬 이름 원문(다수결). 아직 못 읽었으면 null. 스킬 대조는 domain */
+  name: string | null;
+  /**
+   * 이름이 두 번 이상 같게 읽혀 믿을 만함. 목록 중간부터 추적을 시작하면 줄 간격이 어긋나 다른 글자를 읽을 수 있으니,
+   * 자리를 쓰는 쪽은 이름이 스킬 사전과 확실히 맞은 줄만 쓴다(맞게 읽혔으면 이름 칸이 제자리다)
+   */
+  sure: boolean;
+}
+
 /**
  * 육성 화면 인식 사건(T15, TRN-01~04). 인식기는 화면의 글자·숫자·그림 대조 결과만 낸다.
  * 이벤트·스킬 DB 대조와 세션 상태 계산은 `@uma/domain/training`이 한다(안드로이드 T19도 같은 사건을 쓴다).
  * 같은 key가 다시 오면 갱신이다(표가 더 모임). 화면을 벗어났다 돌아오면 새 key.
  */
+/** 훈련 다섯 가지(화면 순서) */
+export const TRAINING_STATS = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
+export type TrainingStat = (typeof TRAINING_STATS)[number];
+
+/** 훈련 메뉴에서 고른 훈련에 있는 얼굴 하나(우정 게이지가 달린 것만) */
+export interface TrainingPartner {
+  /**
+   * 얼굴 왼쪽 위의 유형 표시. 'none' = 표시가 없는 얼굴: 게이지는 있지만 덱의 서포트가 아닌 시나리오 인물이다(같은 인물이
+   * 덱에 있으면 'friend'로 나온다). null = 표시는 있는데 못 읽음
+   */
+  type: TrainingStat | 'friend' | 'group' | 'none' | null;
+  /** 우정 게이지 0~100. 막대 길이로 잰 값이라 몇쯤 어긋날 수 있다. 못 읽었으면 null */
+  bond: number | null;
+  /** 게이지의 색. 'max' = 막대 대신 MAX가 뜬 것(이때 bond 100). 모르는 색이거나 빈 게이지면 null */
+  band: 'blue' | 'green' | 'orange' | 'max' | null;
+  /** 얼굴 오른쪽 위의 `!`(이 훈련에서 힌트를 줄 수 있음). 그 자리만 버블 등에 가려졌으면 null */
+  hint: boolean | null;
+  /**
+   * 얼굴 둘레의 무지개 테두리: 지금 이 훈련이 이 서포트와의 우정 훈련이다. 게이지 색이 아니라 이것으로 판단한다(그룹 카드는
+   * 파랑·초록이어도 켜진다). 가려졌거나 또렷하지 않으면 null, 읽지 않았으면 칸이 없다
+   */
+  friendship?: boolean | null;
+  /**
+   * 얼굴 그림의 서명(T29). 누구인지는 모르고, `@uma/core`의 `sameFace`로 두 얼굴이 같은 인물인지만 안다. 유형 표시가 있는
+   * 얼굴에만 있고, 가려졌거나 이어진 두 프레임이 다르면 칸이 없다. `training-menu`에만 있다. **기기 밖으로 내지 않는다**:
+   * 육성 기록, 로그, 백업, AI에 보내는 내용에 넣지 않는다
+   */
+  face?: string;
+}
+
+/** 시나리오 무인도의 훈련 메뉴에 보이는 값. 못 읽은 칸은 null */
+export interface TrainingIsland {
+  /** 이 훈련으로 오르는 건설 Pt("+75") */
+  gain: number | null;
+  /** 다음 목표(goal)까지 남은 Pt("앞으로 n pt"). 0 = 이 훈련으로 닿는다. 계획을 이미 채웠으면(done) null */
+  left: number | null;
+  /**
+   * left가 어디까지인지. 'ticket' = 계획표의 파란 선(첫 섬 특훈권), 'plan' = 분홍 선(계획 완성). 줄의 색으로 안다.
+   * 못 읽었거나 이미 채웠으면 null, 읽지 않았으면 칸이 없다
+   */
+  goal?: 'ticket' | 'plan' | null;
+  /** 이미 계획을 채웠는지("계획 달성!"). 가려졌거나 못 읽었으면 null, 읽지 않았으면 칸이 없다 */
+  done?: boolean | null;
+  /** 평가회까지 남은 턴. 물음표로 나올 때도 null */
+  evalTurns: number | null;
+}
+
+/** 시나리오 무인도의 육성 메인 화면에 보이는 건설 Pt(D385). 칸의 뜻은 `TrainingIsland`와 같다 */
+export interface IslandMain {
+  /** 다음 목표(goal)까지 남은 Pt("앞으로 n pt"). 못 읽었거나 이미 채웠으면(done) null */
+  left: number | null;
+  /** left가 어디까지인지. 'ticket' = 파란 줄(첫 섬 특훈권), 'plan' = 분홍 줄(계획 완성). 이미 채웠으면 null */
+  goal: 'ticket' | 'plan' | null;
+  /** 이미 계획을 채웠는지("계획 달성!") */
+  done: boolean;
+  /** 레이스에 나가면 오르는 건설 Pt([레이스] 단추의 "+21"). 표시가 없거나 못 읽었으면 null. 둘은 가르지 않는다 */
+  raceGain: number | null;
+}
+
+/**
+ * 시나리오 '무인도'의 훈련 메뉴 오른쪽 아래 [섬 특훈] 단추(TRN-13). 건설 계획(`TrainingIsland`)이 없는 때에도 보이므로 따로 둔다
+ */
+export interface IslandSpecial {
+  /** 'locked' = 아직 잠김(회색 `?`), 'none' = 섬 특훈권이 없음(어두운 단추), 'ready' = 있음(밝은 단추). 장수는 모른다 */
+  state: 'locked' | 'none' | 'ready';
+  /**
+   * 단추 위 `우정 n명`. 배지가 없으면 0. 'ready'가 아니면 게임이 보여 주지 않으므로 null이다(0명이라는 뜻이 아니다).
+   * 배지는 반짝이므로 없다는 것은 여러 번 본 뒤에 정한다. 못 읽었으면 null
+   */
+  friends: number | null;
+  /** 단추의 `!`(힌트). 'ready'가 아니거나 못 읽었으면 null */
+  hint: boolean | null;
+}
+
+/** `training-hud`의 칸별 확인 횟수 */
+export interface HudAgree {
+  stats: number[];
+  skillPt: number;
+}
+
+/**
+ * 육성 HUD 위쪽의 `목표` 칸(TRN-13 4단계). 읽은 그대로다. 어느 레이스인지, 무엇이 모자란지는 domain이 해석한다.
+ * 훈련 메뉴에서도 같은 자리에 보인다
+ */
+export interface HudGoal {
+  /** 윗줄 원문(예: "팬을 5000명 모은다", "킨코상에서 3착 이내"). 못 읽었으면 null */
+  text: string | null;
+  /**
+   * 아랫줄. 'done' = "목표 달성!", 'entry' = "출전 조건 달성!", 'short' = "달성 조건 앞으로 n명", 'none' = 아랫줄이 없음.
+   * 무언가 적혀 있는데 모르면 null이다('none'이 아니다)
+   */
+  status: 'done' | 'entry' | 'short' | 'none' | null;
+  /** 'short'일 때 모자란 팬 수. 못 읽었거나 다른 상태면 null */
+  fansLeft: number | null;
+}
+
+/** 훈련 단추나 선택지 하나에 추천을 보일 자리(T26). 여기에 그려도 그 화면에서 읽는 값을 가리지 않는다 */
+export interface TrainingSpot {
+  /** 테두리를 그려도 되는 자리 */
+  rect: NormRect;
+  /** 표시 글자를 두어도 되는 자리 */
+  tag: NormRect;
+}
+
 export type TrainingRecognitionEvent =
   | {
       type: 'training-hud';
@@ -337,7 +532,7 @@ export type TrainingRecognitionEvent =
       key: string;
       /** 시기 원문(예: "클래식급 4월 후반"). 해석은 domain */
       dateText: string | null;
-      /** 남은 턴(표시될 때) */
+      /** 남은 턴(표시될 때). 0 = 숫자 대신 '실전'이 적힌 날(레이스만 할 수 있다) */
       turnsLeft: number | null;
       /** 스피드·스태미나·파워·근성·지능 순. 못 읽은 칸은 null */
       stats: (number | null)[];
@@ -346,6 +541,18 @@ export type TrainingRecognitionEvent =
       moodText: string | null;
       /** 체력 막대 비율 0~100(보이는 경우) */
       energy: number | null;
+      /**
+       * 칸을 새로 글자 인식해서 지금 값이 연달아 같게 나온 횟수(스탯 순서·스킬 Pt). 그림이 그대로라 앞의 글자를 다시 쓴 것은
+       * 세지 않는다. 크게 바뀐 값을 받아들일지 상태 계산이 이것으로 확인한다(D108). 없으면 알 수 없음
+       */
+      agree?: HudAgree;
+      /** 위쪽의 `목표` 칸. 가려졌거나 둘 다 못 읽었으면 칸이 없다(= 모름) */
+      goal?: HudGoal;
+      /**
+       * 육성 메인의 건설 Pt(D385). 무인도가 아니거나, 훈련 메뉴이거나, 이번 턴에 한 번도 못 읽었으면 칸이 없다(= 모름).
+       * 이번 턴에 읽은 뒤 가려지면 읽은 값을 그대로 둔다
+       */
+      islandMain?: IslandMain;
     }
   | {
       type: 'training-event';
@@ -359,6 +566,12 @@ export type TrainingRecognitionEvent =
       choices: string[];
       /** 제목 표: 득표/전체 */
       votes: { title: number; total: number };
+      /**
+       * 그 이벤트에 들어왔을 때의 체력(0~100)과 의욕 원문. 뜻은 `training-hud`와 같다. 가려졌거나 못 읽었으면 칸이 없다.
+       * 제목과 선택지를 낸 뒤에 읽어 같은 key로 다시 낸다. 한 번 정해지면 결과로 체력이 바뀌어도 그 이벤트 동안 그대로다
+       */
+      energy?: number | null;
+      moodText?: string | null;
     }
   | {
       type: 'training-hint';
@@ -379,7 +592,100 @@ export type TrainingRecognitionEvent =
       hintLv: number | null;
       /** 표시된 필요 Pt */
       cost: number | null;
+      /** Pt 자리에 '획득 완료' 표시가 있음(이미 배운 스킬). 그때 hintLv·cost는 null이다. 모르면 없음 */
+      acquired?: boolean;
       raw: string[];
+    }
+  | {
+      /**
+       * 스킬 화면에 **지금 보이는 줄**과 그 자리(TRN-12). `training-skill`은 내용이 바뀔 때만 나와 스크롤 위치를 알 수
+       * 없어 따로 둔다. 보이는 줄·자리·움직임이 바뀔 때마다 낸다. 화면을 벗어난 것은 `screen` 사건으로 안다
+       */
+      type: 'training-skill-rows';
+      at: number;
+      /** 목록이 움직이는 중. 자리를 믿을 수 없으므로 rows는 늘 비어 있다 */
+      moving: boolean;
+      /** 화면 위에서부터 온전히 보이는 줄 */
+      rows: TrainingSkillRow[];
+    }
+  | {
+      /**
+       * 훈련 메뉴에서 고른 훈련의 상승량과 실패율(T21 2단계). 훈련을 고를 때마다 한 번 낸다: 같은 훈련을 다시 고르거나
+       * 메뉴에 다시 들어오면 값이 같아도 새로 낸다. 못 읽은 칸이 나중에 읽히면 같은 key로 한 번 더 온다. 육성 기록에는
+       * 상승량만 턴마다 하나로 모아 남긴다(D169)
+       */
+      type: 'training-menu';
+      at: number;
+      /** 훈련 메뉴에 들어온 뒤로 같은 값. 고른 훈련마다 다르다 */
+      key: string;
+      selected: TrainingStat;
+      /**
+       * 스피드·스태미나·파워·근성·지능 순. 표시가 없으면 0, 있는데 못 읽었으면 null. 큰 숫자 위의 작은 추가분(무인도)도 더한
+       * 값이다. 추가분만 못 읽었으면 큰 숫자이고, 읽히면 같은 key로 다시 온다
+       */
+      gains: (number | null)[];
+      /** 스킬 Pt 상승량. 규칙은 gains와 같다 */
+      skillPt: number | null;
+      /** 실패율 %. 못 읽었으면 null */
+      failRate: number | null;
+      /**
+       * 고른 훈련에 있는, 우정 게이지가 달린 얼굴들. 화면 위에서부터(TRN-13 3단계). 아무도 없으면 빈 배열.
+       * 얼굴 자리가 가려져 몇 명인지 알 수 없으면 칸이 없다
+       */
+      partners?: TrainingPartner[];
+      /** 다섯 훈련 단추의 `!`(힌트). TRAINING_STATS 순. 가려진 단추는 null. 읽지 않았으면 칸이 없다 */
+      hintButtons?: (boolean | null)[];
+      /**
+       * 다섯 훈련 단추 둘레의 무지개 테두리: 누르면 우정 훈련이다. 고르지 않은 단추에도 뜬다. TRAINING_STATS 순.
+       * 가려졌거나 또렷하지 않으면 null. 테두리는 옅어졌다 밝아지므로 false는 여러 번 보아도 없을 때만 나온다: 처음에는
+       * null이었다가 같은 key의 다음 사건에서 정해진다. 섬 합숙에서는 모두 null이다. 읽지 않았으면 칸이 없다
+       */
+      friendshipButtons?: (boolean | null)[];
+      /** 시나리오 무인도의 칸. 다른 시나리오이거나 그 자리가 가려졌으면 칸이 없다 */
+      island?: TrainingIsland;
+      /** [섬 특훈] 단추. 다른 시나리오이거나, 섬 합숙이라 단추가 없거나, 가려졌거나 또렷하지 않으면 칸이 없다 */
+      islandSpecial?: IslandSpecial;
+    }
+  | {
+      /**
+       * 훈련 메뉴에서 [섬 특훈]을 골랐을 때의 상승량(시나리오 무인도). 다섯 훈련과 견주는 `training-menu`와 섞이지 않게 따로
+       * 둔다. 다시 고르면 값이 같아도 새로 내고, 못 읽은 칸이 읽히면 같은 key로 다시 낸다. 실패율은 화면에 없다
+       */
+      type: 'training-special';
+      at: number;
+      /** 같은 메뉴의 `training-menu` key와 앞부분(`:` 앞)이 같다 */
+      key: string;
+      /** 스피드·스태미나·파워·근성·지능 순. 작은 추가분까지 더한 값. 규칙은 `training-menu`와 같다 */
+      gains: (number | null)[];
+      skillPt: number | null;
+      /** 오르는 건설 Pt("+88"). 못 읽었으면 null, 시설 칸을 찾지 못했으면 칸이 없다 */
+      buildPt?: number | null;
+      /**
+       * 시설 여섯 칸에 보이는, 우정 게이지가 달린 얼굴 모두. 스피드·스태미나·파워·근성·지능·별 칸 순이고 칸 안에서는 왼쪽부터.
+       * '그 외 n명'은 넣지 않는다. 한 칸이라도 몇 명인지 모르면 칸이 없다
+       */
+      partners?: TrainingPartner[];
+    }
+  | {
+      /**
+       * 추천을 게임 화면 위에 두를 자리(T26). 자리가 바뀔 때만 내고, 화면을 나오면 그 프레임에서 `screen: null`을 낸다.
+       * 자리는 모두 프레임 대비 0~1이다
+       */
+      type: 'training-spots';
+      at: number;
+      /** `event`면 같은 이벤트의 `training-event`와 같다. `menu`면 훈련 메뉴에 들어온 뒤로 같다. null이면 앞 화면의 것 */
+      key: string;
+      /** 자리를 아는 화면. 화면을 나왔거나 자리를 모르면 null: 테두리를 지운다 */
+      screen: 'menu' | 'event' | null;
+      /** 훈련 단추(TRAINING_STATS 순) 또는 선택지(`training-event`의 choices와 같은 순서). 가렸거나 모르면 null */
+      spots: (TrainingSpot | null)[];
+      /** 지금 화면에서 읽는 자리. 버블 옆 한 줄이 피한다. 육성 메인처럼 `screen`이 null이어도 읽는 것이 있으면 있다 */
+      avoid: NormRect[];
+      /**
+       * 버블 옆 한 줄이 되도록 피할 자리(D393): 육성 메인의 단추 전체와 이름(이름은 두 번 세어진다). 읽는 자리가 아니라 `avoid`보다 나중이다. 다른 화면이거나
+       * 단추 배치를 모르면 칸이 없다
+       */
+      soft?: NormRect[];
     }
   | {
       type: 'training-start';
@@ -391,4 +697,6 @@ export type TrainingRecognitionEvent =
       supports: CandidateAlternative[][];
       /** 부모 2칸 */
       parents: CandidateAlternative[][];
+      /** 시나리오 이름 원문(다수결). 못 읽었거나 그 자리를 모르는 프로필이면 없음. 시나리오 대조는 domain */
+      scenario?: string;
     };

@@ -4,7 +4,7 @@
  * 같은 계열에서 하나만 고르는 배낭(multiple-choice knapsack) DP다(탐욕법 아님).
  * - 균형을 끄면 상태 = 사용 Pt 하나이고 현행 optimizePurchases와 같은 결과를 낸다(골든 대조).
  * - 공략 우선순위를 주면 균형 다음 기준으로, 앞 순위 스킬을 뒤 순위 전부보다 먼저 산다(사전식).
- * - 균형을 켜면 상태에 회복량(0.5% 단위)·종반 가속 개수를 목표치까지 더해,
+ * - 균형을 켜면 상태에 회복량·종반 가속 개수를 목표치까지 더해,
  *   목표를 채우는 조합 중 가치가 가장 큰 것을 고른다. 채울 수 없으면 가치 최대 조합과 경고를 낸다.
  */
 import { MAX_POINTS } from './cost.ts';
@@ -64,18 +64,14 @@ export interface OptimizeSuccess<T extends OptimizeItem> {
   balanceMet: boolean;
 }
 
-export type OptimizeResult<T extends OptimizeItem> =
-  OptimizeSuccess<T> | { ok: false; error: OptimizeError };
+type Fail = { ok: false; error: OptimizeError };
 
-interface State<T> {
-  /** 공략 우선순위 점수(높은 순위일수록 큰 2의 거듭제곱 합) */
-  prio: number;
-  value: number;
-  items: T[];
-}
+export type OptimizeResult<T extends OptimizeItem> = OptimizeSuccess<T> | Fail;
 
-/** 회복량 단위: 0.5% */
-const healUnits = (pct: number) => Math.floor(pct * 2 + 1e-9);
+/** 회복량을 0.1% 단위 정수로(프로필의 회복량이 소수 첫째 자리까지다) */
+const tenths = (pct: number) => Math.round(pct * 10);
+/** 회복 목표를 넘는 가장 작은 0.1% 단위 값(5.3 → 53). evaluateBalance와 같은 판정이 된다 */
+const targetTenths = (pct: number) => Math.ceil(pct * 10 - 1e-9);
 
 /** 공략 우선순위로 볼 최대 개수(2의 거듭제곱 합이 double 정수 범위 안에 들도록) */
 export const MAX_PRIORITY = 50;
@@ -89,27 +85,28 @@ function priorityWeights(priority: readonly string[]): Map<string, number> {
   return new Map(list.map((id, r) => [id, 2 ** (list.length - 1 - r)]));
 }
 
-export function optimizeBudget<T extends OptimizeItem>(
-  rows: readonly T[],
-  points: number,
-  balance: BalanceTargets | null = null,
-  /** 공략 우선순위(스킬 id, 앞이 높음). 균형 다음, 가치 합보다 먼저 본다. 비우면 가치만 */
-  priority: readonly string[] = [],
-): OptimizeResult<T> {
-  const weights = priorityWeights(priority);
+/** 계산할 수 없는 입력(Pt 범위, 계산 제외된 필수, 필수 비용 초과)이면 오류 */
+function inputError(rows: readonly OptimizeItem[], points: number): OptimizeError | null {
   if (!Number.isInteger(points) || points < 0 || points > MAX_POINTS)
-    return { ok: false, error: { code: 'invalid-points', points } };
-  const badRequired = rows.find((r) => r.required && r.reason);
-  if (badRequired)
+    return { code: 'invalid-points', points };
+  const bad = rows.find((r) => r.required && r.reason);
+  if (bad)
     return {
-      ok: false,
-      error: {
-        code: 'required-invalid',
-        id: badRequired.id,
-        name: badRequired.name ?? badRequired.id,
-        reason: badRequired.reason!,
-      },
+      code: 'required-invalid',
+      id: bad.id,
+      name: bad.name ?? bad.id,
+      reason: bad.reason!,
     };
+  const required = rows
+    .filter((r) => r.required && !r.reason)
+    .reduce((n, r) => n + (r.cost ?? 0), 0);
+  if (required > points)
+    return { code: 'required-over', required, points, short: required - points };
+  return null;
+}
+
+/** 계산 대상 행을 계열별로 묶는다(같은 계열에서는 하나만 산다) */
+function groupByFamily<T extends OptimizeItem>(rows: readonly T[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const r of rows) {
     if (r.reason || !(Number.isFinite(r.value) || r.unvaluedRequired)) continue;
@@ -117,118 +114,233 @@ export function optimizeBudget<T extends OptimizeItem>(
     if (g) g.push(r);
     else groups.set(r.group, [r]);
   }
-  const requiredCost = rows
-    .filter((r) => r.required && !r.reason)
-    .reduce((n, r) => n + (r.cost ?? 0), 0);
-  if (requiredCost > points)
-    return {
-      ok: false,
-      error: {
-        code: 'required-over',
-        required: requiredCost,
-        points,
-        short: requiredCost - points,
-      },
-    };
+  return groups;
+}
 
-  // 균형 차원: 습득분으로 이미 채웠으면 추적하지 않는다
-  const recNeed = balance?.recovery
-    ? Math.max(0, healUnits(balance.recovery.minPct) - healUnits(balance.recovery.ownedPct))
-    : 0;
-  const accNeed = balance?.acceleration
-    ? Math.max(0, balance.acceleration.minCount - balance.acceleration.ownedCount)
-    : 0;
-  const R = recNeed + 1;
-  const A = accNeed + 1;
-  const tracked = recNeed > 0 || accNeed > 0;
-  // 키: ((cost × R) + rec) × A + acc — 균형을 끄면 R = A = 1이라 키 = cost
-  const keyOf = (cost: number, rec: number, acc: number) => (cost * R + rec) * A + acc;
-  const split = (key: number) => {
-    const acc = key % A;
-    const rest = (key - acc) / A;
-    const rec = rest % R;
-    return { cost: (rest - rec) / R, rec, acc };
+/** 더 채워야 할 균형 양. 습득분으로 이미 채웠거나 목표가 없으면 0 */
+interface BalanceNeed {
+  /** 회복량(0.1% 단위) */
+  rec: number;
+  /** 종반 가속 개수 */
+  acc: number;
+}
+
+function balanceNeed(balance: BalanceTargets | null): BalanceNeed {
+  const { recovery, acceleration } = balance ?? {};
+  return {
+    rec: recovery ? Math.max(0, targetTenths(recovery.minPct) - tenths(recovery.ownedPct)) : 0,
+    acc: acceleration ? Math.max(0, acceleration.minCount - acceleration.ownedCount) : 0,
   };
+}
 
-  let dp = new Map<number, State<T>>([[0, { prio: 0, value: 0, items: [] }]]);
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+
+/** 계열 하나의 선택지(row = null: 이 계열에서는 사지 않음) */
+interface Choice<T> {
+  row: T | null;
+  cost: number;
+  rec: number;
+  acc: number;
+  value: number;
+  prio: number;
+}
+
+/** 이보다 상태가 많을 수 있으면 배열 대신 Map으로 찾는다(메모리) */
+const MAX_TABLE = 2 ** 25;
+
+/**
+ * 배낭 DP. 상태는 (쓴 Pt, 채운 회복, 채운 가속)이고 회복·가속은 필요한 양까지만 센다.
+ * 상태마다 공략 우선순위 → 가치가 가장 큰 조합 하나를 남기고, 같으면 먼저 나온 것을 지킨다.
+ * 조합은 목록으로 복사하지 않고 어느 상태에서 왔는지만 적어 두었다가 마지막에 되짚는다(D254).
+ * 균형을 채우는 조합이 있으면 그중에서, 없으면 전체에서 가장 좋은 것을 고른다.
+ */
+function search<T extends OptimizeItem>(
+  groups: ReadonlyMap<string, readonly T[]>,
+  points: number,
+  need: BalanceNeed,
+  weights: ReadonlyMap<string, number>,
+): { ok: true; cost: number; value: number; items: T[] } | Fail {
+  // 회복량을 후보들의 공약수로 묶어 상태 수를 줄인다(보통 0.5% 단위)
+  const rows = [...groups.values()].flat();
+  const step = rows.reduce((g, r) => gcd(g, tenths(r.recoveryPct ?? 0)), 0) || 1;
+  const needRec = Math.ceil(need.rec / step);
+  const steps: Choice<T>[][] = [];
+  const none: Choice<T> = { row: null, cost: 0, rec: 0, acc: 0, value: 0, prio: 0 };
   for (const [group, list] of groups) {
     const must = list.filter((r) => r.required);
     if (must.length > 1) return { ok: false, error: { code: 'required-same-family', group } };
-    const options: (T | null)[] = must.length ? must : [null, ...list];
-    const next = new Map<number, State<T>>();
-    for (const [key, entry] of dp) {
-      const s = tracked ? split(key) : { cost: key, rec: 0, acc: 0 };
-      for (const row of options) {
-        const c = s.cost + (row?.cost ?? 0);
+    const choices = (must.length ? must : list).map((row) => ({
+      row,
+      cost: row.cost ?? 0,
+      rec: tenths(row.recoveryPct ?? 0) / step,
+      acc: row.lateAccel ? 1 : 0,
+      value: row.value ?? 0,
+      prio: weights.get(row.id) ?? 0,
+    }));
+    steps.push(must.length ? choices : [none, ...choices]);
+  }
+
+  const R = needRec + 1;
+  const A = need.acc + 1;
+  // 후보를 다 사도 못 쓰는 Pt는 볼 필요가 없다
+  const most = steps.reduce((n, s) => n + Math.max(...s.map((c) => c.cost)), 0);
+  const size = (Math.min(points, most) + 1) * R * A;
+  const table = size <= MAX_TABLE ? new Int32Array(size).fill(-1) : null;
+  const map = new Map<number, number>();
+
+  let count = 1;
+  let keys = new Int32Array([0]);
+  let prios = new Float64Array([0]);
+  let values = new Float64Array([0]);
+  /** 단계마다: 상태 → 앞 단계의 상태 × 선택지 수 + 선택지 */
+  const origins: Int32Array[] = [];
+  for (const choices of steps) {
+    const room = Math.min(size, count * choices.length);
+    const nextKeys = new Int32Array(room);
+    const nextPrios = new Float64Array(room);
+    const nextValues = new Float64Array(room);
+    const origin = new Int32Array(room);
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      const key = keys[i]!;
+      const acc = key % A;
+      const rest = (key - acc) / A;
+      const rec = rest % R;
+      const cost = (rest - rec) / R;
+      for (let o = 0; o < choices.length; o++) {
+        const x = choices[o]!;
+        const c = cost + x.cost;
         if (c > points) continue;
-        const rec = Math.min(recNeed, s.rec + (row ? healUnits(row.recoveryPct ?? 0) : 0));
-        const acc = Math.min(accNeed, s.acc + (row?.lateAccel ? 1 : 0));
-        const k = tracked ? keyOf(c, rec, acc) : c;
-        const value = entry.value + (row?.value ?? 0);
-        const prio = entry.prio + (row ? (weights.get(row.id) ?? 0) : 0);
-        const prev = next.get(k);
-        if (!prev || prev.prio < prio || (prev.prio === prio && prev.value < value))
-          next.set(k, { prio, value, items: row ? [...entry.items, row] : entry.items });
+        const k = (c * R + Math.min(needRec, rec + x.rec)) * A + Math.min(need.acc, acc + x.acc);
+        const prio = prios[i]! + x.prio;
+        const value = values[i]! + x.value;
+        let at = table ? table[k]! : (map.get(k) ?? -1);
+        if (at < 0) {
+          at = n++;
+          if (table) table[k] = at;
+          else map.set(k, at);
+          nextKeys[at] = k;
+        } else if (!(nextPrios[at]! < prio || (nextPrios[at]! === prio && nextValues[at]! < value)))
+          continue;
+        nextPrios[at] = prio;
+        nextValues[at] = value;
+        origin[at] = i * choices.length + o;
       }
     }
-    dp = next;
+    if (table) for (let i = 0; i < n; i++) table[nextKeys[i]!] = -1;
+    else map.clear();
+    origins.push(origin.slice(0, n));
+    [count, keys, prios, values] = [n, nextKeys, nextPrios, nextValues];
   }
-  if (!dp.size) return { ok: false, error: { code: 'infeasible' } };
+  if (!count) return { ok: false, error: { code: 'infeasible' } };
 
-  const all = [...dp].map(([key, st]) => ({
-    ...(tracked ? split(key) : { cost: key, rec: 0, acc: 0 }),
-    st,
-  }));
-  const feasible = all.filter((x) => x.rec >= recNeed && x.acc >= accNeed);
-  const pool = feasible.length ? feasible : all;
-  const best = [...pool].sort(
-    (a, b) => b.st.prio - a.st.prio || b.st.value - a.st.value || a.cost - b.cost,
-  )[0]!;
-  const items = best.st.items;
+  const costOf = (i: number) => Math.floor(keys[i]! / (R * A));
+  const met = (i: number) => keys[i]! % (R * A) === R * A - 1;
+  /** a가 b보다 나은지: 공략 우선순위 → 가치 → 적게 쓴 것 */
+  const better = (a: number, b: number) =>
+    prios[a]! - prios[b]! || values[a]! - values[b]! || costOf(b) - costOf(a);
+  let best = 0;
+  for (let i = 1; i < count; i++) if (met(i) !== met(best) ? met(i) : better(i, best) > 0) best = i;
 
+  const items: T[] = [];
+  let at = best;
+  for (let s = steps.length - 1; s >= 0; s--) {
+    const from = origins[s]![at]!;
+    const { row } = steps[s]![from % steps[s]!.length]!;
+    if (row) items.push(row);
+    at = Math.floor(from / steps[s]!.length);
+  }
+  return { ok: true, cost: costOf(best), value: values[best]!, items: items.reverse() };
+}
+
+/** 고른 조합의 회복량(%)·종반 가속 합(습득분 포함) */
+interface BalanceTotals {
+  recovery: number;
+  acceleration: number;
+}
+
+function balanceTotals(
+  items: readonly OptimizeItem[],
+  balance: BalanceTargets | null,
+): BalanceTotals {
+  return {
+    recovery:
+      (balance?.recovery?.ownedPct ?? 0) + items.reduce((n, r) => n + (r.recoveryPct ?? 0), 0),
+    acceleration:
+      (balance?.acceleration?.ownedCount ?? 0) + items.filter((r) => r.lateAccel).length,
+  };
+}
+
+function balanceStatus(balance: BalanceTargets | null, totals: BalanceTotals): BalanceStatus[] {
   const status: BalanceStatus[] = [];
-  const recTotal =
-    (balance?.recovery?.ownedPct ?? 0) + items.reduce((n, r) => n + (r.recoveryPct ?? 0), 0);
-  const accTotal =
-    (balance?.acceleration?.ownedCount ?? 0) + items.filter((r) => r.lateAccel).length;
   if (balance?.recovery)
     status.push({
       kind: 'recovery',
       required: balance.recovery.minPct,
-      actual: Math.round(recTotal * 10) / 10,
-      met: healUnits(recTotal) >= healUnits(balance.recovery.minPct),
+      actual: Math.round(totals.recovery * 10) / 10,
+      met: tenths(totals.recovery) >= targetTenths(balance.recovery.minPct),
     });
   if (balance?.acceleration)
     status.push({
       kind: 'acceleration',
       required: balance.acceleration.minCount,
-      actual: accTotal,
-      met: accTotal >= balance.acceleration.minCount,
+      actual: totals.acceleration,
+      met: totals.acceleration >= balance.acceleration.minCount,
     });
+  return status;
+}
 
-  const why: Record<string, PickReason> = {};
-  for (const r of items) {
-    const k = r.key ?? r.id;
-    if (r.required) why[k] = 'required';
-    else if (
-      recNeed > 0 &&
-      (r.recoveryPct ?? 0) > 0 &&
-      healUnits(recTotal - (r.recoveryPct ?? 0)) < healUnits(balance!.recovery!.minPct)
+/** 고른 이유. 균형은 그 스킬을 빼면 목표에 모자랄 때만 이유가 된다 */
+function pickReasons(
+  items: readonly OptimizeItem[],
+  balance: BalanceTargets | null,
+  need: BalanceNeed,
+  totals: BalanceTotals,
+  weights: ReadonlyMap<string, number>,
+): Record<string, PickReason> {
+  const reasonOf = (r: OptimizeItem): PickReason => {
+    if (r.required) return 'required';
+    const pct = r.recoveryPct ?? 0;
+    if (
+      need.rec > 0 &&
+      pct > 0 &&
+      tenths(totals.recovery - pct) < targetTenths(balance!.recovery!.minPct)
     )
-      why[k] = 'recovery';
-    else if (accNeed > 0 && r.lateAccel && accTotal - 1 < balance!.acceleration!.minCount)
-      why[k] = 'acceleration';
-    else if (weights.has(r.id)) why[k] = 'guide';
-    else why[k] = 'value';
-  }
+      return 'recovery';
+    if (need.acc > 0 && r.lateAccel && totals.acceleration - 1 < balance!.acceleration!.minCount)
+      return 'acceleration';
+    return weights.has(r.id) ? 'guide' : 'value';
+  };
+  const why: Record<string, PickReason> = {};
+  for (const r of items) why[r.key ?? r.id] = reasonOf(r);
+  return why;
+}
+
+export function optimizeBudget<T extends OptimizeItem>(
+  rows: readonly T[],
+  points: number,
+  balance: BalanceTargets | null = null,
+  /** 공략 우선순위(스킬 id, 앞이 높음). 균형 다음, 가치 합보다 먼저 본다. 비우면 가치만 */
+  priority: readonly string[] = [],
+): OptimizeResult<T> {
+  const error = inputError(rows, points);
+  if (error) return { ok: false, error };
+  const weights = priorityWeights(priority);
+  const need = balanceNeed(balance);
+  const found = search(groupByFamily(rows), points, need, weights);
+  if (!found.ok) return found;
+
+  const { items, value } = found;
+  const totals = balanceTotals(items, balance);
+  const status = balanceStatus(balance, totals);
   return {
     ok: true,
     items,
-    cost: best.cost,
-    value: best.st.value,
-    remaining: points - best.cost,
+    cost: found.cost,
+    value,
+    remaining: points - found.cost,
     excluded: rows.filter((r) => r.reason),
-    why,
+    why: pickReasons(items, balance, need, totals, weights),
     balance: status,
     balanceMet: status.every((s) => s.met),
   };

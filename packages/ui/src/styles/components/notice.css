@@ -1,0 +1,34 @@
+/* 알림 줄(Notice): 문장형 안내·경고. 배지와 달리 줄바꿈 된다 */
+.uma-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--uma-space-2);
+  padding: var(--uma-space-2) var(--uma-space-3);
+  border-radius: var(--uma-radius-sm);
+  background: var(--uma-surface-hover);
+  color: var(--uma-text);
+  font-size: var(--uma-text-sm);
+  line-height: var(--uma-leading);
+}
+.uma-notice > .uma-icon {
+  margin-top: 0.15em;
+  color: var(--uma-text-muted);
+}
+.uma-notice--ok {
+  background: var(--uma-ok-soft);
+}
+.uma-notice--ok > .uma-icon {
+  color: var(--uma-ok);
+}
+.uma-notice--warn {
+  background: var(--uma-warn-soft);
+}
+.uma-notice--warn > .uma-icon {
+  color: var(--uma-warn);
+}
+.uma-notice--danger {
+  background: var(--uma-danger-soft);
+}
+.uma-notice--danger > .uma-icon {
+  color: var(--uma-danger);
+}

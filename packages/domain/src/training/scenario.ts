@@ -5,6 +5,7 @@
 import { normalizeText } from '@uma/core';
 import type { TrainingScenario } from '@uma/schema/data';
 import { isListed } from '../kr-release/index.ts';
+import { similarity, textKey } from './text.ts';
 
 const key = (s: string) => normalizeText(s);
 
@@ -19,6 +20,49 @@ export function resolveScenario(
   const k = key(value);
   if (!k) return null;
   return items.find((s) => key(s.nameKo) === k || s.aliases.some((a) => key(a) === k)) ?? null;
+}
+
+/** 화면에서 읽은 시나리오 이름의 최소 비슷함 */
+const SCENARIO_MATCH_MIN = 0.7;
+/** 읽은 글자 안에서 찾을 이름의 최소 글자 수. 더 짧으면(온천, 메카) 우연히 들어 있을 수 있다 */
+const SCENARIO_PART_MIN = 3;
+/** 이름의 한 줄로 볼 최소 글자 수와 비슷함(네 글자면 똑같아야 하고, 길면 한두 글자를 잘못 읽어도 된다) */
+const SCENARIO_LINE_MIN = 4;
+const SCENARIO_LINE_SAME = 0.8;
+
+/**
+ * 화면에서 읽은 이름 → 시나리오. 한두 글자를 잘못 읽어도 찾고, 뚜렷하지 않으면 null.
+ * 화면에는 정식 이름이 나온다('무인도에 어서 오세요'). 자료에 짧은 이름만 있으면, 읽은 글자에 이름이 들어 있는
+ * 시나리오가 하나뿐일 때 그것으로 본다(D166)
+ */
+export function matchScenario(
+  raw: string,
+  items: readonly TrainingScenario[],
+): TrainingScenario | null {
+  const exact = resolveScenario(raw, items);
+  if (exact) return exact;
+  const want = textKey(raw);
+  const [first, next] = items
+    .map((s) => ({
+      s,
+      score: Math.max(...[s.nameKo, ...s.aliases].map((n) => similarity(want, textKey(n)))),
+    }))
+    .sort((a, b) => b.score - a.score);
+  if (first && first.score >= SCENARIO_MATCH_MIN && first.score - (next?.score ?? 0) >= 0.1)
+    return first.s;
+  const having = (test: (name: string) => boolean) =>
+    items.filter((s) => [s.nameKo, ...s.aliases].map(textKey).some(test));
+  const inside = having((n) => n.length >= SCENARIO_PART_MIN && want.includes(n));
+  if (inside.length) return inside.length === 1 ? inside[0]! : null;
+  // 화면은 긴 이름을 두 줄로 적고 인식기는 그중 한 줄만 읽는다: 이름의 앞부분이나 뒷부분이면 그것이다
+  const size = want.length;
+  if (size < SCENARIO_LINE_MIN) return null;
+  const line = having(
+    (n) =>
+      n.length > size &&
+      [n.slice(0, size), n.slice(-size)].some((x) => similarity(want, x) >= SCENARIO_LINE_SAME),
+  );
+  return line.length === 1 ? line[0]! : null;
 }
 
 export interface ScenarioListOptions {

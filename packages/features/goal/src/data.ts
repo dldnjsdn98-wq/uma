@@ -55,7 +55,7 @@ export function loadBase(): Promise<BaseData> {
 }
 
 /** 목표가 쓰는 코스 키(직접 입력은 경기장·거리·마장으로 찾는다) */
-export function courseKeyFor(goal: Goal, b: BaseData): string | null {
+function courseKeyFor(goal: Goal, b: BaseData): string | null {
   const t = goal.target;
   if (t.kind === 'custom')
     return (
@@ -65,7 +65,7 @@ export function courseKeyFor(goal: Goal, b: BaseData): string | null {
   return targetCourseKey(t, b.competitions);
 }
 
-export const trackName = (b: BaseData, trackId: string | number | null) =>
+export const trackName = (b: Pick<BaseData, 'courses'>, trackId: string | number | null) =>
   trackId == null
     ? null
     : (b.courses.tracks.find((t) => t.trackId === String(trackId))?.name ?? null);

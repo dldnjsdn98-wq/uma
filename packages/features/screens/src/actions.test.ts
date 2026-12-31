@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createMediaStore,
   createMemoryBackend,
@@ -58,6 +58,47 @@ async function mediaResidue(backend: StorageBackend) {
 }
 
 describe('screens actions', () => {
+  it('해석하지 못한 파일과 저장하지 못한 파일을 나눠 센다', async () => {
+    const { backend, deps } = await setup();
+    const broken = new File(['깨짐'], 'x.png', { type: 'image/png' });
+    expect(await addScreens(deps, [broken], 'file')).toMatchObject({ rejected: 1, failed: 0 });
+    vi.spyOn(backend, 'put').mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'));
+    const r = await addScreens(deps, [png('a.png'), png('b.png')], 'file');
+    expect(r).toMatchObject({ rejected: 0, failed: 1 });
+    expect(r.added.map((e) => e.value.name)).toEqual(['b.png']);
+  });
+
+  it('저장 중에 지워도 지운 사진이 되살아나지 않는다', async () => {
+    const { backend, deps } = await setup();
+    const id = (await addScreens(deps, [png('a.png')], 'file')).added[0]!.id;
+    await Promise.all([updateScreen(deps, id, { name: '새 이름' }), removeScreens(deps, [id])]);
+    expect(await deps.items.list()).toHaveLength(0);
+    expect(await mediaResidue(backend)).toBe(0);
+  });
+
+  it('겹친 수정이 서로를 덮지 않고, 하나가 실패해도 다음 수정은 된다', async () => {
+    const { backend, deps } = await setup();
+    const id = (await addScreens(deps, [png('a.png')], 'file')).added[0]!.id;
+    await Promise.all([
+      updateScreen(deps, id, { name: '새 이름' }),
+      updateScreen(deps, id, { memo: '메모' }),
+      updateScreen(deps, id, (v) => ({ tags: [...v.tags, '가'] })),
+      updateScreen(deps, id, (v) => ({ tags: [...v.tags, '나'] })),
+    ]);
+    const want = { name: '새 이름', memo: '메모', tags: ['가', '나'] };
+    expect(await deps.items.get(id)).toMatchObject(want);
+
+    const put = vi.spyOn(backend, 'put');
+    await updateScreen(deps, id, () => null);
+    expect(put).not.toHaveBeenCalled();
+    put.mockRejectedValueOnce(new Error('실패'));
+    const failed = updateScreen(deps, id, { name: '안 됨' });
+    const next = updateScreen(deps, id, { memo: '다음' });
+    await expect(failed).rejects.toThrow('실패');
+    await next;
+    expect(await deps.items.get(id)).toMatchObject({ ...want, memo: '다음' });
+  });
+
   it('이미지만 보관하고 레코드를 하나씩 만든다', async () => {
     const { deps, media } = await setup();
     const r = await addScreens(
@@ -129,6 +170,81 @@ describe('screens actions', () => {
     await media.put(png('x.png'), { owner: 'screens:ghost' });
     expect(await reconcileScreens(deps)).toBe(1);
     expect(await mediaResidue(backend)).toBe(0);
+  });
+
+  it.each([
+    // 사진만 있고 레코드는 없는 틈에 정리가 통째로 들어간다
+    { slow: '레코드 쓰기', record: 6, list: 1 },
+    // 정리가 두 목록을 읽는 사이에 사진 한 장이 통째로 들어온다
+    { slow: '목록 읽기', record: 1, list: 8 },
+  ])('시작 정리와 겹쳐 더해도 사진이 지워지지 않는다(D297, $slow 느림)', async (speed) => {
+    // setTimeout은 한 번에 1ms 넘게 걸려 느리다
+    const turn = () =>
+      new Promise<void>((done) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => {
+          port1.close();
+          done();
+        };
+        port2.postMessage(null);
+      });
+    const wait = async (n: number) => {
+      for (let i = 0; i < n; i++) await turn();
+    };
+    /** 저장소 호출마다 한 박자 쉬게 해 두 작업이 어디서든 갈마들게 한다 */
+    const slowBackend = (): StorageBackend => {
+      const b = createMemoryBackend();
+      const slow =
+        <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+        async (...a: A) => {
+          await turn();
+          return fn(...a);
+        };
+      return {
+        ...b,
+        get: slow(b.get),
+        put: async (store, key, value) => {
+          await wait(store === screensStore.name ? speed.record : 1);
+          return b.put(store, key, value);
+        },
+        delete: slow(b.delete),
+        entries: async (store) => {
+          await wait(speed.list);
+          return b.entries(store);
+        },
+      };
+    };
+    const lost: string[] = [];
+    const check = async (label: string, deps: ScreensDeps, count: number) => {
+      const items = await deps.items.list();
+      expect(items).toHaveLength(count);
+      for (const { value } of items) if (!(await deps.media.get(value.mediaId))) lost.push(label);
+    };
+    // 더하기와 정리 중 어느 쪽이 얼마나 먼저 시작해도 같아야 한다
+    for (let lead = -24; lead <= 24; lead++) {
+      const { deps, media } = await setup(slowBackend());
+      await addScreens(deps, [png('old.png')], 'file');
+      const ghost = await media.put(png('ghost.png'), { owner: 'screens:ghost' });
+      const adding = wait(Math.max(0, lead)).then(() =>
+        addScreens(deps, [png('a.png'), png('b.png')], 'paste'),
+      );
+      await wait(Math.max(0, -lead));
+      await Promise.all([adding, reconcileScreens(deps)]);
+      await check(`더하기 ${lead}`, deps, 3);
+      expect(await media.get(ghost.id)).toBeUndefined(); // 진짜 고아는 정리된다
+
+      // 백업 복원도 사진 → 레코드 순서로 쓴다
+      const slice = screensBackupSlice(() => deps);
+      const payload = await slice.export();
+      const b = await setup(slowBackend());
+      const restoring = wait(Math.max(0, lead)).then(() =>
+        screensBackupSlice(() => b.deps).import(payload),
+      );
+      await wait(Math.max(0, -lead));
+      await Promise.all([restoring, reconcileScreens(b.deps)]);
+      await check(`복원 ${lead}`, b.deps, 3);
+    }
+    expect(lost).toEqual([]);
   });
 
   it('백업을 내보내고 다시 들여오면 같고, 고아가 없다', async () => {

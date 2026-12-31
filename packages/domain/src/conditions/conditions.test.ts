@@ -115,4 +115,42 @@ describe('judgeSkill', () => {
       reason: 'no-data',
     });
   });
+
+  describe('다른 분기가 먼저 발동해야 하는 분기(D44)', () => {
+    const FOLLOWS = 'is_activate_other_skill_detail==1&phase>=2';
+    const judge = (...conditions: string[]) =>
+      judgeSkill(
+        sk('', { conditionGroups: conditions.map((c) => ({ precondition: '', condition: c })) }),
+        race,
+        2,
+      );
+    it('먼저 발동할 분기가 모두 맞지 않으면 불일치', () => {
+      expect(judge('ground_type==2&phase==1', FOLLOWS)).toEqual({
+        verdict: 'ng',
+        reason: 'mismatch',
+        matches: 0,
+        unknownKeys: [],
+      });
+      expect(judge('ground_type==2', 'rotation==2', FOLLOWS).verdict).toBe('ng');
+      // 순서는 상관없다
+      expect(judge(FOLLOWS, 'ground_type==2').verdict).toBe('ng');
+    });
+    it('하나라도 살아 있으면 전처럼 판정한다', () => {
+      expect(judge('ground_type==1&phase==1', FOLLOWS).verdict).toBe('dynamic');
+      expect(judge('ground_type==2', 'rotation==1', FOLLOWS).verdict).toBe('ok');
+    });
+    it('대회에서 정하지 않은 조건 때문에 모르면 불일치로 보지 않는다', () => {
+      expect(judge('weather==3', FOLLOWS).verdict).toBe('dynamic');
+    });
+    it('사전 조건에 있어도 같다', () => {
+      const conditionGroups = [
+        { precondition: '', condition: 'ground_type==2' },
+        { precondition: 'is_activate_other_skill_detail==1', condition: 'phase>=2' },
+      ];
+      expect(judgeSkill(sk('', { conditionGroups }), race, 2).verdict).toBe('ng');
+    });
+    it('먼저 발동할 분기가 데이터에 없으면 판단하지 않는다', () => {
+      expect(judge(FOLLOWS).verdict).toBe('dynamic');
+    });
+  });
 });

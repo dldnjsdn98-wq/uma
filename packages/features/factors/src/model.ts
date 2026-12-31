@@ -22,25 +22,6 @@ export interface ScoredIndividual {
 /** 공략 목표 스탯(GuideTargets.stats). null = 공략 없음(코스 추정) */
 type GuideStats = Partial<Record<StatKeyName, number | null>> | null;
 
-export function scoreIndividual(
-  individual: FactorIndividual,
-  catalog: FactorCatalog,
-  profile: GoalProfile | null,
-  criteria: FactorCriteria,
-  guideStats: GuideStats = null,
-): ScoredIndividual {
-  const evaluation = evaluateIndividual(individual, {
-    catalog,
-    ctx: factorContextFromProfile(profile),
-    criteria,
-  });
-  return {
-    individual,
-    evaluation,
-    score: profile ? goalScore(evaluation.rows, profile, catalog, { guideStats }) : null,
-  };
-}
-
 /** guideStats: 목표에 맞는 공략의 목표 스탯(없으면 코스 추정) */
 export function scoreAll(
   list: readonly FactorIndividual[],
@@ -60,6 +41,14 @@ export function scoreAll(
   });
 }
 
+export const scoreIndividual = (
+  individual: FactorIndividual,
+  catalog: FactorCatalog,
+  profile: GoalProfile | null,
+  criteria: FactorCriteria,
+  guideStats: GuideStats = null,
+): ScoredIndividual => scoreAll([individual], catalog, profile, criteria, guideStats)[0]!;
+
 const STATUS_ORDER = { pass: 0, pending: 1, fail: 2 } as const;
 
 export function sortScored(
@@ -78,10 +67,6 @@ export function sortScored(
   };
   return [...list].sort(cmp[sort]);
 }
-
-/** 개체의 별 합계(목록 한 줄 요약) */
-export const totalStars = (e: FactorEvaluation) =>
-  Object.values(e.summary).reduce((n, s) => n + s.stars, 0);
 
 /** 분류 칸 문구(FAC-09): "N종 S★", 별 미확인 수는 따로. 없으면 null */
 export function categoryCell(s: CategorySummary): { text: string; unknown: number } | null {

@@ -4,6 +4,7 @@
  *   pnpm --filter @uma/tool-capture-check exec tsx src/make-training-video.ts [출력.webm] [폭]
  *
  * ffmpeg가 필요하다. 결과는 fixtures/capture/synthetic-training.webm(기본 720×1280, 프레임당 1초). 합성 기준이다.
+ * 앱 프로필은 HUD·이벤트가 실기기 배치라, 앱에 넣으면 시작·힌트·스킬 화면만 인식된다(T15 결정 기록 D6).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

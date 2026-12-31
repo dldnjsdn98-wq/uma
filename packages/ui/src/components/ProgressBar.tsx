@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useUniqueId } from './uid.ts';
 
 export interface ProgressBarProps {
   /** 0~max. 없으면 진행률을 모르는 상태(움직이는 막대) */
@@ -21,6 +22,7 @@ export function ProgressBar({
   tone = 'primary',
   markers,
 }: ProgressBarProps) {
+  const id = useUniqueId();
   const indeterminate = value === undefined;
   const at = (v: number) => (Math.min(max, Math.max(0, v)) / max) * 100;
   const pct = indeterminate ? 0 : Math.round(at(value));
@@ -37,7 +39,7 @@ export function ProgressBar({
     <div class={cls}>
       {(label || text) && (
         <div class="uma-progress__label">
-          <span>{label}</span>
+          <span id={id}>{label}</span>
           {text && <span>{text}</span>}
         </div>
       )}
@@ -49,7 +51,7 @@ export function ProgressBar({
           aria-valuemax={max}
           aria-valuenow={indeterminate ? undefined : value}
           aria-valuetext={text}
-          aria-label={typeof label === 'string' ? label : undefined}
+          aria-labelledby={label ? id : undefined}
         >
           <div class="uma-progress__bar" style={indeterminate ? undefined : { width: `${pct}%` }} />
         </div>
@@ -59,11 +61,20 @@ export function ProgressBar({
             class="uma-progress__marker"
             style={{ left: `${at(mk.value)}%` }}
             aria-hidden="true"
-          >
-            <span class="uma-progress__marker-label">{mk.label}</span>
-          </span>
+          />
         ))}
       </div>
+      {/* 이름은 한 줄에 하나씩: 기준선이 가까워도 겹치지 않는다. 자리만큼 왼쪽으로 당겨 막대 밖으로 나가지 않게 한다 */}
+      {markers?.map((mk) => (
+        <span
+          key={mk.label}
+          class="uma-progress__marker-label"
+          style={{ marginLeft: `${at(mk.value)}%`, transform: `translateX(-${at(mk.value)}%)` }}
+          aria-hidden="true"
+        >
+          {mk.label}
+        </span>
+      ))}
     </div>
   );
 }

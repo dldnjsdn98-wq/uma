@@ -2,15 +2,9 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { createMemoryBackend, type StorageBackend } from './backend.ts';
 import { createIdbBackend } from './idb.ts';
-import {
-  createMediaStore,
-  MediaError,
-  mediaBlobStore,
-  mediaInfoStore,
-  mediaThumbStore,
-  thumbDimensions,
-  type ImageCodec,
-} from './media.ts';
+import { thumbDimensions, type ImageCodec } from './image-codec.ts';
+import { createMediaStore, MediaError } from './media.ts';
+import { mediaBlobStore, mediaInfoStore, mediaThumbStore } from './media-stores.ts';
 import { createStorage } from './storage.ts';
 
 /** 테스트용 해석기: 'img:<w>x<h>' 글자를 이미지로 본다. */
@@ -64,6 +58,29 @@ describe.each(backends)('media (%s)', (_, make) => {
     });
     return { backend, storage, media };
   };
+
+  it.each([mediaBlobStore, mediaThumbStore, mediaInfoStore])(
+    '넣는 도중($name 쓰기 직전) 저장소를 되돌려도 원본 없는 정보가 남지 않는다(D458)',
+    async (store) => {
+      const { backend, storage, media } = await setup();
+      const old = await media.put(img(10, 10), { owner: 'screens:old' });
+      const snapshot = await storage.snapshot();
+      const put = backend.put.bind(backend);
+      let rolledBack = false;
+      backend.put = async (name, key, value) => {
+        if (name === store.name && !rolledBack) {
+          rolledBack = true;
+          await storage.restoreSnapshot(snapshot);
+        }
+        await put(name, key, value);
+      };
+      const info = await media.put(img(), { owner: 'folder:a' });
+      expect(rolledBack).toBe(true);
+      expect((await media.list()).map((i) => i.id).sort()).toEqual([old.id, info.id].sort());
+      expect(await (await media.get(info.id))?.text()).toBe('img:1080x2340');
+      expect(await media.thumb(info.id)).toBeTruthy();
+    },
+  );
 
   it('넣고 원본·썸네일·정보를 읽는다', async () => {
     const { media } = await setup();

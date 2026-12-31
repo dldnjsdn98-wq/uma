@@ -56,6 +56,11 @@ export const FACTOR_LIMITS = {
   imagesPerIndividual: 10,
   required: 100,
   sources: 20,
+  /** 재획득 묶음 수와 묶음당 회차 수(파일이 커지는 것을 막는 상한. 게임의 최대 회차 수가 아니다) */
+  rerolls: 100,
+  roundsPerReroll: 100,
+  /** 키운 정보의 힌트 스킬 수(FAC-12) */
+  raisingHints: 300,
 } as const;
 
 /** 자르기 비율(%). 각 변 0~90, 마주 보는 두 변 합 100 미만 */
@@ -110,7 +115,7 @@ export const FactorEntry = z.object({
 export type FactorEntry = z.infer<typeof FactorEntry>;
 
 /**
- * `factors.addIndividual` intent로 넘기는 인자. 받는 쪽이 id·확인 상태를 정한다(항상 확인 전).
+ * `factors.addIndividual` intent로 넘기는 인자. 받는 쪽이 id를 정하고, 확인 전으로 넣는다(`confirmed`만 예외).
  * 화면 인식(T04)·육성 도우미(T15)는 카드 색(colorCategory)·위치·원문을 같이 줄 수 있다.
  */
 export const FactorEntryInput = FactorEntry.pick({
@@ -120,7 +125,15 @@ export const FactorEntryInput = FactorEntry.pick({
   raw: true,
   confidence: true,
   position: true,
-}).partial({ stars: true });
+})
+  .partial({ stars: true })
+  .extend({
+    /**
+     * 보내는 쪽 화면에서 사용자가 이 줄의 이름과 별을 직접 보고 맞다고 했다. 앱이 읽은 값이나 일치도만으로 켜지 않는다.
+     * `factors.addIndividual`만 쓰고(재획득 회차는 보지 않음), 이름을 사전 이름으로 고치게 되면 확인 전으로 둔다.
+     */
+    confirmed: z.boolean().optional(),
+  });
 export type FactorEntryInput = z.infer<typeof FactorEntryInput>;
 
 /** 합성본(영수증 합치기 결과). 있으면 원본 대신 합성본 한 장으로 인식한다(FAC-02) */
@@ -152,6 +165,70 @@ export const FactorIndividual = z.object({
   updatedAt: z.string(),
 });
 export type FactorIndividual = z.infer<typeof FactorIndividual>;
+
+/** 재획득 회차 하나(FAC-11): 0 = 처음 받은 인자, n = 재획득 n */
+export const FactorRerollRound = z.object({
+  round: z.number().int().min(0).max(999),
+  factors: z.array(FactorEntry).max(FACTOR_LIMITS.factorsPerIndividual),
+  /** 결과 목록을 끝까지 읽었다. false면 '덜 읽음'이라 순서를 매기지 않는다 */
+  complete: z.boolean(),
+  /** 어디서 넣었나: 'manual' | 'capture' … */
+  source: z.string().min(1).max(40),
+  updatedAt: z.string(),
+});
+export type FactorRerollRound = z.infer<typeof FactorRerollRound>;
+
+/** 재획득 묶음(FAC-11): 육성 한 번의 처음 결과와 재획득 결과를 회차 순서로 담는다 */
+export const FactorReroll = z
+  .object({
+    id: z.string().min(1).max(80),
+    name: z.string().min(1).max(FACTOR_LIMITS.name),
+    /** 회차 오름차순. 빠진 회차가 있을 수 있고 같은 회차는 하나다 */
+    rounds: z.array(FactorRerollRound).max(FACTOR_LIMITS.roundsPerReroll),
+    /** 사용자가 게임에서 남긴 회차. 아직 정하지 않았으면 null */
+    keptRound: z.number().int().min(0).nullable(),
+    /** 남긴 회차를 등록한 개체 id(개체를 지워도 남을 수 있다) */
+    individualId: z.string().min(1).max(80).nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .refine(
+    (r) => r.rounds.every((x, i) => i === 0 || r.rounds[i - 1]!.round < x.round),
+    '회차는 겹치지 않고 순서대로여야 합니다',
+  )
+  .refine(
+    (r) => r.keptRound === null || r.rounds.some((x) => x.round === r.keptRound),
+    '남긴 회차가 묶음에 없습니다',
+  );
+export type FactorReroll = z.infer<typeof FactorReroll>;
+
+const RaisingCardId = z.string().regex(/^\d+$/).nullable();
+
+/**
+ * 개체를 키운 정보(FAC-12). 흰 인자가 어디서 왔는지 나누고 본육성과 겹치는지 볼 때 쓴다.
+ * 모르는 칸은 null이다. 개체(`FactorIndividual`)와 따로 두고, 점수·판정에는 쓰지 않는다.
+ */
+export const FactorRaisingInput = z.object({
+  /** 시나리오 id(TrainingScenario.id) */
+  scenario: z.string().min(1).max(80).nullable(),
+  /** 육성 카드 id */
+  trainee: RaisingCardId,
+  /** 서포트 카드 id 6칸 */
+  supports: z.array(RaisingCardId).length(6),
+  /** 부모 2칸: 카드 id가 아니라 인자 개체 id. 지워진 개체를 가리킬 수 있다(없음으로 본다) */
+  parents: z
+    .array(z.string().min(1).max(80).nullable())
+    .length(2)
+    .refine((p) => p[0] === null || p[0] !== p[1], '같은 개체를 부모 두 칸에 넣을 수 없습니다'),
+  /** 육성 중 힌트를 받은 스킬 id. 기록에서 왔을 때만 있다 */
+  hintSkillIds: z.array(z.string().min(1).max(40)).max(FACTOR_LIMITS.raisingHints),
+  /** 어디서 넣었나: 'manual' | 'deck' | 'training' … */
+  source: z.string().min(1).max(40),
+});
+export type FactorRaisingInput = z.infer<typeof FactorRaisingInput>;
+
+export const FactorRaising = FactorRaisingInput.extend({ updatedAt: z.string() });
+export type FactorRaising = z.infer<typeof FactorRaising>;
 
 /** 평가 기준(FAC-08). 대회·각질은 현재 목표(GoalProfile)를 쓴다 */
 export const FactorCriteria = z.object({

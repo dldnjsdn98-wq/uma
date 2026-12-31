@@ -127,6 +127,11 @@ export const Goal = z.object({
    * 없으면 normal(예전 저장값 호환)
    */
   conserveMode: z.enum(['normal', 'extreme']).optional(),
+  /**
+   * 이 목표에 쓸 공략(GuideFile.key). 같은 대회·각질에 공략이 여럿일 때 사용자가 고른 것.
+   * 없거나 맞는 공략이 아니면 앱이 고른다(`@uma/domain/guides`의 guideTargetsFor)
+   */
+  guideKey: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -215,7 +220,6 @@ export interface StatProfile {
 /** '왜 이 등급인가' 근거. 문구는 UI가 code로 만든다 */
 export type GradeReason =
   | { code: 'required-user' }
-  | { code: 'required-guide' }
   | { code: 'guide' }
   | { code: 'excluded' }
   | { code: 'banned' }
@@ -229,6 +233,12 @@ export type GradeReason =
   | { code: 'scenario' }
   /** 육성할 우마무스메(목표 주자)가 가진 고유·진화 스킬 */
   | { code: 'runner' }
+  /** 목표 주자의 고유·진화가 이 스킬을 쓴 뒤에만 발동한다(최소 '핵심'). skillIds = 그 고유·진화 */
+  | {
+      code: 'runner-trigger';
+      skillIds: readonly string[];
+      kinds: readonly ('unique' | 'evolution')[];
+    }
   | { code: 'dynamic'; keys: readonly string[] }
   | { code: 'measured'; lengths: number }
   | { code: 'estimated'; lengths: number }
@@ -288,6 +298,8 @@ export interface GoalProfile {
     target: GoalTarget;
     pace: GoalPace;
     runnerCardId: string | null;
+    /** 사용자가 고른 공략(Goal.guideKey). 고르지 않았으면 없음 */
+    guideKey?: string;
   };
   race: {
     /** 화면 이름: 대회명 또는 "한신 잔디 2200m" */

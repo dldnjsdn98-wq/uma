@@ -1,5 +1,5 @@
 /**
- * 개발용 인식 진단(설정 '개발 중 기능', T19·T04): 마지막 프레임의 화면 판정·프로필·크기·후보 탐침을 한 줄로.
+ * 개발용 인식 진단(설정 '인식 진단', T19·T04): 마지막 프레임의 화면 판정·프로필·크기·후보 탐침을 한 줄로.
  * 가져오기(T04)와 육성 도우미(T15)가 같이 쓴다. 프레임 자체는 남기지 않고 숫자·이름만 다룬다.
  */
 import type { FrameInfo, ScreenCandidate } from '@uma/vision';
@@ -28,7 +28,7 @@ const colorText = (c: readonly number[] | null) => (c ? `(${c.join(',')})` : '(�
 
 /**
  * 화면 후보 진단: "후보 owned-cards(기준) 1/3 #2 (40,40,50)≠(52,60,71) …" 맞은 비율이 높은 후보 둘까지.
- * 안 맞은 탐침마다 기대 색 ≠ 실제 평균색(탐침 자리). 보정 때 프로필의 탐침 색·위치를 고치는 근거로 쓴다.
+ * 안 맞은 탐침마다 기대 색 ≠ 실제 평균색(탐침 자리). '(가림)'은 우리 패널·버블이 덮어 판정에서 뺀 탐침이다. 보정 때 프로필의 탐침 색·위치를 고치는 근거로 쓴다.
  */
 export function candidatesText(cs: readonly ScreenCandidate[], limit = 2): string {
   return cs
@@ -36,7 +36,9 @@ export function candidatesText(cs: readonly ScreenCandidate[], limit = 2): strin
     .map((c) => {
       const misses = c.misses
         .slice(0, 3)
-        .map((m) => `#${m.index} ${colorText(m.want)}≠${colorText(m.got)}`)
+        .map(
+          (m) => `#${m.index} ${colorText(m.want)}≠${colorText(m.got)}${m.hidden ? '(가림)' : ''}`,
+        )
         .join(' ');
       return `${c.kind}(${c.origin === 'override' ? '예외' : '기준'}) ${c.hits}/${c.total}${misses ? ` ${misses}` : ''}`;
     })

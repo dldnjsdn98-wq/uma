@@ -6,7 +6,11 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 export interface ButtonProps extends Omit<JSX.HTMLAttributes<HTMLButtonElement>, 'icon' | 'size'> {
   variant?: ButtonVariant;
-  size?: 'sm' | 'md';
+  /**
+   * lg: 화면의 주요 버튼(높이 52). `block`과 함께 쓴다. 그다음 선택은 `variant="secondary" size="lg"`로
+   * 두면 테두리 없는 옅은 면이 된다
+   */
+  size?: 'sm' | 'md' | 'lg';
   icon?: IconName;
   /** 아이콘 뒤에 붙는 아이콘 */
   iconEnd?: IconName;
@@ -33,7 +37,7 @@ export function Button({
   const classes = [
     'uma-btn',
     `uma-btn--${variant}`,
-    size === 'sm' && 'uma-btn--sm',
+    size !== 'md' && `uma-btn--${size}`,
     block && 'uma-btn--block',
     cls,
   ]

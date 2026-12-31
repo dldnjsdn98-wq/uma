@@ -5,299 +5,46 @@
  * - 정렬 상위 lineageLimit(기본 300)개만 윗세대(증조·현조) 성립을 검증하고 대안 3개에서 멈춘다
  * 이 한도 안에서 찾은 후보일 뿐 전역 최적이 아니다('제한 탐색 후보안').
  */
-import {
-  AFFINITY_TERMS,
-  baseAffinity,
-  type AffinityBreakdown,
-  type AffinityIndex,
-} from '../affinity/index.ts';
-import type { AptitudeKey } from '../grades/index.ts';
+import { AFFINITY_TERMS, baseAffinity, type AffinityIndex } from '../affinity/index.ts';
 import {
   designLocks,
-  individualKey,
   matchConstraints,
-  normalizeConstraints,
   rentalConflict,
   type Constraint,
   type Locks,
 } from '../lineage/constraints.ts';
-import type { Draft } from '../lineage/draft.ts';
 import { asFailure, fail, type LineageFailure } from '../lineage/errors.ts';
-import {
-  buildLineage,
-  type IndividualSource,
-  type LineagePlan,
-  type TopEntry,
-} from '../lineage/foundations.ts';
-import { normalizeRental, type NormalizedRental, type RentalRecord } from '../lineage/rental.ts';
-import type { RentalStage } from '../lineage/ownership.ts';
-import {
-  allocateFactors,
-  canFarm,
-  classicNeeds,
-  raceTypes,
-  type LineageRace,
-} from '../lineage/targets.ts';
-import { GRADE_A } from '../grades/index.ts';
-import type { LineageCard } from '../lineage/tree.ts';
+import { buildLineage } from '../lineage/foundations.ts';
+import type { TopEntry } from '../lineage/plan.ts';
+import { allocateFactors, classicNeeds } from '../lineage/targets.ts';
+import { prepare, type Prepared } from './prepare.ts';
 import type { RequiredGroup } from './required.ts';
+import { clashes, PARENT_OF, popcount } from './slots.ts';
+import {
+  compareAlternatives,
+  DEFAULT_LIMITS,
+  type Alternative,
+  type SearchInput,
+  type SearchLimits,
+  type SearchOutcome,
+} from './types.ts';
 
-export interface SearchLimits {
-  /** 커버리지 마스크별 빔 폭 */
-  beam: number;
-  /** 윗세대 검증 상한 */
-  lineageLimit: number;
-  /** 증조·현조 후보 쌍 상한(위치마다) */
-  pairLimit: number;
-  /** 돌려줄 대안 수 */
-  alternatives: number;
-}
-export const DEFAULT_LIMITS: SearchLimits = {
-  beam: 40,
-  lineageLimit: 300,
-  pairLimit: 40,
-  alternatives: 3,
-};
-
-/** 목표 기반 목적 함수(없으면 상성만) */
-export interface SearchObjective {
-  /** 상성 가중치(빔 점수에 곱한다) */
-  affinityWeight: number;
-  /** 칸에 후보를 둘 때 가점(가중 적용, 상성 제외). 빔 순서를 정하는 어림값 */
-  slotBonus(entry: TopEntry, slot: number, top?: readonly (TopEntry | null | undefined)[]): number;
-  /**
-   * 정밀 탐색 상한용 칸 가점: 완성 가계도 평가(evaluate)에서 그 칸이 낼 수 있는 몫보다 작지 않아야 한다.
-   * 없으면 slotBonus를 쓴다
-   */
-  slotBound?(entry: TopEntry, slot: number, top?: readonly (TopEntry | null | undefined)[]): number;
-  /** 정밀 탐색 상한에 더하는 상수(칸과 무관하게 평가에 들어가는 몫) */
-  boundConstant?: number;
-  /** 완성 가계도 평가(정렬 기준 total) */
-  evaluate(
-    plan: LineagePlan,
-    top: readonly (TopEntry | null)[],
-    affinity: AffinityBreakdown,
-  ): ObjectiveScore;
-}
-export interface ObjectiveScore {
-  total: number;
-  /** skill = 도달 가능 상한 대비(0~100, 여러 출처면 넘을 수 있다), skillRaw = 전체 목표 가치 대비 기대값(0~100) */
-  parts: { affinity: number; skill: number; skillRaw: number; red: number; newTrainings: number };
-}
-
-export interface SearchInput {
-  runner: LineageCard;
-  /** 출시(또는 미출시 포함) 카드 */
-  cards: readonly LineageCard[];
-  isOwned: (cardId: string) => boolean;
-  affinity: AffinityIndex;
-  race: LineageRace;
-  /** 부모·조부모가 남길 대회용 적인자(기본: 거리) */
-  output?: AptitudeKey;
-  required?: readonly RequiredGroup[];
-  rental?: RentalRecord | null;
-  draft?: Draft;
-  /** 실제 개체(인자 평가) 후보 */
-  individuals?: readonly IndividualSource[];
-  /** 정밀 탐색이 고정하는 부분 배치(칸 → 후보 키) */
-  exactSlots?: Readonly<Record<number, string>>;
-  searchBranch?: 1 | 2;
-  limits?: Partial<SearchLimits>;
-  /** 윗세대를 넓게 검증(쌍 상한 없음 + 현조 배치 확장) */
-  expandedFoundations?: boolean;
-  objective?: SearchObjective | null;
-  shouldStop?: () => boolean;
-}
-
-export interface SkillPlacement {
-  id: string;
-  name: string;
-  slot: number;
-  /** 직계 부모: 육성 시작 계승 힌트 대상 / 조부모: 확률 계승 */
-  delivery: 'parent' | 'grandparent';
-}
-
-export interface Alternative {
-  /** #0~#6 후보 키(실제 개체 아래 칸은 '') */
-  slots: string[];
-  plan: LineagePlan;
-  score: AffinityBreakdown;
-  objective: ObjectiveScore | null;
-  skillPlacements: SkillPlacement[];
-  rentalStages: RentalStage[];
-  /** 최종 주자 의상 미보유 */
-  runnerUnowned: boolean;
-}
-
-export interface SearchScope {
-  ownedPool: number;
-  parentPool: number;
-  combinations: number;
-  beam: number;
-  lineageLimit: number;
-}
-
-export interface SearchOutcome {
-  alternatives: Alternative[];
-  interrupted: boolean;
-  error: LineageFailure | null;
-  scope?: SearchScope;
-}
-
-/** 대안 정렬: 목적 함수 → 상성 → 키 */
-export const altScore = (a: Alternative) => a.objective?.total ?? a.score.base;
-export const compareAlternatives = (a: Alternative, b: Alternative) =>
-  altScore(b) - altScore(a) ||
-  b.score.base - a.score.base ||
-  a.slots.join().localeCompare(b.slots.join());
-
-/** 내부: 탐색 준비물(정밀 탐색도 같은 것을 쓴다) */
-export interface Prepared {
-  runner: TopEntry;
-  pool: TopEntry[];
-  groups: readonly RequiredGroup[];
-  fullMask: number;
-  rental: NormalizedRental | null;
-  constraints: Constraint[];
-  hasConstraints: boolean;
-  fixedDesign: Locks;
-  mixedFactors: boolean;
-  output: AptitudeKey;
-  owned: (e: TopEntry) => boolean;
-  mask: (e: TopEntry) => number;
-  /** 부모 칸 적인자 용량 검사 */
-  parentCapacity: (e: TopEntry) => boolean;
-  eligible: (e: TopEntry) => boolean;
-  confirmedKeys: Set<string>;
-}
-
-export function prepare(input: SearchInput): { prepared: Prepared } | { error: LineageFailure } {
-  const { runner, cards, affinity, race, isOwned } = input;
-  const output = input.output ?? raceTypes(race)[1];
-  if (!raceTypes(race).includes(output)) return { error: fail('output-off-race') };
-  const byId = new Map(cards.map((c) => [c.id, c]));
-  const groups = input.required ?? [];
-  let rental: NormalizedRental | null;
-  let constraints: Constraint[];
-  try {
-    rental = normalizeRental(input.rental, (id) => byId.get(id));
-    constraints = normalizeConstraints(input.draft ?? [], (id) => byId.has(id));
-  } catch (e) {
-    return { error: asFailure(e) };
-  }
-  let fixedDesign: Locks;
-  try {
-    fixedDesign = designLocks(constraints.filter((n) => n.mode === 'auto' || n.mode === 'exact'));
-  } catch (e) {
-    return { error: asFailure(e) };
-  }
-  const conflict = rentalConflict(fixedDesign, rental?.locks);
-  if (conflict !== null) return { error: fail('rental-conflict', { index: conflict }) };
-  for (const [k, n] of Object.entries({ ...fixedDesign, ...rental?.locks })) {
-    const c = n.cardId ? byId.get(n.cardId) : undefined;
-    if (Number(k) >= 7 && c && c.aptitudes.turf < GRADE_A)
-      return { error: fail('seed-turf', { index: Number(k) }) };
-  }
-  const mixedFactors = constraints.some((n) => n.factorLocked);
-  const types = mixedFactors ? raceTypes(race) : [output];
-  const confirmedKeys = new Set(
-    rental?.confirmed
-      ? Object.entries(rental.locks)
-          .filter(([i]) => Number(i) <= 6)
-          .map(([, n]) => n.cardId!)
-      : [],
-  );
-  const farmCache = new Map<string, boolean>();
-  const eligibleCard = (c: LineageCard) => {
-    let v = farmCache.get(c.id);
-    if (v === undefined) {
-      v = types.some((t) => canFarm(c, t)) && affinity.known(c.characterId);
-      farmCache.set(c.id, v);
-    }
-    return v;
-  };
-  const outputFactors = [
-    { type: output, stars: 3 },
-    { type: output, stars: 3 },
-  ];
-  const capCache = new Map<string, boolean>();
-  const parentCapacity = (e: TopEntry) => {
-    if (e.individual || mixedFactors) return true;
-    let v = capCache.get(e.card.id);
-    if (v === undefined) {
-      v = allocateFactors(classicNeeds(e.card, output), 4, outputFactors, output) !== null;
-      capCache.set(e.card.id, v);
-    }
-    return v;
-  };
-  const eligible = (e: TopEntry) => !!e.individual || eligibleCard(e.card);
-  const pool: TopEntry[] = cards
-    .filter(
-      (c) => c.characterId !== runner.characterId && (eligibleCard(c) || confirmedKeys.has(c.id)),
-    )
-    .map((c) => ({ card: c, key: c.id }));
-  for (const ind of input.individuals ?? []) {
-    const card = byId.get(ind.cardId);
-    if (card && card.characterId !== runner.characterId)
-      pool.push({ card, key: individualKey(ind.id), individual: ind });
-  }
-  pool.sort((a, b) => a.key.localeCompare(b.key));
-  for (const g of groups)
-    if (!pool.some((e) => g.cards.includes(e.card.id)))
-      return { error: fail('required-unplaceable', { name: g.name }) };
-  const maskCache = new Map<string, number>();
-  const mask = (e: TopEntry) => {
-    let m = maskCache.get(e.card.id);
-    if (m === undefined) {
-      m = groups.reduce((acc, g, i) => acc | (g.cards.includes(e.card.id) ? 1 << i : 0), 0);
-      maskCache.set(e.card.id, m);
-    }
-    return m;
-  };
-  return {
-    prepared: {
-      runner: { card: runner, key: runner.id },
-      pool,
-      groups,
-      fullMask: (1 << groups.length) - 1,
-      rental,
-      constraints,
-      hasConstraints: constraints.some((n) => n.index > 0 && n.index <= 6 && n.mode !== 'auto'),
-      fixedDesign,
-      mixedFactors,
-      output,
-      owned: (e) => !!e.individual || isOwned(e.card.id),
-      mask,
-      parentCapacity,
-      eligible,
-      confirmedKeys,
-    },
-  };
-}
-
-export const popcount = (m: number) => {
-  let n = 0;
-  while (m) {
-    m &= m - 1;
-    n++;
-  }
-  return n;
-};
 /** 칸 s를 채울 때 새로 확정되는 7항(빔 순서 1→6 기준) */
 const TERMS_AT: readonly (readonly (readonly number[])[])[] = [0, 1, 2, 3, 4, 5, 6].map((s) =>
   AFFINITY_TERMS.filter((t) => Math.max(...t) === s),
 );
 const ORDER = [1, 2, 3, 4, 5, 6] as const;
-/** 칸 → 그 칸을 계승원으로 쓰는 육성 / 형제 칸(부모·조부모 6칸) */
-export const PARENT_OF = [-1, 0, 0, 1, 1, 2, 2];
-export const SIBLING_OF = [-1, -1, 1, -1, 3, -1, 5];
+
+type Nodes = readonly (TopEntry | null)[];
 
 interface Beam {
-  nodes: (TopEntry | null)[];
+  nodes: Nodes;
   mask: number;
   score: number;
   key: string;
 }
+const byScore = (a: Beam, b: Beam) =>
+  b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
 /** 7칸 기본 상성(실제 개체 아래 칸은 미확정) */
 export const topAffinity = (top: readonly (TopEntry | null)[], affinity: AffinityIndex) =>
@@ -305,6 +52,17 @@ export const topAffinity = (top: readonly (TopEntry | null)[], affinity: Affinit
     top.slice(0, 7).map((e) => e?.card.characterId ?? null),
     affinity,
   );
+
+const failed = (error: LineageFailure): SearchOutcome => ({
+  alternatives: [],
+  error,
+  interrupted: false,
+});
+const stoppedOutcome = (): SearchOutcome => ({
+  alternatives: [],
+  error: fail('interrupted'),
+  interrupted: true,
+});
 
 /**
  * 빔 서치(분기 하나). 진입점은 searchPlans.
@@ -315,18 +73,78 @@ function* searchBranchSteps(
   p: Prepared,
   branch: 1 | 2,
 ): Generator<null, SearchOutcome> {
-  const limits = { ...DEFAULT_LIMITS, ...input.limits };
   const stop = input.shouldStop ?? (() => false);
-  const interrupted = (): SearchOutcome => ({
-    alternatives: [],
-    error: fail('interrupted'),
-    interrupted: true,
-  });
-  if (stop()) return interrupted();
-  const { rental, pool, owned, fullMask, groups } = p;
-  const aff = input.affinity;
-  const obj = input.objective ?? null;
-  const wA = obj?.affinityWeight ?? 1;
+  if (stop()) return stoppedOutcome();
+  const run: BranchRun = {
+    input,
+    p,
+    branch,
+    limits: { ...DEFAULT_LIMITS, ...input.limits },
+    stop,
+    bonus: cachedBonus(input),
+    combinations: 0,
+  };
+  const rules = slotRules(input, p, branch);
+  if ('error' in rules) return failed(rules.error);
+  let beams: Beam[] = [{ nodes: [p.runner], mask: 0, score: 0, key: '' }];
+  for (const slot of ORDER) {
+    if (stop()) return stoppedOutcome();
+    const next = yield* fillSlot(run, rules, beams, slot);
+    if (!next) return stoppedOutcome();
+    if (!next.length) return failed(fail('beam-empty'));
+    beams = next;
+  }
+  return yield* validateBeams(run, beams.sort(byScore));
+}
+
+/** 분기 하나를 도는 동안 함께 쓰는 값 */
+interface BranchRun {
+  input: SearchInput;
+  p: Prepared;
+  branch: 1 | 2;
+  limits: SearchLimits;
+  stop: () => boolean;
+  /** 칸 가점 */
+  bonus: (e: TopEntry, slot: number, nodes: Nodes) => number;
+  /** 살펴본 조합 수 */
+  combinations: number;
+}
+
+/** 칸 가점은 주자와 (조부모 칸이면) 그 부모에 따라 달라진다(상성 배율) */
+function cachedBonus({ objective }: SearchInput): BranchRun['bonus'] {
+  if (!objective) return () => 0;
+  const cache = new Map<string, number>();
+  return (e, slot, nodes) => {
+    const k = e.key + '@' + slot + (slot >= 3 ? '@' + (nodes[PARENT_OF[slot]!]?.key ?? '') : '');
+    let v = cache.get(k);
+    if (v === undefined) {
+      v = objective.slotBonus(e, slot, nodes);
+      cache.set(k, v);
+    }
+    return v;
+  };
+}
+
+/** 칸별 배치 규칙(고정·보유·필수 계승기) */
+interface SlotRules {
+  /** 고정된 칸 → 후보 키 */
+  fixed: Readonly<Record<number, string>>;
+  /** 직접 육성하는 계통: [부모, 조부모, 조부모] */
+  selfSlots: readonly number[];
+  /** 대여가 조부모 칸이라 보유해야 하는 [부모, 다른 조부모] */
+  stageOwned: readonly number[];
+  /** 부모 고정 필수 계승기 */
+  parentGroups: readonly RequiredGroup[];
+  isConfirmedFixed: (e: TopEntry, slot: number) => boolean;
+  allowedAt: (e: TopEntry, slot: number) => boolean;
+}
+
+function slotRules(
+  input: SearchInput,
+  p: Prepared,
+  branch: 1 | 2,
+): SlotRules | { error: LineageFailure } {
+  const { rental, pool, owned } = p;
   const selfSlots = (rental?.selfBranch ?? branch) === 2 ? [2, 5, 6] : [1, 3, 4];
   const fixed: Record<number, string> = {};
   for (const [i, n] of Object.entries(rental?.locks ?? {}))
@@ -334,15 +152,13 @@ function* searchBranchSteps(
   for (const [i, n] of Object.entries(p.fixedDesign))
     if (Number(i) <= 6 && n.key) fixed[Number(i)] = n.key;
   for (const [i, k] of Object.entries(input.exactSlots ?? {})) {
-    if (fixed[Number(i)] && fixed[Number(i)] !== k)
-      return { alternatives: [], error: fail('precise-slot-conflict'), interrupted: false };
+    if (fixed[Number(i)] && fixed[Number(i)] !== k) return { error: fail('precise-slot-conflict') };
     fixed[Number(i)] = k;
   }
   const stageOwned =
     rental && rental.position > 2
       ? [rental.branch, rental.position % 2 ? rental.position + 1 : rental.position - 1]
       : [];
-  const parentGroups = groups.filter((g) => g.parentFixed);
   const isConfirmedFixed = (e: TopEntry, slot: number) =>
     !!rental?.confirmed && fixed[slot] === e.key;
   const allowedAt = (e: TopEntry, slot: number) =>
@@ -350,9 +166,9 @@ function* searchBranchSteps(
     (!fixed[slot] || e.key === fixed[slot]) &&
     (p.eligible(e) || isConfirmedFixed(e, slot)) &&
     (slot > 2 || isConfirmedFixed(e, slot) || p.parentCapacity(e));
-  if (
-    parentGroups.length &&
-    !pool.some(
+  const parentGroups = p.groups.filter((g) => g.parentFixed);
+  const pinnable = () =>
+    pool.some(
       (a) =>
         allowedAt(a, 1) &&
         pool.some(
@@ -361,224 +177,222 @@ function* searchBranchSteps(
             a.card.characterId !== b.card.characterId &&
             parentGroups.every((g) => [a, b].some((c) => g.cards.includes(c.card.id))),
         ),
-    )
-  )
-    return { alternatives: [], error: fail('pin-conflict'), interrupted: false };
+    );
+  if (parentGroups.length && !pinnable()) return { error: fail('pin-conflict') };
+  return { fixed, selfSlots, stageOwned, parentGroups, isConfirmedFixed, allowedAt };
+}
 
-  const charOf = (e: TopEntry | null | undefined) => e?.card.characterId;
-  const bonusCache = new Map<string, number>();
-  // 칸 가점은 주자와 (조부모 칸이면) 그 부모에 따라 달라진다(상성 배율)
-  const bonus = (e: TopEntry, slot: number, nodes: readonly (TopEntry | null)[]) => {
-    if (!obj) return 0;
-    const k = e.key + '@' + slot + (slot >= 3 ? '@' + (nodes[PARENT_OF[slot]!]?.key ?? '') : '');
-    let v = bonusCache.get(k);
-    if (v === undefined) {
-      v = obj.slotBonus(e, slot, nodes);
-      bonusCache.set(k, v);
+/** 빔마다 칸 하나를 채워 다음 빔을 만든다(커버리지 마스크별로 limits.beam개). 중단되면 null */
+function* fillSlot(
+  run: BranchRun,
+  rules: SlotRules,
+  beams: readonly Beam[],
+  slot: number,
+): Generator<null, Beam[] | null> {
+  const { p, limits, stop, bonus } = run;
+  const { affinity, objective } = run.input;
+  const affinityWeight = objective?.affinityWeight ?? 1;
+  const candidates = p.pool.filter((e) => rules.allowedAt(e, slot));
+  const buckets = new Map<number, Beam[]>();
+  const push = (item: Beam) => {
+    let bucket = buckets.get(item.mask);
+    if (!bucket) buckets.set(item.mask, (bucket = []));
+    bucket.push(item);
+    if (bucket.length > limits.beam * 2) {
+      bucket.sort(byScore);
+      bucket.length = limits.beam;
     }
-    return v;
   };
-  const used = new Set<string>();
-  let beams: Beam[] = [{ nodes: [p.runner], mask: 0, score: 0, key: '' }];
-  let combinations = 0;
-  const byScore = (a: Beam, b: Beam) =>
-    b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
-  for (let step = 0; step < ORDER.length; step++) {
-    if (stop()) return interrupted();
-    const slot = ORDER[step]!;
-    const candidates = pool.filter((e) => allowedAt(e, slot));
-    const buckets = new Map<number, Beam[]>();
-    const push = (item: Beam) => {
-      let bucket = buckets.get(item.mask);
-      if (!bucket) buckets.set(item.mask, (bucket = []));
-      bucket.push(item);
-      if (bucket.length > limits.beam * 2) {
-        bucket.sort(byScore);
-        bucket.length = limits.beam;
-      }
-    };
-    for (const beam of beams) {
-      const parentEntry = beam.nodes[PARENT_OF[slot]!];
-      // 실제 개체 아래 조부모 칸: 이미 끝난 육성이라 비워 둔다
-      if (slot >= 3 && parentEntry?.individual) {
-        const nodes = beam.nodes.slice();
-        nodes[slot] = null;
-        if (
-          fixed[slot] ||
-          (p.hasConstraints &&
-            !matchConstraints(
-              nodes.map((n) => n?.key),
-              p.constraints,
-            ))
-        )
-          continue;
+  for (const beam of beams) {
+    const parent = beam.nodes[PARENT_OF[slot]!];
+    // 실제 개체 아래 조부모 칸: 이미 끝난 육성이라 비워 둔다
+    if (slot >= 3 && parent?.individual) {
+      const nodes = beam.nodes.slice();
+      nodes[slot] = null;
+      if (!rules.fixed[slot] && meetsConstraints(p, nodes))
         push({ ...beam, nodes, key: beam.key + ',' });
-        continue;
-      }
-      for (const c of candidates) {
-        combinations++;
-        if ((combinations & 255) === 0) {
-          yield null;
-          if (stop()) return interrupted();
-        }
-        const sibling = SIBLING_OF[slot]!;
-        if (
-          c.card.characterId === charOf(parentEntry) ||
-          (sibling > 0 && c.card.characterId === charOf(beam.nodes[sibling]))
-        )
-          continue;
-        if (c.individual) {
-          // 같은 개체를 두 칸에 둘 수 없다
-          if (beam.nodes.some((n) => n?.key === c.key)) continue;
-        }
-        const mask = beam.mask | p.mask(c);
-        if (popcount(fullMask ^ mask) > 5 - step) continue;
-        const nodes = beam.nodes.slice();
-        nodes[slot] = c;
-        if (
-          p.hasConstraints &&
-          !matchConstraints(
-            nodes.map((n) => n?.key),
-            p.constraints,
-          )
-        )
-          continue;
-        if (slot === 4 || slot === 6) {
-          const pi = slot === 4 ? 1 : 2;
-          const pe = nodes[pi]!;
-          if (!individualGpFits(pe, nodes[slot - 1]!, c, p, isConfirmedFixed(pe, pi))) continue;
-          if (
-            (pi === selfSlots[0] || stageOwned.includes(pi)) &&
-            owned(pe) &&
-            rental?.position !== pi &&
-            ![slot - 1, slot].some((i) => nodes[i] && owned(nodes[i]!) && rental?.position !== i)
-          )
-            continue;
-        }
-        if (
-          slot <= 2 &&
-          parentGroups.filter(
-            (g) => ![nodes[1], nodes[2]].some((n) => n && g.cards.includes(n.card.id)),
-          ).length >
-            2 - slot
-        )
-          continue;
-        const selfP = nodes[selfSlots[0]!];
-        if (
-          !selfP?.individual &&
-          selfSlots.slice(1).every((i) => nodes[i]) &&
-          !selfSlots.slice(1).some((i) => owned(nodes[i]!))
-        )
-          continue;
-        let gained = 0;
-        for (const t of TERMS_AT[slot]!) {
-          if (!t.every((i) => nodes[i])) continue;
-          gained += aff.score(t.map((i) => nodes[i]!.card.characterId)) ?? 0;
-        }
-        push({
-          nodes,
-          mask,
-          score: beam.score + wA * gained + bonus(c, slot, nodes),
-          key: beam.key ? beam.key + ',' + c.key : c.key,
-        });
-      }
+      continue;
     }
-    beams = [...buckets.values()].flatMap((b) => b.sort(byScore).slice(0, limits.beam));
-    if (!beams.length) return { alternatives: [], error: fail('beam-empty'), interrupted: false };
+    for (const c of candidates) {
+      run.combinations++;
+      if ((run.combinations & 255) === 0) {
+        yield null;
+        if (stop()) return null;
+      }
+      if (clashes(beam.nodes, c, slot)) continue;
+      const mask = beam.mask | p.mask(c);
+      // 남은 칸(6 - slot)으로 필수 계승기를 다 채울 수 없다
+      if (popcount(p.fullMask ^ mask) > 6 - slot) continue;
+      const nodes = beam.nodes.slice();
+      nodes[slot] = c;
+      if (!meetsConstraints(p, nodes) || !meetsBranchRules(p, rules, nodes, slot)) continue;
+      let gained = 0;
+      for (const t of TERMS_AT[slot]!) {
+        if (!t.every((i) => nodes[i])) continue;
+        gained += affinity.score(t.map((i) => nodes[i]!.card.characterId)) ?? 0;
+      }
+      push({
+        nodes,
+        mask,
+        score: beam.score + affinityWeight * gained + bonus(c, slot, nodes),
+        key: beam.key ? beam.key + ',' + c.key : c.key,
+      });
+    }
   }
+  return [...buckets.values()].flatMap((b) => b.sort(byScore).slice(0, limits.beam));
+}
 
-  beams.sort(byScore);
+const meetsConstraints = (p: Prepared, nodes: Nodes) =>
+  !p.hasConstraints ||
+  !!matchConstraints(
+    nodes.map((n) => n?.key),
+    p.constraints,
+  );
+
+/** slot까지 채운 배치가 계통 규칙(부모 보정·보유 조부모·부모 고정 계승기)을 지키는지 */
+function meetsBranchRules(p: Prepared, rules: SlotRules, nodes: Nodes, slot: number): boolean {
+  const { selfSlots, stageOwned, parentGroups } = rules;
+  const { owned, rental } = p;
+  // 한 계통의 두 조부모가 정해졌다
+  if (slot === 4 || slot === 6) {
+    const pi = PARENT_OF[slot]!;
+    const parent = nodes[pi]!;
+    if (
+      !individualGpFits(
+        parent,
+        nodes[slot - 1]!,
+        nodes[slot]!,
+        p,
+        rules.isConfirmedFixed(parent, pi),
+      )
+    )
+      return false;
+    if (
+      (pi === selfSlots[0] || stageOwned.includes(pi)) &&
+      owned(parent) &&
+      rental?.position !== pi &&
+      ![slot - 1, slot].some((i) => nodes[i] && owned(nodes[i]) && rental?.position !== i)
+    )
+      return false;
+  }
+  if (slot <= 2) {
+    const unmet = parentGroups.filter(
+      (g) => ![nodes[1], nodes[2]].some((n) => n && g.cards.includes(n.card.id)),
+    );
+    if (unmet.length > 2 - slot) return false;
+  }
+  const [selfParent, ...selfGps] = selfSlots;
+  return (
+    !!nodes[selfParent!]?.individual ||
+    !selfGps.every((i) => nodes[i]) ||
+    selfGps.some((i) => owned(nodes[i]!))
+  );
+}
+
+/** 점수 순으로 윗세대가 성립하는지 검증해 대안을 모은다 */
+function* validateBeams(run: BranchRun, beams: readonly Beam[]): Generator<null, SearchOutcome> {
+  const { p, limits, stop } = run;
   const alternatives: Alternative[] = [];
+  const used = new Set<string>();
   let lastFailure: LineageFailure | null = null;
-  let wasInterrupted = false;
+  let interrupted = false;
   for (const beam of beams.slice(0, limits.lineageLimit)) {
     yield null;
     if (stop()) {
-      wasInterrupted = true;
+      interrupted = true;
       break;
     }
-    const nodes = beam.nodes;
-    if (beam.mask !== fullMask || !validPedigree(nodes)) continue;
-    const keys = nodes.map((n) => n?.key ?? null);
-    const slotsKey = keys.map((k) => k ?? '').join(',');
+    if (beam.mask !== p.fullMask || !validPedigree(beam.nodes)) continue;
+    const slots = beam.nodes.map((n) => n?.key ?? '');
+    const slotsKey = slots.join(',');
     if (used.has(slotsKey)) continue;
-    const matches = matchConstraints(keys, p.constraints, true);
-    if (!matches) continue;
-    let locks: Locks;
-    try {
-      locks = designLocks(p.constraints, matches);
-    } catch (e) {
-      lastFailure = asFailure(e);
-      continue;
-    }
-    const lockConflict = rentalConflict(locks, rental?.locks);
-    if (lockConflict !== null) {
-      lastFailure = fail('rental-conflict', { index: lockConflict });
-      continue;
-    }
-    const built = buildLineage({
-      top: nodes,
-      cards: input.cards,
-      isOwned: input.isOwned,
-      race: input.race,
-      output: p.output,
-      affinity: aff,
-      rental,
-      locks,
-      preferredBranch: input.searchBranch ?? branch,
-      control: {
-        pairLimit: input.expandedFoundations ? Infinity : limits.pairLimit,
-        expandFactors: Boolean(input.expandedFoundations),
-        shouldStop: input.shouldStop,
-      },
-    });
-    if ('error' in built) {
-      if (built.interrupted) {
-        wasInterrupted = true;
+    const r = completeBeam(run, beam.nodes, slots);
+    if (!r) continue;
+    if ('error' in r) {
+      if (r.interrupted) {
+        interrupted = true;
         break;
       }
-      lastFailure = built.error;
+      lastFailure = r.error;
       continue;
     }
-    const plan = built.plan;
-    const instanceAt = slotInstances(p.constraints, matches);
-    for (const n of plan.nodes) n.instanceId = instanceAt.get(n.index) ?? `generated-${n.index}`;
     used.add(slotsKey);
-    const score = topAffinity(nodes, aff);
-    alternatives.push({
-      slots: keys.map((k) => k ?? ''),
+    alternatives.push(r.alternative);
+    if (alternatives.length === limits.alternatives) break;
+  }
+  return {
+    alternatives,
+    interrupted,
+    error: alternatives.length
+      ? null
+      : interrupted
+        ? fail('interrupted')
+        : (lastFailure ?? fail('no-feasible')),
+    scope: {
+      ownedPool: p.pool.filter(p.owned).length,
+      parentPool: p.pool.length,
+      combinations: run.combinations,
+      beam: limits.beam,
+      lineageLimit: limits.lineageLimit,
+    },
+  };
+}
+
+/** 7칸 배치 하나에 윗세대를 붙여 대안으로 만든다. 고정 개체를 짝지을 수 없으면 null */
+function completeBeam(
+  { input, p, branch, limits }: BranchRun,
+  nodes: Nodes,
+  slots: string[],
+): { alternative: Alternative } | { error: LineageFailure; interrupted?: boolean } | null {
+  const matches = matchConstraints(
+    nodes.map((n) => n?.key ?? null),
+    p.constraints,
+    true,
+  );
+  if (!matches) return null;
+  let locks: Locks;
+  try {
+    locks = designLocks(p.constraints, matches);
+  } catch (e) {
+    return { error: asFailure(e) };
+  }
+  const conflict = rentalConflict(locks, p.rental?.locks);
+  if (conflict !== null) return { error: fail('rental-conflict', { index: conflict }) };
+  const built = buildLineage({
+    top: nodes,
+    cards: input.cards,
+    isOwned: input.isOwned,
+    race: input.race,
+    output: p.output,
+    affinity: input.affinity,
+    rental: p.rental,
+    locks,
+    preferredBranch: input.searchBranch ?? branch,
+    control: {
+      pairLimit: input.expandedFoundations ? Infinity : limits.pairLimit,
+      expandFactors: Boolean(input.expandedFoundations),
+      shouldStop: input.shouldStop,
+    },
+  });
+  if ('error' in built) return built;
+  const { plan } = built;
+  const instanceAt = slotInstances(p.constraints, matches);
+  for (const n of plan.nodes) n.instanceId = instanceAt.get(n.index) ?? `generated-${n.index}`;
+  const score = topAffinity(nodes, input.affinity);
+  return {
+    alternative: {
+      slots,
       plan,
       score,
-      objective: obj ? obj.evaluate(plan, nodes, score) : null,
-      skillPlacements: groups.map((g) => {
-        const slot = keys.findIndex(
-          (_, i) =>
-            i > 0 &&
-            (!g.parentFixed || i <= 2) &&
-            !!nodes[i] &&
-            g.cards.includes(nodes[i]!.card.id),
+      objective: input.objective?.evaluate(plan, nodes, score) ?? null,
+      skillPlacements: p.groups.map((g) => {
+        const slot = nodes.findIndex(
+          (n, i) => i > 0 && (!g.parentFixed || i <= 2) && !!n && g.cards.includes(n.card.id),
         );
         return { id: g.id, name: g.name, slot, delivery: slot < 3 ? 'parent' : 'grandparent' };
       }),
       rentalStages: plan.rentalStages,
       runnerUnowned: !input.isOwned(input.runner.id),
-    });
-    if (alternatives.length === limits.alternatives) break;
-  }
-  return {
-    alternatives,
-    interrupted: wasInterrupted,
-    error: alternatives.length
-      ? null
-      : wasInterrupted
-        ? fail('interrupted')
-        : (lastFailure ?? fail('no-feasible')),
-    scope: {
-      ownedPool: pool.filter(owned).length,
-      parentPool: pool.length,
-      combinations,
-      beam: limits.beam,
-      lineageLimit: limits.lineageLimit,
     },
   };
 }
@@ -624,10 +438,9 @@ export function validPedigree(nodes: readonly (TopEntry | null | undefined)[]): 
  * 빠른 탐색. 대여 이력이 없고 분기를 정하지 않으면 자가 계통 1·2를 각각 돌려 합친다.
  */
 export function searchPlans(input: SearchInput): SearchOutcome {
-  if (input.shouldStop?.())
-    return { alternatives: [], error: fail('interrupted'), interrupted: true };
+  if (input.shouldStop?.()) return stoppedOutcome();
   const r = prepare(input);
-  if ('error' in r) return { alternatives: [], error: r.error, interrupted: false };
+  if ('error' in r) return failed(r.error);
   return searchPrepared(input, r.prepared);
 }
 

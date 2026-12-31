@@ -1,0 +1,447 @@
+`1-화면-인식.txt`
+기준: main `76c53102` (2026-12-25)
+
+## A. 결함
+
+### 1. 서포트 상세 화면에서 OCR로 카드를 확정해도 ORB 1위 inlier가 40을 넘으면 틀린 카드가 대표로 남고 `byId` 색인이 오염됨
+- **심각도**: 높음 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/support-detail.ts:144-151`, `packages/capture/src/recognizers/candidates.ts:158-168`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/support-detail.ts:144-151
+const c = store.byTopId(decided.id) ?? (await store.add(decided.id, art, info.id, ctx));
+if (group) store.merge(c, group);
+else c.seen++;
+// 글자가 카드를 정했으면 확인된 것으로(만점), 캐릭터로 좁혔으면 그림 1위보다 하나 위로
+if (decided.source === 'both' || decided.source === 'text')
+  store.promote(c, decided.id, store.full);
+else if (decided.source === 'narrowed')
+  store.promote(c, decided.id, Math.max(...c.hits.values()) + 1);
+```
+```ts
+// packages/capture/src/recognizers/candidates.ts:158-168
+merge(c, g) {
+  const before = topId(c);
+  for (const h of g.hits) c.hits.set(h.id, Math.max(c.hits.get(h.id) ?? 0, h.count));
+  c.seen++;
+  const after = topId(c);
+  if (after !== before) {
+    if (byId.get(before) === c) byId.delete(before);
+    // 이미 그 id를 대표로 가진 다른 후보가 있으면 그 후보를 남긴다
+    if (!byId.has(after)) byId.set(after, c);
+  }
+},
+```
+- **재현 예**:
+  - `store.full === 40`(`candidates.ts:111`)인 서포트 인식에서, 같은 캐릭터의 다른 SSR 카드 `B`의 상세 화면을 처음 연다(`byTopId('B') === undefined`).
+  - 그림 대조가 `orb = [{ id: 'A', count: 45 }, { id: 'B', count: 25 }]`를 반환한다. `isSure(orb)`(`support-detail.ts:100-101`)는 `25 * 2 <= 45`가 거짓이라 `false`가 되고, OCR이 칭호·이름을 읽어 `crossCheck`가 `{ id: 'B', source: 'text' }`를 돌려준다.
+  - `store.add('B', ...)`가 빈 `hits`로 `c`를 만들고 `byId.set('B', c)`를 넣는다 → `store.merge(c, group)`이 `A: 45, B: 25`를 넣고 `before = ''`, `after = 'A'`로 `byId.set('A', c)`까지 등록한다(`'B' => c`도 지워지지 않음) → `store.promote(c, 'B', 40)`이 `B`를 `40`으로 올리지만 `A`(45)보다 작다.
+  - **기대값**: OCR로 확정한 `B`가 `alternatives[0]`이 되고 `byId`에는 `'B'`만 `c`를 가리켜야 한다.
+  - **실제값**: `alternatives[0]`이 `{ id: 'A', count: 45, score: 1 }`로 틀린 카드 `A`가 대표 후보로 나가고, 이후 실제 `A`의 상세 화면을 열면 `byTopId('A')`가 `B`의 후보 `c`를 돌려줘 두 카드의 돌파 표까지 섞인다.
+- **고칠 방향**: `both`·`text` 승격 시 `Math.max(store.full, Math.max(0, ...c.hits.values()) + 1)`로 올리고, `store.add` 직후 `merge`가 임시 1위 키를 `byId`에 남기지 않도록 최종 대표 id로 `byId`를 정리한다.
+
+### 2. 오버레이가 구별 탐침을 덮었을 때 `best.hidden > 0`만 검사해 다른 화면으로 오판함
+- **심각도**: 높음 / **확신**: 높음
+- **위치**: `packages/vision/src/screen.ts:273-288`
+- **인용**:
+```ts
+// packages/vision/src/screen.ts:280-288
+    matchedKinds.add(layout.kind);
+    const score = n * 1000 + exact;
+    if (!best || score > best.score)
+      best = { layout, score, hidden: layout.probes.length - probes.length };
+  }
+  // 이긴 화면의 탐침 일부가 가렸고 다른 종류의 화면도 남은 탐침이 모두 맞으면, 가른 지점이 가려졌을 수 있다:
+  // 정하지 않는다(APK 109: 패널을 연 채 서포트 목록을 보유 목록으로 오판 — 두 화면은 제목 띠 탐침 하나만 다르다)
+  if (best && best.hidden > 0 && [...matchedKinds].some((k) => k !== best!.layout.kind))
+    return { kind: 'other', layout: null, score: 0 };
+```
+- **재현 예**:
+  - `profile.screens`에 레이아웃 `A`(탐침 `[P1, P2]`)가 앞에, 더 구체적인 레이아웃 `B`(탐침 `[P1, P2, P3]`, P3가 두 화면을 가르는 탐침)가 뒤에 있는 상태에서 실제 화면은 `B`이고 오버레이가 `P3`만 덮었다(예: `owned-cards` vs `support-list` 또는 `training-hud` vs `training-hint`).
+  - `A`: 2개 모두 보이고 맞아 `best = { A, score: 2002, hidden: 0 }`, `matchedKinds = {A}`.
+  - `B`: `P3`가 가려 `probes.length = 2`, `hidden = 1`, `score = 2002`, `matchedKinds = {A, B}`. `2002 > 2002`가 거짓이라 `best`는 `A`(`hidden: 0`)로 남는다.
+  - (`A`가 3탐침 `hidden=0`, `B`가 4탐침 중 2개 가림 `hidden=2`인 경우에도 `best`는 `A`(`hidden: 0`)가 된다.)
+  - **기대값**: 구별 탐침이 가려 두 화면 종류가 모두 남은 탐침을 통과했으므로 `'other'`를 반환해야 한다(`profile.screens`에서 `B`가 앞이면 실제로 `'other'`가 나온다).
+  - **실제값**: 287줄의 `best.hidden > 0`이 거짓이 되어 `B` 화면을 `A`로 오판한다.
+- **고칠 방향**: `best.hidden > 0` 대신 `matchedKinds`에 포함된(남은 탐침이 모두 맞은) 레이아웃 중 하나라도 `hidden > 0`이 있었는지(`anyHidden`)를 기록해 `anyHidden && matchedKinds.size > 1`이면 `'other'`를 반환한다.
+
+### 3. 서포트 상세 화면의 돌파 읽기가 `info.occlusions`를 확인하지 않아 패널에 가린 0돌 2표가 기존 돌파를 덮어씀
+- **심각도**: 높음 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/support-detail.ts:152-156`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/support-detail.ts:152-156
+if (layout.limitBreak) {
+  const [read] = await ctx.analyzer.limitBreaks(info.id, [art], layout.limitBreak, 0.08);
+  // 상세 화면은 크고 또렷하므로 두 표
+  if (read && read.value !== null) store.vote(c, read.value, 2);
+}
+```
+- **재현 예**:
+  - 서포트 목록에서 카드 `X`를 1회 읽어 `c.lbVotes = [3]`(3돌)인 상태에서 사용자가 카드 `X` 상세 화면을 열었고, 우리 패널(밝은 회색/흰 바탕)이 카드 그림 아래쪽 마름모 줄을 덮고 위쪽 그림·이름은 보인다.
+  - `checkArt`는 가린 칸을 빼고 비교하므로 새 카드로 통과하고 `identify`가 카드 `X`를 정상 인식한다.
+  - 152~156줄은 `card-list.ts:349-350`과 달리 `info.occlusions` 검사가 없어 `limitBreaks`가 패널 바탕을 꺼진 마름모 4개(`0`)로 읽고 `store.vote(c, 0, 2)`로 2표를 추가해 `c.lbVotes = [3, 0, 0]`이 된다.
+  - `limitBreakVote([3, 0, 0])`(`candidates.ts:53-68`)은 `0`이 2표로 다수이고 `lit.length === 1 < 2`이므로 `{ value: 0, votes: 2, conflict: false }`를 돌려준다.
+  - **기대값**: 마름모 줄이 오버레이에 가렸으면 돌파를 읽거나 투표하지 않아 기존 `3`을 유지해야 한다.
+  - **실제값**: 3돌 카드가 0돌로 덮어써져 보고된다.
+- **고칠 방향**: `card-list.ts:349-350`과 동일하게 `art`의 마름모 줄 영역(`layout.limitBreak.first[1]` 부근)이 `info.occlusions`와 겹치면 돌파 읽기와 투표를 건너뛴다.
+
+### 4. `uncovered()`가 음수 폭·높이를 `Math.max(1, ...)`로 1px로 만들어, 버블이 이벤트 제목 왼쪽 끝에 조금만 걸쳐도 제목 영역을 1px 띠로 망가뜨림
+- **심각도**: 높음 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/training-event.ts:119-130`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/training-event.ts:119-130
+function uncovered(frame: AnalyzedFrame, title: Rect): Rect {
+  return (frame.info.occlusions ?? []).reduce((r, o) => {
+    if (!coveredBy([o], r, 0)) return r;
+    const [right, bottom] = [r.x + r.width, r.y + r.height];
+    const cuts: Rect[] = [
+      { ...r, width: Math.max(1, o.x - r.x) },
+      { ...r, y: o.y + o.height, height: Math.max(1, bottom - o.y - o.height) },
+      { ...r, height: Math.max(1, o.y - r.y) },
+    ].filter((c) => c.x + c.width <= right && c.y >= r.y && c.y + c.height <= bottom);
+    return cuts.sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? r;
+  }, title);
+}
+```
+- **재현 예**:
+  - 이벤트 제목 칸 `tr = { x: 100, y: 200, width: 400, height: 40 }` (`right = 500, bottom = 240`).
+  - 화면 왼쪽 가장자리에 붙은 버블 `o = { x: 50, y: 190, width: 60, height: 60 }`이 제목 왼쪽 끝 10px만 덮는다(겹침 비율 `400 / 16000 = 2.5% <= COVER_LINE(20%)`이라 466줄 통과).
+  - `cuts` 계산:
+    - 첫째 후보: `width = Math.max(1, 50 - 100) = 1` → `{ x: 100, y: 200, width: 1, height: 40 }` (넓이 40, 필터 통과).
+    - 둘째 후보: `y = 250, height = 1` → `251 <= 240` 거짓으로 제외.
+    - 셋째 후보: `height = Math.max(1, 190 - 200) = 1` → `{ x: 100, y: 200, width: 400, height: 1 }` (넓이 400, 필터 통과).
+  - **기대값**: 오른쪽·위·아래 유효한 자르기가 없으면 `?? r` 폴백으로 원래 제목 칸을 유지해 97.5% 보이는 제목을 읽어야 한다.
+  - **실제값**: `Math.max(1, 음수)` 때문에 첫째·셋째 후보가 항상 필터를 통과해 `?? r`에 도달하지 못하고, 높이 1px짜리 `{ x: 100, y: 200, width: 400, height: 1 }`을 돌려줘 제목 OCR이 영영 실패한다.
+- **고칠 방향**: `Math.max(1, ...)` 대신 `o.x - r.x`, `bottom - (o.y + o.height)`, `o.y - r.y`가 실제로 양수(최소 크기 이상)인 후보만 남긴 뒤 비어 있으면 `r`을 반환한다.
+
+### 5. `support-name.ts`의 `matchLines()`가 잡음 줄이 섞인 여러 줄에서 서로 다른 카드 충돌을 막지 못함
+- **심각도**: 높음 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/support-name.ts:90-103`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/support-name.ts:97-103
+const decided = tries.filter((t) => t.id).sort((a, b) => b.score - a.score);
+if (decided.length) {
+  // 서로 다른 카드로 정한 것이 비슷한 점수로 겹치면 정하지 않는다
+  const [a, b] = decided;
+  if (b && b.id !== a!.id && a!.score - b.score < 0.1) return empty;
+  return a!;
+}
+```
+- **재현 예**:
+  - `nameBlock`에서 `lines = ['[카드A칭호]', '캐릭터B', 'Lv 50']`(3줄)이 읽혔다. `'[카드A칭호]'`는 칭호만으로 `cardA`(점수 1.0), `'캐릭터B'`는 단일 SSR 캐릭터 이름으로 `cardB`(점수 1.0)에 일치한다.
+  - 93~96줄 반복이 `match('[카드A칭호]', null)`과 `match('[카드A칭호]', 'Lv 50')`에서 둘 다 `{ id: 'cardA', score: 1.0 }`을 만들고, `match(null, '캐릭터B')`와 `match('Lv 50', '캐릭터B')`에서 둘 다 `{ id: 'cardB', score: 1.0 }`을 만든다.
+  - 정렬된 `decided` = `[cardA(1.0), cardA(1.0), cardB(1.0), cardB(1.0)]`.
+  - 100줄 `const [a, b] = decided`에서 `a.id`와 `b.id`가 둘 다 `'cardA'`이므로 101줄 `b.id !== a!.id`가 거짓이 된다.
+  - **기대값**: 서로 다른 카드 `cardA`와 `cardB`가 0.1 미만 차이(0.0)로 겹치므로 `empty`를 반환해야 한다.
+  - **실제값**: `cardA`를 확정 반환한다(잡음 줄이 1개만 있어도 1위 카드가 중복 생성되어 충돌 가드가 무력화됨).
+- **고칠 방향**: `const a = decided[0]!; const b = decided.find((t) => t.id !== a.id);`로 다른 id 중 최고점 후보와 점수를 비교한다.
+
+### 6. `frameMatch`가 `AbortSignal`을 전달하지 않아 취소 시 1.5초 뒤 공용 비전 Worker 전체를 강제 종료함
+- **심각도**: 높음 / **확신**: 높음
+- **위치**: `packages/workers/src/vision.worker.ts:147-150`, `packages/vision/src/analyzer.ts:238-252`, `packages/workers/src/client.ts:122-133`
+- **인용**:
+```ts
+// packages/workers/src/vision.worker.ts:147-150
+async frameMatch(args: Parameters<VisionApi['frameMatch']>[0]) {
+  frameAssetBase = args.assetBase;
+  return current().match(args.id, args.rect, args.kind, args.params);
+},
+```
+```ts
+// packages/vision/src/analyzer.ts:238, 250
+async match(id, rect, kind, params) {
+...
+  const res = await deps.matcher.match(crop, templates, params ? { params } : {});
+```
+```ts
+// packages/workers/src/client.ts:128-132
+if (worker !== w) return;
+// 응답이 없으면 강제 종료(같은 Worker의 다른 요청도 실패로 끝난다)
+kill();
+failAll(new WorkerError('crashed', 'worker did not stop after cancel'));
+```
+- **재현 예**:
+  - `frameAnalyzerClient(assetBase, signal)`(`vision-client.ts:45-67`)로 실시간 인식을 돌리면서 같은 공용 `vision` Worker를 다른 파이프라인도 함께 사용 중이다.
+  - `frameMatch`가 OpenCV 초기화·LSH 색인 구성·넓은 목록 대조 등으로 1.5초 이상 걸리는 도중 `signal`이 abort된다.
+  - `client.ts:123`이 `{ kind: 'cancel', id }`를 보내고 `expose.ts:24`가 `ctx.signal`을 abort하지만, `frameMatch`가 `ctx`를 받지 않고 `analyzer.match`도 `signal`을 `createPooledOrbMatcher`에 전달하지 않아 매처(`orb.ts:494, 559`)가 취소를 감지하지 못한다.
+  - **기대값**: `createPooledOrbMatcher`가 `yieldTask()` 지점에서 즉시 `AbortError`로 중단하고 Worker를 살려 두어야 한다.
+  - **실제값**: `hardCancelMs`(1500ms) 뒤 `client.ts`가 공용 `vision` Worker를 `terminate()`해 다른 파이프라인의 진행 중 요청까지 `crashed`로 실패시키고 캐시·프레임·스크롤 기준·보정값을 모두 날린다.
+- **고칠 방향**: `FrameAnalyzer.match`에 선택적 `signal?: AbortSignal`을 추가해 `deps.matcher.match`에 넘기고, `vision.worker.ts`의 `frameMatch(args, ctx)`에서 `ctx.signal`을 전달한다.
+
+### 7. 목록 화면에서 오버레이가 카드 줄을 완전히 가리면 '대조 완료'로 기록되어 오버레이를 닫아도 해당 줄이 영구 누락됨
+- **심각도**: 중간 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/card-list.ts:220-239`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/card-list.ts:228-239
+      if (info.occlusions?.some((o) => overlapFraction(tileRect, o) > 0.4)) {
+        skipped.push([content.y - half, content.y + half]);
+        continue;
+      }
+...
+    let done: Range[] = [[lo + half, hi - half]];
+    for (const sk of skipped) done = done.flatMap((r) => subtractRanges(r, [sk]));
+    for (const r of done) covered = addRange(covered, r);
+```
+- **재현 예**:
+  - 보유 목록 화면에서 불투명 오버레이가 목록의 한 줄(예: 목록 면적의 15~18%)을 완전히 덮고 있다.
+  - 프레임 1(`offset = 0`): 가려진 줄에서는 ORB가 카드를 1장도 찾지 못하므로 `groups`에 해당 줄 항목이 없어 228줄이 실행되지 않고 `skipped = []`로 남는다. 237~239줄이 `[lo + half, hi - half]` 전체(가려진 줄 포함)를 `covered`에 기록한다.
+  - 프레임 2: 오버레이를 닫는다(스크롤 없음, `scroll.ok = true, dy = 0`). 나머지 82~85%가 그대로라 `signatureDiff`가 `LIST_CHANGED`(12) 이하(예: `0.15 × 60 = 9`)이면 `stillButChanged`가 `false`로 새 구간이 열리지 않고, `gaps`는 빈 배열 `[]`이 된다.
+  - **기대값**: 오버레이가 걷히면 가려져 있던 줄을 새로 대조해야 한다.
+  - **실제값**: 이미 대조한 구간으로 기록되어 스크롤하거나 일시정지·재개하기 전까지 그 줄의 카드들이 누락된다.
+- **고칠 방향**: `groups`에서 걸러진 카드뿐 아니라, `list`와 카드 크기 비율 이상으로 겹치는 `info.occlusions`의 세로 범위(`[o.y - list.y + offset, o.y + o.height - list.y + offset]`)도 직접 `skipped`에 넣어 `done`에서 뺀다.
+
+### 8. `training-hud.ts`에서 첫 프레임의 `date`/`mood` OCR이 실패하면 `null`과 서명을 캐시해 이후 재시도하지 않음
+- **심각도**: 중간 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/training-hud.ts:227-241`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/training-hud.ts:237-240
+if (r.skipped) return prev!.text;
+// 못 읽었으면 이전 값을 지우지 않는다(서명만 갱신하면 다음에 다시 읽지 않으므로 그대로 둔다)
+if (r.text !== null || !prev) cache.set(name, { sig: r.sig, text: r.text });
+return r.text ?? prev?.text ?? null;
+```
+- **재현 예**:
+  - 세션 시작 후 첫 `training-hud` 프레임에서 전환 직후 흐림 등으로 `date` 또는 `mood` OCR이 `r.text = null`을 돌려준다(`prev === undefined`).
+  - 239줄 `r.text !== null || !prev`에서 `!prev`가 참이라 `cache.set(name, { sig: r.sig, text: null })`이 저장된다(238줄 주석 "서명만 갱신하면 다음에 다시 읽지 않으므로 그대로 둔다"와 스스로 모순됨).
+  - 다음 프레임에서 글자가 선명해져도 서명 최대 차이가 `CHANGED`(14) 이내이면 `readRegion`이 `skipped: true`를 반환하고 237줄이 `prev!.text`(`null`)를 그대로 돌려준다.
+  - **기대값**: 아직 읽은 값이 없으면(`text === null`) 서명을 캐시하지 않고 다음 프레임에서 다시 OCR을 시도해야 한다(`factor-reroll.ts:272`와 동일).
+  - **실제값**: 해당 시기나 의욕이 바뀌어 서명이 크게 변할 때까지 계속 `null`로 남는다.
+- **고칠 방향**: 239줄을 `if (r.text !== null) cache.set(name, { sig: r.sig, text: r.text });`로 고친다.
+
+### 9. `training-start.ts`에서 오버레이에 가려 건너뛴 칸도 전체 프레임 수로 평균을 내어 점수가 깎이고, 3프레임 뒤 치워도 영구 미인식됨
+- **심각도**: 중간 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/training-start.ts:31-38, 49, 53-55, 87`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/training-start.ts:31-38
+const alts = (slot: string): CandidateAlternative[] => {
+  const m = slots.get(slot);
+  if (!m || !m.size) return [];
+  const best = new Map<string, number>();
+  // 프레임 평균 일치 수로 점수를 매긴다
+  for (const [id, c] of m) best.set(id, c / Math.max(1, frames));
+  return alternativesOf({ hits: best }).slice(0, 3);
+};
+```
+```ts
+// packages/capture/src/recognizers/training-start.ts:49, 53-55, 87
+if (frames >= START_MATCH_FRAMES) return [];
+...
+const match = async (slot: string, kind: 'cards' | 'supports') => {
+  const rect = region(frame, slot);
+  if (!rect || covered(frame, rect)) return;
+...
+frames++;
+```
+- **재현 예**:
+  - 육성 시작 확인 화면 1~2프레임 동안 버블이 `support0` 칸을 가려 55줄에서 건너뛰고(`frames = 2`), 3프레임에 버블이 치워져 `support0`가 40 inlier(100%)로 일치한다(`frames = 3`).
+  - 36줄이 해당 칸의 대조 횟수(1)가 아니라 전체 `frames`(3)로 나누어 `count = 13.33`, `score = 0.33`(자동 선택 기준 0.5 미만)이 된다.
+  - 3프레임 모두 가려졌고 4프레임에 치워졌다면 49줄 `frames >= 3` 때문에 아예 대조하지 않아 `support0`가 끝내 빈 배열로 남는다.
+  - **기대값**: 실제로 가려지지 않아 대조한 횟수(1)로 평균을 내어 `score = 1.0`이 나오고, 3회 미만인 칸은 가림이 걷힌 뒤에도 마저 대조해야 한다.
+  - **실제값**: 점수가 1/3로 깎이거나 영구히 비어 있다.
+- **고칠 방향**: 칸별 대조 횟수(`slotFrames: Map<string, number>`)를 따로 세어, 각 칸이 `START_MATCH_FRAMES` 미만일 때만 대조하고 그 칸의 횟수로 평균을 낸다.
+
+### 10. `training-hint.ts`에서 `MAX_TEXT_READS`(5) 안에 합의를 못 보면 같은 화면에서 다음 힌트로 바뀌어도 영구히 무시됨
+- **심각도**: 중간 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/training-hint.ts:36-42`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/training-hint.ts:36-42
+const v0 = majorityVote(reads, voteKey);
+if (v0.votes >= AGREE && !v0.conflict) {
+  const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
+  if (!sig0 || signatureDiff(regionSignature(img), sig0) <= NEW_TEXT) return [];
+  reset();
+}
+if (tries >= MAX_TEXT_READS) return [];
+```
+- **재현 예**:
+  - `training-hint` 화면에서 첫 힌트 문구가 5프레임 동안 OCR 오독·충돌로 합의에 실패한다(`tries = 5`, `v0.conflict === true` 또는 `v0.votes < 2`).
+  - 6프레임째에 같은 `training-hint` 화면에서 연달아 두 번째 힌트 문구가 뜬다(`frame.kindChanged === false`).
+  - 37줄 조건이 거짓이라 서명 변화(`signatureDiff`) 검사를 건너뛰고 42줄 `if (tries >= MAX_TEXT_READS) return [];`로 바로 종료한다.
+  - **기대값**: 문구 영역 서명이 `NEW_TEXT`(12)를 넘어 바뀌었으면 `reset()`하고 두 번째 힌트를 읽어야 한다.
+  - **실제값**: 화면 종류가 바뀔 때까지 연달아 뜨는 모든 힌트를 놓친다.
+- **고칠 방향**: 37줄 조건을 `(v0.votes >= AGREE && !v0.conflict) || tries >= MAX_TEXT_READS`로 묶어, 횟수를 다 쓴 뒤에도 서명이 바뀌면 `reset()`하고 새 문구를 읽게 한다.
+
+### 11. `packages/workers/src/client.ts`에서 `w.postMessage()`가 동기 예외를 던지면 `pending`이 영구 잔류하고 이후 취소 시 정상 Worker를 강제 종료함
+- **심각도**: 중간 / **확신**: 높음
+- **위치**: `packages/workers/src/client.ts:135-148`
+- **인용**:
+```ts
+// packages/workers/src/client.ts:135-148
+        pending.set(id, {
+          resolve: (v) => {
+            o.signal?.removeEventListener('abort', onAbort);
+            resolve(v as never);
+          },
+          reject: (e) => {
+            o.signal?.removeEventListener('abort', onAbort);
+            reject(e);
+          },
+          onProgress: o.onProgress,
+        });
+        o.signal?.addEventListener('abort', onAbort, { once: true });
+        w.postMessage({ kind: 'call', id, method, args } satisfies ToWorker, o.transfer ?? []);
+      });
+```
+- **재현 예**:
+  - 이미 닫힌 `ImageBitmap`이나 detach된 `ArrayBuffer`가 `transfer`로 넘어가 147줄 `w.postMessage(...)`가 동기 `DataCloneError`를 던진다.
+  - Promise는 reject되지만 `pending`에서 `id`가 제거되지 않고 `abort` 리스너도 남아 `client.pending`이 영구히 1 이상이 된다(풀 유휴 판정 깨짐).
+  - 이후 해당 `signal`이 abort되면 `onAbort`가 Worker에 전달된 적 없는 `id`로 `cancel`을 보내고, Worker(`expose.ts:24`)는 해당 id가 없어 응답하지 않으므로 1500ms 뒤 `kill()`이 정상 동작 중인 Worker를 강제 종료하고 다른 진행 중 요청까지 모두 실패시킨다.
+  - **기대값**: `postMessage`가 실패하면 `pending`과 `abort` 리스너를 즉시 정리하고 Worker에 영향 없이 호출만 실패해야 한다.
+  - **실제값**: `pending` 누수 및 추후 취소 시 정상 Worker 강제 종료가 발생한다.
+- **고칠 방향**: `w.postMessage(...)`를 `try/catch`로 감싸 예외 시 `pending.delete(id)`, `o.signal?.removeEventListener('abort', onAbort)`, `reject(err)`를 수행한다.
+
+### 12. 계승 상세 인자 인식기(`factorRecognizer`)가 `info.occlusions`를 전혀 검사하지 않아 오버레이에 가린 카드를 오독해 투표함
+- **심각도**: 중간 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/factor.ts:331-345`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/factor.ts:331-345
+      const cards = await ctx.analyzer.factorCards(info.id, list, columns);
+      const touched = new Map<string, FactorTrack>();
+      const ocrQueue: { card: FactorCardHit; track: FactorTrack }[] = [];
+      for (const card of cards) {
+        const content = { x: card.center.x, y: card.center.y - list.y + offset };
+        const { track } = tracker.assign(content, newFactorTrack);
+        const t = track.data;
+        if (t.lastFrame === frame.index) continue;
+        t.lastFrame = frame.index;
+        t.stars.push(card.stars);
+        if (card.color) t.colors.push(card.color);
+        t.thumb ??= await cropThumb(ctx, info.id, card);
+        touched.set(track.key, t);
+        if (ctx.ocr && needsOcr(t)) ocrQueue.push({ card, track: t });
+      }
+```
+- **재현 예**:
+  - 안드로이드 전체 화면 공유(`index.ts:79, 108`에서 등록)에서 버블이나 패널이 `factor-detail` 카드 하나의 별 3개 중 2개를 가리거나 이름 칸 일부를 덮었다(`frame.info.occlusions`에 해당 사각형이 있음).
+  - `factor.ts`와 `analyzer.ts:259-263` 모두 `occlusions`를 참조하지 않아(재획득 `factor-reroll.ts:439`와 대조됨), 가려진 카드의 별을 `1`로 읽어 `t.stars.push(1)`하고 가려진 이름 칸으로 OCR을 돌려 잘못된 이름 표를 쌓는다.
+  - **기대값**: 오버레이가 `card.band` 또는 `card.name`과 겹치면 그 프레임에서는 해당 카드를 건너뛰어야 한다.
+  - **실제값**: 틀린 별 수·이름·가려진 썸네일이 그대로 투표·기록된다.
+- **고칠 방향**: `for (const card of cards)` 시작에서 `info.occlusions`가 `card.name` 또는 `card.band`와 겹치면 `continue`로 건너뛴다.
+
+### 13. `training-inherit.ts`에서 첫 프레임 오독으로 `HINT_RESULT`에 걸리지 않은 계승 힌트 줄이 다음 프레임에 정상 읽혀도 영구 누락됨
+- **심각도**: 낮음 / **확신**: 높음
+- **위치**: `packages/capture/src/recognizers/training-inherit.ts:162-174`
+- **인용**:
+```ts
+// packages/capture/src/recognizers/training-inherit.ts:162-174
+      now.forEach((text, i) => {
+        const was = lines[found[i]!];
+        if (was) {
+          // 처음에 못 읽은 오른 값을 이제 읽었으면 같은 key로 고쳐 낸다(D236)
+          if (amountOf(was.text) || !amountOf(text)) return;
+          was.text = text;
+          if (was.key) send(was.key, text);
+          return;
+        }
+        const isNew = HINT_RESULT.test(text) && ![...seen].some((s) => equal(s, text));
+        const key = isNew ? `inherit${scene}:${++count}` : null;
+        lines.push({ text, key });
+        if (key) send(key, text);
+      });
+```
+- **재현 예**:
+  - 프레임 1에서 등장 중이거나 흐린 줄이 `"「코너 회복○」의 힌트"`(또는 `"「코너 회복○」의 힌트 1v이 2 을랐다"`)로 읽힌다. `HINT_RESULT`(`/힌트\s*(?:L\s*[vV]|레벨)|힌트.*올랐/`)가 `false`라 `key: null`로 `lines`에 저장되고, `parts`는 `{ name: '코너회복○', amount: undefined }`가 된다.
+  - 프레임 2에서 같은 줄이 `"「코너 회복○」의 힌트 Lv이 2 올랐다"`(`parts` = `{ name: '코너회복○', amount: '2' }`)로 정상 읽힌다.
+  - `equal(was.text, text)`(`line 40-43`)가 참이라 `was`로 매칭되고 166줄(`amountOf(was.text)` 없음, `amountOf(text)` 있음)을 통과해 `was.text = text`로 덮어쓰지만, 168줄 `if (was.key)`가 `null`이라 `send`하지 않고 반환한다.
+  - **기대값**: 뒤늦게 힌트 문구로 판독된 줄은 새 `key`를 부여해 `training-hint` 이벤트를 내야 한다.
+  - **실제값**: `was.text`만 정상 문구로 바뀌고 힌트 이벤트는 끝내 나가지 않는다(이후 프레임에서도 이미 본 줄로 걸러짐).
+- **고칠 방향**: `was` 갱신 분기에서 `!was.key && HINT_RESULT.test(text) && ![...seen].some((s) => equal(s, text))`이면 `was.key = \`inherit${scene}:${++count}\``를 부여한 뒤 `send(was.key, text)`를 호출한다.
+
+### 14. `createTemplateLoader` 메모리 캐시 히트 시 `downloaded`가 계속 `true`로 반환됨
+- **심각도**: 낮음 / **확신**: 높음
+- **위치**: `packages/workers/src/templates.ts:111, 115-124`, `packages/workers/src/vision-api.ts:43-44`
+- **인용**:
+```ts
+// packages/workers/src/vision-api.ts:43-44
+  /** 이번 요청에서 템플릿을 네트워크로 받았는지(캐시·메모리면 false) */
+  templatesDownloaded: boolean;
+```
+```ts
+// packages/workers/src/templates.ts:111, 115-124
+    return { kind, sha256: meta.binSha256, templates: parseOrbTemplates(meta, bin), downloaded };
+  };
+
+  return {
+    load(kind: TemplateKind): Promise<LoadedTemplates> {
+      let p = memory.get(kind);
+      if (!p) {
+        p = loadOnce(kind);
+        // 실패는 기억하지 않는다
+        p.catch(() => memory.delete(kind));
+        memory.set(kind, p);
+      }
+      return p;
+    },
+  };
+```
+- **재현 예**:
+  - 같은 Worker에서 `matchOwnership`을 첫 번째로 호출해 `.bin`을 네트워크로 받으면 `memory`에 `{ ..., downloaded: true }`로 풀리는 Promise가 저장된다.
+  - 같은 Worker에서 `matchOwnership`을 두 번째 호출하면 네트워크 없이 메모리에서 반환되지만 `loaded.downloaded`가 그대로 `true`여서 `MatchOwnershipResult.templatesDownloaded`(`vision.worker.ts:126`)도 `true`가 된다.
+  - **기대값**: `vision-api.ts:43` 계약("이번 요청에서 템플릿을 네트워크로 받았는지(캐시·메모리면 false)")대로 두 번째 요청부터 `false`여야 한다.
+  - **실제값**: Worker가 살아 있는 동안 매 요청 `true`를 반환한다.
+- **고칠 방향**: `memory.get(kind)`에서 이미 캐시된 Promise를 돌려줄 때 `p.then((r) => ({ ...r, downloaded: false }))`를 반환한다.
+
+---
+
+## B. 의심
+
+1. **`packages/workers/src/ocr-service.ts:80-81, 103-106` — 외부 `OcrProvider`(안드로이드 ML Kit) 미캐시 및 미해제**
+   - `if (provider) return provider(assetBase);`가 `engine`에 캐시하지 않고 매번 `provider`를 호출하며, `disposeOcr()`도 `provider`로 만든 엔진을 종료하지 않는다.
+   - `setOcrProvider` 호출부(`apps/*`, `packages/platform/*`)가 자체 싱글턴을 돌려주는지, 아니면 호출마다 새 `createNativeOcr` 큐가 생겨 동시 요청 직렬화가 깨지는지 해당 파일 확인이 필요하다.
+
+2. **`packages/capture/src/recognizers/training-hud.ts:227-265` — 일시적 OCR 오류 시 프레임 전체 스탯·체력까지 버려짐**
+   - `training-event.ts`, `training-skills.ts`, `training-start.ts`, `training-learned.ts`는 모두 `attempt()`로 한 칸의 OCR 실패가 나머지 칸을 버리지 않게 격리하지만(D68/D79), `trainingHudRecognizer`는 `read('date')`, `read('mood')`, `readNumber()`, `readHp()` 어디에도 `attempt()`를 쓰지 않는다.
+   - `OcrResetError` 등 일시적 OCR 오류 시 모양 인식으로 이미 읽을 수 있는 스탯·체력까지 프레임 전체가 버려지는 것이 의도인지, `packages/domain/training/*`의 턴 상태 계산에 미치는 영향 확인이 필요하다.
+
+3. **`packages/vision/src/text.ts:200` (`inkOnGreenBand`) + `packages/capture/src/recognizers/training-event.ts:480` — 버블이 제목 오른쪽 여백을 잘랐을 때 끝 글자 절단 가능성**
+   - `inkOnGreenBand`는 열 전체의 90% 이상이 연두 바탕인 마지막 열(`if (inBand >= h * 0.9) end = x + 1`)까지를 출력한다.
+   - 버블이 제목 마지막 글자 바로 오른쪽에 걸쳐 `uncovered()`가 오른쪽 초록 여백을 잘라 내면, 마지막 글자 뒤에 순수 초록 열이 없어 `end`가 마지막 글자 앞의 자간에서 끊겨 끝 글자가 잘린 채(빈 문자열이 아니므로 폴백도 타지 않고) 반환될 수 있다. 실기기 연두 띠 캡처에서 확인이 필요하다.
+
+4. **`packages/capture/src/recognizers/row-align.ts:47-48, 76-85` — 목록 맨 아래 근처 줄에서 `strip` 하단 절단 시 `shift` 편향**
+   - `y1`이 `list.y + list.height`에 잘려 `base + th + R + gap + 2`보다 작아도 `y1 - y0 > 2 * R`이면 계산을 진행한다. 이때 큰 양수 `d`에서 `yb + j`가 `strip` 밖으로 나가 `edge()`가 `0`을 반환하면서도 분모 `n`은 그대로 커져, 아래쪽 빈 곳 페널티가 과소평가되어 `shift`가 아래로 치우칠 수 있다. 실기기 서포트 목록 하단 줄에서 확인이 필요하다.
+
+5. **`packages/capture/src/sources.ts:118-180` (`videoFileSource`) — `loadedmetadata`/`seeked` 대기 중 `stop()` 호출 시 미해제**
+   - `frames()`가 `await meta` 또는 `await seeked`에 걸려 있는 동안 `stop()`을 부르면 `started === true`이므로 `stop()`이 `cleanup()`을 부르지 않고 `once()` Promise도 깨우지 않는다. 손상되거나 seek 이벤트가 오지 않는 영상에서 호출부(`packages/features/*`)가 타임아웃을 두는지 확인이 필요하다.
+
+6. **`packages/capture/src/android.ts:168-177, 190` — `base64ToBytes`가 `try/catch` 바깥에 있고 `lastArea`/`lastOcclusions`가 `decode` 전에 덮임**
+   - `base64ToBytes(f.data)`가 173줄 `try` 바깥(171줄)에 있어, `@uma/core`의 `base64ToBytes`가 깨진 base64 문자열에서 예외를 던진다면 176줄처럼 건너뛰지 못하고 `frames()`가 `finish('error')`·`offNative?.()` 없이 중단된다. 또한 `decode`가 실패해도 168~170줄이 이미 `lastArea`(증가하지 않은 `index + 1`)와 `lastOcclusions`를 갱신한다. `@uma/core`의 `base64ToBytes` 구현 확인이 필요하다.
+
+---
+
+## C. 설계 의견
+
+1. **오버레이 가림(`occlusions`) 검사 규약의 일원화**
+   - 현재 가림 검사가 인식기마다 각기 다른 기준과 방식(`overlapFraction > 0.4`, `overlaps`, `covered(..., COVER_CELL)`, `covered(..., COVER_LINE)`, `eraseCovered`, `occludedCells`)으로 흩어져 있어, 새 인식기나 영역(`factor.ts`, `support-detail.ts`의 돌파, `card-list.ts`의 완전 가림 줄)에서 가림 처리가 누락되거나 어긋나는 결함이 반복된다.
+   - `FrameAnalyzer` 또는 공용 `RegionReader` 헬퍼가 가림 정책(`skip` / `erase` / `allow`)을 인자로 받아 일관되게 적용하도록 묶으면 누락 결함을 구조적으로 막을 수 있다.
+   - **얻는 것**: 가림 관련 회귀·누락 감소, 중복 좌표 계산 제거. **드는 것**: 기존 인식기 호출부 정리 및 영역별 임계값(`COVER_CELL`, `COVER_LINE`, `0.4`)을 정책 인자로 넘기는 인터페이스 조정 비용.
+
+2. **서명 기반 재읽기·투표·변경 재감지 상태 머신의 공용화**
+   - `training-hud.ts`, `training-hint.ts`, `training-event.ts`, `training-learned.ts`가 각각 "서명 비교 → 실패 시 캐시 보류 → 투표 합의 → 상한 도달 뒤에도 서명 변경 시 리셋 → 예외 격리(`attempt`)" 패턴을 수동으로 다시 구현하다 보니, 첫 실패 캐시(`training-hud`), 상한 후 교착(`training-hint`), 예외 미격리(`training-hud`) 같은 동일 계열 결함이 여러 곳에 흩어져 발생한다.
+   - 이 수명주기를 작은 공용 상태 객체로 뽑아 쓰면 한 번의 테스트로 모든 텍스트 인식기의 경계 조건을 보장할 수 있다.
+   - **얻는 것**: 상태 누수·교착 결함 일괄 예방, 인식기 코드 단순화. **드는 것**: 이벤트 제목의 `less`·`TITLE_CHANGED` 등 화면별 특수 조건을 깔끔하게 끼워 넣는 추상화 설계 비용.
+
+3. **공용 비전 Worker의 취소·세션 경계 정리**
+   - 현재 하나의 `vision` Worker를 보유 가져오기와 육성 도우미가 공유하면서, `frameMatch`에 `AbortSignal`이 연결되지 않아 한쪽의 취소가 1.5초 뒤 공용 Worker 전체를 강제 종료하고, `vision.worker.ts`의 `frameAssetBase`도 모듈 전역 변수 하나로 공유된다.
+   - 최소한 `FrameAnalyzer.match`에 `signal`을 정식 인자로 추가하고 `assetBase`를 호출 인자로 직접 넘겨야 하며, 나아가 `hardCancelMs` 강제 종료가 다른 파이프라인의 상태(스크롤 기준·보정값·진행 중 요청)를 함께 끊지 않도록 경계를 분리할 필요가 있다.
+   - **얻는 것**: 취소 시 타 기능 동반 실패 방지, 전역 변수 경합 제거. **드는 것**: `FrameAnalyzer`/`VisionApi` 계약 변경, Worker를 분리할 경우 OpenCV WASM/템플릿 메모리 사용량 증가(안드로이드 메모리 한도 검토 필요).
+
+---
+
+## D. 읽지 못했거나 대충 본 파일
+
+- 첨부된 `1-화면-인식.txt`의 1~14,154줄(77개 파일 전체 및 하단 시험 이름 목록)을 빠짐없이 처음부터 끝까지 읽었다.
+- 이 묶음에 포함되지 않아 동작을 확정하지 못한 외부 파일(B 항목 확인에 필요): `packages/capture/profiles/default.json`, `packages/capture/profiles/phone.json`, `@uma/core`(`base64ToBytes`), `packages/platform/*`, `apps/*`, `packages/domain/training/*`, `packages/features/*`.
+
+---
+
+## 지운 항목
+
+- **이전 A13 (`packages/capture/src/android.ts:168-177`)**: `base64ToBytes` 구현이 이 묶음 밖(`@uma/core`)에 있어 잘못된 입력에서 예외를 던지는지 코드로 직접 확인할 수 없으므로 A에서 지우고 B6으로 옮겼다. (또한 이전 A9의 원본 줄 번호 오기 `32-38, 50, 54-56, 87-88`을 `31-38, 49, 53-55, 87`로, 이전 A14의 재현 예 문자열을 `amountOf` 정규식 검증에 맞게 `"「코너 회복○」의 힌트"`로 바로잡았다.)

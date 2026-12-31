@@ -8,7 +8,7 @@ import type { AptitudeKey } from '../grades/index.ts';
 import type { Locks } from './constraints.ts';
 import { emptyNode, type Draft, type DraftNode } from './draft.ts';
 import { LineageError } from './errors.ts';
-import type { LineagePlan } from './foundations.ts';
+import type { LineagePlan } from './plan.ts';
 import type { RentalStage } from './ownership.ts';
 import { branchIndices, branchOf, childOf, isInBranch } from './tree.ts';
 
@@ -71,7 +71,8 @@ function relativePath(root: number, i: number): number[] {
 
 /**
  * source 계통을 destination 위치로 복사(single이면 한 칸만). 원본에 없는 칸은 빈 노드.
- * #0으로 복사하면 적인자 없음·자동, #7 이상이면 교환·포함 모드는 정확 고정으로 바꾼다.
+ * #0으로 복사하면 적인자 없음·자동이고 실제 개체 연결을 뗀다(앞으로 육성할 주자라서).
+ * #7 이상이면 교환·포함 모드는 정확 고정으로 바꾼다.
  */
 export function copyBranch(
   draft: Draft,
@@ -93,8 +94,10 @@ export function copyBranch(
     const n = from.has(origin) ? byIndex.get(origin) : undefined;
     const instanceId = `copy-${token}-${i}`;
     const value: DraftNode = n ? { ...n, index: i, instanceId } : emptyNode(i, output, instanceId);
-    if (i === 0) Object.assign(value, { factor: null, mode: 'auto', factorLocked: false });
-    else if (!value.factor) value.factor = { type: output, stars: 3 };
+    if (i === 0) {
+      Object.assign(value, { factor: null, mode: 'auto', factorLocked: false });
+      delete value.individualId;
+    } else if (!value.factor) value.factor = { type: output, stars: 3 };
     if (i > 6 && (value.mode === 'branch' || value.mode === 'include')) value.mode = 'exact';
     result.set(i, value);
   }

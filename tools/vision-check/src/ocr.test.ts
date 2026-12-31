@@ -1,8 +1,7 @@
 /**
  * OcrEngine(tesseract.js 어댑터) 실제 인식 확인: 동봉하는 kor 학습 데이터(4.0.0_best_int)로
- * 한국어 줄을 읽는다. 한글 글꼴이 없는 환경(일부 CI)에서는 그림을 만들 수 없어 건너뛴다.
+ * 한국어 줄을 읽는다. 한글 글꼴이 없으면 그림을 만들 수 없어 건너뛴다(CI에서는 실패).
  */
-import { execSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -10,20 +9,13 @@ import sharp from 'sharp';
 import { createWorker } from 'tesseract.js';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTesseractOcr, type TesseractCreateWorker } from '@uma/vision';
+import { hasKoreanFont } from '../../../fixtures/shared/korean-font.ts';
 
 const require = createRequire(import.meta.url);
 const LANG = path.join(
   path.dirname(require.resolve('@tesseract.js-data/kor/package.json')),
   '4.0.0_best_int',
 );
-const hasKoreanFont = (() => {
-  try {
-    return execSync('fc-list :lang=ko', { encoding: 'utf8' }).trim().length > 0;
-  } catch {
-    return false;
-  }
-})();
-
 async function textImage(lines: string[]) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="${lines.length * 70 + 40}">
     <rect width="100%" height="100%" fill="white"/>

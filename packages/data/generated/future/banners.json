@@ -18,6 +18,11 @@
         "checkedAt": "2026-12-12"
       },
       {
+        "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+        "url": "https://www.inven.co.kr/board/uma/5848/876",
+        "checkedAt": "2026-12-22"
+      },
+      {
         "name": "우마무스메 일본 공식 공지(umamusume.jp/news)",
         "url": "https://umamusume.jp/news/",
         "checkedAt": "2026-12-10"
@@ -1550,8 +1555,8 @@
       "name": "합창단케이에스,합창단미라코+스피드 칼스톤,지능 듀랜달",
       "kind": "both",
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-18",
+        "krDate": "2026-12-18",
+        "krEstimated": null,
         "jpDate": null
       },
       "endKr": "2026-12-29",
@@ -1573,6 +1578,11 @@
         {
           "name": "말딸 미래시 계산기 — 가챠 정보",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
         }
       ]
     },
@@ -1581,8 +1591,8 @@
       "name": "에스푸아르 시티+근성 루비",
       "kind": "both",
       "dates": {
-        "krDate": null,
-        "krEstimated": "2026-12-29",
+        "krDate": "2026-12-29",
+        "krEstimated": null,
         "jpDate": null
       },
       "endKr": "2027-01-08",
@@ -1602,6 +1612,11 @@
         {
           "name": "말딸 미래시 계산기 — 가챠 정보",
           "checkedAt": "2026-12-10"
+        },
+        {
+          "name": "우마무스메 프리티 더비 공식 카페 — 12월 스케줄(인벤 소식 게시판에 옮긴 글)",
+          "url": "https://www.inven.co.kr/board/uma/5848/876",
+          "checkedAt": "2026-12-22"
         }
       ]
     },

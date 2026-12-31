@@ -1,450 +1,133 @@
 /**
- * 스킬 구입(SPB): 보유 Pt·할인·균형 → 추천 구입 목록(왜 골랐는지)·남는 Pt·균형 경고.
- * 전체 후보 표와 계산 근거는 접어 둔다(docs/05 8장).
+ * 스킬 구입(SPB): 지금 Pt로 무엇을 사면 되는지를 제목이 말하고, 보유 Pt 아래에 살 스킬이 온다.
+ * 스킬 추가, 전체 후보, 할인과 균형, 계산 근거는 그 아래 행이다(docs/05 4·8장).
  */
 import { useSignal } from '@preact/signals';
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { goalProfileStatus, activeGoalProfile } from '@uma/feature-goal/selectors';
+import { useMemo } from 'preact/hooks';
+import { goalProfileStatus } from '@uma/feature-goal/selectors';
 import type { FeaturePageProps } from '@uma/schema';
-import { navigate, usePlatform } from '@uma/runtime';
+import { useLoad } from '@uma/runtime';
 import {
-  Badge,
   Button,
-  Collapsible,
   Dialog,
   EmptyState,
   Field,
-  HelpIcon,
-  Icon,
-  IconButton,
-  Input,
-  Picker,
   PageHeader,
-  Popover,
-  Segmented,
+  Picker,
   Skeleton,
-  Stat,
-  StatRow,
-  Switch,
-  Table,
-  ThemeProvider,
   toast,
-  type Column,
   type PickerOption,
 } from '@uma/ui';
-import { updateState } from './actions.ts';
+import { AllCandidates, PickTable } from './BudgetTables.tsx';
 import { loadData, requestGuides, type BudgetData } from './data.ts';
+import { GoalLine } from './GoalLine.tsx';
 import { ImportDrawer } from './ImportDrawer.tsx';
 import { m } from './messages.ts';
-import { addSkill, backupFileName, parseBackup, resetState, toBackupJson } from './model.ts';
+import { addSkill, isPurchasable, newRowKey, resetState, type SkillInfo } from './model.ts';
+import { MoreMenu } from './MoreMenu.tsx';
 import { RowDrawer } from './RowDrawer.tsx';
-import { budgetState, currentPlan, guideTargets } from './state.ts';
-import {
-  candidateRows,
-  CLASS_ICON,
-  excludedGroups,
-  skillClass,
-  fmtValue,
-  GRADE_TONE,
-  pickRows,
-  WHY_TONE,
-  type CandidateRow,
-  type PickRow,
-} from './view.ts';
+import { save } from './save.ts';
+import { Conditions, PointsField } from './Settings.tsx';
+import { budgetRows, budgetState, currentPlan, goalTriggers, guideTargets } from './state.ts';
+import { Basis, Summary } from './Summary.tsx';
+import { headline, needsCheck, pickRows } from './view.ts';
 import './skill-budget.css';
 
-/** 저장. 실패하면 알리고 false(그때는 성공 알림을 띄우지 않는다) */
-const save = (fn: Parameters<typeof updateState>[0]): Promise<boolean> =>
-  updateState(fn).then(
-    () => true,
-    () => (toast.error(m.saveFailed), false),
-  );
+/** 스킬 데이터를 읽는다. 지난번 공략 읽기가 실패했으면 화면을 열 때 공략도 다시 읽는다 */
+const loadPage = () => {
+  requestGuides();
+  return loadData();
+};
 
-function useData() {
-  const [state, setState] = useState<{ data?: BudgetData; error?: unknown }>({});
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    // 지난번 공략 읽기가 실패했으면 화면을 열 때 다시 읽는다
-    requestGuides();
-    loadData().then(
-      (data) => alive && setState({ data }),
-      (error: unknown) => alive && setState({ error }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [attempt]);
-  return { ...state, retry: () => (setState({}), setAttempt((n) => n + 1)) };
+function AddSkill({ data, options }: { data: BudgetData; options: readonly PickerOption[] }) {
+  const add = async (skill: SkillInfo) => {
+    const key = newRowKey();
+    // 저장된 최신 값에 더한다. 다른 탭이 같은 스킬을 먼저 넣었으면 그대로 둔다
+    if (!(await save((s) => addSkill(s, skill, key) ?? s))) return;
+    const added = budgetState.value.value.rows.some((r) => r.key === key);
+    if (added) toast.success(m.candidates.added(skill.name));
+    else toast.error(m.candidates.duplicate);
+  };
+  return (
+    <Field label={m.candidates.add}>
+      {() => (
+        <Picker
+          label={m.candidates.addLabel}
+          placeholder={m.candidates.addPlaceholder}
+          mode="popover"
+          limit={50}
+          value={null}
+          options={options}
+          onChange={(id) => {
+            const skill = data.index.byId(id);
+            if (!skill) return;
+            if (addSkill(budgetState.value.value, skill)) void add(skill);
+            else toast.error(m.candidates.duplicate);
+          }}
+        />
+      )}
+    </Field>
+  );
 }
 
-const DISCOUNTS = [0, 4, 10] as const;
-
-function Settings() {
-  const s = budgetState.value.value;
-  const [points, setPoints] = useState(String(s.points));
-  useEffect(() => setPoints(String(s.points)), [s.points]);
+function ResetDialog({
+  open,
+  onClose,
+  onReset,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** 비우기 직전(열린 상세를 닫는다) */
+  onReset: () => void;
+}) {
   return (
-    <div class="spb-settings">
-      <Field label={m.settings.points} help={m.settings.pointsHelp}>
-        {(id) => (
-          <Input
-            id={id}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={20000}
-            value={points}
-            onChange={(v) => {
-              setPoints(v);
-              const n = Number(v);
-              if (Number.isInteger(n) && n >= 0 && n <= 20000)
-                void save((st) => ({ ...st, points: n }));
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={m.reset}
+      footer={
+        <>
+          <Button onClick={onClose}>{m.close}</Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              onClose();
+              onReset();
+              void save(resetState).then((ok) => ok && toast.success(m.resetDone));
             }}
-          />
-        )}
-      </Field>
-      <div class="spb-field">
-        <span class="spb-label">
-          {m.settings.discount} <HelpIcon>{m.settings.discountHelp}</HelpIcon>
-        </span>
-        <Segmented
-          label={m.settings.discount}
-          value={String(s.discount)}
-          items={DISCOUNTS.map((d) => ({ value: String(d), label: m.settings.discounts[d] }))}
-          onChange={(v) => void save((st) => ({ ...st, discount: Number(v) as 0 | 4 | 10 }))}
-        />
-      </div>
-      <div class="spb-field">
-        <span class="spb-label">
-          {m.settings.balance} <HelpIcon>{m.settings.balanceHelp}</HelpIcon>
-        </span>
-        <Switch
-          checked={s.balance}
-          onChange={(balance) => void save((st) => ({ ...st, balance }))}
-          label={s.balance ? '켬' : '끔'}
-        />
-      </div>
-    </div>
-  );
-}
-
-function GoalLine() {
-  const profile = activeGoalProfile.value;
-  const status = goalProfileStatus.value;
-  if (status === 'loading') return <Skeleton width="12rem" />;
-  if (!profile)
-    return (
-      <div class="spb-row">
-        <Badge tone="warn" icon="warning">
-          {m.goal.none}
-        </Badge>
-        <span class="uma-muted">{m.goal.noneHint}</span>
-        <Button size="sm" icon="target" onClick={() => navigate('/goal')}>
-          {m.goal.set}
-        </Button>
-      </div>
-    );
-  return (
-    <div class="spb-row">
-      <Icon name="target" />
-      <span class="uma-strong">{profile.goal.name}</span>
-      <Badge tone={profile.valuator.measured ? 'ok' : 'neutral'}>
-        {profile.valuator.measured ? m.goal.measured : m.goal.estimated}
-      </Badge>
-      {(guideTargets.value?.prioritizedSkillIds.length ?? 0) > 0 && (
-        <Badge tone="accent">{m.goal.guide}</Badge>
-      )}
-    </div>
-  );
-}
-
-function Summary() {
-  const plan = currentPlan.value;
-  const s = budgetState.value.value;
-  const r = plan?.result;
-  if (!r) return null;
-  if (!r.ok)
-    return (
-      <p class="uma-field__error" role="alert">
-        {m.error(r.error)}
-      </p>
-    );
-  return (
-    <div class="spb-stack">
-      <StatRow>
-        <Stat
-          label={m.stats.used}
-          value={r.cost.toLocaleString('ko-KR')}
-          unit={`/ ${s.points.toLocaleString('ko-KR')} Pt`}
-        />
-        <Stat label={m.stats.left} value={r.remaining.toLocaleString('ko-KR')} unit="Pt" accent />
-        <Stat label={m.stats.picks} value={r.items.length} unit={m.stats.picksUnit} />
-      </StatRow>
-      {r.balance.length > 0 && (
-        <div class="spb-row" role="status" data-testid="spb-balance">
-          {r.balance.map((b) => (
-            <Badge key={b.kind} tone={b.met ? 'ok' : 'warn'} icon={b.met ? 'check' : 'warning'}>
-              {m.balance[b.kind](b)}
-            </Badge>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 계산 근거(SPB-01·05): 평가기, 효율 공식, 고르는 순서. 접어 둔다 */
-function Basis() {
-  const profile = activeGoalProfile.value;
-  const s = budgetState.value.value;
-  const guide = (guideTargets.value?.prioritizedSkillIds.length ?? 0) > 0;
-  return (
-    <Collapsible title={m.basis.title}>
-      <ul class="spb-list uma-muted">
-        <li>
-          {profile
-            ? m.basis.valuator(profile.valuator.label, profile.valuator.measured)
-            : m.basis.noGoal}
-        </li>
-        <li>{m.basis.formula}</li>
-        <li>{m.basis.order(s.balance && !!profile, guide)}</li>
-        <li>{m.basis.reference}</li>
-      </ul>
-    </Collapsible>
-  );
-}
-
-function PickTable({
-  rows,
-  onSelect,
-}: {
-  rows: readonly PickRow[];
-  onSelect: (key: string) => void;
-}) {
-  const columns: Column<PickRow>[] = [
-    { key: 'name', header: m.result.skill, cell: (r) => r.candidate.name },
-    {
-      key: 'why',
-      header: m.result.why,
-      cell: (r) => <Badge tone={WHY_TONE[r.why]}>{m.why[r.why]}</Badge>,
-    },
-    {
-      key: 'grade',
-      header: m.result.grade,
-      cell: (r) =>
-        r.candidate.grade ? (
-          <Badge tone={GRADE_TONE[r.candidate.grade]}>{m.grades[r.candidate.grade]}</Badge>
-        ) : null,
-    },
-    { key: 'cost', header: m.result.cost, numeric: true, cell: (r) => r.candidate.cost },
-    {
-      key: 'value',
-      header: (
-        <span>
-          {m.result.value} <HelpIcon>{m.result.valueHelp}</HelpIcon>
-        </span>
-      ),
-      numeric: true,
-      cell: (r) => fmtValue(r.candidate.value),
-    },
-  ];
-  return (
-    <Table
-      caption={m.result.caption}
-      columns={columns}
-      rows={rows}
-      rowKey={(r) => r.key}
-      onRowClick={(r) => onSelect(r.key)}
-      empty={<EmptyState icon="coins" title={m.result.empty} />}
-    />
-  );
-}
-
-function CandidateTable({
-  rows,
-  selected,
-  onSelect,
-  data,
-}: {
-  rows: readonly CandidateRow[];
-  selected: string | null;
-  onSelect: (key: string) => void;
-  data: BudgetData;
-}) {
-  const classOf = (r: CandidateRow) =>
-    skillClass(r.row.skillId ? data.index.byId(r.row.skillId) : undefined, r.candidate);
-  const columns: Column<CandidateRow>[] = [
-    {
-      key: 'name',
-      header: m.result.skill,
-      sortValue: (r) => r.row.name,
-      cell: (r) => (
-        <span class="spb-name">
-          {r.picked && <Icon name="check" label={m.candidates.picked} />}
-          <Icon name={CLASS_ICON[classOf(r)]} label={m.classes[classOf(r)]} />
-          {r.row.name}
-        </span>
-      ),
-    },
-    {
-      key: 'state',
-      header: '',
-      cell: (r) =>
-        r.row.owned ? (
-          <Badge>{m.candidates.owned}</Badge>
-        ) : r.candidate?.reason ? (
-          <Badge tone={r.candidate.reason === 'unreviewed' ? 'warn' : 'neutral'}>
-            {m.reasonText(r.candidate.reason)}
-          </Badge>
-        ) : r.row.required ? (
-          <Badge tone="accent">{m.why.required}</Badge>
-        ) : null,
-    },
-    {
-      key: 'hint',
-      header: m.candidates.hint,
-      numeric: true,
-      sortValue: (r) => r.row.hintLv ?? -1,
-      cell: (r) => (r.row.hintLv == null ? '—' : `Lv${r.row.hintLv}`),
-    },
-    {
-      key: 'cost',
-      header: m.result.cost,
-      numeric: true,
-      sortValue: (r) => r.candidate?.cost ?? Infinity,
-      cell: (r) => r.candidate?.cost ?? '—',
-    },
-    {
-      key: 'value',
-      header: m.result.value,
-      numeric: true,
-      sortValue: (r) => r.candidate?.value ?? -1,
-      cell: (r) => fmtValue(r.candidate?.value),
-    },
-    {
-      key: 'ratio',
-      header: '/100Pt',
-      numeric: true,
-      sortValue: (r) => r.candidate?.referenceRatio ?? -1,
-      cell: (r) =>
-        r.candidate?.referenceRatio == null ? '—' : (r.candidate.referenceRatio * 100).toFixed(2),
-    },
-  ];
-  return (
-    <ThemeProvider density="compact">
-      <Table
-        caption={m.candidates.caption}
-        columns={columns}
-        rows={rows}
-        rowKey={(r) => r.row.key}
-        selectedKey={selected}
-        onRowClick={(r) => onSelect(r.row.key)}
-        initialSort={{ key: 'ratio', dir: 'desc' }}
-        maxHeight="28rem"
-        virtual
-        empty={<EmptyState icon="coins" title={m.result.emptyNoRows} />}
-      />
-    </ThemeProvider>
-  );
-}
-
-function MoreMenu({ data, onReset }: { data: BudgetData; onReset: () => void }) {
-  const platform = usePlatform();
-  const exportJson = async () => {
-    const r = await platform.files.save({
-      suggestedName: backupFileName(),
-      data: new Blob([toBackupJson(budgetState.value.value)], { type: 'application/json' }),
-      filters: [{ name: 'JSON', extensions: ['json'] }],
-    });
-    if (r.saved) toast.success(m.backup.exported);
-  };
-  const importJson = async () => {
-    const [file] = await platform.files.open({ filters: [{ name: 'JSON', extensions: ['json'] }] });
-    if (!file) return;
-    const r = parseBackup(await file.text(), data.index.byId);
-    if (!r.ok) {
-      toast.error(m.backup.errors[r.error]);
-      return;
-    }
-    if (await save(() => r.state)) toast.success(m.backup.restored);
-  };
-  return (
-    <Popover
-      align="end"
-      label={m.more}
-      trigger={<IconButton variant="ghost" icon="more" label={m.more} />}
+          >
+            {m.reset}
+          </Button>
+        </>
+      }
     >
-      {(close) => (
-        <div role="menu" aria-label={m.more}>
-          {(
-            [
-              ['download', m.backup.export, exportJson],
-              ['upload', m.backup.import, importJson],
-              ['trash', m.reset, onReset],
-            ] as const
-          ).map(([icon, label, run]) => (
-            <button
-              key={label}
-              type="button"
-              role="menuitem"
-              class="uma-menu-item"
-              onClick={() => {
-                close();
-                void run();
-              }}
-            >
-              <Icon name={icon} />
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-    </Popover>
+      <p>{m.resetConfirm}</p>
+    </Dialog>
   );
 }
 
 export default function SkillBudgetPage(_: FeaturePageProps) {
-  const { data, error, retry } = useData();
+  const { data, error, retry } = useLoad(loadPage);
   const importOpen = useSignal(false);
   const resetOpen = useSignal(false);
   const selected = useSignal<string | null>(null);
-  const s = budgetState.value.value;
+  const rows = budgetRows.value;
   const plan = currentPlan.value;
 
   const skillOptions = useMemo<PickerOption[]>(
     () =>
       data
         ? data.index.all
-            .filter((x) => x.cost != null)
+            .filter(isPurchasable)
             .map((x) => ({ value: x.id, label: x.name, keywords: [x.id] }))
         : [],
     [data],
   );
 
-  const header = (
-    <PageHeader
-      title={m.title}
-      actions={
-        <>
-          <Button
-            variant="primary"
-            icon="import"
-            disabled={!data}
-            onClick={() => (importOpen.value = true)}
-          >
-            {m.import.open}
-          </Button>
-          {data && <MoreMenu data={data} onReset={() => (resetOpen.value = true)} />}
-        </>
-      }
-    />
-  );
-
   if (error)
     return (
       <div class="spb-page">
-        {header}
+        <PageHeader title={m.title} />
         <EmptyState
           icon="warning"
           title={m.loadFailed}
@@ -455,81 +138,78 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
   if (!data)
     return (
       <div class="spb-page">
-        {header}
+        <PageHeader title={m.title} />
         <Skeleton height="12rem" />
       </div>
     );
 
-  const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds);
-  const all = candidateRows(s.rows, plan);
-  const excluded = plan?.candidates.filter((c) => c.reason != null).length ?? 0;
-  const excludedList = excludedGroups(plan);
-  const selRow = s.rows.find((r) => r.key === selected.value) ?? null;
+  const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds, goalTriggers.value);
+  const selRow = rows.find((r) => r.key === selected.value) ?? null;
   const selCandidate = plan?.candidates.find((c) => c.key === selected.value) ?? null;
+
+  const toCheck = plan?.candidates.filter(needsCheck) ?? [];
+  const head = headline(plan, budgetState.value.value.points, {
+    rows: rows.length,
+    working: goalProfileStatus.value === 'loading',
+  });
+  const openImport = () => (importOpen.value = true);
+  // 큰 버튼은 지금 할 일 하나: 후보가 없으면 가져오기, 확인할 것이 있으면 확인. 둘 다 아니면 가져오기는 보통 크기다
+  const main = rows.length === 0 ? 'import' : toCheck.length ? 'check' : null;
 
   return (
     <div class="spb-page">
-      {header}
-      <GoalLine />
-      <Settings />
-      {s.rows.length === 0 ? (
-        <EmptyState
-          icon="coins"
-          title={m.result.emptyNoRows}
-          action={
-            <Button variant="primary" icon="import" onClick={() => (importOpen.value = true)}>
+      <PageHeader
+        kind="sentence"
+        title={head.title}
+        note={head.note?.replaceAll(' Pt', '\u00a0Pt')}
+      />
+      <div class="spb-bar">
+        <PointsField />
+        <div class="spb-actions">
+          {main !== 'import' && (
+            <Button variant={main ? 'secondary' : 'primary'} icon="import" onClick={openImport}>
               {m.import.open}
             </Button>
-          }
-        />
-      ) : (
+          )}
+          <MoreMenu data={data} onReset={() => (resetOpen.value = true)} />
+        </div>
+      </div>
+      {main && (
+        <div class="spb-main">
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            icon={main === 'import' ? 'import' : undefined}
+            onClick={main === 'import' ? openImport : () => (selected.value = toCheck[0]!.key)}
+          >
+            {main === 'import' ? m.import.title : m.check(toCheck.length)}
+          </Button>
+        </div>
+      )}
+      <GoalLine />
+      {rows.length > 0 && (
         <>
           <Summary />
-          <PickTable rows={picks} onSelect={(k) => (selected.value = k)} />
-          <Collapsible title={m.candidates.title(s.rows.length)}>
-            <div class="spb-stack">
-              <div class="spb-row spb-row--spread">
-                <span class="uma-muted">{m.candidates.excluded(excluded)}</span>
-              </div>
-              {excludedList.length > 0 && (
-                <ul class="spb-list uma-muted" aria-label={m.basis.excluded}>
-                  {excludedList.map((g) => (
-                    <li key={g.reason}>
-                      {m.reasonText(g.reason)}: {g.names.join(', ')}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <CandidateTable
-                data={data}
-                rows={all}
-                selected={selected.value}
-                onSelect={(k) => (selected.value = k)}
-              />
-            </div>
-          </Collapsible>
-          <Basis />
+          {picks.length > 0 && <PickTable rows={picks} onSelect={(k) => (selected.value = k)} />}
         </>
       )}
-      <Collapsible title={m.candidates.add}>
-        <Picker
-          label={m.candidates.addLabel}
-          mode="popover"
-          limit={50}
-          value={null}
-          options={skillOptions}
-          onChange={(id) => {
-            const skill = data.index.byId(id);
-            if (!skill) return;
-            const next = addSkill(budgetState.value.value, skill);
-            if (!next) {
-              toast.error(m.candidates.duplicate);
-              return;
-            }
-            void save(() => next).then((ok) => ok && toast.success(m.candidates.added(skill.name)));
-          }}
-        />
-      </Collapsible>
+      <div class="spb-more">
+        <AddSkill data={data} options={skillOptions} />
+        <div>
+          {rows.length > 0 && (
+            <AllCandidates
+              data={data}
+              rows={rows}
+              plan={plan}
+              selected={selected.value}
+              onSelect={(k) => (selected.value = k)}
+            />
+          )}
+          <Conditions />
+          {rows.length > 0 && <Basis />}
+        </div>
+      </div>
       <ImportDrawer
         open={importOpen.value}
         onClose={() => (importOpen.value = false)}
@@ -542,28 +222,11 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
         skillOptions={skillOptions}
         onClose={() => (selected.value = null)}
       />
-      <Dialog
+      <ResetDialog
         open={resetOpen.value}
         onClose={() => (resetOpen.value = false)}
-        title={m.reset}
-        footer={
-          <>
-            <Button onClick={() => (resetOpen.value = false)}>{m.cancel}</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                resetOpen.value = false;
-                selected.value = null;
-                void save(resetState).then((ok) => ok && toast.success(m.resetDone));
-              }}
-            >
-              {m.reset}
-            </Button>
-          </>
-        }
-      >
-        <p>{m.resetConfirm}</p>
-      </Dialog>
+        onReset={() => (selected.value = null)}
+      />
     </div>
   );
 }

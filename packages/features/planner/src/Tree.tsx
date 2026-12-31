@@ -1,29 +1,21 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { assetUrl } from '@uma/assets';
+import { useEffect, useState } from 'preact/hooks';
 import { treeAffinity, type AffinityBreakdown } from '@uma/domain/affinity';
-import {
-  asFailure,
-  moveNode,
-  slotPath,
-  type DraftNode,
-  type NodeEvaluation,
-} from '@uma/domain/lineage';
 import type { AptitudeKey } from '@uma/domain/grades';
-import { ASSET_BASE } from '@uma/runtime';
+import { asFailure, depthOf, moveNode, nodeAt, parentsOf } from '@uma/domain/lineage';
 import {
+  ActionRow,
   Badge,
   Button,
-  Chip,
   Collapsible,
   HelpIcon,
   Icon,
   IconButton,
-  ImageCard,
+  LinkList,
   PedigreeLines,
+  Segmented,
   Switch,
   toast,
   Tooltip,
-  type BadgeTone,
   type PedigreeNode,
 } from '@uma/ui';
 import {
@@ -32,12 +24,16 @@ import {
   history,
   redo,
   resetToOriginal,
-  setDraft,
+  editDraft,
   undo,
 } from './actions.ts';
-import type { PlannerCtx } from './context.ts';
-import { factorText } from './image.ts';
-import { AFFINITY_FORMULA_URL, apt, m } from './messages.ts';
+import { characterAt, type PlannerCtx } from './context.ts';
+import { LineageList } from './LineageList.tsx';
+import { AFFINITY_FORMULA_URL, m } from './messages.ts';
+import { TreeNode } from './TreeNode.tsx';
+import { TreeZoom } from './TreeZoom.tsx';
+import { useNodeDrag } from './use-node-drag.ts';
+import { usePhone } from './use-phone.ts';
 
 interface Props {
   ctx: PlannerCtx;
@@ -46,38 +42,39 @@ interface Props {
   onSlots: () => void;
 }
 
-const STATUS_TONE: Record<string, BadgeTone> = {
-  blocked: 'danger',
-  prepare: 'warn',
-  incomplete: 'neutral',
-  ok: 'ok',
-  registered: 'accent',
-};
-
-/** 트리 워크스페이스(PLN-06): 혈통서 괄호선으로 7칸(또는 31칸)을 잇는다. 왼쪽 육성 대상, 오른쪽 계승원 */
+/**
+ * 트리 워크스페이스(PLN-06): 혈통서 괄호선으로 7칸(또는 31칸)을 잇는다. 왼쪽 육성 대상, 오른쪽 계승원.
+ * 폰에서는 부모별 세로 목록이 기본이고, 트리로 바꿔 볼 수 있다
+ */
 export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
   const [full, setFull] = useState(false);
+  const phone = usePhone();
+  const [phoneView, setPhoneView] = useState<'list' | 'tree'>('list');
   const [moving, setMoving] = useState<number | null>(null);
-  const [dragOver, setDragOver] = useState<number | null>(null);
-  const drag = useRef<{ from: number; x: number; y: number; active: boolean } | null>(null);
   const { draft, evaluation, previewing } = ctx;
-  const depth = full ? 4 : 2;
   const output = ctx.inputs.output;
 
-  const tryMove = (from: number, to: number, apply: boolean) => {
+  const move = async (from: number, to: number) => {
     try {
-      const next = moveNode(ctx.editDraft, from, to, { base: ctx.state.base, output });
-      if (apply) {
-        void setDraft(next);
-        toast.success(m.tree.moved(from, to));
-      }
-      return null;
+      const saved = await editDraft(ctx.inputs.runner?.id, (d, { base }) =>
+        moveNode(d, from, to, { base, output }),
+      );
+      if (saved) toast.success(m.tree.moved(from, to));
     } catch (e) {
-      const f = asFailure(e);
-      if (apply) toast.error(m.failure(f));
-      return f;
+      toast.error(m.failure(asFailure(e)));
     }
   };
+  /** 옮기는 칸(from)을 to에 놓을 수 있는지 */
+  const droppable = (from: number | null, to: number) => {
+    if (from === null) return null;
+    try {
+      moveNode(ctx.editDraft, from, to, { base: ctx.state.base, output });
+      return 'allowed';
+    } catch {
+      return 'blocked';
+    }
+  };
+  const drag = useNodeDrag(previewing, (from, to) => void move(from, to));
 
   useEffect(() => {
     if (moving === null) return;
@@ -86,7 +83,94 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [moving]);
 
-  // 단축키: Ctrl/⌘+Z 되돌리기, Ctrl/⌘+Shift+Z·Ctrl+Y 다시 실행(입력 칸에서는 무시)
+  useHistoryKeys();
+
+  const depth = full ? 4 : 2;
+  /** 실제 개체라 윗세대를 그리지 않는 칸 */
+  const ended = (i: number) => evaluation.hidden.has(i) || !!nodeAt(draft, i)?.individualId;
+  const node = (i: number) => (
+    <TreeNode
+      ctx={ctx}
+      index={i}
+      isMoving={moving === i}
+      moveTo={moving === i ? null : droppable(moving, i)}
+      drop={drag.over === i ? droppable(drag.from(), i) : null}
+      dragProps={drag.handleProps(i)}
+      onMove={() => setMoving(moving === i ? null : i)}
+      onMoveHere={() => (void move(moving!, i), setMoving(null))}
+      onOpen={onOpen}
+    />
+  );
+  const build = (i: number): PedigreeNode => ({
+    id: String(i),
+    content: node(i),
+    ...(depthOf(i) < depth && !ended(i) ? { parents: parentsOf(i).map(build) } : {}),
+  });
+
+  const slots = ctx.state.slots.length;
+  const score = treeAffinity(characterAt(ctx, draft), ctx.affinity);
+  const errors = [...evaluation.warnings.entries()].flatMap(([i, ws]) =>
+    ws.filter((w) => w.code !== 'shortage').map((w) => `#${i} ${m.warning(w)}`),
+  );
+
+  return (
+    <section class="pln-section" aria-label={m.tree.label}>
+      <div class="pln-row">
+        <h2 class="pln-h uma-heading">{m.tree.label}</h2>
+        <Badge tone={score.complete ? 'accent' : 'neutral'}>
+          {m.tree.score(score.base, score.complete, score.knownTerms)}
+        </Badge>
+        <HelpIcon>{m.result.affinityOnly}</HelpIcon>
+        {previewing && (
+          <Badge tone="warn" icon="activity">
+            {m.search.running}
+          </Badge>
+        )}
+        <TreeToolbar full={full} onFull={setFull} disabled={previewing} />
+      </div>
+      {moving !== null && <p role="status">{m.tree.moveHint(moving)}</p>}
+      {errors.length > 0 && (
+        <p role="status" class="pln-row">
+          <Badge tone="warn" icon="warning">
+            {errors.length}
+          </Badge>
+          <span>{errors.slice(0, 4).join(', ')}</span>
+        </p>
+      )}
+      {phone && (
+        <Segmented
+          block
+          label={m.tree.view}
+          value={phoneView}
+          onChange={setPhoneView}
+          items={(['list', 'tree'] as const).map((v) => ({ value: v, label: m.tree.views[v] }))}
+        />
+      )}
+      {phone && phoneView === 'list' ? (
+        <LineageList depth={depth} ended={ended} node={node} />
+      ) : (
+        <TreeZoom>
+          <PedigreeLines root={build(0)} label={m.tree.label} draw={previewing} />
+        </TreeZoom>
+      )}
+      <TreeReset disabled={previewing} output={output} />
+      <div class="pln-tools">
+        <div>
+          <AffinityBasis score={score} ctx={ctx} />
+          <LinkList label={m.tree.tools} plain>
+            <ActionRow onClick={onSlots} meta={slots ? m.count(slots) : undefined}>
+              {m.slots.title}
+            </ActionRow>
+            <ActionRow onClick={onImage}>{m.image.title}</ActionRow>
+          </LinkList>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** 단축키: Ctrl/⌘+Z 되돌리기, Ctrl/⌘+Shift+Z·Ctrl+Y 다시 실행(입력 칸에서는 무시) */
+function useHistoryKeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -104,244 +188,75 @@ export function TreeWorkspace({ ctx, onOpen, onImage, onSlots }: Props) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+}
 
-  const nodeAtPoint = (x: number, y: number) => {
-    const el = document.elementFromPoint(x, y)?.closest('[data-node]');
-    return el ? Number(el.getAttribute('data-node')) : null;
-  };
-
-  const handleProps = (i: number) => ({
-    onPointerDown: (e: PointerEvent) => {
-      if (previewing) return;
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      drag.current = { from: i, x: e.clientX, y: e.clientY, active: false };
-    },
-    onPointerMove: (e: PointerEvent) => {
-      const d = drag.current;
-      if (!d) return;
-      if (!d.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 5) d.active = true;
-      if (d.active) setDragOver(nodeAtPoint(e.clientX, e.clientY));
-    },
-    onPointerUp: (e: PointerEvent) => {
-      const d = drag.current;
-      drag.current = null;
-      setDragOver(null);
-      if (!d?.active) return;
-      const to = nodeAtPoint(e.clientX, e.clientY);
-      if (to !== null && to !== d.from) tryMove(d.from, to, true);
-    },
-    onPointerCancel: () => {
-      drag.current = null;
-      setDragOver(null);
-    },
-  });
-
-  const nodeContent = (n: DraftNode | undefined, i: number) => {
-    if (evaluation.hidden.has(i)) return <span class="pln-clip">{m.tree.hidden}</span>;
-    const card = n?.cardId ? ctx.card(n.cardId) : undefined;
-    const ev = evaluation.nodes.get(i);
-    const warnings = evaluation.warnings.get(i) ?? [];
-    const ind = n?.individualId ? ctx.individual(n.individualId) : undefined;
-    const label = m.slotName(i, slotPath(i));
-    const isTarget = moving !== null && moving !== i;
-    const blocked =
-      (isTarget || dragOver === i) && moving !== null ? tryMove(moving, i, false) : null;
-    const dropBlocked =
-      dragOver === i && drag.current ? tryMove(drag.current.from, i, false) : null;
-    return (
-      <div class={`pln-node${blocked || dropBlocked ? ' pln-node--blocked' : ''}`} data-node={i}>
-        <div class="pln-node__head">
-          <span class="pln-clip" title={label}>
-            #{i} {label}
-          </span>
-          {i > 0 && card && !previewing && (
-            <IconButton
-              icon={moving === i ? 'close' : 'sliders'}
-              size="sm"
-              variant="ghost"
-              label={moving === i ? m.actions.moveCancel : m.actions.move}
-              onClick={() => setMoving(moving === i ? null : i)}
-              {...handleProps(i)}
-            />
-          )}
-          {isTarget && !blocked && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => (tryMove(moving!, i, true), setMoving(null))}
-            >
-              {m.actions.moveHere}
-            </Button>
-          )}
-        </div>
-        <div class="pln-node__body">
-          <ImageCard
-            src={card ? assetUrl('cards', card.id, 48, ASSET_BASE) : undefined}
-            alt={card?.display.label ?? m.tree.pick}
-            size={48}
-            owned={!card || ctx.isOwned(card.id) || !!ind}
-            selected={dragOver === i && !dropBlocked}
-            onClick={() => !previewing && onOpen(i)}
-          />
-          <div class="pln-node__meta">
-            <span class="pln-clip" title={card?.display.label}>
-              {ind ? ind.name : (card?.display.name ?? m.tree.pick)}
-            </span>
-            {i > 0 && n?.factor && card && (
-              <Chip factor="red" icon={n.factorLocked ? 'check' : undefined}>
-                {factorText(n)}
-              </Chip>
-            )}
-            {ev && (
-              <span class="pln-row">
-                <Badge
-                  tone={STATUS_TONE[ev.status] ?? 'neutral'}
-                  title={warnings.map(m.warning).join(', ')}
-                >
-                  {m.status[ev.status]}
-                </Badge>
-                {ev.acquisition !== 'train' && (
-                  <Badge tone="neutral">{m.acquisition[ev.acquisition]}</Badge>
-                )}
-                {n?.badge && <Badge tone="accent">{n.badge}</Badge>}
-              </span>
-            )}
-            {ev && ev.status !== 'registered' && (
-              <small class="pln-clip" title={m.node.correction}>
-                {correctionSummary(ev)}
-              </small>
-            )}
-            {ev?.preparation && (
-              <small class="pln-clip" title={m.node.seedAdvice}>
-                {adviceSummary(ev.preparation)}
-              </small>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const build = (i: number): PedigreeNode => {
-    const n = draft.find((x) => x.index === i);
-    const d = Math.floor(Math.log2(i + 1));
-    const hidden = evaluation.hidden.has(i);
-    return {
-      id: String(i),
-      content: nodeContent(n, i),
-      ...(d < depth && !hidden && !draft.find((x) => x.index === i)?.individualId
-        ? { parents: [build(i * 2 + 1), build(i * 2 + 2)] }
-        : {}),
-    };
-  };
-
-  const score = treeAffinity((i) => {
-    const n = draft.find((x) => x.index === i);
-    return n?.cardId ? (ctx.card(n.cardId)?.characterId ?? null) : null;
-  }, ctx.affinity);
-  const errors = [...evaluation.warnings.entries()].flatMap(([i, ws]) =>
-    ws.filter((w) => w.code !== 'shortage').map((w) => `#${i} ${m.warning(w)}`),
-  );
-
+/** 트리 도구: 되돌리기·다시 실행, 윗세대 보기 */
+function TreeToolbar({
+  full,
+  onFull,
+  disabled,
+}: {
+  full: boolean;
+  onFull: (full: boolean) => void;
+  /** 탐색 결과를 미리 보는 동안은 고칠 수 없다 */
+  disabled: boolean;
+}) {
   return (
-    <section class="pln-section" aria-label={m.tree.label}>
-      <div class="pln-row">
-        <h2 class="pln-h">{m.tree.label}</h2>
-        <Badge tone={score.complete ? 'accent' : 'neutral'}>
-          {m.tree.score(score.base, score.complete, score.knownTerms)}
-        </Badge>
-        <HelpIcon>{m.result.affinityOnly}</HelpIcon>
-        {previewing && <Badge tone="warn">{m.search.running}</Badge>}
-        <div class="pln-row pln-row--end">
-          <IconButton
-            icon="chevron-left"
-            label={m.actions.undo}
-            disabled={!history.canUndo.value || previewing}
-            onClick={undo}
-          />
-          <IconButton
-            icon="chevron-right"
-            label={m.actions.redo}
-            disabled={!history.canRedo.value || previewing}
-            onClick={redo}
-          />
-          <Switch checked={full} onChange={setFull} label={m.actions.full} />
-          {hasOriginal() && (
-            <Tooltip content={m.tree.resetHelp}>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="chevron-left"
-                disabled={previewing}
-                onClick={() => void resetToOriginal().then(() => toast.success(m.tree.resetDone))}
-              >
-                {m.tree.reset}
-              </Button>
-            </Tooltip>
-          )}
+    <div class="pln-row pln-row--end">
+      <Switch checked={full} onChange={onFull} label={m.actions.full} />
+      <IconButton
+        icon="chevron-left"
+        label={m.actions.undo}
+        disabled={!history.canUndo.value || disabled}
+        onClick={undo}
+      />
+      <IconButton
+        icon="chevron-right"
+        label={m.actions.redo}
+        disabled={!history.canRedo.value || disabled}
+        onClick={redo}
+      />
+    </div>
+  );
+}
+
+/** 트리를 한꺼번에 바꾸는 버튼: 처음으로, 비우기. 둘 다 되돌리기로 다시 온다 */
+function TreeReset({ disabled, output }: { disabled: boolean; output: AptitudeKey }) {
+  return (
+    <div class="pln-row">
+      {hasOriginal() && (
+        <Tooltip content={m.tree.resetHelp}>
           <Button
             size="sm"
             variant="ghost"
-            icon="trash"
-            disabled={previewing}
-            onClick={() => void clearTree(output)}
+            icon="chevron-left"
+            disabled={disabled}
+            onClick={() =>
+              void resetToOriginal().then((ok) => ok && toast.success(m.tree.resetDone))
+            }
           >
-            {m.actions.clear}
+            {m.tree.reset}
           </Button>
-          <Button size="sm" variant="ghost" icon="archive" onClick={onSlots}>
-            {m.actions.slots}
-          </Button>
-          <Button size="sm" variant="ghost" icon="download" onClick={onImage}>
-            {m.actions.image}
-          </Button>
-        </div>
-      </div>
-      <AffinityBasis score={score} ctx={ctx} />
-      {moving !== null && <p role="status">{m.tree.moveHint(moving)}</p>}
-      {errors.length > 0 && (
-        <p role="status" class="pln-row">
-          <Badge tone="warn" icon="warning">
-            {errors.length}
-          </Badge>
-          <span>{errors.slice(0, 4).join(', ')}</span>
-        </p>
+        </Tooltip>
       )}
-      <div class="pln-scroll">
-        <PedigreeLines root={build(0)} label={m.tree.label} draw={previewing} />
-      </div>
-    </section>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="trash"
+        disabled={disabled}
+        onClick={() => void clearTree(output)}
+      >
+        {m.actions.clear}
+      </Button>
+    </div>
   );
-}
-
-/** 시작 보정 요약(PLN-07): 목표가 있는 종류 중 보정이 필요한 것 "더트 7/3/4★", 도달 불가, 없으면 "추가 보정 0★" */
-export function correctionSummary(ev: NodeEvaluation): string {
-  const parts = (
-    Object.entries(ev.metrics) as [AptitudeKey, NodeEvaluation['metrics'][AptitudeKey]][]
-  )
-    .filter(([, x]) => x.target !== undefined && x.needed !== 0)
-    .map(([k, x]) =>
-      x.needed === null
-        ? `${apt(k)} ${m.node.unreachable}`
-        : `${apt(k)} ${x.needed}/${x.applied}/${x.shortage ?? 0}★`,
-    );
-  return parts.length ? `${m.node.correction} ${parts.join(', ')}` : m.node.correctionNone;
-}
-
-/** 깊이 3 이상 준비 안내(필수 조건 아님): 클래식 기준 대비 부족한 것만 */
-export function adviceSummary(prep: NonNullable<NodeEvaluation['preparation']>): string {
-  const short = (Object.entries(prep) as [AptitudeKey, NonNullable<(typeof prep)[AptitudeKey]>][])
-    .filter(([, v]) => v.needed === null || (v.shortage ?? 0) > 0)
-    .map(([k, v]) =>
-      v.needed === null ? `${apt(k)} ${m.node.unreachable}` : `${apt(k)} ${v.shortage}★`,
-    );
-  return `${m.node.seedAdvice} ${short.length ? short.join(', ') : '0★'}`;
 }
 
 /** 상성 7항 근거·산식·출처(PLN-14). 기본 접힘 */
 function AffinityBasis({ score, ctx }: { score: AffinityBreakdown; ctx: PlannerCtx }) {
   const source = ctx.data.affinityFile.meta.sources[0];
   return (
-    <Collapsible title={m.tree.why}>
+    <Collapsible look="row" plain title={m.tree.why}>
       <div class="pln-section">
         <ul class="pln-lines">
           {score.terms.map((t) => (

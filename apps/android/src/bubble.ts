@@ -1,48 +1,115 @@
 /**
  * 버블 알림(TRN-07·CAP, T19 2단계). 앱이 화면을 읽는 동안 게임 위 버블로 알린다.
  * - 보유·인자 실시간 인식(가져오기): 화면을 읽기 시작하면 버블을 띄우고, 검토 목록에 모인 종류 수를 배지 "N"으로.
+ *   육성 화면을 읽는 동안(`trainingNow`)에는 숫자를 보이지 않는다.
  * - 육성 도우미: 이벤트 화면이 뜨면 배지 "!"와 함께 설정한 방식으로 알린다(TRN-07):
  *   자동 펼침(기본, 선택지가 바로 보임 — 설정하면 몇 초 뒤 접힘) / 배지만 / 진동.
  * - 패널의 "가져오기" 카드: 인식 상태(화면 종류·발견 수·진단)를 `overlay.publish('imports', …)`로 보내고,
- *   카드의 [일시정지]는 `imports.setPaused` intent로 넘긴다.
- * - 육성 패널의 [이 이벤트 저장](TRN-10)은 `training.saveUnknownEvent` intent로 넘긴다.
+ *   패널의 단추는 모두 intent로 넘긴다(`panelIntent`).
  * 프레임·그림은 다루지 않는다(숫자·요약 값만).
  */
-import { effect } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import type { AndroidBridge, Platform, PlatformOverlay } from '@uma/platform';
 import { intents } from '@uma/runtime';
-import { liveFound, liveStatus } from '@uma/feature-import/selectors';
+import type { ColorMode } from '@uma/ui';
+import { liveFound, liveScreen, liveStatus } from '@uma/feature-import/selectors';
+import { eventOnScreen } from './event-on-screen.ts';
+import type { OwnOutcome } from './overlay/protocol.ts';
+import { trainingNow } from './training-now.ts';
 
-/** 패널의 가져오기 카드 → 앱: 일시정지·다시 시작 */
-export const isImportsPause = (m: unknown): m is { type: 'imports-pause'; paused: boolean } =>
-  !!m &&
-  typeof m === 'object' &&
-  (m as { type?: unknown }).type === 'imports-pause' &&
-  typeof (m as { paused?: unknown }).paused === 'boolean';
+/** 버블에서 마지막으로 저장하거나 되돌린 결과. 가져오기 카드가 보인다 */
+export const ownOutcome = signal<OwnOutcome | null>(null);
+let working = false;
 
-/** 패널의 [이 이벤트 저장](TRN-10) → 앱: 저장 대화상자 열기 */
-export const isTrainingSaveEvent = (m: unknown): m is { type: 'training-save-event' } =>
-  !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'training-save-event';
+/** 육성 패널 단추 이름의 한도. 뒤에 대상 id가 붙을 수 있다 */
+const ACTION_MAX = 200;
+
+/** 하는 동안 또 눌러도 한 번만 한다. 오류도 결과로 남겨 카드에 알린다 */
+async function settle(
+  did: OwnOutcome['did'],
+  run: () => Promise<Partial<OwnOutcome>>,
+): Promise<void> {
+  if (working) return;
+  working = true;
+  try {
+    const id = (ownOutcome.value?.id ?? 0) + 1;
+    const skipped = did === 'apply' ? (liveStatus.value.own?.check ?? 0) : 0;
+    const done = await run().catch(() => ({ ok: false }));
+    // 기다리는 사이 인식을 끝냈으면 결과를 보일 카드가 없다(D457)
+    if (!liveStatus.value.running) return;
+    ownOutcome.value = {
+      ...{ id, did, ok: true, count: 0, skipped, partial: false, edited: false, kept: 0 },
+      ...done,
+      left: liveStatus.value.own?.ready ?? 0,
+    };
+  } finally {
+    working = false;
+  }
+}
+
+const saveOwnFactors = () =>
+  settle('apply', async () => {
+    const r = await intents.send('imports.applyFactors', {});
+    return { count: r.saved, partial: !!r.failed, edited: !!r.edited };
+  });
+
+const undoOwnFactors = () =>
+  settle('undo', async () => {
+    const r = await intents.send('imports.undoApplyFactors', {});
+    return { count: r.removed, kept: r.kept };
+  });
 
 /**
- * 육성 오버레이 값(OverlaySnapshot) 중 버블이 보는 부분만: 이벤트 화면인지.
- * 데이터에서 찾은 이벤트(event)뿐 아니라 못 찾은 이벤트(unknownEvent, TRN-10 [이 이벤트 저장] 대상)도 이벤트다 —
- * 그래야 배지 "!"·알림 방식(자동 펼침/진동)이 같게 동작해 저장 단추를 볼 수 있다.
+ * 패널이 보낸 메시지 → 부를 intent. 모르는 이름이나 모양이 다른 값은 null(버린다). 모두 사용자가 단추를 누른 자리에서만 온다.
+ * - 가져오기 카드: 일시정지·다시 시작, [본인 인자 저장]·[되돌리기](T19b)
+ * - 육성: [이 이벤트 저장](TRN-10, 패널이 open-app도 함께 보내 대화상자가 앱에서 열린다), [다시 시작],
+ *   [AI에게 물어보기](TRN-17, 요청은 앱을 거쳐 네이티브에서만 나간다), 그 밖의 단추(이름은 training이 가린다)
  */
-export const eventOnScreen = (data: unknown): boolean | null => {
-  if (!data || typeof data !== 'object' || (data as { v?: unknown }).v !== 1) return null;
-  const d = data as { event?: unknown; unknownEvent?: unknown };
-  return d.event != null || d.unknownEvent != null;
-};
+export function panelIntent(message: unknown): (() => Promise<unknown>) | null {
+  if (!message || typeof message !== 'object') return null;
+  const m = message as { type?: unknown; paused?: unknown; action?: unknown };
+  switch (m.type) {
+    case 'imports-pause': {
+      const { paused } = m;
+      return typeof paused === 'boolean'
+        ? () => intents.send('imports.setPaused', { paused })
+        : null;
+    }
+    case 'imports-apply':
+      return saveOwnFactors;
+    case 'imports-undo':
+      return undoOwnFactors;
+    case 'training-save-event':
+      return () => intents.send('training.saveUnknownEvent', {});
+    case 'training-resume':
+      return () => intents.send('training.setPaused', { paused: false });
+    case 'training-ask-ai':
+      return () => intents.send('training.askAi', {});
+    case 'training-action': {
+      const { action } = m;
+      return typeof action === 'string' && action && action.length <= ACTION_MAX
+        ? () => intents.send('training.overlayAction', { type: action })
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** 그 이벤트를 방금 [이 이벤트 저장]으로 저장했는지: 할 일이 끝났으므로 배지를 지우고 다시 알리지 않는다 */
+const eventSaved = (data: unknown): boolean =>
+  (data as { event?: { saved?: unknown } | null }).event?.saved === true;
 
 export interface BubbleState {
   found: number;
   event: boolean;
+  /** 육성 화면을 읽는 중 */
+  training: boolean;
 }
 
-/** 배지 글자: 보유 인식 중 발견 수가 먼저, 아니면 이벤트 표시 */
+/** 배지 글자: 발견 수가 먼저, 아니면 이벤트 표시. 육성 중에는 이벤트 표시만 */
 export const badgeText = (s: BubbleState): string | null =>
-  s.found > 0 ? String(s.found) : s.event ? '!' : null;
+  s.found > 0 && !s.training ? String(s.found) : s.event ? '!' : null;
 
 /** 이벤트 알림 방식(설정 > 폰). collapseSec 0 = 자동으로 접지 않음 */
 export interface BubblePrefs {
@@ -52,12 +119,19 @@ export interface BubblePrefs {
 
 const DEFAULT_PREFS: BubblePrefs = { alert: 'badge', collapseSec: 0 };
 
+/** 앱 설정의 색 모드를 버블·패널에 넘긴다(D342). 저장된 설정을 읽은 뒤에 부른다: 먼저 부르면 기본값이 잠깐 칠해진다 */
+export const syncColorMode = (bridge: AndroidBridge, mode: () => ColorMode) =>
+  effect(() => void bridge.overlay.setColorMode?.(mode()).catch(() => undefined));
+
 export function wireBubble(
   bridge: AndroidBridge,
   platform: Platform,
   prefs: () => BubblePrefs = () => DEFAULT_PREFS,
 ): Platform {
-  const state: BubbleState = { found: 0, event: false };
+  const state: BubbleState = { found: 0, event: false, training: false };
+  const training = trainingNow();
+  /** 이벤트 화면이 떠 있는지(저장한 이벤트 포함). 새로 뜰 때만 알린다 */
+  let onScreen = false;
   let shown: string | null | undefined;
   const render = () => {
     const text = badgeText(state);
@@ -69,15 +143,20 @@ export function wireBubble(
   let announced = false;
   effect(() => {
     const { running, count } = liveFound.value;
-    if (!running) announced = false;
+    if (!running) {
+      announced = false;
+      ownOutcome.value = null;
+    }
     // 화면을 읽기 시작하면(발견 0건이어도) 버블을 띄운다. 배지는 발견이 있을 때만
     if (running && !announced) {
       announced = true;
       void bridge.overlay.show().catch(() => false);
     }
     state.found = running ? count : 0;
+    state.training = training.now.value;
     render();
   });
+  effect(() => training.screen(liveScreen.value));
 
   let collapseTimer: ReturnType<typeof setTimeout> | undefined;
   const alertEvent = () => {
@@ -99,22 +178,25 @@ export function wireBubble(
   const base = platform.overlay;
   if (!base) return platform;
   // 가져오기 카드: 배지와 같은 상태에서 만든 요약을 패널로(숫자·이름만)
-  effect(() => base.publish('imports', liveStatus.value));
-  bridge.overlay.onMessage((m) => {
-    if (isImportsPause(m))
-      void intents.send('imports.setPaused', { paused: m.paused }).catch(() => undefined);
-    // 패널이 open-app도 함께 보내 앱 화면이 앞으로 온다(대화상자가 거기서 열림)
-    else if (isTrainingSaveEvent(m))
-      void intents.send('training.saveUnknownEvent', {}).catch(() => undefined);
-  });
+  effect(() =>
+    base.publish('imports', {
+      ...liveStatus.value,
+      outcome: ownOutcome.value,
+      ...(training.now.value && { training: true }),
+    }),
+  );
+  bridge.overlay.onMessage((m) => void panelIntent(m)?.().catch(() => undefined));
   const overlay: PlatformOverlay = {
     ...base,
     publish(page, data) {
       base.publish(page, data);
       const ev = eventOnScreen(data);
       if (ev === null) return;
-      if (ev && !state.event) alertEvent();
-      state.event = ev;
+      training.helper((data as { live?: unknown }).live === 'on');
+      const saved = eventSaved(data);
+      if (ev && !onScreen && !saved) alertEvent();
+      onScreen = ev;
+      state.event = ev && !saved;
       render();
     },
   };

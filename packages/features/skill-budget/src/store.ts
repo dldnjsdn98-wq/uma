@@ -7,10 +7,10 @@ import { defineStore } from '@uma/storage';
 const SkillId = z.string().regex(/^\d+$/);
 const Pt = z.number().int().min(0).max(20000);
 
-export const ROW_SOURCES = ['photo', 'text', 'manual', 'training'] as const;
+const ROW_SOURCES = ['photo', 'text', 'manual', 'training'] as const;
 export type RowSource = (typeof ROW_SOURCES)[number];
 
-export const budgetRowSchema = z.object({
+const budgetRowSchema = z.object({
   key: z.string().min(1).max(64),
   /** null = 이름 선택 필요(같은 이름 후보는 options) */
   skillId: SkillId.nullable(),
@@ -23,6 +23,8 @@ export const budgetRowSchema = z.object({
   reviewed: z.boolean(),
   owned: z.boolean(),
   required: z.boolean(),
+  /** 우선 구매를 직접 켜거나 껐음. 없으면 목표가 요구하는 스킬을 자동으로 우선 구매로 본다(D122) */
+  requiredByUser: z.boolean().optional(),
   source: z.enum(ROW_SOURCES),
   /** 근거 원문(사진·텍스트에서 읽은 부분) */
   raw: z.string().max(400),
@@ -39,7 +41,7 @@ export const budgetStateSchema = z.object({
 });
 export type BudgetState = z.infer<typeof budgetStateSchema>;
 
-export const DEFAULT_STATE: BudgetState = { points: 0, discount: 0, balance: true, rows: [] };
+const DEFAULT_STATE: BudgetState = { points: 0, discount: 0, balance: true, rows: [] };
 
 export const budgetStore = defineStore<BudgetState>({
   name: 'skill-budget.state',

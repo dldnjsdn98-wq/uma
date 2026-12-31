@@ -1,7 +1,13 @@
 import type { ComponentChildren } from 'preact';
-import { Field, Input } from '@uma/ui';
+import { RESOURCE_KEYS } from '@uma/domain/income';
+import type { Resources } from '@uma/schema/data';
+import { Field, Input, NumberField as SharedNumberField } from '@uma/ui';
+import { m } from './messages.ts';
 
-/** 정수 입력(빈칸 허용 여부 선택). 화면 공용 */
+/**
+ * 미래시 숫자 칸: 공용 칸(@uma/ui)에 0 이상 정수, 재화 최댓값, 비우면 0이라는 규칙만 더한다.
+ * `allowEmpty`면 빈칸이 null이다.
+ */
 export function NumberField(props: {
   label: string;
   value: number | null;
@@ -12,24 +18,16 @@ export function NumberField(props: {
   max?: number;
   testId?: string;
 }) {
-  const { label, value, onChange, help, allowEmpty, min = 0, max = 99_999_999, testId } = props;
+  const { onChange, allowEmpty, min = 0, max = 99_999_999, testId, ...rest } = props;
   return (
-    <Field label={label} help={help}>
-      {(id) => (
-        <Input
-          id={id}
-          data-testid={testId}
-          inputMode="numeric"
-          value={value === null ? '' : String(value)}
-          onChange={(raw) => {
-            const t = raw.replace(/[,\s]/g, '');
-            if (t === '') return onChange(allowEmpty ? null : 0);
-            const v = Number(t);
-            if (Number.isInteger(v)) onChange(Math.min(max, Math.max(min, v)));
-          }}
-        />
-      )}
-    </Field>
+    <SharedNumberField
+      {...rest}
+      allowEmpty
+      min={min}
+      max={max}
+      data-testid={testId}
+      onChange={(v) => onChange(allowEmpty ? v : (v ?? 0))}
+    />
   );
 }
 
@@ -61,3 +59,29 @@ export function DateField(props: {
 export function FieldGrid({ children }: { children: ComponentChildren }) {
   return <div class="future-fields">{children}</div>;
 }
+
+/** 재화 4종 입력(빈칸은 0) */
+export function ResourceFields(props: { value: Resources; onChange: (v: Resources) => void }) {
+  return (
+    <FieldGrid>
+      {RESOURCE_KEYS.map((k) => (
+        <NumberField
+          key={k}
+          label={m.res[k]}
+          value={props.value[k]}
+          onChange={(v) => props.onChange({ ...props.value, [k]: v ?? 0 })}
+        />
+      ))}
+    </FieldGrid>
+  );
+}
+
+/** 뽑는 풀 선택지 */
+export const POOL_ITEMS = [
+  { value: 'chara', label: m.plan.poolChara },
+  { value: 'support', label: m.plan.poolSupport },
+] as const;
+export const POOL_ITEMS_WITH_BOTH = [
+  ...POOL_ITEMS,
+  { value: 'both', label: m.plan.poolBoth },
+] as const;

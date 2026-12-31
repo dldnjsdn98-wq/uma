@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { kstDate } from '@uma/core';
 import { ownership } from '@uma/feature-collection/selectors';
 import { intents, usePlatform } from '@uma/runtime';
-import { Badge, Button, HelpIcon, Panel, toast } from '@uma/ui';
+import { Badge, Button, HelpIcon, toast } from '@uma/ui';
 import { catalog } from './catalog.ts';
 import { m } from './messages.ts';
 import {
@@ -65,17 +65,15 @@ export function JsonImport() {
   };
 
   return (
-    <Panel class="import-json">
+    <section class="import-json" aria-label={m.json.title}>
       <div class="import-toolbar">
-        <strong>{m.json.title}</strong>
-        <HelpIcon>{m.json.help}</HelpIcon>
-        <span class="import-spacer" />
-        <Button icon="upload" onClick={open} disabled={!catalog.value}>
+        <Button icon="import" onClick={open} disabled={!catalog.value}>
           {m.json.open}
         </Button>
         <Button icon="download" onClick={exportJson}>
           {m.json.export}
         </Button>
+        <HelpIcon>{m.json.help}</HelpIcon>
       </div>
       {error.value && (
         <p class="uma-field__error" role="alert">
@@ -87,12 +85,11 @@ export function JsonImport() {
           <Badge tone="accent">
             {m.json.summary(parsed.value.cards.length, parsed.value.supports.length)}
           </Badge>
-          <span class="import-spacer" />
           <Button variant="primary" icon="check" loading={busy.value} onClick={applyJson}>
             {m.review.apply}
           </Button>
         </div>
       )}
-    </Panel>
+    </section>
   );
 }

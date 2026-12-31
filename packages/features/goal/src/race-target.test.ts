@@ -7,7 +7,7 @@ import { createDataClient } from '@uma/data';
 import { readFromDirectory } from '@uma/data/node';
 import { buildGoalProfile } from '@uma/domain/goal';
 import type { Goal, GoalTarget } from '@uma/schema/goal';
-import { targetName } from './actions.ts';
+import { nameOfTarget } from './auto-name.ts';
 import { goalData, loadBase, raceOf, setDataClient } from './data.ts';
 import { raceSeason, sameTarget, sortedRaces } from './model.ts';
 import { goalStore } from './store.ts';
@@ -59,7 +59,7 @@ describe('race.raceId', () => {
     const p = buildGoalProfile(raceGoal(OLD), await goalData(raceGoal(OLD)))!;
     expect(p.race.name).toBe('한신 2200m');
     expect(p.course.courseKey).toBe('10906');
-    expect(await targetName(OLD)).toBe('한신 2200m');
+    expect(nameOfTarget(await loadBase(), OLD)).toBe('한신 2200m');
   });
 
   it('레이스를 골랐으면 이름이 레이스명이고 계산은 같다', async () => {
@@ -73,7 +73,7 @@ describe('race.raceId', () => {
     const withRace = buildGoalProfile(raceGoal(t), await goalData(raceGoal(t)))!;
     const without = buildGoalProfile(raceGoal(OLD), await goalData(raceGoal(OLD)))!;
     expect(withRace.race.name).toBe(race.nameKo);
-    expect(await targetName(t)).toBe(race.nameKo);
+    expect(nameOfTarget(await loadBase(), t)).toBe(race.nameKo);
     expect(withRace.skills.map((s) => s.skillId)).toEqual(without.skills.map((s) => s.skillId));
   });
 

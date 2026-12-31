@@ -37,7 +37,7 @@ export function avoidBoxes(): Box[] {
   return stack.flatMap((l) => (l.avoid && l.panel.current ? [layoutBox(l.panel.current)] : []));
 }
 
-export const FOCUSABLE =
+const FOCUSABLE =
   'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 export function focusables(root: HTMLElement): HTMLElement[] {
@@ -46,9 +46,35 @@ export function focusables(root: HTMLElement): HTMLElement[] {
   );
 }
 
+/**
+ * 층이 열릴 때 본문에서 포커스를 받을 요소. 첫 포커스 가능 요소가 접힌 아래에 있으면 그리로 옮기는 순간 본문이
+ * 내려가 앞 내용을 건너뛰므로, 본문 자신(tabIndex=-1)을 준다. 맨 위에서 열리고 방향키로 바로 읽어 내려갈 수 있다.
+ * 포커스 가능 요소가 없으면 undefined.
+ * 도움말(ⓘ)은 건너뛴다: 포커스를 받으면 말풍선이 저절로 열린다
+ */
+export function initialFocusIn(body: HTMLElement | null | undefined): HTMLElement | undefined {
+  const first = body ? focusables(body).find((el) => !el.matches('.uma-help')) : undefined;
+  if (!body || !first) return undefined;
+  const below = first.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom;
+  return below ? body : first;
+}
+
+/**
+ * 배경(어두운 바탕)을 누를 때 부른다. 브라우저는 mousedown 뒤에 누른 자리로 포커스를 옮기는데, 배경은 포커스를
+ * 받지 못해 body로 간다. 그대로 두면 층이 닫히며 연 단추로 돌려준 포커스가 사라진다(D160). 그 기본 동작만 막는다.
+ */
+export function keepFocus(e: MouseEvent): void {
+  if (e.target === e.currentTarget) e.preventDefault();
+}
+
 /** 열린 층 개수(테스트·디버그용) */
 export function openLayerCount(): number {
   return stack.length;
+}
+
+/** 이 패널이 맨 위 층인지. 문서에서 키를 듣는 층은 가려져 있을 때 듣지 않아야 한다 */
+export function isTopLayer(panel: Element | null | undefined): boolean {
+  return !!panel && stack[stack.length - 1]?.panel.current === panel;
 }
 
 let listening = false;
@@ -81,7 +107,12 @@ function onTabKey(e: KeyboardEvent) {
     const last = items[items.length - 1]!;
     const active = document.activeElement as HTMLElement | null;
     const inside = active && panel.contains(active);
-    if (e.shiftKey && (active === first || !inside)) {
+    // 첫 요소 앞(패널·본문 자신)에 있어도 뒤로 가면 밖으로 나가므로 끝으로 돌린다
+    const atStart =
+      !inside ||
+      active === first ||
+      !!(active.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (e.shiftKey && atStart) {
       e.preventDefault();
       last.focus();
     } else if (!e.shiftKey && (active === last || !inside)) {
@@ -100,7 +131,7 @@ function onFocusIn(e: FocusEvent) {
 }
 
 /** 앱이 시스템 뒤로가기를 알리는 이벤트(안드로이드, T19). 처리하면 preventDefault로 알려 준다 */
-export const BACK_EVENT = 'uma:back';
+const BACK_EVENT = 'uma:back';
 
 /** 시스템 뒤로가기: 떠 있는 층이 있으면 ESC처럼 맨 위 층만 닫는다(웹·데스크톱에서는 이 이벤트가 오지 않는다) */
 function onBack(e: Event) {

@@ -15,10 +15,21 @@ export interface ChipProps {
   /** 인자 색(청 스탯·적 적성·녹 고유·흰 스킬) — 정보 색으로만 쓴다 */
   factor?: FactorColor;
   title?: string;
+  /** 누르는 칩의 이름. 글자만으로 동작을 알 수 없을 때 보이는 글자를 넣어 쓴다(× 칩: '단거리 빼기') */
+  'aria-label'?: string;
 }
 
 /** 필터·선택 칩, 또는 인자·스킬 표시 칩. */
-export function Chip({ children, selected, onClick, icon, count, factor, title }: ChipProps) {
+export function Chip({
+  children,
+  selected,
+  onClick,
+  icon,
+  count,
+  factor,
+  title,
+  'aria-label': ariaLabel,
+}: ChipProps) {
   const interactive = onClick !== undefined;
   const cls = [
     'uma-chip',
@@ -38,6 +49,7 @@ export function Chip({ children, selected, onClick, icon, count, factor, title }
     <button
       type="button"
       class={cls}
+      aria-label={ariaLabel}
       aria-pressed={selected ?? undefined}
       onClick={onClick}
       title={title}

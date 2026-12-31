@@ -3,8 +3,9 @@
  * 목표를 바꾸려면 intent `goal.setActive`를 보낸다.
  */
 import { computed } from '@preact/signals';
-import { persisted } from '@uma/runtime';
+import { persisted, todayKst } from '@uma/runtime';
 import type { GoalAdjustments, GoalProfile } from '@uma/schema/goal';
+import { raceEnded } from './model.ts';
 import { profileState, type ProfileStatus } from './state.ts';
 import { goalStore } from './store.ts';
 
@@ -26,6 +27,15 @@ export const activeGoalProfile = computed<GoalProfile | null>(() => {
 export const goalProfileStatus = computed<ProfileStatus>(() =>
   state.value.value.activeId == null ? 'none' : profileState.value.status,
 );
+
+/**
+ * 현재 목표의 대회가 끝났는지(한국 서버 종료일이 오늘(KST)보다 앞). 자정이 지나면 바뀐다.
+ * 목표가 없거나 아직 계산 중이면 null. 날짜가 없는 목표(레이스·직접 입력)는 false.
+ */
+export const activeGoalEnded = computed<boolean | null>(() => {
+  const p = activeGoalProfile.value;
+  return p ? raceEnded(p.race, todayKst.value) : null;
+});
 
 /** 저장된 목표 목록(이름·id만, 전환 메뉴용) */
 export const goalList = computed<readonly { id: string; name: string; active: boolean }[]>(() => {

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { options, render as preactRender } from 'preact';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { Platform } from '@uma/platform';
 import type { OffsetModel } from '@uma/domain/kr-release';
 import { initRuntime, persisted, startFeatures } from '@uma/runtime';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import shell from './index.ts';
-import { krCalibrationStore } from './kr-calibration.ts';
+import { krCalibrationStore, type KrCalibrationPairInput } from './kr-calibration.ts';
 import { krBaseModel } from './kr-model.ts';
 import { krCalibration } from './selectors.ts';
 import { KrCalibrationSection } from './KrCalibrationSection.tsx';
@@ -39,7 +40,14 @@ describe('설정 > 한국 서버 일정 보정', () => {
   it('설정 화면: 상태·차이 표시, 잘못된 쌍은 저장하지 않고, 초기화하면 기본 모델', async () => {
     render(<KrCalibrationSection />);
     expect(screen.getByTestId('kr-calibration-status').textContent).toBe('보정 1개 적용 중');
-    expect(screen.getByText('기본보다 -10일')).toBeTruthy();
+    // 무엇과 견준 값인지 글자로 보인다. 폰에서는 title을 읽을 수 없다(D63)
+    const delta = screen.getByText('기본 예상보다 10일 빠름');
+    expect(delta.hasAttribute('title')).toBe(false);
+    const krDate = screen.getByLabelText('한국 날짜');
+    fireEvent.input(krDate, { target: { value: '2026-11-20' } });
+    expect(await screen.findByText('기본 예상과 같음')).toBeTruthy();
+    fireEvent.input(krDate, { target: { value: '2026-11-23' } });
+    expect(await screen.findByText('기본 예상보다 3일 늦음')).toBeTruthy();
 
     // 두 번째 쌍: 한국 날짜가 일본보다 빠름 → 오류, 저장 안 함
     fireEvent.click(screen.getByRole('button', { name: '추가' }));
@@ -93,5 +101,73 @@ describe('설정 > 한국 서버 일정 보정', () => {
     await settle();
     expect(screen.getAllByTestId('kr-calibration-pair')).toHaveLength(2);
     expect(screen.getByTestId('kr-calibration-status').textContent).toBe('보정 1개 적용 중');
+  });
+
+  describe('그린 뒤에 하는 일(effect)이 늦게 돌 때(느린 기기, D47)', () => {
+    // testing-library는 effect까지 바로 끝내 버린다. 실제처럼 늦추려고 직접 그리고, effect를 모아 뒀다가 돌린다
+    const queued: (() => void)[] = [];
+    const root = document.createElement('div');
+    const rows = () => [...root.querySelectorAll('[data-testid="kr-calibration-pair"]')];
+    const inputs = () => [...root.querySelectorAll<HTMLInputElement>('input[type="date"]')];
+    const click = (text: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent === text)!.click();
+    const type = (el: HTMLInputElement, value: string) => {
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const flush = async () => {
+      for (const run of queued.splice(0)) run();
+      await settle();
+    };
+    const mount = async (pairs: KrCalibrationPairInput[]) => {
+      cleanup();
+      await store.set({ pairs });
+      await settle();
+      document.body.append(root);
+      options.requestAnimationFrame = (run) => void queued.push(run);
+      preactRender(<KrCalibrationSection />, root);
+    };
+    afterEach(async () => {
+      preactRender(null, root);
+      root.remove();
+      delete options.requestAnimationFrame;
+      queued.length = 0;
+      await settle();
+    });
+
+    it('화면이 뜨자마자 추가한 행과 고른 날짜가 남는다', async () => {
+      await mount([]);
+      click('추가');
+      await settle();
+      expect(rows()).toHaveLength(1);
+      type(inputs()[0]!, '2025-09-01');
+      await flush();
+      expect(rows()).toHaveLength(1);
+      expect(inputs()[0]!.value).toBe('2025-09-01');
+    });
+
+    it('저장된 쌍이 있어도 방금 추가한 행이 남는다', async () => {
+      await mount([{ jpDate: '2025-08-01', krDate: '2026-11-10', note: '' }]);
+      click('추가');
+      await flush();
+      expect(rows()).toHaveLength(2);
+      type(inputs()[2]!, '2025-09-01');
+      await flush();
+      expect(inputs().map((i) => i.value)).toEqual(['2025-08-01', '2026-11-10', '2025-09-01', '']);
+    });
+
+    it('밖에서 바뀐 값(백업 복원·초기화)은 매번 입력칸에 반영한다', async () => {
+      await mount([]);
+      click('추가');
+      await flush();
+      type(inputs()[0]!, '2025-09-01'); // 반쪽 행: 저장소는 그대로 빈 목록
+      await flush();
+      await store.set({ pairs: [{ jpDate: '2025-08-01', krDate: '2026-11-10', note: '' }] });
+      await flush();
+      expect(inputs().map((i) => i.value)).toEqual(['2025-08-01', '2026-11-10']);
+      await store.set({ pairs: [] });
+      await flush();
+      expect(rows()).toHaveLength(0);
+    });
   });
 });

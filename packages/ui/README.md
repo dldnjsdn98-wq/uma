@@ -24,9 +24,14 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 - **화면 머리는 `PageHeader` 하나**: 제목 한 줄과 주요 동작 1~2개만 둔다. 부제나 설명 문단은 넣지 않는다.
 - **설명은 ⓘ(`HelpIcon`)나 빈 상태 한 줄(`EmptyState`)로만** 한다. 고급 설정은 `Collapsible`(기본 닫힘)에 넣는다.
 - **상세 정보는 `Drawer`**로 보여 준다. `Dialog`는 확인(삭제 등)과 선택기에만 쓴다.
+- `Drawer`·`Dialog`의 본문은 맨 위에서 열린다. 첫 단추가 접힌 아래에 있으면 단추 대신 본문이 포커스를 받는다.
+- `Table`의 머리글은 페이지를 내려도 상단 바 아래에 남는다(가로로 넘치는 표는 제외). 표를 `overflow`가 있는 상자에 넣으면 붙는 자리가 어긋나니 넣지 않는다.
+- **할 일이 하나인 화면의 짜임**(T30, 갤러리 '화면의 짜임'): 문장 제목 `<PageHeader kind="sentence">` → 핵심 내용 하나 → `<Button variant="primary" size="lg" block>` 하나 → 나머지는 `<LinkList plain>`의 `LinkRow`(다른 화면)·`ActionRow`(창), 그 자리에서 펼치면 `<Collapsible look="row">`. 서포트 카드 6장은 `SlotTray`(그림은 3:4 전체, 버블 창은 `layout="row"`), 준비 단계는 `StepRail`.
 - **카드는 이미지에만**(`ImageCard`) 쓴다. 나머지 목록은 `Table`이나 레일선 행으로 만든다.
 - **강조색은 하나**(`accent`, 지금 테마에서는 황동)다. 별, 현재 목표, 선택 상태, 핵심 숫자에만 쓴다. 인자 색(`factor-*`)은 정보를 나타낼 때만 쓴다.
 - 상태(통과·주의·미달)는 색만으로 구분하지 않는다. `Badge`에 아이콘을 함께 붙인다.
+- **줄바꿈**: `base.css`의 `body`가 어절에서 줄을 바꾼다(`word-break: keep-all`, 칸보다 긴 낱말만 끊는 `overflow-wrap: break-word`). 기능 CSS에 다시 적지 않는다. 폰 화면은 `e2e/web/line-breaks.spec.ts`가 잰다. 새 화면을 만들면 그 목록에 더한다. 수와 단위, 날짜처럼 갈라지면 안 되는 말은 그 말을 감싼 곳에 `white-space: nowrap`을 준다.
+- **큰 글자**(기기 설정 200%): 칸의 최소 폭은 `em`·`rem`이 아니라 `ch`로 잰다(`max(5.5rem, 9ch)`). `em`은 기기의 글자 크기를 따라가지 않아 숫자끼리 겹친다. `e2e/web/big-text.spec.ts`가 겹쳤던 곳을 잰다. `ActionRow selected`는 옆에 연 것이 떠 있는 행을 강조한다.
 - **링크**(외부 원문·출처)는 따로 색을 두지 않는다: 본문 글자 색 + 레일 색 밑줄(가리키면 글자 색 밑줄). `base.css`의 `a` 기본 모양이라 기능은 `<a>`만 쓰면 된다. 브라우저 기본 파란색은 쓰지 않는다.
 
 ## 토큰과 테마
@@ -105,16 +110,18 @@ import { Button, Drawer, PageHeader, toast } from '@uma/ui';
 | `Button`, `IconButton`                                          | 기본(잉크)·보조·고스트·위험. `icon`, `loading`, `size="sm"`. IconButton은 `label` 필수                                                                                                       |
 | `Input`, `SearchInput`, `Select`, `Checkbox`, `Switch`, `Field` | 값은 `value`/`onChange(value)`로 주고받는다. `Field`는 라벨 + ⓘ + 오류 한 줄, `SearchInput`은 ESC로 지운다                                                                                   |
 | `Segmented`, `Tabs`                                             | 몇 개 중 하나 고르기 / 탭(선택 표시는 황동 밑줄). 방향키로 옮긴다                                                                                                                            |
-| `Chip`, `ChipGroup`                                             | 필터·선택(`selected`, `count`) 또는 표시용(`factor="blue"`는 인자 색 띠)                                                                                                                     |
+| `Chip`, `ChipGroup`                                             | 필터·선택(`selected`, `count`) 또는 표시용(`factor="blue"`는 인자 색 띠). × 칩처럼 동작이 글자에 없으면 `aria-label="단거리 빼기"`                                                           |
 | `Badge`, `Kbd`                                                  | `예상`·`확인 필요`·`종료`(neutral·accent·ok·warn·danger + `icon`) / 단축키 표시                                                                                                              |
+| `Notice`                                                        | 문장형 안내·경고 한 줄(줄바꿈 됨). 짧은 상태 낱말은 `Badge`, 문장은 `Notice`(배지에 문장을 넣으면 좁은 폭에서 넘친다)                                                                        |
 | `Tooltip`, `HelpIcon`                                           | 한 줄 설명 / ⓘ(마우스·포커스·탭으로 열고 ESC로 닫음)                                                                                                                                         |
 | `Popover`                                                       | 버튼 아래 작은 패널(보기 설정, 메뉴는 `.uma-menu-item`)                                                                                                                                      |
 | `Dialog`                                                        | 확인·선택기 전용. 포커스를 가두고 ESC로 닫으며, 중첩되면 맨 위 것만 닫힌다. 폰에서는 시트로 뜬다                                                                                             |
 | `Drawer`                                                        | 상세 패널(비모달). 오른쪽에 뜨고 폰에서는 아래 시트가 된다. ESC로 닫으면 포커스가 돌아간다. `docked`면 넓은 화면(1024px 이상)에서 본문 폭을 줄여 목록을 가리지 않는다                        |
 | `StepDialog`                                                    | 단계형 대화상자(첫 실행 둘러보기). `steps`(아이콘·제목·본문), `onClose('done'\|'skip')`, `labels`. Esc는 건너뛰기, ←·→로 이동, 단계 안내를 `aria-live`로 알림                                |
 | `CommandPalette`, `filterCommands`                              | Ctrl/⌘+K(셸이 연결). 소스(`CommandSource`)마다 결과를 받아 group으로 묶는다                                                                                                                  |
-| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종 반영됨"처럼 한 줄. 드로어·대화상자가 열려 있으면 그 패널을 피해 왼쪽(폰: 위)으로 비켜 뜬다                                           |
+| `toast`                                                         | 큐 방식이고 토스트마다 타이머가 따로 돈다. 문구는 "12종을 반영했어요"처럼 한 줄. 드로어·대화상자가 열려 있으면 그 패널을 피해 왼쪽(폰: 위)으로 비켜 뜬다                                     |
 | `PageHeader`, `Panel`                                           | 화면 머리 / 1px 레일 테두리 면                                                                                                                                                               |
+| `LinkList`, `LinkRow`                                           | 다른 화면으로 가는 레일선 행(`href`, `icon`, 오른쪽 `meta`, 끝에 ›). 홈의 할 일·일정 목록에 쓴다                                                                                             |
 | `Table`                                                         | 레일선 행, 정렬, `selectedKey`, `onRowClick`(Enter 포함). 행 높이는 밀도를 따른다. 폰에서 보조 열은 `phone: 'hide'`나 `phone: { under: 'name' }`(둘째 줄로 접기), 좁은 창은 `narrow: 'hide'` |
 | `Picker`                                                        | 검색 선택기(공백·초성·별칭, ↑↓·Enter·Esc)                                                                                                                                                    |
 | `ImageCard`, `LimitBreakMarks`                                  | 크기 32/48/72/112와 비율을 고정한다. 미보유는 채도를 낮추고 투명도 60%. 돌파는 마름모 4개(미입력은 점선)                                                                                     |
@@ -173,8 +180,8 @@ import {
   <Collapsible title="계산 근거">…</Collapsible>
 </Drawer>
 
-// 코스 레일: 거리·시간이 있는 정보
-<CourseRail label="한신 2200m" length={2200} format={(v) => `${v}m`}
+// 코스 레일: 거리·시간이 있는 정보. 거리면 endTick을 켜 2500m처럼 눈금 간격과 맞지 않는 결승도 표시한다
+<CourseRail label="한신 2200m" length={2200} endTick format={(v) => `${v}m`}
   segments={[{ from: 1100, to: 1700, kind: 'corner', label: '3~4코너' }]}
   ranges={[{ from: 1850, to: 2050, label: '직선 가속' }]}
   markers={[{ at: 1467, label: '종반', tone: 'accent' }]} />
@@ -182,14 +189,43 @@ import {
 // 혈통서 괄호선: 자동 설계 결과가 나올 때 한 번 그린다
 <PedigreeLines label="추천 가계도" draw root={{ id: 'me', content: '주인공', parents: [...] }} />
 
-// 알림: 한 줄, 같은 동작은 같은 이름([반영] 버튼, "반영됨" 알림). 문구는 기능의 messages.ts에 둔다
-toast.success('12종 반영됨');
-toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 선택하세요');
+// 알림: 한 줄, 같은 동작은 같은 이름([반영] 버튼, "반영했어요" 알림). 문구는 기능의 messages.ts에 둔다
+toast.success('12종을 반영했어요');
+toast.error('이 파일은 읽을 수 없어요. 인자 공방 ZIP 백업을 골라 주세요');
 ```
+
+## 짧은 설명: Tooltip과 HelpIcon
+
+| 붙일 곳                                                 | 쓰는 것                |
+| ------------------------------------------------------- | ---------------------- |
+| 버튼에 덧붙이는 말, 행을 누르면 여는 상세에도 있는 내용 | `Tooltip`              |
+| 글자·배지·아이콘의 설명이고 다른 곳에 없음              | 옆에 `HelpIcon`        |
+| 화면에 보이는 글자와 같은 말                            | 아무것도 붙이지 않는다 |
+
+`Tooltip`은 폰에서 터치로 읽을 수 없고, 초점이 가지 않는 요소에 붙이면 키보드로도 볼 수 없다. HTML `title`도 같다. `HelpIcon`은 버튼이라 터치·키보드·화면 읽기로 모두 닿고, 표 안에 두어도 행이 함께 눌리지 않는다.
+
+말풍선은 화면 안으로 옮겨 뜨고, 위에 자리가 없으면 아래로 열린다(`placement`는 먼저 열어 볼 쪽). 브라우저의 맨 위 층에 떠서 서랍이나 표처럼 넘친 부분을 숨기는 칸에서도 잘리지 않는다. 대상이 화면이나 스크롤 칸 밖으로 나가면 숨는다. 눌러 연 `HelpIcon`은 다시 누르거나 바깥을 누르거나 초점이 떠나면 닫히고, 손가락으로 스크롤할 때는 남는다. 쓰는 쪽에서 자리를 맞추는 CSS를 넣지 않는다.
+
+## 검색 선택기(Picker)와 화면 키보드
+
+터치 기기에서 화면 키보드가 뜨면 `Picker`가 스스로 칸을 위로 올리고 목록 높이를 남은 자리에 맞춘다. 쓰는 쪽에서 스크롤하거나 목록 높이를 정하지 않는다. 마우스를 쓰는 기기에서는 움직이지 않는다.
+
+## 숫자 칸(NumberField)
+
+```tsx
+<NumberField label="거리(m)" value={distance} onChange={setDistance} min={100} max={4000} />
+<NumberField label="보유 돌파" value={lb} onChange={setLb} max={4} min={0} allowEmpty /> // 빈칸 = null
+```
+
+- 숫자는 `Input type="number"`를 직접 쓰지 않고 이것을 쓴다. 치는 동안 범위에 맞추면 1800의 첫 글자가 100이 되어 값이 엉뚱해진다.
+- 범위에 맞는 값은 치는 동안에도 바로 `onChange`로 온다(결과가 함께 바뀜). 맞지 않는 값은 칸을 떠나거나 Enter를 누를 때 맞춰서 온다.
+- `step`이 정수면(기본 1) 반올림한 정수, 소수면(0.05) 소수를 그대로 준다.
+- 앞의 0은 저절로 뗀다("0" 뒤에 3을 넣으면 "3"). `Input type="number"`도 같다.
+- 비운 채 떠나면 원래 값으로 돌아간다. 빈칸이 0이면 `allowEmpty`와 `v ?? 0`을 쓴다. `data-testid`, `placeholder`, `disabled`는 그대로 넘어간다.
 
 ## 새 컴포넌트를 더할 때
 
-1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다(`src/styles/components.css`).
+1. 토큰만 쓰고 클래스는 `uma-` 접두어를 붙인다. 모양은 `src/styles/components/<이름>.css`에 두고 `src/styles/components.css`에 `@import`를 더한다(순서가 우선순위라서 기존 줄의 순서는 바꾸지 않는다).
 2. 키보드·스크린리더(role·aria)를 넣고 jsdom 테스트(`*.test.tsx`, 맨 위에 `// @vitest-environment jsdom`)를 붙인다.
 3. 떠 있는 층이면 `layers.ts`의 `pushLayer`로 ESC 순서를 맞춘다. 층 안에서 ESC를 직접 처리하는 컴포넌트(검색어 지우기 등)는 `preventDefault()`를 부른다. 그러면 층이 닫히지 않는다(층은 버블 단계에서 듣는다).
 4. `packages/features/ui-gallery`에 예시를 추가하고 캡처를 다시 찍는다. `docs/06-모듈-API.md`의 ui 목록도 갱신한다.

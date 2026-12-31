@@ -6,7 +6,7 @@ import {
   sourceFactors,
   type IndividualSource,
   type TopEntry,
-} from './foundations.ts';
+} from './index.ts';
 import { makeWorld } from './fixture.test-util.ts';
 
 const race = { surface: 'turf' as const, distance: 2400, pace: '2' as const };

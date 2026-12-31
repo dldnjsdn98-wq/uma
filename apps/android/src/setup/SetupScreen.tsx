@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import type { MutableRef } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
   ANDROID_CAPTURE_DEFAULTS,
   type AndroidBridge,
@@ -7,22 +8,49 @@ import {
 } from '@uma/platform';
 import { Badge, Button, HelpIcon, PageHeader } from '@uma/ui';
 import { M } from './messages.ts';
+import { nextRequired, requiredOf } from './needs-setup.ts';
 import './setup.css';
 
 /**
  * 권한·배터리 최적화 예외 안내와 첫 캡처 점검(T19). 처음 실행할 때와 권한이 빠졌을 때 앱 대신 먼저 뜬다.
- * 허용 순서: 알림 → 다른 앱 위에 표시 → 배터리 최적화 예외 → 화면 캡처 시험.
+ * 제목과 큰 버튼은 지금 할 일 하나를 말한다(docs/05 6장): 남은 필수가 있으면 그것을 허용하기, 다 했으면 [앱 열기].
+ * 필수(알림, 다른 앱 위에 표시) → 권장(배터리 최적화 예외) → 시험(화면 캡처, 버블). 무엇이 남았든 [앱 열기]로 넘어갈 수 있다.
  */
 
-function Row(props: { label: string; help: string; children: ComponentChildren }) {
+function Row(props: {
+  label: string;
+  /** 이름 아래 한 줄: 왜 필요한지 */
+  use: string;
+  help: string;
+  /** 줄 아래에 바로 보이는 설명(문제가 생겼을 때) */
+  note?: string | undefined;
+  children: ComponentChildren;
+}) {
   return (
     <div class="uma-shell-settings__row">
-      <span class="uma-shell-settings__label">
-        {props.label}
-        <HelpIcon label={`${props.label} 도움말`}>{props.help}</HelpIcon>
+      <span class="android-setup__name">
+        <span class="uma-shell-settings__label">
+          {props.label}
+          <HelpIcon label={`${props.label} 도움말`}>{props.help}</HelpIcon>
+        </span>
+        <span class="uma-row__desc">{props.use}</span>
       </span>
       <span class="uma-shell-settings__actions">{props.children}</span>
+      {props.note && (
+        <span class="android-setup__note" role="status">
+          {props.note}
+        </span>
+      )}
     </div>
+  );
+}
+
+function Group(props: { title: string; children: ComponentChildren }) {
+  return (
+    <section aria-label={props.title}>
+      <h2 class="uma-section-title">{props.title}</h2>
+      {props.children}
+    </section>
   );
 }
 
@@ -32,7 +60,7 @@ function Allow(props: { ok: boolean; onAllow: () => void }) {
       {M.allowed}
     </Badge>
   ) : (
-    <Button size="sm" variant="primary" onClick={props.onAllow}>
+    <Button size="sm" onClick={props.onAllow}>
       {M.allow}
     </Button>
   );
@@ -50,18 +78,24 @@ type CaptureState =
     };
 
 /**
- * 캡처 점검(완료 기준 1): [시험]으로 캡처를 켜고, 게임으로 가서 몇 초 뒤 돌아와 [확인]을 누른다.
+ * 캡처 점검(완료 기준 1): [시험하기]로 캡처를 켜고, 게임으로 가서 몇 초 뒤 돌아와 [결과 보기]를 누른다.
  * 네이티브가 본 프레임 수와 거의 검은 프레임 수만 센다(그림은 남기지 않음). 검은 프레임이 있으면 게임이 캡처를 막는 것.
+ * `trial`은 켜 달라고 한 때부터 끌 때까지 참이다. 그대로 나가면 SetupScreen이 끈다(D428).
  */
-function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
+function CaptureRow({ bridge, trial }: { bridge: AndroidBridge; trial: MutableRef<boolean> }) {
   const [r, setR] = useState<CaptureState>({ state: 'idle' });
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
+    trial.current = true;
     try {
       const { started } = await bridge.capture.start(ANDROID_CAPTURE_DEFAULTS);
+      // 기다리는 사이 나갔다: 늦게 켜진 것을 끈다
+      if (started && !trial.current) return void bridge.capture.stop().catch(() => undefined);
+      trial.current = started;
       setR({ state: started ? 'running' : 'canceled' });
     } catch {
+      trial.current = false;
       setR({ state: 'none' });
     } finally {
       setBusy(false);
@@ -72,28 +106,37 @@ function CaptureRow({ bridge }: { bridge: AndroidBridge }) {
     try {
       const s = await bridge.capture.stats();
       await bridge.capture.stop();
+      trial.current = false;
       setR(s.frames === 0 ? { state: 'none' } : { state: 'done', ...s });
     } finally {
       setBusy(false);
     }
   };
+  const note =
+    r.state === 'none'
+      ? M.captureNoneNote
+      : r.state !== 'done'
+        ? undefined
+        : r.black > 0
+          ? M.captureBlackNote(r.black, r.frames)
+          : M.captureOkNote(r.width, r.height, r.frames, r.area);
   return (
-    <Row label={M.capture} help={M.captureHelp}>
+    <Row label={M.capture} use={M.captureUse} help={M.captureHelp} note={note}>
       {r.state === 'done' && r.black === 0 && (
         <Badge tone="ok" icon="check">
-          {M.captureOk(r.width, r.height, r.frames, r.area)}
+          {M.captureOk}
         </Badge>
       )}
       {r.state === 'done' && r.black > 0 && (
-        <Badge tone="danger" icon="warning" title={M.captureBlackHelp}>
-          {M.captureBlack(r.black, r.frames)}
+        <Badge tone="danger" icon="warning">
+          {M.captureBlack}
         </Badge>
       )}
       {r.state === 'running' && <Badge tone="accent">{M.captureRunning}</Badge>}
       {r.state === 'none' && <Badge tone="warn">{M.captureNone}</Badge>}
       {r.state === 'canceled' && <Badge>{M.captureCanceled}</Badge>}
       {r.state === 'running' ? (
-        <Button size="sm" variant="primary" loading={busy} onClick={finish}>
+        <Button size="sm" loading={busy} onClick={finish}>
           {M.check}
         </Button>
       ) : (
@@ -123,41 +166,60 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [refresh]);
 
+  const trial = useRef(false);
+  /** 돌고 있는 시험 캡처를 끈다. 끄지 못해도 앱은 열려야 하므로 오류는 삼킨다 */
+  const stopTrial = useCallback(async () => {
+    if (!trial.current) return;
+    trial.current = false;
+    await bridge.capture.stop().catch(() => undefined);
+  }, [bridge]);
+  useEffect(() => () => void stopTrial(), [stopTrial]);
+  const openApp = () => (trial.current ? void stopTrial().then(props.onDone) : props.onDone());
+
   const act = (fn: () => Promise<unknown>) => () => void fn().finally(refresh);
+  const next = perm && nextRequired(perm);
+  const allow = {
+    notifications: act(() => bridge.device.requestNotifications()),
+    overlay: act(() => bridge.overlay.requestPermission()),
+  };
+  const required = perm ? requiredOf(perm) : [];
   const samsung = perm?.manufacturer.toLowerCase().includes('samsung') ?? false;
 
   return (
     <main class="android-setup">
       <PageHeader
-        title={M.title}
-        actions={
-          <Button variant="primary" onClick={props.onDone}>
-            {M.openApp}
-          </Button>
+        kind="sentence"
+        title={M.title[!perm ? 'loading' : (next ?? 'done')]}
+        note={
+          <span class="android-setup__progress" role="status">
+            {perm && M.progress(required.filter(Boolean).length, required.length)}
+          </span>
         }
       />
-      <section class="uma-shell-settings">
-        <div>
-          <Row label={M.notifications} help={M.notificationsHelp}>
-            <Allow
-              ok={!!perm?.notifications}
-              onAllow={act(() => bridge.device.requestNotifications())}
-            />
+      <div class="uma-shell-settings">
+        <Group title={M.required}>
+          <Row label={M.notifications} use={M.notificationsUse} help={M.notificationsHelp}>
+            <Allow ok={!!perm?.notifications} onAllow={allow.notifications} />
           </Row>
-          <Row label={M.overlay} help={M.overlayHelp}>
-            <Allow ok={!!perm?.overlay} onAllow={act(() => bridge.overlay.requestPermission())} />
+          <Row label={M.overlay} use={M.overlayUse} help={M.overlayHelp}>
+            <Allow ok={!!perm?.overlay} onAllow={allow.overlay} />
           </Row>
+        </Group>
+        <Group title={M.recommended}>
           <Row
             label={M.battery}
-            help={samsung ? `${M.batteryHelp} ${M.batterySamsung}` : M.batteryHelp}
+            use={M.batteryUse}
+            help={samsung ? `${M.batteryHelp}. ${M.batterySamsung}` : M.batteryHelp}
           >
             <Allow
               ok={!!perm?.batteryUnrestricted}
               onAllow={act(() => bridge.device.requestBatteryUnrestricted())}
             />
           </Row>
-          <CaptureRow bridge={bridge} />
-          <Row label={M.bubble} help={M.overlayHelp}>
+        </Group>
+        <Group title={M.trial}>
+          <CaptureRow bridge={bridge} trial={trial} />
+          <Row label={M.bubble} use={M.bubbleUse} help={M.bubbleHelp}>
             <Button
               size="sm"
               disabled={!perm?.overlay}
@@ -166,8 +228,8 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
               {bubble ? M.hide : M.show}
             </Button>
           </Row>
-        </div>
-        <div class="android-setup__foot">
+        </Group>
+        <div class="android-setup__more">
           <Button
             variant="ghost"
             size="sm"
@@ -177,10 +239,17 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
             {M.appSettings}
           </Button>
         </div>
-      </section>
+      </div>
+      <div class="android-setup__foot">
+        {next && (
+          <Button variant="primary" size="lg" block onClick={allow[next]}>
+            {M.next[next]}
+          </Button>
+        )}
+        <Button variant={next ? 'secondary' : 'primary'} size="lg" block onClick={openApp}>
+          {M.openApp}
+        </Button>
+      </div>
     </main>
   );
 }
-
-/** 필수 권한(알림·오버레이)이 빠졌는지 */
-export const needsSetup = (p: AndroidPermissionStatus): boolean => !p.notifications || !p.overlay;

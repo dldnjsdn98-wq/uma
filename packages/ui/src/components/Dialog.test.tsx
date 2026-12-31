@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
+import { Drawer } from './Drawer.tsx';
 import { Dialog, openDialogCount } from './Dialog.tsx';
 import { Picker } from './Picker.tsx';
 
@@ -97,6 +98,47 @@ describe('Dialog', () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
+  /** 본문은 0~100px, 나머지 요소는 bottom까지 내려온 것으로 잰다(jsdom은 자리를 모두 0으로 준다) */
+  const layOut = (bottom: number) =>
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return new DOMRect(0, 0, 100, this.matches('[class$="__body"]') ? 100 : bottom);
+    });
+
+  it.each([
+    ['보이면 첫 요소', 100, '동의'],
+    ['접힌 아래에 있으면 본문', 101, '긴 글동의'],
+  ])('처음 포커스: 첫 요소가 %s', (_, bottom, text) => {
+    layOut(bottom);
+    for (const Layer of [Dialog, Drawer]) {
+      render(
+        <Layer open onClose={() => {}} title="안내">
+          긴 글<button>동의</button>
+        </Layer>,
+      );
+      expect(document.activeElement?.textContent).toBe(text);
+      cleanup();
+    }
+  });
+
+  it('본문에 포커스가 있을 때 앞에 갈 곳이 없으면 Shift+Tab은 끝으로 돈다', () => {
+    layOut(101);
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title="안내"
+        dismissible={false}
+        footer={<button>확인</button>}
+      >
+        긴 글<button>동의</button>
+      </Dialog>,
+    );
+    tab(true);
+    expect(document.activeElement?.textContent).toBe('확인');
+  });
+
   it('dismissible=false면 ESC로 닫히지 않는다', () => {
     let closed = 0;
     render(
@@ -143,5 +185,28 @@ describe('Dialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeNull();
     esc();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('드로어 옆에 뜬 확인 대화상자는 자기 제목으로 읽힌다(id가 겹치지 않음)', () => {
+    function Host() {
+      const [confirm, setConfirm] = useState(false);
+      return (
+        <div>
+          <Drawer open onClose={() => {}} title="상세">
+            <button onClick={() => setConfirm(true)}>삭제</button>
+          </Drawer>
+          <Dialog open={confirm} onClose={() => {}} title="삭제할까요?">
+            <button>확인</button>
+          </Dialog>
+        </div>
+      );
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByText('삭제'));
+    // aria-labelledby가 실제로 가리키는 글자로 찾는다
+    expect(screen.getAllByRole('dialog', { name: '상세' })).toHaveLength(1);
+    expect(screen.getAllByRole('dialog', { name: '삭제할까요?' })).toHaveLength(1);
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

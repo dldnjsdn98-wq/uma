@@ -1,0 +1,52 @@
+.uma-page-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--uma-space-3);
+  margin-bottom: var(--uma-space-6);
+}
+/* 제목은 줄지 않는다: 자리가 없으면 글자를 쪼개는 대신 단추가 아랫줄로 내려간다(D176, T24) */
+.uma-page-header__title {
+  flex: 1 0 auto;
+  max-width: 100%;
+  font-size: var(--uma-text-2xl);
+  font-weight: var(--uma-weight-heavy);
+  letter-spacing: var(--uma-tracking-tight);
+}
+/* 마지막 낱말 + ⓘ·배지. ⓘ는 제목 글자의 가운데 높이에 맞춘다 */
+.uma-page-header__last {
+  white-space: nowrap;
+}
+.uma-page-header__extra {
+  margin-left: var(--uma-space-2);
+  vertical-align: 0.12em;
+}
+.uma-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--uma-space-2);
+  max-width: 100%;
+}
+/* 문장 제목: 지금 할 일이나 결과를 두 줄까지로 말한다 */
+.uma-page-header--sentence {
+  gap: var(--uma-space-2);
+}
+.uma-page-header--sentence .uma-page-header__title {
+  flex: 1 1 100%;
+  font-size: var(--uma-text-sentence);
+  font-weight: var(--uma-weight-bold);
+  line-height: 1.36;
+  text-wrap: balance;
+  white-space: pre-line;
+}
+/* 버블 창: 아래 여백은 창의 배치가 정한다 */
+.uma-page-header--sm {
+  margin-bottom: 0;
+}
+.uma-page-header--sm .uma-page-header__title {
+  font-size: var(--uma-text-sentence-sm);
+}
+.uma-page-header__note {
+  flex: 1 1 100%;
+  color: var(--uma-text-muted);
+}

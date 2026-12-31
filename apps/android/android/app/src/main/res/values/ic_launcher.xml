@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 런처 아이콘·버블 색. 테마 racecourse의 ink·brass(데스크톱 아이콘과 같은 색) -->
+<resources>
+    <color name="ic_launcher_background">#1B2420</color>
+    <color name="ic_launcher_mark">#A9761C</color>
+</resources>

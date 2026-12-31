@@ -4,6 +4,8 @@ import type { BackupSlice } from '@uma/schema';
 import { createMemoryBackend } from './backend.ts';
 import { BackupError, collectBackup, restoreBackup, storeBackupSlice } from './backup.ts';
 import { defineStore } from './define.ts';
+import type { ImageCodec } from './image-codec.ts';
+import { createMediaStore } from './media.ts';
 import { createStorage } from './storage.ts';
 
 const owned = defineStore({
@@ -186,5 +188,78 @@ describe('복원 원자성(저장소 전체)', () => {
     // storage를 주지 않으면 앞 slice는 바뀐 채 남는다(기존 동작)
     await expect(restoreBackup([slice, failing], backup)).rejects.toThrow('QuotaExceeded');
     expect(await storage.single(owned).get()).toEqual({ ids: ['from-backup'] });
+  });
+});
+
+describe('망가진 백업은 거부한다(D283)', () => {
+  const broken: [string, unknown][] = [
+    ['null', null],
+    ['없음', undefined],
+    ['배열', []],
+    ['글자', 'broken'],
+    ['빈 객체', {}],
+    ['아는 store가 하나도 없음', { other: { version: 1, entries: [] } }],
+    ['store 값이 null', { demo: null, 'demo.items': { version: 1, entries: [] } }],
+  ];
+  it.each(broken)('data가 %s이면 오류를 내고 지금 자료를 지킨다', async (_, data) => {
+    const { storage, slice } = await setup();
+    await storage.single(owned).set({ ids: ['keep'] });
+    await storage.keyed(items).put('a', 7);
+    const backup = await collectBackup([slice]);
+    backup.payloads.set('demo', { version: 1, data });
+    await expect(restoreBackup([slice], backup, { storage })).rejects.toBeInstanceOf(BackupError);
+    expect(await storage.single(owned).get()).toEqual({ ids: ['keep'] });
+    expect(await storage.keyed(items).get('a')).toBe(7);
+  });
+
+  it('옛 백업에 나중에 생긴 store가 없으면 나머지를 복원하고 그 store는 비운다', async () => {
+    const { storage, slice } = await setup();
+    await storage.single(owned).set({ ids: ['old'] });
+    const backup = await collectBackup([slice]);
+    const data = { ...(backup.payloads.get('demo')!.data as object) } as Record<string, unknown>;
+    delete data['demo.items'];
+    backup.payloads.set('demo', { version: 1, data });
+    await storage.single(owned).set({ ids: ['new'] });
+    await storage.keyed(items).put('a', 7);
+    await restoreBackup([slice], backup, { storage });
+    expect(await storage.single(owned).get()).toEqual({ ids: ['old'] });
+    expect(await storage.keyed(items).list()).toEqual([]);
+  });
+});
+
+describe('되돌릴 때 사진도 되돌린다(D282)', () => {
+  const codec: ImageCodec = {
+    analyze: async () => ({ width: 10, height: 10, thumb: new Blob(['t']) }),
+  };
+  it('사진 저장소를 아직 열지 않은 채 복원을 시작해도', async () => {
+    const backend = createMemoryBackend();
+    const before = createStorage(backend);
+    await createMediaStore(before, { codec }).put(new Blob(['원본']), { id: 'p1', owner: 'ph:1' });
+
+    // 앱을 다시 켠 직후: 사진 메서드를 아직 아무도 부르지 않았다
+    const storage = createStorage(backend);
+    const media = createMediaStore(storage, { codec });
+    const photos: BackupSlice = {
+      id: 'ph',
+      title: '사진',
+      version: 1,
+      export: async () => ({ version: 1, data: {} }),
+      import: async () => void (await media.releaseOwners('ph:')),
+    };
+    const fails: BackupSlice = {
+      ...photos,
+      id: 'bad',
+      title: '실패',
+      import: async () => {
+        throw new Error('저장 공간 부족');
+      },
+    };
+    const backup = await collectBackup([photos, fails]);
+    await expect(restoreBackup([photos, fails], backup, { storage })).rejects.toThrow(
+      '가져오기 전 상태로 되돌렸습니다',
+    );
+    expect(await (await media.get('p1'))?.text()).toBe('원본');
+    expect((await media.info('p1'))?.owners).toEqual(['ph:1']);
+    expect(await media.thumb('p1')).toBeTruthy();
   });
 });

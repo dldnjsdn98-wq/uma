@@ -70,7 +70,7 @@ export interface FeatureModule {
   nav?: FeatureNav;
   /** 필요한 플랫폼 능력. 없는 플랫폼에서는 메뉴·라우트가 숨는다. */
   requires?: readonly Capability[];
-  /** 아직 출시하지 않은 기능(개발 중). 설정 '개발 중 기능 보기'를 켜야 보인다. */
+  /** 아직 출시하지 않은 기능(개발 중). 설정 '인식 진단'을 켜야 보인다. */
   preview?: boolean;
   /** 화면. `lazyPage(() => import('./Page.tsx'))`로 지연 로딩한다. */
   Page: ComponentType<FeaturePageProps>;

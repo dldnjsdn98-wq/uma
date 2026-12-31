@@ -2,7 +2,12 @@
  * 화면 상태 → 목록 행(순수). 테스트는 model.test.ts.
  */
 import { normalizeText } from '@uma/core';
-import { judgeSkill, type SkillJudgement } from '@uma/domain/conditions';
+import {
+  conditionContext,
+  isSuitable,
+  judgeWithContext,
+  type SkillJudgement,
+} from '@uma/domain/conditions';
 import {
   conditionStyle,
   customRace,
@@ -12,8 +17,10 @@ import {
 } from '@uma/domain/race';
 import {
   guideNames,
+  remainingConditions,
   sortSkills,
   type RankedSkill,
+  type RemainingConditions,
   type SkillEntry,
   type SkillIndex,
   type SkillKind,
@@ -65,12 +72,15 @@ export interface ActiveRace {
   goal: { name: string; trackName: string | null } | null;
 }
 
+/** 판정할 레이스를 정하는 설정. 북마크처럼 판정과 상관없는 값은 넣지 않는다 */
+export type RacePrefs = Pick<SkillPrefs, 'raceId' | 'useCustom' | 'custom' | 'pace'>;
+
 /**
  * 판정할 레이스. 현재 목표(activeGoalProfile)가 있으면 목표의 대회·각질을 쓰고(GOAL-01: 모든 탭이 공유),
  * 없으면 이 화면의 임시 선택(대회·직접 입력)을 쓴다.
  */
 export function activeRace(
-  prefs: SkillPrefs,
+  prefs: RacePrefs,
   list: readonly Competition[],
   today: string,
   goal: GoalProfile | null = null,
@@ -115,26 +125,22 @@ export function activeRace(
 export interface SkillRow extends RankedSkill {
   entry: SkillEntry;
   kind: SkillKind;
+  /** 판정이 dynamic이면 레이스 중에 정해지는 남은 조건. 조건 데이터가 없으면 null */
+  remaining: RemainingConditions | null;
   /** 검색용 */
   searchKey: string;
 }
 
-/** 모든 스킬을 판정해 행으로 만든다(정렬 전) */
-/**
- * values: 현재 목표의 스킬 가치(skillId → 값). 있으면 추천순이 목표 가치를 따른다(UIUX #15).
- */
-export function buildRows(
-  index: SkillIndex,
-  race: ActiveRace,
-  marks: Marks,
-  values: ReadonlyMap<string, number> | null = null,
-): SkillRow[] {
+/** 판정까지만 한 행. 북마크·필수·목표 가치는 withMarks가 붙인다 */
+export type JudgedRow = Omit<SkillRow, 'required' | 'bookmarked' | 'value'>;
+
+/** 모든 스킬을 판정한다. 무거운 계산이라 스킬 자료나 대회 조건이 바뀔 때만 부른다 */
+export function judgeRows(index: SkillIndex, race: ActiveRace): JudgedRow[] {
   const pace = toPace(race.pace);
   const guides = guideNames(race.competition?.recommendedByStyle, conditionStyle(pace));
-  const bookmarks = new Set(marks.bookmarks);
-  const required = new Set(marks.required);
+  const ctx = conditionContext(race.context, pace);
   return index.all.map((s) => {
-    const judgement: SkillJudgement = judgeSkill(s, race.context, pace);
+    const judgement: SkillJudgement = judgeWithContext(s, ctx, race.context.rules);
     return {
       id: s.id,
       name: s.name,
@@ -142,16 +148,33 @@ export function buildRows(
       cost: s.cost,
       localized: s.localized,
       judgement,
-      required: required.has(s.id),
-      bookmarked: bookmarks.has(s.id),
       guide: guides.has(normalizeText(s.name)),
-      value: values?.get(s.id) ?? null,
       eventOnly: s.eventOnly,
       entry: s,
       kind: s.kind,
+      remaining: judgement.verdict === 'dynamic' ? remainingConditions(s, ctx) : null,
       searchKey: s.searchKey,
     };
   });
+}
+
+/**
+ * 판정한 행에 북마크·필수와 목표 가치를 붙인다(정렬 전).
+ * values: 현재 목표의 스킬 가치(skillId → 값). 있으면 추천순이 목표 가치를 따른다(UIUX #15).
+ */
+export function withMarks(
+  rows: readonly JudgedRow[],
+  marks: Marks,
+  values: ReadonlyMap<string, number> | null = null,
+): SkillRow[] {
+  const bookmarks = new Set(marks.bookmarks);
+  const required = new Set(marks.required);
+  return rows.map((r) => ({
+    ...r,
+    required: required.has(r.id),
+    bookmarked: bookmarks.has(r.id),
+    value: values?.get(r.id) ?? null,
+  }));
 }
 
 export interface RowFilters {
@@ -179,66 +202,10 @@ export function filterRows(rows: readonly SkillRow[], f: RowFilters): SkillRow[]
       (f.includeUnlocalized || r.localized) &&
       (f.kind === 'all' || r.kind === f.kind) &&
       (!f.savedOnly || r.bookmarked || r.required) &&
-      (!f.suitableOnly || r.judgement.verdict === 'ok' || r.judgement.verdict === 'dynamic') &&
+      (!f.suitableOnly || isSuitable(r.judgement)) &&
       (!q || r.searchKey.includes(q)),
   );
   return sortSkills(out, f.sort);
-}
-
-const STAT_NAMES: Record<number, string> = {
-  1: '스피드',
-  2: '스태미나',
-  3: '파워',
-  4: '근성',
-  5: '지능',
-  6: '스킬 Pt',
-  7: '무작위 능력치',
-  61: '스피드 상한',
-  62: '스태미나 상한',
-  63: '파워 상한',
-  64: '근성 상한',
-  65: '지능 상한',
-};
-const APTITUDES: Record<number, string> = {
-  11: '잔디',
-  12: '더트',
-  21: '도주',
-  22: '선행',
-  23: '선입',
-  24: '추입',
-  31: '단거리',
-  32: '마일',
-  33: '중거리',
-  34: '장거리',
-};
-
-/** 인자 효과 원본 → 문장(별 수별 후보 값, 확률 아님) */
-export function factorEffectLines(
-  effects: readonly { type: number; value1: readonly number[]; value2: readonly number[] }[],
-  skillName: (id: string) => string | undefined,
-): string[] {
-  return effects.map((e) => {
-    const values = [...new Set(e.value1)];
-    if (STAT_NAMES[e.type]) return `${STAT_NAMES[e.type]} +${values.join(', ')}`;
-    if (APTITUDES[e.type]) return `${APTITUDES[e.type]} 적성 +${values.join(', ')}단계`;
-    if (e.type === 41 || e.type === 51) {
-      const names = values.map((id) => skillName(String(id)) ?? `스킬 ${id}`);
-      return `${names.join(', ')} 힌트 Lv ${[...new Set(e.value2)].join(', ')}`;
-    }
-    return `특수 효과 ${e.type}(${values.join(', ')})`;
-  });
-}
-
-/** 인자 데이터의 분류 → 인자 색(정보 색) */
-export function factorColor(f: {
-  kind: string | null;
-  category: string;
-}): 'blue' | 'red' | 'green' | 'white' | undefined {
-  if (f.kind === 'blue') return 'blue';
-  if (f.kind === 'pink') return 'red';
-  if (f.kind === 'skill') return 'white';
-  if (f.category === '녹인자') return 'green';
-  return undefined;
 }
 
 export interface SourceLink {

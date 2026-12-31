@@ -7,6 +7,7 @@ node tools/golden/src/generate.mjs          # 생성
 node tools/golden/src/generate.mjs --check  # 다시 계산해 커밋본과 비교
 ```
 
+- 구성: `generate.mjs`가 `src/engine/*`(엔진별 시나리오)를 순서대로 돌려 쓰거나 비교하고, `vision.mjs`는 `src/vision/*`를 돌린다. legacy 읽기는 `src/lib/legacy.mjs` 하나를 쓴다. 난수(`fixtures/shared/random.mjs`)를 뽑는 순서가 곧 입력이므로 시나리오 안의 호출 순서를 바꾸지 않는다.
 - legacy를 실행하는 곳은 이 도구뿐이다(기준값 생성 전용 예외). 새 코드는 legacy를 import하지 않는다.
 - 입력: `legacy/dist/data` + 고정 시드(mulberry32) 시나리오. 시각·환경 의존 없음 → 결정적.
 
@@ -20,7 +21,7 @@ node tools/golden/src/generate.mjs --check  # 다시 계산해 커밋본과 비�
 | `lineage-search.json`    | `campaign-engine` searchPlans(빔 40 · 검증 300 · 대안 3)   | 24                             | 주자 적성에 맞춘 대회·각질, 보유 50~80%, 계승기·부모 고정 포함(T09) |
 | `factor-evaluation.json` | `factor-engine` makeCatalog + evaluateIndividual           | 70                             | 상태(통과 15/미달 39/확인 필요 16), 분류별 집계, 행별 판정          |
 
-대조 테스트는 `tools/golden/test/*.test.ts`에 둔다(생성 데이터를 node로 읽으므로 순수 패키지 밖). 조건 판정: `conditions.test.ts`(T05), 구입장: `mckp.test.ts`·`budget-hanshin.test.ts`(T13), 상성·가계도 탐색: `affinity.test.ts`·`lineage-search.test.ts`(T09).
+대조 테스트는 `tools/golden/test/*.test.ts`에 둔다(생성 데이터를 node로 읽으므로 순수 패키지 밖). 현행 판정 재현은 `legacy-judge.ts`, 목표·프로필은 `goals.ts`를 함께 쓰고, 예시 계산(`*-examples.ts`·`deck-coverage.ts`)과 리포트 문서(`*-report.ts`)는 테스트와 나눠 둔다. 조건 판정: `conditions.test.ts`(T05), 구입장: `mckp.test.ts`·`budget-hanshin.test.ts`(T13), 상성·가계도 탐색: `affinity.test.ts`·`lineage-search.test.ts`(T09).
 
 새 구현에서 의도적으로 결과를 바꾸면(예: 명세의 "반드시 고칠 것") 해당 케이스를 테스트에서 예외로 표시하고 이유를 그 작업 지시서 결정 기록에 남긴다.
 

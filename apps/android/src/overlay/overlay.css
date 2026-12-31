@@ -14,10 +14,52 @@ body {
 #overlay .training-overlay {
   height: 100%;
 }
-.android-import {
+/* 오른쪽 아래 크기 손잡이(PanelWindow.kt, OverlayGeometry.HANDLE_TOUCH_DP = 48dp)가 마지막 줄을 덮지 않게 한다 */
+#overlay .training-overlay__body {
+  padding-bottom: 48px;
+}
+/* 육성 중(T28 G4): 카드를 육성 도우미 아래로. 크기 손잡이는 이제 카드의 오른쪽 아래에 있다 */
+.imports-low #imports {
+  order: 1;
+  max-height: 60%;
+  overflow-y: auto;
+  border-top: 1px solid var(--uma-line);
+}
+.imports-low #overlay .training-overlay__body {
+  padding-bottom: 0;
+}
+.imports-low .android-import {
+  padding-right: 48px;
+}
+.android-import__fold {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--uma-space-2);
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.android-import,
+.android-import__body {
   display: grid;
+  /* 긴 이름이 카드를 패널보다 넓히지 않게 */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--uma-space-1);
+}
+.android-import__body[hidden] {
+  display: none;
+}
+.android-import {
   padding: var(--uma-space-2) var(--uma-space-3);
+  /* 좁은 패널에서 낱말 가운데("인/자 7")가 나뉘지 않게 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .android-import__row {
   display: flex;
@@ -25,8 +67,47 @@ body {
   flex-wrap: wrap;
   gap: var(--uma-space-2);
 }
+/* 긴 화면 이름("스킬 구입 · 여기서는 읽지 않아요")은 배지 안에서 줄을 바꾼다 */
+.android-import__row > .uma-badge {
+  height: auto;
+  min-height: 20px;
+  white-space: normal;
+}
 .android-import__spacer {
   flex: 1;
+}
+/* 회차 추천: 줄마다 한 가지. 좁거나 글자가 커도 줄을 바꾼다 */
+.android-import__pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.android-import__own {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--uma-space-1);
+}
+.android-import__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uma-space-2);
+}
+.android-import__side {
+  display: flex;
+  align-items: center;
+}
+.android-import__head > .android-import__row {
+  flex: 1;
+  min-width: 0;
+}
+.android-import__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.android-import__covered {
+  color: var(--uma-warn);
 }
 .android-import__diag {
   overflow-wrap: anywhere;

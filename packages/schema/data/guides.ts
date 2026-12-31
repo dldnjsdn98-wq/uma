@@ -172,6 +172,8 @@ export const GuideFile = z
     /** 원문 게시 시각(ISO 8601, 모르면 null) */
     publishedAt: z.string().nullable(),
     checkedAt: IsoDate.nullable(),
+    /** 참고한 글이 기준으로 한 서버. 모르면 뺀다(화면에 적지 않는다) */
+    sourceServer: z.enum(['kr', 'jp']).optional(),
     links: z.array(GuideLink),
     scenario: GuideScenario.nullable(),
     groups: z.array(GuideGroup).min(1),

@@ -19,6 +19,21 @@ export const SkillIndexItem = z
     /** 같은 계열 상·하위 스킬 */
     versions: z.array(NumericId),
     parents: z.array(NumericId),
+    /**
+     * 진화 스킬(rarity 6)이 어느 스킬에서 바뀐 것인지. 진화 스킬이 아니거나 원본에 없으면 필드 자체가 없다.
+     * (T01, 계약 변경: 추가)
+     */
+    evolvesFrom: z
+      .object({
+        /** 진화하기 전 스킬 */
+        skillId: NumericId,
+        /** 진화시키는 육성 카드. 시나리오 진화는 null */
+        cardId: NumericId.nullable(),
+        /** 진화시키는 시나리오의 GameTora 번호(scenarios.json의 id가 아니다). 카드 진화는 null */
+        scenario: z.number().int().nullable(),
+      })
+      .strict()
+      .optional(),
     /** 발동 조건식(precondition@condition 분리 전 원문) 목록 */
     conditionGroups: z.array(
       z.object({ precondition: z.string(), condition: z.string() }).strict(),

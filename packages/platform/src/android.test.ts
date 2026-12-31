@@ -143,11 +143,11 @@ describe('createAndroidPlatform', () => {
 
   it('files.save: 큰 파일은 조각으로(위치 고르기 → 조각 순서대로 → 끝), 작은 파일은 한 번에', async () => {
     const b = fakeBridge();
-    const chunks: number[][] = [];
+    const chunks: Uint8Array[] = [];
     const device = Object.assign(b.device, {
       beginSave: vi.fn(async () => ({ token: 't1' })),
       writeChunk: vi.fn(async (r: { token: string; data: string }) => {
-        chunks.push([...base64ToBytes(r.data)]);
+        chunks.push(base64ToBytes(r.data));
       }),
       endSave: vi.fn(async (r: { token: string; ok: boolean }) => ({ saved: r.ok })),
     });
@@ -160,12 +160,29 @@ describe('createAndroidPlatform', () => {
       mime: 'application/octet-stream',
     });
     expect(chunks.map((c) => c.length)).toEqual([SAVE_CHUNK, SAVE_CHUNK, 3]);
-    expect(Uint8Array.from(chunks.flat())).toEqual(big);
+    // 100만 바이트가 넘어 toEqual로 통째로 비교하면 느리다: 어긋난 첫 자리만 찾는다
+    const wrongAt = chunks.map((c, i) => c.findIndex((v, j) => v !== big[i * SAVE_CHUNK + j]));
+    expect(wrongAt).toEqual([-1, -1, -1]);
     expect(device.endSave).toHaveBeenLastCalledWith({ token: 't1', ok: true });
     expect(device.saveFile).not.toHaveBeenCalled();
     // 작은 파일은 예전처럼 한 번에
     await p.files.save({ suggestedName: 's.zip', data: new Blob([new Uint8Array([1])]) });
     expect(device.saveFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('files.save(조각): 마지막 닫기가 실패하면 취소가 아니라 오류로 알린다(D414)', async () => {
+    const b = fakeBridge();
+    const endSave = vi.fn(() => Promise.reject(new Error('저장하지 못했어요')));
+    Object.assign(b.device, {
+      beginSave: vi.fn(async () => ({ token: 't3' })),
+      writeChunk: vi.fn(async () => {}),
+      endSave,
+    });
+    const data = new Blob([new Uint8Array(SAVE_CHUNK + 1)]);
+    await expect(createAndroidPlatform(b).files.save({ suggestedName: 'x', data })).rejects.toThrow(
+      '저장하지 못했어요',
+    );
+    expect(endSave).toHaveBeenCalledTimes(1);
   });
 
   it('files.save(조각): 취소면 saved=false, 중간 실패면 ok=false로 닫고(반쯤 쓴 파일 지움) 오류', async () => {
@@ -253,6 +270,14 @@ describe('overlay.onState 첫 상태', () => {
     const seen: unknown[] = [];
     p.overlay!.onState((s) => seen.push(s));
     await vi.waitFor(() => expect(seen).toEqual([{ open: true, clickThrough: false }]));
+  });
+
+  it('첫 상태가 오기 전에 구독을 끊으면 알리지 않는다(D290)', async () => {
+    const p = createAndroidPlatform(fakeBridge({ bubbleShown: true }));
+    const seen: unknown[] = [];
+    p.overlay!.onState((s) => seen.push(s))();
+    await new Promise((r) => setTimeout(r));
+    expect(seen).toEqual([]);
   });
 });
 

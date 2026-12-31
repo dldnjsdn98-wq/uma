@@ -1,0 +1,27 @@
+/* 배치만(docs/05 10장) */
+.deck-case,
+.deck-case__picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deck-case {
+  margin-bottom: var(--uma-space-4);
+}
+.deck-case__picks {
+  gap: var(--uma-space-2);
+}
+.deck-case__card {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--uma-space-3);
+  align-items: start;
+}
+.deck-case__pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+}

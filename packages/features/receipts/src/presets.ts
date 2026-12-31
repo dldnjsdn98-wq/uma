@@ -27,7 +27,7 @@ export const PRESETS: Record<PresetId, Crop> = {
   },
 };
 
-export const NO_CROP: Crop = { top: 0, bottom: 0, left: 0, right: 0 };
+const NO_CROP: Crop = { top: 0, bottom: 0, left: 0, right: 0 };
 
 /** 자동 감지에서 볼 픽셀 위치(폭·높이 비율) */
 export const PROBE_POINT = { x: 0.5, y: 0.14 } as const;
@@ -48,6 +48,10 @@ export function clampCrop(v: number): number {
   if (!Number.isFinite(v)) return 0;
   return Math.min(90, Math.max(0, Math.round(v * 100) / 100));
 }
+
+/** 영역을 정한 사진인지(자동 감지·프리셋·직접 입력) */
+export const isCropped = ({ crop: c }: { crop: Crop }) =>
+  c.top > 0 || c.bottom > 0 || c.left > 0 || c.right > 0;
 
 /** 남는 영역이 너무 작은지(위+아래 또는 좌+우가 95% 이상) */
 export function cropTooSmall(c: Crop): boolean {

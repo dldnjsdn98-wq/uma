@@ -104,7 +104,8 @@ describe('가계도 Worker', () => {
         signal: ac.signal,
         onProgress: (o: PlannerProgress) => {
           last = o as PreciseOutcome;
-          if (last.phase === 'initial') setTimeout(() => ac.abort(), 5);
+          // 받은 자리에서 취소한다. 조금 뒤에 취소하면 그 전에 탐색이 끝날 수 있다
+          if (last.phase === 'initial') ac.abort();
         },
       },
       w,
@@ -112,6 +113,21 @@ describe('가계도 Worker', () => {
     const err = await p.catch((e: unknown) => e);
     expect(isAbort(err)).toBe(true);
     expect(last!.alternatives.length).toBeGreaterThan(0);
+  });
+  it('정밀 탐색: 도는 중에 취소하면 끝까지 보지 않고 멈춘다', async () => {
+    const ac = new AbortController();
+    const out = (await runSearch(
+      {
+        dataVersion: 'v2',
+        data: big,
+        request: { ...request, owned: big.cards.map((c) => c.id) },
+        mode: 'precise',
+        budgetMs: 60_000,
+      },
+      { signal: ac.signal, progress: () => ac.abort() },
+    )) as PreciseOutcome;
+    expect(out.preciseScope).toMatchObject({ stopped: 'cancelled', completed: false });
+    expect(out.alternatives.length).toBeGreaterThan(0);
   });
   it('후보 재설계 배치', async () => {
     const w = createPool<PlannerApi>(fakeWorker, 1);

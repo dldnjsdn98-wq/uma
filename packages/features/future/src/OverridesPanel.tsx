@@ -1,7 +1,8 @@
 import { keyedStore } from '@uma/runtime';
-import { Badge, Collapsible, IconButton, Table, toast } from '@uma/ui';
+import { Badge, Collapsible, IconButton, Table } from '@uma/ui';
 import { m } from './messages.ts';
 import type { FutureData } from './model.ts';
+import { notifySaved } from './override-actions.ts';
 import { overrideRows, type OverrideRow } from './overrides.ts';
 import { futureOverridesStore, type FutureOverride } from './store.ts';
 
@@ -16,14 +17,8 @@ export function OverridesPanel({
   overrides: readonly FutureOverride[];
 }) {
   const rows = overrideRows(data, overrides);
-  const undo = async (r: OverrideRow) => {
-    try {
-      await keyedStore(futureOverridesStore).delete(r.id);
-      toast.show(m.overrides.undone);
-    } catch {
-      toast.error(m.actions.saveFailed);
-    }
-  };
+  const undo = (r: OverrideRow) =>
+    notifySaved(keyedStore(futureOverridesStore).delete(r.id), m.overrides.undone);
   return (
     <Collapsible title={m.overrides.title(rows.length)}>
       <Table<OverrideRow>
@@ -47,7 +42,7 @@ export function OverridesPanel({
                 icon={r.kind === 'added' ? 'trash' : 'close'}
                 label={r.kind === 'added' ? m.overrides.remove : m.actions.restore}
                 size="sm"
-                onClick={() => void undo(r)}
+                onClick={() => undo(r)}
               />
             ),
           },

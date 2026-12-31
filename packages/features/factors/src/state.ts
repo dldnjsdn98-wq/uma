@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { createLogger } from '@uma/core';
 import { getStorage, keyedStore, onRuntimeReady } from '@uma/runtime';
-import type { FactorIndividual } from '@uma/schema/factors';
+import type { FactorIndividual, FactorRaising } from '@uma/schema/factors';
 import { mediaOf } from '@uma/storage';
 import type { FactorCatalog } from '@uma/domain/factors';
 import type { FactorDeps } from './actions.ts';
@@ -9,7 +9,8 @@ import { loadCatalog, loadGuides } from './data.ts';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
-import { draftStore, individualsStore, prefsStore } from './store.ts';
+import { rerollsStore } from './reroll/store.ts';
+import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
 
 const log = createLogger('factors');
 
@@ -18,12 +19,17 @@ export const deps = (): FactorDeps => ({
   individuals: keyedStore(individualsStore),
   prefs: getStorage().single(prefsStore),
   draft: getStorage().single(draftStore),
+  rerolls: keyedStore(rerollsStore),
+  raisings: keyedStore(raisingsStore),
   media: mediaOf(getStorage()),
 });
 
 /** 저장된 개체 전체(최근 수정 순) */
 export const individuals = signal<readonly FactorIndividual[]>([]);
 export const loaded = signal(false);
+
+/** 키운 정보(개체 id → 정보, FAC-12). 읽기 전에는 null */
+export const raisings = signal<ReadonlyMap<string, FactorRaising> | null>(null);
 
 /** 인자 사전(불러오기 전·실패 시 null) */
 export const catalog = signal<FactorCatalog | null>(null);
@@ -56,7 +62,20 @@ async function reload() {
   loaded.value = true;
 }
 
+let raisingsVersion = 0;
+async function reloadRaisings() {
+  const v = ++raisingsVersion;
+  const list = await keyedStore(raisingsStore).list();
+  if (v === raisingsVersion) raisings.value = new Map(list.map((e) => [e.id, e.value]));
+}
+
 onRuntimeReady((ctx) => {
+  const safeRaisings = () => {
+    if (ctx.storage.isRegistered(raisingsStore.name))
+      reloadRaisings().catch((e) => log.error('키운 정보를 불러오지 못했습니다', e));
+  };
+  ctx.storage.subscribe(raisingsStore.name, safeRaisings);
+  safeRaisings();
   const safe = () => {
     if (ctx.storage.isRegistered(individualsStore.name))
       reload().catch((e) => log.error('인자 개체를 불러오지 못했습니다', e));
@@ -72,11 +91,18 @@ export const draftVersion = signal(0);
 const guidesByEvent = signal<ReadonlyMap<string, readonly GuideFile[]>>(new Map());
 const guideRequests = new Set<string>();
 
+/** 같은 목표와 공략이면 앞의 결과를 다시 쓴다(받는 쪽의 useMemo가 그릴 때마다 다시 돌지 않게) */
+let lastGuide: {
+  profile: GoalProfile;
+  files: readonly GuideFile[];
+  targets: GuideTargets | null;
+} | null = null;
+
 /**
- * 목표에 맞는 공략의 목표 스탯(T08 GuideTargets.stats). 대회 목표가 아니거나 맞는 공략이 없으면 null.
+ * 목표에 맞는 공략 값(T08 GuideTargets). 대회 목표가 아니거나 맞는 공략이 없으면 null.
  * 아직 안 읽었으면 읽기를 시작하고 null(읽으면 시그널이 바뀌어 다시 계산된다).
  */
-export function guideStatsFor(profile: GoalProfile | null): GuideTargets['stats'] | null {
+export function guideFor(profile: GoalProfile | null): GuideTargets | null {
   if (!profile || profile.goal.target.kind !== 'competition') return null;
   const eventId = profile.goal.target.competitionId;
   const files = guidesByEvent.value.get(eventId);
@@ -94,8 +120,14 @@ export function guideStatsFor(profile: GoalProfile | null): GuideTargets['stats'
     }
     return null;
   }
-  return guideTargetsFor(files, profile.goal)?.stats ?? null;
+  if (lastGuide?.profile !== profile || lastGuide.files !== files)
+    lastGuide = { profile, files, targets: guideTargetsFor(files, profile.goal) };
+  return lastGuide.targets;
 }
+
+/** 목표에 맞는 공략의 목표 스탯. 없으면 null */
+export const guideStatsFor = (profile: GoalProfile | null): GuideTargets['stats'] | null =>
+  guideFor(profile)?.stats ?? null;
 
 /**
  * 목록 화면에서 붙여넣은 사진(APP-07). 새 개체 편집기가 열리면서 한 번 가져간다(메모리에만 둠).

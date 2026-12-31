@@ -50,6 +50,7 @@ export function WhyDrawer({ row, profile, onClose, onMark, onWeight }: WhyDrawer
               <CourseRail
                 label={`${m.why.zone}: ${zoneText(v.zones, profile.course.distance)}`}
                 length={profile.course.distance}
+                endTick
                 format={(x) => `${x}m`}
                 segments={rail.segments}
                 markers={rail.markers.filter((k) => k.tone === 'accent')}

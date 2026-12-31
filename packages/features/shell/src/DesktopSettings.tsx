@@ -1,33 +1,13 @@
-import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { AppFolderKind, Platform, UpdateChannel, UpdateStatus } from '@uma/platform';
-import { Button, HelpIcon, ProgressBar, Segmented, Tooltip, toast } from '@uma/ui';
+import { Button, HelpIcon, ProgressBar, Segmented, toast } from '@uma/ui';
 import { appFolders, chooseFolder, loadFolders } from './folders-state.ts';
+import { Row } from './SettingsRow.tsx';
 
 /**
  * 설정 > 데스크톱(T17): 자동 업데이트·채널, 데이터·백업·로그 폴더.
  * 데스크톱 플랫폼에 `folders`·`updater`가 있을 때만 그린다.
  */
-
-function Row({
-  label,
-  help,
-  children,
-}: {
-  label: string;
-  help?: string;
-  children: ComponentChildren;
-}) {
-  return (
-    <div class="uma-shell-settings__row">
-      <span class="uma-shell-settings__label">
-        {label}
-        {help && <HelpIcon label={`${label} 도움말`}>{help}</HelpIcon>}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 export function updateStatusText(s: UpdateStatus): string {
   switch (s.state) {
@@ -42,7 +22,7 @@ export function updateStatusText(s: UpdateStatus): string {
     case 'downloading':
       return `${s.version} 내려받는 중`;
     case 'ready':
-      return `${s.version} 설치 준비됨`;
+      return `${s.version}을 설치할 수 있어요`;
     case 'error':
       return '확인하지 못했어요';
   }
@@ -68,12 +48,9 @@ function UpdateRows({ updater }: { updater: NonNullable<Platform['updater']> }) 
     <>
       <Row label="업데이트">
         <span class="uma-shell-settings__value">
-          {status.state === 'error' ? (
-            <Tooltip content={status.message}>
-              <span>{text}</span>
-            </Tooltip>
-          ) : (
-            text
+          {text}
+          {status.state === 'error' && (
+            <HelpIcon label="업데이트 오류 내용">{status.message}</HelpIcon>
           )}
         </span>
         {status.state === 'ready' ? (

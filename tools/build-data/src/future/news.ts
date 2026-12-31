@@ -3,6 +3,7 @@
  * 입력은 수집 도구(collect-news.ts)가 저장한 공지 원문(sources/future/news-notices.json).
  */
 import type { FutureEvent, FutureEventKind } from '@uma/schema/data';
+import { findRace, type ScheduledRace } from '../steps/race-schedule';
 
 /** 저장하는 공지 한 건(공식 API 응답에서 필요한 필드만, 본문은 태그를 걷어 낸 텍스트) */
 export interface NewsNotice {
@@ -17,8 +18,7 @@ export interface NewsNotice {
   text: string;
 }
 
-export const NEWS_SOURCE = 'https://umamusume.jp/news/';
-export const noticeUrl = (id: number): string => `https://umamusume.jp/news/detail/?id=${id}`;
+const noticeUrl = (id: number): string => `https://umamusume.jp/news/detail/?id=${id}`;
 
 /** 제목 → 종류. 위에서부터 먼저 맞는 것 */
 const KIND_RULES: [RegExp, FutureEventKind][] = [
@@ -39,9 +39,9 @@ const KIND_RULES: [RegExp, FutureEventKind][] = [
   [/キャンペーン|ログインボーナス/, 'campaign'],
 ];
 
-/** 이벤트로 보지 않는 공지(정비·업데이트·굿즈·미디어 등) */
+/** 이벤트로 보지 않는 공지(정비·업데이트·굿즈·미디어·대회가 끝난 뒤의 상품 신청 등) */
 const SKIP =
-  /メンテナンス|不具合|アップデートのお知らせ|お詫び|WebStore|グッズ|出走が決定|放送|配信|コラボカフェ|発売|予約|募集|ライブ|声優|アニメ|書籍|コミック|プレゼント企画/;
+  /メンテナンス|不具合|アップデートのお知らせ|お詫び|WebStore|グッズ|出走が決定|放送|配信|コラボカフェ|発売|予約|募集|ライブ|声優|アニメ|書籍|コミック|プレゼント企画|特別賞品/;
 /** 예고 공지(같은 이벤트의 "개최!" 공지가 따로 있음) */
 const PREVIEW = /開催決定|【予告】|予告/;
 
@@ -64,10 +64,9 @@ const KIND_KO: Record<FutureEventKind, string> = {
   gacha: '가챠',
   other: '기타',
 };
-export const eventKindLabel = (k: FutureEventKind): string => KIND_KO[k];
 
 /** 반년치 대전 레이스 일정 공지(예: 「12月～5月対戦レースイベント」) */
-export const isRaceSchedule = (title: string): boolean =>
+const isRaceSchedule = (title: string): boolean =>
   /対戦レースイベント/.test(title) && !/開催！|決定/.test(title);
 
 export function classifyNotice(n: Pick<NewsNotice, 'title' | 'label'>): FutureEventKind | null {
@@ -112,7 +111,7 @@ export function parseCourse(text: string): FutureEvent['course'] {
 }
 
 /** 제목 속 「…」 이름(없으면 제목 전체) */
-export function quotedName(title: string): string {
+function quotedName(title: string): string {
   const m = /[「『]([^」』]+)[」』]/.exec(title);
   return (m?.[1] ?? title).trim();
 }
@@ -175,22 +174,41 @@ export function mapCards(text: string, cards: readonly CardName[]): CardName[] {
   return found;
 }
 
+/** 대회(챔피언스 미팅·리그 오브 히어로스)인가. 수입원 카테고리에도 쓴다 */
+export const isRace = (kind: string): boolean =>
+  kind === 'champions-meeting' || kind === 'league-of-heroes';
+
+/** 공지 항목의 표시 이름: 가챠는 대상 카드, 대회는 종류와 부문, 나머지는 종류와 제목 */
+function eventName(kind: FutureEventKind, ja: string, cards: readonly CardName[]): string {
+  const shown = [...new Set(cards.map((c) => c.ko))];
+  if (kind === 'gacha' && shown.length)
+    return `픽업: ${shown.slice(0, 4).join(', ')}${shown.length > 4 ? ` 외 ${shown.length - 4}` : ''}`;
+  if (isRace(kind)) return `${KIND_KO[kind]} ${raceLabel(ja)}`.trim();
+  return `${KIND_KO[kind]} 「${ja}」`;
+}
+
 /**
  * 공지 → 이벤트 항목(한국 날짜는 build 단계에서 격차 모델로 붙인다).
  * 같은 종류·같은 시작일 공지가 여러 건이면 먼저 나온 것(게시 시각 이른 것)만 남긴다.
  */
 export function noticesToEvents(
   notices: readonly NewsNotice[],
-  opts: { checkedAt: string; cards?: readonly CardName[] },
+  opts: {
+    checkedAt: string;
+    cards?: readonly CardName[];
+    /** 대회 일정표. 가까운 날짜의 서로 다른 대회를 가른다 */
+    races?: readonly ScheduledRace[];
+  },
 ): FutureEvent[] {
   const out = new Map<string, FutureEvent>();
+  const races = opts.races ?? [];
   const sorted = [...notices].sort((a, b) => a.postAt.localeCompare(b.postAt) || a.id - b.id);
   for (const n of sorted) {
     const kind = classifyNotice(n);
     if (!kind) continue;
     if (isRaceSchedule(n.title)) {
       for (const e of parseRaceSchedule(n, opts.checkedAt))
-        if (!isDuplicate(out, e)) out.set(e.id, e);
+        if (!isDuplicate(out, e, races)) out.set(e.id, e);
       continue;
     }
     // 공지의 from/to는 공지 게시 기간이라 이벤트 기간은 본문에서 먼저 찾는다
@@ -198,32 +216,21 @@ export function noticesToEvents(
     const period = body.from ? body : { from: dateOf(n.fromAt), to: null };
     const jpDate = period.from ?? dateOf(n.postAt)!;
     const mapped = opts.cards ? mapCards(n.text, opts.cards) : [];
-    const ja = quotedName(n.title);
-    const shown = [...new Set(mapped.map((c) => c.ko))];
-    const name =
-      kind === 'gacha' && shown.length
-        ? `픽업: ${shown.slice(0, 4).join(', ')}${shown.length > 4 ? ` 외 ${shown.length - 4}` : ''}`
-        : kind === 'champions-meeting' || kind === 'league-of-heroes'
-          ? `${KIND_KO[kind]} ${raceLabel(ja)}`.trim()
-          : `${KIND_KO[kind]} 「${ja}」`;
     const event: FutureEvent = {
       id: `jp-${n.id}`,
       kind,
-      name,
+      name: eventName(kind, quotedName(n.title), mapped),
       nameJa: n.title,
       dates: { krDate: null, krEstimated: null, jpDate },
       durationDays: durationDays(period.from, period.to),
       summary: summarize(n.text),
-      course:
-        kind === 'champions-meeting' || kind === 'league-of-heroes' || kind === 'legend-race'
-          ? parseCourse(n.text)
-          : null,
+      course: isRace(kind) || kind === 'legend-race' ? parseCourse(n.text) : null,
       incomeIds: [],
       sources: [
         { name: '우마무스메 일본 공식 공지', url: noticeUrl(n.id), checkedAt: opts.checkedAt },
       ],
     };
-    if (!isDuplicate(out, event)) out.set(event.id, event);
+    if (!isDuplicate(out, event, races)) out.set(event.id, event);
   }
   return [...out.values()].sort(
     (a, b) =>
@@ -233,17 +240,25 @@ export function noticesToEvents(
 
 /**
  * 같은 이벤트가 14일 안에 이미 있으면 중복(엔트리 시작·본선 등 공지가 여러 건).
- * 대회(CM·LOH)는 이름 표기가 공지마다 달라 종류·날짜로만 본다.
+ * 대회(CM·LOH)는 이름 표기가 공지마다 달라 종류·날짜로만 본다. 둘 다 일정표에 있으면 회차로 가른다
+ * (2026년 9월 18일 MILE과 9월 29일 CLASSIC처럼 14일 안에 이어지는 대회가 있다).
  * 남기는 쪽: 개별 공지 > 일정 공지, 일정 공지끼리는 나중에 게시된 것(더 정확).
  */
-function isDuplicate(events: Map<string, FutureEvent>, e: FutureEvent): boolean {
+function isDuplicate(
+  events: Map<string, FutureEvent>,
+  e: FutureEvent,
+  races: readonly ScheduledRace[],
+): boolean {
   const day = (d: string | null) => (d ? Date.parse(d) / 86_400_000 : NaN);
-  const race = e.kind === 'champions-meeting' || e.kind === 'league-of-heroes';
+  const raceOf = (x: FutureEvent) => findRace(x.kind, x.dates.jpDate, races);
+  const race = raceOf(e);
   const isSchedule = (x: FutureEvent) => /-s\d+$/.test(x.id);
   for (const x of events.values()) {
-    if (x.kind !== e.kind || (!race && x.name !== e.name)) continue;
+    if (x.kind !== e.kind || (!isRace(e.kind) && x.name !== e.name)) continue;
     if (Math.abs(day(x.dates.jpDate) - day(e.dates.jpDate)) > 14) continue;
-    if (isSchedule(x) && (!isSchedule(e) || isSchedule(e))) {
+    const other = raceOf(x);
+    if (race && other && race !== other) continue;
+    if (isSchedule(x)) {
       events.delete(x.id);
       return false;
     }
@@ -328,7 +343,7 @@ export function parseRaceSchedule(n: NewsNotice, checkedAt: string): FutureEvent
 }
 
 /** 요약: 본문 첫 문장(80자) */
-export function summarize(text: string): string | null {
+function summarize(text: string): string | null {
   const first = text
     .split(/\n|。/)
     .map((s) => s.trim())

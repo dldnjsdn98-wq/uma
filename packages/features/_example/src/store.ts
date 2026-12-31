@@ -8,7 +8,7 @@ import { defineStore } from '@uma/storage';
  */
 export const memoV1Schema = z.object({ text: z.string() });
 
-export const memoSchema = z.object({
+const memoSchema = z.object({
   text: z.string().max(500),
   count: z.number().int().min(0),
   updatedAt: z.string().nullable(),

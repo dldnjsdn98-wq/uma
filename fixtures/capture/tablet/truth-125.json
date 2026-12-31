@@ -1,0 +1,169 @@
+{
+  "menus": {
+    "tablet_train_c_stamina.png": {
+      "turnsLeft": 9,
+      "hpMax": 100,
+      "previewHp": 65,
+      "mood": "보통",
+      "stats": [
+        172,
+        186,
+        142,
+        135,
+        137
+      ],
+      "skillPt": 216,
+      "selected": "stamina",
+      "gains": [
+        0,
+        14,
+        0,
+        6,
+        0
+      ],
+      "gainSkillPt": 9,
+      "failRate": 0
+    }
+  },
+  "factors": {
+    "tablet_factor_top.jpg": {
+      "own": [
+        {
+          "name": "스태미나",
+          "stars": 3
+        },
+        {
+          "name": "마일",
+          "stars": 2
+        },
+        {
+          "name": "열화의 세례",
+          "stars": 3
+        },
+        {
+          "name": "오사카배",
+          "stars": 3
+        },
+        {
+          "name": "코너 달인○",
+          "stars": 1
+        },
+        {
+          "name": "코너 회복○",
+          "stars": 3
+        },
+        {
+          "name": "직선 달인",
+          "stars": 2
+        },
+        {
+          "name": "마군 속 냉정",
+          "stars": 2
+        },
+        {
+          "name": "마일 직선○",
+          "stars": 3
+        },
+        {
+          "name": "우마무스메 애호가",
+          "stars": 2
+        },
+        {
+          "name": "터다지기",
+          "stars": 1
+        },
+        {
+          "name": "확실한 발걸음",
+          "stars": 1
+        },
+        {
+          "name": "중반 달인",
+          "stars": 2
+        },
+        {
+          "name": "가슴의 고동",
+          "stars": 2
+        },
+        {
+          "name": "레이스의 진수·체",
+          "stars": 2
+        },
+        {
+          "name": "풍식제 시나리오·당근",
+          "stars": 1
+        }
+      ],
+      "parent": []
+    },
+    "tablet_factor_parent.jpg": {
+      "own": [
+        {
+          "name": "레이스의 진수·체",
+          "stars": 2
+        },
+        {
+          "name": "풍식제 시나리오·당근",
+          "stars": 1
+        },
+        {
+          "name": "풍식제 시나리오·마늘",
+          "stars": 1
+        },
+        {
+          "name": "풍식제 시나리오·딸기",
+          "stars": 3
+        }
+      ],
+      "parent": [
+        {
+          "name": "스피드",
+          "stars": 3
+        },
+        {
+          "name": "선행",
+          "stars": 1
+        },
+        {
+          "name": "Never Say Never",
+          "stars": 2
+        },
+        {
+          "name": "제왕상",
+          "stars": 2
+        },
+        {
+          "name": "JBC 클래식",
+          "stars": 2
+        },
+        {
+          "name": "도쿄 대상전",
+          "stars": 3
+        },
+        {
+          "name": "전 일본 주니어 우준",
+          "stars": 1
+        },
+        {
+          "name": "직선 달인",
+          "stars": 2
+        },
+        {
+          "name": "집중력",
+          "stars": 2
+        },
+        {
+          "name": "우마무스메 애호가",
+          "stars": 2
+        },
+        {
+          "name": "장난은 끝이야!",
+          "stars": 2
+        },
+        {
+          "name": "정면 승부",
+          "stars": 2
+        }
+      ]
+    }
+  }
+}

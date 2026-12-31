@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -33,6 +34,8 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import kr.gongbang.uma.R
 import kr.gongbang.uma.overlay.OverlayController
+import kr.gongbang.uma.quick.GameFront
+import kr.gongbang.uma.quick.QuickStart
 
 /**
  * 기기 정보·권한 상태·설정 화면 열기·파일 저장(시스템 문서 창)·알림(@uma/platform AndroidDeviceBridge).
@@ -50,6 +53,31 @@ class DevicePlugin : Plugin() {
             return false
         }
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    /** 타일과 바로 가기로 앞에 왔다(T19b). 화면 공유 허락은 앞에 있을 때만 물을 수 있어 이때 알린다 */
+    override fun handleOnResume() {
+        if (QuickStart.waiting) notifyListeners("quickStart", JSObject())
+    }
+
+    /** 기다리던 '연결해 줘'를 가져간다(한 번만) */
+    @PluginMethod
+    fun takeQuickStart(call: PluginCall) {
+        call.resolve(JSObject().put("connect", QuickStart.take()))
+    }
+
+    /** 게임을 연다. 게임을 찾지 못하면 앱을 뒤로 보내 바로 앞에 쓰던 앱이나 홈이 보인다(GameFront) */
+    @PluginMethod
+    fun leaveApp(call: PluginCall) {
+        val a = activity
+        a.runOnUiThread {
+            val left = GameFront.go(
+                front = a.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                open = { GameFront.open({ GameFront.launchIntent(a) }, a::startActivity) },
+                back = { a.moveTaskToBack(true) },
+            )
+            call.resolve(JSObject().put("left", left))
+        }
     }
 
     private fun batteryUnrestricted(): Boolean =
@@ -130,19 +158,19 @@ class DevicePlugin : Plugin() {
         call.resolve()
     }
 
+    /** 저장 위치 고르기(시스템 문서 창) */
+    private fun createDocumentIntent(call: PluginCall): Intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType(call.getString("mime") ?: "application/octet-stream")
+        .putExtra(Intent.EXTRA_TITLE, call.getString("name") ?: "backup.zip")
+
     @PluginMethod
     fun saveFile(call: PluginCall) {
-        val name = call.getString("name") ?: "backup.zip"
-        val mime = call.getString("mime") ?: "application/octet-stream"
         if (call.getString("data") == null) {
             call.reject("data가 없어요")
             return
         }
-        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(mime)
-            .putExtra(Intent.EXTRA_TITLE, name)
-        startActivityForResult(call, i, "onSave")
+        startActivityForResult(call, createDocumentIntent(call), "onSave")
     }
 
     @ActivityCallback
@@ -171,13 +199,7 @@ class DevicePlugin : Plugin() {
      */
     @PluginMethod
     fun beginSave(call: PluginCall) {
-        val name = call.getString("name") ?: "backup.zip"
-        val mime = call.getString("mime") ?: "application/octet-stream"
-        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(mime)
-            .putExtra(Intent.EXTRA_TITLE, name)
-        startActivityForResult(call, i, "onBeginSave")
+        startActivityForResult(call, createDocumentIntent(call), "onBeginSave")
     }
 
     @ActivityCallback
@@ -219,7 +241,7 @@ class DevicePlugin : Plugin() {
         }
     }
 
-    /** 큰 파일 저장 3/3: 닫기. ok=false(중간 실패·취소)면 반쯤 쓴 파일을 지운다 */
+    /** 큰 파일 저장 3/3: 닫기. ok=false(중간 실패·취소)면 반쯤 쓴 파일을 지운다. 닫지 못하면 오류로 끝낸다(D414) */
     @PluginMethod
     fun endSave(call: PluginCall) {
         val token = call.getString("token")
@@ -227,9 +249,11 @@ class DevicePlugin : Plugin() {
             call.reject("token이 없어요")
             return
         }
-        val f = saves.finish(token, call.getBoolean("ok", true) == true)
-        if (f != null && !f.ok) deleteDocument(f.uri)
-        call.resolve(JSObject().put("saved", f?.ok == true))
+        when (saves.end(token, call.getBoolean("ok", true) == true, ::deleteDocument)) {
+            SaveSessions.End.FAILED -> call.reject("저장하지 못했어요")
+            SaveSessions.End.SAVED -> call.resolve(JSObject().put("saved", true))
+            SaveSessions.End.CANCELED -> call.resolve(JSObject().put("saved", false))
+        }
     }
 
     private fun deleteDocument(uri: String) {

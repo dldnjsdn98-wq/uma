@@ -8,7 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { subscribeOverlay, type OverlayPage, type Platform } from '@uma/platform';
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme, ThemeProvider } from '@uma/ui';
 import '@uma/ui/styles.css';
-import { isOverlaySnapshot, type OverlaySnapshot } from './model.ts';
+import { isOverlaySnapshot, type OverlaySnapshot } from './overlay-model.ts';
 import { OverlayView } from './Overlay.tsx';
 import { postOverlayAction } from './overlay-actions.ts';
 import { m } from './messages.ts';
@@ -26,6 +26,13 @@ export interface MountOverlayOptions {
   onSaveEvent?: () => void;
   /** 일시 정지 중 [다시 시작](UI 점검 #10). 기본(데스크톱)은 training 안 채널. 안드로이드는 T19가 training.setPaused로 */
   onResume?: () => void;
+  /** [AI에게 물어보기](TRN-17). 기본(데스크톱)은 training 안 채널. 요청은 앱 창에서만 나간다 */
+  onAskAi?: () => void;
+  /**
+   * 그 밖의 단추(T19b: 저장한 덱과 잇기, 결과 인자 등록). type을 intent `training.overlayAction`으로 그대로 넘긴다.
+   * 기본(데스크톱)은 training 안 채널. 주지 않으면 그 제안을 보이지 않는다
+   */
+  onAction?: (type: string) => void;
   /** 빈 상태 [앱 열기](UI 점검 #10). 데스크톱 오버레이 창에는 없다(앱 창을 앞으로 띄우는 API 없음). 안드로이드는 open-app */
   onOpenApp?: () => void;
 }
@@ -35,12 +42,16 @@ function OverlayApp({
   subscribe,
   onSaveEvent,
   onResume,
+  onAskAi,
+  onAction,
   onOpenApp,
 }: {
   platform: Platform;
   subscribe: OverlaySubscribe;
   onSaveEvent?: (() => void) | undefined;
   onResume?: (() => void) | undefined;
+  onAskAi?: (() => void) | undefined;
+  onAction?: ((type: string) => void) | undefined;
   onOpenApp?: (() => void) | undefined;
 }) {
   const [snap, setSnap] = useState<OverlaySnapshot | null>(null);
@@ -63,6 +74,8 @@ function OverlayApp({
         onClose={() => void platform.overlay?.close()}
         {...(onSaveEvent ? { onSaveEvent } : {})}
         {...(onResume ? { onResume } : {})}
+        {...(onAskAi ? { onAskAi } : {})}
+        {...(onAction ? { onAction } : {})}
         {...(onOpenApp ? { onOpenApp } : {})}
       />
     </ThemeProvider>
@@ -87,6 +100,14 @@ export function mountTrainingOverlay(
       onResume={
         opts.onResume ??
         (opts.subscribe ? undefined : () => void postOverlayAction({ type: 'resume' }))
+      }
+      onAskAi={
+        opts.onAskAi ??
+        (opts.subscribe ? undefined : () => void postOverlayAction({ type: 'ask-ai' }))
+      }
+      onAction={
+        opts.onAction ??
+        (opts.subscribe ? undefined : (action) => void postOverlayAction({ type: 'panel', action }))
       }
       onOpenApp={opts.onOpenApp}
     />,

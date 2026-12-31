@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { chooseFiles } from '../helpers.ts';
 
 /** 브라우저 canvas로 만든 PNG(개인 스크린샷 대신 쓰는 합성 이미지) */
 async function makePngs(page: Page, n: number) {
@@ -46,9 +47,11 @@ const countRecords = (page: Page, stores: string[]) =>
 const MEDIA = ['_media.info', '_media.blob', '_media.thumb'];
 
 async function addViaPicker(page: Page, files: Awaited<ReturnType<typeof makePngs>>) {
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '추가', exact: true }).first().click();
-  await (await chooser).setFiles(files);
+  await chooseFiles(
+    page,
+    () => page.getByRole('button', { name: '사진 추가', exact: true }).first().click(),
+    files,
+  );
 }
 
 test.describe('스크린샷 보관함', () => {
@@ -58,7 +61,7 @@ test.describe('스크린샷 보관함', () => {
     await expect(page.getByText('보관한 사진이 없어요')).toBeVisible();
 
     await addViaPicker(page, await makePngs(page, 3));
-    await expect(page.getByText('3장 추가됨')).toBeVisible();
+    await expect(page.getByText('사진 3장을 추가했어요')).toBeVisible();
     await expect(page.getByTestId('screens-tile')).toHaveCount(3);
     expect(await countRecords(page, MEDIA)).toEqual({
       '_media.info': 3,
@@ -90,7 +93,7 @@ test.describe('스크린샷 보관함', () => {
       .getByRole('dialog', { name: '3장을 삭제할까요?' })
       .getByRole('button', { name: '삭제' })
       .click();
-    await expect(page.getByText('3장 삭제됨')).toBeVisible();
+    await expect(page.getByText('사진 3장을 삭제했어요')).toBeVisible();
     await expect(page.getByText('보관한 사진이 없어요')).toBeVisible();
     expect(await countRecords(page, [...MEDIA, 'screens.items'])).toEqual({
       '_media.info': 0,
@@ -98,6 +101,53 @@ test.describe('스크린샷 보관함', () => {
       '_media.thumb': 0,
       'screens.items': 0,
     });
+  });
+
+  test('폭 360: 사진을 세 칸으로 채우고, 글자를 두 배로 키워도 넘치지 않는다', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto('./#/screens');
+    await addViaPicker(page, await makePngs(page, 4));
+    const tiles = page.getByTestId('screens-tile');
+    await expect(tiles).toHaveCount(4);
+    // 첫 줄에 세 장, 오른쪽 끝이 검색 칸과 맞는다
+    const boxes = () =>
+      tiles.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.querySelector('.uma-image-card__frame')!.getBoundingClientRect();
+          return { top: Math.round(r.top), right: r.right };
+        }),
+      );
+    await expect
+      .poll(async () => new Set((await boxes()).slice(0, 3).map((b) => b.top)).size)
+      .toBe(1);
+    const [, , third, fourth] = await boxes();
+    expect(fourth!.top).toBeGreaterThan(third!.top);
+    const search = (await page.getByRole('searchbox').locator('..').boundingBox())!;
+    expect(Math.abs(third!.right - (search.x + search.width))).toBeLessThanOrEqual(3);
+
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      const now = getComputedStyle(root);
+      for (const k of ['xs', 'sm', 'md', 'lg', '2xl']) {
+        const name = `--uma-text-${k}`;
+        root.style.setProperty(name, `${parseFloat(now.getPropertyValue(name)) * 2}px`);
+      }
+    });
+    const wide = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('main *, [role=dialog] *')]
+          .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)
+          .map((el) => el.className || el.tagName),
+      );
+    expect(await wide()).toEqual([]);
+    await page.getByRole('button', { name: '선택', exact: true }).click();
+    await tiles.first().getByRole('button').click();
+    await expect(page.getByText('1장 골랐어요')).toBeVisible();
+    expect(await wide()).toEqual([]);
+    await page.getByRole('button', { name: '완료', exact: true }).click();
+    await tiles.first().getByRole('button').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(await wide()).toEqual([]);
   });
 
   test('1000장 보관해도 보이는 칸만 그리고 스크롤이 된다', async ({ page }) => {

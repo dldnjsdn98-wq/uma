@@ -4,6 +4,40 @@
   flex-direction: column;
   gap: var(--uma-space-4);
 }
+/* 폰·태블릿은 한 줄, 넓으면 왼쪽에 덱, 오른쪽에 자세한 것과 조건 */
+.deck-page {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: var(--uma-space-6) var(--uma-space-8);
+  align-items: start;
+}
+.deck-main,
+.deck-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.deck-main {
+  gap: var(--uma-space-4);
+}
+/* 덩어리 사이는 넓게 */
+.deck-side {
+  gap: var(--uma-space-6);
+}
+.deck-conditions {
+  margin-top: var(--uma-space-4);
+}
+/* 제목과 고르기는 한 덩어리다 */
+.deck-main .uma-page-header {
+  margin-bottom: 0;
+}
+.deck-note {
+  margin: 0;
+  word-break: keep-all;
+}
+.deck-required {
+  padding: var(--uma-space-3) 0;
+}
 .deck-row {
   display: flex;
   flex-wrap: wrap;
@@ -22,12 +56,27 @@
 .deck-h {
   margin: 0;
 }
+.deck-bonus {
+  word-break: keep-all;
+  margin: 0;
+}
+.deck-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .deck-lines {
   display: flex;
   flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.deck-notices {
+  gap: var(--uma-space-2);
 }
 .deck-line {
   display: flex;
@@ -36,15 +85,36 @@
   gap: var(--uma-space-2);
   padding: var(--uma-space-2) 0;
 }
+.deck-bonus-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uma-space-1);
+  padding: var(--uma-space-2) 0;
+}
 .deck-line__end {
   display: flex;
   gap: var(--uma-space-3);
   margin-left: auto;
 }
+/* 좁거나 글자가 크면 화면이 아니라 이 안에서 민다 */
+.deck-scroll {
+  overflow-x: auto;
+}
 .deck-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--uma-space-1);
+}
+/* 카드 이름을 다 보인다: 글자를 키워 한 줄에 안 들어가면 화면 밖으로 나가지 않고 줄을 바꾼다 */
+.deck-lines .uma-btn,
+.deck-chips .uma-btn {
+  white-space: normal;
+  text-align: start;
+}
+.deck-skill {
+  display: flex;
+  flex-direction: column;
+  padding: var(--uma-space-2) 0;
 }
 .deck-slot__badges {
   position: absolute;
@@ -59,16 +129,6 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
   gap: var(--uma-space-3);
-}
-.deck-main {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: var(--uma-space-4);
-}
-.deck-main__slot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--uma-space-2);
 }
 .deck-dl {
   display: grid;
@@ -88,6 +148,7 @@
 }
 .deck-select {
   flex: 0 0 10rem;
+  align-self: flex-end;
 }
 .deck-preset {
   padding: var(--uma-space-2) 0;

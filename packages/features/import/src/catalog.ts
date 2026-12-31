@@ -40,7 +40,7 @@ export function loadCatalog(): Promise<void> {
   return loading;
 }
 
-export function buildImportCatalog(view: CatalogView): ImportCatalog {
+function buildImportCatalog(view: CatalogView): ImportCatalog {
   const cards = view.cards.map((c) => ({
     id: c.id,
     label: c.display.label,

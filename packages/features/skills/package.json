@@ -18,7 +18,6 @@
     "@uma/data": "workspace:*",
     "@uma/domain": "workspace:*",
     "@uma/ui": "workspace:*",
-    "@uma/feature-shell": "workspace:*",
     "@uma/feature-goal": "workspace:*",
     "@preact/signals": "^2.11.4",
     "preact": "^10.29.8",

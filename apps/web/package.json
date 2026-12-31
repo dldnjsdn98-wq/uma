@@ -12,8 +12,6 @@
   "dependencies": {
     "@uma/app": "workspace:*",
     "@uma/platform": "workspace:*",
-    "@uma/ui": "workspace:*",
-    "@uma/schema": "workspace:*",
     "preact": "^10.29.8"
   },
   "devDependencies": {

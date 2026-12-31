@@ -14,7 +14,7 @@ export const m = {
     auto: (name: string) => `자동: ${name}`,
     ended: '종료',
     estimated: '예상',
-    banned: (n: number) => `금지 ${n.toLocaleString('ko-KR')}종`,
+    banned: (n: number) => `금지 스킬 ${n.toLocaleString('ko-KR')}종`,
     debuffBan: '디버프 금지',
     changeGoal: '목표 바꾸기',
     help: '목표가 없을 때 쓰는 임시 선택이에요. 목표를 정하면 목표의 대회와 각질로 판정해요',
@@ -63,6 +63,8 @@ export const m = {
     fit: '판정',
     cost: 'Pt',
   },
+  /** 폰에서 판정 옆에 적는 분류와 필요 Pt */
+  kindAndCost: (kind: string, cost: string) => `${kind}, Pt ${cost}`,
   bookmark: (name: string) => `${name} 북마크`,
   required: (name: string) => `${name} 필수`,
   verdict: {
@@ -74,11 +76,16 @@ export const m = {
   },
   verdictHelp: {
     'static-match': '대회 조건과 각질이 모두 맞아요',
-    dynamic: '대회 조건은 맞아요. 순위나 구간처럼 레이스 중 조건은 따로 확인하세요',
+    dynamic: '대회 조건은 맞아요. 순위나 구간처럼 레이스 중 조건은 따로 확인해 주세요',
     'no-data': '조건 데이터가 없어요',
     mismatch: '이 대회나 각질에서는 발동하지 않아요',
     penalty: '자신에게 불리한 스킬이에요',
     banned: '이 대회에서 금지된 스킬이에요',
+  },
+  /** 남은 조건이 있는 스킬의 판정 이유. 툴팁에는 이 뒤에 분기마다 한 줄씩 남은 조건을 적는다 */
+  remainingHelp: {
+    race: '대회 조건은 맞아요. 레이스 중에 확인할 조건이 남았어요',
+    'race-unknown': '정하지 않았거나 확인하지 못한 대회 조건이 있어요',
   },
   badge: {
     passive: '패시브',
@@ -91,10 +98,11 @@ export const m = {
   /** 값이 없는 칸(docs/05: 빈 칸은 —) */
   none: '—',
   clearFilters: '필터 지우기',
-  loadFailed: '스킬 자료를 불러오지 못했어요. 다시 시도하세요',
-  saveFailed: '저장하지 못했어요. 다시 시도하세요',
+  loadFailed: '스킬 자료를 불러오지 못했어요. 다시 시도해 주세요',
+  saveFailed: '저장하지 못했어요. 다시 시도해 주세요',
   retry: '다시 시도',
   detail: {
+    reason: '판정 이유',
     cost: '필요 Pt',
     costValue: (n: number) => `${n} Pt`,
     costNone: '직접 구입 안 함',

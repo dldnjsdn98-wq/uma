@@ -1,7 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { collectionScreenshot } from '../../../fixtures/vision/collection.mjs';
-import { AbortError, createOrbMatcher, featureCount, type OpenCv } from '@uma/vision';
+import {
+  AbortError,
+  createOrbMatcher,
+  createPhotoMatcher,
+  featureCount,
+  type OpenCv,
+} from '@uma/vision';
 import { loadCvForTest, readTemplatesForTest } from './support.ts';
 
 let cv: OpenCv;
@@ -63,6 +69,40 @@ describe('createOrbMatcher (OpenCV.js, 합성 보유 목록)', () => {
     const shot = await collectionScreenshot(sharp, { kind: 'cards', ids: ids.slice(0, 1) });
     const ac = new AbortController();
     const p = createOrbMatcher(cv).match(shot, templates, {
+      signal: ac.signal,
+      onProgress: (d) => d >= 10 && ac.abort(),
+    });
+    await expect(p).rejects.toBeInstanceOf(AbortError);
+  }, 60_000);
+});
+
+describe('createPhotoMatcher (사진 등록)', () => {
+  it('비슷한 의상과 작은 카드가 섞여도 전수 비교와 결과가 같다', async () => {
+    // 실시간용 색인(createPooledOrbMatcher)은 이 가운데 일부를 놓친다(D57 비교표의 cards-c-small)
+    const all = readTemplatesForTest('cards');
+    const ids = ['110601', '108801', '102001', '110301', '100101', '100302'];
+    const templates = all.filter((t, i) => ids.includes(t.id) || i % 12 === 0);
+    const shot = await collectionScreenshot(sharp, {
+      kind: 'cards',
+      ids,
+      columns: 5,
+      tile: 130,
+      jpeg: 85,
+      seed: 3,
+    });
+    const got = await createPhotoMatcher(cv).match(shot, templates);
+    // 대표뿐 아니라 같은 자리의 대안(다른 의상), 일치 수, 위치, 카드 사각형까지 같다
+    expect(got).toEqual(await createOrbMatcher(cv).match(shot, templates));
+    expect(got.groups.length).toBeGreaterThanOrEqual(3);
+  }, 60_000);
+
+  it('카드가 없는 사진은 빈 결과, 취소하면 AbortError', async () => {
+    const templates = readTemplatesForTest('cards').slice(0, 30);
+    const blank = { width: 400, height: 400, data: new Uint8ClampedArray(400 * 400 * 4).fill(200) };
+    expect((await createPhotoMatcher(cv).match(blank, templates)).groups).toEqual([]);
+    const shot = await collectionScreenshot(sharp, { kind: 'cards', ids: ['100101'] });
+    const ac = new AbortController();
+    const p = createPhotoMatcher(cv).match(shot, templates, {
       signal: ac.signal,
       onProgress: (d) => d >= 10 && ac.abort(),
     });

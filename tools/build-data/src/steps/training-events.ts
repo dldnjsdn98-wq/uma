@@ -25,8 +25,8 @@ export function buildTrainingEvents(
   warnings: string[];
 } {
   const warnings: string[] = [];
-  const meta = (s: KrEventsSource, notes: string[]): FileMeta => ({
-    sources: [{ name: s.source.name, url: s.source.url, checkedAt: s.source.checkedAt }],
+  const meta = (s: KrEventsSource, notes: string[], checkedAt = s.source.checkedAt): FileMeta => ({
+    sources: [{ name: s.source.name, url: s.source.url, checkedAt }],
     notes,
   });
   const skillNames = new Map(catalog.skills.map((s) => [s.id, s.name]));
@@ -60,8 +60,12 @@ export function buildTrainingEvents(
         kind,
         file: {
           schemaVersion: 1,
-          meta: meta(s, ['인벤 code = 게임 카드 id. idCheck는 build 시점 카탈로그 대조 결과']),
-          attribution: s.attribution,
+          meta: meta(
+            s,
+            ['인벤 code = 게임 카드 id. idCheck는 build 시점 카탈로그 대조 결과'],
+            o.checkedAt,
+          ),
+          attribution: { ...s.attribution, checkedAt: o.checkedAt ?? s.attribution.checkedAt },
           owner: { kind, id: o.ownerId },
           idCheck: { status, invenName: o.invenName },
           commonEventIds: o.commonEventIds,

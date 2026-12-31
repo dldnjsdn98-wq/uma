@@ -105,11 +105,11 @@ function assign(old: FactorCatalogEntry | undefined, f: Partial2): FactorCatalog
 
 const RACE_EVIDENCE = '레이스 인자 목록 · 한국어명은 로컬 명칭 대응, 상세 효과 미검증';
 
-export function buildFactorCatalog(src: CatalogSources): FactorCatalog {
-  const map = new Map<string, FactorCatalogEntry>();
-  const byId = new Map<string, SkillIndexItem>();
-  for (const s of src.skills) {
-    byId.set(s.id, s);
+type EntryMap = Map<string, FactorCatalogEntry>;
+
+/** 1) 인자 대상·고유 계승 스킬. 먼저 들어온 이름이 우선 */
+function addSkills(map: EntryMap, skills: readonly SkillIndexItem[]) {
+  for (const s of skills) {
     if (!s.localized || (!s.factorEligible && !s.inherited) || s.name.endsWith('×')) continue;
     const key = normalizeFactorName(s.name);
     if (map.has(key)) continue;
@@ -125,51 +125,26 @@ export function buildFactorCatalog(src: CatalogSources): FactorCatalog {
       }),
     );
   }
-  const put = (f: Partial2) => {
-    const key = normalizeFactorName(f.name);
-    map.set(key, assign(map.get(key), f));
-  };
-  for (const d of src.details) {
-    if (!d.localized) continue;
-    put({
-      name: d.name,
-      category: categoryFromData(d.category),
-      verified: d.verified,
-      unconditional: d.unconditional,
-      evidence: d.evidence,
-      aptitude: d.aptitude ?? undefined,
-      stat: d.stat ?? undefined,
-      effectKind: d.effectKind ?? undefined,
-      hintSkillIds: d.hintSkillIds.length ? d.hintSkillIds : undefined,
-      hintSkillName: d.hintSkillName ?? undefined,
-      note: d.note ?? undefined,
-      conditionHint: d.conditionHint ?? undefined,
-      detailId: d.id ?? undefined,
-    });
-  }
-  for (const c of src.catalog.items)
-    put({
-      name: c.name,
-      category: categoryFromData(c.category),
-      evidence: c.evidence,
-      verified: c.verified,
-      unconditional: c.unconditional,
-    });
-  for (const name of src.catalog.raceNames)
-    put({ name, category: 'race', evidence: RACE_EVIDENCE, verified: false });
-  for (const [category, names] of [
-    ['stat', BLUE_FACTORS],
-    ['aptitude', RED_FACTORS],
-  ] as const)
-    for (const name of names)
-      put({
-        name,
-        category,
-        verified: true,
-        unconditional: true,
-        evidence: category === 'stat' ? '기초 능력치 인자' : '마장·거리·각질 적성 인자',
-      });
-  // ○/◎ 없는 이름: 같은 계열의 ○ 항목이 하나뿐일 때만 연결
+}
+
+const fromDetail = (d: FactorDetail): Partial2 => ({
+  name: d.name,
+  category: categoryFromData(d.category),
+  verified: d.verified,
+  unconditional: d.unconditional,
+  evidence: d.evidence,
+  aptitude: d.aptitude ?? undefined,
+  stat: d.stat ?? undefined,
+  effectKind: d.effectKind ?? undefined,
+  hintSkillIds: d.hintSkillIds.length ? d.hintSkillIds : undefined,
+  hintSkillName: d.hintSkillName ?? undefined,
+  note: d.note ?? undefined,
+  conditionHint: d.conditionHint ?? undefined,
+  detailId: d.id ?? undefined,
+});
+
+/** 4) ○/◎ 없는 이름: 같은 계열의 ○ 항목이 하나뿐일 때만 연결 */
+function linkCircleNames(map: EntryMap) {
   const bases = new Map<string, FactorCatalogEntry[]>();
   for (const f of map.values()) {
     const k = normalizeFactorName(f.name).replace(/[○◎]$/, '');
@@ -182,6 +157,35 @@ export function buildFactorCatalog(src: CatalogSources): FactorCatalog {
     const circles = values.filter((f) => f.name.endsWith('○'));
     if (circles.length === 1) map.set(key, circles[0]!);
   }
+}
+
+export function buildFactorCatalog(src: CatalogSources): FactorCatalog {
+  const map: EntryMap = new Map();
+  const byId = new Map(src.skills.map((s) => [s.id, s]));
+  addSkills(map, src.skills);
+  // 2) 도감·분류 사전·레이스명, 3) 청·적인자를 같은 이름 위에 덮어쓴다
+  const put = (f: Partial2) => {
+    const key = normalizeFactorName(f.name);
+    map.set(key, assign(map.get(key), f));
+  };
+  for (const d of src.details) if (d.localized) put(fromDetail(d));
+  for (const c of src.catalog.items)
+    put({
+      name: c.name,
+      category: categoryFromData(c.category),
+      evidence: c.evidence,
+      verified: c.verified,
+      unconditional: c.unconditional,
+    });
+  for (const name of src.catalog.raceNames)
+    put({ name, category: 'race', evidence: RACE_EVIDENCE, verified: false });
+  for (const [category, evidence, names] of [
+    ['stat', '기초 능력치 인자', BLUE_FACTORS],
+    ['aptitude', '마장·거리·각질 적성 인자', RED_FACTORS],
+  ] as const)
+    for (const name of names)
+      put({ name, category, verified: true, unconditional: true, evidence });
+  linkCircleNames(map);
   const unique = [...new Set(map.values())];
   const names = [...new Set(unique.map((e) => e.name))].sort((a, b) => a.localeCompare(b, 'ko'));
   return {

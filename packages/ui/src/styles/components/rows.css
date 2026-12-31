@@ -1,0 +1,126 @@
+/*
+ * 레일선 목록 행(docs/05 5.3: 카드 대신 레일선으로 나눈 행). 표가 아닌 목록에 쓴다.
+ *   ul.uma-rows > li.uma-row                      보기 전용 행
+ *   ul.uma-rows > li > (a|button).uma-row.uma-row--action   행 전체를 누르는 행(LinkRow가 이것)
+ * 안쪽: .uma-row__main(본문, 남는 폭) .uma-row__desc(보조 글, 폰에서 줄바꿈) .uma-row__meta(오른쪽) .uma-row__go(›)
+ */
+.uma-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--uma-line);
+}
+.uma-rows > li {
+  margin: 0;
+}
+.uma-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uma-space-1) var(--uma-space-3);
+  min-height: var(--uma-row-h);
+  padding: var(--uma-row-pad) var(--uma-space-1);
+  border-bottom: 1px solid var(--uma-line);
+  color: var(--uma-text);
+  font-size: var(--uma-text-sm);
+}
+.uma-row--action {
+  width: 100%;
+  min-height: max(var(--uma-row-h), var(--uma-touch-min));
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.uma-row--action:hover {
+  background: var(--uma-surface-hover);
+}
+.uma-row--action:focus-visible {
+  outline-offset: -2px;
+}
+.uma-row > .uma-icon {
+  flex: none;
+  color: var(--uma-text-muted);
+}
+.uma-row__main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uma-row__desc {
+  text-wrap: pretty;
+  color: var(--uma-text-muted);
+  font-size: var(--uma-text-xs);
+}
+/* 본문 안에 둔 보조 글(제목 아래 줄): 블록으로 내리고 줄바꿈한다 */
+.uma-row__main .uma-row__desc {
+  display: block;
+  white-space: normal;
+}
+.uma-row__meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uma-space-2);
+  color: var(--uma-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.uma-row > .uma-row__go {
+  color: var(--uma-text-subtle);
+}
+@media (max-width: 640px) {
+  /* 폰: 보조 글은 다음 줄 전체 폭으로 */
+  .uma-row__desc {
+    flex-basis: 100%;
+    order: 10;
+  }
+}
+/* 이름이 잘리지 않게 줄을 바꾸는 본문(둘째 줄 설명이 있는 행) */
+.uma-row__main--wrap {
+  white-space: normal;
+  /* 이 칸은 어차피 줄어든다(min-width: 0). anywhere로 두어 긴 이름이 목록을 담은 격자까지 넓히지 않게 한다 */
+  overflow-wrap: anywhere;
+}
+.uma-row__meta--accent {
+  color: var(--uma-accent-strong);
+  font-weight: var(--uma-weight-strong);
+}
+/* 고른 행(ActionRow selected) */
+.uma-row--action[aria-pressed='true'] {
+  background: var(--uma-accent-soft);
+}
+/* 선 없는 목록: 여백으로만 나눈다 */
+.uma-rows--plain {
+  border-top: 0;
+}
+.uma-rows--plain .uma-row {
+  flex-wrap: nowrap;
+  min-height: 48px;
+  /* 글자의 왼쪽 선은 제목과 맞추고, 가리킬 때의 바탕만 글자 밖으로 조금 나간다 */
+  width: calc(100% + 2 * var(--uma-space-2));
+  margin-inline: calc(-1 * var(--uma-space-2));
+  padding: var(--uma-space-2);
+  border-bottom: 0;
+  border-radius: var(--uma-radius-md);
+  font-size: var(--uma-text-md);
+}
+/* 이름은 자르지 않고 어절에서 줄을 바꾼다(docs/05 4장) */
+.uma-rows--plain .uma-row__main {
+  font-weight: var(--uma-weight-strong);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.uma-rows--plain .uma-row__desc {
+  margin-top: 2px;
+  font-size: var(--uma-text-sm);
+  font-weight: var(--uma-weight-regular);
+}
+.uma-rows--plain .uma-row__meta {
+  font-size: var(--uma-text-sm);
+}

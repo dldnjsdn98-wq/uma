@@ -61,6 +61,18 @@ describe('설정 > 데스크톱', () => {
     expect(d.updater.setChannel).toHaveBeenCalledWith('beta');
   });
 
+  it('업데이트 확인에 실패하면 오류 내용을 도움말로 열어 볼 수 있다(키보드 초점, 화면 읽기)', async () => {
+    const d = desktop({ state: 'error', message: '서버에 연결하지 못했어요' });
+    render(<DesktopSettings platform={d.platform} />);
+    expect(await screen.findByText('확인하지 못했어요')).toBeTruthy();
+    const help = screen.getByRole('button', { name: '업데이트 오류 내용' });
+    const text = document.getElementById(help.getAttribute('aria-describedby')!)!;
+    expect(text.textContent).toBe('서버에 연결하지 못했어요');
+    expect(text.hidden).toBe(true);
+    fireEvent.click(help);
+    expect(text.hidden).toBe(false);
+  });
+
   it('폴더 경로를 보여 주고 백업 폴더를 고른다', async () => {
     const d = desktop({ state: 'idle' });
     render(<DesktopSettings platform={d.platform} />);

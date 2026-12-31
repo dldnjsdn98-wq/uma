@@ -26,7 +26,7 @@ vi.mock('@uma/workers/planner', () => ({
 }));
 
 const { default: planner } = await import('./index.ts');
-const { history, plannerState, setDraft } = await import('./actions.ts');
+const { history, plannerState, editDraft } = await import('./actions.ts');
 const {
   search,
   preview,
@@ -106,7 +106,7 @@ const outcome = (alts: Alternative[], phase: PreciseOutcome['phase']): PreciseOu
 
 describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
   it('탐색 중간 결과는 미리 보기로만 보이고, 끝날 때 한 번만 이력에 남는다', async () => {
-    await setDraft(fillDraft([], 'middle'));
+    await editDraft(undefined, () => fillDraft([], 'middle'));
     history.clear();
     const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
     watchSignature(() => 'same');
@@ -130,7 +130,8 @@ describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
     await vi.waitFor(() =>
       expect(plannerState.value.value.draft.find((n) => n.index === 1)?.cardId).toBe('100401'),
     );
-    expect(history.size()).toBe(1);
+    // 이력에는 저장이 끝난 뒤에 남는다(D462)
+    await vi.waitFor(() => expect(history.size()).toBe(1));
     expect(preview.value).toBeNull();
     expect(search.value?.end).toBe('completed');
   });
@@ -168,7 +169,7 @@ describe('화면을 떠나거나 입력이 바뀐 뒤 끝난 탐색', () => {
       },
     );
   it('화면을 떠나면 탐색을 멈추고 결과를 저장 초안에 반영하지 않는다', async () => {
-    await setDraft(fillDraft([], 'middle'));
+    await editDraft(undefined, () => fillDraft([], 'middle'));
     history.clear();
     const request = { runnerId: '100101', output: 'middle' } as PlannerRequest;
     const unwatch = watchSignature(() => JSON.stringify(request));
@@ -331,10 +332,10 @@ describe('T18 후속(PLN-06·07)', () => {
   it('처음 입력으로 복귀는 이력 한 칸으로 되돌린다', async () => {
     const { rememberOriginal, forgetOriginal, resetToOriginal } = await import('./actions.ts');
     forgetOriginal();
-    await setDraft(fillDraft([], 'middle'));
+    await editDraft(undefined, () => fillDraft([], 'middle'));
     rememberOriginal();
-    await setDraft(
-      plannerState.value.value.draft.map((n) => (n.index === 1 ? { ...n, cardId: '100901' } : n)),
+    await editDraft(undefined, (draft) =>
+      draft.map((n) => (n.index === 1 ? { ...n, cardId: '100901' } : n)),
     );
     history.clear();
     await resetToOriginal();
@@ -342,7 +343,7 @@ describe('T18 후속(PLN-06·07)', () => {
     expect(history.size()).toBe(1);
   });
   it('노드 카드 시작 보정·준비 안내 요약', async () => {
-    const { correctionSummary, adviceSummary } = await import('./Tree.tsx');
+    const { correctionSummary, adviceSummary } = await import('./TreeNode.tsx');
     const metric = (target: number | undefined, needed: number | null, applied: number) => ({
       native: 1,
       start: 1,
@@ -379,5 +380,20 @@ describe('T18 후속(PLN-06·07)', () => {
         mile: { target: 6, needed: 0, applied: 0, shortage: 0 },
       } as never),
     ).toBe('준비 안내(필수 조건 아님) 더트 1★');
+  });
+});
+
+describe('트리 배율(#05)', () => {
+  it('맞춤: 넓으면 1, 좁으면 줄이되 50% 아래로는 줄이지 않는다', async () => {
+    const { fitScale, stepZoom } = await import('./TreeZoom.tsx');
+    expect(fitScale(1200, 600)).toBe(1);
+    expect(fitScale(328, 517)).toBeCloseTo(328 / 517);
+    expect(fitScale(200, 1000)).toBe(0.5);
+    expect(fitScale(0, 500)).toBe(1);
+    expect(stepZoom(1, -1)).toBe(0.9);
+    expect(stepZoom(0.63, -1)).toBe(0.6);
+    expect(stepZoom(0.63, 1)).toBe(0.75);
+    expect(stepZoom(0.5, -1)).toBe(0.5);
+    expect(stepZoom(1, 1)).toBe(1);
   });
 });

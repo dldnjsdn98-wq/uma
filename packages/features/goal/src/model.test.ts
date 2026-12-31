@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import type { Competition } from '@uma/schema/data';
 import type { BalanceRule, Goal } from '@uma/schema/goal';
 import {
   addGoal,
   applySetActive,
+  competitionDay,
   createGoal,
   evictedGoals,
   MAX_GOALS,
+  otherUpcoming,
   runnerOptions,
-  removeGoal,
   sameTarget,
   setBalanceRule,
   setSkillMark,
@@ -29,6 +31,12 @@ describe('목표 목록', () => {
     expect(g.name).toBe('12월 챔미');
     expect(g.adjustments.required).toEqual(['1']);
     expect(goalStore.schema.safeParse({ activeId: g.id, goals: [g] }).success).toBe(true);
+  });
+
+  it('createGoal: 고른 가치 평가 방식을 저장하고, 없으면 자동', () => {
+    const input = { name: 'g', target: cm('cm39'), pace: '2' as const };
+    expect(createGoal({ ...input, valuator: 'heuristic' }, T).valuator).toBe('heuristic');
+    expect(createGoal(input, T).valuator).toBe('auto');
   });
 
   it('evictedGoals: 상한으로 밀려난 목표를 알려 준다(알림용)', () => {
@@ -53,15 +61,6 @@ describe('목표 목록', () => {
     expect(s.goals).toHaveLength(MAX_GOALS);
     expect(s.goals.map((g) => g.name)).not.toContain('g0');
     expect(s.activeId).toBe(s.goals.at(-1)!.id);
-  });
-
-  it('removeGoal: 현재 목표를 지우면 첫 목표로', () => {
-    let s = addGoal(empty(), createGoal({ name: 'a', target: cm('a'), pace: '2' }, T));
-    s = addGoal(s, createGoal({ name: 'b', target: cm('b'), pace: '2' }, T));
-    const b = s.activeId!;
-    s = removeGoal(s, b);
-    expect(s.activeId).toBe(s.goals[0]!.id);
-    expect(removeGoal(s, s.activeId!).activeId).toBeNull();
   });
 
   it('sameTarget', () => {
@@ -124,6 +123,15 @@ describe('goal.setActive({ race })', () => {
     s = applySetActive(s, { race: cm('cm40'), pace: '2', runnerCardId: 'b2' }, defaults, T);
     expect(s.activeId).toBe(b);
     expect(s.goals).toHaveLength(2);
+  });
+
+  it('공략을 주면 새 목표와 있던 목표 모두 그 공략을 쓰고, 안 주면 고른 공략을 남긴다', () => {
+    let s = applySetActive(empty(), { race: cm('cm40'), guideKey: 'cm40/a' }, defaults, T);
+    expect(s.goals[0]!.guideKey).toBe('cm40/a');
+    s = applySetActive(s, { race: cm('cm40'), guideKey: 'cm40/b' }, defaults, T);
+    expect(s.goals.map((g) => g.guideKey)).toEqual(['cm40/b']);
+    s = applySetActive(s, { race: cm('cm40') }, defaults, T);
+    expect(s.goals.map((g) => g.guideKey)).toEqual(['cm40/b']);
   });
 
   it('주자를 주지 않으면 주자와 상관없이 같은 대상 목표를 쓰고 주자를 바꾸지 않는다', () => {
@@ -248,5 +256,27 @@ describe('setSkillRequired(intent goal.setSkillRequired, SKL-03)', () => {
     const r = setSkillRequired(g, '1', false);
     expect(r.adjustments).toEqual({ required: [], excluded: ['2'], weights: { '2': 2 } });
     expect(setSkillRequired(g, '3', false)).toBe(g);
+  });
+});
+
+describe('새 목표에서 고를 대회', () => {
+  const cmp = (id: string, start: string, end: string) =>
+    ({ id, dates: { krDate: start, krEstimated: null, jpDate: null }, endKr: end }) as Competition;
+  const past = cmp('past', '2026-11-13', '2026-11-19');
+  const now = cmp('now', '2026-12-28', '2026-12-30');
+  const jan = cmp('jan', '2027-01-11', '2027-01-17');
+  const feb = cmp('feb', '2027-02-11', '2027-02-17');
+  const today = '2026-12-30';
+
+  it('고른 대회와 끝난 대회를 빼고 가까운 것부터 보인다. 마지막 날은 아직 진행 중이다', () => {
+    const list = [feb, past, jan, now];
+    expect(otherUpcoming(list, today, 'jan').map((c) => c.id)).toEqual(['now', 'feb']);
+    expect(otherUpcoming(list, '2026-12-31', undefined).map((c) => c.id)).toEqual(['jan', 'feb']);
+  });
+
+  it('날짜를 뜻으로 바꾼다', () => {
+    expect(competitionDay(past, today)).toEqual({ kind: 'ended' });
+    expect(competitionDay(now, today)).toEqual({ kind: 'until', date: '2026-12-30' });
+    expect(competitionDay(jan, today)).toEqual({ kind: 'from', date: '2027-01-11' });
   });
 });
