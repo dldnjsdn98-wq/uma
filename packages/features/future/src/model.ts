@@ -212,6 +212,7 @@ export function bannerEvents(
       .filter((b) => b.sources.some((s) => s.url?.includes('umamusume.jp')))
       .map((b) => b.id),
   );
+  const sources = new Map(data.banners.items.map((b) => [b.id, b.sources]));
   return banners
     .filter((b) => !fromJp.has(b.id))
     .map((b) => ({
@@ -226,7 +227,7 @@ export function bannerEvents(
       summary: b.note ?? null,
       course: null,
       incomeIds: [],
-      sources: [],
+      sources: sources.get(b.id) ?? [],
     }));
 }
 export const PICKUP_EVENT_PREFIX = 'pickup-';

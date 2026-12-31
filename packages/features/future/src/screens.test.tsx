@@ -374,7 +374,57 @@ describe('구매 일정 저장이 느릴 때', () => {
   });
 });
 
+describe('쥬얼 잔액 레일의 달 눈금(D473)', () => {
+  const months = () =>
+    [...document.querySelectorAll('.uma-rail__tick-label')].map((t) => t.textContent);
+
+  it('기준일이 29·30·31일이어도 달을 건너뛰거나 되풀이하지 않는다', async () => {
+    const plan = persisted(futurePlanStore);
+    for (const base of ['2026-12-29', '2026-12-30', '2026-12-31']) {
+      await plan.update((c) => ({ ...c, base }));
+      await open('plan');
+      expect(months(), base).toEqual(['12월', '2월', '4월', '6월', '8월', '10월', '12월']);
+      cleanup();
+    }
+    await plan.update((c) => ({ ...c, base: null }));
+  });
+});
+
 describe('일정', () => {
+  it('픽업 상세에 출처가 나오고, 값이 없는 보상 행은 빠진다(D474)', async () => {
+    await store().put('mine', {
+      id: 'mine',
+      kind: 'banner',
+      name: '내 픽업',
+      start: '2027-01-02',
+      end: null,
+      bannerKind: 'chara',
+      freePulls: 0,
+    });
+    await open('events');
+    const detail = async (name: string) => {
+      const row = within(screen.getByRole('table'))
+        .getAllByRole('row')
+        .find((r) => r.textContent!.includes(name))!;
+      await click(row);
+      return within(dialog());
+    };
+    // 무료 연차가 없는 데이터 픽업: 보상 없음, 출처 있음
+    const city = await detail('에스푸아르 시티');
+    expect(city.queryByText('보상')).toBeNull();
+    expect(city.getByText('출처').nextElementSibling!.textContent).toMatch(/\S/);
+    // 무료 연차가 있으면 보상으로 보인다
+    const free = await detail('스틸 인 러브');
+    expect(free.getByText('보상').nextElementSibling!.textContent).toBe('무료 100연');
+    // 내가 추가한 픽업은 출처도 없다
+    const mine = await detail('내 픽업');
+    expect(mine.queryByText('보상')).toBeNull();
+    expect(mine.queryByText('출처')).toBeNull();
+    // 어느 행도 이름만 남지 않는다
+    for (const dd of dialog().querySelectorAll('.future-dl dd'))
+      expect(dd.textContent).toMatch(/\S/);
+  });
+
   it('종류별 건수는 지금 보이는 일정만 센다(D463)', async () => {
     await open('events');
     const chip = (name: RegExp) => screen.queryByRole('button', { name });
