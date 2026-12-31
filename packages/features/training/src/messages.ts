@@ -214,6 +214,7 @@ export const m = {
       special: {
         expiring: '곧 버려져요',
         builds: '우정도 올라요',
+        opens: '우정 훈련이 열려요',
         camp: '합숙에 사라져요',
         final: '마지막 기회예요',
         leftover: '남은 특훈권',

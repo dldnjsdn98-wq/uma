@@ -30,6 +30,7 @@ const WHY: Record<string, string> = {
   entry: '출주표',
   friendship: '우정 훈련',
   expiring: '다음 특훈권이 곧 나옴',
+  opens: '우정 훈련이 열리는 서포트가 있음',
   spare: '아껴도 됨',
   hint: '힌트',
 };

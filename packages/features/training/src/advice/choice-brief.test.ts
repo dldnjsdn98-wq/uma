@@ -48,6 +48,11 @@ describe('한 줄의 까닭', () => {
   it.each<[string, TurnChoice, string]>([
     ['휴식', { kind: 'rest', why: 'energy', energy: 35, minFail: null }, '추천: 휴식, 체력 35%'],
     ['외출', { kind: 'outing', why: 'low', mood: 'bad' }, '추천: 외출, 의욕 저조'],
+    [
+      '섬 특훈',
+      { kind: 'special', why: 'opens', friends: 0, hint: false },
+      '추천: 섬 특훈, 우정 훈련이 열려요',
+    ],
     ['양호실', { kind: 'infirmary', why: 'lit' }, '추천: 양호실, 상태 이상'],
     [
       '섬 특훈',

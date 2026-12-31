@@ -27,7 +27,7 @@ export function choiceBrief(c: TurnChoice, factor = false): string[] {
       ];
     case 'special':
       return [
-        ...(c.builds ? [t.special.builds] : []),
+        ...(c.builds ? [t.special.builds] : c.opens ? [t.special.opens] : []),
         c.why === 'friendship' ? t.special.friendship(c.friends!) : t.special[c.why],
       ];
     case 'infirmary':

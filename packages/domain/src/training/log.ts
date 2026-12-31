@@ -1,7 +1,7 @@
 /** 세션 기록 배열: 자동 기록 갱신(같은 key)과 순번 */
 import { mergeCaps, mergeGoal, mergeInfirmary, mergeIsland } from './hud-goal.ts';
 import type { MenuGains, TrainingEntry, TrainingEntryBody } from './session-types.ts';
-import { isBeforeDebut, parseMood, parseTrainingDate } from './text.ts';
+import { isBeforeDebut, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
 
 export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
   'hud',
@@ -144,15 +144,26 @@ export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
  */
 export function withMenuRead(
   reads: readonly MenuGains[],
-  { selected, gains, skillPt }: MenuGains,
+  { selected, gains, skillPt, friendshipButtons }: MenuGains,
 ): MenuGains[] | null {
   const was = reads.find((r) => r.selected === selected);
+  // 테두리는 옅어져 '없음'으로 읽힐 때가 있어, 한 번 보았으면 그대로 둔다(D201)
+  const lit = STAT_KEYS.map((_, k) => {
+    const [now, before] = [friendshipButtons?.[k], was?.friendshipButtons?.[k]];
+    return before || (now ?? before ?? null);
+  });
   const next: MenuGains = {
     selected,
     gains: gains.map((v, i) => v ?? was?.gains[i] ?? null),
     skillPt: skillPt ?? was?.skillPt ?? null,
+    ...(lit.some((x) => x != null) ? { friendshipButtons: lit } : {}),
   };
-  if (was && was.skillPt === next.skillPt && next.gains.every((v, i) => v === was.gains[i]))
+  if (
+    was &&
+    was.skillPt === next.skillPt &&
+    next.gains.every((v, i) => v === was.gains[i]) &&
+    lit.every((v, k) => v === (was.friendshipButtons?.[k] ?? null))
+  )
     return null;
   return [...reads.filter((r) => r !== was), next];
 }

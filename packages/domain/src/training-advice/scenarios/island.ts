@@ -3,6 +3,7 @@
  * 근거를 확인하지 못해 말하지 않는다. 값의 근거는 게임 화면이다(docs/reviews/2026-12-24-APK130-실기기-점검.md)
  */
 import { DEBUT_TURN, type StatName } from '../../training/index.ts';
+import { opensFriendship } from '../bond.ts';
 import {
   BIGGER_GAIN,
   BOOK_PT,
@@ -55,6 +56,7 @@ export const island: ScenarioStyle = {
   lastCampFail: LAST_CAMP_FAIL,
   weakRace: 'Pre-OP',
   biggerGain: BIGGER_GAIN,
+  bondFirst: true,
   raceUnderPt: LOW_TRAINING_PT,
   outingFrom: OUTING_FROM_TURN,
   restBuildsNothing: true,
@@ -262,6 +264,15 @@ export function islandTucker(i: AdviceInput): 'book' | 'photo' | null {
   return tickets.length && to.some((g) => g.left! > 0) ? 'book' : null;
 }
 
+/**
+ * 데뷔 전에 섬 특훈을 우정 쌓기보다 먼저 둘 때(사용자 결정 2026-12-31): 하면 우정 훈련을 켤 수 있게 되는 서포트가 있고, 데뷔 전에 우정 훈련을
+ * 아직 하지 않았을 때. 하나라도 모르면 아니다
+ */
+const islandOpens = (i: AdviceInput): boolean =>
+  (i.turn?.turn ?? DEBUT_TURN) < DEBUT_TURN &&
+  i.usedFriendship === false &&
+  opensFriendship(i.menus ?? []);
+
 /** first = 앞에 둠, last = 추천할 다른 것이 없을 때만 추천이고 있으면 대안, spare = 다른 대안도 없을 때의 대안 */
 export type SpecialRank = 'first' | 'last' | 'spare';
 export interface RankedSpecial {
@@ -281,7 +292,7 @@ export function islandWaits(i: AdviceInput, { choice }: RankedSpecial, stat: Sta
   const { turn = 0, turnsLeft = null } = i.turn ?? {};
   // 데뷔전과 레이스 날에는 메뉴가 없다
   if (choice.why !== 'expiring' || turn >= DEBUT_TURN - 1 || turnsLeft === 1) return false;
-  if ((choice.friends ?? 0) >= SPECIAL_FRIENDS) return false;
+  if ((choice.friends ?? 0) >= SPECIAL_FRIENDS || islandOpens(i)) return false;
   const read = (i.menus ?? []).findLast((r) => r.selected === stat && r.island)?.island;
   if (!read?.goal || !read.left) return false;
   // 파란 선을 넘는 훈련도 완성까지 남은 양이 보인다. 데뷔 전에는 계획이 하나뿐이라 특훈권이 있으면 그 선은 이미 지났다([실황] 특훈권이
@@ -343,10 +354,15 @@ export function islandSpecial(i: AdviceInput, pressed: number | null): RankedSpe
   // 근거의 턴에는 우정이 더 많은 훈련이 없었다. 있으면 다른 때와 같은 선을 쓴다
   const doomed = race === 'any' && (friends ?? 0) >= (pressed ?? 0);
   const rank = soon && (pressed == null ? 'first' : expiringRank(i, friends, doomed));
+  const opens = pressed != null && islandOpens(i);
   if (rank) {
-    const special = as('expiring', rank);
-    return race ? { ...special, choice: { ...special.choice, race } } : special;
+    const { choice } = as('expiring', rank);
+    return {
+      choice: { ...choice, ...(race ? { race } : {}), ...(opens ? { opens: true as const } : {}) },
+      rank,
+    };
   }
+  if (opens && (friends ?? 0) < Math.max(SPECIAL_FRIENDS, pressed)) return as('opens', 'first');
   if (pressed == null || friends == null) return null;
   const leftover =
     !i.factorRun && turn >= LEFTOVER_FROM_TURN && friends === LEFTOVER_FRIENDS && friends > pressed;

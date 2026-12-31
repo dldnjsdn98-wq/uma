@@ -6,7 +6,13 @@ import { energyAfter } from './fixed.ts';
 import { gimmickChoices } from './gimmick.ts';
 import { pressMore } from './more.ts';
 import { outingSpecialty } from './outing.ts';
-import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, RECOVER_REST_TURN } from './limits.ts';
+import {
+  CAMP_READY_ENERGY,
+  FAIL_ENERGY,
+  inCampMonths,
+  JUNIOR_LAST_TURN,
+  RECOVER_REST_TURN,
+} from './limits.ts';
 import {
   campReady,
   freeTurn,
@@ -65,18 +71,41 @@ const rankOf = (f: TrainingFacts, p: TrainingPoint, points: readonly TrainingPoi
 const isSafe = (f: TrainingFacts) => f.failRate != null && f.failRate <= f.safeFail;
 
 /** 훈련끼리 견주는 순서 */
-const pointsOf = (i: AdviceInput): readonly TrainingPoint[] =>
-  i.factorRun ? FACTOR_POINTS : TRAINING_POINTS;
+interface Order {
+  points: readonly TrainingPoint[];
+  /** 우정 쌓기가 먼저인 우정 훈련. always = 모두, one = 우정 1명인 것만(몇 명인지 모르면 1명으로 보지 않는다) */
+  bond?: 'always' | 'one';
+}
+/** 우정 쌓기를 우정 훈련 바로 앞으로 옮긴다 */
+const bondBefore = (points: readonly TrainingPoint[]) =>
+  points
+    .filter((p) => p !== 'bond')
+    .flatMap((p): TrainingPoint[] => (p === 'friendship' ? ['bond', p] : [p]));
+function orderOf(i: AdviceInput, off: ReadonlySet<AdviceGroup>): Order {
+  const turn = i.turn?.turn ?? 0;
+  const points = i.factorRun ? FACTOR_POINTS : TRAINING_POINTS;
+  if (off.has('scenario') || !styleOf(i.scenarioId)?.bondFirst || turn <= 0) return { points };
+  if (turn < DEBUT_TURN) return { points: bondBefore(points), bond: 'always' };
+  return turn > DEBUT_TURN && turn <= JUNIOR_LAST_TURN && !i.factorRun
+    ? { points: bondBefore(points), bond: 'one' }
+    : { points };
+}
+const manyFriends = (f: TrainingFacts) =>
+  f.friendship && (f.friends !== 1 || f.unknown.includes('friendship')) ? (f.friends ?? 1) : 0;
 
 /** a가 먼저면 음수. 모두 같으면 실패율이 낮은 것, 그다음 `STAT_KEYS` 순이라 같은 값에서 늘 같다 */
-const orderBy = (points: readonly TrainingPoint[]) => (a: TrainingFacts, b: TrainingFacts) => {
-  for (const p of points) {
-    const d = rankOf(b, p, points) - rankOf(a, p, points);
-    if (d) return d;
-  }
-  const fail = (a.failRate ?? 100) - (b.failRate ?? 100);
-  return fail || STAT_KEYS.indexOf(a.stat) - STAT_KEYS.indexOf(b.stat);
-};
+const orderBy =
+  ({ points, bond }: Order) =>
+  (a: TrainingFacts, b: TrainingFacts) => {
+    for (const p of points) {
+      const more = bond === 'one' && p === 'bond' ? manyFriends(b) - manyFriends(a) : 0;
+      if (more) return more;
+      const d = rankOf(b, p, points) - rankOf(a, p, points);
+      if (d) return d;
+    }
+    const fail = (a.failRate ?? 100) - (b.failRate ?? 100);
+    return fail || STAT_KEYS.indexOf(a.stat) - STAT_KEYS.indexOf(b.stat);
+  };
 
 /** a가 b보다 못한 점이 하나도 없음. 덜 읽은 점이 있으면 그렇다고 하지 않는다 */
 const covers = (a: TrainingFacts, b: TrainingFacts, points: readonly TrainingPoint[]) =>
@@ -136,9 +165,9 @@ function against(
   f: TrainingFacts,
   pick: TrainingFacts,
   all: readonly TrainingFacts[],
+  { points }: Order,
   factor: boolean,
 ) {
-  const points = factor ? FACTOR_POINTS : TRAINING_POINTS;
   const diff = (p: TrainingPoint, a: TrainingFacts, b: TrainingFacts) => {
     // 누가 주는 힌트인지는 말로 견주지 않는다
     if (p === 'hint') return Number(!!a.hint) - Number(!!b.hint);
@@ -186,16 +215,23 @@ const worthRisk = ({ facts: f }: Pick<Training, 'facts'>) =>
 
 type Press = Extract<TurnChoice, { kind: 'press' }>;
 
-/** 인자작의 훈련 줄: 안 눌러 본 힌트는 힌트가 없는 훈련 앞에, 안 눌러 본 우정 훈련은 힌트도 우정도 없는 훈련 앞에 선다 */
-function factorLine(pressed: readonly TurnChoice[], press: readonly Press[]): TurnChoice[] {
+/**
+ * 인자작의 훈련 줄: 안 눌러 본 힌트는 힌트가 없는 훈련 앞에, 안 눌러 본 우정 훈련은 힌트도 우정도 없는 훈련 앞에 선다. 우정 쌓기가 먼저인
+ * 때면(bondFirst) 우정을 쌓는 훈련의 뒤다
+ */
+function factorLine(
+  pressed: readonly TurnChoice[],
+  press: readonly Press[],
+  bondFirst: boolean,
+): TurnChoice[] {
   const hint = press.find((c) => c.why === 'hint');
   const friend = press.find((c) => c.why === 'friendship');
   const level = (c: TurnChoice) => {
     if (c.kind !== 'training') return 0;
-    const { plan, hint, friendship } = c.facts;
+    const { plan, hint, friendship, bond } = c.facts;
     if (plan != null) return 2;
     // 실패율이 높거나 모르는 훈련은 안 눌러 본 훈련보다 먼저 두지 않는다
-    return !isSafe(c.facts) ? 0 : hint ? 2 : friendship ? 1 : 0;
+    return !isSafe(c.facts) ? 0 : hint ? 2 : friendship || (bondFirst && bond) ? 1 : 0;
   };
   const split = (min: number) => {
     const at = pressed.findIndex((c) => level(c) < min);
@@ -230,7 +266,7 @@ function bigger(i: AdviceInput, facts: readonly TrainingFacts[], top: TrainingFa
       const by = f === top ? null : outgains(f, top, min);
       return by == null ? [] : [{ f, by }];
     })
-    .sort((a, b) => b.by - a.by || orderBy(TRAINING_POINTS)(a.f, b.f));
+    .sort((a, b) => b.by - a.by || orderBy({ points: TRAINING_POINTS })(a.f, b.f));
   return most ? { f: most.f, over: { stat: top.stat, by: most.by } } : null;
 }
 
@@ -242,10 +278,12 @@ const placeOf = ({ facts: f, over }: Training, facts: readonly TrainingFacts[]) 
 function trainingLine(
   i: AdviceInput,
   { facts, friendly, hinted }: PressedTrainings,
-  scenario: boolean,
+  off: ReadonlySet<AdviceGroup>,
 ): TurnChoice[] {
   const factor = !!i.factorRun;
-  const order = orderBy(pointsOf(i));
+  const how = orderOf(i, off);
+  const bondFirst = how.bond === 'always';
+  const order = orderBy(how);
   const reasoned = facts.filter((f) => hasReason(f, facts));
   const points = facts.filter((f) => byPoints(f, facts) && (factor || isSafe(f)));
   // 본육성은 스킬 Pt만 이유인 훈련을 다른 이유가 있는 훈련보다 늘 뒤에 두고, 실패율이 높거나 모르면 권하지 않는다. 인자작은 Pt가 스탯의 자리를 대신한다
@@ -257,18 +295,19 @@ function trainingLine(
   if (hinted) press.push({ kind: 'press', why: 'hint', ...hinted });
   const [best] = pressed;
   const [open] = press;
-  const big = scenario ? bigger(i, facts, best) : null;
+  const big = off.has('scenario') ? null : bigger(i, facts, best);
   const line: TurnChoice[] = [
     ...(big ? [{ ...asTraining(big.f, facts, factor), over: big.over }] : []),
     ...pressed.filter((f) => f !== big?.f).map((f) => asTraining(f, facts, factor)),
   ];
-  if (factor) return factorLine(line, press);
+  if (factor) return factorLine(line, press, bondFirst);
   if (!open) return line;
   // 안 눌러 본 우정 훈련은 우정이 아닌 훈련보다, 안 눌러 본 힌트는 채우는 양뿐인 훈련보다 먼저 볼 만하다
   const stronger =
     !!best &&
     (best.plan != null ||
       best.friendship ||
+      (bondFirst && best.bond > 0) ||
       (open.why === 'hint' && (best.bond > 0 || !!best.hint)));
   return stronger ? [...line, open] : [open, ...line];
 }
@@ -354,7 +393,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   const mood = care ? lowMood(i) : null;
   const race = off.has('race') ? null : raceForGoal(i);
   const factor = !!i.factorRun;
-  const inOrder = trainingLine(i, pressed, !off.has('scenario'));
+  const inOrder = trainingLine(i, pressed, off);
   // 체력이 낮으면 휴식보다 먼저 할 만한 훈련만 휴식 앞에 선다. 안 눌러 본 것은 그런 훈련이 있을 때만 함께 선다
   // 본육성에서 스킬 Pt만 이유면 쉬는 것이 먼저다
   const good = inOrder.filter(
@@ -560,6 +599,22 @@ function firstTwo(
   // 쉬라고 할 때 위험한 훈련보다는 아껴 둔 섬 특훈이 낫다
   if (special && pick.kind === 'rest' && (!other || risky(other))) return { pick, alt: special };
   if (other) return { pick, alt: other };
+  const how = orderOf(i, off);
+  const versusPick = (f: TrainingFacts) => {
+    if (pick.kind !== 'training') return null;
+    const alt = against(f, pick.facts, facts, how, !!i.factorRun);
+    return alt && !tooRiskyAlt(alt) && !(noRest && risky(alt)) ? alt : null;
+  };
+  const rest =
+    pick.kind === 'training' ? facts.filter((f) => f !== pick.facts).sort(orderBy(how)) : [];
+  // 우정 쌓기에 밀린 우정 훈련은 대안에 보인다
+  if (how.bond && pick.kind === 'training' && pick.facts.bond > 0 && !pick.facts.friendship) {
+    const pushed = rest
+      .filter((f) => f.friendship)
+      .map(versusPick)
+      .find((c) => c);
+    if (pushed) return { pick, alt: pushed };
+  }
   const weak =
     pick.kind === 'training' && !completes(pick)
       ? (weakTurn(i, off, style, pressed) ?? lightTurn(i, off, style, pressed))
@@ -573,11 +628,8 @@ function firstTwo(
   // 추천에 힌트가 없는데 안 눌러 본 훈련에 `!`가 떴고 핵심 힌트가 남았으면 그것부터
   const hinted = trainings.find((c) => c.kind === 'press');
   if (hinted && !pick.facts.hint) return { pick, alt: hinted };
-  const rest = facts.filter((f) => f !== pick.facts).sort(orderBy(pointsOf(i)));
-  for (const f of rest) {
-    const alt = against(f, pick.facts, facts, !!i.factorRun);
-    if (alt && !tooRiskyAlt(alt) && !(noRest && risky(alt))) return { pick, alt };
-  }
+  const next = rest.map(versusPick).find((c) => c);
+  if (next) return { pick, alt: next };
   // 특훈권은 아껴도 되지만 쓸 만하면 알린다
   return { pick, alt: hinted ?? special };
 }
@@ -606,6 +658,7 @@ function openPress(
  */
 function reread(
   i: AdviceInput,
+  off: ReadonlySet<AdviceGroup>,
   facts: readonly TrainingFacts[],
   pick: TurnChoice | null,
   /** 위험해서 추천하지 않은 훈련이 있음: 못 읽은 것이 더 나을 수 있다 */
@@ -618,7 +671,7 @@ function reread(
     return pick.kind === 'training' && pick.facts.failRate == null
       ? { kind: 'press', why: 'reread', stats: [pick.facts.stat], names: [] }
       : null;
-  const order = orderBy(pointsOf(i));
+  const order = orderBy(orderOf(i, off));
   // 본육성에서 스킬 Pt만 이유인 훈련은 다른 이유가 있는 훈련과 휴식의 뒤다
   const points =
     !!i.factorRun || !pick || (pick.kind === 'training' && byPoints(pick.facts, facts));
@@ -693,7 +746,12 @@ function infirmaryFirst({ facts }: LineUp, advice: TurnAdvice): TurnAdvice {
 }
 
 /** 읽으면 바뀔 수 있는 훈련이 있으면 추천은 다시 눌러 보기, 대안은 읽은 것에서 고른 추천이다 */
-function withReread(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
+function withReread(
+  i: AdviceInput,
+  off: ReadonlySet<AdviceGroup>,
+  lined: LineUp,
+  base: TurnAdvice,
+): TurnAdvice {
   const { facts, trainings, rank, line, special } = lined;
   const { pick, alt } = base;
   const risky = pick ? undefined : line.find((c) => tooRisky(i, c));
@@ -702,7 +760,7 @@ function withReread(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice
     special && rank && isBuild(lined, pick)
       ? facts.filter((f) => f.bond > 0 && scenarioWaits(i, { choice: special, rank }, f.stat))
       : facts;
-  const again = reread(i, rivals, pick, !!risky);
+  const again = reread(i, off, rivals, pick, !!risky);
   if (!again) return base;
   const asked = (c: TurnChoice | null) =>
     c?.kind === 'training' && again.stats.includes(c.facts.stat);
@@ -750,7 +808,7 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
   const first = withInfirmary(i, off, lined, withEntry(i, off, lined));
   const { pick, alt } = infirmaryFirst(
     lined,
-    withTicket(i, off, lined, withReread(i, lined, first)),
+    withTicket(i, off, lined, withReread(i, off, lined, first)),
   );
   const book = off.has('scenario') ? null : scenarioOuting(i);
   const ticket = off.has('scenario') ? null : scenarioRaceWastes(i);
@@ -767,7 +825,7 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
     return { ...c, ...(tucker ? { tucker } : {}), ...(specialty ? { specialty } : {}) };
   };
   // 눌러 보라는 말은 한 턴에 하나까지다
-  const order = orderBy(pointsOf(i));
+  const order = orderBy(orderOf(i, off));
   // 대안 자리를 섬 특훈이 써서 빠진, 안 눌러 본 우정 훈련이나 힌트도 여기서 알린다
   const lit = isBuild(lined, pick) ? openPress(i, lined.trainings, pick) : undefined;
   const more =
@@ -803,7 +861,7 @@ function withGimmick(i: AdviceInput, off: ReadonlySet<AdviceGroup>, lined: LineU
   const { pick, alt } = base;
   const ahead = lined.trainings.find((c) => c.kind === 'training' && c.over);
   const best =
-    ahead?.kind === 'training' ? ahead.facts : [...lined.facts].sort(orderBy(pointsOf(i)))[0];
+    ahead?.kind === 'training' ? ahead.facts : [...lined.facts].sort(orderBy(orderOf(i, off)))[0];
   const asked = gimmickChoices(i, off, { ...lined, best }, (f) =>
     asTraining(f, lined.facts, !!i.factorRun),
   ).filter((c) => !tooRiskyAlt(c) || (!!pick && same(c, pick)));
