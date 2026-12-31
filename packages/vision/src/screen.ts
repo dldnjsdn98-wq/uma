@@ -164,6 +164,8 @@ export interface Classification {
   score?: number;
   /** 'other'일 때만: 앱 오버레이가 가르는 자리를 가려 정하지 못한 화면 종류들 */
   blocked?: ScreenKind[];
+  /** 'other'이고 앱 오버레이가 있을 때만: 가리지 않은 탐침은 모두 맞은 화면 종류들(하나만 맞은 것도) */
+  partial?: ScreenKind[];
 }
 
 /** 판정 진단(개발용): 화면 후보 하나의 탐침 결과 */
@@ -360,6 +362,24 @@ function countExactProbes(
   return exact;
 }
 
+/** 가리지 않은 탐침이 하나 이상이고 모두 맞는데, 가린 탐침이 있는 화면 종류들. 없으면 null */
+function partlySeen(
+  img: RgbaImage,
+  area: Rect,
+  profile: ScreenProfile,
+  occluded: readonly Rect[],
+  search: ProbeSearch | false,
+): ScreenKind[] | null {
+  const kinds = new Set<ScreenKind>();
+  for (const { kind, probes } of profile.screens) {
+    if (kind === 'other' || kinds.has(kind)) continue;
+    const free = probes.filter((p) => !occluded.some((o) => overlaps(normRect(p.at, area), o)));
+    if (!free.length || free.length === probes.length) continue;
+    if (countExactProbes(img, area, free, search, matchAround(occluded)) !== null) kinds.add(kind);
+  }
+  return kinds.size ? [...kinds] : null;
+}
+
 /**
  * 화면 종류 판별: 탐침이 모두 맞는(주변 탐색 포함) 레이아웃 중
  * 1) 탐침이 가장 많은(가장 구체적인) 것, 2) 같으면 제자리에서 맞은 탐침이 많은 것, 3) 그래도 같으면 앞의 것.
@@ -397,7 +417,12 @@ export function classifyScreen(
     if (!best || hit.score > best.score) best = hit;
   }
   // 'other'로 적은 화면은 닮은 화면으로 잘못 보지 않게 두는 것이다: 읽을 것이 없다(D469)
-  if (!best || best.layout.kind === 'other') return { kind: 'other', layout: null, score: 0 };
+  const unknown = (): Classification => {
+    const partial = occluded.length ? partlySeen(img, area, profile, occluded, search) : null;
+    return { kind: 'other', layout: null, score: 0, ...(partial && { partial }) };
+  };
+  if (!best) return unknown();
+  if (best.layout.kind === 'other') return { kind: 'other', layout: null, score: 0 };
   matched.delete('other');
   // 어느 한쪽의 탐침 일부가 가렸고 다른 종류의 화면도 남은 탐침이 모두 맞으면, 가른 지점이 가려졌을 수 있다:
   // 정하지 않는다(APK 109: 패널을 연 채 서포트 목록을 보유 목록으로 오판 — 두 화면은 제목 띠 탐침 하나만 다르다).
@@ -411,9 +436,7 @@ export function classifyScreen(
     const kept = [[top.layout.kind, top] as const, ...tied].find(([k]) => k === opts.keep)?.[1];
     if (!kept || kept.doubt)
       return {
-        kind: 'other',
-        layout: null,
-        score: 0,
+        ...unknown(),
         blocked: [top.layout.kind, ...tied.map(([k]) => k)],
       };
     best = kept;

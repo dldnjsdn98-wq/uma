@@ -25,6 +25,8 @@ export interface AreaPick {
   from: AreaSource;
   /** 'other'일 때만: 앱 오버레이가 가려 정하지 못한 화면 종류들 */
   blocked?: ScreenKind[];
+  /** 'other'일 때만: 가리지 않은 탐침은 모두 맞은 화면 종류들 */
+  partial?: ScreenKind[];
 }
 
 export interface AreaRequest {
@@ -107,6 +109,7 @@ function better(a: AreaPick, b: AreaPick): AreaPick {
   if (a.kind === 'other' && b.kind === 'other') {
     if (!a.profile && b.profile) return b;
     if (!a.blocked && b.blocked) return b;
+    if (!a.blocked && !a.partial && b.partial) return b;
   }
   return a;
 }
@@ -140,6 +143,7 @@ function tryArea(pixels: RgbaImage, area: Rect, from: AreaSource, req: Request):
     landmarks,
     from,
     ...(c.blocked && { blocked: c.blocked }),
+    ...(c.partial && { partial: c.partial }),
   };
 }
 

@@ -270,9 +270,11 @@ describe('패널을 옮기는 중(D131)', () => {
 
 describe('가렸는지 알리기', () => {
   const profiles = loadScreenProfiles();
+  const EVENT: ScreenKind[] = ['training-event'];
   it('제목 자리를 덮으면 화면을 못 알아봐도(other) event', () => {
     const panel = { x: 100, y: 200, width: 600, height: 700 };
-    expect(trainingCover(infoOf('other', undefined, [panel]), profiles)).toBe('event');
+    const other = (...o: Box[]) => ({ ...infoOf('other', undefined, o), partial: EVENT });
+    expect(trainingCover(other(panel), profiles)).toBe('event');
     expect(
       trainingCover(
         infoOf('training-event', { title: [0.15, 0.19, 0.8, 0.03] }, [panel]),
@@ -280,12 +282,20 @@ describe('가렸는지 알리기', () => {
       ),
     ).toBe('event');
     const below = { x: 100, y: 1200, width: 600, height: 500 };
-    expect(trainingCover(infoOf('other', undefined, [below]), profiles)).toBeNull();
+    expect(trainingCover(other(below), profiles)).toBeNull();
     expect(trainingCover(infoOf('other', undefined), profiles)).toBeNull();
+  });
+  it('보이는 자리가 이벤트와 맞지 않으면 제목 자리를 덮어도 알리지 않는다(D488)', () => {
+    const panel = { x: 100, y: 200, width: 600, height: 700 };
+    const info = infoOf('other', undefined, [panel]);
+    for (const from of [null, 'hud'] as const) {
+      expect(trainingCover(info, profiles, from)).toBeNull();
+      expect(trainingCover({ ...info, partial: ['training-hud'] }, profiles, from)).toBeNull();
+    }
   });
   it('스탯 줄을 덮어 화면을 못 알아봐도, 육성 화면을 읽다가 그랬으면 hud(D102)', () => {
     const wide = { x: 70, y: 1050, width: 860, height: 680 };
-    const other = (...o: Box[]) => infoOf('other', undefined, o);
+    const other = (...o: Box[]) => ({ ...infoOf('other', undefined, o), partial: EVENT });
     expect(trainingCover(other(wide), profiles, 'hud')).toBe('hud');
     // 홈·레이스 등에서 패널을 연 것이면 알리지 않는다
     expect(trainingCover(other(wide), profiles)).toBeNull();

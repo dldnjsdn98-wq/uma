@@ -46,5 +46,6 @@ export function trainingCover(
   if (from === 'hud' && hud && probed(hud) && cells(hud.regions)) return 'hud';
   const events = screens.filter((s) => s.kind === 'training-event');
   if (from === 'event' && events.some(probed)) return 'event';
-  return title(events[0]?.regions);
+  // 제목 자리가 덮인 것만으로는 이벤트인지 모른다(건설 계획, 메뉴 창). 가리지 않은 탐침이 이벤트와 맞을 때만 알린다(D488)
+  return info.partial?.includes('training-event') ? title(events[0]?.regions) : null;
 }
