@@ -30,4 +30,23 @@ class OutlineShapeTest {
         assertEquals(Box(155, 429, 90, 42), OutlineShape.of(row, 0, "추천", 6, 90, 42, Box(100, 400, 200, 100)).tag)
         assertEquals(Box(100, 400, 60, 20), OutlineShape.of(row, 0, "추천", 6, 90, 42, Box(100, 400, 60, 20)).tag)
     }
+
+    @Test
+    fun `펼친 패널과 조금이라도 겹치는 테두리만 뺀다(D482)`() {
+        fun at(y: Int) = OutlineShape.of(Box(40, y, 1000, 200), 0, "목표", 6, 90, 42)
+        val rows = listOf(at(500), at(800), at(1100))
+        assertEquals(rows, OutlineShape.outside(rows, null))
+        // 가운데 줄에만 걸친 패널
+        assertEquals(listOf(rows[0], rows[2]), OutlineShape.outside(rows, Box(700, 850, 600, 100)))
+        // 줄 바깥에 그린 선(6px)까지 본다. 닿기만 한 것은 겹친 것이 아니다
+        assertEquals(listOf(rows[1], rows[2]), OutlineShape.outside(rows, Box(0, 705, 1080, 50)))
+        assertEquals(rows, OutlineShape.outside(rows, Box(0, 706, 1080, 88)))
+        assertEquals(emptyList<OutlineShape>(), OutlineShape.outside(rows, Box(0, 0, 1080, 2400)))
+    }
+
+    @Test
+    fun `표시가 줄 밖에 있으면 그 자리도 본다`() {
+        val s = OutlineShape.of(row, 0, "추천", 6, 90, 42, Box(100, 400, 200, 50))
+        assertEquals(emptyList<OutlineShape>(), OutlineShape.outside(listOf(s), Box(0, 380, 300, 60)))
+    }
 }

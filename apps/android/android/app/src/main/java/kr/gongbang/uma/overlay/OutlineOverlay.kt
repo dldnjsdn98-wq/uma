@@ -26,7 +26,7 @@ import kr.gongbang.uma.realScreenSize
  *   다시 그릴 수 있게 되면 [onLost]로 알리고, 무엇을 그릴지는 앱이 정한다(OutlineLoss).
  */
 object OutlineOverlay {
-    /** 지금 그려 둔 테두리. 캡처 스레드가 프레임에서 지울 때 읽는다 */
+    /** 지금 그려 둔 테두리(펼친 패널과 겹쳐 잠시 뺀 것도 담는다). 캡처 스레드가 프레임에서 지울 때 읽는다 */
     class Drawn(val shapes: List<OutlineShape>, val alpha: Float, val screenW: Int, val screenH: Int)
 
     @Volatile
@@ -87,10 +87,18 @@ object OutlineOverlay {
             val room = r.tag?.let { t -> view.toScreen(t[0], t[1], t[2], t[3]) }
             view.toScreen(r.x, r.y, r.w, r.h)?.let { l.view.shape(it, OverlayController.color(app, color), r.label, room) }
         }
-        l.view.show(shapes)
+        l.view.show(uncovered(shapes))
         drawn = Drawn(shapes, l.params.alpha, view.screenW, view.screenH)
         OverlayController.refreshPanelOpacity()
         return true
+    }
+
+    private fun uncovered(shapes: List<OutlineShape>) = OutlineShape.outside(shapes, OverlayController.occluders.panel)
+
+    /** 패널을 펼치거나 접거나 옮겼다: 겹치는 테두리를 빼고, 비켜난 것은 다시 그린다. 앱에는 알리지 않는다 */
+    fun panelMoved() {
+        val shapes = drawn?.shapes ?: return
+        live?.view?.show(uncovered(shapes))
     }
 
     /** 네이티브가 스스로 지운다(가려짐·회전·창을 잃음). 다시 그릴 수 있게 되면 앱에 알린다 */
@@ -205,6 +213,7 @@ internal class OutlineView(ctx: Context) : View(ctx) {
         )
 
     fun show(s: List<OutlineShape>) {
+        if (s == shapes) return
         shapes = s
         invalidate()
     }
