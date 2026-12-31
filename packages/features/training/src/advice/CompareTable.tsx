@@ -24,11 +24,15 @@ export function CompareTable({
   const filled = [...rows, ...(special ? [special] : [])].some(
     (r) => r.status === 'read' && r.fill != null,
   );
+  const capped = [...rows, ...(special ? [special] : [])].some(
+    (r) => r.status === 'read' && r.capped,
+  );
   const marked = rows.some((r) => r.marks);
   const help = [
     t.help,
     ...(marked ? [t.marksHelp] : []),
     ...(filled ? [t.fillHelp] : []),
+    ...(capped ? [t.cappedHelp] : []),
     ...(special ? [t.specialHelp] : []),
   ].join('. ');
   const title = most.length ? t.most(most.map((s) => m.stats[at(s)]!)) : t.title;
@@ -127,11 +131,27 @@ function Marks({
 /** 이름 뒤의 칸 수: 스탯 다섯, 스킬 Pt, 목표(있을 때), 실패율 */
 const restCols = (filled: boolean) => STAT_KEYS.length + (filled ? 3 : 2);
 
-const Gains = ({ gains, skillPt }: { gains: readonly number[]; skillPt: number }) => (
+/** 상한에 걸려 다 오르지 않는 수는 줄을 긋는다: 게임에 적힌 수는 그대로 둔다 */
+const Gains = ({
+  gains,
+  skillPt,
+  capped,
+}: {
+  gains: readonly number[];
+  skillPt: number;
+  capped?: readonly boolean[];
+}) => (
   <>
     {gains.map((g, k) => (
-      <td key={k} role="cell" class={g ? undefined : 'uma-muted'}>
-        {g}
+      <td key={k} role="cell" class={g && !capped?.[k] ? undefined : 'uma-muted'}>
+        {capped?.[k] ? (
+          <>
+            <s>{g}</s>
+            <span class="uma-visually-hidden">{` ${t.capped}`}</span>
+          </>
+        ) : (
+          g
+        )}
       </td>
     ))}
     <td role="cell" class="training-compare__pt">

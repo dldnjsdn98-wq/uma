@@ -56,21 +56,28 @@ function steady(c: TurnChoice): TurnChoice {
 }
 
 const shownPick = (): ShownAdvice | null => {
-  const card = adviceNow.value.find((a) => a.role === 'pick');
-  const pick = planNow.value?.pick;
+  const plan = planNow.value;
+  const lit = plan?.alt?.kind === 'infirmary' ? plan.alt : null;
+  // 메인에서 훈련을 눌러 보기 전에는 추천이 없을 때가 많다: 켜진 양호실은 대안이라고 적어 알린다(T31)
+  const pick = plan?.pick ?? lit;
+  const role = plan?.pick ? 'pick' : 'alt';
+  const card = adviceNow.value.find((a) => a.role === role);
   if (!card || !pick) return null;
   const now = steady(pick);
   return {
-    label: m.advice.pick,
+    label: m.advice[role],
     name:
       pick.kind === 'press' && pick.stats.length > 1
         ? // 큰 글자에서는 뒤가 잘린다: 그 훈련을 하라는 말로 읽히지 않게 앞에 둔다
           m.onScreen.press(pick.stats.map((s) => m.stats[STAT_KEYS.indexOf(s)]!))
         : // 한 줄은 '추천: '으로 시작하므로 제목의 ': '는 뺀다(`레이스: 이름`)
           card.title.replace(': ', ' '),
-    why: choiceBrief(now, planNow.value?.factorRun),
+    why: [
+      ...choiceBrief(now, plan?.factorRun),
+      ...(plan?.pick && lit ? [m.onScreen.brief.infirmaryToo] : []),
+    ],
     // 카드와 같은 글이다. 체력만 한 줄에 적은 값으로 맞춘다
-    reason: choiceText(now, names.supportName, planNow.value?.factorRun).reason,
+    reason: choiceText(now, names.supportName, plan?.factorRun).reason,
     id: pick.kind === 'training' ? pick.facts.stat : pick.kind,
     target:
       pick.kind === 'training' ? { screen: 'menu', at: STAT_KEYS.indexOf(pick.facts.stat) } : null,

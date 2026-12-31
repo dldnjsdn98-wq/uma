@@ -54,6 +54,7 @@ function skipTurn(t: TurnRow, format: Context['run']['format']): string | null {
   if (t.unsure && format === 'video') return '읽은 값이 불확실함';
   if (!t.action) return '행동을 모름';
   if (!t.trainingsKnown) return '눌러 본 훈련을 모름';
+  if (t.action === '보건실') return '양호실이 켜졌는지 적혀 있지 않음';
   if (t.action === '훈련') return statOf(t.target) ? null : '어느 훈련인지 모름';
   return t.action in ACTIONS ? null : `앱에 없는 행동(${t.action})`;
 }

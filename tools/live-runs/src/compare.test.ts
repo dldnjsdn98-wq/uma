@@ -39,7 +39,7 @@ describe('CSV 여섯 개', () => {
     ]);
     expect(factor!.turns.map((t) => t.why ?? t.verdict)).toEqual([
       'differ',
-      '앱에 없는 행동(보건실)',
+      '양호실이 켜졌는지 적혀 있지 않음',
     ]);
     expect(main!.events.map((e) => e.why ?? e.verdict)).toEqual([
       'pick',

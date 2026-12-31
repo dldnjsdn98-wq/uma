@@ -61,6 +61,8 @@ export function choiceText(c: TurnChoice | null): string {
       return `외출: ${WHY[c.why]}${c.tucker ? `, ${c.tucker === 'book' ? '책' : '사진집'}` : ''}${gimmick}`;
     case 'race':
       return `레이스: ${WHY[c.why]}${gimmick}`;
+    case 'infirmary':
+      return `양호실: 켜져 있음${gimmick}`;
     case 'special':
       return `섬 특훈: ${c.why === 'camp' ? '합숙이 시작되면 사라짐' : WHY[c.why]}, 우정 ${known(c.friends, '명')}${gimmick}`;
   }

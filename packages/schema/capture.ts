@@ -553,6 +553,10 @@ export type TrainingRecognitionEvent =
        * 이번 턴에 읽은 뒤 가려지면 읽은 값을 그대로 둔다
        */
       islandMain?: IslandMain;
+      /** 스탯 아래에 적힌 상한(`/1850`, T31). `stats`와 같은 순서. 못 읽은 칸은 null, 한 칸도 못 읽었으면 칸이 없다(= 모름) */
+      statCaps?: (number | null)[];
+      /** 육성 메인의 [양호실]이 켜졌는지(T31). 메인이 아니거나 가려졌거나 알 수 없으면 칸이 없다(= 모름) */
+      infirmary?: boolean;
     }
   | {
       type: 'training-event';

@@ -6,7 +6,7 @@ import type { Race } from '@uma/schema/data';
 import type { StatName } from '../training/index.ts';
 import { inCampMonths, within } from './limits.ts';
 import { openRaces, raceEntry } from './race.ts';
-import { freeTurn } from './rules.ts';
+import { freeTurn, infirmaryLit } from './rules.ts';
 import { specialReady, styleOf } from './scenario.ts';
 import { STAT_KEYS, type AdviceGroup, type AdviceInput, type TurnChoice } from './types.ts';
 
@@ -18,7 +18,9 @@ export type TurnAction =
   | { kind: 'outing'; refill: boolean }
   /** race = 레이스 자료를 못 불러왔으면 null(출주표에만). entry = 사용자가 출주표에 넣음 */
   | { kind: 'race'; race: Race | null; entry: boolean }
-  | { kind: 'special' };
+  | { kind: 'special' }
+  /** [양호실]이 켜져 있을 때만 */
+  | { kind: 'infirmary' };
 
 /** 등급 순으로 앞의 것만. 많으면 고를 것이 흐려진다 */
 const MAX_RACES = 4;
@@ -47,6 +49,7 @@ export function turnActions(i: AdviceInput, off: ReadonlySet<AdviceGroup>): Turn
     ...STAT_KEYS.map((stat) => ({ kind: 'training', stat, pressed: pressed.has(stat) }) as const),
     ...(!off.has('scenario') && specialReady(i) ? [{ kind: 'special' } as const] : []),
     ...rests,
+    ...(!off.has('condition') && infirmaryLit(i) ? [{ kind: 'infirmary' } as const] : []),
     ...(entry ? [{ kind: 'race', race: entered, entry: true } as const] : []),
     ...races.slice(0, MAX_RACES).map((race) => ({ kind: 'race', race, entry: false }) as const),
   ];
