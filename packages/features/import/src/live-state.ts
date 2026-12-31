@@ -10,6 +10,7 @@ import {
   createFrameKeeper,
   createRecognizerRegistry,
   factorCovered,
+  ownerCovered,
   loadScreenProfiles,
   registerDefaultRecognizers,
   type CapturePipeline,
@@ -90,6 +91,8 @@ export const session = signal<LiveSession | null>(null);
 export const screenKind = signal<ScreenKind | null>(null);
 /** 지금 우리 패널이 인자 상세를 덮어 읽지 못한다 */
 export const factorHidden = signal(false);
+/** 지금 우리 창이 인자 상세의 위쪽 초상을 덮는다 */
+export const ownerHidden = signal(false);
 export const paused = signal(false);
 export const frames = signal(0);
 export const lastMs = signal(0);
@@ -181,6 +184,8 @@ let generation = 0;
 let marks = 0;
 /** 마지막으로 읽은 본인(FactorOwner.id). 버블에 이름을 낼 때 쓴다 */
 export const viewing = signal<string | null>(null);
+/** 마지막으로 읽은 줄이 누구의 것인지 모른다. 부모·조부모의 줄은 치지 않는다(본인이 누구인지 말해 주지 않는다) */
+export const lost = signal(false);
 
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {
@@ -247,6 +252,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       lastFrame.value = toFrameDiag(info);
       lastFrameAt.value = Date.now();
       factorHidden.value = factorCovered(info);
+      ownerHidden.value = ownerCovered(info);
       lastMs.value = Math.round(stats.lastMs);
       if (diagEnabled.value) {
         const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
@@ -278,6 +284,8 @@ export async function startLive(source: FrameSource): Promise<void> {
     lastFrame.value = null;
     screenKind.value = null;
     factorHidden.value = false;
+    ownerHidden.value = false;
+    lost.value = false;
   });
   startRerollRun();
   lastPreviewAt = -Infinity;
@@ -334,8 +342,11 @@ export function onEvent(e: RecognitionEvent): void {
     onReroll(e);
     return;
   }
-  if (e.type === 'factor' && e.owner && e.owner.role !== 'ancestor')
-    viewing.value = e.owner.self ?? e.owner.id;
+  if (e.type === 'factor' && e.owner && e.owner.role !== 'ancestor') {
+    const { role, id, self, cardId } = e.owner;
+    viewing.value = self ?? id;
+    lost.value = role === 'unknown' && !self && !cardId;
+  }
   live.value = applyEvent(live.value, e);
 }
 
@@ -363,6 +374,8 @@ export function stopLive(): void {
     session.value = null;
     screenKind.value = null;
     factorHidden.value = false;
+    ownerHidden.value = false;
+    lost.value = false;
     paused.value = false;
     preview.value?.close();
     preview.value = null;
@@ -386,6 +399,7 @@ export function resetLive(): void {
   session.value?.forget();
   forgetSaved();
   viewing.value = null;
+  lost.value = false;
   live.value = emptyLive(live.value.threshold);
 }
 

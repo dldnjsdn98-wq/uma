@@ -12,8 +12,9 @@ import {
   toast,
 } from '@uma/ui';
 import { deckState, restoreDeck, save, withChosen } from '../actions.ts';
-import { skillName, supportLabel } from '../labels.ts';
+import { skillName } from '../labels.ts';
 import type { Design, DesignContext } from '../model.ts';
+import { NoCardLine } from '../SkillLines.tsx';
 import { CaseItem } from './CaseItem.tsx';
 import { cm } from './messages.ts';
 import { applyCase } from './model.ts';
@@ -86,17 +87,7 @@ function Unreachable({ data, items }: { data: Data; items: CaseResult['unreachab
       </h3>
       <ul class="deck-lines">
         {items.map(({ skillId, cards }) => (
-          <li key={skillId} class="deck-line">
-            <span class="uma-strong">{skillName(data, skillId)}</span>
-            {cards.length === 0 && <span class="uma-muted">{cm.noCard}</span>}
-            {cards.slice(0, 3).map((c) => (
-              <span key={c.cardId} class="deck-row">
-                {supportLabel(data, c.cardId)}
-                <Badge>{cm.blocked[c.blocked]}</Badge>
-              </span>
-            ))}
-            {cards.length > 3 && <span class="uma-muted">+{cards.length - 3}</span>}
-          </li>
+          <NoCardLine key={skillId} data={data} skillId={skillId} blocked={cards} />
         ))}
       </ul>
     </section>

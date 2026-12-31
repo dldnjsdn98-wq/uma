@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RecognitionEvent } from '@uma/schema/capture';
+import type { FactorOwner, RecognitionEvent } from '@uma/schema/capture';
 
 const handlers = vi.hoisted(() => new Map<string, (p: unknown) => Promise<unknown>>());
 const store = vi.hoisted(() => ({ failUpdate: false }));
@@ -48,8 +48,17 @@ vi.mock('@uma/feature-factors/selectors', () => ({
 
 const { liveStatus } = await import('./selectors.ts');
 const { catalog } = await import('./catalog.ts');
-const { live, ofConnection, onEvent, removePending, resetLive, sendPending, settings } =
-  await import('./live-state.ts');
+const {
+  live,
+  ofConnection,
+  onEvent,
+  ownerHidden,
+  session,
+  removePending,
+  resetLive,
+  sendPending,
+  settings,
+} = await import('./live-state.ts');
 const {
   applyEvent,
   chooseCandidate,
@@ -586,6 +595,44 @@ describe('이어서 저장하고 되돌리기', () => {
     expect(r.saved).toBe(own.ready);
     expect(liveStatus.value.own).toMatchObject({ others: 2, ready: 0, saved: true });
     catalog.value = null;
+  });
+
+  it('초상이 가려 누구 것인지 모르는 줄은 앞 개체에 섞어 저장하지 않고, 남긴 수를 알린다(D492)', async () => {
+    resetLive();
+    const see = (
+      key: string,
+      name: string,
+      owner: Partial<FactorOwner> & Pick<FactorOwner, 'id'>,
+    ) =>
+      onEvent({
+        ...(events[1] as Extract<RecognitionEvent, { type: 'factor' }>),
+        ...{ key, name, owner: { role: 'self', cardId: null, row: 0, column: 0, ...owner } },
+      });
+    const lost = { id: '2.u', role: 'unknown' } as const;
+    session.value = { source: {}, forget() {} } as unknown as typeof session.value;
+    ownerHidden.value = true;
+    see('a', '스피드', { id: 'A', cardId: '111601' });
+    expect(liveStatus.value.ownerHidden).toBeUndefined();
+    see('u1', '파워', lost);
+    see('u2', '근성', { ...lost, row: 1 });
+    expect(liveStatus.value.ownerHidden).toBe(true);
+    // 부모의 줄을 읽어도 본인이 누구인지는 여전히 모른다
+    see('p', '지능', { id: '2.1', role: 'ancestor', cardId: '110001' });
+    expect(liveStatus.value.ownerHidden).toBe(true);
+    // 저장하는 것은 앞 개체의 줄뿐이고, 모르는 두 줄은 빠진다고 알린다
+    expect(liveStatus.value.own).toMatchObject({ ready: 1, check: 2 });
+    await applyOwnFactors();
+    expect(names()).toEqual([['스피드']]);
+    expect(listed()).toEqual(expect.arrayContaining(['u1', 'u2']));
+    expect(liveStatus.value.own).toMatchObject({ ready: 0, check: 2 });
+    // 초상이 보이면 저절로 사라진다. 자리만 옮겼는데 알아보지 못한 때도 마찬가지다
+    ownerHidden.value = false;
+    expect(liveStatus.value.ownerHidden).toBeUndefined();
+    ownerHidden.value = true;
+    see('u1', '파워', { id: 'B', cardId: '110501' });
+    expect(liveStatus.value.ownerHidden).toBeUndefined();
+    session.value = null;
+    ownerHidden.value = false;
   });
 
   it('버블에는 저장한 뒤에도 이름과 되돌릴 수 있음을 알린다. 앱에서 반영한 것은 아니다', async () => {

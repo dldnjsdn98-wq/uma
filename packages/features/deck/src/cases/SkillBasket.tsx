@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'preact/hooks';
 import { MAX_WANTED } from '@uma/domain/deck';
-import { Badge, Button, Chip, Picker, toast, type PickerOption } from '@uma/ui';
+import { Badge, Button, Chip, HelpIcon, Picker, toast, type PickerOption } from '@uma/ui';
 import { save } from '../actions.ts';
-import { skillName } from '../labels.ts';
+import { isUpper, skillName } from '../labels.ts';
 import { m } from '../messages.ts';
 import { mainKin } from '../main-skills.ts';
 import type { Design, DesignContext } from '../model.ts';
@@ -78,6 +78,12 @@ export function SkillBasket({ ctx, design }: { ctx: DesignContext; design: Desig
                   {name}
                 </Chip>
                 {inMain.has(id) && <Badge>{m.overlap.mark}</Badge>}
+                {isUpper(data, id) && (
+                  <>
+                    <Badge>{cm.noFactor}</Badge>
+                    <HelpIcon label={cm.noFactor}>{cm.noFactorHelp}</HelpIcon>
+                  </>
+                )}
               </span>
             );
           })}

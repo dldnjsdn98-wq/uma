@@ -85,13 +85,17 @@
   gap: var(--uma-space-2);
   padding: var(--uma-space-2) 0;
 }
-/* 카드 이름 아래에 스킬: 이름 길이와 상관없이 스킬이 늘 같은 자리에서 시작한다(D477) */
-.deck-extra,
+/* 이름과 상태 아래에 그 카드나 스킬: 이름 길이와 상관없이 늘 같은 자리에서 시작한다(D477) */
+.deck-item,
 .deck-bonus-line {
   display: flex;
   flex-direction: column;
   gap: var(--uma-space-1);
   padding: var(--uma-space-2) 0;
+}
+/* 띄어쓰기가 없는 긴 카드 이름(일본어)이 큰 글자에서 화면 밖으로 나가지 않게 한다 */
+.deck-item {
+  overflow-wrap: anywhere;
 }
 .deck-line__end {
   display: flex;
@@ -105,6 +109,7 @@
 .deck-chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--uma-space-1);
 }
 /* 카드 이름을 다 보인다: 글자를 키워 한 줄에 안 들어가면 화면 밖으로 나가지 않고 줄을 바꾼다 */
@@ -112,6 +117,40 @@
 .deck-chips .uma-btn {
   white-space: normal;
   text-align: start;
+}
+/* 누르는 카드 이름: 단추의 안쪽 여백만큼 왼쪽으로 당겨 글자를 위의 이름과 맞춘다 */
+.deck-names {
+  /* uma-style-ok: 단추 테두리 1px */
+  margin-inline-start: calc(-1px - var(--uma-space-2));
+}
+.deck-names .uma-btn {
+  padding-inline: var(--uma-space-2);
+}
+/* 단추가 아닌 것(미보유, 받는 방법, +1)은 줄이 바뀌어도 왼쪽으로 나가지 않게 당긴 만큼 되돌린다 */
+.deck-names.deck-row,
+.deck-names .deck-row {
+  column-gap: 0;
+}
+.deck-names .uma-badge,
+.deck-names .uma-muted {
+  /* uma-style-ok: 단추 테두리 1px */
+  margin-inline-start: calc(1px + var(--uma-space-2));
+}
+.deck-ways {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+/* 터치에서는 단추가 44라 글자 위아래가 비어 보인다. 이름 쪽으로 당기고, 못 누르는 이름은 그만큼 벌린다 */
+@media (pointer: coarse) {
+  .deck-item > .deck-names,
+  .deck-skill > .deck-names {
+    margin-block: calc(-1 * var(--uma-space-1));
+  }
+  .deck-blocked {
+    padding-block: var(--uma-space-1);
+    row-gap: var(--uma-space-4);
+  }
 }
 .deck-skill {
   display: flex;

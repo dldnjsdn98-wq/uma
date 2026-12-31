@@ -75,10 +75,17 @@ export function ImportCard(props: {
     return () => document.body.classList.remove('imports-low');
   }, [low]);
   const covered = useSteady(s?.covered === 'factor') && !s?.paused;
+  const lost = useSteady(s?.ownerHidden === true) && !s?.paused;
   if (!s?.running) return null;
   const folded = low && !unfolded;
   const total = s.counts.cards + s.counts.supports + s.counts.factors;
   const waiting = s.rerollPick ? M.pick : s.own?.ready ? M.own : null;
+  // 목록을 가렸으면 그 알림이 먼저다: 패널을 옮기는 것은 같다
+  const ownerNote = lost && !covered && (
+    <div class="android-import__covered" role="status">
+      {M.ownerHidden}
+    </div>
+  );
   return (
     <section class="android-import" aria-label={M.title}>
       {low && (
@@ -94,6 +101,8 @@ export function ImportCard(props: {
           {folded && waiting && <Badge tone="accent">{waiting}</Badge>}
         </button>
       )}
+      {/* 아래에 접혀 있어도 보인다 */}
+      {folded && ownerNote}
       <div class="android-import__body" hidden={folded}>
         <div class="android-import__row">
           {!low && <strong>{M.title}</strong>}
@@ -109,6 +118,7 @@ export function ImportCard(props: {
             {M.covered}
           </div>
         )}
+        {!folded && ownerNote}
         <div class="android-import__row uma-num">
           {M.counts(s.counts.cards, s.counts.supports, s.counts.factors)}
         </div>

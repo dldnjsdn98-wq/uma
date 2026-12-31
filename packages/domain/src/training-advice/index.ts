@@ -16,6 +16,7 @@ export * from './inherit.ts';
 export { hasOutingChoice, outingChoice } from './outing-choice.ts';
 export { litTrainings, markComparison, pressedFacts } from './trainings.ts';
 export { comingPt } from './fixed.ts';
+export { raceAllowed } from './race.ts';
 export { goalFans, knownFans, type KnownFans } from './fans.ts';
 export { scenarioPlan, specialReady, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
 export {

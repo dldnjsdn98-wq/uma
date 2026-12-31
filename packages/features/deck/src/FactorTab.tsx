@@ -1,5 +1,5 @@
 import type { RefObject } from 'preact';
-import type { TargetSkill } from '@uma/domain/deck';
+import { blockedCards, type TargetSkill } from '@uma/domain/deck';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { assetUrl } from '@uma/assets';
 import { listedCards } from '@uma/feature-collection/selectors';
@@ -18,6 +18,7 @@ import { save } from './actions.ts';
 import { AdvancedOptions } from './AdvancedOptions.tsx';
 import { CasesPanel } from './cases/CasesPanel.tsx';
 import { cm } from './cases/messages.ts';
+import { caseCards } from './cases/model.ts';
 import { ChoiceLines, choiceCards, DeckCards } from './DeckCards.tsx';
 import {
   DeckAction,
@@ -186,6 +187,10 @@ export function FactorTab({
     skipsMain(state) && !design.coverage.targets.length && !design.slots.some(Boolean);
   const chosen = used && lost !== null;
   const missing = missingTargets(design);
+  const blockedFor = useMemo(() => {
+    const cards = caseCards(ctx, design);
+    return (skillId: string) => blockedCards(cards, skillId);
+  }, [ctx, design.trainee]);
   const choices = choiceCards(design);
   const diff = difference(ctx, design, best);
   const differs = diff.more.length + diff.less.length > 0;
@@ -247,8 +252,13 @@ export function FactorTab({
 
       <div class="deck-side">
         <div>
-          <Collapsible look="row" plain title={m.missing.title} value={m.count(missing.length)}>
-            <MissingSkills data={data} targets={missing} onPick={setSelected} />
+          <Collapsible
+            look="row"
+            plain
+            title={m.missing.title}
+            value={m.count(missing.targets.length)}
+          >
+            <MissingSkills data={data} {...missing} onPick={setSelected} blockedFor={blockedFor} />
           </Collapsible>
           <Collapsible
             look="row"
@@ -278,7 +288,7 @@ export function FactorTab({
               <ChoiceLines data={data} design={design} onPick={setSelected} />
             </Collapsible>
           )}
-          <RequiredSkills ctx={ctx} design={design} onPick={setSelected} />
+          <RequiredSkills ctx={ctx} design={design} onPick={setSelected} blockedFor={blockedFor} />
           <Collapsible look="row" plain title={m.tree.title}>
             <DeckTree
               ctx={ctx}

@@ -295,14 +295,56 @@ test.describe('인자작 덱', () => {
     await expect(lines).not.toHaveCount(0);
     const at = await lines.evaluateAll((all) =>
       all.map((li) => {
-        const [name, skills] = ['.uma-btn', '.deck-chips'].map((s) =>
-          li.querySelector(s)!.getBoundingClientRect(),
-        );
-        return { x: Math.round(skills!.left), below: skills!.top >= name!.bottom };
+        // 단추의 상자가 아니라 글자의 자리로 본다
+        const text = document.createRange();
+        text.selectNodeContents(li.querySelector('.uma-btn')!);
+        const name = text.getBoundingClientRect();
+        const skills = li.querySelector('.deck-chips')!.getBoundingClientRect();
+        return { x: Math.round(skills.left - name.left), below: skills.top >= name.bottom };
       }),
     );
-    expect(new Set(at.map((a) => a.x)).size).toBe(1);
+    expect(new Set(at.map((a) => a.x))).toEqual(new Set([0]));
     expect(at.every((a) => a.below)).toBe(true);
+  });
+
+  test('따로 챙길 스킬과 필수 스킬은 이름과 상태가 첫 줄, 주는 카드가 늘 그 아래 줄이다', async ({
+    page,
+  }) => {
+    // 짧은 이름 옆에 카드가 들어갈 자리가 있는 폭
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm40');
+    await page.goto('./#/deck/factor');
+    await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
+    const search = page.getByRole('combobox', { name: '챙길 스킬' });
+    // 틈새 공략은 아직 나오지 않은 카드만 준다: 누를 수 없는 이름도 같은 자리여야 한다
+    for (const name of ['비할 바 없는', '급습', '틈새 공략']) {
+      await search.fill(name);
+      await page.getByRole('option', { name, exact: true }).click();
+    }
+    await page.getByRole('button', { name: /^따로 챙길 스킬/ }).click();
+    for (const name of ['따로 챙길 스킬', '필수 스킬']) {
+      const list = page.getByRole('list', { name });
+      await expect(list).toBeVisible();
+      const at = await list.getByRole('listitem').evaluateAll((all) =>
+        all.flatMap((li) => {
+          const [title, names] = li.children;
+          if (!names) return [];
+          // 단추의 상자가 아니라 글자의 자리로 본다
+          const text = document.createRange();
+          text.selectNodeContents(names.querySelector('.uma-btn') ?? names);
+          const name = text.getBoundingClientRect();
+          const skill = title!.querySelector('.uma-strong')!.getBoundingClientRect();
+          return [{ x: Math.round(name.left - skill.left), below: name.top >= skill.bottom }];
+        }),
+      );
+      expect(at.length, name).toBeGreaterThan(1);
+      expect(new Set(at.map((a) => a.x)), name).toEqual(new Set([0]));
+      expect(
+        at.every((a) => a.below),
+        name,
+      ).toBe(true);
+    }
   });
 
   test('본육성에서 얻는 스킬을 빼고 추천하고, 다시 넣거나 끌 수 있다 @phone', async ({ page }) => {

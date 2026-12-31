@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render as preactRender } from 'preact';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 
 vi.mock('@uma/feature-deck/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -412,25 +412,37 @@ describe('육성 목적과 출주표', () => {
     parents: [null, null],
   };
   const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+  /** 출주표의 한 턴 */
+  const turn = (name: string) => screen.queryByRole('group', { name });
+  const boxes = (name: string) =>
+    within(turn(name)!)
+      .getAllByRole<HTMLInputElement>('checkbox')
+      .map((x) => [x.closest('label')!.textContent, x.checked]);
+  const press = (race: string) =>
+    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(race) }));
 
   it('접힌 한 줄에서 열어 턴마다 고른다. 바꾼 것만 넘긴다', async () => {
     const done = await setup();
     const onSave = vi.fn();
     render(<DeckDialog open initial={deck} onClose={() => {}} onSave={onSave} />);
-    expect(screen.queryByLabelText('클래식 4월 전반 레이스')).toBeNull();
+    expect(turn('클래식 4월 전반')).toBeNull();
     click(m.deck.apply);
     expect(onSave.mock.calls[0]![3]).toEqual({});
     click('출주표');
-    const select = screen.getByLabelText<HTMLSelectElement>('클래식 4월 전반 레이스');
-    expect([...select.options].map((o) => o.textContent)).toEqual(['—', 'G1 벚꽃상 (잔디 마일)']);
+    expect(boxes('클래식 4월 전반')).toEqual([['G1 벚꽃상 잔디 마일', false]]);
     // 장거리는 적성에 맞지 않아 줄이 없다
-    expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    expect(turn('클래식 10월 후반')).toBeNull();
     click(m.plan.anyAptitude);
     click(m.plan.minor);
-    expect(screen.getByLabelText('클래식 10월 후반 레이스')).toBeTruthy();
-    expect(select.options).toHaveLength(3);
-    fireEvent.change(select, { target: { value: '2' } });
-    fireEvent.change(select, { target: { value: '1' } });
+    expect(turn('클래식 10월 후반')).toBeTruthy();
+    // 턴마다 하나: 다른 것을 누르면 바뀐다
+    press('마일 OP');
+    expect(boxes('클래식 4월 전반')).toEqual([
+      ['G1 벚꽃상 잔디 마일', false],
+      ['OP 마일 OP 잔디 마일', true],
+    ]);
+    press('벚꽃상');
+    expect(boxes('클래식 4월 전반').map((x) => x[1])).toEqual([true, false]);
     expect(screen.getByRole('button', { name: '출주표 1개' })).toBeTruthy();
     click(m.plan.purposes.factor);
     click(m.deck.apply);
@@ -439,6 +451,80 @@ describe('육성 목적과 출주표', () => {
       decided: true,
       entries: [{ turn: 31, raceId: '1' }],
     });
+    done();
+  });
+
+  it('[보이는 레이스 모두 넣기]는 하나뿐인 턴만 넣고, [비우기]와 함께 되돌린다. 고르면 되돌리기는 사라진다', async () => {
+    const done = await setup();
+    const onSave = vi.fn();
+    render(<DeckDialog open initial={deck} onClose={() => {}} onSave={onSave} />);
+    click('출주표');
+    click(m.plan.anyAptitude);
+    click(m.plan.minor);
+    click(m.plan.fill);
+    // 4월 전반은 둘이라 남긴다
+    expect(screen.getAllByRole('status')[0]!.textContent).toBe(m.plan.filled(1, 1));
+    expect(boxes('클래식 4월 전반').some((x) => x[1])).toBe(false);
+    expect(boxes('클래식 10월 후반')).toEqual([['G1 국화상 잔디 장거리', true]]);
+    click(m.match.undo);
+    expect(screen.getByRole('button', { name: '출주표' })).toBeTruthy();
+    // 되돌렸으면 바꾼 것이 없다
+    click(m.deck.apply);
+    expect(onSave.mock.calls[0]![3]).toEqual({});
+    press('국화상');
+    click(m.deck.clear);
+    expect(screen.getAllByRole('status')[0]!.textContent).toBe(m.plan.cleared);
+    // 거르기에 맞는 것이 없어 아무것도 넣지 못해도 비우기는 되돌릴 수 있다
+    click('더트');
+    click(m.plan.fill);
+    expect(screen.getAllByRole('status')[0]!.textContent).toBe(m.plan.filled(0, 0));
+    click('더트');
+    click(m.match.undo);
+    expect(screen.getByRole('button', { name: '출주표 1개' })).toBeTruthy();
+    click(m.deck.clear);
+    press('벚꽃상');
+    expect(screen.queryByRole('button', { name: m.match.undo })).toBeNull();
+    done();
+  });
+
+  it('거르기에 맞지 않는 것을 빼도 줄이 남아 다시 고를 수 있고, 거르기를 바꾸면 비킨다. 이어지는 턴은 알린다', async () => {
+    const done = await setup();
+    const data = (await import('./data.ts')) as unknown as { races: { value: unknown[] } };
+    data.races.value = [
+      ...data.races.value,
+      race('4', '이어짐 1', 'G2', 41),
+      race('5', '이어짐 2', 'G2', 42),
+      race('6', '이어짐 3', 'G2', 43),
+    ];
+    const plan = {
+      purpose: null,
+      decided: false,
+      aptitudes: {},
+      entries: [
+        { turn: 20, raceId: 'gone' },
+        { turn: 44, raceId: '3' },
+      ],
+    };
+    render(<DeckDialog open initial={deck} plan={plan} onClose={() => {}} onSave={() => {}} />);
+    click('출주표 2개');
+    // 자료에 없는 레이스도 그대로 있다
+    expect(boxes('주니어 10월 후반')).toEqual([[m.plan.unknownRace, true]]);
+    press('국화상');
+    expect(boxes('클래식 10월 후반')).toEqual([['G1 국화상 잔디 장거리', false]]);
+    // 뺀 뒤 남겨 둔 줄은 거르기에 맞지 않으면 넣지 않는다
+    click(m.plan.fill);
+    expect(boxes('클래식 10월 후반')).toEqual([['G1 국화상 잔디 장거리', false]]);
+    click(m.match.undo);
+    press('국화상');
+    for (const x of ['이어짐 1', '이어짐 2', '이어짐 3']) press(x);
+    expect(screen.getAllByRole('status')[1]!.textContent).toContain(
+      m.plan.inRow('클래식 9월 전반', 4),
+    );
+    press('국화상');
+    expect(screen.getAllByRole('status')[1]!.textContent).toBe('');
+    click('G2');
+    expect(turn('클래식 10월 후반')).toBeNull();
+    expect(boxes('주니어 10월 후반')).toEqual([[m.plan.unknownRace, true]]);
     done();
   });
 
@@ -452,14 +538,14 @@ describe('육성 목적과 출주표', () => {
     expect(long.options[0]!.textContent).toBe(m.aptitude.auto('D', 'least'));
     expect(mile.options[0]!.textContent).toBe('A');
     click('출주표');
-    expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    expect(turn('클래식 10월 후반')).toBeNull();
     fireEvent.change(long, { target: { value: '7' } });
     expect(screen.getByRole('button', { name: m.aptitude.title(1) })).toBeTruthy();
-    expect(screen.getByLabelText('클래식 10월 후반 레이스')).toBeTruthy();
+    expect(turn('클래식 10월 후반')).toBeTruthy();
     click(m.deck.apply);
     expect(onSave.mock.calls[0]![3]).toEqual({ aptitudes: { long: 7 } });
     fireEvent.change(long, { target: { value: '' } });
-    expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    expect(turn('클래식 10월 후반')).toBeNull();
     done();
   });
 

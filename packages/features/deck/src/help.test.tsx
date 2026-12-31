@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** 폰에서도 읽을 수 있는 설명(D63): title이 아니라 글자나 눌러 여는 도움말로 두고, 같은 설명은 한 번만 둔다 */
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
-import type { DeckCase, EventPick } from '@uma/domain/deck';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import { blockedCards, type CaseCard, type DeckCase, type EventPick } from '@uma/domain/deck';
 import { CaseItem } from './cases/CaseItem.tsx';
 import { FactorTab } from './FactorTab.tsx';
 import { ctxOf, data } from './fixture.test-util.ts';
@@ -21,13 +21,62 @@ describe('폰에서도 읽는 설명(D63)', () => {
     const line = (skillId: string, status: 'rental' | 'inherit') =>
       ({ skillId, status, grade: 'core', must: false, guide: false, cards: [] }) as const;
     const targets = [line('1', 'rental'), line('2', 'rental'), line('3', 'inherit')];
-    const { container } = render(<MissingSkills data={data} targets={targets} onPick={() => {}} />);
+    const { container } = render(
+      <MissingSkills
+        data={data}
+        targets={targets}
+        required={0}
+        onPick={() => {}}
+        blockedFor={() => []}
+      />,
+    );
     expect(screen.getAllByText('보유하지 않은 카드에만 있어요. 대여 칸 후보예요')).toHaveLength(1);
     expect(
       screen.getAllByText('서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요'),
     ).toHaveLength(1);
     expect(screen.queryByText('자리 부족')).toBeNull();
     expect(container.querySelector('[title]')).toBeNull();
+  });
+
+  it('주는 카드가 있지만 못 쓰면 경로 미확인이 아니라 이유와 카드를 보이고, 바꿀 수 있는 이유가 먼저다', () => {
+    const line = (skillId: string) =>
+      ({
+        skillId,
+        status: 'inherit',
+        grade: 'core',
+        must: false,
+        guide: false,
+        cards: [],
+      }) as const;
+    const card = (id: string, blocked: CaseCard['blocked'], hintSkills: string[]): CaseCard => ({
+      id,
+      characterId: null,
+      owned: false,
+      hintSkills,
+      eventSkills: [],
+      blocked,
+    });
+    const cards = [
+      card('30001', 'unreleased', ['1', '2']),
+      card('30002', 'rarity', ['2']),
+      card('30003', undefined, ['3']),
+    ];
+    render(
+      <MissingSkills
+        data={data}
+        targets={[line('1'), line('2'), line('4')]}
+        required={0}
+        onPick={() => {}}
+        blockedFor={(id) => blockedCards(cards, id)}
+      />,
+    );
+    const lines = within(screen.getByRole('list', { name: '따로 챙길 스킬' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(lines[0]).toMatch(/미출시.*서포트30001/);
+    expect(lines[1]).toMatch(/R·SR 제외 중.*서포트30002.*서포트30001.*미출시/);
+    expect(lines[2]).toContain('경로 미확인');
+    expect(screen.getAllByText('경로 미확인')).toHaveLength(2); // 설명 하나와 스킬 하나
   });
 
   const pick: EventPick = {

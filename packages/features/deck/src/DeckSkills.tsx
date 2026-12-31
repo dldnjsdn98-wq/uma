@@ -50,14 +50,16 @@ export function DeckSkills({
             {t.guide && <Badge icon="map">{m.guideSkill}</Badge>}
             {t.status === 'body' && <Badge>{m.status.body}</Badge>}
           </span>
-          {waysOf(t.skillId).map((w) => (
-            <span key={w.cardId} class="deck-row">
-              <Button size="sm" variant="ghost" onClick={() => onPick(w.cardId)}>
-                {supportLabel(data, w.cardId)}
-              </Button>
-              <span class="uma-muted">{w.how}</span>
-            </span>
-          ))}
+          <span class="deck-ways deck-names">
+            {waysOf(t.skillId).map((w) => (
+              <span key={w.cardId} class="deck-row">
+                <Button size="sm" variant="ghost" onClick={() => onPick(w.cardId)}>
+                  {supportLabel(data, w.cardId)}
+                </Button>
+                <span class="uma-muted">{w.how}</span>
+              </span>
+            ))}
+          </span>
         </li>
       ))}
     </ul>

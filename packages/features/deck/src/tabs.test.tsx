@@ -158,7 +158,9 @@ describe('인자작 덱 탭', () => {
     expect(within(required).getByText('스킬4')).toBeTruthy();
     expect(within(required).getAllByText('경로 미확인').length).toBeGreaterThan(0);
     await click(button('따로 챙길 스킬 0개'));
-    expect(screen.getByText('이 덱으로 모두 챙길 수 있어요')).toBeTruthy();
+    // 필수가 남았는데 모두 챙긴다고 하지 않는다
+    expect(screen.queryByText('이 덱으로 모두 챙길 수 있어요')).toBeNull();
+    expect(screen.getByText('챙기지 못한 필수 1개는 아래 필수 스킬에 있어요')).toBeTruthy();
     await click(button(/^덱 점수/));
     expect(screen.getByText('필수로 정한 1개 중 0개를 챙겨요')).toBeTruthy();
   });
