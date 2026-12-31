@@ -255,7 +255,7 @@ function digitsImage(blobs: readonly Blob[], label: Int32Array, width: number): 
   return { width: W, height: H, data };
 }
 
-/** '%'의 빗금: 왼쪽 위와 오른쪽 아래가 비었다. 그런 숫자는 없다. 동그라미 둘은 작아서 이미 빠져 있다 */
+/** '/'나 '%'의 빗금: 왼쪽 위와 오른쪽 아래가 비었다. 그런 숫자는 없다. 동그라미 둘은 작아서 이미 빠져 있다 */
 function isSlash(cells: readonly number[]): boolean {
   let s = 0;
   for (let k = 0; k < COLS; k++) {
@@ -320,9 +320,13 @@ function erasedFrom(bin: RgbaImage, from: number): RgbaImage {
 /**
  * `binarizeForOcr`의 결과(검은 글자·흰 바탕)에서 숫자를 읽는다. 숫자가 칸 끝에 닿지 않게 넉넉히 자른 칸이어야 한다.
  * percent: 뒤에 '%'가 붙는 칸이다. 숫자만큼 크거나(섬 합숙) 숫자에 붙은 '%'를 숫자로 보지 않는다.
+ * slash: 앞에 '/'가 붙는 칸이다. 맨 앞이 '/'가 아니면 앞자리를 잃은 것일 수 있어 읽지 않는다.
  * small: 아주 작은 숫자라 기준을 늦춘다. 자릿수와 폭을 따로 확인하는 칸에만 쓴다
  */
-export function readDigits(bin: RgbaImage, { percent = false, small = false } = {}): DigitRead {
+export function readDigits(
+  bin: RgbaImage,
+  { percent = false, slash = false, small = false } = {},
+): DigitRead {
   let { blobs, label } = findBlobs(bin);
   let kept = digitBlobs(blobs, bin.width, bin.height);
   if (percent && kept.length) {
@@ -333,9 +337,10 @@ export function readDigits(bin: RgbaImage, { percent = false, small = false } = 
       kept = digitBlobs(blobs, bin.width, bin.height);
     }
   }
-  const tail = kept.at(-1);
-  if (percent && tail && isSlash(sampleCells(tail, (x, y) => label[y * bin.width + x] === tail.id)))
-    kept.pop();
+  const slashAt = (b: Blob | undefined) =>
+    !!b && isSlash(sampleCells(b, (x, y) => label[y * bin.width + x] === b.id));
+  if (percent && slashAt(kept.at(-1))) kept.pop();
+  if (slash) kept = slashAt(kept[0]) ? kept.slice(1) : [];
   if (!kept.length) return { text: '', sure: false, image: null };
   let text = '';
   let sure = true;

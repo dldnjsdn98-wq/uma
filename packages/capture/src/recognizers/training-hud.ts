@@ -23,7 +23,9 @@ import {
   region,
   voteKey,
 } from './training-region.ts';
+import { createCapsReader } from './training-caps.ts';
 import { createGoalReader } from './training-goal.ts';
+import { readInfirmary } from './training-infirmary.ts';
 import { createIslandMainReader, islandMainAreas } from './training-island.ts';
 import { createMainButtons } from './training-main.ts';
 import { createMenuWatch } from './training-menu.ts';
@@ -294,6 +296,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   const readRaceDay = createRaceDayReader();
   const readIslandMain = createIslandMainReader();
   const mainButtons = createMainButtons();
+  const readCaps = createCapsReader();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -407,9 +410,14 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const goal = await attempt(ctx, 'goal', () =>
         readGoal(frame, ctx, quiet || busy > GOAL_WAIT),
       );
+      const turn = { key: dateKey, ...(dateKey.includes('데뷔') && { debut: turnsLeft }) };
+      const statCaps = await attempt(ctx, 'hud caps', () => readCaps(frame, ctx, turn, stats));
       const islandMain =
         !menu && (await attempt(ctx, 'island main', () => readIslandMain(frame, ctx, dateKey)));
       const main = !menu && frame.info.kind === 'training-hud';
+      const infirmary = main
+        ? await attempt(ctx, 'infirmary', () => readInfirmary(frame, ctx))
+        : undefined;
       const soft = await attempt(ctx, 'main buttons', () => mainButtons(frame, ctx, main));
       if (main)
         noteMain(frame, { avoid: islandMain ? islandMainAreas(frame) : [], soft: soft ?? [] });
@@ -417,6 +425,8 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         ...e,
         ...(goal && { goal }),
         ...(islandMain && { islandMain }),
+        ...(statCaps && { statCaps }),
+        ...(typeof infirmary === 'boolean' && { infirmary }),
       };
       const sig = contentKey(full);
       if (sig === last) return [];
@@ -424,7 +434,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       lastRest = rest;
       // 진단(숫자만): 글자 원문은 남기지 않고 길이만
       ctx.debug?.(
-        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}${islandMain ? ` isle=${islandMain.goal ?? '-'}/${islandMain.left ?? 'n'}/${+islandMain.done}/${islandMain.raceGain ?? 'n'}` : ''}`,
+        `UmaCapture hud key=${e.key} date_len=${e.dateText?.length ?? 0} left=${e.turnsLeft ?? 'n'} hp=${e.energy ?? 'n'} stats=${e.stats.map((v) => v ?? 'n').join(',')} pt=${e.skillPt ?? 'n'} mood_len=${e.moodText?.length ?? 0} hpbar=${hp.bar ?? 'n'} hptxt=${hp.text?.replace(/\D/g, '') || 'n'} agree=${[...stats, skillPt].map((v) => v.agree).join(',')}${islandMain ? ` isle=${islandMain.goal ?? '-'}/${islandMain.left ?? 'n'}/${+islandMain.done}/${islandMain.raceGain ?? 'n'}` : ''}${statCaps ? ` caps=${statCaps.map((v) => v ?? 'n').join(',')}` : ''}${main ? ` infirmary=${typeof infirmary === 'boolean' ? +infirmary : 'n'}` : ''}`,
       );
       return [full];
     },
