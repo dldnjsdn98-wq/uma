@@ -157,6 +157,8 @@ export function usePhotos(
   /** 넣고 있는 사진이 다 들어갈 때까지 기다린다(저장하기 전에) */
   const settled = () => adding.current;
 
-  return { pick, removePhoto, split, setCrop, settled };
+  /** 사진을 넣는 중인지 */
+  const isAdding = () => queued.current > 0;
+  return { pick, removePhoto, split, setCrop, settled, isAdding };
 }
 export type Photos = ReturnType<typeof usePhotos>;
