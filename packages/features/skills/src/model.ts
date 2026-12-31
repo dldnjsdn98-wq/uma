@@ -208,6 +208,12 @@ export function filterRows(rows: readonly SkillRow[], f: RowFilters): SkillRow[]
   return sortSkills(out, f.sort);
 }
 
+/** 붙잡아 둔 순서(id)대로 지금의 행을 준다. 그 사이 필터에서 벗어난 행도 남긴다(D475) */
+export function keepOrder(rows: readonly SkillRow[], ids: readonly string[]): SkillRow[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 export interface SourceLink {
   label: string;
   url: string;
