@@ -1246,6 +1246,49 @@ describe('pipeline', () => {
     return { seen, closed, errors: p.stats.errors };
   };
 
+  it('읽은 것을 잊으라고 하면 연결은 두고 같은 화면을 처음부터 다시 읽는다. 남기라고 한 인식기는 그대로다(D480)', async () => {
+    const registry = createRecognizerRegistry();
+    /** 한 번 낸 것은 다시 내지 않는 인식기. 몇 번째로 만든 것인지 낸다 */
+    const once = (id: string) => {
+      let made = 0;
+      registry.register(id, () => {
+        const n = ++made;
+        let told = false;
+        return {
+          id,
+          kinds: ['support-list'],
+          recognize: async (f) => {
+            await tick(1);
+            // 읽는 사이 잊었다: 이 프레임에서 옛 인식기가 낸 것은 버려져야 한다
+            const now = id === 'list' && f.index === 1;
+            if (now) p.forget(['kept']);
+            if (told && !now) return [];
+            told = true;
+            return [{ type: 'list-end', at: f.index * 10 + n, target: 'cards' }];
+          },
+        };
+      });
+    };
+    once('list');
+    once('kept');
+    const events: RecognitionEvent[] = [];
+    const p: CapturePipeline = createCapturePipeline({
+      source: bitmaps(4).source,
+      analyzer: oneKind('p', [], 'support-list'),
+      profiles: [],
+      registry,
+      sampler: { skipSimilar: false },
+      onEvent: (e) => events.push(e),
+    });
+    await p.run();
+    const ends = events.flatMap((e) => (e.type === 'list-end' ? [e.at] : []));
+    // 두 인식기가 첫 프레임에 한 번씩, 그 뒤로는 새로 만든 'list'만 셋째 프레임에 한 번
+    expect(ends).toEqual([1, 1, 22]);
+    // 다시 읽을 때 화면을 다시 알린다
+    expect(events.filter((e) => e.type === 'screen')).toHaveLength(2);
+    expect(p.stats.processed).toBe(4);
+  });
+
   it('미리보기를 만드는 사이 끊으면 그 프레임을 분석하지 않고 닫는다(D436)', async () => {
     const r = await previewing('android', (p, i) => i === 1 && p.stop());
     expect(r.seen).toEqual([0]);

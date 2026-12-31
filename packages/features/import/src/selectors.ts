@@ -17,6 +17,7 @@ import {
   screenKind,
   session,
   summary,
+  viewing,
 } from './live-state.ts';
 import { catalog } from './catalog.ts';
 import { ownFactors } from './live-review.ts';
@@ -50,10 +51,18 @@ const own = computed<LiveOwn | null>(() => {
   const x = ownFactors(live.value);
   const done = undoable();
   if (!x && !done.length) return null;
-  const cards = x?.cards.length ? x.cards : done.map((y) => y.cardId);
-  const id = cards.length === 1 ? cards[0] : null;
-  const name = (id && catalog.value?.byId.cards.get(id)?.label) || null;
-  return { name, ready: x?.ready ?? 0, check: x?.check ?? 0, ...(done.length && { saved: true }) };
+  // 저장 단추가 저장할 개체들. 저장할 것이 없으면 방금 저장한(되돌릴 수 있는) 개체들
+  const people = x?.ready || !done.length ? (x?.people ?? []) : done;
+  // 여럿이면 마지막으로 본 본인을 앞세우고 나머지는 수로 알린다(D467)
+  const lead = people.find((p) => p.person === viewing.value) ?? people.at(-1);
+  const name = (lead?.cardId && catalog.value?.byId.cards.get(lead.cardId)?.label) || null;
+  return {
+    name,
+    ...(people.length > 1 && { others: people.length - 1 }),
+    ready: x?.ready ?? 0,
+    check: x?.check ?? 0,
+    ...(done.length && { saved: true }),
+  };
 });
 
 /**

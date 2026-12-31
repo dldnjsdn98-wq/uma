@@ -183,7 +183,9 @@ function OwnFactors(props: {
   const ready = own?.ready ?? 0;
   const canUndo = own?.saved === true;
   const last = o?.id ?? 0;
-  const key = [last, own?.name, ready, own?.check].join();
+  const others = own?.others ?? 0;
+  // 여럿이면 어느 개체를 보느냐에 따라 앞세우는 이름이 바뀐다: 닫은 제안이 그것만으로 다시 나오지 않게 한다
+  const key = [last, others || own?.name, ready, own?.check].join();
   const [closedOffer, setClosedOffer] = useState<string | null>(null);
   const [closedResult, setClosedResult] = useState<number | null>(null);
   /** 누른 단추와 그때의 결과 번호. 번호가 바뀌면 답이 온 것이다 */
@@ -238,9 +240,16 @@ function OwnFactors(props: {
             </span>
           )}
           {(ready > 0 || !text?.badge) && (
-            <span class="android-import__name">{own?.name ?? M.own}</span>
+            <span class="android-import__name">
+              {own?.name ?? (others ? M.people(others + 1) : M.own)}
+            </span>
           )}
-          {ready > 0 && <span class="uma-num">{M.lines(ready)}</span>}
+          {(ready > 0 || !text?.badge) && own?.name && others > 0 && (
+            <span class="uma-num">{M.others(others)}</span>
+          )}
+          {ready > 0 && (
+            <span class="uma-num">{own?.name || others ? M.lines(ready) : M.count(ready)}</span>
+          )}
         </div>
         <div class="android-import__side">
           {canUndo && !saving && (

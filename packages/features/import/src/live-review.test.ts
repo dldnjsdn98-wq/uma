@@ -342,7 +342,11 @@ describe('인자를 사람마다 묶기', () => {
   it('버블에는 저장할 본인 인자와, 확실하지 않아 빠지는 줄을 센다', () => {
     expect(ownFactors(emptyLive())).toBeNull();
     // 본인 둘은 저장되고, 누구 것인지 모르는 줄은 확인할 것이다
-    expect(ownFactors(list())).toEqual({ cards: ['111601'], ready: 2, check: 1 });
+    expect(ownFactors(list())).toEqual({
+      people: [{ person: '1.0', cardId: '111601' }],
+      ready: 2,
+      check: 1,
+    });
     // 담은 계승 근원은 세지 않는다
     expect(ownFactors(includePerson(list(), '1.1', true))!.ready).toBe(2);
     expect(ownFactors(includePerson(list(), '2.u', true))).toMatchObject({ ready: 3, check: 0 });
