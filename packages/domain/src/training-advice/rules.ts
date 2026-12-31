@@ -21,6 +21,7 @@ import {
   within,
 } from './limits.ts';
 import { purchaseLower, type BudgetSkills } from '../budget/index.ts';
+import { statRoom } from './caps.ts';
 import { comingStat } from './fixed.ts';
 import { skillBonusFor } from './skill-bonus.ts';
 import { styleOf } from './scenario.ts';
@@ -46,6 +47,9 @@ export const raceOnly = ({ turn, menus }: AdviceInput) =>
   turn?.turnsLeft === 0 || (turn?.turn === DEBUT_TURN && !menus?.length);
 /** 쉬거나 외출할 수 있는 턴 */
 const restTurn = (i: AdviceInput) => (styleOf(i.scenarioId)?.refill ? null : freeTurn(i));
+
+/** 고를 수 있는 턴에 [양호실]이 켜져 있음 */
+export const infirmaryLit = (i: AdviceInput) => freeTurn(i)?.infirmary === true;
 
 /** 체력이 낮아 훈련이 실패할 수 있으면 그 체력 */
 export function lowEnergy(i: AdviceInput): number | null {
@@ -83,8 +87,8 @@ export const usesTargets = (
 ): boolean => !i.factorRun && !!i.targetStats && !!i.runnerCardId && i.trainee === i.runnerCardId;
 
 /**
- * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 내고, 앞으로 꼭 들어올 것(`comingStat`)은 뺀다. 목표의 주자를 키울
- * 때만 쓰고 인자작에는 쓰지 않는다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 null
+ * 공략의 목표에 모자란 스탯(많이 모자란 순). 목표 스탯은 끝날 때의 값이라 모자란 양과 순서만 내고, 앞으로 꼭 들어올 것(`comingStat`)은 뺀다. 목표가
+ * 상한보다 높으면 상한까지만 모자란 것으로 센다(T31). 목표의 주자를 키울 때만 쓰고 인자작에는 쓰지 않는다. 목표가 있는 스탯을 하나라도 못 읽었으면 순서를 알 수 없어 null
  */
 export function shortfalls(
   i: Pick<AdviceInput, 'turn' | 'targetStats' | 'runnerCardId' | 'trainee' | 'factorRun'> & {
@@ -93,14 +97,17 @@ export function shortfalls(
 ): StatGap[] | null {
   if (!i.turn || !i.targetStats || !usesTargets(i)) return null;
   const gaps: StatGap[] = [];
+  const room = statRoom(i.turn);
   for (const [k, stat] of STAT_KEYS.entries()) {
     const target = i.targetStats[stat];
     if (target == null) continue;
     const value = i.turn.stats[k];
     if (value == null) return null;
-    const coming = comingStat(i.scenarioId, i.turn.turn, target);
-    const gap = target - value - coming;
-    if (gap > 0) gaps.push({ stat, value, target, gap, coming });
+    const cap = room[k] == null ? Infinity : value + room[k];
+    const until = Math.min(target, cap);
+    const coming = comingStat(i.scenarioId, i.turn.turn, until);
+    const gap = until - value - coming;
+    if (gap > 0) gaps.push({ stat, value, target, gap, coming, ...(cap < target ? { cap } : {}) });
   }
   return gaps.sort((a, b) => b.gap - a.gap);
 }

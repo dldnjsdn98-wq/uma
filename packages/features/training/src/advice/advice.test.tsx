@@ -18,6 +18,7 @@ import cm40 from '../../../../data/generated/guides/cm40/campaign.json';
 import { cover, eventHeld, stalled, watchFrame } from '../frame-watch.ts';
 import { m } from '../messages.ts';
 import { OverlayView } from '../Overlay.tsx';
+import { CompareTable } from './CompareTable.tsx';
 import { isOverlaySnapshot, type OverlaySnapshot } from '../overlay-model.ts';
 import type * as StateNs from '../state.ts';
 import type * as AdviceNs from './advice-state.ts';
@@ -798,6 +799,27 @@ describe('훈련 비교(2단계): 실기기 캡처의 정답 값', () => {
       ['pick', '지능'],
       ['alt', '휴식'],
     ]);
+  });
+  it('상한에 걸려 다 오르지 않는 수에 줄을 긋고, 적힌 수는 그대로 둔다(T31)', () => {
+    press('b', 'speed', 'wit');
+    const [speed] = A.compareNow.value!.rows;
+    const table = () => {
+      cleanup();
+      render(<CompareTable compare={A.compareNow.value!} />);
+      return [...document.querySelectorAll('s')].map((x) => x.textContent);
+    };
+    expect(table()).toEqual([]);
+    const { stats } = latestTurn(S.state.value)!;
+    readHud(
+      { dateText: null, energy: 100, stats, statCaps: [stats[0], 1200, 1200, 1200, 1200] },
+      2,
+    );
+    const gains = speed!.status === 'read' ? speed!.gains : [];
+    expect(A.compareNow.value!.rows[0]).toMatchObject({ gains });
+    expect(table()[0]).toBe(String(gains[0]));
+    expect(screen.getAllByText(m.advice.compare.capped, { exact: false }).length).toBeGreaterThan(
+      0,
+    );
   });
   it('목표의 주자가 아니면 상승량과 실패율만 보인다', () => {
     S.editDeck({ trainee: '100101' });

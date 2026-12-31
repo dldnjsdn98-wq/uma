@@ -10,6 +10,7 @@ import {
   scenarioPlan,
   shortfalls,
   specialReady,
+  statRoom,
   trainingAdvice,
   type AdviceGroup,
   type AdviceInput,
@@ -166,7 +167,7 @@ export const compareNow = computed(() => {
   if (!i?.turn || adviceOff.value.has('compare')) return null;
   const ready = !adviceOff.value.has('scenario') && specialReady(i);
   const special = i.specialGains ?? (ready ? 'ready' : null);
-  const c = compareTrainings(menuReads.value, shortfalls(i), special);
+  const c = compareTrainings(menuReads.value, shortfalls(i), special, statRoom(i.turn));
   return c && markComparison(c, i, adviceOff.value);
 });
 

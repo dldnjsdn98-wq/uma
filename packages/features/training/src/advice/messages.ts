@@ -17,8 +17,8 @@ const BONUS_KIND = {
   skillPt: '스킬 Pt 보너스',
 } satisfies Record<SupportSkillBonus['bonus']['kind'], string>;
 
-/** 이름 + 이·가. 추천하는 행동과 스탯에 쓴다: 근성, 지능, 훈련, 휴식, 외출, 섬 특훈, 후보 1만 받침이 있다 */
-const subject = (name: string) => name + (/[성능련식출훈1]$/.test(name) ? '이' : '가');
+/** 이름 + 이·가. 추천하는 행동과 스탯에 쓴다: 근성, 지능, 훈련, 휴식, 외출, 섬 특훈, 양호실, 후보 1만 받침이 있다 */
+const subject = (name: string) => name + (/[성능련식출훈실1]$/.test(name) ? '이' : '가');
 /** 스탯 이름 + 을·를 */
 const object = (stat: string) => stat + (/[성능탯]$/.test(stat) ? '을' : '를');
 const n = (v: number) => v.toLocaleString('ko-KR');
@@ -187,6 +187,12 @@ export const advice = {
     help: '섬 특훈은 실패하지 않고 체력도 쓰지 않아요. 특훈권은 시니어 6월 평가회까지 한 장만 가질 수 있어요',
     hint: '힌트 표시가 떴어요',
   },
+  /** 육성 메인의 [양호실]이 켜짐. 어떤 상태 이상인지는 말하지 않는다 */
+  infirmary: {
+    title: '양호실',
+    lit: '켜져 있어 상태 이상을 고칠 수 있어요',
+    help: '공략은 되도록 빨리 고치라고 하지만 두어도 되는 것도 있어요. 어떤 상태 이상인지는 읽지 못해요',
+  },
   press: {
     title: (stats: string) => `${stats} 눌러 보기`,
     /** 추천 옆에 붙는다 */
@@ -286,8 +292,8 @@ export const advice = {
     title: (stat: string) => `${subject(stat)} 가장 모자라요`,
     reason: (gap: number) => `${n(gap)} 남았어요`,
     next: (stat: string) => `. 다음은 ${stat}`,
-    help: (target: number, coming: number) =>
-      `공략의 목표(${n(target)})와 견줬어요. 육성이 끝날 때의 값이에요${coming ? `. 평가회처럼 정해진 이벤트로 들어올 ${n(coming)} 이상은 뺐어요` : ''}`,
+    help: (target: number, coming: number, cap?: number) =>
+      `공략의 목표(${n(target)})와 견줬어요. 육성이 끝날 때의 값이에요${coming ? `. 평가회처럼 정해진 이벤트로 들어올 ${n(coming)} 이상은 뺐어요` : ''}${cap == null ? '' : `. 스탯의 상한이 ${n(cap)}이라 거기까지만 셌어요`}`,
   },
   buySkills: {
     title: '스킬 구입 확인',
@@ -402,6 +408,9 @@ export const advice = {
     bondUnknown: '우정 모름',
     friendshipUnknown: '우정 훈련인지 모름',
     hint: '힌트',
+    /** 줄을 그은 칸의 뜻: ⓘ와, 화면 낭독기가 칸마다 읽는 말 */
+    cappedHelp: '줄을 그은 수는 스탯이 상한에 닿아 다 오르지 않아요',
+    capped: '상한에 걸림',
     fillHelp: '목표 칸은 공략의 목표에 모자란 스탯을 채우는 양이에요',
   },
   more: (first: string, rest: number) => (rest > 0 ? `${first} 외 ${rest}개` : first),

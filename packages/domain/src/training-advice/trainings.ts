@@ -5,6 +5,7 @@
 import type { StatName } from '../training/index.ts';
 import { bondCount, friendshipCount, friendshipMore, friendshipOf } from './bond.ts';
 import { isRead, type TrainingComparison, type TrainingMarks } from './compare.ts';
+import { overCap, statRoom } from './caps.ts';
 import { comingPt } from './fixed.ts';
 import { deckKeyHints, hintedTrainings, hintReason, hintUnread } from './hint.ts';
 import { BOND_MIN, LAST_CAMP_TURNS, SAFE_FAIL } from './limits.ts';
@@ -65,6 +66,7 @@ export function trainingFacts(
   const unread = !off.has('stats') && !short && usesTargets(i);
   const needPt = i.factorRun ? (gap ?? 0) : unread ? null : gap || null;
   const lastCampFail = (!off.has('scenario') && styleOf(i.scenarioId)?.lastCampFail) || SAFE_FAIL;
+  const room = statRoom(i.turn);
   const facts = STAT_KEYS.flatMap((stat): TrainingFacts[] => {
     const read = k.menus.find((r) => r.selected === stat);
     if (!read) return [];
@@ -93,6 +95,7 @@ export function trainingFacts(
         : k.hinted.includes(stat) || (hintUnread(k.menus, stat) ? null : false),
       gain: isRead(read.gains) ? read.gains.reduce((sum, g) => sum + g, 0) : null,
     };
+    const over = overCap(read.gains, room).reduce((sum, x) => sum + x, 0);
     const unknown: TrainingPoint[] = [];
     const miss = (p: TrainingPoint, yes: boolean) => yes && unknown.push(p);
     miss('fail', read.failRate == null);
@@ -127,6 +130,7 @@ export function trainingFacts(
             ? lastCampFail
             : SAFE_FAIL,
         shown,
+        ...(over ? { overCap: over } : {}),
         unknown,
       },
     ];

@@ -5,6 +5,8 @@
  * - [트레이닝] 인벤 「트레이닝 A to Z」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265601
  * - [휴식] 인벤 「우마무스메 휴식과 외출」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265596
  * - [실패율] 인벤 282510 https://uma.inven.co.kr/dataninfo/guide/?bidx=282510 (2026-12-25 확인)
+ * - [컨디션] 인벤 「컨디션의 종류」 https://uma.inven.co.kr/dataninfo/guide/?bidx=265592 (2026-12-31 확인) "양호실에 방문하여 빨리
+ *   제거하는 것이 필요합니다". 두어도 되는 것과 양호실에서 낫지 않는 것도 있다고 한다. 휴식이나 훈련과의 앞뒤는 적혀 있지 않다
  * - [개선문] 인벤 「개선문 시나리오 공략」 https://uma.inven.co.kr/dataninfo/guide/?bidx=301688
  * - [일정] 인벤 「URA 주요 스케줄 표」 https://uma.inven.co.kr/dataninfo/guide/?bidx=274906 (2026-12-25 확인)
  * - [원정] GameTora 「Project L'Arc」 https://gametora.com/umamusume/project-larc

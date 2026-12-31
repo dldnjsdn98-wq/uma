@@ -10,6 +10,7 @@ import { CAMP_READY_ENERGY, FAIL_ENERGY, inCampMonths, RECOVER_REST_TURN } from 
 import {
   campReady,
   freeTurn,
+  infirmaryLit,
   isLowMood,
   lowEnergy,
   lowMood,
@@ -84,15 +85,20 @@ const covers = (a: TrainingFacts, b: TrainingFacts, points: readonly TrainingPoi
   // 둘 다 읽었는데 값이 없는 것은 목표를 쓸 수 없는 때의 채우는 양뿐이다
   points.every((p) => (valueOf(a, p, points) ?? 0) >= (valueOf(b, p, points) ?? 0));
 
-/** 화면의 표에서도 a가 b보다 못한 점이 하나도 없음. 못 읽은 칸이 있으면 그렇다고 하지 않는다 */
+/** 스탯 상승의 합. 상한에 걸려 오르지 않는 양은 뺀다 */
+const gainOf = ({ shown, overCap = 0 }: TrainingFacts) =>
+  shown.gain == null ? null : shown.gain - overCap;
+
+/** 화면의 표에서도, 상한까지만 세도 a가 b보다 못한 점이 하나도 없음. 못 읽은 칸이 있으면 그렇다고 하지 않는다 */
 const looksBetter = (a: TrainingFacts, b: TrainingFacts) => {
-  const cells = ({ shown: s, skillPt, failRate }: TrainingFacts) => [
-    s.friends,
-    s.bond,
-    s.mark == null ? null : Number(s.mark),
-    s.gain,
-    skillPt,
-    failRate == null ? null : -failRate,
+  const cells = (f: TrainingFacts) => [
+    f.shown.friends,
+    f.shown.bond,
+    f.shown.mark == null ? null : Number(f.shown.mark),
+    f.shown.gain,
+    gainOf(f),
+    f.skillPt,
+    f.failRate == null ? null : -f.failRate,
   ];
   const [x, y] = [cells(a), cells(b)];
   return x.every((v, k) => v != null && y[k] != null && v >= y[k]);
@@ -205,9 +211,9 @@ function factorLine(pressed: readonly TurnChoice[], press: readonly Press[]): Tu
   ];
 }
 
-/** 우정이 1명뿐인 p보다 스탯이 뚜렷이 더 오르고 다른 점도 못하지 않으면 더 오르는 양(시나리오 규칙). 하나라도 못 읽었으면 null */
+/** 우정이 1명뿐인 p보다 스탯이 (상한까지만 세어) 뚜렷이 더 오르고 다른 점도 못하지 않으면 더 오르는 양(시나리오 규칙). 하나라도 못 읽었으면 null */
 function outgains(f: TrainingFacts, p: TrainingFacts, min: number): number | null {
-  const by = (f.shown.gain ?? NaN) - (p.shown.gain ?? NaN);
+  const by = (gainOf(f) ?? NaN) - (gainOf(p) ?? NaN);
   if (!(by >= min) || p.friends !== 1 || p.unknown.includes('friendship')) return null;
   if (f.skillPt == null || p.skillPt == null || f.skillPt < p.skillPt) return null;
   if (!isSafe(f) || p.failRate == null || p.plan != null || p.bond > f.bond) return null;
@@ -660,6 +666,32 @@ function withLate(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
   return { pick, alt: lined.late };
 }
 
+/**
+ * [양호실]이 켜져 있으면 대안으로 둔다(T31). 공략은 빨리 고치라고 하지만([컨디션]) 휴식·우정 훈련·섬 특훈과의 앞뒤는 말하지 않는다.
+ * 이번에 놓치면 안 되는 대안과 이번 턴의 공략은 그대로 둔다: 양호실은 다음 턴에도 켜져 있다. 눌러 보기가 추천이면 대안이 실제로
+ * 할 행동이다
+ */
+function withInfirmary(
+  i: AdviceInput,
+  off: ReadonlySet<AdviceGroup>,
+  lined: LineUp,
+  base: TurnAdvice,
+): TurnAdvice {
+  const { pick, alt } = base;
+  if (off.has('condition') || !infirmaryLit(i)) return base;
+  if (alt && (!pick || pick.kind === 'press' || alt.gimmick || keepsFrom(i, lined, base)))
+    return base;
+  return { pick, alt: { kind: 'infirmary', why: 'lit' } };
+}
+
+/** 다섯 훈련을 모두 읽었는데도 추천할 것이 없으면 양호실이 추천이다 */
+function infirmaryFirst({ facts }: LineUp, advice: TurnAdvice): TurnAdvice {
+  const all = facts.length === STAT_KEYS.length && facts.every((f) => !f.unknown.length);
+  return !advice.pick && advice.alt?.kind === 'infirmary' && all
+    ? { pick: advice.alt, alt: null }
+    : advice;
+}
+
 /** 읽으면 바뀔 수 있는 훈련이 있으면 추천은 다시 눌러 보기, 대안은 읽은 것에서 고른 추천이다 */
 function withReread(i: AdviceInput, lined: LineUp, base: TurnAdvice): TurnAdvice {
   const { facts, trainings, rank, line, special } = lined;
@@ -700,6 +732,7 @@ function withTicket(
   const keep =
     alt?.kind === 'race' ||
     (alt?.kind === 'outing' && alt.why === 'save') ||
+    alt?.kind === 'infirmary' ||
     !!alt?.gimmick ||
     mustShow(i, lined, { pick, alt });
   if (special && wastes(pick) && !keep) return { pick, alt: special };
@@ -714,7 +747,11 @@ export function chooseTurn(i: AdviceInput, off: ReadonlySet<AdviceGroup>): TurnA
   // 레이스만 할 수 있는 날에는 고를 것이 없다
   if (raceOnly(i)) return { pick: null, alt: null };
   const lined = lineUp(i, off);
-  const { pick, alt } = withTicket(i, off, lined, withReread(i, lined, withEntry(i, off, lined)));
+  const first = withInfirmary(i, off, lined, withEntry(i, off, lined));
+  const { pick, alt } = infirmaryFirst(
+    lined,
+    withTicket(i, off, lined, withReread(i, lined, first)),
+  );
   const book = off.has('scenario') ? null : scenarioOuting(i);
   const ticket = off.has('scenario') ? null : scenarioRaceWastes(i);
   const tell = (c: TurnChoice | null) => {

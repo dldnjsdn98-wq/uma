@@ -37,6 +37,8 @@ export function actionName(a: TurnAction): string {
       return a.refill ? '체력을 채우는 외출' : '외출';
     case 'special':
       return '섬 특훈';
+    case 'infirmary':
+      return '양호실';
     case 'race': {
       const name = a.race ? raceName(a.race) : '출주표의 레이스';
       return `레이스 ${name}${a.entry ? ', 사용자가 출주표에 넣음' : ''}`;

@@ -19,7 +19,16 @@ export { STAT_KEYS };
 
 export type AdviceTurn = Pick<
   TurnSnapshot,
-  'turn' | 'turnsLeft' | 'stats' | 'skillPt' | 'mood' | 'energy' | 'goal' | 'islandMain'
+  | 'turn'
+  | 'turnsLeft'
+  | 'stats'
+  | 'skillPt'
+  | 'mood'
+  | 'energy'
+  | 'goal'
+  | 'islandMain'
+  | 'statCaps'
+  | 'infirmary'
 >;
 
 /** 훈련 메뉴에서 읽은 값 하나(인식 사건 `training-menu`의 값). 선택 칸은 없으면 '모름' */
@@ -118,10 +127,12 @@ export interface StatGap {
   gap: number;
   /** 평가회처럼 정해진 이벤트로 적어도 들어올 양 */
   coming: number;
+  /** 목표가 상한보다 높아 상한까지만 셌으면 그 상한 */
+  cap?: number;
 }
 
 /**
- * 켜고 끄는 단위(사용자 선택). condition = 휴식·합숙 전 회복·외출, race = 목표의 팬 수를 채우는 레이스, bond = 우정 훈련·우정 쌓기, hints = 훈련의 `!`,
+ * 켜고 끄는 단위(사용자 선택). condition = 휴식·합숙 전 회복·외출·양호실, race = 목표의 팬 수를 채우는 레이스, bond = 우정 훈련·우정 쌓기, hints = 훈련의 `!`,
  * scenario = 시나리오 값, stats = 모자란 스탯, skills = 스킬 구입, events = 남은 이벤트, compare = 훈련 비교 표
  */
 export const ADVICE_GROUPS = [
@@ -177,6 +188,8 @@ export interface TrainingFacts {
     /** 다섯 스탯의 상승 합 */
     gain: number | null;
   };
+  /** 스탯의 상한에 걸려 실제로는 오르지 않는 양의 합. 없거나 상한을 모르면 칸이 없다 */
+  overCap?: number;
   /** 못 읽었거나 덜 읽은 점. 이것이 있으면 모든 점에서 앞선다고 하지 않는다 */
   unknown: TrainingPoint[];
 }
@@ -346,6 +359,8 @@ type Action =
   | { kind: 'outing'; why: 'refill'; energy: number | null }
   /** 무인도: 건설 Pt를 올리지 않고 다음 턴의 섬 특훈을 기다림(대안에만) */
   | { kind: 'outing'; why: 'save' }
+  /** 육성 메인의 [양호실]이 켜져 있음. 어떤 상태 이상인지는 모른다 */
+  | { kind: 'infirmary'; why: 'lit' }
   | RaceChoice
   | EntryChoice
   /**

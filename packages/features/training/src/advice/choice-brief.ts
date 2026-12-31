@@ -30,6 +30,8 @@ export function choiceBrief(c: TurnChoice, factor = false): string[] {
         ...(c.builds ? [t.special.builds] : []),
         c.why === 'friendship' ? t.special.friendship(c.friends!) : t.special[c.why],
       ];
+    case 'infirmary':
+      return [t.infirmary];
     case 'press':
       // 여럿이면 이름의 목록과 섞여 보인다
       return c.stats.length > 1 ? [] : [t.press[c.why]];

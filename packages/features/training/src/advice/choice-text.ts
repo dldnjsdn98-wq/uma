@@ -357,6 +357,8 @@ function ownText(
               : t.special[c.why](c.friends!),
         help: [t.special.help, ...(c.hint ? [t.special.hint] : [])].join('. '),
       };
+    case 'infirmary':
+      return { title: t.infirmary.title, reason: t.infirmary.lit, help: t.infirmary.help };
     case 'press':
       if (c.why === 'reread')
         return {
