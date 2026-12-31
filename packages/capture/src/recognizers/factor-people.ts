@@ -32,8 +32,8 @@ export interface FactorSegment {
   id: number;
   /** 화면 위쪽 초상으로 알아본 본인의 카드 */
   owner: string | null;
-  /** 이 구간에서 위쪽 초상을 봤는지(누구인지 몰라도). 못 봤으면 그사이 다른 개체를 열었을 수 있다(D492) */
-  seen: boolean;
+  /** 이 구간에서 본 위쪽 초상의 번호(다른 초상이면 다른 수). 못 봤으면 null: 그사이 다른 개체를 열었을 수 있다(D492) */
+  portrait: number | null;
   /** 줄 간격 */
   pitch: number;
   starts: readonly PersonStart[];
@@ -63,7 +63,7 @@ const at = (row: number, column: number) => `${row}:${column}`;
 interface Part {
   segment: number;
   owner: string | null;
-  seen: boolean;
+  portrait: number | null;
   start: PersonStart | null;
   cells: Cells;
   cards: { key: string; row: number; column: 0 | 1 }[];
@@ -74,7 +74,7 @@ interface Part {
 interface Known {
   person: FactorPerson;
   owner: string | null;
-  seen: boolean;
+  portrait: number | null;
   cells: Cells;
   length: number | null;
 }
@@ -104,7 +104,7 @@ function partsOf(s: FactorSegment): Part[] {
     return {
       segment: s.id,
       owner: s.owner,
-      seen: s.seen,
+      portrait: s.portrait,
       start,
       cells,
       cards,
@@ -138,6 +138,14 @@ function compare(a: Known, p: Part, shift: number): { same: boolean | null; exac
 
 const conflicts = (a: string | null, b: string | null) => !!a && !!b && a !== b;
 
+type Portrait = Pick<Known, 'owner' | 'portrait'>;
+/** 위쪽 초상이 같은 사람인지. 어느 한쪽이라도 초상을 못 봤으면 모르므로 아니다 */
+const samePortrait = (a: Portrait, b: Portrait): boolean =>
+  !conflicts(a.owner, b.owner) &&
+  a.portrait !== null &&
+  b.portrait !== null &&
+  (a.portrait === b.portrait || (!!a.owner && a.owner === b.owner));
+
 /** 이 부분이 아는 사람의 목록에 이어지면 몇 줄 아래인지. 아니면 null */
 function shiftOnto(k: Known, p: Part): number | null {
   if (conflicts(k.owner, p.owner)) return null;
@@ -145,8 +153,8 @@ function shiftOnto(k: Known, p: Part): number | null {
     if (p.start.self !== (k.person.role === 'self') || k.person.role === 'unknown') return null;
     if (conflicts(k.person.cardId, p.start.cardId)) return null;
     const { same } = compare(k, p, 0);
-    // 본인은 한 화면에 하나라, 둘 다 초상을 봤으면 아직 겹친 칸이 모자라도 같은 사람으로 본다
-    return (same ?? (p.start.self && k.seen && p.seen)) ? 0 : null;
+    // 본인은 한 화면에 하나라, 초상이 같으면 아직 겹친 칸이 모자라도 같은 사람으로 본다
+    return (same ?? (p.start.self && samePortrait(k, p))) ? 0 : null;
   }
   const rows = [...k.cells.keys()].map((x) => Number(x.split(':')[0]));
   const height = Math.max(0, ...p.cards.map((c) => c.row)) + 1;
@@ -176,7 +184,7 @@ function absorb(k: Known, p: Part, shift: number): void {
   }
   if (p.length !== null) k.length ??= p.length + shift;
   k.owner ??= p.owner;
-  k.seen ||= p.seen;
+  k.portrait ??= p.portrait;
   // 본인의 카드는 위쪽 초상으로 안다. 처음에 가려졌다가 뒤에 알 수 있다
   const cardId = p.start?.cardId ?? (k.person.role === 'self' ? k.owner : null);
   if (cardId && !k.person.cardId) k.person = { ...k.person, cardId };
@@ -184,9 +192,8 @@ function absorb(k: Known, p: Part, shift: number): void {
 
 /** 그 구간을 볼 때 열려 있던 본인: 앞에서 가장 가까운 본인, 없으면 뒤에서. 초상이 다르면 다른 개체이고, 못 봤으면 모른다 */
 function selfNear(placed: readonly { part: Part; to: Known }[], p: Part): string | undefined {
-  if (!p.seen) return undefined;
   const selves = placed
-    .filter((x) => x.part.start?.self && !conflicts(x.to.owner, p.owner))
+    .filter((x) => x.part.start?.self && samePortrait(x.to, p))
     .map((x) => ({ id: x.to.person.id, segment: x.part.segment }))
     .sort((a, b) => a.segment - b.segment);
   const near = selves.findLast((x) => x.segment <= p.segment) ?? selves[0];
@@ -215,7 +222,7 @@ export function resolvePeople(segments: readonly FactorSegment[]): Map<string, F
     const k: Known = {
       person: { id, role, cardId },
       owner: p.owner,
-      seen: p.seen,
+      portrait: p.portrait,
       cells: new Map(),
       length: null,
     };

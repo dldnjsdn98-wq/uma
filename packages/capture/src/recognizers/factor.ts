@@ -304,7 +304,7 @@ function createPeopleReader() {
   interface Segment {
     id: number;
     owner: string | null;
-    seen: boolean;
+    portrait: number | null;
     pitch: number;
     starts: Start[];
     tracks: () => { key: string; x: number; y: number; data: FactorTrack }[];
@@ -316,13 +316,15 @@ function createPeopleReader() {
   let cur: Segment | null = null;
   let last = '';
   return {
-    /** 다른 개체를 열었으면 true */
-    changed: (frame: AnalyzedFrame, ctx: RecognizerContext, list: Rect) =>
-      watch.look(frame, ctx, list),
+    /** 다른 개체를 열었으면 true. 초상을 아직 못 본 구간이면 이제야 그 구간의 초상을 본 것이다 */
+    async changed(frame: AnalyzedFrame, ctx: RecognizerContext, list: Rect): Promise<boolean> {
+      const other = await watch.look(frame, ctx, list);
+      return other && cur?.portrait !== null;
+    },
     open(id: number, tracks: Segment['tracks']) {
       // 줄을 하나도 못 본 구간은 남기지 않는다
       if (cur && !cur.tracks().length) segments.pop();
-      cur = { id, owner: null, seen: false, pitch: 1, starts: [], tracks, middle: 0 };
+      cur = { id, owner: null, portrait: null, pitch: 1, starts: [], tracks, middle: 0 };
       segments.push(cur);
     },
     /** 이 프레임에서 사람의 첫 줄을 찾는다. offset = 프레임 y를 구간의 y로 바꾸는 값 */
@@ -337,7 +339,7 @@ function createPeopleReader() {
       // 초상을 못 봤으면 이 구간에서 앞서 안 것을 둔다(새 구간이면 모름)
       if (watch.cardId !== undefined) {
         seg.owner = watch.cardId;
-        seg.seen = true;
+        seg.portrait = watch.portrait;
       }
       seg.pitch = FACTOR_PITCH * list.width;
       seg.middle = list.x + list.width / 2;
@@ -366,7 +368,7 @@ function createPeopleReader() {
       const input: FactorSegment[] = segments.map((g) => ({
         id: g.id,
         owner: g.owner,
-        seen: g.seen,
+        portrait: g.portrait,
         pitch: g.pitch,
         starts: g.starts.map(({ id, y, self, cardId }) => ({ id, y, self, cardId })),
         cards: g.tracks().map((t) => {
@@ -432,7 +434,10 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
     y: card.center.y - list.y + offset,
   });
 
-  /** 옮긴 자리의 카드가 앞에서 본 카드와 다른지: 견준 이름의 절반 넘게 같아야 같은 목록이다. 견줄 카드가 없으면 다르다고 본다 */
+  /**
+   * 옮긴 자리의 카드가 앞에서 본 카드와 다른지. 이름 그림과 별을 견준다. 하나만 어긋난 것은 잘못 본 것일 수 있어 넘기고,
+   * 둘부터는 어긋난 것보다 같은 것이 많아야 같은 목록이다. 같은 카드가 하나도 없으면 다르다고 본다
+   */
   const otherList = async (
     frame: AnalyzedFrame,
     ctx: RecognizerContext,
@@ -441,14 +446,16 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
   ): Promise<boolean> => {
     let [same, other] = [0, 0];
     for (const card of cards) {
-      const before = tracker.find(place(card, list))?.data.thumb;
-      if (!before || covered(frame, card.name) || covered(frame, card.band)) continue;
+      const track = tracker.find(place(card, list))?.data;
+      if (!track?.thumb || covered(frame, card.name) || covered(frame, card.band)) continue;
       const now = await cropThumb(ctx, frame.info.id, card);
       if (!now) continue;
-      if (sameName(before, now, card.name.height / card.name.width)) same++;
+      const stars = majorityVote(track.stars).value;
+      const otherStars = !!stars && !!card.stars && stars !== card.stars;
+      if (!otherStars && sameName(track.thumb, now, card.name.height / card.name.width)) same++;
       else other++;
     }
-    return same <= other;
+    return !same || (other > 1 && same <= other);
   };
 
   return {

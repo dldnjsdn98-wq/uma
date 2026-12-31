@@ -94,10 +94,16 @@ export function createOwnerWatch() {
   let cardId: string | null = null;
   /** 이 프레임에서 초상을 봤는지 */
   let seen = false;
+  /** 지금까지 본 초상의 수. 다른 화면에 다녀온 뒤에는 같은 초상도 다시 센다 */
+  let portrait = 0;
   return {
     /** 이 프레임의 초상으로 아는 카드(모르면 null). 가려서 초상을 못 봤으면 undefined: 앞 개체의 것일 수 있다(D405) */
     get cardId(): string | null | undefined {
       return seen ? cardId : undefined;
+    },
+    /** 이 프레임에서 본 초상의 번호. 못 봤으면 null */
+    get portrait(): number | null {
+      return seen ? portrait : null;
     },
     /** 다른 개체를 열었으면 true */
     async look(frame: AnalyzedFrame, ctx: RecognizerContext, list: Rect): Promise<boolean> {
@@ -120,6 +126,7 @@ export function createOwnerWatch() {
       const changed = !!sig && signatureDiff(now, sig) > OWNER_CHANGED;
       if (!sig || changed) {
         sig = now;
+        portrait++;
         tries = 0;
         cardId = null;
       }

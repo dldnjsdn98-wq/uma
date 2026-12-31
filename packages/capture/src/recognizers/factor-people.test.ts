@@ -23,7 +23,7 @@ function seen(id: number, from: number, to: number, o: Partial<FactorSegment> = 
   return {
     id,
     owner: '111601',
-    seen: true,
+    portrait: 1,
     pitch: PITCH,
     starts,
     cards: ALL.slice(from, to).flatMap((names, r) =>
@@ -141,10 +141,16 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
   });
 
   it('초상을 못 본 구간은 앞 본인에게 붙이지 않는다. 겹친 줄로만 잇는다(D492)', () => {
-    const hidden = { owner: null, seen: false };
+    const hidden = { owner: null, portrait: null };
     const lost = resolvePeople([seen(1, 0, 4), seen(3, 6, 9, hidden)]).get('s3:7:0')!.person;
     expect(lost).toMatchObject({ role: 'unknown', cardId: null });
     expect(lost.self).toBeUndefined();
+    // 초상이 다시 보이면 그때 붙인다. 다른 초상이면 누구인지 몰라도 앞 본인이 아니다
+    const later = (portrait: number) =>
+      resolvePeople([seen(1, 0, 4), seen(3, 6, 9, { owner: null, portrait })]).get('s3:7:0')!
+        .person;
+    expect(later(1).self).toBe('1.0');
+    expect(later(2).self).toBeUndefined();
     // 초록 띠가 보여도, 이름을 못 읽었으면 앞 본인으로 보지 않는다
     const s = seen(2, 0, 5, hidden);
     const blank = { ...s, cards: s.cards.map((c) => ({ ...c, name: null })) };

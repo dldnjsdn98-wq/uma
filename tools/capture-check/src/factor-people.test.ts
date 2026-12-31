@@ -254,15 +254,20 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
     const segments = (rows: Factor[]) => new Set(rows.map((f) => f.key.split(':')[1]));
 
     // 0.6: 줄의 모양과 간격이 같아 다른 사람의 목록이 스크롤로도 설명된다
-    it.each([0.53, 0.6])(
-      '다른 개체로 넘기면 새 구간이고, 앞 개체에 붙이지 않는다(패널 높이 %s)',
-      async (height) => {
+    it.each([
+      ['본인', 0, 0.53],
+      ['본인', 0, 0.6],
+      ['부모', 180, 0.53],
+      ['부모', 180, 0.6],
+    ])(
+      '%s의 줄을 보다 다른 개체로 넘기면 새 구간이고, 앞 개체에 붙이지 않는다(내린 거리 %d, 패널 높이 %s)',
+      async (_who, y, height) => {
         const next = await load('tablet/tablet_factor153_mid.jpg');
-        const at180 = scrolled(180);
+        const at = scrolled(y);
         const got = await covering(
           under(height),
-          [scrolled(0), ...slow(0, 180)],
-          [at180, at180, next, next, next],
+          [scrolled(0), ...slow(0, y)],
+          [at, at, next, next, next],
         );
         expect(segments(got)).toEqual(new Set(['s1', 's2']));
         const known = new Set([...SELF, ...REST.parent!].map((x) => normalizeFactorName(x.name)));
