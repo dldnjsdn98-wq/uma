@@ -122,6 +122,44 @@ describe('시험 캡처를 켠 채 나가면(D428)', () => {
   });
 });
 
+describe('시스템 뒤로 가기(D476)', () => {
+  const back = () => {
+    const e = new CustomEvent('uma:back', { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const show = (onBack?: () => void) => {
+    const stop = vi.fn(async () => {});
+    const bridge = {
+      device: { permissions: async () => ({ notifications: true, overlay: true }) },
+      overlay: { state: async () => ({ shown: false }) },
+      capture: { start: async () => ({ started: true }), stop },
+    } as unknown as AndroidBridge;
+    const onDone = vi.fn();
+    const view = render(<SetupScreen bridge={bridge} onDone={onDone} onBack={onBack} />);
+    return { stop, onDone, view };
+  };
+
+  it('설정에서 열었으면 시험 캡처를 끄고 닫는다', async () => {
+    const onBack = vi.fn();
+    const { stop, onDone, view } = show(onBack);
+    fireEvent.click(await screen.findByRole('button', { name: M.test }));
+    await screen.findByRole('button', { name: M.check });
+    expect(back()).toBe(true);
+    await vi.waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+    view.unmount();
+    expect(back()).toBe(false);
+  });
+
+  it('처음 켰을 때는 시스템에 맡긴다(앱이 뒤로 간다)', async () => {
+    show();
+    await screen.findByRole('button', { name: M.test });
+    expect(back()).toBe(false);
+  });
+});
+
 describe('필수와 권장', () => {
   const show = (p: { notifications: boolean; overlay: boolean; batteryUnrestricted: boolean }) => {
     const onDone = vi.fn();
