@@ -165,6 +165,9 @@ export function wireBubble(
     render();
   });
   effect(() => training.screen(liveScreen.value));
+  effect(() => {
+    if (!liveFound.value.running) training.reset();
+  });
 
   let collapseTimer: ReturnType<typeof setTimeout> | undefined;
   const alertEvent = () => {

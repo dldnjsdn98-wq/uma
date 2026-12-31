@@ -148,8 +148,13 @@ function CaptureRow({ bridge, trial }: { bridge: AndroidBridge; trial: MutableRe
   );
 }
 
-export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }) {
-  const { bridge } = props;
+export function SetupScreen(props: {
+  bridge: AndroidBridge;
+  onDone: () => void;
+  /** 시스템 뒤로 가기. 없으면(처음 켰을 때) 시스템에 맡긴다 */
+  onBack?: (() => void) | undefined;
+}) {
+  const { bridge, onBack } = props;
   const [perm, setPerm] = useState<AndroidPermissionStatus | null>(null);
   const [bubble, setBubble] = useState(false);
 
@@ -174,7 +179,22 @@ export function SetupScreen(props: { bridge: AndroidBridge; onDone: () => void }
     await bridge.capture.stop().catch(() => undefined);
   }, [bridge]);
   useEffect(() => () => void stopTrial(), [stopTrial]);
-  const openApp = () => (trial.current ? void stopTrial().then(props.onDone) : props.onDone());
+  /** 시험 캡처를 끄고 나간다. 꺼져 있으면 바로 */
+  const leave = useCallback(
+    (then: () => void) => (trial.current ? void stopTrial().then(then) : then()),
+    [stopTrial],
+  );
+  const openApp = () => leave(props.onDone);
+  useEffect(() => {
+    if (!onBack) return;
+    // MainActivity가 보낸다. 처리했다고 알리지 않으면 이전 주소로만 가고 화면은 그대로 남는다(D476)
+    const back = (e: Event) => {
+      e.preventDefault();
+      leave(onBack);
+    };
+    window.addEventListener('uma:back', back);
+    return () => window.removeEventListener('uma:back', back);
+  }, [onBack, leave]);
 
   const act = (fn: () => Promise<unknown>) => () => void fn().finally(refresh);
   const next = perm && nextRequired(perm);
