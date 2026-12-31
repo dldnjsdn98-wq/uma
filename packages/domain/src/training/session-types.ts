@@ -81,6 +81,10 @@ export type TrainingEntryBody =
       goal?: HudGoal;
       /** 무인도의 건설 Pt(D385). 메인에서만 읽는다. 못 읽었으면 없음 */
       islandMain?: IslandMain;
+      /** 스탯마다의 상한(T31). 못 읽은 칸은 null. 한 칸도 못 읽었거나 옛 기록이면 없음 */
+      statCaps?: (number | null)[];
+      /** [양호실]이 켜졌는지(T31). 메인에서만 읽는다. 모르면 없음 */
+      infirmary?: boolean;
       /** 칸별로 새로 읽어 같게 나온 횟수(인식 사건 그대로). 옛 기록에는 없다 */
       agree?: HudAgree;
     }
@@ -185,6 +189,10 @@ export interface TurnSnapshot {
   goal?: HudGoal;
   /** 이 턴의 메인에서 읽은 무인도의 건설 Pt. 앞 턴의 것을 이어 쓰지 않는다 */
   islandMain?: IslandMain;
+  /** 스탯마다의 상한(T31). 육성 중에 오르기만 하므로 못 읽은 칸은 앞 턴의 것을 이어 쓴다. 한 번도 못 읽었으면 없음 */
+  statCaps?: (number | null)[];
+  /** 이 턴의 메인에서 [양호실]이 켜져 있었는지. 앞 턴의 것을 이어 쓰지 않는다 */
+  infirmary?: boolean;
   at: number;
   /**
    * 이 턴에 읽지 못해(가려짐, 확인 전) 앞 턴의 값을 이어 온 칸(D350). 하나라도 있을 때만. 이 턴에 한 번 읽었으면 그 뒤에

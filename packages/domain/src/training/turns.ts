@@ -2,7 +2,7 @@
  * 턴별 스냅숏: HUD 인식을 턴에 적고(자릿수를 잃은 오독은 버림), 사용자가 고친 칸은 이후 HUD로 덮지 않는다.
  * `replay`가 기록 순서대로 부른다
  */
-import { mergeGoal, mergeIsland } from './hud-goal.ts';
+import { mergeCaps, mergeGoal, mergeInfirmary, mergeIsland } from './hud-goal.ts';
 import type { TrainingEntry, TurnSnapshot } from './session-types.ts';
 import { DEBUT_TURN, isBeforeDebut, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
 
@@ -175,6 +175,8 @@ export function turnTracker() {
   const weak = new Set<number>();
   /** 그중 남은 턴을 못 읽어 짐작한 줄 */
   let guessed: number | null = null;
+  /** 이 육성에서 읽은 스탯의 상한 */
+  let caps: (number | null)[] | undefined;
 
   /**
    * 스탯은 육성 안에서 크게 줄지 않는다: 직전에 아는 값의 60% 아래면 자릿수를 잃은 OCR로 보고 버린다(직전 값을 둔다)
@@ -322,6 +324,8 @@ export function turnTracker() {
       before && (lastTurn == null || lastTurn <= DEBUT_TURN)
         ? turnBeforeDebut(e, read)
         : (date?.turn ?? lastTurn ?? UNKNOWN_TURN);
+    // 턴이 되돌아갔으면 다른 육성을 이어 적는 것일 수 있다: 앞 육성의 상한을 쓰지 않는다
+    caps = mergeCaps(e.statCaps, lastTurn != null && turn < lastTurn ? undefined : caps).statCaps;
     if (turn !== UNKNOWN_TURN) lastTurn = turn;
     const prev = turns.get(turn);
     // 사용자가 고친 칸만 그대로(칸별). 오독 판정의 직전 값으로도 쓰지 않는다: 다음 턴의 맞는 값이 버려졌다(D241)
@@ -375,6 +379,8 @@ export function turnTracker() {
       energy: e.energy ?? prev?.energy ?? null,
       ...mergeGoal(e.goal, prev?.goal),
       ...mergeIsland(e.islandMain, prev?.islandMain),
+      ...(caps ? { statCaps: caps } : {}),
+      ...mergeInfirmary(e.infirmary, prev?.infirmary),
       at: e.at,
       ...(raceDay ? { raceDay: true as const } : {}),
       ...(carried.skillPt || carried.stats.includes(true) ? { carried } : {}),
@@ -394,6 +400,7 @@ export function turnTracker() {
       skillPt: null,
       mood: null,
       energy: null,
+      ...(caps && (lastTurn == null || e.turn >= lastTurn) ? { statCaps: caps } : {}),
       at: e.at,
       edited: false,
     };

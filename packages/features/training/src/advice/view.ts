@@ -55,7 +55,7 @@ export function adviceView(
         title: t.statGap.title(statName(a.first.stat)),
         reason:
           t.statGap.reason(a.first.gap) + (a.second ? t.statGap.next(statName(a.second.stat)) : ''),
-        help: t.statGap.help(a.first.target, a.first.coming),
+        help: t.statGap.help(a.first.target, a.first.coming, a.first.cap),
       };
     case 'buy-skills': {
       const b = t.buySkills;
@@ -109,6 +109,7 @@ const ICONS: Record<TurnChoice['kind'], IconName> = {
   race: 'trophy',
   press: 'search',
   special: 'star',
+  infirmary: 'activity',
   training: 'target',
 };
 

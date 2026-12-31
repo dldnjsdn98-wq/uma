@@ -150,6 +150,8 @@ describe('보내는 글', () => {
       - 우정 훈련은 스탯이 더 많이 오르고, 켜는 서포트가 많을수록 좋다.
       - 클래식 6월 후반까지는 우정 게이지가 덜 찬 서포트가 2명 이상 있는 훈련으로 우정을 쌓는다.
       - 힌트 표시는 힌트를 줄 수 있다는 뜻이다. 어느 스킬이 나올지는 알 수 없다.
+      - 스탯은 상한까지만 오른다. 훈련의 상승량 가운데 상한을 넘는 만큼은 받지 못한다. 상한에 닿은 스탯의 훈련도 우정 훈련, 힌트, 스킬 Pt 때문에 좋을 수 있다.
+      - 양호실은 켜져 있을 때만 고를 수 있는 행동에 있고 상태 이상을 고친다. 되도록 빨리 고치는 것이 좋지만 두어도 되는 것도 있다. 어떤 상태 이상인지는 모른다.
       - 레이스를 여러 턴 이어 나가면 의욕이나 스탯이 떨어질 수 있다. 해마다 12월 후반의 레이스는 괜찮다.
 
       # 육성 목적
@@ -252,6 +254,15 @@ describe('보내는 글', () => {
       8. 레이스 오카상(G1, 잔디 1600m)
       9. 레이스 뉴질랜드 트로피(G2, 잔디 1600m)"
     `);
+  });
+  it('읽은 상한과 켜진 양호실도 보낸다. 모르거나 꺼졌으면 적지 않는다(T31)', () => {
+    const i = advice();
+    const at = (x: Partial<AdviceTurn>) => ask({ ...i, turn: { ...i.turn!, ...x } })!.input;
+    const known = at({ statCaps: [1850, null, null, null, 1200], infirmary: true });
+    expect(known).toContain('\n스탯 상한: 스피드 1850, 지능 1200\n');
+    expect(known).toMatch(/\n\d+\. 양호실(\n|$)/);
+    for (const x of [{}, { statCaps: [null, null, null, null, null], infirmary: false }])
+      expect(at(x)).toBe(ask(i)!.input);
   });
   it('원문, 닉네임, 부모, 기록은 어디에도 없다', () => {
     for (const factorRun of [true, false]) {

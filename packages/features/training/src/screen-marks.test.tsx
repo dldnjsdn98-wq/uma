@@ -235,6 +235,16 @@ describe('추천을 게임 화면 위에 보이기(T26)', () => {
     expect(await seen()).toBe('추천: 휴식, 체력 30%');
   });
 
+  it('켜진 양호실은 추천이 없으면 대안이라고 적고, 있으면 까닭 뒤에 붙인다(T31)', async () => {
+    readHud({ infirmary: true });
+    expect(await seen()).toBe('대안: 양호실, 상태 이상');
+    expect(native.line?.detail).toBe(m.advice.infirmary.lit);
+    readHud({ infirmary: true, energy: 30 });
+    expect(await seen()).toBe('추천: 휴식, 체력 30%, 양호실도 켜짐');
+    readHud({ infirmary: false, energy: 30 });
+    expect(await seen()).toBe('추천: 휴식, 체력 30%');
+  });
+
   it('같은 추천이면 체력이 조금 다르게 읽혀도 글을 바꾸지 않는다. 많이 다르면 바꾼다', async () => {
     readHud({ energy: 35 });
     expect(await seen()).toBe('추천: 휴식, 체력 35%');

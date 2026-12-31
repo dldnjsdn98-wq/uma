@@ -27,6 +27,7 @@ function named(c: Exclude<TurnChoice, { kind: 'press' }>): string {
     case 'rest':
     case 'outing':
     case 'special':
+    case 'infirmary':
       return t[c.kind].title;
     case 'race': {
       const names = c.why === 'entry' ? (c.name ? [c.name] : []) : c.names;

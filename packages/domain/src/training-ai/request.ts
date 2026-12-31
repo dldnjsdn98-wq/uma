@@ -140,6 +140,10 @@ function turnLines(i: AdviceInput): string[] {
   const hints = (i.missing ?? [])
     .filter((x) => !x.gone && (i.factorRun || isKey(i, x.skillId)))
     .flatMap((x) => i.skills?.byId(x.skillId)?.name ?? []);
+  const caps = STAT_KEYS.flatMap((s, k): [StatName, number][] => {
+    const cap = t.statCaps?.[k];
+    return cap == null ? [] : [[s, cap]];
+  });
   const next = i.state.entries.find((e) => e.turn > t.turn);
   return [
     `시기: ${turnName(t.turn)}`,
@@ -148,6 +152,7 @@ function turnLines(i: AdviceInput): string[] {
     `체력: ${known(t.energy, (e) => `${e}%`)}`,
     `의욕: ${known(t.mood, (m) => MOOD_NAMES[m])}`,
     `스탯: ${statList(STAT_KEYS.map((s, k) => [s, t.stats[k] ?? null]))}`,
+    ...(caps.length ? [`스탯 상한: ${statList(caps)}`] : []),
     `스킬 Pt: ${known(t.skillPt, String)}`,
     ...(hints.length
       ? [

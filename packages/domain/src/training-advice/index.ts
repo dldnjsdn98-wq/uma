@@ -2,6 +2,7 @@
  * 추천 행동(TRN-13, T21): 육성 상태 + 목표 → 이번 턴의 추천과 대안. 순수 함수.
  * 고르는 순서는 `turn-choice.ts`, 근거는 `rules.ts`·`trainings.ts`·`race.ts`, 기준 숫자와 출처는 `limits.ts`
  */
+import { statRoom } from './caps.ts';
 import { compareTrainings } from './compare.ts';
 import { buyBeforeEnd, buySkills, keyEvents, shortfalls, statGap } from './rules.ts';
 import { scenarioDeadline, styleOf } from './scenario.ts';
@@ -10,6 +11,7 @@ import type { Advice, AdviceGroup, AdviceInput } from './types.ts';
 
 export { isKey, pointGap, shortfalls, usesTargets } from './rules.ts';
 export * from './actions.ts';
+export { statRoom } from './caps.ts';
 export * from './choice-bond.ts';
 export * from './compare.ts';
 export * from './inherit.ts';
@@ -79,7 +81,12 @@ export function trainingAdvice(
   // 비교 표가 목표 칸을 보이면 모자란 스탯은 그것이 대신한다
   const table = off.has('compare')
     ? null
-    : compareTrainings(input.menus ?? [], shortfalls(input), input.specialGains);
+    : compareTrainings(
+        input.menus ?? [],
+        shortfalls(input),
+        input.specialGains,
+        statRoom(input.turn),
+      );
   const filled = [...(table?.rows ?? []), ...(table?.special ? [table.special] : [])].some(
     (r) => r.status === 'read' && r.fill != null,
   );

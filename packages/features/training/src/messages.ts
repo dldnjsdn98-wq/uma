@@ -193,6 +193,9 @@ export const m = {
       refill: '원정 준비',
       save: '발전 Pt 아끼기',
       gimmick: '공략 추천',
+      infirmary: '상태 이상',
+      /** 대안이 양호실일 때 추천의 까닭 뒤에 */
+      infirmaryToo: '양호실도 켜짐',
       ticket: '특훈권 잃어요',
       later: '특훈은 다음에',
       ticketMaybe: '특훈권 주의',

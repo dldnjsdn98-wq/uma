@@ -41,6 +41,8 @@ export function entryFromRecognition(
           energy: e.energy,
           ...(e.goal ? { goal: e.goal } : {}),
           ...(e.islandMain ? { islandMain: e.islandMain } : {}),
+          ...(e.statCaps?.some((v) => v != null) ? { statCaps: [...e.statCaps] } : {}),
+          ...(e.infirmary != null ? { infirmary: e.infirmary } : {}),
           ...(e.agree ? { agree: e.agree } : {}),
         },
       };
