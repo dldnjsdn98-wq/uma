@@ -227,6 +227,76 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
     expect(names.length).toBeLessThanOrEqual(SELF.length + REST.parent!.length);
   }, 120_000);
 
+  describe('초상과 윗줄을 덮은 패널(D492)', () => {
+    /** 목록의 아래쪽 두세 줄만 남긴다 */
+    const under = (height: number): NormRect => [0.13, 0.17, 0.8, height];
+    const covering = async (panel: NormRect, open: Screen[], covered: Screen[]) => {
+      let shown: NormRect[] = [];
+      const r = await runFrames(
+        [
+          ...open.map((f) => async () => f),
+          ...covered.map((f) => async () => {
+            shown = [panel];
+            return paint(f, panel);
+          }),
+        ],
+        {
+          ocr,
+          factorNames,
+          profiles: loadScreenProfiles(),
+          sampler: { skipSimilar: false },
+          occlusions: () => shown,
+        },
+      );
+      expect(new Set(r.kinds)).toEqual(new Set(['factor-detail']));
+      return latest(r.events);
+    };
+    const segments = (rows: Factor[]) => new Set(rows.map((f) => f.key.split(':')[1]));
+
+    // 0.6: 줄의 모양과 간격이 같아 다른 사람의 목록이 스크롤로도 설명된다
+    it.each([
+      ['본인', 0, 0.53],
+      ['본인', 0, 0.6],
+      ['부모', 180, 0.53],
+      ['부모', 180, 0.6],
+    ])(
+      '%s의 줄을 보다 다른 개체로 넘기면 새 구간이고, 앞 개체에 붙이지 않는다(내린 거리 %d, 패널 높이 %s)',
+      async (_who, y, height) => {
+        const next = await load('tablet/tablet_factor153_mid.jpg');
+        const at = scrolled(y);
+        const got = await covering(
+          under(height),
+          [scrolled(0), ...slow(0, y)],
+          [at, at, next, next, next],
+        );
+        expect(segments(got)).toEqual(new Set(['s1', 's2']));
+        const known = new Set([...SELF, ...REST.parent!].map((x) => normalizeFactorName(x.name)));
+        const [before, after] = ['s1', 's2'].map((s) =>
+          got.filter((f) => f.key.includes(`:${s}:`)),
+        );
+        expect(
+          before!.map((f) => normalizeFactorName(f.name ?? '')).filter((n) => n && !known.has(n)),
+        ).toEqual([]);
+        expect(after!.length).toBeGreaterThanOrEqual(2);
+        for (const { owner } of after!) {
+          expect(owner).toMatchObject({ role: 'unknown', cardId: null });
+          expect(owner!.self).toBeUndefined();
+        }
+      },
+      120_000,
+    );
+
+    it('같은 개체를 스크롤만 하면 구간이 하나다', async () => {
+      const got = await covering(
+        under(0.53),
+        [scrolled(0), scrolled(0)],
+        [...slow(0, 540), rest, rest],
+      );
+      expect(segments(got)).toEqual(new Set(['s1']));
+      expect(got.filter((f) => f.owner!.role === 'unknown')).toEqual([]);
+    }, 120_000);
+  });
+
   it('중간부터 보면 본인의 줄은 모름으로 두고, 계승 근원은 가른다', async () => {
     const got = people((await run([rest, rest, rest])).events);
     expect(got.map((p) => [p.role, p.rows.length > 4]).sort()).toEqual([

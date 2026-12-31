@@ -35,6 +35,8 @@ interface Shot {
   entered?: boolean;
   /** 스크롤을 놓쳤다 */
   broken?: boolean;
+  /** 움직였고, 칸의 모양이 맞아 스크롤로 설명됐다 */
+  moved?: boolean;
 }
 
 /** 프레임을 차례로 보이고, 인자마다 마지막으로 정한 주인을 돌려준다 */
@@ -68,6 +70,17 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
       // 목록 위 끝에 걸친 자리는 초록 '인자' 띠, 그 위는 초상
       if (r.width === LIST.width)
         return image(40, 20, (y) => (y < 8 ? [140, 216, 40] : [250, 250, 250]));
+      // 카드 썸네일: 이름마다 다른 가로줄 무늬
+      const card = cards().findIndex(
+        (c) => c.name.y === r.y && c.name.x > r.x && c.name.x < r.x + 60,
+      );
+      if (card >= 0) {
+        const seed = [...shot.uma.names[card]!].reduce(
+          (n, c) => (n * 31 + c.charCodeAt(0)) % 9973,
+          7,
+        );
+        return image(120, 30, (y) => Array(3).fill((seed * (y + 1) * (y + 3)) % 251));
+      }
       return image(20, 20, (y) => Array(3).fill(shot.uma.face[y < 10 ? 0 : 1]));
     },
     match: async () => [{ hits: [{ id: shot.uma.card, count: 80 }] }],
@@ -96,7 +109,7 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
       area: { x: 0, y: 0, width: 500, height: 1000 },
       list: LIST,
       layout: { columns: 2 },
-      scroll: s.entered ? null : { dy: 0, ok: !s.broken, error: s.broken ? 60 : 0 },
+      scroll: s.entered ? null : { dy: 0, ok: !s.broken, error: s.broken ? 60 : s.moved ? 10 : 0 },
       occlusions: s.covered ? [BUBBLE] : [],
     } as unknown as FrameInfo;
     const frame: AnalyzedFrame = { index, at: index, info, kindChanged: !!s.entered };
@@ -145,5 +158,34 @@ describe('초상이 가려진 채 다른 개체를 열었을 때(D405)', () => {
       ...times(3, { uma: A, covered: true }),
     ]);
     expect(got.get('아리마 기념')).toMatchObject({ role: 'self', cardId: A.card });
+  });
+});
+
+describe('초상이 가려진 채 스크롤로 설명된 목록(D492)', () => {
+  const moved = { covered: true, moved: true };
+  /** A의 목록에서 앞의 n칸만 다른 이름인 화면 */
+  const differing = (n: number): Uma => ({
+    ...A,
+    names: A.names.map((name, i) => (i < n ? B.names[i]! : name)),
+  });
+  const after = async (uma: Uma) =>
+    watch([...times(3, { uma: A }, { entered: true }), ...times(3, { uma, covered: true }, moved)]);
+
+  it('이미 세 번 읽은 줄이라도 이름이 달라졌으면 다른 목록이다', async () => {
+    const got = await after(B);
+    expect(got.get('근성')).toMatchObject({ role: 'self', cardId: null });
+    expect(got.get('근성')!.id).not.toBe(got.get('스피드')!.id);
+  });
+
+  it('한 칸만 어긋난 것은 잘못 본 것으로 넘기고, 절반이 어긋나면 다른 목록이다', async () => {
+    expect((await after(differing(1))).has('근성')).toBe(false);
+    expect((await after(differing(2))).has('근성')).toBe(false);
+    expect((await after(differing(3))).has('근성')).toBe(true);
+  });
+
+  it('견줄 칸이 둘뿐이고 하나만 같으면 다른 목록이다: 같은 인자를 우연히 가졌을 수 있다', async () => {
+    const two = (names: string[]) => after({ ...A, names });
+    expect((await two([A.names[0]!, B.names[1]!])).has('마일')).toBe(true);
+    expect((await two(A.names.slice(0, 2))).size).toBe(A.names.length);
   });
 });
