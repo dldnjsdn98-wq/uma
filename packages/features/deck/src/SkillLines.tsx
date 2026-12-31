@@ -1,4 +1,5 @@
 /** 인자작 덱 탭의 목표 스킬 목록: 필수 상태, 못 얻는 스킬, 추가 후보 */
+import type { ComponentChildren } from 'preact';
 import type {
   RequiredSkillStatus,
   RequiredState,
@@ -23,17 +24,31 @@ interface ListProps {
 }
 type LineProps = Omit<ListProps, 'design'>;
 
-/** 이 스킬을 얻을 수 있는 카드 3장과 나머지 수 */
-function CardLinks({ data, onPick, cards }: LineProps & { cards: TargetSkill['cards'] }) {
+/** 스킬 한 줄: 이름과 상태(children)가 첫 줄, 이 스킬을 주는 카드 3장과 나머지 수가 그 아래 */
+function SkillLine({
+  data,
+  onPick,
+  skillId,
+  cards,
+  children,
+}: LineProps & Pick<TargetSkill, 'skillId' | 'cards'> & { children: ComponentChildren }) {
   return (
-    <span class="deck-chips">
-      {cards.slice(0, 3).map((c) => (
-        <Button key={c.cardId} size="sm" variant="ghost" onClick={() => onPick(c.cardId)}>
-          {supportLabel(data, c.cardId)}
-        </Button>
-      ))}
-      {cards.length > 3 && <span class="uma-muted">+{cards.length - 3}</span>}
-    </span>
+    <li class="deck-item">
+      <span class="deck-row">
+        <span class="uma-strong">{skillName(data, skillId)}</span>
+        {children}
+      </span>
+      {cards.length > 0 && (
+        <span class="deck-chips">
+          {cards.slice(0, 3).map((c) => (
+            <Button key={c.cardId} size="sm" variant="ghost" onClick={() => onPick(c.cardId)}>
+              {supportLabel(data, c.cardId)}
+            </Button>
+          ))}
+          {cards.length > 3 && <span class="uma-muted">+{cards.length - 3}</span>}
+        </span>
+      )}
+    </li>
   );
 }
 
@@ -66,14 +81,12 @@ function RequiredLine({
     m.required.help[r.state] &&
     m.required.help[r.state] + (parents.length ? m.required.parentCards(parents.join(', ')) : '');
   return (
-    <li class="deck-line">
-      <span class="uma-strong">{skillName(ctx.data, r.skillId)}</span>
+    <SkillLine data={ctx.data} onPick={onPick} skillId={r.skillId} cards={r.cards}>
       <Badge tone={look.tone} icon={look.icon}>
         {m.required.state[r.state]}
       </Badge>
       {help && <HelpIcon label={m.required.state[r.state]}>{help}</HelpIcon>}
-      <CardLinks data={ctx.data} onPick={onPick} cards={r.cards} />
-    </li>
+    </SkillLine>
   );
 }
 
@@ -89,7 +102,7 @@ export function RequiredSkills({
   const items = design.requiredStatus;
   if (items.length === 0) return null;
   const lines = (
-    <ul class="deck-lines">
+    <ul class="deck-lines" aria-label={m.required.title}>
       {items.map((r) => (
         <RequiredLine key={r.skillId} r={r} ctx={ctx} onPick={onPick} />
       ))}
@@ -117,34 +130,36 @@ const missingLook = (status: TargetStatus): { tone: BadgeTone; icon: IconName } 
 
 function MissingLine({ t, ...line }: LineProps & { t: TargetSkill }) {
   return (
-    <li class="deck-line">
-      <span class="uma-strong">{skillName(line.data, t.skillId)}</span>
-      {/* 대상은 모두 핵심이라 필수만 표시한다 */}
-      {t.must && <Badge tone="accent">{m.grades.required}</Badge>}
+    <SkillLine {...line} skillId={t.skillId} cards={t.cards}>
       {t.guide && <Badge icon="map">{m.guideSkill}</Badge>}
       <Badge {...missingLook(t.status)}>{m.status[t.status]}</Badge>
-      <CardLinks {...line} cards={t.cards} />
-    </li>
+    </SkillLine>
   );
 }
 
-/** 못 얻는 목표 스킬. 필수 스킬은 '필수 스킬'에서 따로 보여 준다(DECK-07) */
-export const missingTargets = (design: Design) =>
-  design.coverage.targets.filter((t) => t.status !== 'deck' && t.status !== 'body' && !t.must);
+/** 못 얻는 목표 스킬. 필수 스킬은 '필수 스킬'에서 따로 보여 주고 여기서는 수만 알린다(DECK-07) */
+export function missingTargets(design: Design) {
+  const all = design.coverage.targets.filter((t) => t.status !== 'deck' && t.status !== 'body');
+  const targets = all.filter((t) => !t.must);
+  return { targets, required: all.length - targets.length };
+}
 
 export function MissingSkills({
   targets,
+  required,
   ...line
-}: LineProps & { targets: readonly TargetSkill[] }) {
-  if (targets.length === 0) return <p class="uma-muted">{m.missing.none}</p>;
+}: LineProps & ReturnType<typeof missingTargets>) {
+  const note = required > 0 && <p class="deck-note uma-muted">{m.missing.required(required)}</p>;
+  if (targets.length === 0) return note || <p class="uma-muted">{m.missing.none}</p>;
   const reasons = [...new Set(targets.map((t) => t.status))].flatMap((status) => {
     const help = m.statusHelp[status];
     return help ? [{ label: m.status[status], help, ...missingLook(status) }] : [];
   });
   return (
     <div class="deck-stack">
+      {note}
       <Legend items={reasons} />
-      <ul class="deck-lines">
+      <ul class="deck-lines" aria-label={m.missing.title}>
         {targets.map((t) => (
           <MissingLine key={t.skillId} t={t} {...line} />
         ))}
@@ -214,7 +229,7 @@ export function ExtraCards({ data, design, onPick }: ListProps) {
   return (
     <ul class="deck-lines" aria-label={m.extra.title}>
       {design.extra.map((x) => (
-        <li key={x.cardId} class="deck-extra">
+        <li key={x.cardId} class="deck-item">
           <span class="deck-row">
             <Button size="sm" variant="ghost" onClick={() => onPick(x.cardId)}>
               {supportLabel(data, x.cardId)}

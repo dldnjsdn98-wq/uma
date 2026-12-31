@@ -15,6 +15,7 @@ import { deckState, restoreDeck, save, withChosen } from '../actions.ts';
 import { skillName, supportLabel } from '../labels.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { CaseItem } from './CaseItem.tsx';
+import { m } from '../messages.ts';
 import { cm } from './messages.ts';
 import { applyCase } from './model.ts';
 import { SkillBasket } from './SkillBasket.tsx';
@@ -86,9 +87,18 @@ function Unreachable({ data, items }: { data: Data; items: CaseResult['unreachab
       </h3>
       <ul class="deck-lines">
         {items.map(({ skillId, cards }) => (
-          <li key={skillId} class="deck-line">
-            <span class="uma-strong">{skillName(data, skillId)}</span>
-            {cards.length === 0 && <span class="uma-muted">{cm.noCard}</span>}
+          <li key={skillId} class="deck-item">
+            <span class="deck-row">
+              <span class="uma-strong">{skillName(data, skillId)}</span>
+              {cards.length === 0 && (
+                <>
+                  <Badge tone="warn" icon="warning">
+                    {m.status.inherit}
+                  </Badge>
+                  <HelpIcon label={m.status.inherit}>{m.statusHelp.inherit}</HelpIcon>
+                </>
+              )}
+            </span>
             {cards.slice(0, 3).map((c) => (
               <span key={c.cardId} class="deck-row">
                 {supportLabel(data, c.cardId)}

@@ -12,7 +12,7 @@ import { RENTAL_SLOT } from './store.ts';
 const n0 = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** 흰 스킬인데 주는 서포트를 못 찾음. 필수 목록과 못 얻는 목표 스킬에서 같은 말을 쓴다 */
+/** 흰 스킬인데 주는 서포트를 못 찾음 */
 const NO_ROUTE = {
   label: '경로 미확인',
   help: '서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요',
@@ -20,6 +20,22 @@ const NO_ROUTE = {
 
 /** 덱 카드가 주지만 고를 수 없는 스킬 */
 const CHOICE_HELP = '덱 카드가 주지만, 더 챙기는 다른 선택지와 함께 고를 수 없어요';
+
+/** 덱으로 얻는지의 상태. 따로 챙길 스킬, 필수 스킬, 카드 찾기에서 같은 말을 쓴다 */
+const STATUS = {
+  deck: '덱',
+  body: '본체',
+  choice: '다른 선택지',
+  owned: '자리 부족',
+  rental: '대여 후보',
+  inherit: NO_ROUTE.label,
+} satisfies Record<TargetStatus, string>;
+const STATUS_HELP: Partial<Record<TargetStatus, string>> = {
+  choice: CHOICE_HELP,
+  owned: '보유 카드에 있지만 덱에 자리가 없어요',
+  rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
+  inherit: NO_ROUTE.help,
+};
 
 const BONUS_SKILL = {
   speed: '속도',
@@ -127,24 +143,13 @@ export const m = {
     fresh: '새 목표 스킬과 성능 균형',
     performance: '훈련·Pt 성능 보완',
   } satisfies Record<PickReason, string>,
-  status: {
-    deck: '덱',
-    body: '본체',
-    choice: '다른 선택지',
-    owned: '자리 부족',
-    rental: '대여 후보',
-    inherit: NO_ROUTE.label,
-  } satisfies Record<TargetStatus, string>,
-  statusHelp: {
-    choice: CHOICE_HELP,
-    owned: '보유 카드에 있지만 덱에 자리가 없어요',
-    rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
-    inherit: NO_ROUTE.help,
-  } as Partial<Record<TargetStatus, string>>,
+  status: STATUS,
+  statusHelp: STATUS_HELP,
   tree: { title: '카드별 스킬' },
   missing: {
     title: '따로 챙길 스킬',
     none: '이 덱으로 모두 챙길 수 있어요',
+    required: (n: number) => `챙기지 못한 필수 ${n}개는 아래 필수 스킬에 있어요`,
   },
   required: {
     title: '필수 스킬',
@@ -154,12 +159,7 @@ export const m = {
       unique: '고유',
       parent: '계승',
       upper: '상위 스킬',
-      deck: '덱',
-      body: '본체',
-      choice: '다른 선택지',
-      owned: '자리 부족',
-      rental: '대여 후보',
-      inherit: NO_ROUTE.label,
+      ...STATUS,
     } satisfies Record<RequiredState, string>,
     help: {
       banned: '이 대회에서 금지된 스킬이에요',
@@ -168,10 +168,7 @@ export const m = {
       parent: '다른 우마무스메의 고유 스킬이라 부모로 계승해야 얻어요',
       upper:
         '금색 등 흰 인자로 남길 수 없는 스킬이에요. 하위 흰 스킬로 이어지는지 따로 확인해 주세요',
-      owned: '보유 카드에 있지만 덱에 자리가 없어요',
-      rental: '보유하지 않은 카드에만 있어요. 대여 칸 후보예요',
-      choice: CHOICE_HELP,
-      inherit: NO_ROUTE.help,
+      ...STATUS_HELP,
     } as Partial<Record<RequiredState, string>>,
     /** 계승 고유의 도움말 뒤에 붙인다 */
     parentCards: (names: string) => `. 부모 후보: ${names}`,

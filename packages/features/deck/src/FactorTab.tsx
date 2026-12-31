@@ -247,8 +247,13 @@ export function FactorTab({
 
       <div class="deck-side">
         <div>
-          <Collapsible look="row" plain title={m.missing.title} value={m.count(missing.length)}>
-            <MissingSkills data={data} targets={missing} onPick={setSelected} />
+          <Collapsible
+            look="row"
+            plain
+            title={m.missing.title}
+            value={m.count(missing.targets.length)}
+          >
+            <MissingSkills data={data} {...missing} onPick={setSelected} />
           </Collapsible>
           <Collapsible
             look="row"

@@ -54,8 +54,7 @@ export const cm = {
   mayEndHelp: '이 선택지를 골라도 결과에 따라 다음 이벤트가 안 나올 수 있어요',
   conditional: '결과에 따라',
   level: (lv: number) => `힌트 Lv${lv}`,
-  unreachable: '얻을 수 없는 스킬',
-  noCard: '주는 서포트 카드가 없어요',
+  unreachable: '덱에 넣을 카드가 없는 스킬',
   blocked: {
     trainee: '대상과 같은 캐릭터',
     unreleased: '미출시',

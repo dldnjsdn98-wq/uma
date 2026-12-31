@@ -21,7 +21,9 @@ describe('폰에서도 읽는 설명(D63)', () => {
     const line = (skillId: string, status: 'rental' | 'inherit') =>
       ({ skillId, status, grade: 'core', must: false, guide: false, cards: [] }) as const;
     const targets = [line('1', 'rental'), line('2', 'rental'), line('3', 'inherit')];
-    const { container } = render(<MissingSkills data={data} targets={targets} onPick={() => {}} />);
+    const { container } = render(
+      <MissingSkills data={data} targets={targets} required={0} onPick={() => {}} />,
+    );
     expect(screen.getAllByText('보유하지 않은 카드에만 있어요. 대여 칸 후보예요')).toHaveLength(1);
     expect(
       screen.getAllByText('서포트 카드 경로를 찾지 못했어요. 획득 불가로 단정하지는 않아요'),

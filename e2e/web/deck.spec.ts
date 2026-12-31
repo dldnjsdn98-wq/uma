@@ -305,6 +305,43 @@ test.describe('인자작 덱', () => {
     expect(at.every((a) => a.below)).toBe(true);
   });
 
+  test('따로 챙길 스킬과 필수 스킬은 이름과 상태가 첫 줄, 주는 카드가 늘 그 아래 줄이다', async ({
+    page,
+  }) => {
+    // 짧은 이름 옆에 카드가 들어갈 자리가 있는 폭
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('./#/goal');
+    await saveNewGoal(page, 'cm40');
+    await page.goto('./#/deck/factor');
+    await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
+    const search = page.getByRole('combobox', { name: '챙길 스킬' });
+    // 덱에 못 넣은 것은 후보 카드가, 넣은 것은 덱 카드가 아래에 나온다
+    for (const name of ['비할 바 없는', '급습', '자유로운 발걸음']) {
+      await search.fill(name);
+      await page.getByRole('option', { name, exact: true }).click();
+    }
+    await page.getByRole('button', { name: /^따로 챙길 스킬/ }).click();
+    for (const name of ['따로 챙길 스킬', '필수 스킬']) {
+      const list = page.getByRole('list', { name });
+      await expect(list).toBeVisible();
+      const at = await list.getByRole('listitem').evaluateAll((all) =>
+        all.flatMap((li) => {
+          const cards = li.querySelector('.deck-chips')?.getBoundingClientRect();
+          const first = li.querySelector('.uma-strong')!.getBoundingClientRect();
+          return cards
+            ? [{ x: Math.round(cards.left - first.left), below: cards.top >= first.bottom }]
+            : [];
+        }),
+      );
+      expect(at.length, name).toBeGreaterThan(1);
+      expect(new Set(at.map((a) => a.x)), name).toEqual(new Set([0]));
+      expect(
+        at.every((a) => a.below),
+        name,
+      ).toBe(true);
+    }
+  });
+
   test('본육성에서 얻는 스킬을 빼고 추천하고, 다시 넣거나 끌 수 있다 @phone', async ({ page }) => {
     await page.goto('./#/goal');
     await saveNewGoal(page, 'cm39', '한신');

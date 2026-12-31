@@ -108,7 +108,8 @@ test('모든 화면: 폭 360·390에서 낱말과 수·단위가 갈라지지 �
     if (route === 'deck/factor') {
       for (const name of [/^따로 챙길 스킬/, /^추가 후보/])
         await page.getByRole('main').getByRole('button', { name }).click();
-      await expect(page.locator('.deck-line').first()).toBeVisible();
+      for (const name of ['따로 챙길 스킬', '추가 후보'])
+        await expect(page.getByRole('list', { name })).toBeVisible();
       found.push(...(await check(page, `${route} 펼침`)));
     }
   }
