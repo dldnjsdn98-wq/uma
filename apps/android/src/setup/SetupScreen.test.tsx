@@ -131,7 +131,15 @@ describe('시스템 뒤로 가기(D476)', () => {
   const show = (onBack?: () => void) => {
     const stop = vi.fn(async () => {});
     const bridge = {
-      device: { permissions: async () => ({ notifications: true, overlay: true }) },
+      device: {
+        permissions: async () => ({
+          notifications: true,
+          overlay: true,
+          batteryUnrestricted: true,
+          manufacturer: 'google',
+          sdkInt: 34,
+        }),
+      },
       overlay: { state: async () => ({ shown: false }) },
       capture: { start: async () => ({ started: true }), stop },
     } as unknown as AndroidBridge;
