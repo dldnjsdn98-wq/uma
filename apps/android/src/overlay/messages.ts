@@ -12,6 +12,11 @@ export const M = {
   pick: '회차 추천',
   own: '본인 인자',
   lines: (n: number) => `인자${NB}${n}개`,
+  /** 앞말이 이미 '본인 인자'일 때 */
+  count: (n: number) => `${n}개`,
+  others: (n: number) => `외${NB}${n}명`,
+  /** 이름을 모르는 본인 개체가 여럿 */
+  people: (n: number) => `본인${NB}${n}명`,
   apply: '본인 인자 저장',
   willSkip: (n: number) => `확실하지 않은 ${n}줄은 빼고 저장해요`,
   didSkip: (n: number) => `확실하지 않은 ${n}줄은 앱에 남겼어요`,

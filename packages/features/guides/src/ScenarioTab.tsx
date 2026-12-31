@@ -23,6 +23,7 @@ import {
   Select,
 } from '@uma/ui';
 import { includeUnreleased, krDates } from '@uma/feature-shell/selectors';
+import { CheckedAt } from './CheckedAt.tsx';
 import { loadScenarioData, type ScenarioData } from './data.ts';
 import { ExternalLink } from './ExternalLink.tsx';
 import { GuidesHeader } from './GuideTabs.tsx';
@@ -211,7 +212,11 @@ function Sources({ list }: { list: readonly MergedGimmick[] }) {
           <li key={g.key} class="uma-row">
             <span class="uma-row__main uma-row__main--wrap">
               {g.source ? <ExternalLink href={g.source}>{g.name}</ExternalLink> : g.name}
-              {g.checkedAt && <span class="uma-row__desc uma-num">{m.checkedAt(g.checkedAt)}</span>}
+              {g.checkedAt && (
+                <span class="uma-row__desc uma-num">
+                  <CheckedAt date={g.checkedAt} />
+                </span>
+              )}
             </span>
           </li>
         ))}

@@ -41,6 +41,10 @@ export function ResourceBadges({
   );
 }
 
+/** 보상 칸에 보일 것이 있는가. 없으면 상세에서 행을 뺀다(D474). 모르는 보상은 '보상 미확인'으로 보인다 */
+export const hasReward = (r: Pick<EventRow, 'freePulls' | 'reward'>): boolean =>
+  r.freePulls === null ? r.reward === null || !isZero(r.reward) : r.freePulls > 0;
+
 /** 보상 칸: 픽업 행은 무료 연차, 일정은 재화 */
 export function RewardCell({
   r,

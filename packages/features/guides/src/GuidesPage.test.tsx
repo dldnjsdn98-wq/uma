@@ -208,6 +208,8 @@ describe('공략 화면(GDE-01·02)', () => {
     expect(screen.getByTestId('guide-evidence').textContent).toBe(
       '참고 자료 9개, 일본 서버 기준, 2026-12-23 확인',
     );
+    // 날짜는 한 덩어리로 줄을 바꾼다(D478)
+    expect(screen.getByText('2026-12-23 확인').className).toBe('guides-date');
     // 우선순위는 앞 5개만 펼치고, 번호가 이미 순위라 이유에서 되풀이하지 않는다
     const priority = within(screen.getByRole('region', { name: '스킬 우선순위' }));
     expect(priority.getAllByRole('listitem')).toHaveLength(5);
