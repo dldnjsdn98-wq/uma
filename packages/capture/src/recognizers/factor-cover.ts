@@ -1,5 +1,7 @@
 import type { FrameInfo } from '@uma/vision';
+import { ownerRect } from './factor-owner.ts';
 import { panelsOver } from './training-cover.ts';
+import { coveredBy } from './training-region.ts';
 
 /** 목록이 이만큼 덮이면 내려도 새 줄이 보일 자리가 모자란다 */
 const LIST_COVER = 0.6;
@@ -21,3 +23,7 @@ export function factorCovered(info: FrameInfo): boolean {
   }
   return hidden >= list.width * list.height * LIST_COVER;
 }
+
+/** 인자 상세의 위쪽 초상이 우리 창에 가려, 누구를 열었는지 볼 수 없는가(D492) */
+export const ownerCovered = ({ kind, list, occlusions }: FrameInfo): boolean =>
+  kind === 'factor-detail' && !!list && coveredBy(occlusions, ownerRect(list));

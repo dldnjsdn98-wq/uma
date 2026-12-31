@@ -130,6 +130,25 @@ describe('ImportCard', () => {
     vi.useRealTimers();
   });
 
+  it('누구의 인자인지 모르면 알리고, 초상을 읽으면 저절로 사라진다. 접혀 있어도 보인다(D492)', () => {
+    vi.useFakeTimers();
+    const { push } = setup();
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    const text = '누구의 인자인지 몰라요. 패널을 접거나 옮겨 위쪽 초상을 보여 주세요';
+    push({ ...status, training: true, ownerHidden: true });
+    expect(screen.queryByText(text)).toBeNull();
+    wait(700);
+    expect(screen.getByText(text).closest('[hidden]')).toBeNull();
+    // 목록까지 가렸으면 그 알림 하나만 보인다
+    push({ ...status, training: true, ownerHidden: true, covered: 'factor' });
+    wait(700);
+    expect(screen.queryByText(text)).toBeNull();
+    push(status);
+    wait(1500);
+    expect(screen.queryByText(text)).toBeNull();
+    vi.useRealTimers();
+  });
+
   it('모양이 다른 값은 무시한다', () => {
     expect(isLiveStatus(status)).toBe(true);
     expect(isLiveStatus({ running: true })).toBe(false);

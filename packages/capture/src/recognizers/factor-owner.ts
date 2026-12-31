@@ -30,6 +30,9 @@ const place = (list: Rect, r: Rect): Rect => ({
   height: r.height * list.width,
 });
 
+/** 위쪽 패널의 초상 자리(프레임 좌표) */
+export const ownerRect = (list: Rect): Rect => place(list, OWNER);
+
 /** 폭의 대부분이 초록인 줄이 이어진 띠의 아래 끝(그림의 세로 비율). 없으면 null */
 export function greenBandEnd({ data, width, height }: RgbaImage): number | null {
   let end: number | null = null;
@@ -108,7 +111,7 @@ export function createOwnerWatch() {
         tries = 0;
         cardId = null;
       }
-      const r = place(list, OWNER);
+      const r = ownerRect(list);
       if (r.y < 0 || covered(frame, r)) return false;
       // 여기서 난 오류로 스크롤 추적까지 놓치지 않는다
       const img = await attempt(ctx, 'factor owner', () =>

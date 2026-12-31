@@ -20,6 +20,8 @@ export interface LiveStatus {
   own?: LiveOwn;
   /** 우리 패널이 읽을 자리를 덮어 읽지 못한다('factor' = 인자 상세). 덮지 않았으면 싣지 않는다 */
   covered?: 'factor';
+  /** 읽는 줄이 누구의 것인지 모르는데, 우리 패널이 위쪽 초상을 덮고 있다(D492). 아니면 싣지 않는다 */
+  ownerHidden?: true;
   /** 인식 진단일 때만: 진단 한 줄 */
   diag: string | null;
 }
@@ -66,6 +68,7 @@ export function toLiveStatus(i: {
   rerollPick?: LiveRerollPick | null;
   own?: LiveOwn | null;
   covered?: boolean;
+  ownerHidden?: boolean;
   diag: string | null;
 }): LiveStatus {
   const screen = !i.running
@@ -85,6 +88,7 @@ export function toLiveStatus(i: {
     ...(i.rerollPick && i.running && !i.paused && { rerollPick: pickText(i.rerollPick) }),
     ...(i.own && { own: { ...i.own } }),
     ...(i.covered && i.running && !i.paused && { covered: 'factor' as const }),
+    ...(i.ownerHidden && i.running && !i.paused && { ownerHidden: true as const }),
     diag: i.diag,
   };
 }
