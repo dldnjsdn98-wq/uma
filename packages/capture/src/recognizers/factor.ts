@@ -435,8 +435,8 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
   });
 
   /**
-   * 옮긴 자리의 카드가 앞에서 본 카드와 다른지. 이름 그림과 별을 견준다. 하나만 어긋난 것은 잘못 본 것일 수 있어 넘기고,
-   * 둘부터는 어긋난 것보다 같은 것이 많아야 같은 목록이다. 같은 카드가 하나도 없으면 다르다고 본다
+   * 옮긴 자리의 카드가 앞에서 본 카드와 다른지. 이름 그림과 별을 견줘, 어긋난 것보다 같은 것이 많아야 같은 목록이다. 하나가
+   * 어긋난 것은 같은 것이 둘 이상일 때만 잘못 본 것으로 넘긴다: 다른 사람도 인자 하나는 같은 자리에 가질 수 있다
    */
   const otherList = async (
     frame: AnalyzedFrame,
@@ -455,7 +455,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
       if (!otherStars && sameName(track.thumb, now, card.name.height / card.name.width)) same++;
       else other++;
     }
-    return !same || (other > 1 && same <= other);
+    return same <= other;
   };
 
   return {

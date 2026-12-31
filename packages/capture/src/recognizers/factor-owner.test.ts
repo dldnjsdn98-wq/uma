@@ -182,4 +182,10 @@ describe('초상이 가려진 채 스크롤로 설명된 목록(D492)', () => {
     expect((await after(differing(2))).has('근성')).toBe(false);
     expect((await after(differing(3))).has('근성')).toBe(true);
   });
+
+  it('견줄 칸이 둘뿐이고 하나만 같으면 다른 목록이다: 같은 인자를 우연히 가졌을 수 있다', async () => {
+    const two = (names: string[]) => after({ ...A, names });
+    expect((await two([A.names[0]!, B.names[1]!])).has('마일')).toBe(true);
+    expect((await two(A.names.slice(0, 2))).size).toBe(A.names.length);
+  });
 });
