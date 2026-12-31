@@ -1,5 +1,8 @@
 import { REROLL_CLOSE_POINTS, type RerollPassed, type RerollPickReason } from '@uma/domain/factors';
 
+/** '외 n종'. '외'와 수가 다른 줄로 갈라지지 않게 줄바꿈하지 않는 빈칸으로 묶는다(D472) */
+const others = (n: number, unit: '종' | '개') => `외\u00a0${n}${unit}`;
+
 /** 까닭 하나의 두 모양: 뒤에 다른 까닭이 이어질 때와 끝날 때 */
 function reasonText(r: RerollPickReason): [string, string] {
   switch (r.kind) {
@@ -42,7 +45,7 @@ function reasonText(r: RerollPickReason): [string, string] {
 /** 견준 회차에 없는 유효 스킬. 수의 차이(더 많은 종 수)와 섞이지 않게 따로 말한다 */
 function onlyHere(names: readonly string[], versus: number | null): string {
   if (!names.length) return '';
-  const rest = names.length > 2 ? ` 외 ${names.length - 2}종` : '';
+  const rest = names.length > 2 ? ` ${others(names.length - 2, '종')}` : '';
   return `. ${versus === null ? '추천' : rm.round(versus)}에 없는 것: ${names.slice(0, 2).join(', ')}${rest}`;
 }
 
@@ -75,7 +78,7 @@ const lastJosa = (rounds: readonly number[]) =>
 
 const roundList = (rounds: readonly number[]) =>
   rounds.slice(0, 3).map(rm.round).join(', ') +
-  (rounds.length > 3 ? ` 외 ${rounds.length - 3}개` : '');
+  (rounds.length > 3 ? ` ${others(rounds.length - 3, '개')}` : '');
 
 /** 재획득 비교 화면 문구(FAC-11, docs/05 6장) */
 export const rm = {
@@ -117,7 +120,7 @@ export const rm = {
   factor: (name: string, stars: number | null) => `${name} ${rm.starsShort(stars)}`,
   effective: (n: number) => (n ? `유효 ${n}종` : '유효 스킬 없음'),
   guided: (n: number) => `공략 ${n}`,
-  more: (n: number) => `외 ${n}종`,
+  more: (n: number) => others(n, '종'),
   notInPick: '추천에 없음',
   noneInPick: '모두 추천에 없음',
   showAll: '모두 보기',
@@ -174,7 +177,7 @@ export const rm = {
       `${roundList(rounds)}${lastJosa(rounds)} 앞서 있어요`,
     check: (checks: readonly { round: number; name: string }[]): string =>
       `${rm.round(checks[0]!.round)}의 ${checks[0]!.name} 별${
-        checks.length > 1 ? ` 외 ${checks.length - 1}개` : ''
+        checks.length > 1 ? ` ${others(checks.length - 1, '개')}` : ''
       }을 확인하면 정할 수 있어요`,
     open: (round: number): string => `${rm.round(round)} 열기`,
     oneRound: '다른 회차도 넣으면 추천이 나와요',

@@ -12,20 +12,35 @@ export function keepIndividualsUsed(check: Check): () => void {
   return () => void checks.delete(check);
 }
 
-/** 편집기에 열려 있는 개체(같은 개체를 두 번 열 수 있어 센다) */
-const open = new Map<string, number>();
-export function holdOpen(id: string): () => void {
-  open.set(id, (open.get(id) ?? 0) + 1);
+export interface OpenEditor {
+  /** 저장하지 않은 것이 있거나 고치는 중인지. 열어 보기만 한 화면은 쓰는 것이 아니다(D479) */
+  edited(): boolean;
+  /** 저장소의 개체가 바뀌거나 없어졌다. 다시 읽는다: 옛 내용이 남으면 [저장]이 되살리거나 덮어쓴다 */
+  reload(): void;
+}
+/** 편집기에 열려 있는 개체(같은 개체를 두 번 열 수 있다) */
+const open = new Map<string, Set<OpenEditor>>();
+export function holdOpen(
+  id: string,
+  editor: OpenEditor = { edited: () => true, reload: () => {} },
+): () => void {
+  // 같은 값을 두 번 넘겨도 따로 센다
+  const entry = { ...editor };
+  const all = open.get(id) ?? new Set();
+  open.set(id, all.add(entry));
   return () => {
-    const left = open.get(id)! - 1;
-    if (left) open.set(id, left);
-    else open.delete(id);
+    all.delete(entry);
+    if (!all.size && open.get(id) === all) open.delete(id);
   };
+}
+export const isOpen = (id: string): boolean => open.has(id);
+export function reloadOpen(id: string): void {
+  for (const e of [...(open.get(id) ?? [])]) e.reload();
 }
 
 /** 확인하지 못하면(오류) 쓰는 것으로 본다 */
 export async function isIndividualInUse(id: string): Promise<boolean> {
-  if (open.has(id)) return true;
+  if ([...(open.get(id) ?? [])].some((e) => e.edited())) return true;
   try {
     for (const check of checks) if (await check(id)) return true;
     return false;

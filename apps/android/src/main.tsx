@@ -15,8 +15,10 @@ import {
 import { DEFAULT_THEME_ID, getTheme, installFonts, installTheme } from '@uma/ui';
 import '@uma/ui/styles.css';
 import { createNativeBridge, isNativeAndroid, syncSystemBars } from './native.ts';
+import { endOrphanCapture } from './orphan-capture.ts';
 import { leaveOnConnect, wireQuickStart } from './quick-start.ts';
 import { needsSetup } from './setup/needs-setup.ts';
+import { goBack } from './setup/back.ts';
 import { SetupScreen } from './setup/SetupScreen.tsx';
 import { setOcrProvider } from '@uma/workers/ocr';
 import { syncColorMode, wireBubble } from './bubble.ts';
@@ -52,7 +54,9 @@ function showSetup(bridge: AndroidBridge): Promise<void> {
       if (location.hash === SETUP_HASH) history.replaceState(null, '', '#/');
       resolve();
     };
-    render(<SetupScreen bridge={bridge} onDone={done} />, root);
+    // 설정에서 열었으면 뒤로 가기로 설정에 돌아간다
+    const back = location.hash === SETUP_HASH ? () => void goBack().then(done) : undefined;
+    render(<SetupScreen bridge={bridge} onDone={done} onBack={back} />, root);
   });
 }
 
@@ -63,6 +67,7 @@ async function main() {
     return;
   }
   const bridge = await createNativeBridge();
+  await endOrphanCapture(bridge);
   syncSystemBars();
   const android = leaveOnConnect(
     bridge,

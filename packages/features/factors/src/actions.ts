@@ -30,7 +30,7 @@ import {
   restoreRaisings,
   type RaisingRecord,
 } from './raising.ts';
-import { isIndividualInUse } from './in-use.ts';
+import { isIndividualInUse, isOpen, reloadOpen } from './in-use.ts';
 import { inOrder, restoreRerolls } from './reroll/queue.ts';
 import {
   DRAFT_ID,
@@ -295,6 +295,22 @@ export async function addIndividualFromIntent(
 const justAdded = new Map<string, string>();
 const versionOf = (ind: FactorIndividual) => `${ind.updatedAt} ${ind.cardId}`;
 
+const sameContent = (a: FactorIndividual, b: FactorIndividual) =>
+  JSON.stringify(FactorIndividual.parse(a)) === JSON.stringify(FactorIndividual.parse(b));
+
+/** 임시 입력이 이 개체를 고치는 중인지. 저장된 것과 똑같고 열려 있지도 영수증을 기다리지도 않으면 아니다(D479) */
+async function isDraftEdited(deps: FactorDeps, cur: FactorIndividual): Promise<boolean> {
+  const { individual, receiptsFor } = await deps.draft.get();
+  if (individual?.id !== cur.id) return false;
+  return isOpen(DRAFT_ID) || receiptsFor !== undefined || !sameContent(individual, cur);
+}
+
+/** 손대지 않은 개체를 바꾸거나 지운 뒤: 옛 내용이 남은 임시 입력을 비우고, 열어 둔 화면이 다시 읽게 한다 */
+async function dropStale(deps: FactorDeps, id: string): Promise<void> {
+  if ((await deps.draft.get()).individual?.id === id) await clearDraft(deps);
+  reloadOpen(id);
+}
+
 /** 이번 실행에서 다른 기능이 등록했고 그 뒤로 손대지도 쓰지도 않은 개체인지. 연결과 저장이 끼지 못하게 두 줄을 잡고 부른다 */
 async function isUntouched(deps: FactorDeps, cur: FactorIndividual): Promise<boolean> {
   const { id } = cur;
@@ -302,7 +318,7 @@ async function isUntouched(deps: FactorDeps, cur: FactorIndividual): Promise<boo
   const linked = (await listRaisings(deps)).some(
     (r) => r.individualId === id || r.raising.parents.includes(id),
   );
-  if (linked || (await deps.draft.get()).individual?.id === id) return false;
+  if (linked || (await isDraftEdited(deps, cur))) return false;
   return !(await isIndividualInUse(id));
 }
 
@@ -338,6 +354,7 @@ export function replaceAddedIndividual(
       });
       await deps.individuals.put(next.id, next);
       justAdded.set(next.id, versionOf(next));
+      await dropStale(deps, next.id);
       return { status: 'replaced' };
     }),
   );
@@ -354,6 +371,7 @@ export async function undoAddIndividual(deps: FactorDeps, id: string): Promise<b
       if (!cur) return true;
       if (!(await isUntouched(deps, cur))) return false;
       await deps.individuals.delete(id);
+      await dropStale(deps, id);
       return cur;
     }),
   );

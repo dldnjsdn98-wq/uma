@@ -90,11 +90,22 @@ async function load(name: string, change: Change = 'none'): Promise<RgbaImage> {
 /** 배지가 없다는 것까지 정해지는 만큼 이어진 프레임 */
 const long = (image: RgbaImage) => Array.from({ length: 7 }, () => image);
 
-async function menuOf(images: RgbaImage[], windowsAt: (frame: number) => NormRect[] = () => []) {
+async function menuOf(
+  images: RgbaImage[],
+  windowsAt: (frame: number) => NormRect[] = () => [],
+  /** 프레임마다 그림을 자른 횟수를 여기에 센다 */
+  crops: number[] = [],
+) {
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
   const events: RecognitionEvent[] = [];
   let index = -1;
+  const analyzer = localAnalyzer(
+    createFrameAnalyzer({
+      matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+      templates: async () => [],
+    }),
+  );
   await createCapturePipeline({
     source: arraySource(
       images.map((image, k) => async () => {
@@ -103,12 +114,13 @@ async function menuOf(images: RgbaImage[], windowsAt: (frame: number) => NormRec
       }),
       { intervalMs: 400 },
     ),
-    analyzer: localAnalyzer(
-      createFrameAnalyzer({
-        matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
-        templates: async () => [],
-      }),
-    ),
+    analyzer: {
+      ...analyzer,
+      crop: (...args) => {
+        crops[index] = (crops[index] ?? 0) + 1;
+        return analyzer.crop(...args);
+      },
+    },
     profiles: loadScreenProfiles(),
     registry,
     ocr: null,
@@ -207,5 +219,22 @@ describe('섬 특훈 단추: 이어서 볼 때', () => {
     const frames = Array.from({ length: 11 }, () => image);
     const events = await menuOf(frames, (k) => (k % 3 === 2 ? COVERED : []));
     expect(events.at(-1)!.islandSpecial).toEqual({ state: 'ready', friends: 0, hint: false });
+  });
+
+  it('오래 가려 더 읽지 않게 된 뒤에도, 치우면 다시 읽는다(D468)', async () => {
+    const image = await load('menu130_08');
+    // [섬 특훈] 단추와 오르는 건설 Pt를 함께 덮는다
+    const panel: NormRect[] = [...COVERED, [0.22, 0.51, 0.1, 0.05]];
+    const frames = Array.from({ length: 38 }, () => image);
+    const crops: number[] = [];
+    const events = await menuOf(frames, (k) => (k < 30 ? panel : []), crops);
+    // 가린 채로는 끝없이 읽지 않는다: 다 읽은 뒤와 같은 만큼만 본다
+    expect(crops[28]).toBeLessThan(crops[4]!);
+    expect(crops[28]).toBe(crops.at(-1));
+    const at = (n: number) => events.at(n)!;
+    expect(at(0)).not.toHaveProperty('islandSpecial');
+    expect(at(0).island!.gain).toBeNull();
+    expect(at(-1).islandSpecial).toMatchObject({ state: 'ready' });
+    expect(at(-1).island!.gain).toBeGreaterThan(0);
   });
 });

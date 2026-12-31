@@ -77,8 +77,24 @@ export function FactorEditor({
   receiptComposite?: string | null;
 }) {
   const [state, setState] = useState<Loaded>({ kind: 'loading' });
-  // 열려 있는 개체는 다른 기능의 [되돌리기]가 지우지 않는다
-  useEffect(() => holdOpen(target), [target]);
+  /** 다시 읽은 횟수. 바뀌면 편집기를 새로 연다 */
+  const [version, setVersion] = useState(0);
+  const edited = useRef<() => boolean>(() => false);
+  // 고치는 중인 개체는 다른 기능의 [되돌리기]가 지우지 않는다. 열어 보기만 했으면 지우거나 바꾸고, 여기서 다시 읽는다(D479)
+  useEffect(() => {
+    let live = true;
+    const reload = () =>
+      void load(target).then((s) => {
+        if (!live) return;
+        setState(s);
+        setVersion((v) => v + 1);
+      });
+    const release = holdOpen(target, { edited: () => edited.current(), reload });
+    return () => {
+      live = false;
+      release();
+    };
+  }, [target]);
   useEffect(() => {
     let live = true;
     const ready =
@@ -101,17 +117,28 @@ export function FactorEditor({
         action={<Button onClick={() => navigate('/factors')}>{m.editor.back}</Button>}
       />
     );
-  return <Editor initial={state.ind} isNew={state.isNew} fromDraft={target === 'draft'} />;
+  return (
+    <Editor
+      key={version}
+      initial={state.ind}
+      isNew={state.isNew}
+      fromDraft={target === 'draft'}
+      edited={edited}
+    />
+  );
 }
 
 function Editor({
   initial,
   isNew,
   fromDraft,
+  edited,
 }: {
   initial: FactorIndividual;
   isNew: boolean;
   fromDraft: boolean;
+  /** 고치는 중인지 물을 자리. 여기서 채운다 */
+  edited: { current: () => boolean };
 }) {
   const editor = useEditorState(initial, fromDraft);
   const { ind, latest, dirty, change, markSaved, inTurn } = editor;
@@ -123,6 +150,16 @@ function Editor({
   const [editing, setEditing] = useState<string | null>(null);
   const [raisingOpen, setRaisingOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  edited.current = () =>
+    dirty ||
+    latest.current !== ind ||
+    editing !== null ||
+    raisingOpen ||
+    confirmRemove ||
+    recognition.locked ||
+    recognition.asks.length > 0 ||
+    photos.isAdding() ||
+    editor.isWriting();
   const cat = catalog.value;
   const profile = activeGoalProfile.value;
 

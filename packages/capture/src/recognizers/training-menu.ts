@@ -325,6 +325,19 @@ function menuAreas(
   ];
 }
 
+/** 우리 창이 이 자리들을 덮은 넓이(px²) */
+const coveredArea = (frame: AnalyzedFrame, areas: readonly Rect[]): number =>
+  areas.reduce(
+    (sum, a) =>
+      sum +
+      (frame.info.occlusions ?? []).reduce((n, o) => {
+        const w = Math.min(a.x + a.width, o.x + o.width) - Math.max(a.x, o.x);
+        const h = Math.min(a.y + a.height, o.y + o.height) - Math.max(a.y, o.y);
+        return n + (w > 0 && h > 0 ? w * h : 0);
+      }, 0),
+    0,
+  );
+
 /** 왼쪽 끝에 글자가 걸쳤는지: 두 자리 수의 앞자리가 잘리면 25를 5로 읽는다(둘레의 흰 여백 8px은 뺀다) */
 function cutAtLeft({ data, width, height }: RgbaImage): boolean {
   for (let y = 0; y < height; y++)
@@ -544,6 +557,8 @@ const LATE_MS = 500;
 const CERTAIN = 4;
 /** 값을 낸 뒤에도 선택 칸에 모르는 것이 남았으면 이만큼까지 더 본다(고른 훈련마다) */
 const MAX_EXTRA_READS = 15;
+/** 덮개가 걷히면 모르는 칸이 없어 보여도 이만큼은 본다: 통째로 덮였던 칸은 모르는 것으로도 남지 않는다. 두 번 같아야 정한다 */
+const FREED_READS = 2;
 
 const complete = (r: MenuRead) => ![...r.gains, r.skillPt, r.failRate].includes(null);
 
@@ -571,6 +586,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let extras: MenuExtras = {};
   let known: MenuExtras = {};
   let extraReads = 0;
+  /** 읽는 자리가 덮인 넓이와, 걷힌 뒤에 더 볼 횟수 */
+  let hidden = 0;
+  let recheck = 0;
   /** 마지막으로 낸 사건과 그 선택 칸 */
   let event: MenuEvent | null = null;
   let sentExtras = '';
@@ -589,6 +607,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     extras = {};
     known = {};
     extraReads = 0;
+    recheck = 0;
     event = null;
     sentExtras = '';
     faceRings = [];
@@ -596,6 +615,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   /** 선택 칸을 한 번 더 읽어 known에 모은다. 덧붙이는 칸이라 여기서 난 오류로 상승량을 잃지 않는다 */
   const readExtras = async (frame: AnalyzedFrame, ctx: RecognizerContext, at: Selection) => {
     extraReads++;
+    if (recheck) recheck--;
     const before = extras;
     extras = (await attempt(ctx, 'menu extras', () => menuExtras(frame, ctx, at))) ?? {};
     const special = at.layout.camp
@@ -678,10 +698,18 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       if (!at) return found;
       const now = at.index;
       if (now !== selected) start(now);
+      // 덮인 동안 횟수를 다 썼을 수 있다: 걷히면 다시 센다. 덮인 채로는 늘지 않아 끝없이 읽지 않는다(D468)
+      const cover = coveredArea(frame, menuAreas(frame, at.layout, true, null));
+      if (cover < hidden) {
+        extraReads = 0;
+        recheck = FREED_READS;
+        reads = Math.min(reads, MAX_READS - 1);
+      }
+      hidden = cover;
       const late = reads >= MAX_READS;
       if (done || reads >= LATE_READS || (late && frame.at - readAt < LATE_MS)) {
         // 더 읽지 않아도, 값을 내지 못한 프레임에서 정해진 칸이 남아 있을 수 있다(D232)
-        if (event && extraReads < MAX_EXTRA_READS && unsure(known, at.layout.camp))
+        if (event && extraReads < MAX_EXTRA_READS && (recheck || unsure(known, at.layout.camp)))
           await readExtras(frame, ctx, at);
         return update(frame, ctx);
       }
