@@ -250,7 +250,8 @@ export const advice = {
       plan: () => '건설 계획을 채우지만',
       friendship: (d: number | null) =>
         d == null ? '우정 훈련이지만' : `우정 서포트가 ${d}명 더 있지만`,
-      bond: (d: number | null) => `우정 쌓을 서포트가 ${d}명 많지만`,
+      bond: (d: number | null) =>
+        d == null ? '우정 쌓을 서포트가 있지만' : `우정 쌓을 서포트가 ${d}명 많지만`,
       hint: () => '핵심 힌트를 받을 수도 있지만',
       anyHint: '못 받은 힌트를 받을 수도 있지만',
       fill: (d: number | null) => `모자란 스탯을 ${d} 더 채우지만`,

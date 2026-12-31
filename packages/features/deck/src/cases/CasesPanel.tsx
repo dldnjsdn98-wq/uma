@@ -11,7 +11,7 @@ import {
   Skeleton,
   toast,
 } from '@uma/ui';
-import { deckState, save, withChosen } from '../actions.ts';
+import { deckState, restoreDeck, save, withChosen } from '../actions.ts';
 import { skillName, supportLabel } from '../labels.ts';
 import type { Design, DesignContext } from '../model.ts';
 import { CaseItem } from './CaseItem.tsx';
@@ -34,7 +34,7 @@ async function apply(c: DeckCase, goalId: string) {
   if (!(await save(next))) return;
   toast.success(cm.applied, {
     duration: 8000,
-    action: { label: cm.undo, onClick: () => void save({ locked, eventChoices, chosen }) },
+    action: { label: cm.undo, onClick: () => void restoreDeck({ locked, eventChoices, chosen }) },
   });
 }
 

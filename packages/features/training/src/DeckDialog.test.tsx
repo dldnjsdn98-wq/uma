@@ -35,6 +35,7 @@ vi.mock('./state.ts', async () => {
     state: signal({ parentLinks: ['ind-dad', null] }),
     // 여기서는 칸의 카드가 그대로일 때만 쓸 수 있다고 한다
     canLinkPlanned: (id: string, card: string | null) => id === 'ind-9' && card === '100401',
+    keepsLink: (_: string, before: string | null, after: string | null) => before === after,
   };
 });
 // 부모 하나(장거리 3★, 조부모는 모름)
@@ -459,6 +460,20 @@ describe('육성 목적과 출주표', () => {
     expect(onSave.mock.calls[0]![3]).toEqual({ aptitudes: { long: 7 } });
     fireEvent.change(long, { target: { value: '' } });
     expect(screen.queryByLabelText('클래식 10월 후반 레이스')).toBeNull();
+    done();
+  });
+
+  it('적성: 부모 카드를 바꾸면 저장할 때 풀릴 연결은 셈하지 않는다(D411)', async () => {
+    const done = await setup();
+    const same = { ...deck, parents: ['100301', null] };
+    render(<DeckDialog open initial={same as never} onClose={() => {}} onSave={() => {}} />);
+    click(m.aptitude.title(0));
+    const long = () =>
+      screen.getByLabelText<HTMLSelectElement>(m.aptitude.names.long).options[0]!.textContent;
+    expect(long()).toBe(m.aptitude.auto('D', 'least'));
+    click(/^부모 1번/);
+    click(m.deck.clear);
+    expect(long()).not.toBe(m.aptitude.auto('D', 'least'));
     done();
   });
 
