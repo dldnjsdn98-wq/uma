@@ -295,13 +295,15 @@ test.describe('인자작 덱', () => {
     await expect(lines).not.toHaveCount(0);
     const at = await lines.evaluateAll((all) =>
       all.map((li) => {
-        const [name, skills] = ['.uma-btn', '.deck-chips'].map((s) =>
-          li.querySelector(s)!.getBoundingClientRect(),
-        );
-        return { x: Math.round(skills!.left), below: skills!.top >= name!.bottom };
+        // 단추의 상자가 아니라 글자의 자리로 본다
+        const text = document.createRange();
+        text.selectNodeContents(li.querySelector('.uma-btn')!);
+        const name = text.getBoundingClientRect();
+        const skills = li.querySelector('.deck-chips')!.getBoundingClientRect();
+        return { x: Math.round(skills.left - name.left), below: skills.top >= name.bottom };
       }),
     );
-    expect(new Set(at.map((a) => a.x)).size).toBe(1);
+    expect(new Set(at.map((a) => a.x))).toEqual(new Set([0]));
     expect(at.every((a) => a.below)).toBe(true);
   });
 
@@ -315,8 +317,8 @@ test.describe('인자작 덱', () => {
     await page.goto('./#/deck/factor');
     await page.getByRole('button', { name: '챙길 스킬로 카드 찾기' }).click();
     const search = page.getByRole('combobox', { name: '챙길 스킬' });
-    // 덱에 못 넣은 것은 후보 카드가, 넣은 것은 덱 카드가 아래에 나온다
-    for (const name of ['비할 바 없는', '급습', '자유로운 발걸음']) {
+    // 틈새 공략은 아직 나오지 않은 카드만 준다: 누를 수 없는 이름도 같은 자리여야 한다
+    for (const name of ['비할 바 없는', '급습', '틈새 공략']) {
       await search.fill(name);
       await page.getByRole('option', { name, exact: true }).click();
     }
@@ -326,11 +328,14 @@ test.describe('인자작 덱', () => {
       await expect(list).toBeVisible();
       const at = await list.getByRole('listitem').evaluateAll((all) =>
         all.flatMap((li) => {
-          const cards = li.querySelector('.deck-chips')?.getBoundingClientRect();
-          const first = li.querySelector('.uma-strong')!.getBoundingClientRect();
-          return cards
-            ? [{ x: Math.round(cards.left - first.left), below: cards.top >= first.bottom }]
-            : [];
+          const [title, names] = li.children;
+          if (!names) return [];
+          // 단추의 상자가 아니라 글자의 자리로 본다
+          const text = document.createRange();
+          text.selectNodeContents(names.querySelector('.uma-btn') ?? names);
+          const name = text.getBoundingClientRect();
+          const skill = title!.querySelector('.uma-strong')!.getBoundingClientRect();
+          return [{ x: Math.round(name.left - skill.left), below: name.top >= skill.bottom }];
         }),
       );
       expect(at.length, name).toBeGreaterThan(1);

@@ -204,7 +204,7 @@ function SwapCards({
   if (!ids.length) return null;
   return (
     <Collapsible title={m.swap.title(ids.length)}>
-      <ul class="deck-lines">
+      <ul class="deck-lines deck-names">
         {ids.map((id) => (
           <li key={id}>
             <Button size="sm" variant="ghost" onClick={() => onPick(id)}>

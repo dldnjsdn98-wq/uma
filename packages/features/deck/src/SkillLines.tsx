@@ -35,7 +35,7 @@ function BlockedCards({
   if (cards.length === 0) return null;
   const mixed = cards.some((c) => c.blocked !== cards[0]!.blocked);
   return (
-    <span class="deck-row uma-muted">
+    <span class="deck-row deck-blocked uma-muted uma-caption">
       {cards.slice(0, 3).map((c) => (
         <span key={c.cardId} class="deck-row">
           {supportLabel(data, c.cardId)}
@@ -101,7 +101,7 @@ function SkillLine({
         {children}
       </span>
       {cards.length > 0 && (
-        <span class="deck-chips">
+        <span class="deck-chips deck-names">
           {cards.slice(0, 3).map((c) => (
             <Button key={c.cardId} size="sm" variant="ghost" onClick={() => onPick?.(c.cardId)}>
               {supportLabel(data, c.cardId)}
@@ -312,7 +312,7 @@ export function ExtraCards({ data, design, onPick }: Omit<ListProps, 'blockedFor
     <ul class="deck-lines" aria-label={m.extra.title}>
       {design.extra.map((x) => (
         <li key={x.cardId} class="deck-item">
-          <span class="deck-row">
+          <span class="deck-row deck-names">
             <Button size="sm" variant="ghost" onClick={() => onPick(x.cardId)}>
               {supportLabel(data, x.cardId)}
             </Button>
