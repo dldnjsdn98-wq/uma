@@ -112,6 +112,18 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
     expect(last(events).map(brief)).toEqual(NAMES.map((n) => [n, 3, null, false]));
   }, 60_000);
 
+  it('배운 줄은 − 자리만 가려져도 배운 것이다. 처음부터 가려졌으면 배운 것으로 굳히지 않는다(D408)', async () => {
+    const after = await load('skill_buy_after');
+    const minus: NormRect[] = [[0.712, 0.33, 0.02, 0.5]];
+    const frames = Array.from({ length: 7 }, () => after);
+    const seen = await run(frames, (k) => (k >= 3 && k < 5 ? minus : []));
+    const learned = seen.filter((e) => e.acquired).map((e) => e.key);
+    expect(learned.length).toBeGreaterThan(0);
+    for (const e of last(seen)) if (learned.includes(e.key)) expect(e.acquired).toBe(true);
+    expect(seen.filter((e) => learned.includes(e.key))).toHaveLength(learned.length);
+    expect((await run(frames, () => minus)).some((e) => e.acquired)).toBe(false);
+  }, 60_000);
+
   it('확인 창을 보고 완료 창이 뜨면 배운 것으로 한 번 낸다. 스킬 화면의 줄과 key가 다르다', async () => {
     const [picked, confirm, done] = [
       await load('skill_buy_selected'),
@@ -275,6 +287,29 @@ describe.skipIf(!hasKoreanFont)('스킬을 배우는 과정(D196·D188)', () => 
       ]),
     ).toEqual(['한줄기질풍']);
     expect(await learned([])).toEqual(['한줄기질풍']);
+  }, 60_000);
+
+  it('카드 자리가 1px 흔들려도 같은 카드다: 못 읽은 카드를 잊지 않는다(D430)', async () => {
+    const [skills, confirm, done] = [
+      await load('skill_top'),
+      await load('learn143_confirm'),
+      await load('learn143_done'),
+    ];
+    // 카드 자리를 재는 오른쪽 띠만 한 줄 내린 그림
+    const { width } = confirm;
+    const shaken = { ...confirm, data: new Uint8ClampedArray(confirm.data) };
+    const at = (x: number, y: number) => (y * width + x) * 4;
+    for (let y = 900; y > 100; y--)
+      shaken.data.set(confirm.data.subarray(at(585, y - 1), at(615, y - 1)), at(585, y));
+    for (const dialogs of [
+      [confirm, shaken],
+      [shaken, confirm, shaken, confirm],
+    ]) {
+      const picked: PickedRows = new Map([['k1:0', { name: '투쟁심', shown: false }]]);
+      const frames = [skills, ...dialogs, done];
+      const events = await run(frames, undefined, undefined, { ocr: weak(/투쟁심/), picked });
+      expect(events.map((e) => hangul(e.name))).toEqual(['한줄기질풍', '투쟁심']);
+    }
   }, 60_000);
 
   it('취소하고 다른 스킬을 골라 사면 새 확인 창의 것만 낸다(D366)', async () => {

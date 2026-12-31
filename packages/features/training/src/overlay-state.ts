@@ -79,7 +79,7 @@ export const deckSlots = computed<DeckSlotView[]>(() =>
     state: state.value,
     card: (id) => catalog.value?.card(id),
     support: (id) => catalog.value?.support(id),
-    individual: (id) => factorIndividuals.byId(id)?.factors,
+    individual: (id) => factorIndividuals.byId(id),
     skills: skills.value,
     profile: activeGoalProfile.value,
   }),
@@ -274,8 +274,8 @@ export function wireOverlay(): (() => void) | undefined {
     if (a.type === 'panel') runPanelAction(a.action);
   });
   const stop = effect(() => {
-    const snap = snapshot.value;
-    if (overlayState.value.open) overlay.publish('training', snap);
+    // 닫혀 있으면 만들지도 않는다(D445)
+    if (overlayState.value.open) overlay.publish('training', snapshot.value);
   });
   const offLogs = [planLine, choiceLine].map(logChanges);
   return () => {

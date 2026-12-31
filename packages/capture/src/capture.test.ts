@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Frame, RecognitionEvent, ScreenLayout } from '@uma/schema/capture';
+import type { Frame, RecognitionEvent, ScreenLayout, FrameSource } from '@uma/schema/capture';
 import type {
   CandidateGroup,
   FactorCardHit,
@@ -16,7 +16,7 @@ import {
   type FrameAnalyzerPort,
   type RecognizerContext,
 } from './registry.ts';
-import { createCapturePipeline } from './pipeline.ts';
+import { createCapturePipeline, type CapturePipeline } from './pipeline.ts';
 import { addRange, subtractRanges } from './recognizers/ranges.ts';
 import { ownershipRecognizer } from './recognizers/ownership.ts';
 import { CARD_FULL_INLIERS, matchScore } from './recognizers/candidates.ts';
@@ -521,6 +521,17 @@ describe('ownershipRecognizer', () => {
     expect(port.matched).toHaveLength(1);
   });
 
+  it('목록 옆에 있는 창은 줄을 막지 않는다: 다시 대조하지 않는다(D435)', async () => {
+    // 목록은 x 0~500. 하나는 옆에 떨어져 있고, 하나는 카드의 40%를 가릴 수 없을 만큼만 걸쳤다
+    for (const x of [500, 470]) {
+      const beside = { x, y: 250, width: 200, height: 400 };
+      const shot = { offset: 0, kind: 'support-list' as const, occlusions: [beside], opaque: true };
+      const port = fakeAnalyzer(grid(16), [shot, shot, { offset: 0, kind: 'support-list' }]);
+      await runFrames(ownershipRecognizer('supports'), port, 3);
+      expect(port.matched, `x=${x}`).toHaveLength(1);
+    }
+  });
+
   it('스크롤 추정이 0인데 목록 그림이 크게 바뀌면 새 구간으로 보고 보이는 카드를 다시 대조한다', async () => {
     const items = grid(40);
     // 둘째 프레임에서 실제로는 600 내려갔지만 추정은 0(ok)
@@ -658,6 +669,18 @@ describe('factorRecognizer', () => {
     // 카드당 3표(스피트는 사전으로 스피드가 되므로 3번에 끝)
     expect(ocrCalls).toBe(6);
     expect(r.finish?.(99)).toEqual([{ type: 'list-end', at: 99, target: 'factors' }]);
+
+    // 다른 화면에 다녀와 줄이 하나도 안 보이는 구간으로 끝나도, 앞에서 읽은 것이 있으면 끝을 알린다(D434)
+    port.factorCards = async () => [];
+    const info = await port.ingest(
+      { index: 0, at: 9, width: 1, height: 1, pixels: solid(0, 1, 1) },
+      { profiles: [] },
+    );
+    await r.recognize({ index: 9, at: 9, info, kindChanged: true }, ctx);
+    expect(r.finish?.(100)).toEqual([{ type: 'list-end', at: 100, target: 'factors' }]);
+    const none = factorRecognizer();
+    await none.recognize({ index: 9, at: 9, info, kindChanged: true }, ctx);
+    expect(none.finish?.(100)).toEqual([]);
   });
 });
 
@@ -1168,6 +1191,86 @@ describe('pipeline', () => {
     p.resume();
     await done;
     expect(p.stats.processed).toBe(6);
+  });
+
+  /** 비트맵 프레임 n장. 닫은 프레임의 번호를 남긴다 */
+  const bitmaps = (n: number, kind: FrameSource['kind'] = 'android') => {
+    const closed: number[] = [];
+    const source: FrameSource = {
+      kind,
+      label: '화면',
+      async *frames() {
+        for (let index = 0; index < n; index++)
+          yield {
+            index,
+            at: index * 1000,
+            width: 8,
+            height: 8,
+            pixels: { width: 8, height: 8, close: () => void closed.push(index) } as ImageBitmap,
+          };
+      },
+      stop() {},
+    };
+    return { source, closed };
+  };
+  /** 미리보기 단계에서 act를 부르는 파이프라인. 분석한 프레임의 번호를 남긴다 */
+  const previewing = async (
+    kind: FrameSource['kind'],
+    act: (p: CapturePipeline, index: number) => void,
+    fail = -1,
+  ) => {
+    const { source, closed } = bitmaps(3, kind);
+    const log: string[] = [];
+    const seen: number[] = [];
+    const base = oneKind('p', log, 'support-list');
+    const p: CapturePipeline = createCapturePipeline({
+      source,
+      analyzer: {
+        ...base,
+        ingest: async (f, opts) => {
+          seen.push(f.index);
+          if (f.index === fail) throw new Error('분석 실패');
+          return base.ingest(f, opts);
+        },
+      },
+      profiles: [],
+      registry: createRecognizerRegistry(),
+      sampler: { skipSimilar: false },
+      beforeIngest: async (f) => {
+        await tick(1);
+        act(p, f.index);
+      },
+      onEvent: () => {},
+    });
+    await p.run();
+    return { seen, closed, errors: p.stats.errors };
+  };
+
+  it('미리보기를 만드는 사이 끊으면 그 프레임을 분석하지 않고 닫는다(D436)', async () => {
+    const r = await previewing('android', (p, i) => i === 1 && p.stop());
+    expect(r.seen).toEqual([0]);
+    expect(r.closed).toContain(1);
+    expect(r.errors).toBe(0);
+  });
+
+  it('미리보기를 만드는 사이 일시정지하면 실시간 화면은 분석하지 않고 닫는다(D436)', async () => {
+    const r = await previewing('android', (p, i) => i === 1 && p.pause());
+    expect(r.seen).toEqual([0]);
+    expect(r.closed).toEqual([1, 2]);
+  });
+
+  it('녹화 영상은 일시정지해도 이미 꺼낸 프레임을 건너뛰지 않는다', async () => {
+    const r = await previewing('video', (p, i) => {
+      if (i !== 1) return;
+      p.pause();
+      setTimeout(() => p.resume(), 5);
+    });
+    expect(r.seen).toEqual([0, 1, 2]);
+  });
+
+  it('분석이 실패한 프레임은 닫고 다음 프레임을 이어 간다(D436)', async () => {
+    const r = await previewing('android', () => {}, 1);
+    expect(r).toEqual({ seen: [0, 1, 2], closed: [1], errors: 1 });
   });
 
   it('실시간 캡처는 멈춘 동안 프레임을 버린다', async () => {

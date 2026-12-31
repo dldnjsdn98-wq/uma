@@ -234,6 +234,30 @@ describe('prepareCandidates', () => {
     expect(c[0]!.value).toBeCloseTo(1.2 - 0.4);
   });
 
+  it('같은 하위 단계가 두 줄이면 어느 순서든 습득한 줄을 따른다(D424)', () => {
+    const open = row('1', { key: 'a', hintLv: 0 });
+    const done = row('1', { key: 'b', owned: true });
+    const upper = row('2', { hintLv: 0 });
+    for (const rows of [
+      [open, done, upper],
+      [done, open, upper],
+    ]) {
+      expect(autoCost(upper, rows, skills)).toBe(300);
+      const c = prepareCandidates(rows, { skills, profile: PROFILE });
+      expect(c.find((x) => x.id === '2')).toMatchObject({ cost: 300, reason: null });
+    }
+  });
+
+  it('확인하지 않은 습득 행은 비용에서도 배운 것으로 치지 않는다(D424)', () => {
+    const unread = row('1', { key: 'a', owned: true, reviewed: false });
+    const upper = row('2', { hintLv: 0, required: true });
+    expect(autoCost(upper, [unread, upper], skills)).toBe(300 + 200);
+    expect(autoCost(upper, [unread, row('1', { key: 'b', hintLv: 2 })], skills)).toBe(300 + 160);
+    // 목표가 없으면 우선 구매의 비용만 잡아 두므로, 모자라게 잡으면 살 수 없는 것을 권한다
+    const [c] = prepareCandidates([unread, upper], { skills, profile: null });
+    expect(c).toMatchObject({ id: '2', cost: 500, reason: null });
+  });
+
   it('확인 안 된 습득 행이 같은 계열에 있으면 제외', () => {
     const c = prepareCandidates([row('1', { owned: true, reviewed: false }), row('2')], {
       skills,

@@ -130,7 +130,8 @@ describe('자동 설계와 되돌리기 이력(완료 기준 2)', () => {
     await vi.waitFor(() =>
       expect(plannerState.value.value.draft.find((n) => n.index === 1)?.cardId).toBe('100401'),
     );
-    expect(history.size()).toBe(1);
+    // 이력에는 저장이 끝난 뒤에 남는다(D462)
+    await vi.waitFor(() => expect(history.size()).toBe(1));
     expect(preview.value).toBeNull();
     expect(search.value?.end).toBe('completed');
   });

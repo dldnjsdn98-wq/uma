@@ -144,9 +144,9 @@ exposeWorker(
         ...(args.stream !== undefined ? { stream: args.stream } : {}),
       });
     },
-    async frameMatch(args: Parameters<VisionApi['frameMatch']>[0]) {
+    async frameMatch(args: Parameters<VisionApi['frameMatch']>[0], ctx) {
       frameAssetBase = args.assetBase;
-      return current().match(args.id, args.rect, args.kind, args.params);
+      return current().match(args.id, args.rect, args.kind, args.params, ctx.signal);
     },
     frameLimitBreaks: (args: Parameters<VisionApi['frameLimitBreaks']>[0]) =>
       current().limitBreaks(args.id, args.arts, args.spec, args.slack),

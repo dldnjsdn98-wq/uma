@@ -30,12 +30,28 @@ export function filesToPrune(
     .map((f) => f.name);
 }
 
-/** 지금 자동 백업을 한 번 한다. 쓴 파일 이름을 돌려준다. */
-export async function runAutoBackup(
+let last: Promise<unknown> = Promise.resolve();
+
+/**
+ * 지금 자동 백업을 한 번 한다. 쓴 파일 이름을 돌려준다.
+ * [지금 백업]과 주기 백업이 겹치면 부른 순서대로 하나씩 돈다(D427).
+ */
+export function runAutoBackup(
   folder: PlatformBackupFolder,
   slices: readonly BackupSlice[],
   keep: number,
   now = new Date(),
+): Promise<string> {
+  const run = last.then(() => backupOnce(folder, slices, keep, now));
+  last = run.catch(() => undefined);
+  return run;
+}
+
+async function backupOnce(
+  folder: PlatformBackupFolder,
+  slices: readonly BackupSlice[],
+  keep: number,
+  now: Date,
 ): Promise<string> {
   const { blob, fileName } = await exportBackup(slices, { now, fileNamePrefix: AUTO_PREFIX });
   await folder.write(fileName, blob);

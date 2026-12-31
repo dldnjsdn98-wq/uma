@@ -115,6 +115,7 @@ export function PhotoField({
   const replace = async (from: Found) => {
     const { values, cardIds } = from;
     const before = latest.current;
+    const beforeCards = lastCards.current;
     let added = 0;
     setFound(null);
     const saved = await saveRunner(runner.id, (r) => {
@@ -139,7 +140,10 @@ export function PhotoField({
         onClick: () => {
           setFound(null);
           setReads(null);
-          void saveRunner(before.id, () => before);
+          // 견줄 후보도 되돌린다. 남겨 두면 이 주자의 다음 장을 다른 주자로 보고 앞 장의 값을 비운다(D413)
+          void saveRunner(before.id, () => before).then((ok) => {
+            if (ok) lastCards.current = beforeCards;
+          });
         },
       },
     });

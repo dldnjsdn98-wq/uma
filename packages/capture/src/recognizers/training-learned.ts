@@ -87,6 +87,12 @@ function cardTops(strip: RgbaImage, minRows: number): { tops: number[]; all: boo
   return { tops, all: end < height && tops.length > 0 && end - last >= tallest };
 }
 
+/** 같은 카드의 윗변이 프레임마다 흔들리는 폭(px). 카드는 이보다 훨씬 높다 */
+const TOP_SHAKE = 4;
+/** 윗변이 y인 카드의 값 */
+const atCard = <T>(cards: ReadonlyMap<number, T>, y: number): T | undefined =>
+  [...cards].find(([top]) => Math.abs(top - y) <= TOP_SHAKE)?.[1];
+
 type Dialog = { kind: 'confirm'; top: number } | { kind: 'done' } | null;
 
 /** 확인 창의 카드를 글자로 못 읽을 때 다시 읽는 횟수. 덮인 카드는 세지 않는다 */
@@ -293,7 +299,7 @@ export function trainingLearnedRecognizer(picked: PickedRows = new Map()): Scree
     let failed = !tops.length;
     let hidden = 0;
     for (const y of tops) {
-      if (now.read.has(y)) continue;
+      if (atCard(now.read, y) !== undefined) continue;
       const name: Rect = {
         x: left + NAME.x * unit,
         y: edge.y + y * k + NAME.down * unit,
@@ -313,10 +319,10 @@ export function trainingLearnedRecognizer(picked: PickedRows = new Map()): Scree
       } else failed = true;
     }
     if (failed) now.tries++;
-    const unread = tops.length ? tops.length - now.read.size : 1;
+    const unread = tops.length ? tops.filter((y) => atCard(now.read, y) === undefined).length : 1;
     if (!same || unread !== now.left || failed)
       ctx.debug?.(
-        `UmaCapture learn cards=${tops.length} read=${now.read.size} covered=${hidden} tries=${now.tries} total=${now.total ?? 'n'}`,
+        `UmaCapture learn cards=${tops.length} read=${tops.length - unread} covered=${hidden} tries=${now.tries} total=${now.total ?? 'n'}`,
       );
     now.left = unread;
     // 읽은 뒤에 적는다: 오류가 나면 다음 프레임에 다시 읽는다
@@ -331,7 +337,7 @@ export function trainingLearnedRecognizer(picked: PickedRows = new Map()): Scree
     whole.set(total, seen);
     seen.frames++;
     tops.forEach((y, i) => {
-      const text = read.get(y);
+      const text = atCard(read, y);
       if (!text) return;
       const votes = seen.cards[i]!;
       const key = voteKey(text);
@@ -358,9 +364,10 @@ export function trainingLearnedRecognizer(picked: PickedRows = new Map()): Scree
     const rest = [...new Set([...chosen, ...chosenAway])].filter(
       (n) => ![...names.keys()].some((k) => similarity(voteKey(n), k) >= SAME_NAME),
     );
-    const unread = tops.filter((y) => !read.has(y));
-    const width = widths.get(unread[0]!);
-    if (rest.length !== 1 || unread.length !== 1 || width === undefined) return false;
+    const unread = tops.filter((y) => atCard(read, y) === undefined);
+    if (rest.length !== 1 || unread.length !== 1) return false;
+    const width = atCard(widths, unread[0]!);
+    if (width === undefined) return false;
     const want = lettersIn(rest[0]!) * LETTER_WIDTH;
     if (Math.abs(width - want) > want * WIDTH_SLACK) return false;
     names.set(voteKey(rest[0]!), rest[0]!);

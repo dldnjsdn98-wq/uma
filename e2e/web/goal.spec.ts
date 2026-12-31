@@ -274,6 +274,16 @@ test('홈에서 와서 큰 버튼만 눌러 목표를 만든다 @phone', async (
     await expect(heading).toBeInViewport({ ratio: 1 });
     const action = dialog.getByRole('button', { name: label });
     await expect(action).toBeInViewport({ ratio: 1 });
+    // 창이 나타나는 중에는 반쯤 비쳐 대비가 낮게 재진다. 배경까지 다 나타난 뒤에 잰다
+    await expect(async () => {
+      const moving = await dialog.evaluate(
+        (el) =>
+          el
+            .parentElement!.getAnimations({ subtree: true })
+            .filter((a) => a.playState !== 'finished').length,
+      );
+      expect(moving).toBe(0);
+    }).toPass();
     const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
     expect(violations).toEqual([]);
     await action.click();

@@ -82,12 +82,13 @@ export interface FrameInfo {
 
 export interface FrameAnalyzer {
   ingest(pixels: RgbaImage, opts: IngestOptions): Promise<FrameInfo>;
-  /** 영역(프레임 좌표) ORB 대조. 결과 좌표는 프레임 기준 */
+  /** 영역(프레임 좌표) ORB 대조. 결과 좌표는 프레임 기준. signal로 취소하면 대조를 멈춘다 */
   match(
     id: number,
     rect: Rect,
     kind: TemplateKindName,
     params?: Partial<MatchParams>,
+    signal?: AbortSignal,
   ): Promise<CandidateGroup[]>;
   /** 돌파 읽기. slack(그림 크기 비율)을 주면 근처를 찾아 읽는다 */
   limitBreaks(
@@ -239,7 +240,7 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
         ...(pick.blocked ? { blocked: pick.blocked } : {}),
       };
     },
-    async match(id, rect, kind, params) {
+    async match(id, rect, kind, params, signal) {
       const { pixels: img, upscale, cardUpscale } = frames.get(id);
       const r = clampRect(rect, img);
       const templates = await deps.templates(kind);
@@ -251,7 +252,10 @@ export function createFrameAnalyzer(deps: AnalyzerDeps): FrameAnalyzer {
       if (k > 1.05)
         crop = resizeRgba(crop, Math.round(crop.width * k), Math.round(crop.height * k));
       const f = crop.width / r.width;
-      const res = await deps.matcher.match(crop, templates, params ? { params } : {});
+      const res = await deps.matcher.match(crop, templates, {
+        ...(params ? { params } : {}),
+        ...(signal ? { signal } : {}),
+      });
       return res.groups.map((g) => rescale(g, f, r));
     },
     async limitBreaks(id, arts, spec, slack = 0) {

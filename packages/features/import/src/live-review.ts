@@ -511,17 +511,68 @@ export function summaryOf(s: LiveReview): LiveSummary {
   };
 }
 
+/** 등록할 인자를 가르는 값(같은 이름·별은 하나로 보낸다) */
+const entryKey = (f: { name: string | null; stars: number | null }) =>
+  `${clip(f.name ?? '', 80)}|${f.stars}`;
+const rowKey = (r: FactorRow) => entryKey({ name: factorName(r), stars: factorStars(r) });
+
+/** 보낸 뒤 이름이나 별이 바뀐 인자 줄(D452). 같은 칸을 다시 읽어 함께 지우는 줄은 보낸 값이 없어 보지 않는다 */
+function changedSince(s: LiveReview, sent: LiveReview, keys: readonly string[]): FactorRow[] {
+  const repeats = new Set(factorGroups(sent).flatMap((g) => g.repeats.map((r) => r.key)));
+  return keys.flatMap((k) => {
+    const [was, now] = [sent.factors.get(k), s.factors.get(k)];
+    return was && now && !repeats.has(k) && rowKey(was) !== rowKey(now) ? [was] : [];
+  });
+}
+
+/**
+ * 등록한 인자에서, 그사이 바뀌어 목록에 남은 줄의 보낸 값을 뺀다. 남은 줄을 다시 저장하면 옛 값 대신 고친 값이 들어간다.
+ * `before`는 앞에 저장한 인자, sent는 보낼 때의 상태
+ */
+export function withoutChanged(
+  factors: readonly FactorEntryOut[],
+  before: readonly FactorEntryOut[],
+  s: LiveReview,
+  sent: LiveReview,
+  keys: readonly string[],
+): FactorEntryOut[] {
+  const changed = changedSince(s, sent, keys);
+  const old = new Set(changed.map(rowKey));
+  for (const f of before) old.delete(entryKey(f));
+  // 같은 값을 보낸 다른 줄이 있으면 남긴다
+  for (const k of keys) {
+    const r = sent.factors.get(k);
+    if (r && !changed.includes(r)) old.delete(rowKey(r));
+  }
+  return factors.filter((f) => !old.has(entryKey(f)));
+}
+
 /**
  * 반영한 행만 목록에서 뺀다. 같은 화면을 계속 인식하면 보유 행은 다시 들어오고, 인자는 다시 받지 않는다.
- * 반영 중에 새로 들어오거나 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다.
- * keys는 반영할 때 payloadOf가 돌려준 것.
+ * 반영 중에 새로 들어온 행, 보낸 값(후보·돌파, 인자 이름·별)이 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다.
+ * keys는 반영할 때 payloadOf가 돌려준 것, sent는 그때의 상태.
  */
-export function clearApplied(s: LiveReview, keys: readonly string[]): LiveReview {
-  const done = new Set(keys);
-  const own = new Map([...s.own].filter(([k]) => !done.has(k)));
+export function clearApplied(
+  s: LiveReview,
+  keys: readonly string[],
+  sent: LiveReview = s,
+): LiveReview {
+  // 남긴 줄과 같은 칸의 줄도 남긴다: 그 칸을 반영한 것으로 적으면 남긴 줄이 다음 사건에 지워진다
+  const kept = new Set(changedSince(s, sent, keys).flatMap(marksOf));
+  const done = new Set(
+    keys.filter((k) => {
+      const r = s.factors.get(k);
+      return !r || !marksOf(r).some((x) => kept.has(x));
+    }),
+  );
+  const sameOwn = (k: string, r: OwnRow) => {
+    const was = sent.own.get(k);
+    return !was || (ownId(was) === ownId(r) && ownLimitBreak(was) === ownLimitBreak(r));
+  };
+  const own = new Map([...s.own].filter(([k, r]) => !(done.has(k) && sameOwn(k, r))));
   const factors = new Map([...s.factors].filter(([k]) => !done.has(k)));
   const applied = new Map(s.applied);
-  for (const k of keys) {
+  for (const k of done) {
     const r = s.factors.get(k);
     if (r) marksOf(r).forEach((x) => applied.set(x, k));
   }

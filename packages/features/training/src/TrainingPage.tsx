@@ -35,7 +35,6 @@ import { SourcePicker } from './SourcePicker.tsx';
 import {
   activeId,
   closeSaveEvent,
-  editDeck,
   linkParents,
   live,
   myEventDraft,
@@ -44,6 +43,7 @@ import {
   saveEventOpen,
   screenKind,
   purposeDecided,
+  reviseDeck,
   setPlannedChoices,
   setPurpose,
   guessScenario,
@@ -196,7 +196,7 @@ export default function TrainingPage(_props: FeaturePageProps) {
             if (plan.aptitudes) setAptitudes(deck.trainee, plan.aptitudes);
           };
           if (deckOpen === 'edit') {
-            editDeck(deck);
+            reviseDeck(deck);
             load();
           } else void startSession(deck, load);
           setDeckOpen(null);

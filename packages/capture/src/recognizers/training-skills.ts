@@ -438,8 +438,10 @@ export function trainingSkillsRecognizer(
         // 다 읽은 줄도 이름은 그대로인 채 고르거나, 풀거나, 배운 것으로 바뀔 수 있다(D129, D196)
         if (!hidden && !moving && isSure(v) && c0) {
           const cost = { ...c0, y: c0.y + dy };
-          t.mark =
-            (await attempt(ctx, `skill row=${index}`, () => readMark(frame, ctx, cost))) ?? t.mark;
+          const mark = await attempt(ctx, `skill row=${index}`, () => readMark(frame, ctx, cost));
+          // − 자리만 가려졌으면 앞에서 본 것을 둔다: 배운 스킬은 되돌릴 수 없다(D408)
+          const known = t.mark === 'learned' || t.mark === 'picked';
+          if (mark && !(mark === 'covered' && known)) t.mark = mark;
           if (t.mark === 'none' && !t.costs.length) {
             // 표시가 있을 때 처음 본 줄이 풀렸다: 이제 보이는 힌트 Lv과 Pt를 읽는다
             t = newTrack(t.changes + 1);

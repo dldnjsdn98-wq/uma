@@ -252,6 +252,9 @@ const RACE_TRIES = 3;
 
 type Hp = Awaited<ReturnType<typeof readHp>>;
 
+/** 데뷔 전의 턴 key에서 남은 턴을 뺀 것: 그 프레임에서 남은 턴만 못 읽은 것이다 */
+const withoutTurns = (key: string) => (key.includes('|') ? `${key.split('|')[0]}|` : null);
+
 /** 목표 칸 읽기를 미루는 프레임 수 */
 const GOAL_WAIT = 2;
 
@@ -271,6 +274,8 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   /** 의욕과 체력을 덮이지 않은 채 본 턴 */
   let moodAt = '';
   let hpAt = '';
+  /** 체력을 본 뒤로 육성 화면을 떠나지 않았는지. 턴은 훈련 장면이나 이벤트를 거쳐야 넘어간다 */
+  let stayed = false;
   let lastHp: Hp = { energy: null, bar: null, text: null };
   /** 같은 턴에 바뀐 체력을 처음 본 것. 다음 프레임도 같아야 받는다 */
   let newHp: number | null = null;
@@ -339,28 +344,38 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);
       const menu = await inMenu(frame, ctx);
-      const hpNow = energyCovered(frame)
-        ? lastHp
-        : await readHp(frame, ctx, cache, lastHp.energy, menu);
       const date = voteKey(texts['date'] ?? '');
       const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
       if (dk && dk !== dateKey) {
         if (dateKey) segment++;
         dateKey = dk;
       }
+      // 앞 턴의 체력은 이번 턴의 것이 아니다. 메뉴의 막대만으로는 지금 체력을 모르므로 비운다(D409)
+      if (frame.kindChanged) stayed = false;
+      // 떠나지 않은 채 턴 글자를 못 읽었거나(lost) 이제 읽은 것이면 같은 턴이다
+      const lost = stayed && hpAt !== dateKey && dateKey === withoutTurns(hpAt);
+      const found = stayed && (!hpAt || hpAt === withoutTurns(dateKey));
+      const sameTurn = hpAt === dateKey || lost || found;
+      const hpNow = energyCovered(frame)
+        ? lastHp
+        : await readHp(frame, ctx, cache, sameTurn ? lastHp.energy : null, menu);
       // 훈련 메뉴가 뜨는 첫 프레임에는 [돌아간다]가 아직 없어 메인으로 보이는데, 막대는 이미 훈련 뒤의 예상 체력이다(D396).
       // 메인에서 체력을 읽은 턴이면, 바뀐 값은 이어진 두 프레임이 같을 때만 받는다. 그사이 메뉴로 드러나면 버린다
       const { energy: was } = lastHp;
       const changed =
-        !menu && hpAt === dateKey && was !== null && hpNow.energy !== null && hpNow.energy !== was;
+        !menu && sameTurn && was !== null && hpNow.energy !== null && hpNow.energy !== was;
       const hp = changed && hpNow.energy !== newHp ? { ...hpNow, energy: was } : hpNow;
       newHp = changed ? hpNow.energy : null;
-      lastHp = hp.energy === null && hpAt === dateKey ? { ...hp, energy: was } : hp;
+      lastHp = hp.energy === null && sameTurn ? { ...hp, energy: was } : hp;
       // 덮인 채 턴이 넘어갔으면 앞에서 읽은 의욕과 체력은 지난 턴의 것이다(D350)
       const moodRect = region(frame, 'mood');
       const moodHidden = !!moodRect && covered(frame, moodRect);
       if (!moodHidden) moodAt = dateKey;
-      if (!energyCovered(frame)) hpAt = dateKey;
+      // 남은 턴을 못 읽은 프레임으로는 턴을 옮기지 않는다: 다음 턴까지 이어 쓰게 된다
+      if (!energyCovered(frame) && !lost) {
+        hpAt = dateKey;
+        stayed = true;
+      }
       const e: RecognitionEvent = {
         type: 'training-hud',
         at: frame.at,
@@ -370,7 +385,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         stats: stats.map((v) => v.value),
         skillPt: skillPt.value,
         moodText: moodHidden && moodAt !== dateKey ? null : (texts['mood'] ?? null),
-        energy: hpAt === dateKey ? hp.energy : null,
+        energy: sameTurn || hpAt === dateKey ? hp.energy : null,
         agree: { stats: stats.map((v) => v.agree), skillPt: skillPt.agree },
       };
       // 목표 글자는 다른 값이 그대로인 프레임에서 읽는다: 바뀐 턴·스탯이 글자 인식을 기다리지 않게. 계속 바뀌면 더 미루지 않는다

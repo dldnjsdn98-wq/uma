@@ -21,6 +21,9 @@ export function createHistory() {
     canUndo: computed(() => past.value.length > 0),
     canRedo: computed(() => future.value.length > 0),
     size: () => past.value.length,
+    /** 되돌리거나 다시 실행하면 올 상태. 이력은 그대로다 */
+    peek: (step: 'undo' | 'redo'): Snapshot | null =>
+      (step === 'undo' ? past : future).value.at(-1) ?? null,
     /** 바꾸기 전 상태를 남긴다 */
     push(before: Snapshot) {
       past.value = [...past.value, structuredClone(before)].slice(-HISTORY_LIMIT);

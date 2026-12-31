@@ -19,6 +19,7 @@ import {
   aiDevice,
   aiKeys,
   aiModels,
+  aiProvider,
   aiSettings,
   aiSettingsOpen,
   clearAiKey,
@@ -47,8 +48,7 @@ export function AiSettings() {
 }
 
 function Body({ providers }: { providers: readonly AiProvider[] }) {
-  const saved = aiSettings.value.value.provider;
-  const p = saved && providers.includes(saved) ? saved : providers[0]!;
+  const p = aiProvider.value ?? providers[0]!;
   return (
     <div class="training-stack">
       <Segmented

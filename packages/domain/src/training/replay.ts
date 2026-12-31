@@ -144,8 +144,11 @@ function foldDeck(
   };
   let guess: string | null = null;
   for (const e of log) {
-    if (e.kind === 'deck') mergeDeck(deck, e.deck, false);
-    else if (e.kind === 'scenario-guess') guess = e.scenario;
+    if (e.kind === 'deck') {
+      mergeDeck(deck, e.deck, false);
+      // 사용자가 시나리오를 정하거나 비웠으면 그 앞의 짐작은 끝난 것이다(D422). 새 육성은 빈 덱 뒤에 짐작을 적는다
+      if (e.deck.scenario !== undefined) guess = null;
+    } else if (e.kind === 'scenario-guess') guess = e.scenario;
     else if (e.kind === 'deck-seen' && !rejected.has(e.key)) {
       const { scenario, ...seen } = e.deck;
       const id = scenario ? matchScenario(scenario, scenarios ?? [])?.id : undefined;

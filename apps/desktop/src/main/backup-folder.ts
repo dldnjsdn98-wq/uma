@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { BACKUP_FOLDER_UNSET, IPC } from '@uma/platform/bridge';
@@ -42,7 +43,8 @@ export function createBackupFolder(resolve: ResolveBackupDir) {
       const dir = await dirOrThrow(resolve);
       const file = fileIn(dir, req?.name);
       // 숨김 임시 파일에 다 쓴 뒤 바꿔 끼운다: 쓰다 멈춰도 같은 날의 앞 백업이 남는다. '.' 이름은 목록에 나오지 않는다.
-      const tmp = join(dir, `.${req.name}.tmp`);
+      // 꼬리는 호출마다 다르다: 같은 이름을 겹쳐 써도 서로의 임시 파일을 건드리지 않는다(D427).
+      const tmp = join(dir, `.${req.name}.${randomUUID()}.tmp`);
       try {
         await writeFile(tmp, Buffer.from(req.data), { flush: true });
         await rename(tmp, file);

@@ -158,6 +158,35 @@ describe('레이스 추천', () => {
     const only = trainingAdvice(input(goals, { races: RACES.slice(0, 1) }));
     expect([only.pick, only.alt].filter((c) => c?.kind === 'race')).toEqual([]);
   });
+  it('이미 넘긴 팬 수 기준은 레이스의 이유가 아니다(D421)', () => {
+    const races = [
+      { ...race('레이스', 'G1'), schedule: [{ year: 2, month: 9, half: 2 }] },
+    ] as unknown as Races;
+    // 지난 턴의 팬 수 목표는 채운 것이다: 적어도 그만큼을 안다
+    const milestone = (known: number | null) => {
+      const i = input([null], {
+        scenarioId: 'aoharu',
+        races,
+        runnerCardId: 't',
+        targetStats: { speed: 1200, stamina: 1200, power: 1200, guts: null, wit: null },
+      });
+      const [speed] = i.menus!;
+      const { pick, alt } = trainingAdvice({
+        ...i,
+        // 약한 훈련 둘: 추천은 훈련, 레이스는 대안이다
+        menus: [speed!, { ...speed!, selected: 'power', gains: [0, 0, 8, 0, 0] }],
+        turn: { ...i.turn!, turn: 42, turnsLeft: 5 },
+        ...(known ? { fanGoals: [{ turn: 40, fans: known }] } : {}),
+      });
+      const c = [pick, alt].find((x) => x?.kind === 'race');
+      return c?.kind === 'race' && c.why === 'fans' ? c.milestone : null;
+    };
+    expect(milestone(null)).toEqual({ turn: 51, fans: 60_000 });
+    expect(milestone(50_000)).toEqual({ turn: 51, fans: 60_000 });
+    expect(milestone(60_000)).toEqual({ turn: 55, fans: 70_000 });
+    expect(milestone(80_000)).toEqual({ turn: 72, fans: 120_000 });
+    expect(milestone(120_000)).toBeNull();
+  });
   it('필요한 팬 수를 모르는 레이스는 전과 같다', () => {
     const races = [race('자료에 없음', 'G1')] as unknown as Races;
     const p = pick([null, null, collect(5000, { fansLeft: 3752 })], { races });

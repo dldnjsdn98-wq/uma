@@ -129,15 +129,17 @@ export function raceForGoal(i: AdviceInput): RaceChoice | null {
   };
 }
 
-/** 다음 팬 수 기준. 그 턴의 레이스까지 세는지는 확인하지 못해, 그 턴에는 다음 것을 말한다 */
+/** 다음 팬 수 기준. 아는 팬 수보다 큰 기준만 본다(D421). 그 턴의 레이스까지 세는지는 확인하지 못해, 그 턴에는 다음 것을 말한다 */
 function nextMilestone(i: AdviceInput, turn: number): FanMilestone | null {
   const apt = i.aptitudes;
   if (!apt || turn < FANS_FROM_TURN) return null;
+  const fans = knownFans(i)?.fans ?? 0;
   const dirt = apt.dirt >= RACE_APTITUDE && apt.turf <= LOW_TURF;
-  return (dirt ? DIRT_FAN_MILESTONES : FAN_MILESTONES).find((m) => m.turn > turn) ?? null;
+  const all = dirt ? DIRT_FAN_MILESTONES : FAN_MILESTONES;
+  return all.find((m) => m.turn > turn && m.fans > fans) ?? null;
 }
 
-/** 팬 수 기준이 남았을 때. 이미 채웠는지는 모른다 */
+/** 팬 수 기준이 남았을 때. 아는 팬 수보다 큰 기준만이고, 팬 수를 모르면 이미 채웠을 수 있다 */
 export function raceForFans(i: AdviceInput): RaceChoice | null {
   const milestone = i.turn && nextMilestone(i, i.turn.turn);
   const race = milestone ? raceNow(i, 'fans') : null;

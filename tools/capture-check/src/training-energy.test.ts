@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   arraySource,
   createCapturePipeline,
@@ -14,8 +14,9 @@ import {
   localAnalyzer,
   registerTrainingRecognizers,
 } from '@uma/capture';
-import { createFrameAnalyzer, measureBar, type RgbaImage } from '@uma/vision';
-import { ROOT } from './harness.ts';
+import type { NormRect } from '@uma/schema/capture';
+import { createFrameAnalyzer, measureBar, type OcrEngine, type RgbaImage } from '@uma/vision';
+import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
 
 const DIR = path.join(ROOT, 'fixtures/capture/tablet');
 const truth = (
@@ -38,13 +39,20 @@ it.each(Object.keys(truth))('%s: 체력 비율이 게임 숫자와 1 안에서 �
 });
 
 /** 글자 인식 없이 프레임을 차례로 흘려 나온 체력 */
-async function energies(images: RgbaImage[]): Promise<(number | null)[]> {
+async function energies(
+  images: RgbaImage[],
+  o: { ocr?: OcrEngine; covered?: (frame: number) => NormRect[] } = {},
+): Promise<(number | null)[]> {
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
   const out: (number | null)[] = [];
+  let index = -1;
   await createCapturePipeline({
     source: arraySource(
-      images.map((i) => async () => i),
+      images.map((image, k) => async () => {
+        index = k;
+        return image;
+      }),
       { intervalMs: 400 },
     ),
     analyzer: localAnalyzer(
@@ -55,7 +63,8 @@ async function energies(images: RgbaImage[]): Promise<(number | null)[]> {
     ),
     profiles: loadScreenProfiles(),
     registry,
-    ocr: null,
+    ocr: o.ocr ?? null,
+    occlusions: () => o.covered?.(index) ?? [],
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => {
       if (e.type === 'training-hud') out.push(e.energy);
@@ -133,4 +142,49 @@ it('메뉴가 뜨는 첫 프레임의 예상 체력은 내지 않고, 이어진 
   expect(new Set(await energies([main, main, opening, menu, menu, main]))).toEqual(new Set([now]));
   // 이벤트로 정말 바뀌었으면 받는다
   expect((await energies([main, main, opening, opening])).at(-1)).toBe(next);
+});
+
+describe.skipIf(!hasKoreanFont)('턴이 바뀔 때의 체력(D409)', () => {
+  const ocr = nodeOcr();
+  afterAll(() => ocr.dispose());
+  /** from의 네모(정규화)를 옮긴 화면. from이 색이면 그 색으로 칠한다 */
+  const patched = (to: RgbaImage, from: RgbaImage | number[], [x, y, w, h]: NormRect) => {
+    const data = new Uint8ClampedArray(to.data);
+    for (let v = Math.round(y * to.height); v < (y + h) * to.height; v++)
+      for (let u = Math.round(x * to.width); u < (x + w) * to.width; u++) {
+        const i = (v * to.width + u) * 4;
+        data.set('data' in from ? from.data.subarray(i, i + 4) : from, i);
+      }
+    return { ...to, data };
+  };
+  /** 시기와 남은 턴, 남은 턴의 숫자 */
+  const HEAD: NormRect = [0.04, 0.025, 0.46, 0.075];
+  const TURNS: NormRect = [0.05, 0.05, 0.14, 0.045];
+  const ENERGY: NormRect[] = [[0.28, 0.105, 0.5, 0.04]];
+
+  it('새 턴의 메인에서 못 읽은 채 훈련 메뉴를 열면 앞 턴의 체력을 내지 않는다', async () => {
+    // 데뷔 전: 시기 글자는 같고 남은 턴만 5 → 4가 아니라 6인 화면으로 바뀐다
+    const [before, after] = [await load('hud_left05'), await load('hud_left06')];
+    const menu = patched(await wisdomMenu(after, 14), after, HEAD);
+    const got = await energies([before, before, after, after, menu, menu, menu], {
+      ocr,
+      covered: (k) => (k === 2 || k === 3 ? ENERGY : []),
+    });
+    expect(got[0]).toBeGreaterThan(0);
+    expect(got.at(-1)).toBeNull();
+    expect(got.filter((v) => v !== got[0] && v !== null)).toEqual([]);
+  }, 60_000);
+
+  it('같은 턴에 남은 턴을 한 프레임 못 읽어도 메뉴의 체력은 비지 않는다', async () => {
+    const main = await load('hud_left05');
+    const menu = patched(await wisdomMenu(main, 14), main, HEAD);
+    const lost = patched(menu, [120, 120, 120, 255], TURNS);
+    const got = await energies([main, main, menu, lost, menu, lost, lost, menu], { ocr });
+    expect(got.length).toBeGreaterThan(1);
+    expect(new Set(got)).toEqual(new Set([got[0]]));
+    expect(got[0]).toBeGreaterThan(0);
+    // 남은 턴을 메뉴에서야 읽었을 때도 같다
+    const late = await energies([patched(main, [120, 120, 120, 255], TURNS), menu, menu], { ocr });
+    expect(new Set(late)).toEqual(new Set([got[0]]));
+  }, 60_000);
 });

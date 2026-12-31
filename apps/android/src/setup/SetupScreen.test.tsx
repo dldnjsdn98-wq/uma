@@ -49,6 +49,79 @@ describe('캡처 점검', () => {
   });
 });
 
+describe('시험 캡처를 켠 채 나가면(D428)', () => {
+  const open = async (
+    over: Partial<Record<'start' | 'stop' | 'stats', () => Promise<unknown>>>,
+  ) => {
+    const order: string[] = [];
+    const stop = vi.fn(over.stop ?? (async () => {}));
+    const bridge = {
+      device: {
+        permissions: async () => ({
+          notifications: true,
+          overlay: true,
+          batteryUnrestricted: true,
+          manufacturer: 'google',
+          sdkInt: 34,
+        }),
+      },
+      overlay: { state: async () => ({ shown: false }) },
+      capture: {
+        start: over.start ?? (async () => ({ started: true })),
+        stop: () => (order.push('stop'), stop()),
+        stats: async () => ({ width: 720, height: 1600, frames: 8, black: 0 }),
+      },
+    } as unknown as AndroidBridge;
+    const view = render(<SetupScreen bridge={bridge} onDone={() => order.push('done')} />);
+    fireEvent.click(await screen.findByRole('button', { name: M.test }));
+    return { order, stop, view };
+  };
+  const openApp = () => fireEvent.click(screen.getByRole('button', { name: M.openApp }));
+
+  it('[앱 열기]는 캡처를 끄고 나서 연다', async () => {
+    const { order } = await open({});
+    await screen.findByRole('button', { name: M.check });
+    openApp();
+    await vi.waitFor(() => expect(order).toEqual(['stop', 'done']));
+  });
+
+  it('끄지 못해도 앱은 열린다', async () => {
+    const { order } = await open({ stop: () => Promise.reject(new Error('x')) });
+    await screen.findByRole('button', { name: M.check });
+    openApp();
+    await vi.waitFor(() => expect(order).toEqual(['stop', 'done']));
+  });
+
+  it('시작을 기다리는 중에 나가면 늦게 켜진 캡처도 끈다', async () => {
+    let started: (v: { started: boolean }) => void = () => {};
+    const { order } = await open({ start: () => new Promise((r) => (started = r)) });
+    openApp();
+    await vi.waitFor(() => expect(order).toEqual(['stop', 'done']));
+    started({ started: true });
+    await vi.waitFor(() => expect(order).toEqual(['stop', 'done', 'stop']));
+  });
+
+  it('화면이 사라져도 끄고, 이미 끈 뒤나 켜지 않았으면 부르지 않는다', async () => {
+    const running = await open({});
+    await screen.findByRole('button', { name: M.check });
+    running.view.unmount();
+    expect(running.stop).toHaveBeenCalledTimes(1);
+
+    const checked = await open({});
+    fireEvent.click(await screen.findByRole('button', { name: M.check }));
+    await screen.findByText(M.captureOk);
+    openApp();
+    await vi.waitFor(() => expect(checked.order).toEqual(['stop', 'done']));
+    checked.view.unmount();
+    expect(checked.stop).toHaveBeenCalledTimes(1);
+
+    const canceled = await open({ start: async () => ({ started: false }) });
+    await screen.findByText(M.captureCanceled);
+    openApp();
+    await vi.waitFor(() => expect(canceled.order).toEqual(['done']));
+  });
+});
+
 describe('필수와 권장', () => {
   const show = (p: { notifications: boolean; overlay: boolean; batteryUnrestricted: boolean }) => {
     const onDone = vi.fn();
