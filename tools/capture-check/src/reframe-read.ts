@@ -142,6 +142,9 @@ function valuesOf(events: readonly RecognitionEvent[]): Values {
         if (e.name)
           v[`skill ${letters(e.name)}`] = `Lv ${e.hintLv} ${e.cost}${e.acquired ? ' 획득' : ''}`;
         break;
+      case 'training-skill-rows':
+        if (e.skillPt !== undefined) v.skillPt = e.skillPt;
+        break;
       case 'training-start':
         [e.trainee, ...e.supports, ...e.parents].forEach(
           (a, i) => (v[`slot${i}`] = a[0]?.id ?? null),
