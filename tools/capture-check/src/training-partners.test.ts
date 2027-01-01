@@ -147,7 +147,10 @@ const TRUTH: Record<string, Truth> = {
   'tablet/tablet_train_b_wit.jpg': { partners: [], marks: '00000', island: isle(60, 56, 8) },
   'tablet/tablet_train_d_stamina.jpg': { partners: [one('speed', 40)], marks: '00000' },
   // 표시가 없는 얼굴: 덱에 없는 시나리오 인물
-  'tablet/tablet_train_e_stamina.jpg': { partners: [one('none', 0)], marks: '00000' },
+  'tablet/tablet_train_e_stamina.jpg': {
+    partners: [{ ...one('none', 0), npc: 'director' }],
+    marks: '00000',
+  },
   'fold/fold_training_22.jpg': { partners: [one('speed', 35), one('wit', 24)], marks: '01000' },
 };
 /** APK 130 캡처: 정답은 truth-130.json */
@@ -246,6 +249,8 @@ describe('훈련 메뉴의 우정·힌트·무인도: 실기기 프레임', () =
         m!.partners?.forEach((p, i) => {
           const w = want.partners[i]!;
           check(p.type, w.type, `${name} 유형 ${i}`);
+          // 칸이 없으면 모름이다
+          if (p.npc) expect(p.npc, `${name} 인물 ${i}`).toBe(w.npc);
           check(p.hint, w.hint, `${name} ! ${i}`);
           check(p.band, w.band, `${name} 색 ${i}`);
           check(p.friendship, w.friendship, `${name} 우정 ${i}`);

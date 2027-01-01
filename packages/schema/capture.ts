@@ -449,6 +449,12 @@ export interface TrainingPartner {
    * 육성 기록, 로그, 백업, AI에 보내는 내용에 넣지 않는다
    */
   face?: string;
+  /**
+   * 덱에 없는 시나리오 인물(`type: 'none'`)이 누구인지(B10a). 'director' = 아키카와 이사장. 이 얼굴의 `bond`가 그 인물의 우정
+   * 게이지다. 칸이 없으면 다른 인물이거나 모르는 것이다: '이사장이 아니다'로 쓰지 않는다. 덱의 카드로 온 이사장
+   * (`type: 'friend'`)에는 없고, `training-menu`에만 있다
+   */
+  npc?: 'director';
 }
 
 /** 시나리오 무인도의 훈련 메뉴에 보이는 값. 못 읽은 칸은 null */

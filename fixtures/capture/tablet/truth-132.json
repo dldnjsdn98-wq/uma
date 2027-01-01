@@ -572,6 +572,7 @@
       "partners": [
         {
           "type": "none",
+          "npc": "director",
           "band": "blue",
           "bond": 40,
           "hint": false,
