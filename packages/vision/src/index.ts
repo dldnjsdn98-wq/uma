@@ -34,5 +34,6 @@ export { createLshIndex, hamming, type LshIndex, type LshOptions } from './lsh.t
 export * from './text.ts';
 export { readDigits, type DigitRead } from './digits.ts';
 export { readGains, readWhiteDigit, type Gain } from './gains.ts';
+export { readSkillPt } from './skill-pt.ts';
 export * from './layout.ts';
 export * from './photo-limit-break.ts';

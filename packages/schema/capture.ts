@@ -617,6 +617,11 @@ export type TrainingRecognitionEvent =
       moving: boolean;
       /** 화면 위에서부터 온전히 보이는 줄 */
       rows: TrainingSkillRow[];
+      /**
+       * 화면 위쪽의 '현재 스킬 Pt'(B13). **고르기만 하고 아직 사지 않은 스킬의 몫도 이미 빠진 수**라, [리셋]하거나 그냥 나가면
+       * 되돌아온다. 가려졌거나 못 읽었거나 목록이 움직이는 중이면 칸이 없다(= 모름. 0이 아니다)
+       */
+      skillPt?: number;
     }
   | {
       /**
