@@ -2,6 +2,7 @@ import type { NormRect, RecognitionEvent, TrainingSkillRow } from '@uma/schema/c
 import {
   colorDistance,
   majorityVote,
+  readSkillPt,
   regionSignature,
   signatureMaxDiff,
   type Rect,
@@ -188,6 +189,20 @@ async function readMark(
   return Math.max(...sig) - Math.min(...sig) >= MINUS.spread ? 'picked' : 'learned';
 }
 
+/** 'pt' 칸에서 숫자의 높이(칸 높이 대비)와 맨 끝 숫자의 오른쪽 끝(칸 폭 대비). 태블릿 실측 */
+const PT = { height: 0.53, right: 0.8 };
+
+/**
+ * 위쪽의 '현재 스킬 Pt'(B13). 조금이라도 덮였거나 또렷하지 않으면 undefined. 앞에서 읽은 값을 이어 쓰지 않는다: 덮인 동안 스킬을
+ * 고르면 값이 달라진다. 화면 하나로 정하고, 두 번 같게 읽기를 기다리지 않는다(멈춘 화면은 2초에 한 장이다)
+ */
+async function readPt(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<number | undefined> {
+  const rect = region(frame, 'pt');
+  if (!rect || covered(frame, rect, 0)) return undefined;
+  const img = await ctx.analyzer.crop(frame.info.id, rect, 4096);
+  return readSkillPt(img, img.height * PT.height, img.width * PT.right) ?? undefined;
+}
+
 const isSure = (v: { votes: number; conflict: boolean }) => v.votes >= AGREE && !v.conflict;
 
 /**
@@ -319,6 +334,7 @@ async function sameSkill(
  * 지금 보이는 줄의 자리는 `training-skill-rows`로 따로 낸다(TRN-12).
  * 줄 위치는 프로필 regions의 'row0.name'·'row0.lv'·'row0.cost'와 다음 줄 'row1.name'(간격)으로 정한다.
  * 줄 카드 자리 'row0.card'가 있으면 카드 경계를 그림에서 찾아 줄 자리를 맞춘다(목록 중간에서 시작해도 읽는다).
+ * 'pt'가 있으면 위쪽의 '현재 스킬 Pt'도 읽어 `training-skill-rows`에 담는다(B13).
  */
 export function trainingSkillsRecognizer(
   /** 지금 화면에서 고른 표시가 보이는 줄(key → 이름)을 적어 둔다. 확인 창에서 이름을 못 읽었을 때 쓴다(D333) */
@@ -393,7 +409,7 @@ export function trainingSkillsRecognizer(
         if (s === lastRows) return;
         lastRows = s;
         ctx.debug?.(
-          `UmaCapture rows moving=${e.moving ? 1 : 0} shown=${e.rows.length} sure=${e.rows.filter((r) => r.sure).length}`,
+          `UmaCapture rows moving=${e.moving ? 1 : 0} shown=${e.rows.length} sure=${e.rows.filter((r) => r.sure).length} pt=${e.skillPt ?? 'n'}`,
         );
         if (ctx.emit) ctx.emit(e);
         else out.push(e);
@@ -493,7 +509,16 @@ export function trainingSkillsRecognizer(
       }
       // 화면 밖의 줄은 [리셋]으로 풀렸어도 모른다: 보이는 것과 가려 둔다
       for (const [key, row] of picked) row.shown = visible.some((r) => r.key === key);
-      if (!moving) show({ type: 'training-skill-rows', at: frame.at, moving, rows: visible });
+      if (!moving) {
+        const pt = await attempt(ctx, 'skill pt', () => readPt(frame, ctx));
+        show({
+          type: 'training-skill-rows',
+          at: frame.at,
+          moving,
+          rows: visible,
+          ...(pt == null ? {} : { skillPt: pt }),
+        });
+      }
       return out;
     },
   };

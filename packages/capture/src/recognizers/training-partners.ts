@@ -6,6 +6,7 @@ import { encodeFace, FACE_CELLS } from '@uma/core';
 import { TRAINING_STATS, type TrainingPartner } from '@uma/schema/capture';
 import { colorDistance, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
+import { npcOf } from './training-npc.ts';
 import { covered } from './training-region.ts';
 
 export type Color = readonly [number, number, number];
@@ -406,13 +407,16 @@ export async function readPartners(
     if (read === 'absent') break;
     if (!read) return null;
     const type = readBadge(patch, x, y, unit);
-    const sign = type && type !== 'none' ? signFace(frame, patch, x, y, unit) : null;
+    const sign = type && signFace(frame, patch, x, y, unit);
+    // 덱에 없는 인물은 서명을 밖으로 내지 않고 누구인지만 낸다
+    const npc = sign && type === 'none' ? npcOf(sign) : undefined;
     out.push({
       type,
       ...read,
       hint: hasMark(frame, patch, x + FACE_MARK.x * unit, y + FACE_MARK.y * unit, unit),
       friendship: hasRainbow(frame, patch, x, y, unit, FACE_RING, RAINBOW_FACE),
-      ...(sign && { face: sign }),
+      ...(sign && type !== 'none' && { face: sign }),
+      ...(npc && { npc }),
     });
   }
   return out;
@@ -494,7 +498,15 @@ export function watchRing(
   return ring.misses >= RING_MISSES && at - ring.since >= RING_MISS_MS ? false : null;
 }
 
+/**
+ * 두 번 읽은 것이 같은 얼굴들인지. 이사장으로 알아본 것과 아닌 것은 다른 얼굴로 본다: 덱에 없는 인물은 유형이 모두 같아, 이어
+ * 쓰면 한 인물의 게이지가 다른 인물에게 붙는다
+ */
 export const sameFaces = (
   a?: readonly TrainingPartner[],
   b?: readonly TrainingPartner[],
-): boolean => !!a && !!b && a.length === b.length && b.every((p, i) => p.type === a[i]!.type);
+): boolean =>
+  !!a &&
+  !!b &&
+  a.length === b.length &&
+  b.every((p, i) => p.type === a[i]!.type && p.npc === a[i]!.npc);

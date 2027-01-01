@@ -572,6 +572,7 @@
       "partners": [
         {
           "type": "none",
+          "npc": "director",
           "band": "blue",
           "bond": 40,
           "hint": false,
@@ -1047,6 +1048,7 @@
   },
   "skills": {
     "tablet_skill132_max.jpg": {
+      "skillPt": 188,
       "note": "품행방정은 힌트 Lv 최대 = 5",
       "rows": [
         {
@@ -1072,6 +1074,7 @@
       ]
     },
     "tablet_skill132_circle_before.jpg": {
+      "skillPt": 596,
       "rows": [
         {
           "name": "선행 직선○",
@@ -1091,6 +1094,7 @@
       ]
     },
     "tablet_skill132_circle_after.jpg": {
+      "skillPt": 505,
       "note": "선행 직선○를 배운 직후. 같은 자리에 ◎가 나온다",
       "rows": [
         {

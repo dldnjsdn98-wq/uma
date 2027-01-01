@@ -428,7 +428,7 @@ function createSpecialWatch() {
   };
 }
 
-/** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형이 다르면 나타나는 중이다. 우정 테두리는 따로 센다(watchRing) */
+/** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형, 인물이 다르면 나타나는 중이다. 우정 테두리는 따로 센다(watchRing) */
 function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
   return {
     ...(sameFaces(a.partners, b.partners) && {
@@ -538,7 +538,9 @@ function extrasLine({
     xs?.map((v) => (v === null ? 'n' : v ? '1' : '0')).join('') ?? '-';
   const n = (v: number | string | boolean | null | undefined) =>
     v === null || v === undefined ? 'n' : typeof v === 'boolean' ? (v ? 1 : 0) : v;
-  const faces = partners?.map((p) => `${n(p.type)}/${n(p.band)}/${n(p.bond)}/${n(p.friendship)}`);
+  const faces = partners?.map(
+    (p) => `${p.npc ?? n(p.type)}/${n(p.band)}/${n(p.bond)}/${n(p.friendship)}`,
+  );
   const isle = island
     ? `gain=${n(island.gain)} left=${n(island.left)} goal=${n(island.goal)} done=${n(island.done)} eval=${n(island.evalTurns)}`
     : 'island=-';
