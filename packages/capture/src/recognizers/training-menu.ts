@@ -311,17 +311,25 @@ function createCellVotes() {
   let counts: Map<number, number>[] = [];
   let held: (number | null)[] = [];
   let current: (number | null)[] = [];
+  /** 숫자가 한 번이라도 나온 칸 */
+  let seen: boolean[] = [];
   return {
     reset() {
       counts = [];
       held = [];
       current = [];
+      seen = [];
     },
     /** 이번에 읽은 것을 세고, 지금 내야 할 값을 준다 */
     settle(now: readonly (number | null)[], shown: readonly boolean[]): (number | null)[] {
       current = now.map((value, i) => {
         const v = value === 0 && !shown[i] ? ABSENT : value;
         const count = (counts[i] ??= new Map<number, number>());
+        // 숫자가 나타나기 전의 빈칸은 표로 남기지 않는다. 나온 뒤의 빈칸은 맞서는 표다
+        if (v !== null && v !== ABSENT && !seen[i]) {
+          seen[i] = true;
+          count.clear();
+        }
         if (v !== null) count.set(v, (count.get(v) ?? 0) + 1);
         const was = held[i] ?? null;
         if (v === null || was === null) return v ?? was;
@@ -333,9 +341,7 @@ function createCellVotes() {
     sure: (): boolean =>
       current.every((value, i) => {
         if (value === null) return false;
-        const rivals = [...counts[i]!].flatMap(([v, n]) =>
-          v === value || v === ABSENT ? [] : [n],
-        );
+        const rivals = [...counts[i]!].flatMap(([v, n]) => (v === value ? [] : [n]));
         return counts[i]!.get(value)! - Math.max(0, ...rivals) >= VOTE_LEAD;
       }),
     /** 지금 값을 냈다 */

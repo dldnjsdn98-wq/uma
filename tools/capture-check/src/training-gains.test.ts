@@ -310,6 +310,17 @@ describe('훈련 메뉴', () => {
     expect(got.at(-1)).toEqual({ gains: [0, 16, 30, 0, 0], skillPt: 75 });
   });
 
+  it('숫자가 나온 뒤의 빈칸도 맞서는 표다: 빈칸과 표가 같으면 마치지 않는다(D497)', async () => {
+    const extra = { 1: '+5', 2: '+10', 5: '+25' };
+    const b = await menu({ 1: '+1', 2: '+20', 5: '+50' }, extra);
+    const none = (await menu({ 2: '+20', 5: '+50' }, extra)).img;
+    const g = (await menu({ 1: '+11', 2: '+20', 5: '+50' }, extra)).img;
+    // 가림이 걷히며 추가 스킬 Pt가 읽히는 동안 스태미나의 큰 숫자가 비었다가 맞게 나온다
+    const got = await run([b.img, b.img, none, none, g, g, g, g], (i) => (i < 2 ? [b.pill] : []));
+    expect(got[0]).toEqual({ gains: [0, 6, 30, 0, 0], skillPt: 50 });
+    expect(got.at(-1)).toEqual({ gains: [0, 16, 30, 0, 0], skillPt: 75 });
+  });
+
   it('한 번만 보인 +0으로 상한을 정하지 않는다. 이어서 보이면 정한다(D496)', async () => {
     const none = (await menu({ 1: '+10', 5: '+16' })).img;
     const zero = (await menu({ 1: '+10', 2: '+0', 5: '+16' })).img;
