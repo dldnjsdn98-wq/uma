@@ -1,7 +1,12 @@
 /** 아키카와 이사장의 우정(B10a): 눌러 본 훈련의 얼굴 → 기록 → 시니어 4월 조건을 채웠는지 */
 import { describe, expect, it } from 'vitest';
 import type { TrainingPartner } from '@uma/schema/capture';
-import { withMenuRead, type DirectorGauge, type MenuGains } from '../training/index.ts';
+import {
+  withMenuRead,
+  withoutOldGauges,
+  type DirectorGauge,
+  type MenuGains,
+} from '../training/index.ts';
 import { directorBond } from './index.ts';
 
 const read = (x: Partial<MenuGains> = {}): MenuGains => ({
@@ -21,13 +26,13 @@ const face = (x: Partial<TrainingPartner>): TrainingPartner => ({
 describe('눌러 본 훈련의 기록에 이사장의 게이지를 남긴다', () => {
   const note = (before: readonly MenuGains[], ...partners: TrainingPartner[]) =>
     withMenuRead(before, { ...read(), partners });
-  const gauge = (r: MenuGains[] | null) => r?.[0]!.director;
+  const gauge = (r: MenuGains[] | null) => r?.[0]!.director?.at(-1);
 
   it('이사장으로 알아본 얼굴만 적고, 얼굴 자체는 적지 않는다', () => {
     const first = note([], face({ bond: 90, band: 'orange' }), face({ type: 'speed', bond: 80 }));
     expect(first![0]).toEqual(read());
     const own = note([], face({ npc: 'director', bond: 45, band: 'blue' }));
-    expect(own![0]).toEqual(read({ director: { bond: 45, band: 'blue' } }));
+    expect(own![0]).toEqual(read({ director: [{ bond: 45, band: 'blue' }] }));
   });
   it('다시 눌렀을 때 못 읽었으면 앞의 것을 두고, 새로 읽었으면 바꾼다. 같으면 적을 것이 없다', () => {
     const was = note([], face({ npc: 'director', bond: 45, band: 'blue' }))!;
@@ -41,8 +46,26 @@ describe('눌러 본 훈련의 기록에 이사장의 게이지를 남긴다', (
     expect(gauge(note(was, face({ npc: 'director', bond: 61 })))).toEqual({ bond: 61, band: null });
   });
   it('이미 적은 기록을 옮겨 적어도 남는다([되돌리기])', () => {
-    const director = { bond: 45, band: 'blue' } as const;
-    expect(gauge(withMenuRead([], read({ director })))).toEqual(director);
+    const director = [
+      { bond: 64, band: 'green' },
+      { bond: 45, band: 'blue' },
+    ] as const;
+    const moved = withMenuRead([], read({ director }))!;
+    expect(moved[0]!.director).toEqual(director);
+    expect(withMenuRead(moved, read({ director: [director[1]] }))).toBeNull();
+  });
+  it('두 값 사이를 오가며 읽혀도 목록이 늘어나지 않는다', () => {
+    let log: MenuGains[] = [];
+    for (let i = 0; i < 20; i++)
+      log = note(log, face({ npc: 'director', bond: 60 + (i % 3), band: 'green' })) ?? log;
+    expect(log[0]!.director!.length).toBeLessThanOrEqual(6);
+  });
+  it('다시 연결한 뒤의 것만 가려낸다', () => {
+    const was = note([], face({ npc: 'director', bond: 64, band: 'green' }))!;
+    const now = note(was, face({ npc: 'director', bond: 20, band: 'blue' }))!;
+    expect(withoutOldGauges(now[0]!, was).director).toEqual([{ bond: 20, band: 'blue' }]);
+    expect(withoutOldGauges(now[0]!, now)).toEqual(read());
+    expect(withoutOldGauges(now[0]!, [])).toEqual(now[0]);
   });
 });
 
@@ -50,7 +73,7 @@ describe('이사장 우정을 채웠는지', () => {
   const at = (...gauges: (DirectorGauge | null)[]) =>
     directorBond(
       Object.fromEntries(
-        gauges.map((director, k) => [30 + k, [read(director ? { director } : {})]]),
+        gauges.map((director, k) => [30 + k, [read(director ? { director: [director] } : {})]]),
       ),
     );
   it.each([
@@ -83,5 +106,30 @@ describe('이사장 우정을 채웠는지', () => {
   });
   it('채운 뒤에 모자라게 읽혔으면 어느 하나를 잘못 읽은 것이라 말하지 않는다', () => {
     expect(at(green, blue)).toBeNull();
+  });
+});
+
+describe('채운 것으로 본 뒤에 모자라게 읽힌 게이지(모순)', () => {
+  type Seen = [turn: number, bond: number | null, band: TrainingPartner['band']];
+  /** 그 턴에 스피드 훈련을 차례로 눌러 본 육성 */
+  const run = (...seen: Seen[]) => {
+    const menus: Record<number, MenuGains[]> = {};
+    for (const [turn, bond, band] of seen) {
+      const partners = [face({ npc: 'director', bond, band })];
+      menus[turn] = withMenuRead(menus[turn] ?? [], { ...read(), partners }) ?? menus[turn]!;
+    }
+    return directorBond(menus);
+  };
+  it('같은 턴에 같은 훈련을 다시 읽은 것이어도 모른다고 한다', () => {
+    expect(run([40, 64, 'green'], [40, 40, 'blue'])).toBeNull();
+  });
+  it('그 뒤에 못 읽거나 다시 채운 것으로 읽혀도 계속 모른다', () => {
+    expect(run([40, 64, 'green'], [41, 40, 'blue'], [42, 50, null])).toBeNull();
+    expect(run([40, 64, 'green'], [40, 40, 'blue'], [40, 50, null])).toBeNull();
+    expect(run([40, 64, 'green'], [41, 40, 'blue'], [42, 66, 'green'])).toBeNull();
+  });
+  it('모자라다가 채운 것은 모순이 아니다', () => {
+    expect(run([40, 40, 'blue'], [40, 64, 'green'])).toBe('met');
+    expect(run([40, 40, 'blue'], [41, 50, null], [42, 64, 'green'])).toBe('met');
   });
 });

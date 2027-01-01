@@ -38,6 +38,7 @@ import {
   resumedAsOther,
   settlesRun,
   withMenuRead,
+  withoutOldGauges,
   withoutUnread,
   isAuto,
   isLaterTurn,
@@ -445,7 +446,7 @@ export async function persistNow(): Promise<void> {
 }
 
 /** '스킬 획득 완료' 창에서 적은 기록(인식기의 key) */
-const LEARNED = /(^|:)learned\d+:/;
+const LEARNED = /(^|:)(learned\d+):/;
 /** 스킬을 배운 뒤 스킬 Pt를 아직 다시 읽지 못한 기록과, 배우기 전의 값 */
 const spent = signal<ReadonlyMap<string, number | null>>(new Map());
 /** 지금 스킬 Pt는 배우기 전의 값이다(D483). 얼마가 들었는지로 셈하지 않는다 */
@@ -862,7 +863,9 @@ function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) 
     const was = e.kind === 'menu' && from.log.find((x) => x.key === e.key);
     if (e.kind !== 'menu' || !was || was.kind !== 'menu') return [];
     const old = new Set(was.reads.map((x) => JSON.stringify(x)));
-    const reads = e.reads.filter((x) => !old.has(JSON.stringify(x)));
+    const reads = e.reads
+      .filter((x) => !old.has(JSON.stringify(x)))
+      .map((x) => withoutOldGauges(x, was.reads));
     return reads.length ? [{ ...e, reads }] : [];
   });
   // 앞 기록을 끝냈거나 그 기록의 턴을 고친 것은 앞 기록의 것이다
@@ -1133,11 +1136,13 @@ export async function startLive(source: FrameSource): Promise<void> {
   moveResumed = () => {
     if (live.value?.source === source && !rollover && resumedHere()) rollOver([], true);
   };
-  const owner = skillOwnerWatch<{ key: string; body: TrainingEntryBody }>({
+  /** undo = 더한 것이 아니라 고쳐 적은 것을 되돌린다 */
+  const owner = skillOwnerWatch<{ key: string; body: TrainingEntryBody; undo?: () => void }>({
     now: () => ({ session: activeId.value, trainee: state.value.deck.trainee }),
     write: (x) => take(x),
     retract(xs) {
-      const keys = new Set(xs.map((x) => `${conn}:${x.key}`));
+      for (const x of [...xs].reverse()) x.undo?.();
+      const keys = new Set(xs.flatMap((x) => (x.undo ? [] : [`${conn}:${x.key}`])));
       readAfterEnd = readAfterEnd.filter((x) => !keys.has(x.key));
       activeLog.value = activeLog.value.filter((x) => !keys.has(x.key));
       schedulePersist();
@@ -1238,11 +1243,25 @@ export async function startLive(source: FrameSource): Promise<void> {
     const read = ptRead;
     ptRead = null;
     if (otherRunner.value) return learnedPt.clear();
-    const pt = read == null ? null : learnedPt.read(read);
-    if (pt == null || undecided() || state.value.ended) return;
-    const hud = hudWithSkillPt(activeLog.value, pt);
-    if (!hud) return;
+    if (read == null) return;
+    // 다시 연결하고 육성 메인에서 같은 육성인지 견주기 전이면 남의 화면일 수 있다: 적지 않아도 메인에서 Pt를 읽는다
+    const ready = !undecided() && !state.value.ended && resumedHere()?.checked !== false;
+    const pt = learnedPt.read(read, ready);
+    const id = activeId.value;
+    const was = activeLog.value.findLast((e) => e.kind === 'hud');
+    const hud = pt == null ? null : hudWithSkillPt(activeLog.value, pt);
+    if (!id || !was || !hud) return;
+    const before = spent.value.get(id);
     append(hud.body, hud.key);
+    owner.wrote({
+      ...hud,
+      undo: () => {
+        activeLog.value = activeLog.value.map((e) =>
+          e.kind === 'hud' && e.key === hud.key ? was : e,
+        );
+        if (before !== undefined) spent.value = new Map(spent.value).set(id, before);
+      },
+    });
     if (diagOn.value) debugLog(`UmaCapture session learned-pt=${pt}`);
   };
   const keeper = createFrameKeeper();
@@ -1309,7 +1328,8 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (screenKind.value === 'training-skills') owner.skill(e, x);
         else if (!otherRunner.value) {
           take(x);
-          if (LEARNED.test(e.key)) learnedPt.learned();
+          const batch = LEARNED.exec(e.key)?.[2];
+          if (batch) learnedPt.learned(batch);
         }
         return;
       }

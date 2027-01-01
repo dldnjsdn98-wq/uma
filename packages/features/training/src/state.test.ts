@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
 import { getPlatform, initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
@@ -1706,8 +1706,14 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
     onFrame(i: unknown, s: unknown): void;
   };
   /** 육성 메인에서 Pt 305를 읽은 육성 */
-  const start = async () => {
-    await S.startSession({});
+  const start = async (trainee?: string) => {
+    await S.startSession(trainee ? { trainee } : {});
+    const g = await connect();
+    g.open('training-hud');
+    g.hud(305);
+    return g;
+  };
+  const connect = async () => {
     const src = { kind: 'video', label: 'v', frames: async function* () {}, stop: () => {} };
     await S.startLive(src as never);
     const o = pipelineOpts.at(-1)! as unknown as Send;
@@ -1741,8 +1747,11 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
     };
     let batch = 0;
     /** 확인 창 → '스킬 획득 완료' 창 → 스킬 화면. 한 번에 여럿을 사면 사건도 여럿이다 */
-    const buy = (...names: string[]) => {
-      open('other');
+    const buy = (...names: string[]) => buyIn('other', ...names);
+    /** dialog = 확인 창이 분류된 화면. 패널에 덮이면 서포트 상세로 보이기도 한다 */
+    const buyIn = (dialog: string, ...names: string[]) => {
+      open(dialog);
+      frame(dialog);
       batch++;
       names.forEach((name, i) =>
         o.onEvent({
@@ -1756,12 +1765,25 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
           raw: [name],
         }),
       );
-      frame('other');
+      frame(dialog);
       open('training-skills');
     };
-    open('training-hud');
-    hud(305);
-    return { o, open, frame, hud, pt, buy };
+    /** 맨 위에 고유 스킬이 보이는 스킬 화면의 한 프레임 */
+    const top = (unique: string, skillPt: number) => {
+      const row = (i: number, name: string) => ({
+        key: `top:${i}`,
+        rect: [0, 0, 1, 1],
+        name,
+        sure: true,
+      });
+      const rows = [row(0, unique), row(1, '외장 탱크')];
+      o.onEvent({ type: 'training-skill-rows', at: 0, moving: false, rows, skillPt });
+      const line = { type: 'training-skill', at: 0, raw: [], hintLv: null };
+      o.onEvent({ ...line, key: 'top:0', name: unique, cost: null, acquired: true });
+      o.onEvent({ ...line, key: 'top:1', name: '외장 탱크', cost: 126 });
+      frame('training-skills');
+    };
+    return { o, open, frame, hud, pt, buy, buyIn, top };
   };
   const now = () => S.state.value.turns.at(-1)!;
   afterEach(() => S.stopLive());
@@ -1835,20 +1857,138 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
     expect(S.ptSpent.value).toBe(false);
   });
 
-  it('고른 화면을 못 보고 샀으면 산 뒤의 값을 쓰고, 더 큰 값을 읽으면 그것으로 고친다', async () => {
+  it('고른 화면을 못 보고 샀으면 얼마가 남았는지 몰라 적지 않고, 육성 메인에서 읽을 때까지 기다린다', async () => {
     const g = await start();
     g.open('training-skills');
     g.pt(305);
     g.buy('외장 탱크');
+    g.pt(45); // 145가 남았는데 벌써 하나 더 골랐다
+    expect(now().skillPt).toBe(305);
+    g.pt(145);
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.open('training-hud');
+    g.hud(145);
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('확인 창이 서포트 상세로 보여도 남을 값을 잊지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buyIn('support-detail', '외장 탱크');
+    g.pt(45); // 하나 더 고른 뒤를 먼저 읽었다
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.pt(145);
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('새로 사면 앞에 산 것의 남을 값으로 막지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buy('외장 탱크');
+    g.pt(45); // 145를 못 보고 하나 더 골랐다
+    expect(now().skillPt).toBe(305);
+    g.buy('직선 가속', '코너 가속');
     g.pt(45);
     expect(now().skillPt).toBe(45);
-    g.pt(145); // 앞의 값에는 고른 몫이 빠져 있었다
-    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('다음 육성 화면에서 Pt가 가려져 산 뒤의 값을 되돌리지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(205);
+    g.buy('외장 탱크');
+    g.pt(205);
+    g.open('training-hud');
+    g.hud(305, 0, '클래식급 4월 후반', 'h2');
+    expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([205, 205]);
+    expect(now().carried?.skillPt).toBe(true);
+    g.hud(235, 2, '클래식급 4월 후반', 'h2');
+    expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([205, 235]);
+    expect(now().carried).toBeUndefined();
+  });
+
+  describe('누구의 스킬 화면인지 모를 때', () => {
+    let D: Record<string, { value: unknown }>;
+    beforeEach(async () => {
+      const { buildSkillDictionary } = await import('@uma/domain/training');
+      D = (await import('./data.ts')) as unknown as typeof D;
+      D['skills']!.value = buildSkillDictionary([
+        { id: '1', name: '남의 고유 스킬', cost: null },
+        { id: '2', name: '나의 고유 스킬', cost: null },
+        { id: '200762', name: '외장 탱크', cost: 180 },
+      ]);
+      D['catalog']!.value = {
+        cards: [
+          { id: 'other', skills: { unique: ['1'] } },
+          { id: 'mine', skills: { unique: ['2'] } },
+        ],
+        card: () => undefined,
+      };
+    });
+    afterEach(() => {
+      D['skills']!.value = null;
+      D['catalog']!.value = null;
+    });
+    const buy = (g: Awaited<ReturnType<typeof connect>>) => {
+      g.open('training-skills');
+      g.pt(305);
+      g.pt(45);
+      g.buy('외장 탱크');
+      g.pt(45);
+    };
+
+    it('다시 연결하고 같은 육성인지 견주기 전에는 적지 않는다', async () => {
+      await start('mine');
+      S.stopLive();
+      const g = await connect();
+      buy(g);
+      expect(now().skillPt).toBe(305);
+      expect(S.ptSpent.value).toBe(true);
+      g.top('남의 고유 스킬', 45);
+      expect(now().skillPt).toBe(305);
+      expect(S.ptSpent.value).toBe(true);
+      // 육성 메인에서 견준 뒤에는 적는다
+      g.open('training-hud');
+      g.hud(305);
+      buy(g);
+      expect(now().skillPt).toBe(45);
+    });
+
+    it('적은 뒤에 남의 화면인 것을 알면 되돌린다', async () => {
+      const g = await start('mine');
+      const before = S.activeLog.value.find((e) => e.kind === 'hud');
+      buy(g);
+      g.top('남의 고유 스킬', 45);
+      expect(now().skillPt).toBe(305);
+      expect(S.ptSpent.value).toBe(true);
+      expect(S.activeLog.value.find((e) => e.kind === 'hud')).toEqual(before);
+    });
+
+    it('이 육성마의 화면으로 알았으면 그대로 둔다', async () => {
+      const g = await start('mine');
+      buy(g);
+      g.top('나의 고유 스킬', 45);
+      g.top('남의 고유 스킬', 45);
+      expect(now().skillPt).toBe(45);
+      expect(S.ptSpent.value).toBe(false);
+    });
   });
 
   it('산 뒤 스킬 화면의 Pt를 못 읽고 메인으로 나왔으면, 다시 들어가 고른 것을 산 뒤로 보지 않는다', async () => {
     const g = await start();
     g.open('training-skills');
+    g.pt(305);
+    g.pt(45);
     g.buy('외장 탱크');
     g.pt();
     g.open('training-hud');
@@ -1866,6 +2006,8 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
   it('적은 뒤에도 육성 메인에서 읽은 값이 먼저이고, 가려지면 적은 값이 남는다', async () => {
     const g = await start();
     g.open('training-skills');
+    g.pt(305);
+    g.pt(20);
     g.buy('외장 탱크');
     g.pt(20); // 절반보다 많이 줄어도 확인된 값이다
     expect(now().skillPt).toBe(20);
@@ -1883,6 +2025,8 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
     const g = await start();
     const id = S.activeId.value!;
     g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
     g.buy('외장 탱크');
     await S.startSession({});
     g.pt(145);
@@ -1890,6 +2034,8 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
     await S.openSession(id);
     expect(now().skillPt).toBe(305);
     g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
     g.buy('직선 가속');
     S.endSession();
     g.pt(145);
@@ -2363,9 +2509,14 @@ describe('다른 우마무스메의 스킬 화면(D375)', () => {
     expect(seen()).toBe(mine);
     expect(O.troubleNow.value).toBe('other');
     // 그 화면의 스킬 Pt도 이 육성의 것이 아니다(B13)
+    const pt = (skillPt: number) => {
+      o.onEvent({ type: 'training-skill-rows', at: 0, moving: false, rows: [], skillPt });
+      o.onFrame({ kind: 'training-skills', area: {} }, { processed: 1 });
+    };
+    pt(200);
+    pt(5);
     o.onEvent({ ...bought, key: 'learned2:0', name: '외장 탱크', acquired: true });
-    o.onEvent({ type: 'training-skill-rows', at: 0, moving: false, rows: [], skillPt: 5 });
-    o.onFrame({ kind: 'training-skills', area: {} }, { processed: 1 });
+    pt(5);
     expect(S.state.value.turns.at(-1)!.skillPt).toBe(200);
     // 확인 창은 메인이 아니다: 아직 풀지 않는다
     o.onEvent({ type: 'screen', at: 0, kind: 'other', profileId: null });

@@ -175,6 +175,8 @@ export function turnTracker() {
   const weak = new Set<number>();
   /** 그중 남은 턴을 못 읽어 짐작한 줄 */
   let guessed: number | null = null;
+  /** 마지막으로 받아들인 스킬 Pt가 스킬 화면에서 산 뒤에 읽은 것이다(B13) */
+  let spent = false;
   /** 이 육성에서 읽은 스탯의 상한 */
   let caps: (number | null)[] | undefined;
 
@@ -200,8 +202,16 @@ export function turnTracker() {
    */
   const acceptPt = (e: Hud, turn: number, sameTurn: number | null) => {
     const read = e.skillPt != null;
+    if (e.learnedPt) spent = true;
     if (e.skillPt == null) ptGate.skip();
-    else if (ptGate.accept(e.skillPt, turn, e.agree?.skillPt)) return e.skillPt;
+    else if (
+      // 산 뒤의 값을 안 다음 육성 화면에서 아직 못 읽었으면, 인식기가 앞에서 낸 값은 사기 전의 것이다
+      !(spent && !e.learnedPt && e.agree?.skillPt === 0) &&
+      ptGate.accept(e.skillPt, turn, e.agree?.skillPt)
+    ) {
+      spent = !!e.learnedPt;
+      return e.skillPt;
+    }
     const out = sameTurn ?? (read ? ptGate.known() : null);
     if (out != null) ptGate.keep(out);
     return out;

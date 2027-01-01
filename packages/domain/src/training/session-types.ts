@@ -67,8 +67,8 @@ export interface MenuGains {
   skillPt: number | null;
   /** 그때 본 훈련 단추 다섯의 무지개 테두리(우정 훈련). 모르는 단추는 null. 옛 기록에는 없다 */
   friendshipButtons?: readonly (boolean | null)[];
-  /** 그 훈련에 있던 이사장의 게이지. 못 읽었거나 이사장을 알아보지 못했으면 없음(= 모름) */
-  director?: DirectorGauge;
+  /** 그 훈련에 있던 이사장의 게이지를 읽은 차례대로. 못 읽었거나 이사장을 알아보지 못했으면 없음(= 모름) */
+  director?: readonly DirectorGauge[];
 }
 
 /** 기록 하나. auto = 화면 인식, 나머지는 사용자 */
@@ -82,6 +82,8 @@ export type TrainingEntryBody =
       raceDay?: true;
       stats: StatValues;
       skillPt: number | null;
+      /** 스킬 Pt만 스킬을 산 뒤 스킬 화면에서 읽어 고친 것이다(B13) */
+      learnedPt?: true;
       moodText: string | null;
       energy: number | null;
       /** 목표 칸. 가려졌거나 못 읽었으면 없음 */

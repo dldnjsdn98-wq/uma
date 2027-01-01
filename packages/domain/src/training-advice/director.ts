@@ -20,9 +20,9 @@ export function directorBond(menus: TrainingState['menus']): DirectorBond | null
   const seen = Object.keys(menus)
     .map(Number)
     .sort((a, b) => a - b)
-    .flatMap((turn) => menus[turn]!.flatMap((r) => (r.director ? [judge(r.director)] : [])));
-  const last = seen.at(-1) ?? null;
-  // 게이지는 줄지 않는다: 채운 뒤에 모자라게 읽혔으면 어느 하나를 잘못 읽었다
-  if (seen.includes('met')) return last === 'short' ? null : 'met';
-  return last;
+    .flatMap((turn) => menus[turn]!.flatMap((r) => (r.director ?? []).map(judge)));
+  // 게이지는 줄지 않는다: 채운 뒤에 모자라게 읽혔으면 어느 하나를 잘못 읽었다. 어느 쪽인지 알 길이 없어 그 뒤로도 모른다
+  const met = seen.indexOf('met');
+  if (met < 0) return seen.at(-1) ?? null;
+  return seen.includes('short', met) ? null : 'met';
 }

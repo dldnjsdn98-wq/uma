@@ -204,7 +204,7 @@ describe('레이스 추천', () => {
         state: {
           ...i.state,
           menus: band
-            ? { 40: [{ ...speed!, gains: [...speed!.gains], director: { bond: null, band } }] }
+            ? { 40: [{ ...speed!, gains: [...speed!.gains], director: [{ bond: null, band }] }] }
             : {},
         },
         menus: [speed!, { ...speed!, selected: 'power', gains: [0, 0, 8, 0, 0] }],

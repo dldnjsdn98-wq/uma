@@ -112,6 +112,7 @@ function mergeHud(before: Hud, next: Hud): Hud {
     ...now,
     stats: now.stats.map((v, i) => (keep[i] ? (before.stats[i] ?? null) : v)),
     skillPt: keepPt ? before.skillPt : now.skillPt,
+    ...(keepPt && before.learnedPt ? { learnedPt: true as const } : {}),
     agree: {
       stats: now.agree.stats.map((a, i) => (keep[i] ? was.stats[i]! : a)),
       skillPt: keepPt ? was.skillPt : now.agree.skillPt,
@@ -157,15 +158,39 @@ export function hudWithSkillPt(
   const { seq: _, key, at: __, ...body } = last;
   // 산 뒤의 값이라 반 넘게 줄어도 잘못 읽은 것이 아니다: 두 번 읽은 것과 같이 본다
   const stats = body.agree?.stats ?? body.stats.map(() => 1);
-  return { key, body: { ...body, skillPt, agree: { stats, skillPt: 2 } } };
+  return { key, body: { ...body, skillPt, learnedPt: true, agree: { stats, skillPt: 2 } } };
 }
 
-/** 이사장의 게이지. 이사장으로 알아본 얼굴이 없거나 게이지를 못 읽었으면 없음 */
-function directorOf(partners: readonly TrainingPartner[] | undefined): DirectorGauge | undefined {
+/** 이사장의 게이지. 이사장으로 알아본 얼굴이 없거나 게이지를 못 읽었으면 빈 목록 */
+function directorOf(partners: readonly TrainingPartner[] | undefined): readonly DirectorGauge[] {
   const face = partners?.find((p) => p.npc === 'director');
   return face && (face.bond != null || face.band != null)
-    ? { bond: face.bond, band: face.band }
-    : undefined;
+    ? [{ bond: face.bond, band: face.band }]
+    : [];
+}
+const sameGauge = (a: DirectorGauge, b: DirectorGauge | undefined) =>
+  a.bond === b?.bond && a.band === b.band;
+/**
+ * 읽은 게이지를 차례대로 잇는다. 나중 것으로 덮으면 앞뒤가 어긋난 것을 모른다. 같은 게이지는 처음과 마지막 자리만 남긴다: 무엇이 무엇보다
+ * 먼저였는지는 그대로이고 목록은 늘어나지 않는다
+ */
+function joinGauges(
+  before: readonly DirectorGauge[],
+  next: readonly DirectorGauge[],
+): readonly DirectorGauge[] {
+  const all = [...before];
+  for (const g of next) if (!sameGauge(g, all.at(-1))) all.push(g);
+  if (all.length === before.length) return before;
+  const at = (g: DirectorGauge) => (x: DirectorGauge) => sameGauge(x, g);
+  return all.filter((g, i) => i === all.findIndex(at(g)) || i === all.findLastIndex(at(g)));
+}
+/** 앞의 기록(`before`)에서 이어진 게이지를 뺀 것 */
+export function withoutOldGauges(read: MenuGains, before: readonly MenuGains[]): MenuGains {
+  const { director, ...rest } = read;
+  const old = before.find((r) => r.selected === read.selected)?.director ?? [];
+  const from = old.findIndex((g, i) => !sameGauge(g, director?.[i]));
+  const late = director?.slice(from < 0 ? old.length : from) ?? [];
+  return late.length ? { ...rest, director: late } : rest;
 }
 
 /**
@@ -179,7 +204,7 @@ export function withMenuRead(
     gains,
     skillPt,
     friendshipButtons,
-    director: noted,
+    director: noted = [],
     partners,
   }: MenuGains & { partners?: readonly TrainingPartner[] },
 ): MenuGains[] | null {
@@ -189,21 +214,21 @@ export function withMenuRead(
     const [now, before] = [friendshipButtons?.[k], was?.friendshipButtons?.[k]];
     return before || (now ?? before ?? null);
   });
-  const director = directorOf(partners) ?? noted ?? was?.director;
+  const known = was?.director ?? [];
+  const director = joinGauges(known, [...noted, ...directorOf(partners)]);
   const next: MenuGains = {
     selected,
     gains: gains.map((v, i) => v ?? was?.gains[i] ?? null),
     skillPt: skillPt ?? was?.skillPt ?? null,
     ...(lit.some((x) => x != null) ? { friendshipButtons: lit } : {}),
-    ...(director ? { director } : {}),
+    ...(director.length ? { director } : {}),
   };
   if (
     was &&
     was.skillPt === next.skillPt &&
     next.gains.every((v, i) => v === was.gains[i]) &&
     lit.every((v, k) => v === (was.friendshipButtons?.[k] ?? null)) &&
-    director?.bond === was.director?.bond &&
-    director?.band === was.director?.band
+    director === known
   )
     return null;
   return [...reads.filter((r) => r !== was), next];

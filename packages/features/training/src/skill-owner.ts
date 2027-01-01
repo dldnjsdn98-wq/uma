@@ -63,6 +63,11 @@ export function skillOwnerWatch<T>(o: {
       lines.set(e.key, e);
       waiting.push(x);
     },
+    /** 이 화면에서 읽은 것을 따로 적었다. 남의 화면인 것을 나중에 알면 함께 뺀다 */
+    wrote(x: T) {
+      follow();
+      if (!own) written.push(x);
+    },
     /** 프레임 하나를 다 읽었다 */
     frame() {
       follow();
