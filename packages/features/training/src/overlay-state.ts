@@ -13,6 +13,7 @@ import {
 } from '@uma/domain/training';
 import {
   comingPt,
+  directorBond,
   openBonds,
   pointGap,
   shortfalls,
@@ -105,6 +106,7 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
     turn: latestTurn(s)?.turn ?? null,
     planChosen: planChosen.value,
     deckTypes: deckTypes.value,
+    director: directorBond(s.menus),
     // 화면 기믹: 인식 중이고 그 화면이 떠 있을 때만
     screen: live.value ? gimmickScreenOf(screenKind.value) : null,
   });

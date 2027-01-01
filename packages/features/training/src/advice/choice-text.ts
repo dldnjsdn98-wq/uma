@@ -342,6 +342,7 @@ function ownText(
           ...(c.needs ? [t.race.needsHelp] : []),
           ...(c.inRow ? [t.race.inRow(c.inRow)] : c.streakRisk ? [t.race.streak] : []),
           ...(c.milestone ? [t.race.milestoneHelp] : []),
+          ...(c.milestone?.director ? [m.director[c.milestone.director]] : []),
         ].join('. '),
       };
     }

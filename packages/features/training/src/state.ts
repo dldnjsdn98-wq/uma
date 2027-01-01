@@ -46,6 +46,7 @@ import {
   learnedForBudget,
   unresolvedRows,
   hudTurn,
+  hudWithSkillPt,
   cleanEntries,
   latestRead,
   latestTurn,
@@ -93,6 +94,7 @@ import {
 import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { menuTurnQueue } from './menu-turn.ts';
 import { m } from './messages.ts';
+import { learnedPtWatch } from './learned-pt.ts';
 import { lostTitles, NO_EXTRA, withOwners } from './event-owners.ts';
 import { matchDiag, summarize } from './model.ts';
 import { NEW_RUN_STILL_MS, newRunWatch, type NewRunWatch } from './new-run.ts';
@@ -481,7 +483,10 @@ export function append(body: TrainingEntryBody, key?: string, at = Date.now()): 
 }
 
 /** 눌러 본 훈련의 상승량을 그 턴에 적는다: 추정 행동에 쓴다(D169). 턴마다 기록 하나를 고쳐 쓴다 */
-export function recordMenu(read: MenuGains, turn: number | null): void {
+export function recordMenu(
+  read: MenuGains & Pick<TrainingMenuRead, 'partners'>,
+  turn: number | null,
+): void {
   if (turn === null || turn === UNKNOWN_TURN) return;
   const reads = withMenuRead(state.value.menus[turn] ?? [], read);
   if (reads) append({ kind: 'menu', turn, reads }, `menu:${turn}`);
@@ -1226,6 +1231,20 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (line) debugLog(line);
     }
   };
+  /** 스킬 화면에서 산 뒤의 스킬 Pt. 누구의 화면인지는 프레임을 다 읽은 뒤에 안다(D375) */
+  const learnedPt = learnedPtWatch(() => `${activeId.value} ${faceConn}`);
+  let ptRead: number | null = null;
+  const settlePt = () => {
+    const read = ptRead;
+    ptRead = null;
+    if (otherRunner.value) return learnedPt.clear();
+    const pt = read == null ? null : learnedPt.read(read);
+    if (pt == null || undecided() || state.value.ended) return;
+    const hud = hudWithSkillPt(activeLog.value, pt);
+    if (!hud) return;
+    append(hud.body, hud.key);
+    if (diagOn.value) debugLog(`UmaCapture session learned-pt=${pt}`);
+  };
   const keeper = createFrameKeeper();
   const pipeline = createCapturePipeline({
     source,
@@ -1245,6 +1264,7 @@ export async function startLive(source: FrameSource): Promise<void> {
           if (e.kind === 'training-hud') owner.left();
           screenKind.value = e.kind;
           onScreen(e.kind);
+          learnedPt.screen(e.kind);
           if (e.kind === 'training-event') onEventScreen();
         });
         return;
@@ -1252,6 +1272,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (e.type === 'training-skill-rows') {
         onSkillRows(e);
         owner.rows(e);
+        ptRead = e.skillPt ?? null;
         return;
       }
       if (e.type === 'training-spots') {
@@ -1286,7 +1307,10 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (e.type === 'training-skill') {
         // 누구의 스킬 화면인지는 프레임의 줄을 다 읽은 뒤에 안다(D375)
         if (screenKind.value === 'training-skills') owner.skill(e, x);
-        else if (!otherRunner.value) take(x);
+        else if (!otherRunner.value) {
+          take(x);
+          if (LEARNED.test(e.key)) learnedPt.learned();
+        }
         return;
       }
       take(x);
@@ -1308,6 +1332,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (live.value?.source === source) {
         const was = otherRunner.value;
         owner.frame();
+        settlePt();
         if (diagOn.value && was !== otherRunner.value)
           debugLog(`UmaCapture session skills other=${otherRunner.value ? 1 : 0}`);
       }

@@ -187,6 +187,43 @@ describe('레이스 추천', () => {
     expect(milestone(80_000)).toEqual({ turn: 72, fans: 120_000 });
     expect(milestone(120_000)).toBeNull();
   });
+  it('시니어 4월 기준에만 이사장 우정을 더한다. 아오하루는 우정이 필요 없다(B10a)', () => {
+    const races = [
+      { ...race('레이스', 'G1'), schedule: [{ year: 2, month: 9, half: 2 }] },
+    ] as unknown as Races;
+    const milestone = (scenarioId: string, fans: number, band: 'blue' | 'green' | null) => {
+      const i = input([null], {
+        scenarioId,
+        races,
+        runnerCardId: 't',
+        targetStats: { speed: 1200, stamina: 1200, power: 1200, guts: null, wit: null },
+      });
+      const [speed] = i.menus!;
+      const { pick, alt } = trainingAdvice({
+        ...i,
+        state: {
+          ...i.state,
+          menus: band
+            ? { 40: [{ ...speed!, gains: [...speed!.gains], director: { bond: null, band } }] }
+            : {},
+        },
+        menus: [speed!, { ...speed!, selected: 'power', gains: [0, 0, 8, 0, 0] }],
+        turn: { ...i.turn!, turn: 42, turnsLeft: 5 },
+        fanGoals: [{ turn: 40, fans }],
+      });
+      const c = [pick, alt].find((x) => x?.kind === 'race');
+      return c?.kind === 'race' ? c.milestone : null;
+    };
+    const april = { turn: 55, fans: 70_000 };
+    for (const id of ['grand-live', 'mecha', 'uaf', 'daihoshoku']) {
+      expect(milestone(id, 60_000, null), id).toEqual(april);
+      expect(milestone(id, 60_000, 'blue'), id).toEqual({ ...april, director: 'short' });
+      expect(milestone(id, 60_000, 'green'), id).toEqual({ ...april, director: 'met' });
+    }
+    expect(milestone('aoharu', 60_000, 'green')).toEqual(april);
+    expect(milestone('mecha', 50_000, 'green')).toEqual({ turn: 51, fans: 60_000 });
+    expect(milestone('mecha', 80_000, 'green')).toEqual({ turn: 72, fans: 120_000 });
+  });
   it('필요한 팬 수를 모르는 레이스는 전과 같다', () => {
     const races = [race('자료에 없음', 'G1')] as unknown as Races;
     const p = pick([null, null, collect(5000, { fansLeft: 3752 })], { races });

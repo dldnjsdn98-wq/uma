@@ -69,6 +69,27 @@ describe('기본 기믹 데이터 → 턴 기준 카드', () => {
     expect(lines('시니어급 12월 후반')).toEqual([dec]);
   });
 
+  it('시니어 4월의 조건에만 이사장 우정을 채웠는지 적고, 모르면 기준만 둔다(B10a)', () => {
+    const at = (scenarioId: string, turn: number, director: 'met' | 'short' | null) =>
+      gimmickCards(merged, { scenarioId, turn, director }).map((c) => [c.key, c.director]);
+    for (const director of ['met', 'short'] as const) {
+      expect(at('mujinto', 51, director)).toEqual([
+        ['mujinto/unique-lv-feb', undefined],
+        ['mujinto/unique-lv-apr', director],
+      ]);
+      for (const id of ['daihoshoku', 'mecha', 'onsen'])
+        expect(at(id, 55, director)).toContainEqual([`${id}/unique-lv-apr`, director]);
+      for (const { id } of scenarios)
+        for (let turn = 1; turn <= 78; turn++)
+          for (const [key, said] of at(id, turn, director))
+            expect(said).toBe(key!.endsWith('/unique-lv-apr') ? director : undefined);
+    }
+    for (const turn of [49, 55])
+      expect(gimmickCards(merged, { scenarioId: 'mujinto', turn, director: null })).toEqual(
+        gimmickCards(merged, { scenarioId: 'mujinto', turn }),
+      );
+  });
+
   it('예전에 저장한 시나리오 이름(별칭)도 같은 카드', () => {
     expect(cardsAt("프로젝트 L'Arc", '클래식급 1월 전반').map((c) => c.name)).toEqual(
       cardsAt('larc', '클래식급 1월 전반').map((c) => c.name),

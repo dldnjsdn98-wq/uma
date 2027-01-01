@@ -6,7 +6,9 @@
 import type { Race } from '@uma/schema/data';
 import { distanceType } from '../race/index.ts';
 import { DEBUT_TURN } from '../training/index.ts';
+import { directorBond } from './director.ts';
 import {
+  DIRECTOR_TURN,
   DIRT_FAN_MILESTONES,
   FAIL_ENERGY,
   FAN_MILESTONES,
@@ -137,7 +139,12 @@ function nextMilestone(i: AdviceInput, turn: number): FanMilestone | null {
   const fans = knownFans(i)?.fans ?? 0;
   const dirt = apt.dirt >= RACE_APTITUDE && apt.turf <= LOW_TURF;
   const all = dirt ? DIRT_FAN_MILESTONES : FAN_MILESTONES;
-  return all.find((m) => m.turn > turn && m.fans > fans) ?? null;
+  const next = all.find((m) => m.turn > turn && m.fans > fans) ?? null;
+  const director =
+    next?.turn === DIRECTOR_TURN && !styleOf(i.scenarioId)?.noDirector
+      ? directorBond(i.state.menus)
+      : null;
+  return next && director ? { ...next, director } : next;
 }
 
 /** 팬 수 기준이 남았을 때. 아는 팬 수보다 큰 기준만이고, 팬 수를 모르면 이미 채웠을 수 있다 */

@@ -1700,6 +1700,275 @@ describe('스킬을 배운 뒤의 스킬 Pt(D483)', () => {
   });
 });
 
+describe('스킬 화면의 스킬 Pt(B13)', () => {
+  type Send = {
+    onEvent(e: unknown): void;
+    onFrame(i: unknown, s: unknown): void;
+  };
+  /** 육성 메인에서 Pt 305를 읽은 육성 */
+  const start = async () => {
+    await S.startSession({});
+    const src = { kind: 'video', label: 'v', frames: async function* () {}, stop: () => {} };
+    await S.startLive(src as never);
+    const o = pipelineOpts.at(-1)! as unknown as Send;
+    const frame = (kind: string) => o.onFrame({ kind, area: {} }, { processed: 1 });
+    const open = (kind: string) => o.onEvent({ type: 'screen', at: 0, kind, profileId: 'p' });
+    const hud = (skillPt: number, agree = 2, date = '클래식급 4월 전반', key = 'h1') => {
+      o.onEvent({
+        type: 'training-hud',
+        at: 0,
+        key,
+        dateText: date,
+        turnsLeft: 12,
+        stats: [300, 200, 250, 150, 220],
+        skillPt,
+        moodText: '보통',
+        energy: 80,
+        agree: { stats: [2, 2, 2, 2, 2], skillPt: agree },
+      });
+      frame('training-hud');
+    };
+    /** 스킬 화면의 한 프레임. 값을 안 주면 가려져 못 읽은 것 */
+    const pt = (skillPt?: number) => {
+      o.onEvent({
+        type: 'training-skill-rows',
+        at: 0,
+        moving: false,
+        rows: [],
+        ...(skillPt == null ? {} : { skillPt }),
+      });
+      frame('training-skills');
+    };
+    let batch = 0;
+    /** 확인 창 → '스킬 획득 완료' 창 → 스킬 화면. 한 번에 여럿을 사면 사건도 여럿이다 */
+    const buy = (...names: string[]) => {
+      open('other');
+      batch++;
+      names.forEach((name, i) =>
+        o.onEvent({
+          type: 'training-skill',
+          at: 0,
+          key: `learned${batch}:${i}`,
+          name,
+          hintLv: null,
+          cost: null,
+          acquired: true,
+          raw: [name],
+        }),
+      );
+      frame('other');
+      open('training-skills');
+    };
+    open('training-hud');
+    hud(305);
+    return { o, open, frame, hud, pt, buy };
+  };
+  const now = () => S.state.value.turns.at(-1)!;
+  afterEach(() => S.stopLive());
+
+  it('고르기만 한 Pt는 적지 않고, 산 뒤에 읽은 값을 적고 배우기 전 표시를 푼다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145); // 골랐다
+    expect(now().skillPt).toBe(305);
+    g.pt(305); // [리셋]
+    g.pt(145);
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(false);
+    g.buy('외장 탱크', '직선 가속');
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.pt(145);
+    expect(now().skillPt).toBe(145);
+    expect(now().carried).toBeUndefined();
+    expect(S.ptSpent.value).toBe(false);
+    // 그 턴의 다른 값은 그대로다
+    expect(now()).toMatchObject({ stats: [300, 200, 250, 150, 220], energy: 80, mood: 'normal' });
+    expect(S.state.value.turns).toHaveLength(1);
+  });
+
+  it('사지 않고 나가면 그대로다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.open('other'); // 확인 창에서 취소했다
+    g.frame('other');
+    g.open('training-skills');
+    g.pt(145);
+    g.open('training-hud');
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('산 뒤에 이어서 고른 몫은 빼지 않는다. 이어서 사면 다시 적는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buy('외장 탱크');
+    g.pt(145);
+    g.pt(45); // 하나 더 골랐다
+    expect(now().skillPt).toBe(145);
+    g.pt(145);
+    g.pt(45);
+    g.buy('직선 가속');
+    expect(S.ptSpent.value).toBe(true);
+    g.pt(45);
+    expect(now().skillPt).toBe(45);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('산 뒤 처음 읽은 값에 새로 고른 몫이 빠져 있으면 적지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buy('외장 탱크');
+    g.pt(); // 가려졌다
+    g.pt(45);
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.pt(145); // 고른 것을 풀었다
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('고른 화면을 못 보고 샀으면 산 뒤의 값을 쓰고, 더 큰 값을 읽으면 그것으로 고친다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.buy('외장 탱크');
+    g.pt(45);
+    expect(now().skillPt).toBe(45);
+    g.pt(145); // 앞의 값에는 고른 몫이 빠져 있었다
+    expect(now().skillPt).toBe(145);
+  });
+
+  it('산 뒤 스킬 화면의 Pt를 못 읽고 메인으로 나왔으면, 다시 들어가 고른 것을 산 뒤로 보지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.buy('외장 탱크');
+    g.pt();
+    g.open('training-hud');
+    g.hud(305, 0); // 메인의 Pt도 가려졌다
+    g.open('training-skills');
+    g.pt(45);
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.open('training-hud');
+    g.hud(145);
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('적은 뒤에도 육성 메인에서 읽은 값이 먼저이고, 가려지면 적은 값이 남는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.buy('외장 탱크');
+    g.pt(20); // 절반보다 많이 줄어도 확인된 값이다
+    expect(now().skillPt).toBe(20);
+    g.open('training-hud');
+    g.hud(305, 0);
+    expect(now().skillPt).toBe(20);
+    expect(S.ptSpent.value).toBe(false);
+    g.hud(25);
+    expect(now().skillPt).toBe(25);
+    g.hud(60, 2, '클래식급 4월 후반', 'h2');
+    expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([25, 60]);
+  });
+
+  it('다른 기록을 열었거나 끝낸 육성이면 적지 않는다', async () => {
+    const g = await start();
+    const id = S.activeId.value!;
+    g.open('training-skills');
+    g.buy('외장 탱크');
+    await S.startSession({});
+    g.pt(145);
+    expect(S.state.value.turns).toEqual([]);
+    await S.openSession(id);
+    expect(now().skillPt).toBe(305);
+    g.open('training-skills');
+    g.buy('직선 가속');
+    S.endSession();
+    g.pt(145);
+    expect(now().skillPt).toBe(305);
+  });
+});
+
+describe('아키카와 이사장의 우정(B10a)', () => {
+  it('마지막으로 본 게이지를 육성 동안 기억해 공략 안내에 적는다. 다른 육성에는 쓰지 않는다', async () => {
+    const D = (await import('./data.ts')) as unknown as Record<string, { value: unknown }>;
+    const G = (await import('@uma/feature-guides/selectors')) as unknown as Record<
+      string,
+      { value: unknown }
+    >;
+    const O = await import('./overlay-state.ts');
+    D['scenarios']!.value = [{ id: 'mujinto', nameKo: '무인도' }];
+    G['scenarioGimmicks']!.value = [
+      {
+        key: 'mujinto/unique-lv-apr',
+        id: 'unique-lv-apr',
+        scenarioId: 'mujinto',
+        name: '고유 스킬 Lv업: 팬 7만·이사장 우정',
+        timing: { kind: 'turns', from: 49, to: 55 },
+        choices: ['팬 7만 이상', '아키카와 이사장 우정 게이지 초록'],
+        hiddenChoices: [],
+        deadline: true,
+        reason: '',
+        memo: null,
+        source: null,
+        checkedAt: null,
+        origin: 'default',
+        defaultChanged: false,
+      },
+    ];
+    const hud = (dateText: string, key: string) =>
+      S.append(
+        {
+          kind: 'hud',
+          dateText,
+          turnsLeft: null,
+          stats: [900, 700, 800, 400, 600],
+          skillPt: 100,
+          moodText: null,
+          energy: 80,
+        },
+        key,
+      );
+    const press = (turn: number, bond: number | null, band: string | null) =>
+      S.recordMenu(
+        {
+          selected: 'speed',
+          gains: [10, 0, 5, 0, 0],
+          skillPt: 3,
+          partners: [{ type: 'none', npc: 'director', bond, band, hint: null }],
+        } as never,
+        turn,
+      );
+    const shown = () => O.gimmickNow.value.map((c) => c.director);
+    await S.startSession({ scenario: 'mujinto' });
+    const id = S.activeId.value!;
+    hud('시니어급 1월 전반', 'c:h1');
+    expect(shown()).toEqual([undefined]);
+    press(49, 45, 'blue');
+    expect(shown()).toEqual(['short']);
+    hud('시니어급 2월 후반', 'c:h2');
+    expect(shown()).toEqual(['short']);
+    press(52, 63, 'green');
+    press(52, null, null);
+    expect(shown()).toEqual(['met']);
+    await S.startSession({ scenario: 'mujinto' });
+    hud('시니어급 1월 전반', 'c:h1');
+    expect(shown()).toEqual([undefined]);
+    await S.openSession(id);
+    expect(shown()).toEqual(['met']);
+    D['scenarios']!.value = [];
+    G['scenarioGimmicks']!.value = null;
+  });
+});
+
 describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
   it('몇 프레임 이어지면 알리고, 보던 선택지는 그대로 둔다. 육성 화면을 보기 전에는 알리지 않는다', async () => {
     const W = await import('./frame-watch.ts');
@@ -2093,6 +2362,11 @@ describe('다른 우마무스메의 스킬 화면(D375)', () => {
     look('남의 고유 스킬', 3);
     expect(seen()).toBe(mine);
     expect(O.troubleNow.value).toBe('other');
+    // 그 화면의 스킬 Pt도 이 육성의 것이 아니다(B13)
+    o.onEvent({ ...bought, key: 'learned2:0', name: '외장 탱크', acquired: true });
+    o.onEvent({ type: 'training-skill-rows', at: 0, moving: false, rows: [], skillPt: 5 });
+    o.onFrame({ kind: 'training-skills', area: {} }, { processed: 1 });
+    expect(S.state.value.turns.at(-1)!.skillPt).toBe(200);
     // 확인 창은 메인이 아니다: 아직 풀지 않는다
     o.onEvent({ type: 'screen', at: 0, kind: 'other', profileId: null });
     expect(O.troubleNow.value).toBe('other');

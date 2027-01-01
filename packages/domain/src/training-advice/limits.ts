@@ -70,6 +70,10 @@ export const FRIENDSHIP_BOND = 80;
  * 읽히고, 80이 넘은 주황이 78로 읽힌 것도 있다
  */
 export const BOND_ERROR = 4;
+/** 시니어 4월 전반의 고유 스킬 레벨업에 필요한 이사장의 우정. 색이 초록이 된다. 출처는 `FAN_MILESTONES`와 같다 */
+export const DIRECTOR_BOND = 60;
+/** 그 조건을 보는 팬 수 기준의 턴(시니어 4월 전반) */
+export const DIRECTOR_TURN = 55;
 /** [트레이닝] 우정 훈련은 "인연 게이지가 주황색 이상이 된 서포트 카드가 주 스탯과 동일한 트레이닝에 있을 경우" */
 export const FRIENDSHIP_BANDS: readonly (string | null)[] = ['orange', 'max'];
 

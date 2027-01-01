@@ -14,6 +14,7 @@ export * from './actions.ts';
 export { statRoom } from './caps.ts';
 export * from './choice-bond.ts';
 export * from './compare.ts';
+export { directorBond, type DirectorBond } from './director.ts';
 export * from './inherit.ts';
 export { hasOutingChoice, outingChoice } from './outing-choice.ts';
 export { litTrainings, markComparison, pressedFacts } from './trainings.ts';

@@ -2,6 +2,10 @@ import { Badge, HelpIcon, Icon } from '@uma/ui';
 import { m } from './messages.ts';
 import type { GimmickCard } from './model.ts';
 
+/** 이사장 우정을 채웠는지. 팬 수는 화면에서 읽지 못해 말하지 않는다 */
+const Director = ({ card }: { card: GimmickCard }) =>
+  card.director ? <span>{m.director[card.director]}</span> : null;
+
 /**
  * 기믹 시점 공략 카드(TRN-08): 기믹 이름·시점, 추천 선택(앞이 우선), ⓘ 이유, 원문 링크.
  * 기믹 시점에만 보인다(시점이 지나면 목록에서 빠진다). 고르는 것은 사용자가 한다.
@@ -17,6 +21,7 @@ export function GimmickCards({ cards }: { cards: readonly GimmickCard[] }) {
           <p key={g.key} class="training-gimmick__head">
             <span class="uma-strong">{g.name}</span>
             <span class="uma-muted uma-num">{g.timing}</span>
+            <Director card={g} />
             <HelpIcon label={m.gimmick.reason}>{g.reason}</HelpIcon>
           </p>
         ) : (
@@ -28,6 +33,7 @@ export function GimmickCards({ cards }: { cards: readonly GimmickCard[] }) {
               <strong>{g.name}</strong>
               {g.timing && <span class="uma-muted uma-num">{g.timing}</span>}
               {g.deck && <span class="uma-muted uma-num">{g.deck}</span>}
+              <Director card={g} />
               <HelpIcon label={m.gimmick.reason}>{g.reason}</HelpIcon>
             </div>
             <ol class="training-gimmick__choices" aria-label={m.gimmick.choices}>

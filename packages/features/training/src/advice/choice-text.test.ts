@@ -473,6 +473,23 @@ describe('출주표의 레이스', () => {
   });
 });
 
+describe('시니어 4월 기준의 이사장 우정(B10a)', () => {
+  const say = (director?: 'met' | 'short') =>
+    text(
+      race({ why: 'fans', milestone: { turn: 55, fans: 70_000, ...(director && { director }) } }),
+    );
+  it('ⓘ에만 적고, 모르면 전과 같다. 팬 수는 여전히 모른다고 한다', () => {
+    const plain = say();
+    expect(plain.help).not.toContain('이사장');
+    for (const d of ['met', 'short'] as const) {
+      expect(say(d)).toMatchObject({ title: plain.title, reason: plain.reason });
+      expect(say(d).help).toContain('고유 스킬 레벨이 오르는 팬 수예요. 이미 채웠는지는');
+    }
+    expect(say('met').help).toMatch(/이사장 우정은 채웠어요$/);
+    expect(say('short').help).toMatch(/마지막으로 본 이사장 우정은 모자랐어요$/);
+  });
+});
+
 describe('레이스에 필요한 팬 수(T25)', () => {
   const say = (x: Partial<RaceChoice>, gimmick?: string) =>
     text({

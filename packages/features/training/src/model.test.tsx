@@ -603,6 +603,27 @@ describe('기믹 시점 공략(TRN-08)', () => {
     expect(gimmickCards(null, { scenarioId: 'mujinto', turn: 25 })).toEqual([]);
   });
 
+  it('이사장 우정은 카드와 한 줄에 모두 글로 적는다. 팬 수는 채웠다고 하지 않는다(B10a)', () => {
+    const text = (over: Partial<MergedGimmick>, director: 'met' | 'short' | null) => {
+      const cards = gimmickCards([g({ id: 'unique-lv-apr', ...over })], {
+        scenarioId: 'mujinto',
+        turn: 25,
+        director,
+      });
+      const { container, unmount } = render(<GimmickCards cards={cards} />);
+      const out = container.textContent;
+      unmount();
+      return out;
+    };
+    for (const over of [{}, { deadline: true }]) {
+      expect(text(over, 'met')).toContain('이사장 우정은 채웠어요');
+      expect(text(over, 'short')).toContain('마지막으로 본 이사장 우정은 모자랐어요');
+      expect(text(over, null)).not.toContain('이사장');
+      for (const d of ['met', 'short'] as const)
+        expect(text(over, d)).not.toMatch(/팬.*(채웠|모자)/);
+    }
+  });
+
   it('마감이 있는 조건은 이름과 마감만 한 줄로 보이고, 추천 선택과 원문은 뺀다', () => {
     const fans = g({ name: '팬 6만', timing: { kind: 'turns', from: 41, to: 51 }, deadline: true });
     const cards = gimmickCards([fans], { scenarioId: 'mujinto', turn: 41 });

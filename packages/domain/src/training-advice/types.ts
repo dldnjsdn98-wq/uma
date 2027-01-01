@@ -13,6 +13,7 @@ import {
   type TrainingState,
   type TurnSnapshot,
 } from '../training/index.ts';
+import type { DirectorBond } from './director.ts';
 import type { SkillBonusAdvice, SkillBonusInput } from './skill-bonus.ts';
 
 export { STAT_KEYS };
@@ -224,6 +225,8 @@ export interface FanMilestone {
   /** 이 턴까지 */
   turn: number;
   fans: number;
+  /** 이사장 우정도 있어야 하는 기준이고, 채웠는지 아는 만큼(`directorBond`). 모르면 없음 */
+  director?: DirectorBond;
 }
 
 export interface RaceChoice {
@@ -322,6 +325,8 @@ export interface ScenarioStyle {
   maxStreak?: number;
   /** 고유 스킬이 총 팬 수로 오름 */
   fans?: true;
+  /** 시니어 4월의 고유 스킬 레벨에 이사장 우정이 필요 없음 */
+  noDirector?: true;
   /** 이기면 쓰는 체력 */
   raceCost?: number;
 }
