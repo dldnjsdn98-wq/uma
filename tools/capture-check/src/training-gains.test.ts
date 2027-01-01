@@ -196,18 +196,19 @@ describe('상승량 숫자 읽기', () => {
   });
 });
 
-/** 파워를 고른 실기기 화면에서 상승량 줄만 지우고 새로 그린다 */
-const power = deviceFrames(path.join(ROOT, 'fixtures/capture/tablet/tablet_train_b_power.jpg'), [
-  [0, 0],
-]).then(([image]) => image!);
+const load = async (name: string) =>
+  (await deviceFrames(path.join(ROOT, 'fixtures/capture/tablet', name), [[0, 0]]))[0]!;
+/** 파워를 고른 화면과 [섬 특훈]을 고른 화면. 상승량 줄만 지우고 새로 그려 쓴다 */
+const power = load('tablet_train_b_power.jpg');
+const special = load('tablet_island148_17_special.jpg');
 const analyzer = () =>
   createFrameAnalyzer({
     matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
     templates: async () => [],
   });
 type Gains = Partial<Record<number, string>>;
-async function menu(main: Gains, extra: Gains = {}, palm = false) {
-  const from = await power;
+async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power) {
+  const from = await screen;
   const img = { ...from, data: new Uint8ClampedArray(from.data) };
   const { layout, area } = await analyzer().ingest(from, { profiles: loadScreenProfiles() });
   const at = (k: string) => normRect(layout!.regions![k]!, area);
@@ -230,23 +231,31 @@ async function menu(main: Gains, extra: Gains = {}, palm = false) {
   ];
   return { img, pill };
 }
-async function run(images: RgbaImage[], occlusions: NormRect[] = []) {
+async function run(
+  images: RgbaImage[],
+  occlusions: (frame: number) => NormRect[] = () => [],
+  type: 'training-menu' | 'training-special' = 'training-menu',
+) {
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
   const out: { gains: (number | null)[]; skillPt: number | null }[] = [];
+  let index = 0;
   await createCapturePipeline({
     source: arraySource(
-      images.map((image) => async () => image),
+      images.map((image, i) => async () => {
+        index = i;
+        return image;
+      }),
       { intervalMs: 600 },
     ),
     analyzer: localAnalyzer(analyzer()),
     profiles: loadScreenProfiles(),
     registry,
     ocr: null,
-    occlusions: () => occlusions,
+    occlusions: () => occlusions(index),
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => {
-      if (e.type === 'training-menu') out.push({ gains: e.gains, skillPt: e.skillPt });
+      if (e.type === type) out.push({ gains: e.gains, skillPt: e.skillPt });
     },
   }).run();
   // 선택 칸(얼굴, 우정)이 늦게 정해져 같은 값을 다시 낸 것은 뺀다
@@ -282,11 +291,51 @@ describe('훈련 메뉴', () => {
     const bad = await menu({ 1: '+1', 2: '+20', 5: '+50' }, extra);
     const right = { gains: [0, 16, 30, 0, 0], skillPt: 50 };
     const [g, b] = [good.img, bad.img];
-    expect(await run([g, g, b, b, g, g, b, b, g], [good.pill])).toEqual([right]);
+    expect(await run([g, g, b, b, g, g, b, b, g], () => [good.pill])).toEqual([right]);
     // 처음에 잘못 냈으면 맞는 값이 더 여러 번 읽힌 뒤에 고치고, 다시 오가지 않는다
-    expect(await run([b, b, g, g, g, g, b, b, g], [good.pill])).toEqual([
+    expect(await run([b, b, g, g, g, g, b, b, g], () => [good.pill])).toEqual([
       { ...right, gains: [0, 6, 30, 0, 0] },
       right,
     ]);
+  });
+
+  it('표가 갈린 채로 마치지 않는다: 가림이 걷히며 값이 다 차도 맞는 값으로 고친다(D497)', async () => {
+    const extra = { 1: '+5', 2: '+10', 5: '+25' };
+    const good = await menu({ 1: '+11', 2: '+20', 5: '+50' }, extra);
+    const bad = await menu({ 1: '+1', 2: '+20', 5: '+50' }, extra);
+    const [g, b] = [good.img, bad.img];
+    // +1과 +11이 두 번씩 읽힌 때에 추가 스킬 Pt까지 다 읽힌다
+    const got = await run([b, b, g, g, g, g, g], (i) => (i < 2 ? [good.pill] : []));
+    expect(got[0]).toEqual({ gains: [0, 6, 30, 0, 0], skillPt: 50 });
+    expect(got.at(-1)).toEqual({ gains: [0, 16, 30, 0, 0], skillPt: 75 });
+  });
+
+  it('한 번만 보인 +0으로 상한을 정하지 않는다. 이어서 보이면 정한다(D496)', async () => {
+    const none = (await menu({ 1: '+10', 5: '+16' })).img;
+    const zero = (await menu({ 1: '+10', 2: '+0', 5: '+16' })).img;
+    expect(await run([none, zero, none, zero, none])).toEqual([]);
+    expect(await run([none, zero, zero])).toEqual([{ gains: [0, 10, 0, 0, 0], skillPt: 16 }]);
+  });
+});
+
+describe('훈련 메뉴: 상한의 +0', () => {
+  it('낸 +0은 몇 프레임 튄 값에 밀리지 않는다(D496)', async () => {
+    const zero = await menu({ 1: '+6', 2: '+0', 5: '+16' }, { 5: '+25' });
+    const odd = (await menu({ 1: '+6', 2: '+9', 5: '+16' }, { 5: '+25' })).img;
+    const z = zero.img;
+    expect(await run([z, z, odd, odd, z, z], () => [zero.pill])).toEqual([
+      { gains: [0, 6, 0, 0, 0], skillPt: 16 },
+    ]);
+  });
+});
+
+describe('섬 특훈', () => {
+  it('한 번만 보인 +0으로 서둘러 내지 않는다. 이어서 보이면 바로 낸다(D496)', async () => {
+    const rest = { 1: '+10', 2: '+11', 3: '+20', 4: '+6', 5: '+16' };
+    const none = (await menu(rest, {}, false, special)).img;
+    const zero = (await menu({ ...rest, 0: '+0' }, {}, false, special)).img;
+    const read = (images: RgbaImage[]) => run(images, () => [], 'training-special');
+    expect(await read([none, zero, none])).toEqual([]);
+    expect(await read([none, zero, zero])).toEqual([{ gains: [0, 10, 11, 20, 6], skillPt: 16 }]);
   });
 });

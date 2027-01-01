@@ -14,7 +14,7 @@ import {
   type FaceLook,
   type Ring,
 } from './training-partners.ts';
-import { attempt, covered, gameColumn } from './training-region.ts';
+import { attempt, covered, gameColumn, shownZeros } from './training-region.ts';
 
 /** 가운데 열 두 칸의 왼쪽 위 유형 칸(스태미나의 빨강, 지능의 초록). 두 줄의 높이를 이것으로 찾는다 */
 const TILE = { x: 0.349, width: 0.042, height: [0.046, 0.058], edge: 0.006, share: 0.7 } as const;
@@ -266,7 +266,7 @@ export function createSpecialReader() {
       readAt = frame.at;
       extra = cells.extra.map((v, i) => v ?? extra[i] ?? null);
       const total = cells.main.map((v, i) => (v === null ? null : v + (extra[i] ?? 0)));
-      const text = JSON.stringify(total);
+      const text = JSON.stringify([total, shownZeros(total, cells.shown)]);
       same = text === last ? same + 1 : 1;
       last = text;
       // 상승량이 먼저다: 시설 칸에서 난 오류로 잃지 않는다

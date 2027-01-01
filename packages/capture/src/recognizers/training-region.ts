@@ -197,3 +197,10 @@ export const toNumber = (s: string | null, max = 9999): number | null => {
   const n = Number(t);
   return n <= max ? n : null;
 };
+
+/**
+ * 이어서 같은지 견줄 때 함께 보는 표: 화면에 뜬 `+0`인 칸. 표시가 없는 0과 값은 같아도 다른 것이라, 한 번만 보인 것으로 상한을
+ * 정하지 않는다(D496)
+ */
+export const shownZeros = (total: readonly (number | null)[], shown: readonly boolean[]) =>
+  total.map((v, i) => v === 0 && shown[i]!);

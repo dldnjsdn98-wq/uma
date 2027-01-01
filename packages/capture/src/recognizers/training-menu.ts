@@ -28,7 +28,7 @@ import {
   watchRing,
   type Ring,
 } from './training-partners.ts';
-import { attempt, covered, region } from './training-region.ts';
+import { attempt, covered, region, shownZeros } from './training-region.ts';
 import { createSpecialReader } from './training-special.ts';
 import { noteMenu } from './training-spots.ts';
 
@@ -298,31 +298,49 @@ async function gainCells(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<
   };
 }
 
+/** 표를 셀 때 표시가 없는 칸. 화면에 뜬 `+0`과 나눈다 */
+const ABSENT = -1;
+/** 다른 값보다 이만큼 더 읽혀야 정해진 칸이다 */
+const VOTE_LEAD = 2;
+
 /**
  * 칸마다 읽은 값을 센다. 고른 훈련의 상승량은 바뀌지 않으므로, 낸 값은 다른 값이 더 여러 번 읽혀야 바꾼다: 못 읽은 칸이 남아
- * 거듭 읽는 동안 몇 프레임 튄 값이 추천을 오가게 했다(D497). 0은 숫자가 덜 나타난 것일 수 있어 바로 내준다
+ * 거듭 읽는 동안 몇 프레임 튄 값이 추천을 오가게 했다(D497). 표시가 없던 칸은 숫자가 나타나기 전일 수 있어 바로 내준다
  */
 function createCellVotes() {
   let counts: Map<number, number>[] = [];
-  let held: readonly (number | null)[] = [];
+  let held: (number | null)[] = [];
+  let current: (number | null)[] = [];
   return {
     reset() {
       counts = [];
       held = [];
+      current = [];
     },
     /** 이번에 읽은 것을 세고, 지금 내야 할 값을 준다 */
-    settle(now: readonly (number | null)[]): (number | null)[] {
-      return now.map((v, i) => {
+    settle(now: readonly (number | null)[], shown: readonly boolean[]): (number | null)[] {
+      current = now.map((value, i) => {
+        const v = value === 0 && !shown[i] ? ABSENT : value;
         const count = (counts[i] ??= new Map<number, number>());
         if (v !== null) count.set(v, (count.get(v) ?? 0) + 1);
         const was = held[i] ?? null;
         if (v === null || was === null) return v ?? was;
-        return was === 0 || count.get(v)! > (count.get(was) ?? 0) ? v : was;
+        return was === ABSENT || count.get(v)! > (count.get(was) ?? 0) ? v : was;
       });
+      return current.map((v) => (v === ABSENT ? 0 : v));
     },
-    /** 이 값을 냈다 */
-    hold(values: readonly (number | null)[]) {
-      held = values;
+    /** 모든 칸이 정해졌는지. 표가 갈린 채 마치면 먼저 잘못 낸 값을 고칠 수 없다 */
+    sure: (): boolean =>
+      current.every((value, i) => {
+        if (value === null) return false;
+        const rivals = [...counts[i]!].flatMap(([v, n]) =>
+          v === value || v === ABSENT ? [] : [n],
+        );
+        return counts[i]!.get(value)! - Math.max(0, ...rivals) >= VOTE_LEAD;
+      }),
+    /** 지금 값을 냈다 */
+    hold() {
+      held = current;
     },
   };
 }
@@ -764,8 +782,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       reads++;
       readAt = frame.at;
       // 추가분을 아직 못 읽은 칸은 큰 숫자만 내고, 읽히면 고쳐 낸다
-      extra = extraVotes.settle(cells.extra).map((v, i) => v ?? extra[i] ?? null);
-      const main = mainVotes.settle(cells.main);
+      extra = extraVotes.settle(cells.extra, []).map((v, i) => v ?? extra[i] ?? null);
+      const main = mainVotes.settle(cells.main, cells.shown);
       const total = main.map((v, i) => (v === null ? null : v + (extra[i] ?? 0)));
       const read: MenuRead = {
         gains: total.slice(0, 5),
@@ -775,9 +793,14 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       await readExtras(frame, ctx, at);
       const own = read.gains[now]!;
       const text = JSON.stringify(read);
-      same = text === last ? same + 1 : 1;
-      last = text;
-      if (event && text === sent) return update(frame, ctx);
+      const seen = JSON.stringify([read, shownZeros(total, cells.shown)]);
+      same = seen === last ? same + 1 : 1;
+      last = seen;
+      const settled = (e: MenuRead) => complete(e) && mainVotes.sure() && extraVotes.sure();
+      if (event && text === sent) {
+        done = settled(event);
+        return update(frame, ctx);
+      }
       if (same < 2 || text === sent) return [];
       // 고른 훈련의 스탯이 오르지 않았으면 단추 자리가 다른 화면이거나 숫자가 아직 나타나지 않았다. `+0`이 떴으면 상한이다
       const capped = own === 0 && cells.shown[now]!;
@@ -788,11 +811,11 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         if (reads < MAX_READS || same < CERTAIN) return [];
         read.gains = read.gains.map(() => null);
       } else {
-        mainVotes.hold(main);
-        extraVotes.hold(extra);
+        mainVotes.hold();
+        extraVotes.hold();
       }
       sent = text;
-      done = complete(read) && !extra.includes(null);
+      done = settled(read);
       const e: MenuEvent = {
         type: 'training-menu',
         at: frame.at,
