@@ -52,7 +52,9 @@ class ScreenCaptureService : Service() {
     private var contentVisible = true
     private var opts = CaptureOptions()
     private val screen = CaptureScreen(this)
-    private var endReason = "stopped"
+
+    /** 이 공유를 끝낸 까닭. 아직 아무도 끝내지 않았으면 null. 시스템의 중지 알림은 캡처 스레드에서 온다 */
+    @Volatile private var end: CaptureEnd? = null
 
     /** 이 서비스가 맡은 공유 번호(CaptureSession.starting). 아직 없으면 0 */
     private var session = 0
@@ -71,12 +73,15 @@ class ScreenCaptureService : Service() {
             return START_NOT_STICKY
         }
         if (intent == null || intent.action == ACTION_STOP) {
+            val asked = if (intent == null) CaptureEnd.SYSTEM else CaptureEnd.asked(intent.getBooleanExtra(EXTRA_FROM_APP, false))
             if (session == 0) {
                 closeStray(startId)
-                return START_NOT_STICKY
+            } else {
+                end = asked
+                finish()
             }
-            endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
-            finish()
+            // 끝내기 시작한 뒤에 내린다: 먼저 내리면 상시 알림을 [버블 띄우기]로 다시 그린다
+            if (asked.hidesBubble) OverlayController.hide()
             return START_NOT_STICKY
         }
         val id = intent.getIntExtra(EXTRA_SESSION, 0)
@@ -89,7 +94,7 @@ class ScreenCaptureService : Service() {
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
         if (resultCode != Activity.RESULT_OK || data == null) {
-            endReason = "error"
+            end = CaptureEnd.ERROR
             finish()
             return START_NOT_STICKY
         }
@@ -100,7 +105,7 @@ class ScreenCaptureService : Service() {
             begin(resultCode, data)
         } catch (e: Exception) {
             if (isDevBuild) Log.e(TAG, "capture start failed", e)
-            endReason = "error"
+            end = CaptureEnd.ERROR
             finish()
         }
         return START_NOT_STICKY
@@ -135,7 +140,8 @@ class ScreenCaptureService : Service() {
             object : MediaProjection.Callback() {
                 override fun onStop() {
                     // 사용자가 시스템 UI에서 공유를 멈추거나 다른 앱이 캡처를 가져감
-                    if (endReason == "stopped") endReason = "ended"
+                    // 앱이나 알림에서 이미 멈췄으면 그 까닭을 둔다(투영을 놓을 때도 불린다)
+                    if (end == null) end = CaptureEnd.SYSTEM
                     finish()
                 }
 
@@ -398,7 +404,7 @@ class ScreenCaptureService : Service() {
             releaseCapture()
             t?.quitSafely()
         }
-        CaptureSession.ended(session, endReason)
+        CaptureSession.ended(session, (end ?: CaptureEnd.APP).reason)
         clearNotification(session)
         super.onDestroy()
     }

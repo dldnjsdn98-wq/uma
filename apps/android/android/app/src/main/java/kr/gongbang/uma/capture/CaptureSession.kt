@@ -122,7 +122,7 @@ object CaptureSession {
         runningListeners.forEach { it(true) }
     }
 
-    /** reason: 'stopped'(앱이 멈춤) · 'ended'(알림의 중지·시스템 회수) · 'error' */
+    /** reason: 'stopped'(앱이나 알림에서 멈춤) · 'ended'(시스템 회수) · 'error'. [CaptureEnd] */
     internal fun ended(id: Int, reason: String) {
         if (!endTurn(id, reason)) return
         mailbox.end()
