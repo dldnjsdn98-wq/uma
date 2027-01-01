@@ -103,6 +103,7 @@ beforeEach(() => {
       save: async () => ({ status: 'none' }),
       close() {},
     },
+    inFlight: { frame: null, resuming: false, from: null },
   } as never;
   S.paused.value = false;
   S.screenKind.value = 'training-skills';
