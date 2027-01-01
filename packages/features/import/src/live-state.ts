@@ -29,6 +29,7 @@ import { ocrEngine } from '@uma/workers/ocr';
 import {
   applyEvent,
   emptyLive,
+  factorName,
   factorRows,
   payloadOf,
   setThreshold,
@@ -334,8 +335,9 @@ export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent
   };
 }
 
-const hasRows = (s: LiveReview, owner: string | null): boolean =>
-  factorRows(s).some((r) => r.owner?.id === owner);
+/** 이 사람에게 이름이 있는 줄이 남았는지. 이름이 가려 별만 보인 줄은 알리지 않으므로 세지 않는다 */
+const hasNamed = (s: LiveReview, owner: string | null): boolean =>
+  factorRows(s).some((r) => r.owner?.id === owner && factorName(r));
 
 /** 인식 사건 하나를 목록에 넣는다(연결의 파이프라인이 부른다) */
 export function onEvent(e: RecognitionEvent): void {
@@ -352,8 +354,8 @@ export function onEvent(e: RecognitionEvent): void {
   if (e.type !== 'factor' || !e.owner) return;
   const { role, id, self, cardId, guessId } = e.owner;
   if (role === 'ancestor') {
-    // 모르던 줄이 겹친 줄로 계승 근원의 목록에 모두 이어졌으면 더 물을 것이 없다(D494)
-    if (lost.value && !hasRows(live.value, lostId)) lost.value = false;
+    // 이름이 있는 모르던 줄이 겹친 줄로 계승 근원의 목록에 모두 이어졌으면 더 물을 것이 없다(D494)
+    if (lost.value && !hasNamed(live.value, lostId)) lost.value = false;
     return;
   }
   // 이름이 가려 별만 보인 줄로는 알리지도, 알린 것을 거두지도 않는다

@@ -688,6 +688,12 @@ describe('이어서 저장하고 되돌리기', () => {
     expect(told()).toBe(true);
     see('u2', '근성', 'P', 'ancestor');
     expect(told()).toBe(false);
+    // 이름이 가려 별만 보인 줄이 남아도 거둔다
+    see('u3', '근성', '4.u', 'unknown');
+    see('n4', null, '4.u', 'unknown');
+    expect(told()).toBe(true);
+    see('u3', '근성', 'P', 'ancestor');
+    expect(told()).toBe(false);
     session.value = null;
     ownerHidden.value = false;
   });

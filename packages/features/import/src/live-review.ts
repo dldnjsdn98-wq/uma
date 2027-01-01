@@ -139,12 +139,13 @@ export function includePerson(s: LiveReview, id: string, on: boolean): LiveRevie
   return { ...s, factors, people: new Map(s.people).set(id, on) };
 }
 
-/** 줄과, 누구의 몇 번째 칸인지. 모르는 줄의 칸은 위로 더 보면 번호가 밀려 쓰지 않는다 */
+/** 누구의 몇 번째 칸인지 */
+const cellOf = (o: FactorOwner): string => `${o.id}/${o.row}/${o.column}`;
+
+/** 줄과 그 칸. 모르는 줄의 칸은 위로 더 보면 번호가 밀려 쓰지 않는다 */
 const marksOf = (r: Pick<FactorRow, 'key' | 'owner'>): string[] => [
   r.key,
-  ...(r.owner && r.owner.role !== 'unknown'
-    ? [`${r.owner.id}/${r.owner.row}/${r.owner.column}`]
-    : []),
+  ...(r.owner && r.owner.role !== 'unknown' ? [cellOf(r.owner)] : []),
 ];
 
 /**
@@ -583,6 +584,8 @@ export function withoutChanged(
  * 반영한 행만 목록에서 뺀다. 같은 화면을 계속 인식하면 보유 행은 다시 들어오고, 인자는 다시 받지 않는다.
  * 반영 중에 새로 들어온 행, 보낸 값(후보·돌파, 인자 이름·별)이 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다.
  * keys는 반영할 때 payloadOf가 돌려준 것, sent는 그때의 상태.
+ * 같은 칸이라 함께 지우는 줄 가운데 이름을 못 읽은 줄은 지우기만 하고 반영한 줄로 적지 않는다. 뒤에 다른 사람의 줄로
+ * 밝혀지면 받아야 한다. 기다리는 사이 밝혀졌으면 지우지도 않는다(D494)
  */
 export function clearApplied(
   s: LiveReview,
@@ -591,10 +594,19 @@ export function clearApplied(
 ): LiveReview {
   // 남긴 줄과 같은 칸의 줄도 남긴다: 그 칸을 반영한 것으로 적으면 남긴 줄이 다음 사건에 지워진다
   const kept = new Set(changedSince(s, sent, keys).flatMap(marksOf));
+  const unread = new Map(
+    keys.flatMap((k) => {
+      const was = sent.factors.get(k);
+      return was?.owner && !factorName(was) ? [[k, cellOf(was.owner)] as const] : [];
+    }),
+  );
   const done = new Set(
     keys.filter((k) => {
       const r = s.factors.get(k);
-      return !r || !marksOf(r).some((x) => kept.has(x));
+      if (!r) return true;
+      const cell = unread.get(k);
+      if (cell && (!r.owner || cellOf(r.owner) !== cell)) return false;
+      return !marksOf(r).some((x) => kept.has(x));
     }),
   );
   const sameOwn = (k: string, r: OwnRow) => {
@@ -606,7 +618,7 @@ export function clearApplied(
   const applied = new Map(s.applied);
   for (const k of done) {
     const r = s.factors.get(k);
-    if (r) marksOf(r).forEach((x) => applied.set(x, k));
+    if (r && !unread.has(k)) marksOf(r).forEach((x) => applied.set(x, k));
   }
   return { ...s, own, factors, applied };
 }
