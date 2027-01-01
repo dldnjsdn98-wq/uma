@@ -1702,7 +1702,9 @@ describe('스킬을 배운 뒤의 스킬 Pt(D483)', () => {
 
 describe('스킬 화면의 스킬 Pt(B13)', () => {
   type Send = {
+    source: { frames(): AsyncIterable<unknown> };
     onEvent(e: unknown): void;
+    beforeIngest(f: unknown): Promise<void>;
     onFrame(i: unknown, s: unknown): void;
   };
   /** 육성 메인에서 Pt 305를 읽은 육성 */
@@ -1714,8 +1716,10 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
     return g;
   };
   const connect = async () => {
-    const src = { kind: 'video', label: 'v', frames: async function* () {}, stop: () => {} };
-    await S.startLive(src as never);
+    const frames = async function* () {
+      for (let index = 0; ; index++) yield { index, at: index };
+    };
+    await S.startLive({ kind: 'video', label: 'v', frames, stop: () => {} } as never);
     const o = pipelineOpts.at(-1)! as unknown as Send;
     const frame = (kind: string) => o.onFrame({ kind, area: {} }, { processed: 1 });
     const open = (kind: string) => o.onEvent({ type: 'screen', at: 0, kind, profileId: 'p' });
@@ -2148,6 +2152,117 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
       await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
       await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(2));
       expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([320, 320]);
+    });
+
+    describe('멈추기 전에 읽기 시작한 프레임이 이은 뒤에 끝날 때', () => {
+      /** 프레임을 읽기 시작하고, 끝나기 전에 멈췄다 잇는다 */
+      const pauseWhileReading = async (g: Awaited<ReturnType<typeof connect>>) => {
+        await g.o.beforeIngest({ index: 0, at: 0 });
+        S.pauseLive(true);
+        S.pauseLive(false);
+      };
+
+      it('그 프레임의 고유 스킬로 이은 뒤의 화면을 이 육성마의 것으로 보지 않는다', async () => {
+        const { otherRunner } = await import('./skill-owner.ts');
+        const g = await start('mine');
+        await pauseWhileReading(g);
+        g.open('training-skills');
+        g.top('나의 고유 스킬', 305);
+        const log = S.activeLog.value;
+        await g.o.beforeIngest({ index: 1, at: 1 });
+        g.open('training-skills');
+        g.top('남의 고유 스킬', 305);
+        expect(otherRunner.value).toBe(true);
+        expect(S.activeLog.value).toEqual(log);
+      });
+
+      it('이은 뒤의 첫 프레임부터 새 연결이다: 늦은 프레임이 끝을 알리지 못해도 그렇다', async () => {
+        const { otherRunner } = await import('./skill-owner.ts');
+        const g = await start('mine');
+        g.open('training-skills');
+        g.top('나의 고유 스킬', 305);
+        await pauseWhileReading(g);
+        await g.o.beforeIngest({ index: 1, at: 1 });
+        g.open('training-skills');
+        g.top('남의 고유 스킬', 305);
+        expect(otherRunner.value).toBe(true);
+      });
+
+      it('당겨 온 뒤 읽기를 기다리던 프레임도 멈추기 전의 것이다', async () => {
+        const { otherRunner } = await import('./skill-owner.ts');
+        const g = await start('mine');
+        const frames = g.o.source.frames()[Symbol.asyncIterator]();
+        const { value: frame } = await frames.next();
+        S.pauseLive(true);
+        S.pauseLive(false);
+        await g.o.beforeIngest(frame);
+        g.open('training-skills');
+        g.top('나의 고유 스킬', 305);
+        await frames.next();
+        g.open('training-skills');
+        g.top('남의 고유 스킬', 305);
+        expect(otherRunner.value).toBe(true);
+      });
+
+      it('그 프레임의 육성 화면은 앞 기록에 남고 새 기록으로 옮기지 않는다', async () => {
+        const g = await start('mine');
+        const first = S.activeId.value!;
+        await pauseWhileReading(g);
+        g.hud(320, 2, '클래식급 4월 후반', 'h2');
+        g.hud(330, 2, '클래식급 5월 전반', 'h3');
+        S.splitResumed();
+        await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+        await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+        expect(now().skillPt).toBe(330);
+        // 인식기는 같은 값을 다시 보내지 않는다: 버리지 않고 앞 기록에 적는다
+        await S.openSession(first);
+        expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([305, 320]);
+      });
+
+      it('그 프레임의 육성 화면으로 이은 뒤에도 같은 육성이라고 견주지 않는다', async () => {
+        const g = await start('mine');
+        await pauseWhileReading(g);
+        g.hud(305);
+        buy(g);
+        expect(now().skillPt).toBe(305);
+        g.open('training-hud');
+        g.hud(305);
+        buy(g);
+        expect(now().skillPt).toBe(45);
+      });
+
+      it('그 프레임에서 읽은 산 뒤의 값은 앞 기록의 것이다', async () => {
+        const g = await start('mine');
+        const first = S.activeId.value!;
+        g.open('training-skills');
+        g.pt(305);
+        g.pt(45);
+        g.buy('외장 탱크');
+        await pauseWhileReading(g);
+        g.pt(45);
+        g.open('training-hud');
+        g.hud(330, 2, '클래식급 5월 전반', 'h3');
+        S.splitResumed();
+        await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+        await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+        expect(now().skillPt).toBe(330);
+        await S.openSession(first);
+        expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([45]);
+      });
+
+      it('멈춘 사이 다른 기록을 열었으면 그 프레임의 것을 거기에 적지 않는다', async () => {
+        const g = await start('mine');
+        await g.o.beforeIngest({ index: 0, at: 0 });
+        S.pauseLive(true);
+        await S.startSession({ trainee: 'mine' });
+        const log = S.activeLog.value;
+        S.pauseLive(false);
+        g.hud(320, 2, '클래식급 4월 후반', 'h2');
+        expect(S.activeLog.value).toEqual(log);
+        // 이은 뒤에 읽은 것은 적는다
+        g.hud(330, 2, '클래식급 5월 전반', 'h3');
+        expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([330]);
+      });
     });
 
     it('이 육성마의 화면으로 알았으면 그대로 둔다', async () => {
