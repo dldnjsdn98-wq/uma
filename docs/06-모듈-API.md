@@ -207,7 +207,7 @@
 | `readDigits(bin, { percent?, slash?, small? })` | `=> { text, sure, image }` | 이진화한 칸에서 게임 숫자 글꼴을 모양으로 읽는다(글자 인식 엔진과 무관). 테두리·작은 글자는 뺀다. `sure`가 false면 숫자만 남긴 `image`를 글자 인식에 넘긴다. `slash`: 앞에 '/'가 붙는 칸(스탯 상한)이고, '/'가 보이지 않으면 읽지 않는다 | 구현 |
 | `readSkillPt(img, digitHeight, right)` | `=> number \| null` | 스킬 화면의 '현재 스킬 Pt'(반투명 바탕 위 주황 숫자)를 색으로 떼어 모양으로 읽는다(글자 인식 엔진과 무관, B13). 네 자리까지. 자릿수를 잃은 것 같으면 null | 구현 |
 | `measureBar(img)` | `=> { x, width, fill } \| null` | 테두리 있는 가로 막대(육성 체력)의 안쪽 자리와 채움 비율(0~100). 길어진 막대도 끝을 찾아 잰다. 양 끝이 뚜렷하지 않으면 null | 구현 |
-| `readGains(img, digitHeight)` | `=> { x, value }[]` | 훈련 메뉴의 상승량("+12")을 색과 모양으로 읽는다. 확실하지 않으면 value가 null, '+'가 없으면 내지 않는다 | 구현 |
+| `readGains(img, digitHeight)` | `=> { x, value }[]` | 훈련 메뉴의 상승량("+12")을 색과 모양으로 읽는다. 확실하지 않으면 value가 null, '+'가 없으면 내지 않는다. 상한에 닿은 스탯의 `+0`은 0이다(D496) | 구현 |
 | `readWhiteDigit(img, minHeight, maxHeight)` | `=> number \| null` | 상승량과 같은 글꼴의 흰 숫자 하나(무인도 `우정 n명`)를 모양으로 읽는다. 하나뿐이고 또렷할 때만 낸다 | 구현 |
 | `createFrameAnalyzer({ matcher, templates, keep? }) => FrameAnalyzer`, `FrameInfo`, `IngestOptions`, `MIN_GAME_WIDTH` | `ingest`·`match`·`limitBreaks`·`factorCards`·`factorNames`·`crop`·`release`·`reset({ keepCalibration? })` | 프레임 분석기(Worker·Node 공용, T04). 프로필은 `resolveProfile`, 위치 보정값은 같은 소스 동안 재사용 | 구현 보유 말 카드 대조는 게임 열 폭(min(영역 폭, 높이×9/16)) 기준으로 확대한다(넓은 화면). |
 | `IngestOptions.areaCandidates` | `readonly NormRect[]` | 외부 게임 영역 후보(T19, 예: 검은 띠 없는 필러박스). 자동 자르기·전체 프레임과 같은 판정 점수로 겨루고, 3프레임 이어서 이긴 영역은 같은 소스 동안 고정(고정 중에도 화면 종류가 바뀌거나 5프레임·1.5초마다 자동 영역과 다시 겨뤄 자동이 같거나 더 맞으면 해제, 연속 12프레임 실패 시 해제, 새 세션에서 해제, 재개는 유지). 넓은 화면 자체는 가로 기준점 레이아웃으로 처리한다(기둥 자르기 없음) | 구현 |

@@ -254,10 +254,14 @@ async function confirmAt(
 }
 
 /** 스탯 다섯 칸과 스킬 Pt의 큰 숫자와 작은 추가분. 칸이 덮였거나 못 읽었으면 null, 표시가 없으면 0 */
-async function gainCells(
-  frame: AnalyzedFrame,
-  ctx: RecognizerContext,
-): Promise<{ main: (number | null)[]; extra: (number | null)[] } | null> {
+interface GainCells {
+  main: (number | null)[];
+  extra: (number | null)[];
+  /** 큰 숫자가 화면에 떴는지. 상한에 닿은 스탯은 `+0`이 떠서, 표시가 없는 0과 다르다(D496) */
+  shown: boolean[];
+}
+
+async function gainCells(frame: AnalyzedFrame, ctx: RecognizerContext): Promise<GainCells | null> {
   const s0 = region(frame, 'stat0');
   const s1 = region(frame, 'stat1');
   const pt = region(frame, 'pt');
@@ -279,12 +283,48 @@ async function gainCells(
     const found = readGains(img, at.digit * unit);
     return centres.map((x) => {
       const cell = { x: x - pitch * 0.45, y: row.y, width: pitch * 0.9, height: row.height };
-      if (covered(frame, cell)) return null;
+      if (covered(frame, cell)) return { value: null, shown: false };
       const here = found.filter((g) => Math.abs(row.x + g.x - x) < pitch * 0.4);
-      return here.length ? (here.length === 1 ? here[0]!.value : null) : 0;
+      const value = here.length ? (here.length === 1 ? here[0]!.value : null) : 0;
+      return { value, shown: here.length > 0 };
     });
   };
-  return { main: await read(GAIN_ROW), extra: await read(EXTRA_ROW) };
+  const main = await read(GAIN_ROW);
+  const extra = await read(EXTRA_ROW);
+  return {
+    main: main.map((c) => c.value),
+    extra: extra.map((c) => c.value),
+    shown: main.map((c) => c.shown),
+  };
+}
+
+/**
+ * 칸마다 읽은 값을 센다. 고른 훈련의 상승량은 바뀌지 않으므로, 낸 값은 다른 값이 더 여러 번 읽혀야 바꾼다: 못 읽은 칸이 남아
+ * 거듭 읽는 동안 몇 프레임 튄 값이 추천을 오가게 했다(D497). 0은 숫자가 덜 나타난 것일 수 있어 바로 내준다
+ */
+function createCellVotes() {
+  let counts: Map<number, number>[] = [];
+  let held: readonly (number | null)[] = [];
+  return {
+    reset() {
+      counts = [];
+      held = [];
+    },
+    /** 이번에 읽은 것을 세고, 지금 내야 할 값을 준다 */
+    settle(now: readonly (number | null)[]): (number | null)[] {
+      return now.map((v, i) => {
+        const count = (counts[i] ??= new Map<number, number>());
+        if (v !== null) count.set(v, (count.get(v) ?? 0) + 1);
+        const was = held[i] ?? null;
+        if (v === null || was === null) return v ?? was;
+        return was === 0 || count.get(v)! > (count.get(was) ?? 0) ? v : was;
+      });
+    },
+    /** 이 값을 냈다 */
+    hold(values: readonly (number | null)[]) {
+      held = values;
+    },
+  };
 }
 
 /** 상승량이 뜨는 두 줄. 작은 추가분의 윗변부터 스탯 칸까지 */
@@ -578,6 +618,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let readAt = 0;
   /** 지금까지 읽은 작은 추가분(칸마다). 이번에 못 읽었으면 이것을 쓴다 */
   let extra: (number | null)[] = [];
+  const mainVotes = createCellVotes();
+  const extraVotes = createCellVotes();
   /** 같은 값이 이어서 나온 횟수 */
   let same = 0;
   /** 바로 앞에 읽은 것과 마지막으로 낸 것 */
@@ -602,6 +644,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     selected = i;
     reads = 0;
     extra = [];
+    mainVotes.reset();
+    extraVotes.reset();
     same = 0;
     last = '';
     sent = '';
@@ -720,8 +764,9 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       reads++;
       readAt = frame.at;
       // 추가분을 아직 못 읽은 칸은 큰 숫자만 내고, 읽히면 고쳐 낸다
-      extra = cells.extra.map((v, i) => v ?? extra[i] ?? null);
-      const total = cells.main.map((v, i) => (v === null ? null : v + (extra[i] ?? 0)));
+      extra = extraVotes.settle(cells.extra).map((v, i) => v ?? extra[i] ?? null);
+      const main = mainVotes.settle(cells.main);
+      const total = main.map((v, i) => (v === null ? null : v + (extra[i] ?? 0)));
       const read: MenuRead = {
         gains: total.slice(0, 5),
         skillPt: total[5]!,
@@ -734,13 +779,17 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       last = text;
       if (event && text === sent) return update(frame, ctx);
       if (same < 2 || text === sent) return [];
-      // 고른 훈련의 스탯이 오르지 않았으면 단추 자리가 다른 화면이거나 숫자가 아직 나타나지 않았다
-      if (own === 0) return [];
+      // 고른 훈련의 스탯이 오르지 않았으면 단추 자리가 다른 화면이거나 숫자가 아직 나타나지 않았다. `+0`이 떴으면 상한이다
+      const capped = own === 0 && cells.shown[now]!;
+      if (own === 0 && !capped) return [];
       // 보통은 고른 훈련의 스탯이 가장 많이 오른다. 서포트 보너스로 뒤집혔는지 숫자가 덜 나타났는지 알 수 없으니,
       // 끝까지 그대로면 눌러 봤다는 것만 알리고 상승량은 비운다
-      if (own !== null && read.gains.some((g) => g !== null && g > own)) {
+      if (own !== null && !capped && read.gains.some((g) => g !== null && g > own)) {
         if (reads < MAX_READS || same < CERTAIN) return [];
         read.gains = read.gains.map(() => null);
+      } else {
+        mainVotes.hold(main);
+        extraVotes.hold(extra);
       }
       sent = text;
       done = complete(read) && !extra.includes(null);

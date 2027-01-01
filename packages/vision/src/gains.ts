@@ -18,6 +18,8 @@ import { resizeRgba, type RgbaImage } from './image.ts';
 const TARGET = 62;
 /** 글자 크기의 범위(숫자 높이 대비). '+'는 숫자의 0.8배쯤이다 */
 const SIZE = [0.6, 1.4] as const;
+/** 이보다 홀쭉하면 세로줄이다. 줄어든 1은 0.27까지 가늘어진다: 빼면 +11이 +1이 된다(D497) */
+const MIN_ASPECT = 0.2;
 /** '+'가 숫자보다 작은 정도: 이보다 크면 '+'가 아니다 */
 const PLUS_MAX = 0.92;
 /** 이어진 글자 사이의 틈(숫자 높이 대비). 가는 1끼리는 0.7까지 벌어진다 */
@@ -26,10 +28,21 @@ const GAP_MAX = 0.9;
 const ADVANCE_MAX = 1.22;
 /** 읽은 숫자와 이만큼(좁은 쪽 폭 대비) 겹치면 그 숫자의 테두리 조각이다 */
 const OVERLAP = 0.4;
+/**
+ * 글꼴은 자리 폭이 같아, 이어진 숫자끼리는 가운데가 숫자 높이의 1.0배 넘게 떨어진다. 읽은 숫자에 이보다 가까운 숫자 아닌 조각은
+ * 자릿수가 아니라 옆의 아이콘이나 배경이다(실측 0.6 이하). 추가 스킬 Pt의 야자수가 셋째 자리로 붙어 +20~+27을 못 읽었다(D497)
+ */
+const PITCH_MIN = 0.8;
+/** 왼쪽이 끊긴 뒷자리도 이 안에 있다(끊긴 숫자 1.14 이하, 손과 머리카락 같은 배경 1.37 이상) */
+const PITCH_MAX = 1.25;
+/** 같은 수의 숫자끼리는 높이가 같다: 이보다(옆 숫자 대비) 작으면 숫자와 닮았어도 조각이다 */
+const SMALLER = 0.8;
 /** 묶음 뒤 이만큼 안에 글자가 더 있으면 끊어 읽은 것일 수 있다: 11을 1로 내지 않는다 */
 const TAIL_MAX = 1.6;
 /** 윗변이 '+'의 아랫변보다 이만큼(숫자 높이 대비) 넘게 위에 있어야 같은 줄이다. 아니면 그 아래 스탯 표의 조각이다 */
 const LINE_MIN = 0.1;
+/** 숫자의 아랫변은 '+'의 아랫변과 이만큼(숫자 높이 대비) 안에서 맞는다(실측 0.06 이하). 더 어긋난 조각은 배경이다 */
+const ALIGNED = 0.2;
 /** 숫자는 셋까지(훈련 하나로 1000 이상 오르지 않는다) */
 const DIGITS_MAX = 3;
 
@@ -148,22 +161,37 @@ export function matchGain(cells: readonly number[], aspect: number): number | nu
 export interface Gain {
   /** 글자 묶음의 가로 가운데(이미지 안 px) */
   x: number;
-  /** 못 읽었으면 null */
+  /** 못 읽었으면 null. 스탯이 상한이면 화면에 뜨는 `+0`은 0이다(D496) */
   value: number | null;
 }
 
+/** 한 색으로 읽은 것. slots: '+' 뒤의 자리들(가운데 x와 읽은 숫자) */
+interface Found extends Gain {
+  slots: { x: number; char: number | null }[];
+}
+
+/** 옅은 글자에서 초록이 빨강보다 셀 수 있는 정도. 야자수 잎(128,224,32)의 초록은 들지 않는다 */
+const PALE_GREEN = 12;
 /**
- * 상승량 글자의 몸통 색(위는 노랑, 아래는 주황)만 검게 남긴다. 진한 테두리와 흰 테두리는 빠진다.
- * pale: 1200을 넘은 스탯의 샛노란 글자는 윗부분이 흰 테두리만큼 옅다(D334). 테두리도 남지만 진한 테두리가 사이를 가른다
+ * 글자의 몸통으로 볼 색: 보통은 위가 노랑, 아래가 주황이다. 못 읽은 숫자가 있을 때만 다음 것으로 다시 읽는다. 1200을 넘은
+ * 스탯과 합숙의 글자는 윗부분이 흰 테두리만큼 옅고 초록이 빨강보다 조금 세기도 해서(실측 249,250,204) 글자가 위아래로
+ * 끊긴다(D334, D498). 옅은 색까지 넣으면 테두리도 남지만 진한 테두리가 사이를 가른다
  */
-function gainInk(img: RgbaImage, pale: boolean): RgbaImage {
+const INKS: readonly ((r: number, g: number, b: number) => boolean)[] = [
+  (r, g, b) => r - b >= 70 && r - g >= 8,
+  (r, g, b) => r - b >= 70 && g - r <= PALE_GREEN,
+  (r, g, b) => r - b >= 50 && g - r <= PALE_GREEN,
+  (r, g, b) => r - b >= 36 && g - r <= PALE_GREEN,
+];
+
+/** 상승량 글자의 몸통 색만 검게 남긴다. 진한 테두리는 빠진다 */
+function gainInk(img: RgbaImage, isBody: (typeof INKS)[0]): RgbaImage {
   const data = new Uint8ClampedArray(img.data.length).fill(255);
   for (let i = 0; i < data.length; i += 4) {
     const r = img.data[i]!;
     const g = img.data[i + 1]!;
     const b = img.data[i + 2]!;
-    const body = pale ? r - b >= 36 && r >= g : r - b >= 70 && r - g >= 8;
-    if (r >= 225 && g >= 95 && body) data[i] = data[i + 1] = data[i + 2] = 0;
+    if (r >= 225 && g >= 95 && isBody(r, g, b)) data[i] = data[i + 1] = data[i + 2] = 0;
   }
   return { width: img.width, height: img.height, data };
 }
@@ -202,28 +230,48 @@ function isEdged(img: RgbaImage, label: Int32Array, b: Blob, unit: number): bool
  * digitHeight는 이미지 안에서 숫자 하나의 높이(px)
  */
 export function readGains(img: RgbaImage, digitHeight: number): Gain[] {
-  const found = gainsIn(img, digitHeight, false);
-  if (found.every((g) => g.value !== null)) return found;
-  const pale = gainsIn(img, digitHeight, true);
-  return found.map((g) => {
-    if (g.value !== null) return g;
-    const near = pale.filter((p) => Math.abs(p.x - g.x) < digitHeight);
-    return near.length === 1 && near[0]!.value !== null ? near[0]! : g;
-  });
-}
-
-function gainsIn(img: RgbaImage, digitHeight: number, pale: boolean): Gain[] {
   const k = Math.min(3, Math.max(1, TARGET / digitHeight));
   const big =
     k > 1.05 ? resizeRgba(img, Math.round(img.width * k), Math.round(img.height * k)) : img;
   const scale = big.width / img.width;
+  const [first, ...rest] = INKS;
+  let found = gainsIn(big, scale, digitHeight, first!);
+  for (const ink of rest) {
+    if (found.every((g) => g.value !== null)) break;
+    const again = gainsIn(big, scale, digitHeight, ink);
+    found = found.map((g) => {
+      if (g.value !== null) return g;
+      const near = again.filter((p) => Math.abs(p.x - g.x) < digitHeight);
+      const only = near.length === 1 ? near[0]! : null;
+      return only && only.value !== null && keeps(g, only, digitHeight) ? only : g;
+    });
+  }
+  return found.map(({ x, value }) => ({ x, value }));
+}
+
+/** 다시 읽은 것이 앞에 본 자리를 하나도 잃거나 바꾸지 않았는지: 뒷자리가 테두리와 붙어 사라지면 +11이 +1이 된다(D497) */
+const keeps = (before: Found, now: Found, digitHeight: number): boolean =>
+  before.slots.every((s) =>
+    now.slots.some(
+      (n) => Math.abs(n.x - s.x) < digitHeight / 2 && (s.char === null || s.char === n.char),
+    ),
+  );
+
+/** 한 색으로 읽는다. big은 scale배로 키운 그림이고, 결과의 x와 digitHeight는 키우기 전의 px */
+function gainsIn(
+  big: RgbaImage,
+  scale: number,
+  digitHeight: number,
+  ink: (typeof INKS)[0],
+): Found[] {
   const unit = digitHeight * scale;
-  const { blobs, label } = findBlobs(gainInk(big, pale));
+  const { blobs, label } = findBlobs(gainInk(big, ink));
   const all = blobs
     .filter((b) => {
       const h = heightOf(b);
       const w = widthOf(b);
-      if (h < unit * SIZE[0] || h > unit * SIZE[1] || w < h * 0.3 || w > h * 1.4) return false;
+      if (h < unit * SIZE[0] || h > unit * SIZE[1] || w < h * MIN_ASPECT || w > h * 1.4)
+        return false;
       return isEdged(big, label, b, unit);
     })
     .sort((a, b) => a.left - b.left)
@@ -233,23 +281,32 @@ function gainsIn(img: RgbaImage, digitHeight: number, pale: boolean): Gain[] {
       return { b, char, plus: char === PLUS && heightOf(b) <= unit * PLUS_MAX };
     });
   const isDigit = (g: (typeof all)[0]) => g.char !== null && g.char !== PLUS;
-  // 글자끼리는 겹치지 않는다: 읽은 숫자와 가로로 겹친 조각은 그 숫자를 두른 테두리다(좁은 1에서 생긴다, D371)
+  /** 두 덩어리의 가운데 사이(px) */
+  const apart = (a: Blob, b: Blob) => Math.abs(a.left + a.right - b.left - b.right) / 2;
+  // 글자끼리는 겹치지 않는다: 읽은 숫자와 가로로 겹친 조각은 그 숫자를 두른 테두리다(좁은 1에서 생긴다, D371).
+  // 겹치지 않아도 다음 자리보다 가까우면 옆의 그림이다
   const digits = all.filter(isDigit);
   const glyphs = all.filter(
-    ({ b, char }) =>
-      char !== null ||
+    (g) =>
+      g.plus ||
       !digits.some(
         ({ b: d }) =>
-          Math.min(b.right, d.right) - Math.max(b.left, d.left) >=
-          Math.min(widthOf(b), widthOf(d)) * OVERLAP,
+          (g.char === null || heightOf(g.b) < heightOf(d) * SMALLER) &&
+          (Math.min(g.b.right, d.right) - Math.max(g.b.left, d.left) >=
+            Math.min(widthOf(g.b), widthOf(d)) * OVERLAP ||
+            apart(g.b, d) < heightOf(d) * PITCH_MIN),
       ),
   );
-  const out: Gain[] = [];
+  const out: Found[] = [];
   const centre = (from: Blob, to: Blob) => (from.left + to.right + 1) / 2 / scale;
+  const slot = (g: (typeof all)[0]) => ({ x: centre(g.b, g.b), char: g.char });
+  const inLine = (g: (typeof all)[0], plus: (typeof all)[0]) =>
+    Math.abs(g.b.bottom - plus.b.bottom) <= unit * ALIGNED;
   for (let i = 0; i < glyphs.length; i++) {
     const first = glyphs[i]!;
     if (!first.plus) {
-      if (isDigit(first)) out.push({ x: centre(first.b, first.b), value: null });
+      if (isDigit(first))
+        out.push({ x: centre(first.b, first.b), value: null, slots: [slot(first)] });
       continue;
     }
     const run: typeof glyphs = [];
@@ -262,7 +319,13 @@ function gainsIn(img: RgbaImage, digitHeight: number, pale: boolean): Gain[] {
       if (g.b.top > first.b.bottom - unit * LINE_MIN) continue;
       const gap = (g.b.left - last.b.right) / unit;
       if (g.plus || gap > TAIL_MAX) break;
-      if (g.char === null && run.length && (g.b.left - last.b.left) / unit > ADVANCE_MAX) break;
+      // 떨어진 조각은 배경이지만, 줄과 높이, 자리 간격이 숫자와 같으면 왼쪽이 끊긴 뒷자리일 수 있다: +27을 +2로 내지 않는다
+      const far = run.length > 0 && (g.b.left - last.b.left) / unit > ADVANCE_MAX;
+      const alike =
+        inLine(g, first) &&
+        heightOf(g.b) >= heightOf(last.b) * SMALLER &&
+        apart(g.b, last.b) <= heightOf(last.b) * PITCH_MAX;
+      if (g.char === null && far && !alike) break;
       const joined = gap <= GAP_MAX && Math.abs(g.b.bottom - first.b.bottom) <= unit * 0.4;
       // 떨어져 있어도 숫자가 틀림없으면 이 수의 뒷자리일 수 있다. 숫자가 아니면 배경 조각이다
       if (!joined && !isDigit(g)) break;
@@ -271,9 +334,18 @@ function gainsIn(img: RgbaImage, digitHeight: number, pale: boolean): Gain[] {
       last = g;
       end = k;
     }
-    const sure = !cut && run.length > 0 && run.length <= DIGITS_MAX && run.every(isDigit);
-    const value = sure ? Number(run.map((g) => g.char).join('')) : null;
-    out.push({ x: centre(first.b, (run.at(-1) ?? first).b), value: value || null });
+    // +0은 있지만 0으로 시작하는 두 자리 수는 없다
+    const sure =
+      !cut &&
+      run.length > 0 &&
+      run.length <= DIGITS_MAX &&
+      run.every(isDigit) &&
+      (run.length === 1 || run[0]!.char !== 0);
+    out.push({
+      x: centre(first.b, (run.at(-1) ?? first).b),
+      value: sure ? Number(run.map((g) => g.char).join('')) : null,
+      slots: run.filter((g) => isDigit(g) || inLine(g, first)).map(slot),
+    });
     i = end;
   }
   return out;
