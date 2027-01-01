@@ -259,16 +259,22 @@ describe("스킬 화면의 '현재 스킬 Pt'(B13)", () => {
     it.each([
       ['어두운', [24, 32, 30]],
       ['흰', [255, 255, 255]],
-    ] as const)('%s 버블이 첫 자리를 덮으면 96으로 내지 않는다', async (_, color) => {
-      const images = await frames(BEFORE);
-      expect(await values(images.map((im) => mixed(im, color, disc(532, 376, 26))))).toEqual(none);
-      // 버블이 어디에 걸치든 틀린 값은 없다
-      for (let x = 490; x <= 620; x += 5)
-        for (const y of [340, 358, 376, 394, 412]) {
-          const [v] = await values([mixed(images[0]!, color, disc(x, y, 26))]);
-          expect([undefined, 596], `${x},${y}`).toContain(v);
-        }
-    }, 60_000);
+    ] as const)(
+      '%s 버블이 첫 자리를 덮으면 96으로 내지 않는다',
+      async (_, color) => {
+        const images = await frames(BEFORE);
+        expect(await values(images.map((im) => mixed(im, color, disc(532, 376, 26))))).toEqual(
+          none,
+        );
+        // 버블이 어디에 걸치든 틀린 값은 없다
+        for (let x = 490; x <= 620; x += 5)
+          for (const y of [340, 358, 376, 394, 412]) {
+            const [v] = await values([mixed(images[0]!, color, disc(x, y, 26))]);
+            expect([undefined, 596], `${x},${y}`).toContain(v);
+          }
+      },
+      60_000,
+    );
 
     it('숫자의 획을 가린 작은 점 때문에 188을 138로 내지 않는다', async () => {
       const images = await frames('tablet_skill132_max.jpg');
