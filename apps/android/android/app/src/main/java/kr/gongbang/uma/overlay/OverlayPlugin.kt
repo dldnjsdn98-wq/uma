@@ -65,9 +65,11 @@ class OverlayPlugin : Plugin() {
         call?.resolve(JSObject().put("permitted", OverlayController.permitted(context)))
     }
 
+    /** whileCapturing: 앱이 스스로 띄울 때. 공유가 끝났으면 띄우지 않는다 */
     @PluginMethod
     fun show(call: PluginCall) = ui(call) {
-        call.resolve(JSObject().put("shown", OverlayController.show(context)))
+        val shown = if (call.getBoolean("whileCapturing", false) == true) OverlayController.showWhileCapturing(context) else OverlayController.show(context)
+        call.resolve(JSObject().put("shown", shown))
     }
 
     @PluginMethod

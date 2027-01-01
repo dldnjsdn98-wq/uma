@@ -53,8 +53,7 @@ class ScreenCaptureService : Service() {
     private var opts = CaptureOptions()
     private val screen = CaptureScreen(this)
 
-    /** 이 공유를 끝낸 까닭. 아직 아무도 끝내지 않았으면 null. 시스템의 중지 알림은 캡처 스레드에서 온다 */
-    @Volatile private var end: CaptureEnd? = null
+    private val end = FirstEnd()
 
     /** 이 서비스가 맡은 공유 번호(CaptureSession.starting). 아직 없으면 0 */
     private var session = 0
@@ -77,7 +76,7 @@ class ScreenCaptureService : Service() {
             if (session == 0) {
                 closeStray(startId)
             } else {
-                end = asked
+                end.record(asked)
                 finish()
             }
             // 끝내기 시작한 뒤에 내린다: 먼저 내리면 상시 알림을 [버블 띄우기]로 다시 그린다
@@ -94,7 +93,7 @@ class ScreenCaptureService : Service() {
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
         if (resultCode != Activity.RESULT_OK || data == null) {
-            end = CaptureEnd.ERROR
+            end.record(CaptureEnd.ERROR)
             finish()
             return START_NOT_STICKY
         }
@@ -105,7 +104,7 @@ class ScreenCaptureService : Service() {
             begin(resultCode, data)
         } catch (e: Exception) {
             if (isDevBuild) Log.e(TAG, "capture start failed", e)
-            end = CaptureEnd.ERROR
+            end.record(CaptureEnd.ERROR)
             finish()
         }
         return START_NOT_STICKY
@@ -140,8 +139,7 @@ class ScreenCaptureService : Service() {
             object : MediaProjection.Callback() {
                 override fun onStop() {
                     // 사용자가 시스템 UI에서 공유를 멈추거나 다른 앱이 캡처를 가져감
-                    // 앱이나 알림에서 이미 멈췄으면 그 까닭을 둔다(투영을 놓을 때도 불린다)
-                    if (end == null) end = CaptureEnd.SYSTEM
+                    end.record(CaptureEnd.SYSTEM)
                     finish()
                 }
 
@@ -185,7 +183,7 @@ class ScreenCaptureService : Service() {
         CaptureSession.passSimilar = { ms -> h.post { passSimilar(h, ms) } }
         // 캡처 중에는 버블을 띄워 둔다(발견 0건이어도). 허락 창에서 시스템이 버블을 떼어 냈으면 다시 만든다
         // 그사이 끝내라고 했으면 띄우지 않는다: 앱이 이미 버블을 내렸을 수 있다(D491)
-        Handler(mainLooper).post { if (CaptureSession.joinable) OverlayController.show(this) }
+        Handler(mainLooper).post { OverlayController.showWhileCapturing(this) }
     }
 
     private fun targetSize(): Pair<Int, Int> {
@@ -404,7 +402,7 @@ class ScreenCaptureService : Service() {
             releaseCapture()
             t?.quitSafely()
         }
-        CaptureSession.ended(session, (end ?: CaptureEnd.APP).reason)
+        CaptureSession.ended(session, end.reason)
         clearNotification(session)
         super.onDestroy()
     }

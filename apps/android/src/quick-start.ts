@@ -30,7 +30,7 @@ export function leaveOnConnect(
   if (!capture) return platform;
   const leave = async () => {
     if (!enabled() || needsSetup(await bridge.device.permissions())) return;
-    if (await bridge.overlay.show()) await bridge.device.leaveApp?.();
+    if (await bridge.overlay.show({ whileCapturing: true })) await bridge.device.leaveApp?.();
   };
   return {
     ...platform,

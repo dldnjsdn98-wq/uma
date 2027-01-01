@@ -1,5 +1,8 @@
 package kr.gongbang.uma.capture
 
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,5 +33,39 @@ class CaptureEndTest {
     fun `시작하지 못하면 오류로 알린다`() {
         assertEquals("error", CaptureEnd.ERROR.reason)
         assertFalse(CaptureEnd.ERROR.hidesBubble)
+    }
+
+    @Test
+    fun `먼저 온 까닭을 뒤의 것이 덮지 않는다`() {
+        val stopped = FirstEnd()
+        assertTrue(stopped.record(CaptureEnd.NOTIFICATION))
+        assertFalse(stopped.record(CaptureEnd.SYSTEM)) // 투영을 놓으며 온 중지 알림
+        assertEquals("stopped", stopped.reason)
+        val revoked = FirstEnd()
+        revoked.record(CaptureEnd.SYSTEM)
+        revoked.record(CaptureEnd.NOTIFICATION)
+        assertEquals("ended", revoked.reason)
+    }
+
+    @Test
+    fun `아무도 끝내지 않고 서비스가 닫히면 멈춘 것으로 알린다`() {
+        assertEquals("stopped", FirstEnd().reason)
+    }
+
+    @Test
+    fun `두 스레드가 함께 적으면 하나만 받아들인다`() {
+        repeat(200) {
+            val end = FirstEnd()
+            val gate = CyclicBarrier(2)
+            val wins = AtomicInteger()
+            val threads = listOf(CaptureEnd.NOTIFICATION, CaptureEnd.SYSTEM).map { cause ->
+                thread {
+                    gate.await()
+                    if (end.record(cause)) wins.incrementAndGet()
+                }
+            }
+            threads.forEach { it.join() }
+            assertEquals(1, wins.get())
+        }
     }
 }

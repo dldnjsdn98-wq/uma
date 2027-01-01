@@ -36,7 +36,7 @@ interface OverlayPlugin {
   state(): Promise<AndroidOverlayState>;
   setClickThrough(req: { on: boolean }): Promise<void>;
   requestPermission(): Promise<{ permitted: boolean }>;
-  show(): Promise<{ shown: boolean }>;
+  show(req: { whileCapturing?: boolean }): Promise<{ shown: boolean }>;
   hide(): Promise<void>;
   setBadge(req: { text: string | null }): Promise<void>;
   setExpanded(req: { expanded: boolean }): Promise<void>;
@@ -136,7 +136,7 @@ export async function createNativeBridge(): Promise<AndroidBridge> {
     overlay: {
       state: () => Overlay.state(),
       requestPermission: async () => (await Overlay.requestPermission()).permitted,
-      show: async () => (await Overlay.show()).shown,
+      show: async (opts = {}) => (await Overlay.show(opts)).shown,
       hide: () => Overlay.hide(),
       setBadge: (text) => Overlay.setBadge({ text }),
       setExpanded: (expanded) => Overlay.setExpanded({ expanded }),

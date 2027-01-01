@@ -82,8 +82,11 @@ export interface AndroidOverlayBridge {
   state(): Promise<AndroidOverlayState>;
   /** 설정 화면(다른 앱 위에 표시)을 열고, 돌아오면 허용 여부를 돌려준다 */
   requestPermission(): Promise<boolean>;
-  /** 버블을 띄운다. 권한이 없으면 false */
-  show(): Promise<boolean>;
+  /**
+   * 버블을 띄운다. 권한이 없으면 false.
+   * whileCapturing: 사용자가 누르지 않았는데 띄울 때. 화면 공유가 끝났거나 끝나는 중이면 띄우지 않고 false
+   */
+  show(opts?: { whileCapturing?: boolean }): Promise<boolean>;
   hide(): Promise<void>;
   /** 버블 배지 글자(예: "3"). null이면 지운다 */
   setBadge(text: string | null): Promise<void>;

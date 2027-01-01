@@ -158,7 +158,8 @@ export function wireBubble(
     // 화면을 읽기 시작하면(발견 0건이어도) 버블을 띄운다. 배지는 발견이 있을 때만
     if (running && !announced) {
       announced = true;
-      void bridge.overlay.show().catch(() => false);
+      // 인식을 준비하는 사이 공유가 끝났을 수 있다: 그때는 [중지]로 내린 버블을 되살리지 않는다(D493)
+      void bridge.overlay.show({ whileCapturing: true }).catch(() => false);
     }
     state.found = running ? count : 0;
     state.training = training.now.value;

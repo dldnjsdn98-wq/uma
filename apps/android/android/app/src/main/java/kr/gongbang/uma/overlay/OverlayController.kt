@@ -203,6 +203,12 @@ object OverlayController {
         return true
     }
 
+    /**
+     * 사용자가 부르지 않아도 띄우는 버블: 지금 공유가 이어질 때만. 끝난 것을 모르는 쪽이 늦게 부르면 [중지]로 내린 버블이 되살아난다(D493).
+     * 알림의 [중지]와 같은 메인 스레드라 그 사이에 끼지 않는다
+     */
+    fun showWhileCapturing(ctx: Context): Boolean = CaptureSession.joinable && show(ctx)
+
     private fun bubbleActions(e: Env, b: BubbleWindow) = object : BubbleTouch.Actions {
         override fun dragStarted() {
             hold.dragStarted()

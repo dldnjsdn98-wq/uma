@@ -41,8 +41,16 @@ describe('타일·바로 가기(T19b)', () => {
 });
 
 describe('연결하면 게임으로 가기(T19b)', () => {
-  const setup = (over: { overlay?: boolean; shows?: boolean; on?: boolean; ok?: boolean } = {}) => {
-    const { overlay = true, shows = true, on = true, ok = true } = over;
+  const setup = (
+    over: {
+      overlay?: boolean;
+      shows?: boolean;
+      on?: boolean;
+      ok?: boolean;
+      sharing?: boolean;
+    } = {},
+  ) => {
+    const { overlay = true, shows = true, on = true, ok = true, sharing = true } = over;
     const calls: string[] = [];
     const bridge = {
       device: {
@@ -50,7 +58,8 @@ describe('연결하면 게임으로 가기(T19b)', () => {
         leaveApp: async () => void calls.push('leave'),
       },
       overlay: {
-        show: async () => {
+        show: async (o?: { whileCapturing?: boolean }) => {
+          if (o?.whileCapturing && !sharing) return false;
           calls.push('bubble');
           return shows;
         },
@@ -83,6 +92,7 @@ describe('연결하면 게임으로 가기(T19b)', () => {
     ['설정을 껐을 때', { on: false }, []],
     ['권한 안내가 남았을 때', { overlay: false }, []],
     ['버블을 띄우지 못했을 때', { shows: false }, ['bubble']],
+    ['그사이 공유가 끝났을 때(D493)', { sharing: false }, []],
   ])('%s는 앱에 머문다', async (_, over, expected) => {
     const { platform, calls } = setup(over);
     (await platform.capture!.start())!.frames();

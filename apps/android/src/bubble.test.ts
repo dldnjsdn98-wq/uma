@@ -73,6 +73,31 @@ describe('wireBubble', () => {
     sel.__set({ running: false, count: 3 });
     expect(overlay.setBadge).toHaveBeenLastCalledWith(null);
   });
+
+  it('인식을 준비하는 사이 알림의 [중지]로 끝난 공유는 버블을 다시 띄우지 않는다(D493)', async () => {
+    // 네이티브(OverlayPlugin.show)처럼: whileCapturing이면 지금 공유가 이어질 때만 띄운다
+    const phone = { sharing: true, bubble: true };
+    const overlay = {
+      show: vi.fn(async (o?: { whileCapturing?: boolean }) => {
+        if (o?.whileCapturing && !phone.sharing) return false;
+        return (phone.bubble = true);
+      }),
+      setBadge: vi.fn(async () => {}),
+    };
+    wireBubble({ overlay } as unknown as AndroidBridge, {} as Platform);
+    Object.assign(phone, { sharing: false, bubble: false }); // 이름 사전을 읽는 사이 [중지]
+    sel.__set({ running: true, count: 0 }); // 늦게 인식이 켜졌다가
+    sel.__set({ running: false, count: 0 }); // 끝난 것을 안다
+    await Promise.resolve();
+    expect(overlay.show).toHaveBeenCalledTimes(1);
+    expect(phone.bubble).toBe(false);
+    // 공유가 이어지면 전처럼 띄운다
+    phone.sharing = true;
+    sel.__set({ running: true, count: 0 });
+    await Promise.resolve();
+    expect(phone.bubble).toBe(true);
+    sel.__set({ running: false, count: 0 });
+  });
 });
 
 describe('육성 화면을 읽는 동안(T28 G3·G4)', () => {
