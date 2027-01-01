@@ -5,6 +5,7 @@
 import { computed, effect, signal, untracked } from '@preact/signals';
 import {
   ADVICE_GROUPS,
+  buildPlanChosen,
   compareTrainings,
   markComparison,
   scenarioPlan,
@@ -15,7 +16,6 @@ import {
   type AdviceGroup,
   type AdviceInput,
 } from '@uma/domain/training-advice';
-import { activeGimmicks } from '@uma/domain/guides';
 import {
   DEBUT_TURN,
   latestTurn,
@@ -29,7 +29,7 @@ import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/select
 import { catalog, deckEvents, names, races, scenarios, skills, tiers } from '../data.ts';
 import { eventHeld, hudCovered, hudRead, stalled } from '../frame-watch.ts';
 import { excludedKin, factorRun, missingRaw } from '../missing-state.ts';
-import { gradeOf } from '../model.ts';
+import { gradeOf, shownGimmicks } from '../model.ts';
 import { aptitudesNow } from '../run-aptitudes.ts';
 import { skillBonusOf } from '../skill-bonus-data.ts';
 import {
@@ -112,6 +112,15 @@ const fanGoals = computed(() => {
     : undefined;
 });
 
+/** 이번 턴에 새 건설 계획을 이미 골랐는지. 턴이 막 바뀌면 앞 턴에 눌러 본 훈련이 아직 남아 있어 이 턴의 것만 본다 */
+export const planChosen = computed(() => {
+  const turn = latestTurn(state.value);
+  return buildPlanChosen(
+    turn,
+    menuReads.value.filter((r) => r.turn === turn?.turn),
+  );
+});
+
 /** 추천에 쓰는 값. 보일 때가 아니면 null */
 export const adviceInput = computed<AdviceInput | null>(() => {
   if (!adviceOn.value || !activeId.value) return null;
@@ -144,12 +153,12 @@ export const adviceInput = computed<AdviceInput | null>(() => {
     support: (id) => catalog.value?.support(id),
     races: races.value,
     fanGoals: fanGoals.value,
-    // 추천 선택을 모두 숨긴 기믹은 카드도 나오지 않는다(`gimmickCards`). 마감을 미리 알리는 것은 이번 턴의 공략이 아니다
-    gimmicks: activeGimmicks(scenarioGimmicks.value ?? [], {
+    // 카드가 숨은 기믹은 여기에도 없다. 마감을 미리 알리는 것은 이번 턴의 공략이 아니다
+    gimmicks: shownGimmicks(scenarioGimmicks.value ?? [], {
       scenarioId,
-      turn: turn && turn.turn > 0 ? turn.turn : null,
-      screen: null,
-    }).filter((g) => g.choices.length > 0 && !g.deadline),
+      turn: turn?.turn ?? null,
+      planChosen: planChosen.value,
+    }).filter((g) => !g.deadline),
     aptitudes: aptitudesNow.value?.values ?? null,
   };
 });
@@ -173,12 +182,13 @@ export const compareNow = computed(() => {
   return c && markComparison(c, i, adviceOff.value);
 });
 
-/** 시나리오의 값(3단계). 비교를 껐거나 하나만 눌러 봤어도 보인다 */
-export const scenarioNow = computed(() =>
-  adviceInput.value?.turn && !adviceOff.value.has('scenario')
-    ? scenarioPlan(menuReads.value, adviceInput.value.turn)
-    : null,
-);
+/** 시나리오의 값(3단계). 비교를 껐거나 하나만 눌러 봤어도 보인다. 다른 시나리오로 알면 남아 있는 무인도의 값이다 */
+export const scenarioNow = computed(() => {
+  const { turn, scenarioId } = adviceInput.value ?? {};
+  if (!turn || adviceOff.value.has('scenario')) return null;
+  if (scenarioId && scenarioId !== 'mujinto') return null;
+  return scenarioPlan(menuReads.value, turn);
+});
 
 /** 이번 턴의 추천(표시용으로 바꾸기 전) */
 export const planNow = computed(() =>

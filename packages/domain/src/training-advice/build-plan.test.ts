@@ -97,6 +97,26 @@ describe('평가회 턴', () => {
   });
 });
 
+describe('마감을 말하지 않는 때', () => {
+  const near = FILLS.map((r) => ({ ...r, island: { ...r.island!, evalTurns: 1 } }));
+  it('무인도가 아니면 남아 있는 무인도의 값을 쓰지 않는다', () => {
+    for (const scenarioId of ['ura', 'mecha', null])
+      for (const [turn, menus] of [
+        [24, FILLS],
+        [23, near],
+      ] as const) {
+        const p = advise(menus, { turn }, { scenarioId });
+        expect(picked(p)).not.toEqual(['wit', 0]);
+        expect(noted(p)).toBe(false);
+      }
+  });
+  it('실전(레이스만 할 수 있는 날)에는 채울 훈련을 할 수 없다', () => {
+    for (const turn of EVALS) expect(noted(advise(FILLS, { turn, turnsLeft: 0 }))).toBe(false);
+    expect(noted(advise(near, { turn: 23, turnsLeft: 0 }))).toBe(false);
+    expect(picked(advise(near, { turn: 23 }))).toEqual(['wit', 1]);
+  });
+});
+
 describe('이미 채운 계획', () => {
   const late = [menu('speed', { gain: 60, left: 20, evalTurns: 1 })];
   it('메인에서 계획 달성을 읽었으면 마감을 알리지 않는다', () => {
@@ -105,6 +125,21 @@ describe('이미 채운 계획', () => {
     expect(at()).toBe(true);
     expect(at(main())).toBe(true);
     expect(at(main({ left: null, goal: null, done: true }))).toBe(false);
+  });
+  it('메인에서만 달성을 읽었어도 터커에게 책을 권하지 않는다', () => {
+    const unread = menu(
+      'speed',
+      { gain: 60, left: null, goal: null, done: null, evalTurns: 2 },
+      { islandSpecial: { state: 'none', friends: null, hint: null } },
+    );
+    const tucker = (islandMain?: IslandMain) => {
+      const t = { turn: 34, energy: 25, ...(islandMain ? { islandMain } : {}) };
+      const { pick, alt } = advise([unread], t, { races: [] });
+      return [pick, alt].flatMap((a) => (a?.kind === 'outing' ? [a.tucker ?? null] : []));
+    };
+    expect(tucker()).toEqual(['book']);
+    expect(tucker(main())).toEqual(['book']);
+    expect(tucker(main({ left: null, goal: null, done: true }))).toEqual([null]);
   });
 });
 
@@ -123,6 +158,18 @@ describe('새 계획을 골랐는지', () => {
       expect(at(turn, main({ goal: 'ticket' }))).toBe(true);
       expect(at(turn, undefined, [menu('speed', { goal: 'ticket', left: 110 })])).toBe(true);
     }
+  });
+  it('메뉴의 상승량이나 평가회까지 남은 턴만 읽었어도 골랐다. 평가회 턴에는 지난 계획이다', () => {
+    const only = (x: Partial<TrainingIsland>) => [
+      menu('speed', { gain: null, left: null, goal: null, done: null, evalTurns: null, ...x }),
+    ];
+    for (const x of [{ gain: 65, evalTurns: 11 }, { gain: 65 }, { evalTurns: 11 }]) {
+      for (const turn of [13, 25, 37, 49]) expect(at(turn, undefined, only(x))).toBe(true);
+      for (const turn of [12, ...EVALS]) expect(at(turn, undefined, only(x))).toBe(false);
+    }
+    // 0턴은 지난 계획의 평가회다
+    expect(at(25, undefined, only({ evalTurns: 0 }))).toBe(false);
+    expect(at(25, undefined, only({}))).toBe(false);
   });
   it('읽은 것이 없으면 모른다', () => {
     expect(at(13)).toBe(false);

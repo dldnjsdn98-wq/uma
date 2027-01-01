@@ -12,7 +12,6 @@ import {
   type ChoiceOutcome,
 } from '@uma/domain/training';
 import {
-  buildPlanChosen,
   comingPt,
   openBonds,
   pointGap,
@@ -33,6 +32,7 @@ import {
   adviceOn,
   compareNow,
   pickGains,
+  planChosen,
   planNow,
   scenarioNow,
   waitNow,
@@ -100,11 +100,10 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
   const s = state.value;
   const scenarioId = resolveScenario(s.deck.scenario, scenarios.value)?.id ?? null;
   if (!scenarioId) return [];
-  const turn = latestTurn(s);
   return gimmickCards(scenarioGimmicks.value, {
     scenarioId,
-    turn: turn?.turn ?? null,
-    planChosen: buildPlanChosen(turn, menuReads.value),
+    turn: latestTurn(s)?.turn ?? null,
+    planChosen: planChosen.value,
     deckTypes: deckTypes.value,
     // 화면 기믹: 인식 중이고 그 화면이 떠 있을 때만
     screen: live.value ? gimmickScreenOf(screenKind.value) : null,

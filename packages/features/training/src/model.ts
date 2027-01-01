@@ -279,42 +279,52 @@ const GIMMICK_SCREENS: Readonly<Record<string, string>> = {};
 export const gimmickScreenOf = (kind: string | null): string | null =>
   (kind && GIMMICK_SCREENS[kind]) ?? null;
 
+/** 지금 보일 기믹의 조건 */
+export interface GimmickWhen {
+  scenarioId: string | null;
+  turn: number | null;
+  screen?: string | null;
+  planChosen?: boolean;
+}
+
+/**
+ * 지금 보일 기믹. 카드와 행동 추천이 같이 쓴다: 카드를 숨긴 기믹의 행동은 권하지 않는다.
+ * 보이는 추천 선택이 하나도 없는 기믹(사용자가 모두 숨김)과 이미 고른(planChosen) 무인도 건설 계획을 뺀다
+ */
+export function shownGimmicks(
+  gimmicks: readonly MergedGimmick[],
+  { scenarioId, turn, screen = null, planChosen }: GimmickWhen,
+): MergedGimmick[] {
+  const at = { scenarioId, turn: turn != null && turn > 0 ? turn : null, screen };
+  return activeGimmicks(gimmicks, at).filter(
+    (g) => g.choices.length > 0 && !(planChosen && isBuildPlan(g)),
+  );
+}
+
 /**
  * 지금 기믹 시점인 공략 카드. 턴 기믹은 턴이 범위 안일 때, 화면 기믹은 그 화면이 떠 있을 때(screen).
- * 시나리오를 모르면 아무것도 없다. 보이는 추천 선택이 하나도 없는 기믹(사용자가 모두 숨김)은 뺀다.
- * 무인도 건설 계획은 이미 골랐으면(planChosen) 빼고, 덱을 알면(deckTypes) 그 덱의 편성만 남긴다. 사용자가 고친 것은 줄이지 않는다
+ * 시나리오를 모르면 아무것도 없다. 무인도 건설 계획은 덱을 알면(deckTypes) 그 덱의 편성만 남긴다. 사용자가 고친 것은 줄이지 않는다
  */
 export function gimmickCards(
   gimmicks: readonly MergedGimmick[] | null,
-  at: {
-    scenarioId: string | null;
-    turn: number | null;
-    screen?: string | null;
-    planChosen?: boolean;
-    deckTypes?: readonly SupportType[] | null;
-  },
+  at: GimmickWhen & { deckTypes?: readonly SupportType[] | null },
 ): GimmickCard[] {
   if (!gimmicks || !at.scenarioId) return [];
-  const turn = at.turn != null && at.turn > 0 ? at.turn : null;
-  const screen = at.screen ?? null;
-  if (turn == null && screen == null) return [];
-  return activeGimmicks(gimmicks, { scenarioId: at.scenarioId, turn, screen })
-    .filter((g) => g.choices.length > 0 && !(at.planChosen && isBuildPlan(g)))
-    .map((g) => {
-      const fits = isBuildPlan(g) && g.origin === 'default';
-      const { choices, deck } = deckChoices(g.choices, (fits && at.deckTypes) || null);
-      return {
-        key: g.key,
-        name: g.name,
-        timing: g.deadline ? deadlineLabel(g.timing) : timingLabel(g.timing),
-        ...(g.deadline ? { deadline: true } : {}),
-        choices,
-        ...(deck ? { deck } : {}),
-        reason: g.reason,
-        memo: g.memo,
-        source: g.source,
-      };
-    });
+  return shownGimmicks(gimmicks, at).map((g) => {
+    const fits = isBuildPlan(g) && g.origin === 'default';
+    const { choices, deck } = deckChoices(g.choices, (fits && at.deckTypes) || null);
+    return {
+      key: g.key,
+      name: g.name,
+      timing: g.deadline ? deadlineLabel(g.timing) : timingLabel(g.timing),
+      ...(g.deadline ? { deadline: true } : {}),
+      choices,
+      ...(deck ? { deck } : {}),
+      reason: g.reason,
+      memo: g.memo,
+      source: g.source,
+    };
+  });
 }
 
 /** 기록 목록 날짜: 저장 시각(ISO, UTC)을 KST 달력 날짜로(리뷰 16: UTC 앞 10글자라 자정~오전 9시 기록이 전날로 보였다) */

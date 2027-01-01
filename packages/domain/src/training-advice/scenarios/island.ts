@@ -118,7 +118,8 @@ function readPlan(menus: readonly TrainingMenuRead[]): IslandPlan | null {
 }
 
 /**
- * 새 건설 계획을 이미 골랐는지: 발전 Pt가 보이면 계획이 있다. 평가회 턴에 보이는 것은 지난 계획이다. [실황] 47편에서 다음 계획의 발전 Pt는
+ * 새 건설 계획을 이미 골랐는지: 발전 Pt나 평가회까지 남은 턴이 하나라도 보이면 계획이 있다. 평가회 턴에 보이는 것은 지난 계획이다.
+ * menus는 이 턴에 눌러 본 것만 준다: 앞 턴의 것이면 지난 계획의 값이다. [실황] 47편에서 다음 계획의 발전 Pt는
  * 평가회 바로 다음 턴(첫 계획은 3턴)에 보인다
  */
 export function buildPlanChosen(
@@ -126,9 +127,12 @@ export function buildPlanChosen(
   menus: readonly TrainingMenuRead[],
 ): boolean {
   if (!turn || isEvalTurn(turn.turn)) return false;
-  return [turn.islandMain, ...menus.map((r) => r.island)].some(
-    (x) => !!x && (x.goal != null || x.left != null || !!x.done),
-  );
+  const shown = (
+    x: Pick<IslandGain, 'left'> & { goal?: IslandGain['goal']; done?: boolean | null },
+  ) => x.goal != null || x.left != null || !!x.done;
+  if (turn.islandMain && shown(turn.islandMain)) return true;
+  // 0턴은 지난 계획의 평가회다
+  return menus.some(({ island: x }) => !!x && (shown(x) || x.gain != null || !!x.evalTurns));
 }
 
 /** 지금 goal까지 남은 발전 Pt. 둘 이상 눌러 봤고, 어느 훈련으로 세어도 같을 때만 안다 */
@@ -161,10 +165,12 @@ function turnsTo(goal: 'ticket' | 'plan', { gains }: IslandPlan): number | null 
 /**
  * 평가회 전에 계획을 채울 여유가 없음. 몇 턴 전부터라는 수는 근거가 없어, 화면의 값으로 걸리는 턴을 세어 견준다. 완성까지
  * 남은 양을 모르면 특훈권까지로 견준다: 완성은 그보다 멀어서, 특훈권까지도 빠듯하면 계획은 더 빠듯하다.
- * 평가회 턴에는 이번에 채우는 훈련이 있을 때만 말한다: 채우지 못하면 할 수 있는 것이 없다
+ * 평가회 턴에는 이번에 채우는 훈련이 있을 때만 말한다: 채우지 못하면 할 수 있는 것이 없다.
+ * 무인도가 아니거나 실전(레이스만 할 수 있는 날)이면 메뉴의 값은 남아 있는 것이라 말하지 않는다
  */
 export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-plan' }> | null => {
-  const plan = i.turn ? islandPlan(i.menus ?? [], i.turn) : null;
+  if (i.scenarioId !== 'mujinto' || !i.turn || i.turn.turnsLeft === 0) return null;
+  const plan = islandPlan(i.menus ?? [], i.turn);
   if (!plan || plan.done || plan.evalTurns == null) return null;
   const last = plan.evalTurns === 0;
   const toPlan = turnsTo('plan', plan);
@@ -291,8 +297,10 @@ export function islandSave(i: AdviceInput): boolean {
 /** 터커 외출에서 고를 것. 특훈권이 있거나 있는지 모르는데 책의 건설 Pt로 선을 넘을지 모르면 말하지 않는다 */
 export function islandTucker(i: AdviceInput): 'book' | 'photo' | null {
   const plan = islandPlan(i.menus ?? []);
-  const { turn = 0 } = i.turn ?? {};
-  if (!plan || plan.done || turn <= 0 || turn > ONE_TICKET_LAST_TURN) return null;
+  const { turn = 0, islandMain } = i.turn ?? {};
+  // 메뉴에서 못 읽었어도 메인에서 달성을 읽었으면 책으로 채울 것이 없다
+  if (!plan || plan.done || islandMain?.done) return null;
+  if (turn <= 0 || turn > ONE_TICKET_LAST_TURN) return null;
   const state = (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []).at(-1)?.state;
   if (state === 'none') return 'book';
   if (state !== 'ready') return null;
