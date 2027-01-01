@@ -441,6 +441,51 @@ describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 �
     expect(skillPt()).toBe(45);
   });
 
+  it.each(WHEN)(
+    '%s에 이었고 저장이 끝나기 전에 읽은 육성 화면도 견준다: 같은 육성',
+    async (when) => {
+      const { on, done, opened, buy } = await begin();
+      if (when === WHEN[1]) await opened();
+      pauseAndResume();
+      done();
+      on(menu);
+      done();
+      on(hud('h4', 9, NEW));
+      done();
+      expect(S.switching()).toBe(true);
+      await settle();
+      expect(turns()).toEqual([1, 2, 3]);
+      buy();
+      expect(skillPt()).toBe(45);
+      expect(S.state.value.menus[2]).toHaveLength(1);
+    },
+  );
+
+  it.each(WHEN)(
+    '%s에 이었고 저장이 끝나기 전에 읽은 육성 화면도 견준다: 다른 육성',
+    async (when) => {
+      const { first, on, done, opened } = await begin();
+      if (when === WHEN[1]) await opened();
+      pauseAndResume();
+      done();
+      const other = NEW.map((v) => v - 40);
+      on(event('e1'));
+      on(hud('h4', 9, other));
+      done();
+      on(hud('h5', 8, other));
+      done();
+      expect(S.switching()).toBe(true);
+      await vi.waitFor(() => expect(turns()).toEqual([3, 4]));
+      await settle();
+      expect(events()).toEqual(['e1']);
+      const second = S.rolledFrom.value!;
+      expect(second).not.toBe(first);
+      await S.openSession(second);
+      expect(turns()).toEqual([1, 2]);
+      expect(events()).toEqual([]);
+    },
+  );
+
   it.each(WHEN)('%s에 멈춰도, 같은 프레임의 훈련 메뉴를 새 기록에 적는다', async (when) => {
     const { on, done, opened } = await begin();
     if (when === WHEN[1]) await opened();
@@ -462,6 +507,7 @@ describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 �
     done();
     on(event('e2'));
     on(menu);
+    done();
     await settle();
     expect(events()).toEqual(['e1', 'e2']);
     expect(S.state.value.menus[2]).toHaveLength(1);
@@ -475,16 +521,20 @@ describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 �
     expect(S.state.value.menus[2]).toBeUndefined();
   });
 
-  it('멈춘 채 [되돌리기]하면 그 프레임의 것은 되돌린 기록에 적는다', async () => {
-    const { first, on, done } = await begin();
-    S.pauseLive(true);
-    await settle();
-    await S.undoRollover();
-    on(event('e1'));
-    done();
-    expect(S.activeId.value).toBe(first);
-    expect(events()).toEqual(['e1']);
-  });
+  it.each(WHEN)(
+    '%s에 멈춘 채 [되돌리기]하면 그 프레임의 것은 되돌린 기록에 적는다',
+    async (when) => {
+      const { first, on, done, opened } = await begin();
+      if (when === WHEN[1]) await opened();
+      S.pauseLive(true);
+      await settle();
+      await S.undoRollover();
+      on(event('e1'));
+      done();
+      expect(S.activeId.value).toBe(first);
+      expect(events()).toEqual(['e1']);
+    },
+  );
 
   it('멈춘 사이 다른 기록을 열었으면 그 프레임의 것을 적지 않는다', async () => {
     const { on, done } = await begin();
