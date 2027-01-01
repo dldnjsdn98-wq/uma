@@ -16,6 +16,7 @@ import {
 import {
   campReady,
   freeTurn,
+  inCamp,
   infirmaryLit,
   isLowMood,
   lowEnergy,
@@ -69,6 +70,10 @@ const valueOf = (f: TrainingFacts, p: TrainingPoint, points: readonly TrainingPo
 const rankOf = (f: TrainingFacts, p: TrainingPoint, points: readonly TrainingPoint[]) =>
   p === 'fail' ? Number(isSafe(f)) : (valueOf(f, p, points) ?? -1);
 const isSafe = (f: TrainingFacts) => f.failRate != null && f.failRate <= f.safeFail;
+/** 실패율이 상한을 넘음. 못 읽은 것은 넘는다고 하지 않는다 */
+const overFail = (f: TrainingFacts) => (f.failRate ?? 0) > f.safeFail;
+/** 추천으로도 대안으로도 권하지 않을 훈련(D386, D495). 평가회 전에 계획을 채울 마지막 기회만 위험해도 남긴다 */
+const unfit = (f: TrainingFacts) => overFail(f) && f.plan == null;
 
 /** 훈련끼리 견주는 순서 */
 interface Order {
@@ -286,10 +291,15 @@ function trainingLine(
   const order = orderBy(how);
   const reasoned = facts.filter((f) => hasReason(f, facts));
   const points = facts.filter((f) => byPoints(f, facts) && (factor || isSafe(f)));
-  // 본육성은 스킬 Pt만 이유인 훈련을 다른 이유가 있는 훈련보다 늘 뒤에 두고, 실패율이 높거나 모르면 권하지 않는다. 인자작은 Pt가 스탯의 자리를 대신한다
+  // 본육성은 스킬 Pt만 이유인 훈련을 다른 이유가 있는 훈련보다 뒤에 두고, 실패율이 높거나 모르면 권하지 않는다. 인자작은 Pt가 스탯의 자리를 대신한다.
+  // 실패율이 상한을 넘는 훈련은 이유가 있어도 맨 뒤다(D495)
   const pressed = factor
     ? [...reasoned, ...points].sort(order)
-    : [...reasoned.sort(order), ...points.sort(order)];
+    : [
+        ...reasoned.filter((f) => !unfit(f)).sort(order),
+        ...points.sort(order),
+        ...reasoned.filter(unfit).sort(order),
+      ];
   const press: Press[] = [];
   if (friendly.length) press.push({ kind: 'press', why: 'friendship', stats: friendly, names: [] });
   if (hinted) press.push({ kind: 'press', why: 'hint', ...hinted });
@@ -350,7 +360,7 @@ function weakTurn(
 
 /**
  * 우정이 많아야 1명이고 스킬 Pt도 적은 턴의 레이스(시나리오 규칙). 눌러 본 훈련만 보고 말한다. 우정이나 Pt를 덜 읽었거나 안 눌러 본
- * 우정 훈련·핵심 힌트가 보이면 그렇다고 하지 않는다. 쌓을 서포트를 몰라도 되는 것은 대안이기 때문이다
+ * 우정 훈련·핵심 힌트가 보이면 그렇다고 하지 않는다. 쌓을 서포트는 몰라도 된다: 추천으로 올릴지는 `overtakes`가 정한다
  */
 function lightTurn(
   i: AdviceInput,
@@ -367,6 +377,23 @@ function lightTurn(
     facts.every((f) => f.plan == null && f.skillPt != null && f.skillPt < raceUnderPt);
   return light ? ((fans ? raceForFans(i) : null) ?? raceNow(i, 'light', weakRace)) : null;
 }
+
+/**
+ * 이 레이스를 훈련보다 먼저 추천할지(B16): 우정 훈련이 1명뿐이라 그것이 가장 나은 훈련이거나, 우정·쌓기·핵심 힌트가 하나도 없음.
+ * 체력을 모르면 추천하지 않는다. 할 만한 훈련에 쌓을 서포트(2명 이상)나 핵심 힌트가 있으면 우정이 1명이어도 레이스는 대안이다
+ */
+const overtakes = (
+  i: AdviceInput,
+  off: ReadonlySet<AdviceGroup>,
+  style: ScenarioStyle,
+  pressed: PressedTrainings,
+  /** 추천할 만한 가장 앞의 훈련 */
+  top: TurnChoice | undefined,
+) =>
+  i.turn?.energy != null &&
+  !pressed.facts.some((f) => !unfit(f) && (f.bond > 0 || !!f.hint)) &&
+  ((top?.kind === 'training' && (top.facts.friendship || !!top.over)) ||
+    !!weakTurn(i, off, style, pressed));
 
 export interface TurnAdvice {
   pick: TurnChoice | null;
@@ -424,8 +451,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
 
   const fails = facts.flatMap((f) => f.failRate ?? []);
   const turn = i.turn?.turn ?? 0;
-  const goOut =
-    style.outingFrom != null && turn >= style.outingFrom && !inCampMonths(turn) && !factor;
+  const goOut = style.outingFrom != null && turn >= style.outingFrom && !inCamp(i) && !factor;
   const tired: TurnChoice[] =
     energy != null
       ? [
@@ -439,6 +465,11 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
           },
         ]
       : [];
+  // 약한 훈련보다 먼저인 레이스. 목표의 팬 수가 모자라면 그것이 더 급한 이유다
+  const top = trainings.find((c) => !tooRisky(i, c));
+  const light = lightTurn(i, off, style, pressed);
+  const instead = light && overtakes(i, off, style, pressed, top) ? (race ?? light) : null;
+  const weakRace = instead && !tooMany(instead) ? [instead] : [];
   // 이 턴 뒤의 평가회가 체력을 채워 주면 쉬기보다 레이스가 먼저다(`limits.ts`의 RECOVER_REST_TURN)
   const recover = off.has('scenario') ? 0 : energyAfter(i.scenarioId, turn);
   const bridge =
@@ -452,8 +483,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   const safe = good.length > 0;
   // 실패율이 높은 훈련은 섬 특훈과 견주지 않는다. 읽은 우정이 더 많을 때만 섬 특훈을 뒤로 둔다: 덜 읽은 것 때문에 좋은
   // 섬 특훈을 막지 않는다
-  const fit = (f: TrainingFacts) =>
-    energy == null ? (f.failRate ?? 0) <= f.safeFail : worthRisk({ facts: f });
+  const fit = (f: TrainingFacts) => (energy == null ? !overFail(f) : worthRisk({ facts: f }));
   // 체력도 실패율도 모르는 훈련의 우정은 섬 특훈과 견주지 않는다(D416). 여기의 `energy`는 낮을 때만 값이 있어, 넉넉한 것을 알면
   // 전과 같다. `fit`은 마감 훈련에도 쓰여 그대로 둔다
   const blind = (f: TrainingFacts) => i.turn?.energy == null && f.failRate == null;
@@ -502,12 +532,15 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
     ...last,
     ...use,
     ...rest,
+    ...(top ? weakRace : []),
     ...trainings.filter((c) => !weakest(c)),
     // 먼저 할 만한 훈련이 있어도 체력이 낮은 것은 쉴 이유다
     ...tired,
     ...(race ? [race] : []),
     ...trainings.filter(weakest),
     ...(special && ranked?.rank === 'last' ? [special] : []),
+    // 할 만한 훈련이 없으면 아껴 둔 섬 특훈이 먼저다
+    ...weakRace,
   ];
   // 먼저 두지 않은 레이스는 대안이 된다
   const late = [early, mend].find((c) => c && tooMany(c)) ?? null;
@@ -529,15 +562,12 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
 
 type LineUp = ReturnType<typeof lineUp>;
 
-/** 체력을 모를 때 실패율이 안전선을 넘는 훈련. 추천하지 않는다(D367) */
-const tooRisky = (i: AdviceInput, c: TurnChoice): boolean =>
-  i.turn?.energy == null && c.kind === 'training' && (c.facts.failRate ?? 0) > c.facts.safeFail;
+/** 대안으로도 내지 않을 훈련. 대안도 권하는 것이다(D386) */
+const tooRiskyAlt = (c: TurnChoice): boolean => c.kind === 'training' && unfit(c.facts);
 
-/**
- * 대안으로도 내지 않을 훈련: 실패율이 상한을 넘는다. 대안도 권하는 것이다(D386). 평가회 전에 계획을 채울 마지막 기회만 위험해도 남긴다
- */
-const tooRiskyAlt = (c: TurnChoice): boolean =>
-  c.kind === 'training' && (c.facts.failRate ?? 0) > c.facts.safeFail && !completes(c);
+/** 추천하지 않을 훈련(D367, D495). 체력을 모르면 계획을 채울 마지막 기회도 위험하면 대안까지만이다 */
+const tooRisky = (i: AdviceInput, c: TurnChoice): boolean =>
+  c.kind === 'training' && (i.turn?.energy == null ? overFail : unfit)(c.facts);
 
 /** 지금 쓰지 않으면 특훈권을 잃음 */
 const losing = (c: TurnChoice | null) =>
@@ -551,17 +581,11 @@ const isBuild = ({ builds }: Pick<LineUp, 'builds'>, c: TurnChoice | null) =>
 function firstTwo(
   i: AdviceInput,
   off: ReadonlySet<AdviceGroup>,
-  { line, trainings, facts, pressed, style, deadline, special, rank, energy, enough }: LineUp,
+  { line, trainings, facts, pressed, style, deadline, special, rank, energy }: LineUp,
 ): TurnAdvice {
-  // 할 만한 것이 없고 훈련이 약하면 레이스다. 약한지는 쌓을 서포트까지 모두 읽었을 때만 안다
-  // 레이스는 체력을 쓰므로 체력을 모르면 추천하지 않는다
-  const race =
-    !enough && i.turn?.energy != null && weakTurn(i, off, style, pressed)
-      ? lightTurn(i, off, style, pressed)
-      : null;
-  const first = line.find((c) => !tooRisky(i, c)) ?? race;
-  // 실패율이 높다는 것은 체력이 낮다는 뜻이다: 위험한 훈련을 건너뛰어 앞에 온 레이스는 추천하지 않는다
-  const skipped = !!line[0] && tooRisky(i, line[0]);
+  const first = line.find((c) => !tooRisky(i, c)) ?? null;
+  // 실패율이 높다는 것은 체력이 낮다는 뜻이다: 체력이 넉넉한 것을 모르면, 위험한 훈련을 건너뛰어 앞에 온 레이스는 추천하지 않는다
+  const skipped = !!line[0] && tooRisky(i, line[0]) && (i.turn?.energy == null || tiring(i));
   const pick = skipped && first?.kind === 'race' ? null : first;
   // 평가회 전에 계획을 채울 마지막 기회는 위험해도 대안에 남긴다
   const fills = line.find((c) => tooRisky(i, c) && completes(c));
@@ -584,7 +608,10 @@ function firstTwo(
     energy == null && rests && !off.has('scenario') && scenarioSave(i)
       ? { kind: 'outing', why: 'save' }
       : null;
-  if (pick.kind === 'special' && save) return { pick, alt: save };
+  // 훈련 대신 고른 레이스도 특훈권을 버릴 수 있으면 기다리기를 함께 알린다. 목표의 레이스가 이번뿐이면 기다릴 수 없다
+  const risksTicket =
+    pick.kind === 'race' && pick.why !== 'entry' && !pick.last && !!scenarioRaceWastes(i);
+  if (save && (pick.kind === 'special' || risksTicket)) return { pick, alt: save };
   const resting = (c: TurnChoice) =>
     c.kind === 'rest' || (c.kind === 'outing' && c.why === 'energy');
   // 쉬라고 할 때는 평가회 전에 계획을 채울 마지막 기회인 훈련도 알린다
@@ -929,7 +956,7 @@ function fitsNow(i: AdviceInput, off: ReadonlySet<AdviceGroup>, c: TurnChoice): 
   const { energy = null, mood = null } = i.turn ?? {};
   if (c.kind === 'outing' && isLowMood(mood)) return true;
   if (RESTS.has(c.kind)) return energy != null && energy <= CAMP_READY_ENERGY;
-  if (c.kind === 'training' && (c.facts.failRate ?? 0) > c.facts.safeFail) return false;
+  if (c.kind === 'training' && overFail(c.facts)) return false;
   if (energy == null) return c.kind !== 'race';
   if (off.has('condition') || !tiring(i)) return true;
   return c.kind === 'special' || (c.kind === 'training' && worthRisk(c));

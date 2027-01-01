@@ -289,7 +289,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
     'tablet_menu130_08.jpg': ['스피드', '섬 특훈'],
     'tablet_menu130_09.jpg': ['스태미나', '섬 특훈'],
     'tablet_menu130_10.jpg': ['근성'],
-    'tablet_menu130_11.jpg': ['파워'],
+    // 체력 추천을 꺼도 실패율 38%인 훈련은 권하지 않는다(D495)
+    'tablet_menu130_11.jpg': [],
     'tablet_menu130_14.jpg': ['스태미나'],
     'tablet_menu130_16.jpg': [],
     'tablet_menu130_18.jpg': ['스피드'],
@@ -336,7 +337,8 @@ describe('훈련 비교: 실기기 캡처에서 표까지', () => {
       const pressed = names[TRAININGS.indexOf(want.selected as (typeof TRAININGS)[number])];
       const row = advice.find((a) => a.kind === 'training' && a.title === pressed);
       // 이유는 40자에 맞춰 줄지만 ⓘ에는 모두 남는다
-      expect(!!row?.help.includes(m.advice.training.help.bond)).toBe(low >= 2);
+      const told = TOLD[name]!.length > 0;
+      expect(!!row?.help.includes(m.advice.training.help.bond)).toBe(told && low >= 2);
       const { island } = want;
       expect(snap!.scenario).toEqual(
         island

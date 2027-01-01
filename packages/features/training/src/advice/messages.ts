@@ -163,7 +163,7 @@ export const advice = {
     milestone: (until: string, fans: number) => `${until}까지 팬 ${man(fans)}이 필요해요`,
     milestoneHelp: '고유 스킬 레벨이 오르는 팬 수예요. 이미 채웠는지는 화면에서 읽지 못해요',
     help: (names: string, cost: number | null) =>
-      `기본 적성이 A 이상인 레이스: ${names}. 출전 조건은 팬 수만 봐요. ${raceCost(cost)}`,
+      `기본 적성이 B 이상인 레이스: ${names}. 출전 조건은 팬 수만 봐요. ${raceCost(cost)}`,
     streak:
       '레이스를 이어 나가면 의욕이나 스탯이 떨어지거나 피부 트러블이 생길 수 있어요. 몇 번째인지는 몰라요',
     inRow: (times: number) =>
@@ -277,7 +277,7 @@ export const advice = {
     help: {
       scope: '이번 턴에 눌러 본 훈련만 견줘요',
       camp: (max: number) => `합숙 마지막 턴의 우정 훈련은 실패율 ${max}%까지 감수할 만하다고 봐요`,
-      fail: (max: number) => `실패율 ${max}%까지는 눌러 볼 만하다는 공략을 따라요`,
+      fail: (max: number) => `실패율 ${max}%까지는 눌러 볼 만하다고 봐요`,
       points: (gap: number, coming: number) =>
         `힌트를 받은 스킬을 모두 사려면 스킬 Pt가 적어도 ${n(gap)} 모자라요. ${coming ? `정해진 이벤트로 들어올 ${n(coming)}까지 셌어요. 레이스에 쓸 스킬은 기다리지 말고 사세요. ` : ''}힌트를 못 받은 스킬은 넣지 않았어요`,
       over: '우정이 1명뿐이면 스탯과 스킬 Pt가 훨씬 많이 오르는 훈련이 나을 때가 많아요',

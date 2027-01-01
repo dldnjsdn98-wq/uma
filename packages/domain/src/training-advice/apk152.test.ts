@@ -56,7 +56,7 @@ describe('D386 추천이 휴식인데 대안이 실패율 28% 훈련(7턴, 체�
     expect(p.alt).toBeNull();
   });
   it('상한까지는 전처럼 대안이고, 위험한 훈련 뒤의 안전한 훈련이 대신한다', () => {
-    expect(plan({ energy: 35 }, [speed(10)]).alt).toMatchObject({ facts: { stat: 'speed' } });
+    expect(plan({ energy: 35 }, [speed(15)]).alt).toMatchObject({ facts: { stat: 'speed' } });
     const power = menu('power', 8, [face('speed'), face('wit')]);
     expect(plan({ energy: 35 }, [speed(28), power]).alt).toMatchObject({
       facts: { stat: 'power' },
@@ -75,13 +75,15 @@ describe('D386 추천이 휴식인데 대안이 실패율 28% 훈련(7턴, 체�
     const goal = { text: '팬을 5000명 모은다', status: 'short' as const, fansLeft: 3000 };
     const turn = { turn: 20, turnsLeft: 4, energy: 55, goal };
     const x = { races, aptitudes, scenarioId: 'ura' };
-    expect(plan(turn, [speed(12)], x).alt).toMatchObject({ kind: 'race', why: 'goal' });
+    // 위험한 훈련은 추천도 아니다(D495). 체력이 50보다 많으면 목표의 레이스가 그 자리에 선다
+    const goalRace = plan(turn, [speed(16)], x);
+    expect([goalRace.pick, goalRace.alt]).toMatchObject([{ kind: 'race', why: 'goal' }, null]);
     // 레이스를 두 번 말하지 않는다
     const state = { ...replay([]), entries: [{ turn: 20, raceId: '20' }] };
-    const entry = plan(turn, [speed(12)], { ...x, state });
+    const entry = plan(turn, [speed(16)], { ...x, state });
     expect([entry.pick, entry.alt]).toMatchObject([{ why: 'entry' }, null]);
     const wit = { ...menu('wit', 0, [face('speed'), face('guts')]), failRate: null };
-    const again = plan(turn, [speed(12), wit], x);
+    const again = plan(turn, [speed(16), wit], x);
     expect(again.pick).toMatchObject({ kind: 'press', why: 'reread' });
     expect(again.alt).toMatchObject({ kind: 'race', why: 'goal' });
   });

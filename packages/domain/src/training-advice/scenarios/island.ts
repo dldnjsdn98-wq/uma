@@ -50,10 +50,12 @@ const FIXED: readonly FixedEvent[] = [
 /**
  * 팬 수 기준은 GameTora https://gametora.com/umamusume/design-your-island (2026-12-25 확인). 나머지는 `limits.ts`의 [무인도] 영상:
  * 우정 훈련이 적을 때는 스킬 Pt가 적은 훈련보다 레이스가 낫다 [H 3:56], 건설 Pt는 훈련·레이스로 얻고 휴식으로는 얻지 못한다 [G 7:42].
- * '적을 때'의 수는 말하지 않아, 눌러 본 훈련에 우정·쌓기·핵심 힌트가 하나도 없을 때로 본다
+ * '적을 때'의 수는 말하지 않아, 눌러 본 훈련에 우정·쌓기·핵심 힌트가 하나도 없을 때로 본다. 파이널즈가 섬 합숙이라 외출이 따로 없는 것은
+ * 독립 검수의 지적이다(2027-01-02, D495). 그 화면의 캡처는 아직 없다
  */
 export const island: ScenarioStyle = {
   fixed: FIXED,
+  finalsCamp: true,
   lastCampFail: LAST_CAMP_FAIL,
   weakRace: 'Pre-OP',
   biggerGain: BIGGER_GAIN,

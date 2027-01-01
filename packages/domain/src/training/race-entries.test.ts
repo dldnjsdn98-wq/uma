@@ -93,7 +93,7 @@ describe('출주표를 고칠 목록', () => {
     race('long', { distance: 3000 }, 44),
     race('early', {}, 12),
   ];
-  const aptitudes = { turf: 7, dirt: 1, short: 1, mile: 8, middle: 7, long: 6 };
+  const aptitudes = { turf: 7, dirt: 1, short: 1, mile: 8, middle: 6, long: 5 };
   const table = (...a: Parameters<typeof raceTable> extends [unknown, ...infer R] ? R : never) =>
     raceTable(RACES, ...a).map((x) => [x.turn, x.races.map((r) => r.id), x.picked]);
 
@@ -102,6 +102,15 @@ describe('출주표를 고칠 목록', () => {
       [30, ['g1', 'g3'], null],
       [54, ['g1'], null],
     ]);
+  });
+
+  it('마장과 거리가 모두 B 이상이면 맞는다(B16)', () => {
+    const at = (over: object) =>
+      table([], { aptitudes: { ...aptitudes, ...over } }).map((x) => x[0]);
+    expect(at({ turf: 6, mile: 6 })).toEqual([30, 54]);
+    expect(at({ turf: 5 })).toEqual([]);
+    expect(at({ mile: 5 })).toEqual([]);
+    expect(at({ long: 6 })).toEqual([30, 44, 54]);
   });
 
   it('거르기를 풀면 나머지도 나온다. 육성마를 모르면 적성으로 거르지 않는다', () => {

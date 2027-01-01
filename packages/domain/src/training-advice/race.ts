@@ -13,6 +13,7 @@ import {
   FAIL_ENERGY,
   FAN_MILESTONES,
   FANS_FROM_TURN,
+  HIGH_DIRT,
   INHERIT_TURNS,
   LAST_YEAR_TURN,
   LOW_TURF,
@@ -137,7 +138,7 @@ function nextMilestone(i: AdviceInput, turn: number): FanMilestone | null {
   const apt = i.aptitudes;
   if (!apt || turn < FANS_FROM_TURN) return null;
   const fans = knownFans(i)?.fans ?? 0;
-  const dirt = apt.dirt >= RACE_APTITUDE && apt.turf <= LOW_TURF;
+  const dirt = apt.dirt >= HIGH_DIRT && apt.turf <= LOW_TURF;
   const all = dirt ? DIRT_FAN_MILESTONES : FAN_MILESTONES;
   const next = all.find((m) => m.turn > turn && m.fans > fans) ?? null;
   const director =

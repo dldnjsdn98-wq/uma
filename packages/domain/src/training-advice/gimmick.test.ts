@@ -118,7 +118,11 @@ describe('기믹이 권하는 행동', () => {
     // 기믹도 외출을 권하면, 기다리는 외출의 이유를 그대로 둔다
     const save = { ...near, island: { ...near.island, left: 0, goal: 'plan' as const } };
     save.islandSpecial = { state: 'ready', friends: 1, hint: false };
-    expect(plan([OUTING], {}, [save], { scenarioId: 'mujinto' })).toBe('speed / *outing:save');
+    expect(plan([OUTING], {}, [save], { scenarioId: 'mujinto', races: [] })).toBe(
+      'speed / *outing:save',
+    );
+    // 약한 훈련 대신 레이스를 권해도 같다: 레이스로도 특훈권이 버려질 수 있다
+    expect(plan([OUTING], {}, [save], { scenarioId: 'mujinto' })).toBe('race:light / *outing:save');
     // 추천이 외출이어도 곧 잃는다는 대안은 기믹에 밀리지 않는다
     const t = { turn: 36, mood: 'bad' as const, energy: 90 };
     const bad = (a: GimmickAction[]) => plan(a, t, [read], { scenarioId: 'mujinto' });
@@ -144,16 +148,16 @@ describe('기믹이 권하는 행동', () => {
     const tired = (a: GimmickAction, failRate: number) =>
       plan([a], { energy: 40 }, [press('speed', 0, { failRate })], { scenarioId: null });
     expect(tired(train('speed'), 9)).toBe('rest:energy / *speed');
-    expect(tired(train('speed'), 12)).toBe('rest:energy / -');
-    expect(tired(RACE, 12)).toBe('rest:energy / *race:gimmick');
+    expect(tired(train('speed'), 16)).toBe('rest:energy / -');
+    expect(tired(RACE, 16)).toBe('rest:energy / *race:gimmick');
     expect(tired(train('speed'), 0)).toBe('*speed / rest:energy');
     // 휴식이 없는 개선문도 같다
     const larc = (a: GimmickAction) => plan([a], { energy: 10 }, [press('speed', 1), press('wit')]);
     expect(larc(RACE)).toBe('speed / *race:gimmick');
     expect(larc(train('power'))).toBe('speed / *press:power');
   });
-  it('실패율이 10%를 넘는 훈련은 기믹이 권해도 추천도 대안도 아니다(D386)', () => {
-    const risky = press('power', 0, { failRate: 12 });
+  it('실패율이 15%를 넘는 훈련은 기믹이 권해도 추천도 대안도 아니다(D386)', () => {
+    const risky = press('power', 0, { failRate: 16 });
     expect(plan([train('power')], {}, [press('speed', 2), risky])).toBe('speed / -');
   });
   it('권한 훈련의 실패율을 못 읽었으면 그 훈련만 다시 묻는다(D417)', () => {

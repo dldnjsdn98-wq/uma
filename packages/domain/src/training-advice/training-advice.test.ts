@@ -56,9 +56,10 @@ describe('체력', () => {
     expect(kinds({ turn: turn({ energy: 0 }) })).toEqual(['rest']);
     expect(kinds({ turn: turn({ energy: 51 }) })).toEqual([]);
   });
-  it('체력이나 시기를 모르면, 레이스 날이거나 파이널즈면 말하지 않는다', () => {
-    for (const x of [{ energy: null }, { turn: 0 }, { turnsLeft: 0 }, { turn: 73 }])
+  it('체력이나 시기를 모르거나 레이스 날이면 말하지 않는다. 파이널즈의 훈련하는 턴에는 말한다(D495)', () => {
+    for (const x of [{ energy: null }, { turn: 0 }, { turnsLeft: 0 }, { turn: 73, turnsLeft: 0 }])
       expect(kinds({ turn: turn({ energy: 20, mood: 'bad', ...x }) })).not.toContain('rest');
+    expect(kinds({ turn: turn({ energy: 20, turn: 73 }) })).toContain('rest');
     expect(kinds({ turn: null })).toEqual([]);
   });
   it('개선문은 휴식·외출을 권하지 않는 시나리오다', () => {

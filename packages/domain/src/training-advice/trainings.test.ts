@@ -161,12 +161,12 @@ describe('우정', () => {
 describe('순서와 묶기', () => {
   const friendly = read('power', { failRate: 9, partners: [face('power', 'orange')] });
   const build = read('speed', { partners: [face('wit'), face('guts'), face('friend')] });
-  it('우정 훈련이 쌓기보다 먼저지만, 실패율이 10%를 넘으면 대안도 아니다(D386)', () => {
+  it('우정 훈련이 쌓기보다 먼저지만, 실패율이 15%를 넘으면 대안도 아니다(D386)', () => {
     // 주니어의 무인도에서는 우정 쌓기가 먼저다(`bond-first.test.ts`)
     const classic = at(30);
     const safe = { ...friendly, failRate: 0 };
     expect(advise([build, safe], classic)).toMatchObject([{ stat: 'power' }, { stat: 'speed' }]);
-    const risky = { ...friendly, failRate: 11 };
+    const risky = { ...friendly, failRate: 16 };
     expect(advise([build, risky], classic)).toMatchObject([{ stat: 'speed' }]);
   });
   it('한 훈련에 이유가 겹치면 한 줄이다', () => {
@@ -207,7 +207,7 @@ describe('순서와 묶기', () => {
     expect(
       advise([build], { ...x, turn: { ...input([]).turn!, energy: 30 } }).map((a) => a.kind),
     ).toEqual(['training', 'rest', 'stat-gap']);
-    const risky = { ...build, failRate: 12 };
+    const risky = { ...build, failRate: 16 };
     expect(
       advise([risky], { ...x, turn: { ...input([]).turn!, energy: 30 } }).map((a) => a.kind),
     ).toEqual(['rest', 'stat-gap']);

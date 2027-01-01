@@ -105,7 +105,7 @@ const plan = (i: AdviceInput, ...off: AdviceGroup[]) => {
 
 type PARTNERS = NonNullable<TrainingMenuRead['partners']>;
 const NOTHING = [press('speed', 0), press('power', 0, { gains: [0, 0, 8, 0, 0] })];
-const RISKY = [press('speed', 1, { failRate: 12 })];
+const RISKY = [press('speed', 1, { failRate: 16 })];
 /** 평가회까지 2턴, 이번에 채우지 못함 */
 const LATE: TrainingIsland = { gain: 10, left: 30, goal: 'plan', evalTurns: 2, done: false };
 const SITUATIONS: [string, Partial<AdviceTurn>, TrainingMenuRead[]][] = [
@@ -117,7 +117,7 @@ const SITUATIONS: [string, Partial<AdviceTurn>, TrainingMenuRead[]][] = [
   [
     '체력 40, 지능 0%',
     { energy: 40 },
-    [press('speed', 0, { failRate: 12 }), press('wit', 0, { gains: [0, 0, 0, 0, 9] })],
+    [press('speed', 0, { failRate: 16 }), press('wit', 0, { gains: [0, 0, 0, 0, 9] })],
   ],
   ['클래식 6월', { turn: 36, energy: 60 }, [press('speed', 1)]],
   ['시니어 5월 후반', { turn: 58, energy: 60 }, [press('speed', 1)]],
@@ -139,40 +139,42 @@ describe('시나리오마다의 추천 / 대안', () => {
       우정 1명
           speed / -  ← ura aoharu grand-live grand-masters larc uaf daihoshoku mecha legends onsen 모름
           race:first / speed  ← climax
-          speed / race:light  ← mujinto
+          race:light / speed  ← mujinto
       우정 2명
           speed / -  ← ura aoharu climax grand-live grand-masters larc uaf daihoshoku mecha legends mujinto onsen 모름
       좋은 훈련 없음
-          speed / race:weak  ← ura mujinto
+          speed / race:weak  ← ura
           speed / -  ← aoharu grand-live grand-masters larc uaf daihoshoku mecha legends onsen 모름
           race:first / speed  ← climax
+          race:light / speed  ← mujinto
       없음, 클래식 11월
-          speed / race:51/60000  ← ura aoharu grand-live grand-masters uaf daihoshoku mecha mujinto
+          speed / race:51/60000  ← ura aoharu grand-live grand-masters uaf daihoshoku mecha
           race:first / speed  ← climax
           speed / -  ← larc legends onsen 모름
+          race:51/60000 / speed  ← mujinto
       체력 40
           rest:energy / -  ← ura aoharu climax grand-live grand-masters uaf daihoshoku mecha legends onsen 모름
-          speed / -  ← larc
+          - / -  ← larc
           outing:energy / rest:energy  ← mujinto
       체력 40, 지능 0%
           rest:energy / -  ← ura aoharu climax grand-live grand-masters uaf daihoshoku mecha legends onsen 모름
-          speed / wit  ← larc
+          - / -  ← larc
           outing:energy / rest:energy  ← mujinto
       클래식 6월
           rest:camp / speed  ← ura aoharu grand-live grand-masters
           rest:camp / race:first  ← climax
           outing:refill / speed  ← larc
           speed / -  ← uaf daihoshoku mecha legends onsen 모름
-          speed / race:light  ← mujinto
+          race:light / speed  ← mujinto
       시니어 5월 후반
           speed / -  ← ura aoharu grand-live grand-masters uaf daihoshoku mecha legends onsen 모름
           race:first / speed  ← climax
           outing:refill / speed  ← larc
-          speed / race:72/120000  ← mujinto
+          race:72/120000 / speed  ← mujinto
       평가회 직전
           speed / -  ← ura aoharu grand-live grand-masters larc uaf daihoshoku mecha legends onsen 모름
           race:first / speed  ← climax
-          speed / race:light  ← mujinto
+          race:light / speed  ← mujinto
       "
     `);
   });
@@ -196,7 +198,7 @@ describe('레이스', () => {
     // 합숙 기간은 훈련이 먼저다
     expect(at([press('speed', 1)], { turn: 38 })).toBe('speed / -');
     // 실패율 때문에 뒤로 간 우정 3명이나, 우정인지 못 읽은 훈련이 있어도 훈련이 먼저다
-    const risky = press('speed', 3, { failRate: 12 });
+    const risky = press('speed', 3, { failRate: 16 });
     expect(at([risky, press('power', 0)])).toBe('power / -');
     const unread = press('stamina', 0, { partners: undefined, friendshipButtons: undefined });
     expect(at([press('speed', 1, { friendshipButtons: undefined }), unread])).toBe('speed / -');
@@ -266,15 +268,17 @@ describe('레이스', () => {
 });
 
 describe('약한 턴', () => {
-  it('무인도: 눌러 본 훈련이 약하면 맞는 레이스가 대안이다. 등급은 가리지 않는다', () => {
+  it('무인도: 눌러 본 훈련이 약하고 스킬 Pt도 적으면 맞는 레이스가 추천이다(B16). 등급은 가리지 않는다', () => {
     const at = (menus: TrainingMenuRead[], t: Partial<AdviceTurn> = {}) =>
       plan(input('mujinto', t, menus, { races: [every('9', 'OP')] }));
-    expect(at(NOTHING)).toBe('speed / race:weak');
-    expect(at(NOTHING, { turn: 45 })).toBe('speed / race:51/60000');
+    expect(at(NOTHING)).toBe('race:light / speed');
+    expect(at(NOTHING, { turn: 45 })).toBe('race:51/60000 / speed');
+    // 스킬 Pt가 많으면 전처럼 대안이다
+    expect(at(NOTHING.map((r) => ({ ...r, skillPt: 30 })))).toBe('speed / race:weak');
     expect(at([press('speed', 2)])).toBe('speed / -');
     expect(at(NOTHING, { energy: 50 })).toBe('speed / outing:energy');
   });
-  it('무인도: 우정이 1명이고 스킬 Pt도 적으면 레이스가 대안이다. 할 만한 것이 없으면 추천이다', () => {
+  it('무인도: 우정이 1명이고 스킬 Pt도 적으면 레이스가 추천이다(B16)', () => {
     const at = (
       menus: TrainingMenuRead[],
       t: Partial<AdviceTurn> = {},
@@ -282,7 +286,7 @@ describe('약한 턴', () => {
       ...off: AdviceGroup[]
     ) => plan(input('mujinto', t, menus, x), ...off);
     const lone = (skillPt: number | null) => [press('speed', 1, { skillPt })];
-    expect(at(lone(29))).toBe('speed / race:light');
+    expect(at(lone(29))).toBe('race:light / speed');
     // Pt가 많거나 못 읽었거나, 하나라도 많거나, 우정이 2명
     for (const menus of [lone(30), lone(null), [...lone(5), press('wit', 0, { skillPt: 30 })]])
       expect(at(menus)).not.toContain('race');
@@ -329,7 +333,7 @@ describe('약한 턴', () => {
     expect(plan(input('ura', { turn: 24, energy: 40 }, risky))).toBe('rest:energy / -');
   });
   it('무인도: 클래식부터 체력이 낮으면 외출이 휴식보다 먼저다. 합숙과 인자작은 아니다', () => {
-    const risky = [press('speed', 1, { failRate: 12 })];
+    const risky = [press('speed', 1, { failRate: 16 })];
     const at = (turn: number, x: Partial<AdviceInput> = {}) =>
       plan(input('mujinto', { turn, energy: 40 }, risky, { races: [], ...x }));
     expect(at(24)).toBe('rest:energy / -');
@@ -357,7 +361,7 @@ describe('약한 턴', () => {
     const lone = [press('speed', 1, { skillPt: 40 })];
     expect(plan(input('mujinto', {}, lone))).toBe('speed / -');
     expect(plan(input('mecha', { mood: 'bad' }, [press('speed', 0)]))).toBe('outing:low / -');
-    const wit = [press('speed', 0, { failRate: 12 }), press('wit', 0, { gains: [0, 0, 0, 0, 9] })];
+    const wit = [press('speed', 0, { failRate: 16 }), press('wit', 0, { gains: [0, 0, 0, 0, 9] })];
     expect(plan(input('legends', { energy: 40 }, wit))).toBe('rest:energy / -');
   });
   it('못 읽은 것이 있으면 없다고 하지 않는다', () => {
@@ -398,7 +402,7 @@ it('평가회가 빠듯하면 건설 Pt가 없는 휴식을 대안으로 내지 
   const tight = [press('speed', 1, { island: LATE, failRate: 2 })];
   expect(plan(input('mujinto', { energy: 40 }, tight))).toBe('speed / -');
   expect(plan(input('ura', { energy: 40 }, tight))).toBe('speed / rest:energy');
-  const menus = [press('speed', 1, { island: LATE, failRate: 12 })];
+  const menus = [press('speed', 1, { island: LATE, failRate: 16 })];
   const t = { energy: 40, mood: 'bad' } as const;
   expect(plan(input('mujinto', t, menus))).toBe('outing:energy / rest:energy');
 });
@@ -514,7 +518,7 @@ describe('무인도의 섬 특훈', () => {
     expect(at(near())).toBe(save);
     const lit = { ...near(), friendshipButtons: [true, false, false, false, true] };
     expect(at(lit)).toBe('speed / press:wit');
-    expect(at({ ...near(), failRate: 12 }, 1, { energy: 40 })).toBe('outing:energy / rest:energy');
+    expect(at({ ...near(), failRate: 16 }, 1, { energy: 40 })).toBe('outing:energy / rest:energy');
     // 2명이면 섬 특훈이 대안이고, 다른 할 것이 없어 추천이면 기다리기가 대안이다
     expect(at(near({}, 2))).toBe('speed / special:expiring');
     const alone = [press('speed', 0, near({}, 2))];
@@ -601,13 +605,13 @@ describe('무인도의 섬 특훈', () => {
     expect(at(chance, 1, { mood: 'bad' })).toBe('outing:low / speed');
   });
   it('실패도 체력 소모도 없어, 체력이 50 이하여도 휴식보다 먼저다. 의욕이 낮으면 외출이 먼저다', () => {
-    const low = (read: Read) => at({ ...read, failRate: 12 }, 1, { energy: 40 });
+    const low = (read: Read) => at({ ...read, failRate: 16 }, 1, { energy: 40 });
     expect(low(isle())).toBe('special:friendship / outing:energy');
     expect(low(isle({}, { friends: 1 }))).toBe('outing:energy / rest:energy');
     expect(at(isle(), 1, { mood: 'bad' })).toBe('outing:low / special:friendship');
   });
   it('체력과 의욕이 모두 낮아도 외출이 먼저다', () => {
-    const both = (read: Read) => at({ ...read, failRate: 12 }, 1, { energy: 40, mood: 'bad' });
+    const both = (read: Read) => at({ ...read, failRate: 16 }, 1, { energy: 40, mood: 'bad' });
     expect(both(isle())).toBe('outing:low / special:friendship');
     expect(both(isle({}, { friends: 1 }))).toBe('outing:energy / rest:energy');
     const chance = isle({ left: 0, goal: 'plan', evalTurns: 1 }, { state: 'none' });
@@ -639,7 +643,7 @@ describe('무인도의 섬 특훈', () => {
     const none = { energy: null };
     const chance = isle({ left: 0, goal: 'plan', evalTurns: 1 });
     expect(at({ ...chance, failRate: 38 }, 1, none)).toBe('special:expiring / speed');
-    const two = [press('power', 4, { ...isle(), failRate: 15 }), press('speed', 1, isle())];
+    const two = [press('power', 4, { ...isle(), failRate: 16 }), press('speed', 1, isle())];
     expect(plan(input('mujinto', none, two, { races: [] }))).toMatch(/^special:friendship /);
   });
   it('체력도 실패율도 모르는 훈련의 우정은 섬 특훈을 밀어내지 않는다(D416)', () => {

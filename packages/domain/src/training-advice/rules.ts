@@ -34,10 +34,12 @@ import {
   type StatGap,
 } from './types.ts';
 
+const isFinals = (i: AdviceInput) => (i.turn?.turn ?? 0) > LAST_YEAR_TURN;
+
 /** 턴을 쓰는 행동을 고를 수 있는 턴. 레이스 날(남은 턴 0, 데뷔전 턴), 파이널즈, 시기를 모르는 턴은 뺀다 */
 export function freeTurn(i: AdviceInput): AdviceTurn | null {
   const t = i.turn;
-  return !t || t.turn <= 0 || t.turn > LAST_YEAR_TURN || raceOnly(i) ? null : t;
+  return !t || t.turn <= 0 || isFinals(i) || raceOnly(i) ? null : t;
 }
 /**
  * 목표 레이스의 날과 데뷔전: 레이스만 할 수 있다. '실전'(남은 턴 0)을 읽었으면 눌러 본 훈련은 앞 턴의 것이다. 못 읽고 데뷔전 턴으로
@@ -45,8 +47,13 @@ export function freeTurn(i: AdviceInput): AdviceTurn | null {
  */
 export const raceOnly = ({ turn, menus }: AdviceInput) =>
   turn?.turnsLeft === 0 || (turn?.turn === DEBUT_TURN && !menus?.length);
-/** 쉬거나 외출할 수 있는 턴 */
-const restTurn = (i: AdviceInput) => (styleOf(i.scenarioId)?.refill ? null : freeTurn(i));
+/** 쉬거나 외출할 수 있는 턴. 파이널즈에도 레이스 사이의 훈련하는 턴에는 쉴 수 있다(D495) */
+const restTurn = (i: AdviceInput): AdviceTurn | null =>
+  styleOf(i.scenarioId)?.refill ? null : isFinals(i) && !raceOnly(i) ? i.turn : freeTurn(i);
+
+/** 외출이 따로 없는 합숙 중: 7~8월과, 파이널즈가 합숙인 시나리오의 파이널즈 */
+export const inCamp = (i: AdviceInput) =>
+  inCampMonths(i.turn?.turn ?? 0) || (isFinals(i) && !!styleOf(i.scenarioId)?.finalsCamp);
 
 /** 고를 수 있는 턴에 [양호실]이 켜져 있음 */
 export const infirmaryLit = (i: AdviceInput) => freeTurn(i)?.infirmary === true;
@@ -73,12 +80,12 @@ export function refillEnergy(i: AdviceInput): number | null {
 
 const LOW_MOODS: readonly (Mood | null)[] = ['bad', 'worst'];
 export const isLowMood = (mood: Mood | null) => LOW_MOODS.includes(mood);
-/** 의욕이 보통보다 낮음. 7~8월에는 외출이 없을 수 있어, 합숙을 아는 시나리오에서만 휴식으로 권한다 */
+/** 의욕이 보통보다 낮음. 7~8월에는 외출이 없을 수 있어, 합숙을 아는 시나리오에서만 휴식으로 권한다. 합숙인 파이널즈도 휴식이다 */
 export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
   const t = restTurn(i);
   if (!t?.mood || !isLowMood(t.mood)) return null;
-  const camp = inCampMonths(t.turn);
-  return camp && !styleOf(i.scenarioId)?.camp ? null : { mood: t.mood, camp };
+  const unsure = inCampMonths(t.turn) && !styleOf(i.scenarioId)?.camp;
+  return unsure ? null : { mood: t.mood, camp: inCamp(i) };
 }
 
 /** 목표 스탯을 쓰는 육성인지: 목표의 주자를 키우는 본육성 */
@@ -227,7 +234,6 @@ const buy = (i: AdviceInput, ending: boolean): Advice | null => {
   const first = rows.filter((r) => skillIds.includes(r.skillId)).map((r) => r.name);
   return { ...all, bonusCards: [...cards], early: { card, names: first, learned: count } };
 };
-const isFinals = (i: AdviceInput) => (i.turn?.turn ?? 0) > LAST_YEAR_TURN;
 /** 파이널즈: 살 수 있는 핵심 스킬이 남아 있음 */
 export const buyBeforeEnd: AdviceRule = (i) => (isFinals(i) ? buy(i, true) : null);
 /** 그 전: 핵심 스킬을 살 Pt가 있음 */
