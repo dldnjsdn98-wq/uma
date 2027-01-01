@@ -76,6 +76,39 @@ describe('산 뒤의 스킬 Pt', () => {
         [turn + 1, 235],
       ]);
     });
+    it('올라서 다음 턴으로 짐작한 뒤에 사도 그 턴은 남는다', () => {
+      const start = before([], 'h0', { left: 6, pt: 205, agree: 2 });
+      const guessed = before(start, 'h1', { left: null, pt: 235, agree: 2 });
+      const both = (pt: number) => [
+        [turn, 205],
+        [turn + 1, pt],
+      ];
+      expect(turns(guessed)).toEqual(both(235));
+      const bought = learned(guessed, 135);
+      expect(turns(bought)).toEqual(both(135));
+      // 이어서 더 사거나, 같은 육성 화면을 가린 채로 또는 새로 읽어도 그렇다
+      expect(turns(learned(bought, 35))).toEqual(both(35));
+      expect(turns(before(bought, 'h1', { left: null, pt: 235, agree: 0 }))).toEqual(both(135));
+      const read = before(bought, 'h1', { left: null, pt: 135, agree: 2 });
+      expect(turns(read)).toEqual(both(135));
+      // 남은 턴을 읽으면 바로 그 턴이다
+      expect(turns(before(read, 'h2', { left: 5, pt: 135, agree: 2 }))).toEqual(both(135));
+    });
+    it('산 뒤에 그 화면에서 새로 읽은 값이 올랐으면 그것도 근거다', () => {
+      const start = before([], 'h0', { left: 6, pt: 205, agree: 2 });
+      const bought = learned(before(start, 'h1', { left: null, pt: 205, agree: 2 }), 190);
+      expect(turns(before(bought, 'h1', { left: null, pt: 240, agree: 2 }))).toEqual([
+        [turn, 205],
+        [turn + 1, 240],
+      ]);
+    });
+    it('사기 전의 값이 그대로였거나 가려져 있었으면 다음 턴으로 짐작하지 않는다', () => {
+      const start = before([], 'h0', { left: 6, pt: 205, agree: 2 });
+      const same = before(start, 'h1', { left: null, pt: 205, agree: 2 });
+      expect(turns(learned(same, 105))).toEqual([[turn, 105]]);
+      const hidden = before(first, 'h1', { left: null, pt: 305, agree: 0 });
+      expect(turns(learned(hidden, 105))).toEqual([[turn, 105]]);
+    });
     it('그 턴의 Pt를 사용자가 고쳤어도 그렇다', () => {
       const edited = add(before([], 'h0', { left: 6, pt: 305, agree: 2 }), 'm', {
         kind: 'set-turn',

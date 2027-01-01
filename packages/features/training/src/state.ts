@@ -477,6 +477,7 @@ export function append(body: TrainingEntryBody, key?: string, at = Date.now()): 
     seq: nextSeq(activeLog.value),
     at,
   } as TrainingEntry;
+  keepAgain(entry, body);
   activeLog.value = compactLog([...activeLog.value, entry]);
   notePt(activeId.value, body, key);
   schedulePersist();
@@ -837,6 +838,8 @@ let resumed: {
   links: string[];
   /** 그 뒤에 눌러 본 훈련(턴마다). 기록은 턴마다 하나라 앞에서 읽은 것과 합쳐지고, 합친 것은 다시 가를 수 없다 */
   menus: Record<number, readonly MenuGains[]>;
+  /** 그 뒤에 앞 기록과 같은 화면(key)에서 읽은 것. 멈췄다 이으면 인식기의 key가 이어져 이것도 앞의 것과 합쳐진다 */
+  again: readonly TrainingEntry[];
 } | null = null;
 /** 얼굴을 본 연결. 멈췄다 이으면 다른 연결로 친다: 그사이 다른 육성으로 바뀌었을 수 있다 */
 let faceConn = '';
@@ -852,8 +855,39 @@ function markResumed(): void {
   const s = state.value;
   resumed =
     activeId.value && s.turns.length && !s.ended
-      ? { session: activeId.value, log: activeLog.value, checked: false, links: [], menus: {} }
+      ? {
+          session: activeId.value,
+          log: activeLog.value,
+          checked: false,
+          links: [],
+          menus: {},
+          again: [],
+        }
       : null;
+}
+/** 다시 연결하기 전과 같은 화면의 것이면 합치기 전의 것도 들고 있는다. 훈련은 `recordMenu`가 따로 한다 */
+function keepAgain(entry: TrainingEntry, body: TrainingEntryBody): void {
+  const from = resumedHere();
+  if (!from || body.kind === 'menu' || !from.log.some((e) => e.key === entry.key)) return;
+  // 산 뒤의 값은 합친 기록을 고친 것이다(`withLearnedSince`)
+  if (body.kind === 'hud' && body.learnedPt) return;
+  const read = {
+    ...entry,
+    ...(body.kind === 'hud' ? withoutUnread(body, from.again) : body),
+    seq: nextSeq(from.again),
+  } as TrainingEntry;
+  from.again = compactLog([...from.again, read]);
+}
+/** 다시 연결한 뒤에 읽은 육성 화면(read)에, 그 뒤에 스킬을 사고 적은 스킬 Pt를 더한다. now = 합쳐진 지금 기록 */
+function withLearnedSince(
+  before: readonly TrainingEntry[],
+  read: TrainingEntry,
+  now: TrainingEntry,
+): TrainingEntry {
+  if (now.kind !== 'hud' || !now.learnedPt || now.skillPt == null) return read;
+  const was = before.find((e) => e.key === now.key);
+  if (was?.kind === 'hud' && was.learnedPt && was.skillPt === now.skillPt) return read;
+  return { ...read, ...hudWithSkillPt([read], now.skillPt)?.body } as TrainingEntry;
 }
 /** 다시 연결한 뒤에 적은 것: 앞 기록에 둘 것(stay)과 지금 하는 육성의 것(mine) */
 function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) {
@@ -862,9 +896,13 @@ function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) 
   const last = replay(from.log, {}).turns.at(-1)?.turn ?? 0;
   const late = log.flatMap((e) => {
     if (!before.has(id(e))) return [e];
-    // 턴마다 하나뿐인 훈련 기록은 앞의 것에 더해진다: 그 뒤에 읽은 것만 고른다
-    const reads = e.kind === 'menu' ? from.menus[e.turn] : undefined;
-    return e.kind === 'menu' && reads ? [{ ...e, reads }] : [];
+    // 앞의 것에 더해진 기록이면 그 뒤에 읽은 것만 고른다
+    if (e.kind === 'menu') {
+      const reads = from.menus[e.turn];
+      return reads ? [{ ...e, reads }] : [];
+    }
+    const read = from.again.find((x) => x.key === e.key);
+    return read ? [{ ...withLearnedSince(from.log, read, e), seq: e.seq }] : [];
   });
   // 앞 기록을 끝냈거나 그 기록의 턴을 고친 것은 앞 기록의 것이다
   const keys = new Set(from.log.map((e) => e.key));

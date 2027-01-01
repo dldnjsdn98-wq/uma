@@ -215,18 +215,22 @@ export function turnTracker() {
   };
 
   /** 마지막 줄보다 나아갔는지(훈련하면 스탯·Pt가 오르고, 쉬면 체력이 바뀐다) */
-  const moved = (e: Hud, t: TurnSnapshot) =>
-    e.stats.some((x, i) => {
-      const v = cleanStat(x);
-      const known = t.stats[i];
-      return v != null && known != null && v > known && !jumped(v, known);
-    }) ||
-    (!stalePt(e) &&
-      e.skillPt != null &&
-      t.skillPt != null &&
-      e.skillPt > t.skillPt &&
-      !jumped(e.skillPt, t.skillPt)) ||
-    (e.energy != null && t.energy != null && Math.abs(e.energy - t.energy) >= 5);
+  const moved = (e: Hud, t: TurnSnapshot) => {
+    const known = t.skillPt;
+    const rose = (v: number | null) => v != null && known != null && v > known && !jumped(v, known);
+    // 이 화면에서 스킬을 샀으면 사기 전에 읽은 값이 올랐어도 나아간 것이다
+    const before = spent && e.unspent?.agree === 0 ? null : (e.unspent?.skillPt ?? null);
+    return (
+      e.stats.some((x, i) => {
+        const v = cleanStat(x);
+        const known = t.stats[i];
+        return v != null && known != null && v > known && !jumped(v, known);
+      }) ||
+      (!stalePt(e) && rose(e.skillPt)) ||
+      rose(before) ||
+      (e.energy != null && t.energy != null && Math.abs(e.energy - t.energy) >= 5)
+    );
+  };
 
   /** 줄어든 스탯이 있는지(다른 육성을 이어 적는 경우. 사용자가 [되돌리기]를 고름) */
   const dropped = (e: Hud, t: TurnSnapshot) =>

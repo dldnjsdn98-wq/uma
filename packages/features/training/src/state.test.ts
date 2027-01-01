@@ -2008,6 +2008,39 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
       expect(S.activeLog.value.find((e) => e.kind === 'hud')).toEqual(before);
     });
 
+    it('멈췄다 이은 뒤에 사고 다른 육성인 것을 알면, 산 뒤의 값도 새 기록으로 옮긴다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      const log = S.activeLog.value;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(305); // 같은 화면(key)이다
+      buy(g);
+      expect(now().skillPt).toBe(45);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBe(45);
+      await S.openSession(first);
+      expect(S.activeLog.value).toEqual(log);
+    });
+
+    it('멈추기 전에 산 뒤의 값은 새 기록으로 옮기지 않는다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      buy(g);
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(305, 0);
+      expect(now().skillPt).toBe(45);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBeNull();
+    });
+
     it('이 육성마의 화면으로 알았으면 그대로 둔다', async () => {
       const g = await start('mine');
       buy(g);
@@ -2844,6 +2877,68 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
     expect(bond()).toBe('met');
     await S.openSession(second);
     expect(bond()).toBeNull();
+    S.stopLive();
+  });
+
+  it('멈췄다 이은 뒤 같은 화면(key)으로 온 것도 새 기록으로 옮긴다', async () => {
+    const OCT = '주니어급 10월 후반';
+    const seen = () => S.state.value.menus[20]?.find((r) => r.selected === 'speed')?.director;
+    const bonds = () => seen()?.map((g) => g.bond);
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const c = await connect();
+    c.hud('h1', OCT, OLD);
+    c.event('e1', '앞 육성의 이벤트');
+    c.press('speed', [64, 'green']);
+    c.stay(0);
+    const log = S.activeLog.value;
+    S.pauseLive(true);
+    S.pauseLive(false);
+    // 한 칸만 올랐고, 한 칸은 가려져 앞 육성의 값이 그대로 온다
+    c.hud('h1', OCT, [421, ...OLD.slice(1)], [4]);
+    c.event('e1', '새 육성의 이벤트');
+    for (const gauge of [
+      [64, 'green'],
+      [40, 'blue'],
+      [64, 'green'],
+    ] as const) {
+      c.press('speed', gauge);
+      c.stay(0);
+    }
+    expect(S.activeId.value).toBe(first);
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(bonds()).toEqual([64, 40, 64]));
+    expect(turns()).toEqual([20]);
+    expect(S.state.value.turns[0]!.stats).toEqual([421, ...OLD.slice(1, 4), null]);
+    expect(titles()).toEqual(['새 육성의 이벤트']);
+    const second = S.activeId.value!;
+    await S.openSession(first);
+    expect(S.activeLog.value).toEqual(log);
+    expect(bonds()).toEqual([64]);
+    await S.openSession(second);
+    expect(turns()).toEqual([20]);
+    expect(bonds()).toEqual([64, 40, 64]);
+    S.stopLive();
+  });
+
+  it('멈췄다 이은 뒤 같은 화면(key)으로 온 것도 [되돌리기]하면 앞 기록에 붙는다', async () => {
+    const OCT = '주니어급 10월 후반';
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const c = await connect();
+    c.hud('h1', OCT, OLD);
+    S.pauseLive(true);
+    S.pauseLive(false);
+    c.hud('h1', OCT, [421, ...OLD.slice(1)], [4]);
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(turns()).toEqual([20]));
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.turns.map((t) => [t.turn, t.stats])).toEqual([
+      [20, [421, ...OLD.slice(1)]],
+    ]);
     S.stopLive();
   });
 
