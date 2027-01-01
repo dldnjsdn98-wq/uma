@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type * as NodeFs from 'node:fs';
 import {
   createServer,
   type IncomingHttpHeaders,
@@ -13,6 +14,23 @@ import type { AiProvider } from '@uma/platform';
 import { createAiFetch } from './http.ts';
 import { createKeyStore, type KeyCipher } from './keys.ts';
 import { createAiService } from './service.ts';
+
+/** 키 파일을 다른 프로그램(백신 등)이 잡은 것을 흉내 낸다. reads번 읽은 뒤로는 읽지 못한다 */
+const lock = vi.hoisted(() => ({ reads: Infinity, rename: false }));
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof NodeFs>();
+  const busy = () => Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+  const readFileSync = ((...args: Parameters<typeof fs.readFileSync>) => {
+    if (lock.reads-- <= 0) throw busy();
+    return fs.readFileSync(...args);
+  }) as typeof fs.readFileSync;
+  const renameSync: typeof fs.renameSync = (from, to) => {
+    if (lock.rename) throw busy();
+    fs.renameSync(from, to);
+  };
+  return { ...fs, readFileSync, renameSync };
+});
+const unlock = () => Object.assign(lock, { reads: Infinity, rename: false });
 
 /** 진짜 HTTP로 답하는 가짜 서버. 진짜 주소 두 곳으로 가는 요청만 이리로 돌린다(실제 키·인터넷 없음). */
 interface Seen {
@@ -125,6 +143,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
+  unlock();
   server.closeAllConnections();
   await new Promise((r) => server.close(r));
   rmSync(dir, { recursive: true, force: true });
@@ -507,5 +526,98 @@ describe('키 보관', () => {
     const unavailable = { ...staleWith({}), available: async () => false };
     expect(await createKeyStore(file(), unavailable).get('claude')).toBe(KEY);
     expect(saved()).toEqual(before);
+  });
+
+  it('새로 감싸다 파일이 잠겨도 다른 제공자의 키를 잃지 않는다(D456)', async () => {
+    const keys = createKeyStore(file(), cipher);
+    await keys.set('claude', KEY);
+    await keys.set('gemini', 'gemini-key-123');
+    const { gemini } = saved();
+    // 견줄 때는 읽히고 그다음부터 읽히지 않는다
+    const c = staleWith({ encrypt: () => void (lock.reads = 1) });
+    expect(await createKeyStore(file(), c).get('claude')).toBe(KEY);
+    unlock();
+    expect(saved()).toEqual({ claude: Buffer.from(`re:${KEY}`).toString('base64'), gemini });
+  });
+
+  it('파일을 읽지 못하면 덮어쓰지 않고, 저장하거나 지우지 못했다고 알린다(D456)', async () => {
+    const keys = createKeyStore(file(), cipher);
+    await keys.set('claude', KEY);
+    await keys.set('gemini', 'gemini-key-123');
+    const before = saved();
+    lock.reads = 0;
+    expect(await keys.get('claude')).toBeNull();
+    expect(await keys.set('claude', 'another-key-1')).toEqual({
+      ok: false,
+      error: 'no-secure-storage',
+    });
+    expect(() => keys.clear('claude')).toThrow('EPERM');
+    unlock();
+    expect(saved()).toEqual(before);
+  });
+
+  it('파일을 바꿔 끼우지 못하면 임시 파일을 남기지 않는다(D456)', async () => {
+    const keys = createKeyStore(file(), cipher);
+    await keys.set('claude', KEY);
+    const before = saved();
+    lock.rename = true;
+    expect(await keys.set('claude', 'another-key-1')).toMatchObject({ ok: false });
+    expect(existsSync(`${file()}.tmp`)).toBe(false);
+    expect(() => keys.clear('claude')).toThrow('EPERM');
+    expect(existsSync(`${file()}.tmp`)).toBe(false);
+    unlock();
+    expect(saved()).toEqual(before);
+  });
+
+  describe('저장하는 사이에 끼어든 일(D456)', () => {
+    const SLOW = 'slow-key-123';
+    /** SLOW를 감싸는 일은 finish를 부를 때까지 끝나지 않는다 */
+    const slowStore = (encrypt = cipher.encrypt) => {
+      let finish!: () => void;
+      const gate = new Promise<void>((r) => (finish = r));
+      const keys = createKeyStore(file(), {
+        ...cipher,
+        encrypt: async (t) => {
+          if (t !== SLOW) return encrypt(t);
+          await gate;
+          return cipher.encrypt(t);
+        },
+      });
+      return { keys, finish };
+    };
+
+    it.each([true, false])('지우면 늦게 끝난 저장이 되살리지 않는다(앞선 키 %s)', async (had) => {
+      const { keys, finish } = slowStore();
+      if (had) await keys.set('claude', KEY);
+      const slow = keys.set('claude', SLOW);
+      keys.clear('claude');
+      finish();
+      expect(await slow).toEqual({ ok: true });
+      expect(await keys.get('claude')).toBeNull();
+      // 그 뒤의 저장은 된다
+      await keys.set('claude', KEY);
+      expect(await keys.get('claude')).toBe(KEY);
+    });
+
+    it('나중에 저장한 키를 늦게 끝난 저장이 덮지 않는다', async () => {
+      const { keys, finish } = slowStore();
+      const slow = keys.set('claude', SLOW);
+      await keys.set('claude', KEY);
+      finish();
+      expect(await slow).toEqual({ ok: true });
+      expect(await keys.get('claude')).toBe(KEY);
+    });
+
+    it('다른 제공자의 일과 실패한 저장은 앞의 저장을 막지 않는다', async () => {
+      const { keys, finish } = slowStore(async () => {
+        throw new Error('x');
+      });
+      const slow = keys.set('claude', SLOW);
+      keys.clear('gemini');
+      expect(await keys.set('claude', KEY)).toMatchObject({ ok: false });
+      finish();
+      expect(await slow).toEqual({ ok: true });
+      expect(await keys.get('claude')).toBe(SLOW);
+    });
   });
 });
