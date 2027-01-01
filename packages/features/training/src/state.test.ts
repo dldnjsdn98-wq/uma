@@ -2087,6 +2087,69 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
       expect(now().skillPt).toBeNull();
     });
 
+    it('멈췄다 이은 뒤에 남의 화면을 봐도, 멈추기 전에 적은 값은 되돌리지 않는다', async () => {
+      const g = await start('mine');
+      buy(g);
+      const log = S.activeLog.value;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      // 육성 메인을 거치지 않았다
+      g.open('training-skills');
+      g.top('남의 고유 스킬', 45);
+      expect(now().skillPt).toBe(45);
+      expect(S.ptSpent.value).toBe(false);
+      expect(S.activeLog.value).toEqual(log);
+    });
+
+    it('멈추기 전에 이 육성마의 화면이었어도, 이은 뒤에는 누구의 화면인지 다시 본다', async () => {
+      const { otherRunner } = await import('./skill-owner.ts');
+      const g = await start('mine');
+      g.open('training-skills');
+      g.top('나의 고유 스킬', 305);
+      const log = S.activeLog.value;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-skills');
+      g.top('남의 고유 스킬', 305);
+      expect(otherRunner.value).toBe(true);
+      expect(S.activeLog.value).toEqual(log);
+      // 거꾸로도 그렇다
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-skills');
+      g.top('나의 고유 스킬', 305);
+      expect(otherRunner.value).toBe(false);
+    });
+
+    it('이은 뒤 새 화면(key)에서 가려져 나온 앞 육성의 값은 새 기록으로 옮기지 않는다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(305, 0, '클래식급 4월 후반', 'h2');
+      expect(now().skillPt).toBe(305);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBeNull();
+      expect(now().stats).toEqual([300, 200, 250, 150, 220]);
+    });
+
+    it('이은 뒤에 읽은 적이 있는 값은 그다음 화면에서 가려져도 옮긴다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(320, 2, '클래식급 4월 후반', 'h2');
+      g.hud(320, 0, '클래식급 5월 전반', 'h3');
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(2));
+      expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([320, 320]);
+    });
+
     it('이 육성마의 화면으로 알았으면 그대로 둔다', async () => {
       const g = await start('mine');
       buy(g);

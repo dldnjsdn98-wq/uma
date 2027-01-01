@@ -897,15 +897,23 @@ function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) 
   const id = (e: TrainingEntry) => `${e.seq}|${e.key}`;
   const before = new Set(from.log.map(id));
   const last = replay(from.log, {}).turns.at(-1)?.turn ?? 0;
+  /** 그 뒤에 읽은 육성 화면. 여기서 읽은 적 없는 칸의 가려진 값은 앞 육성의 것이라 비운다 */
+  const huds: TrainingEntry[] = [];
+  const own = (e: TrainingEntry): TrainingEntry => {
+    if (e.kind !== 'hud') return e;
+    const mine = { ...e, ...withoutUnread(e, huds) };
+    huds.push(mine);
+    return mine;
+  };
   const late = log.flatMap((e) => {
-    if (!before.has(id(e))) return [e];
+    if (!before.has(id(e))) return [own(e)];
     // 앞의 것에 더해진 기록이면 그 뒤에 읽은 것만 고른다
     if (e.kind === 'menu') {
       const reads = from.menus[e.turn];
       return reads ? [{ ...e, reads }] : [];
     }
     const read = from.again.find((x) => x.key === e.key);
-    return read ? [{ ...withLearnedSince(from, read, e), seq: e.seq }] : [];
+    return read ? [own({ ...withLearnedSince(from, read, e), seq: e.seq })] : [];
   });
   // 앞 기록을 끝냈거나 그 기록의 턴을 고친 것은 앞 기록의 것이다
   const keys = new Set(from.log.map((e) => e.key));
@@ -1177,7 +1185,11 @@ export async function startLive(source: FrameSource): Promise<void> {
   };
   /** undo = 더한 것이 아니라 고쳐 적은 것을 되돌린다 */
   const owner = skillOwnerWatch<{ key: string; body: TrainingEntryBody; undo?: () => void }>({
-    now: () => ({ session: activeId.value, trainee: state.value.deck.trainee }),
+    now: () => ({
+      session: activeId.value,
+      trainee: state.value.deck.trainee,
+      link: faceConn,
+    }),
     write: (x) => take(x),
     retract(xs) {
       for (const x of [...xs].reverse()) x.undo?.();
