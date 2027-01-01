@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type * as NodeFs from 'node:fs';
@@ -7,7 +15,7 @@ import { CONFIG_FILE, loadConfig, parseConfig, saveConfig } from './config.ts';
 import { checkDataTarget, DATA_MARKER, resolveDataDir, startupDataDir } from './locations.ts';
 
 /** 켜면 복사가 일부만 된 채 실패한다(디스크 공간 부족 흉내) */
-const disk = vi.hoisted(() => ({ full: false, denied: '' }));
+const disk = vi.hoisted(() => ({ full: false, denied: '', hidden: '', code: 'EACCES' }));
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof NodeFs>();
   const cpSync: typeof fs.cpSync = (from, to, opts) => {
@@ -17,11 +25,25 @@ vi.mock('node:fs', async (importOriginal) => {
     throw new Error('ENOSPC: no space left on device');
   };
   /** denied와 같은 폴더는 읽을 권한이 없다(root로 돌리는 시험은 권한으로 막을 수 없어 흉내 낸다) */
+  const deny = (op: string, path: string) =>
+    Object.assign(new Error(`${disk.code}: permission denied, ${op} '${path}'`), {
+      code: disk.code,
+    });
   const readdirSync = ((path: string) => {
-    if (path === disk.denied) throw new Error(`EACCES: permission denied, scandir '${path}'`);
+    if (path === disk.denied) throw deny('scandir', path);
     return fs.readdirSync(path);
   }) as typeof fs.readdirSync;
-  return { ...fs, cpSync, readdirSync };
+  /** hidden과 같은 폴더는 있는지조차 볼 권한이 없다. existsSync는 이때 없다고 답한다 */
+  const lstatSync = ((path: string) => {
+    if (path === disk.hidden) throw deny('lstat', path);
+    return fs.lstatSync(path);
+  }) as typeof fs.lstatSync;
+  const statSync = ((path: string) => {
+    if (path === disk.hidden) throw deny('stat', path);
+    return fs.statSync(path);
+  }) as typeof fs.statSync;
+  const existsSync: typeof fs.existsSync = (path) => path !== disk.hidden && fs.existsSync(path);
+  return { ...fs, cpSync, readdirSync, lstatSync, statSync, existsSync };
 });
 
 let tmp: string;
@@ -34,6 +56,8 @@ beforeEach(() => {
 afterEach(() => {
   disk.full = false;
   disk.denied = '';
+  disk.hidden = '';
+  disk.code = 'EACCES';
   rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -89,6 +113,7 @@ describe('시작 때 데이터 폴더 옮기기', () => {
     writeFileSync(join(base, 'SingletonLock'), '');
     writeFileSync(join(base, CONFIG_FILE), '{}');
     writeFileSync(join(base, 'ai-keys.json'), '{}');
+    writeFileSync(join(base, 'ai-keys.json.tmp'), '{}');
     const to = join(tmp, 'moved');
     const r = resolveDataDir(base, { updateChannel: 'stable', pendingDataDir: to });
     expect(r.error).toBeUndefined();
@@ -99,6 +124,7 @@ describe('시작 때 데이터 폴더 옮기기', () => {
     expect(existsSync(join(to, 'SingletonLock'))).toBe(false);
     expect(existsSync(join(to, CONFIG_FILE))).toBe(false);
     expect(existsSync(join(to, 'ai-keys.json'))).toBe(false);
+    expect(existsSync(join(to, 'ai-keys.json.tmp'))).toBe(false); // 쓰다 꺼지면 남는다(D456)
     expect(existsSync(join(to, DATA_MARKER))).toBe(true);
     expect(existsSync(join(base, 'IndexedDB', 'db.ldb'))).toBe(true);
   });
@@ -167,13 +193,28 @@ describe('옮기다 실패한 폴더(D286)', () => {
 });
 
 describe('읽을 수 없는 폴더(D415)', () => {
-  it.each(['일반 파일', '읽을 권한 없음'])('%s: 원래 폴더로 켜고 예약을 지운다', (kind) => {
-    const to = join(tmp, 'locked');
-    if (kind === '일반 파일') writeFileSync(to, 'x');
-    else {
+  const kinds: Record<string, (to: string) => void> = {
+    '일반 파일': (to) => writeFileSync(to, 'x'),
+    '읽을 권한 없음': (to) => {
       mkdirSync(to);
       disk.denied = to;
-    }
+    },
+    '표식은 있지만 목록을 읽을 수 없음': (to) => {
+      mkdirSync(to);
+      writeFileSync(join(to, DATA_MARKER), '');
+      disk.denied = to;
+    },
+    '있는지 볼 권한 없음(EACCES)': (to) => void (disk.hidden = to),
+    '있는지 볼 권한 없음(EPERM)': (to) => {
+      disk.hidden = to;
+      disk.code = 'EPERM';
+    },
+    // Windows에서는 권한 없이 만들 수 있는 정션이 된다
+    '깨진 링크': (to) => symlinkSync(join(tmp, 'gone'), to, 'junction'),
+  };
+  it.each(Object.keys(kinds))('%s: 원래 폴더로 켜고 예약을 지운다', (kind) => {
+    const to = join(tmp, 'locked');
+    kinds[kind]!(to);
     expect(checkDataTarget(to, base)).toBe('unreadable');
     const r = resolveDataDir(base, { updateChannel: 'stable', pendingDataDir: to });
     expect(r).toMatchObject({
@@ -184,6 +225,14 @@ describe('읽을 수 없는 폴더(D415)', () => {
     });
     expect(r.config).not.toHaveProperty('pendingDataDir');
     expect(r.error).toContain('unreadable');
+  });
+
+  it('읽을 수 있는 폴더를 가리키는 링크는 그대로 쓴다', () => {
+    const real = join(tmp, 'real');
+    mkdirSync(real);
+    const to = join(tmp, 'link');
+    symlinkSync(real, to, 'junction');
+    expect(checkDataTarget(to, base)).toBe('ok');
   });
 });
 

@@ -1,4 +1,13 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { AI_KEYS_FILE } from './ai/keys.ts';
 import { CONFIG_FILE, type DesktopConfig } from './config.ts';
@@ -21,6 +30,7 @@ const SKIP = new Set([
   'SingletonCookie',
   CONFIG_FILE,
   AI_KEYS_FILE,
+  `${AI_KEYS_FILE}.tmp`,
   DATA_MARKER,
   MOVING_MARKER,
 ]);
@@ -38,15 +48,23 @@ export function checkDataTarget(target: string, current: string): DataTargetChec
   if (!isAbsolute(target)) return 'not-absolute';
   if (resolve(target) === resolve(current)) return 'same';
   if (inside(current, target) || inside(target, current)) return 'nested';
-  if (!existsSync(target)) return 'ok';
-  if (existsSync(join(target, MOVING_MARKER))) return 'incomplete';
-  if (existsSync(join(target, DATA_MARKER))) return 'ok';
+  // existsSync는 권한이 없거나 링크가 깨졌을 때도 없다고 답한다. 정말 없을 때만 새로 만든다.
   try {
-    return readdirSync(target).length === 0 ? 'ok' : 'not-empty';
+    lstatSync(target);
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'ok' : 'unreadable';
+  }
+  let names: string[];
+  try {
+    if (!statSync(target).isDirectory()) return 'unreadable';
+    names = readdirSync(target);
   } catch {
-    // 권한이 없거나 폴더가 아니다. 시작할 때 던지면 예약이 남아 켤 때마다 꺼진다.
+    // 권한이 없거나 깨진 링크다. 시작할 때 던지면 예약이 남아 켤 때마다 꺼진다.
     return 'unreadable';
   }
+  if (names.includes(MOVING_MARKER)) return 'incomplete';
+  if (names.includes(DATA_MARKER) || names.length === 0) return 'ok';
+  return 'not-empty';
 }
 
 export interface MoveFailure {
