@@ -1887,6 +1887,40 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
     expect(S.ptSpent.value).toBe(false);
   });
 
+  it('고른 뒤 Pt가 가려졌으면 그동안 바뀐 선택을 몰라, 가리기 전의 값을 남을 값으로 쓰지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(45);
+    g.pt(); // 가린 채 100을 풀어 145가 남게 샀다
+    g.buy('외장 탱크');
+    g.pt(45); // 푼 것을 다시 골랐다
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    // 산 뒤에 가려져도 같다
+    g.pt();
+    g.buy('직선 가속');
+    g.pt(45);
+    expect(now().skillPt).toBe(305);
+    g.open('training-hud');
+    g.hud(145);
+    expect(now().skillPt).toBe(145);
+  });
+
+  it('가려졌어도 사기 전에 다시 읽었으면 그 값을 쓴다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(45);
+    g.pt();
+    g.pt(145);
+    g.buy('외장 탱크');
+    g.pt(); // 산 뒤에 가려진 것은 상관없다
+    g.pt(145);
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
   it('새로 사면 앞에 산 것의 남을 값으로 막지 않는다', async () => {
     const g = await start();
     g.open('training-skills');
@@ -2570,7 +2604,8 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
         }),
       event: (key: string, title: string) =>
         onEvent({ type: 'training-event', at: 0, key, title, choices: ['가', '나'] }),
-      press: (selected: string) =>
+      /** director = 그 훈련에 있던 이사장의 게이지 */
+      press: (selected: string, director?: readonly [bond: number, band: string]) =>
         onEvent({
           type: 'training-menu',
           at: 0,
@@ -2579,6 +2614,11 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
           gains: [20, 0, 9, 0, 0],
           skillPt: 5,
           failRate: 0,
+          ...(director && {
+            partners: [
+              { type: 'none', npc: 'director', bond: director[0], band: director[1], hint: null },
+            ],
+          }),
         }),
       start: (key: string) =>
         onEvent({
@@ -2770,6 +2810,67 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
     await S.openSession(first);
     expect(S.state.value.ended).toBe(true);
     expect(titles()).toEqual(['앞 육성의 이벤트', '앞 육성의 마지막 이벤트']);
+    S.stopLive();
+  });
+
+  it('같은 턴의 같은 훈련에서 본 이사장의 게이지도 다시 연결한 뒤의 것만, 읽은 차례 그대로 옮긴다', async () => {
+    const { directorBond } = await import('@uma/domain/training-advice');
+    const [green, blue] = [[64, 'green'] as const, [40, 'blue'] as const];
+    const OCT = '주니어급 10월 후반';
+    const bond = () => directorBond(S.state.value.menus);
+    const seen = () => S.state.value.menus[20]!.find((r) => r.selected === 'speed')?.director;
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    let c = await connect();
+    c.hud('h1', OCT, OLD);
+    c.press('speed', green);
+    c.stay(0);
+    expect(bond()).toBe('met');
+    S.stopLive();
+    c = await connect();
+    c.hud('h1', OCT, OLD);
+    for (const gauge of [green, blue, green]) {
+      c.press('speed', gauge);
+      c.stay(0);
+    }
+    expect(bond()).toBeNull();
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(seen()?.map((g) => g.bond)).toEqual([64, 40, 64]));
+    expect(bond()).toBeNull();
+    const second = S.activeId.value!;
+    await S.openSession(first);
+    expect(seen()?.map((g) => g.bond)).toEqual([64]);
+    expect(bond()).toBe('met');
+    await S.openSession(second);
+    expect(bond()).toBeNull();
+    S.stopLive();
+  });
+
+  it('다시 연결한 뒤에 본 게이지가 앞과 같아도 옮긴다. [되돌리기]하면 모두 앞 기록에 붙는다', async () => {
+    const { directorBond } = await import('@uma/domain/training-advice');
+    const OCT = '주니어급 10월 후반';
+    const bond = () => directorBond(S.state.value.menus);
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    let c = await connect();
+    c.hud('h1', OCT, OLD);
+    c.press('speed', [64, 'green']);
+    c.stay(0);
+    S.stopLive();
+    c = await connect();
+    c.hud('h1', OCT, OLD);
+    c.press('speed', [64, 'green']);
+    c.stay(0);
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(bond()).toBe('met'));
+    c.press('speed', [40, 'blue']);
+    c.stay(0);
+    expect(bond()).toBeNull();
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(bond()).toBeNull();
     S.stopLive();
   });
 

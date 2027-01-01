@@ -45,4 +45,47 @@ describe('산 뒤의 스킬 Pt', () => {
     expect(pts(read).at(-1)).toEqual([235, false]);
     expect(pts(hud(read, 2, 240, 0)).at(-1)).toEqual([240, true]);
   });
+  describe('데뷔 전에는 남은 턴을 못 읽으면 값이 오른 것으로 다음 턴을 짐작한다', () => {
+    const before = (log: Log, key: string, x: { left: number | null; pt: number; agree: number }) =>
+      add(log, key, {
+        kind: 'hud',
+        dateText: '주니어급 데뷔 이전',
+        turnsLeft: x.left,
+        stats: [130, 110, 120, 90, 100],
+        skillPt: x.pt,
+        moodText: null,
+        energy: 80,
+        agree: { stats: [2, 2, 2, 2, 2], skillPt: x.agree },
+      });
+    const turns = (log: Log) => replay(log, {}).turns.map((t) => [t.turn, t.skillPt]);
+    const first = learned(before([], 'h0', { left: 6, pt: 305, agree: 2 }), 205);
+    const [[turn]] = turns(first) as [[number, number]];
+    it('가려져 나온 사기 전의 값은 오른 것이 아니다', () => {
+      const same = before(first, 'h1', { left: null, pt: 305, agree: 0 });
+      expect(turns(same)).toEqual([[turn, 205]]);
+      // 다음 턴을 읽으면 바로 이어진다
+      const next = before(same, 'h2', { left: 5, pt: 305, agree: 0 });
+      expect(turns(next)).toEqual([
+        [turn, 205],
+        [turn + 1, 205],
+      ]);
+    });
+    it('새로 읽어 올랐으면 전처럼 다음 턴이다', () => {
+      expect(turns(before(first, 'h1', { left: null, pt: 235, agree: 1 }))).toEqual([
+        [turn, 205],
+        [turn + 1, 235],
+      ]);
+    });
+    it('그 턴의 Pt를 사용자가 고쳤어도 그렇다', () => {
+      const edited = add(before([], 'h0', { left: 6, pt: 305, agree: 2 }), 'm', {
+        kind: 'set-turn',
+        turn,
+        skillPt: 210,
+      });
+      // 고친 값은 그 기록보다 뒤에 온다: 산 뒤의 값을 적은 기록은 새 key다
+      const body = { ...hudWithSkillPt(edited, 205)!.body };
+      const log = before(add(edited, 'h1', body), 'h2', { left: null, pt: 305, agree: 0 });
+      expect(turns(log)).toEqual([[turn, 210]]);
+    });
+  });
 });

@@ -1,12 +1,7 @@
 /** 아키카와 이사장의 우정(B10a): 눌러 본 훈련의 얼굴 → 기록 → 시니어 4월 조건을 채웠는지 */
 import { describe, expect, it } from 'vitest';
 import type { TrainingPartner } from '@uma/schema/capture';
-import {
-  withMenuRead,
-  withoutOldGauges,
-  type DirectorGauge,
-  type MenuGains,
-} from '../training/index.ts';
+import { withMenuRead, type DirectorGauge, type MenuGains } from '../training/index.ts';
 import { directorBond } from './index.ts';
 
 const read = (x: Partial<MenuGains> = {}): MenuGains => ({
@@ -59,13 +54,6 @@ describe('눌러 본 훈련의 기록에 이사장의 게이지를 남긴다', (
     for (let i = 0; i < 20; i++)
       log = note(log, face({ npc: 'director', bond: 60 + (i % 3), band: 'green' })) ?? log;
     expect(log[0]!.director!.length).toBeLessThanOrEqual(6);
-  });
-  it('다시 연결한 뒤의 것만 가려낸다', () => {
-    const was = note([], face({ npc: 'director', bond: 64, band: 'green' }))!;
-    const now = note(was, face({ npc: 'director', bond: 20, band: 'blue' }))!;
-    expect(withoutOldGauges(now[0]!, was).director).toEqual([{ bond: 20, band: 'blue' }]);
-    expect(withoutOldGauges(now[0]!, now)).toEqual(read());
-    expect(withoutOldGauges(now[0]!, [])).toEqual(now[0]);
   });
 });
 

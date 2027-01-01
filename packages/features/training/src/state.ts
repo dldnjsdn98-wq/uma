@@ -38,7 +38,6 @@ import {
   resumedAsOther,
   settlesRun,
   withMenuRead,
-  withoutOldGauges,
   withoutUnread,
   isAuto,
   isLaterTurn,
@@ -489,6 +488,8 @@ export function recordMenu(
   turn: number | null,
 ): void {
   if (turn === null || turn === UNKNOWN_TURN) return;
+  const late = resumedHere()?.menus;
+  if (late) late[turn] = withMenuRead(late[turn] ?? [], read) ?? late[turn]!;
   const reads = withMenuRead(state.value.menus[turn] ?? [], read);
   if (reads) append({ kind: 'menu', turn, reads }, `menu:${turn}`);
 }
@@ -834,6 +835,8 @@ let resumed: {
   log: readonly TrainingEntry[];
   checked: boolean;
   links: string[];
+  /** 그 뒤에 눌러 본 훈련(턴마다). 기록은 턴마다 하나라 앞에서 읽은 것과 합쳐지고, 합친 것은 다시 가를 수 없다 */
+  menus: Record<number, readonly MenuGains[]>;
 } | null = null;
 /** 얼굴을 본 연결. 멈췄다 이으면 다른 연결로 친다: 그사이 다른 육성으로 바뀌었을 수 있다 */
 let faceConn = '';
@@ -849,7 +852,7 @@ function markResumed(): void {
   const s = state.value;
   resumed =
     activeId.value && s.turns.length && !s.ended
-      ? { session: activeId.value, log: activeLog.value, checked: false, links: [] }
+      ? { session: activeId.value, log: activeLog.value, checked: false, links: [], menus: {} }
       : null;
 }
 /** 다시 연결한 뒤에 적은 것: 앞 기록에 둘 것(stay)과 지금 하는 육성의 것(mine) */
@@ -859,14 +862,9 @@ function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) 
   const last = replay(from.log, {}).turns.at(-1)?.turn ?? 0;
   const late = log.flatMap((e) => {
     if (!before.has(id(e))) return [e];
-    // 턴마다 하나뿐인 훈련 기록은 앞의 것에 더해진다: 더해진 것만 고른다
-    const was = e.kind === 'menu' && from.log.find((x) => x.key === e.key);
-    if (e.kind !== 'menu' || !was || was.kind !== 'menu') return [];
-    const old = new Set(was.reads.map((x) => JSON.stringify(x)));
-    const reads = e.reads
-      .filter((x) => !old.has(JSON.stringify(x)))
-      .map((x) => withoutOldGauges(x, was.reads));
-    return reads.length ? [{ ...e, reads }] : [];
+    // 턴마다 하나뿐인 훈련 기록은 앞의 것에 더해진다: 그 뒤에 읽은 것만 고른다
+    const reads = e.kind === 'menu' ? from.menus[e.turn] : undefined;
+    return e.kind === 'menu' && reads ? [{ ...e, reads }] : [];
   });
   // 앞 기록을 끝냈거나 그 기록의 턴을 고친 것은 앞 기록의 것이다
   const keys = new Set(from.log.map((e) => e.key));
@@ -1238,12 +1236,14 @@ export async function startLive(source: FrameSource): Promise<void> {
   };
   /** 스킬 화면에서 산 뒤의 스킬 Pt. 누구의 화면인지는 프레임을 다 읽은 뒤에 안다(D375) */
   const learnedPt = learnedPtWatch(() => `${activeId.value} ${faceConn}`);
-  let ptRead: number | null = null;
+  /** 이 프레임의 스킬 화면에서 읽은 값. null = 못 읽음, 없음 = 읽은 것이 바뀌지 않았거나 스킬 화면이 아님 */
+  let ptRead: number | null | undefined;
   const settlePt = () => {
     const read = ptRead;
-    ptRead = null;
+    ptRead = undefined;
     if (otherRunner.value) return learnedPt.clear();
-    if (read == null) return;
+    if (read === undefined) return;
+    if (read === null) return learnedPt.unread();
     // 다시 연결하고 육성 메인에서 같은 육성인지 견주기 전이면 남의 화면일 수 있다: 적지 않아도 메인에서 Pt를 읽는다
     const ready = !undecided() && !state.value.ended && resumedHere()?.checked !== false;
     const pt = learnedPt.read(read, ready);

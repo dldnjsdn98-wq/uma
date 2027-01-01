@@ -44,6 +44,10 @@ export function learnedPtWatch(link: () => string) {
       top = left;
       last = null;
     },
+    /** 스킬 화면인데 값을 못 읽었다. 그동안 고른 것이 바뀌었을 수 있어, 앞에서 읽은 값을 남을 값으로 쓰지 않는다 */
+    unread() {
+      last = null;
+    },
     /** 읽은 값을 받아, 기록에 새로 적을 값이 있으면 돌려준다. ready = 지금 기록에 적어도 된다 */
     read(pt: number, ready: boolean): number | null {
       follow();

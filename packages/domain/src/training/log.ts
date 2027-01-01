@@ -184,14 +184,6 @@ function joinGauges(
   const at = (g: DirectorGauge) => (x: DirectorGauge) => sameGauge(x, g);
   return all.filter((g, i) => i === all.findIndex(at(g)) || i === all.findLastIndex(at(g)));
 }
-/** 앞의 기록(`before`)에서 이어진 게이지를 뺀 것 */
-export function withoutOldGauges(read: MenuGains, before: readonly MenuGains[]): MenuGains {
-  const { director, ...rest } = read;
-  const old = before.find((r) => r.selected === read.selected)?.director ?? [];
-  const from = old.findIndex((g, i) => !sameGauge(g, director?.[i]));
-  const late = director?.slice(from < 0 ? old.length : from) ?? [];
-  return late.length ? { ...rest, director: late } : rest;
-}
 
 /**
  * 그 턴에 눌러 본 훈련에 하나를 더한다. 같은 훈련을 다시 읽었는데 이번에 못 읽은 칸이 있으면 앞에서 읽은 값을 둔다.
