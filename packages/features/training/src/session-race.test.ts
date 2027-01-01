@@ -569,6 +569,81 @@ describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 �
       await settle();
       expect(events()).toEqual(['e2']);
     });
+
+    it('바꾼 새 소스도 저장 전에 끝나면 새 소스의 것만 적는다', async () => {
+      const { on, done } = await resume();
+      on(event('e1'));
+      done();
+      const now = await connect('video');
+      now(event('e2'));
+      await end();
+      expect(events()).toEqual(['e2']);
+    });
+
+    /** 지금부터 ms 뒤에 받은 것으로 한다 */
+    const later = (ms: number, run: () => void) => {
+      const t = vi.spyOn(Date, 'now').mockReturnValue(start + ms);
+      run();
+      t.mockRestore();
+    };
+    let start = 0;
+    beforeEach(() => void (start = Date.now() + 1000));
+
+    it('다른 육성의 화면이 이어졌으면 가른다: 본 시간은 받은 때로 센다', async () => {
+      const { on, done } = await resume();
+      const other = NEW.map((v) => v - 40);
+      later(0, () => {
+        on(event('e1'));
+        on(hud('h4', 9, other));
+        done();
+      });
+      later(3000, () => done());
+      await end();
+      await vi.waitFor(() => expect(turns()).toEqual([3]));
+      await settle();
+      expect(S.activeLog.value.find((e) => e.kind === 'event')?.at).toBe(start);
+      await S.openSession(S.rolledFrom.value!);
+      expect(turns()).toEqual([1, 2]);
+    });
+
+    it('다른 육성의 화면이 잠깐이었으면 가르지 않는다', async () => {
+      const { on, done } = await resume();
+      later(0, () =>
+        on(
+          hud(
+            'h4',
+            9,
+            NEW.map((v) => v - 40),
+          ),
+        ),
+      );
+      later(0, () => done());
+      later(1000, () => done());
+      await end();
+      await settle();
+      expect(turns()).toEqual([1, 2]);
+    });
+
+    it('시작 화면 뒤에 육성 화면이 이어졌으면 들고 있던 덱을 버린다', async () => {
+      const { on, done } = await resume();
+      const trainee = [{ id: '107702', score: 0.85, count: 40 }];
+      later(0, () => {
+        on({
+          type: 'training-start',
+          at: 0,
+          key: 's1',
+          trainee,
+          supports: [[], [], [], [], [], []],
+          parents: [[], []],
+        });
+        done('training-start');
+        done();
+      });
+      later(1000, () => done());
+      later(3000, () => done());
+      await end();
+      expect(S.settings.value.value.nextDeck).toBeNull();
+    });
   });
 
   it('넘어가는 사이에 읽은 것도 멈추기 전과 이은 뒤를 가른다', async () => {

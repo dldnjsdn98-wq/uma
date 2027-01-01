@@ -873,6 +873,8 @@ function newLink(conn: string): void {
 }
 /** 새 육성의 기록을 여는 사이에 이었다. 연 뒤에 새 연결을 시작하고, 그동안 읽은 것은 그다음에 차례로 본다(`afterRollover`) */
 let relinking = false;
+/** 마지막으로 연결한 것. 끝난 뒤에도 남는다 */
+let lastConn = '';
 function startLink(conn: string, again: boolean): void {
   startFrameWatch(again);
   if (!rollover) return newLink(conn);
@@ -880,7 +882,7 @@ function startLink(conn: string, again: boolean): void {
   void rollover.then(() => {
     relinking = false;
     // 새 소스로 바꿨다
-    if (live.value && live.value.conn !== conn) return;
+    if (conn !== lastConn) return;
     // 그사이 또 멈췄으면 프레임은 다시 이을 때부터 지켜본다. 끝났으면 이미 읽은 것만 견준다
     if (paused.value || !live.value) newLink(conn);
     else startLink(conn, again);
@@ -1045,8 +1047,8 @@ export async function undoRollover(): Promise<void> {
   if (activeId.value === prev && cur && cur !== prev) await removeSession(cur);
 }
 
-const keepAfterEnd = (key: string, body: TrainingEntryBody) => {
-  readAfterEnd = [...readAfterEnd, { key, body, at: Date.now() }].slice(-READ_AFTER_END_MAX);
+const keepAfterEnd = (key: string, body: TrainingEntryBody, at: number) => {
+  readAfterEnd = [...readAfterEnd, { key, body, at }].slice(-READ_AFTER_END_MAX);
 };
 function dropAfterEnd(): void {
   readAfterEnd = [];
@@ -1106,20 +1108,23 @@ export async function startLive(source: FrameSource): Promise<void> {
     }),
   );
   const connected = () => live.value?.source === source;
-  /** 미뤄 둔 것을 보는 중이다 */
-  let catchingUp = false;
-  /** 기록에 적어도 된다. 미뤄 둔 것은 그사이 연결이 끝났어도 적고, 새 소스로 바꿨으면 버린다 */
-  const accepts = () => connected() || (catchingUp && !live.value);
+  /** 미뤄 둔 것을 보는 중이면 그것을 받은 때 */
+  let receivedAt: number | null = null;
+  /** 지금 보는 것을 받은 때. 얼마나 이어졌는지는 이것으로 센다 */
+  const readAt = () => receivedAt ?? Date.now();
+  /** 기록에 적어도 된다. 미뤄 둔 것은 그사이 연결이 끝났어도 적고, 새 소스로 바꿨으면 그 소스가 끝났어도 버린다 */
+  const accepts = () => connected() || (receivedAt !== null && !live.value && conn === lastConn);
   /** 새 연결을 시작하기를 기다린다(`startLink`): run을 그다음으로 미뤘으면 true. 새 기록을 열지 못했고 always가 아니면 버린다 */
   const afterRollover = (run: () => void, always = true): boolean => {
     if (!rollover || !relinking) return false;
+    const at = readAt();
     void rollover.then((kept) => {
       if (!kept && !always) return;
-      catchingUp = true;
+      receivedAt = at;
       try {
         run();
       } finally {
-        catchingUp = false;
+        receivedAt = null;
       }
     });
     return true;
@@ -1220,13 +1225,14 @@ export async function startLive(source: FrameSource): Promise<void> {
     // 끝낸 기록의 것이 아니고, 시작 화면을 봤으면 그 뒤에 읽은 것만 옮긴다(`takeEarly`)
     split &&= !state.value.ended && !startSeen();
     const prev = activeId.value;
+    const at = readAt();
     if (diagOn.value) debugLog('UmaCapture session new-run');
     const opened = () => {
       // 저장이 끝나기 전에도 늦은 프레임이 온다
       if (inFlight.from?.has(prev)) inFlight.from.add(activeId.value);
       const moved = nextSeq(activeLog.value) - 1;
       if (prev) splitFaces(prev, activeId.value!, split ? (resumed?.links ?? []) : []);
-      for (const x of xs) append(x.body, `${conn}:${x.key}`);
+      for (const x of xs) append(x.body, `${conn}:${x.key}`, at);
       splitOff = split ? { from: prev!, to: activeId.value!, moved } : null;
       resumed = null;
     };
@@ -1274,6 +1280,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   });
   /** 읽은 것 하나를 기록에 적는다(어느 기록인지, 새 육성인지 여기서 정한다) */
   const take = (x: { key: string; body: TrainingEntryBody }) => {
+    const at = readAt();
     if (isHud(x)) {
       owner.left();
       hudAt = hudTurn(x.body);
@@ -1284,7 +1291,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     if (x.body.kind === 'deck-seen') noteStart(`${conn}:${x.key}`, faceConn);
     // 새 세션을 여는 중이면 그 뒤에 이어 적는다
     if (rollover) {
-      void rollover.then((kept) => kept && append(x.body, `${conn}:${x.key}`));
+      void rollover.then((kept) => kept && append(x.body, `${conn}:${x.key}`, at));
       return;
     }
     const waiting = state.value.ended;
@@ -1294,7 +1301,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (x.body.kind === 'deck-seen' && !old) {
         holdDeck(null);
         rollOver([x]);
-      } else if (x.body.kind !== 'deck-seen') keepAfterEnd(`${conn}:${x.key}`, x.body);
+      } else if (x.body.kind !== 'deck-seen') keepAfterEnd(`${conn}:${x.key}`, x.body, at);
       return;
     }
     if (x.body.kind === 'deck-seen' && state.value.turns.length) {
@@ -1302,7 +1309,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       backAt = null;
       holdDeck({
         key,
-        at: Date.now(),
+        at,
         from: activeId.value!,
         // 같은 화면을 다시 읽은 것이면 처음 본 자리 그대로
         after:
@@ -1325,9 +1332,9 @@ export async function startLive(source: FrameSource): Promise<void> {
         const seen = newRunEvidence(state.value, x.body, startSeen());
         if (seen !== 'unsure')
           seenAfterEnd = seen === 'yes' ? { ...x, key: `${conn}:${x.key}` } : null;
-        keepAfterEnd(`${conn}:${x.key}`, x.body);
+        keepAfterEnd(`${conn}:${x.key}`, x.body, at);
       }
-      const to = watch.hud(x, Date.now());
+      const to = watch.hud(x, at);
       if (to === 'hold') {
         // 다시 연결하고 턴보다 먼저 받은 훈련이다: 앞 기록의 턴으로 알고 있다
         const from = resumedHere();
@@ -1347,7 +1354,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       const from = resumedHere();
       if (from && !from.checked) from.checked = settlesRun(resumedState(from), x.body);
     }
-    append(x.body, `${conn}:${x.key}`);
+    append(x.body, `${conn}:${x.key}`, at);
     if (isHud(x) && menus.length) settleMenus();
     if (isHud(x)) writeEarly();
     if (diagOn.value) {
@@ -1380,7 +1387,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     const learned = resumedHere()?.learned;
     const earlier = learned?.get(hud.key);
     learned?.set(hud.key, pt);
-    append(hud.body, hud.key);
+    append(hud.body, hud.key, readAt());
     owner.wrote({
       ...hud,
       undo: () => {
@@ -1427,14 +1434,14 @@ export async function startLive(source: FrameSource): Promise<void> {
     keepWatching(source);
     followSession();
     if (accepts() && !held() && !rollover) {
-      const x = watch.frame(info.kind === 'training-hud', Date.now());
+      const x = watch.frame(info.kind === 'training-hud', readAt());
       if (x) rollOver(x);
     }
     const on = trainingCover(info, profiles, readingFrom());
     if (accepts() && !held()) {
       // 시작을 취소하고 돌아왔는데 값이 그대로면 HUD 사건이 오지 않는다. 메인이 가리지 않은 채 이어지면 하던 육성이다
       if (!startSeen() || watch.waiting() || info.kind !== 'training-hud' || on) backAt = null;
-      else if (Date.now() - (backAt ??= Date.now()) >= NEW_RUN_STILL_MS) holdDeck(null);
+      else if (readAt() - (backAt ??= readAt()) >= NEW_RUN_STILL_MS) holdDeck(null);
     }
     if (connected()) {
       watchFrame(info.kind, on);
@@ -1561,6 +1568,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   });
   batch(() => {
     live.value = { source, pipeline, conn, keeper, inFlight };
+    lastConn = conn;
     paused.value = false;
     ended.value = null;
     frames.value = 0;
