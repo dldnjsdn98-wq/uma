@@ -543,6 +543,49 @@ describe('보이고 숨는 때', () => {
       scenarios.value = [];
     }
   });
+  it('무인도 건설 계획 카드는 덱의 편성만 보이고, 새 계획의 발전 Pt를 읽으면 숨는다(B11)', async () => {
+    const guides = await import('@uma/feature-guides/selectors');
+    const list = guides.scenarioGimmicks as unknown as Signal<unknown>;
+    const data = await import('../data.ts');
+    const { gimmickNow } = await import('../overlay-state.ts');
+    const { mergeGimmicks, EMPTY_GIMMICK_EDITS } = await import('@uma/domain/guides');
+    const { items } = (await import('../../../../data/generated/scenarios.json')).default;
+    const file = await import('../../../../data/generated/guides/scenario-gimmicks.json');
+    const types = ['speed', 'speed', 'power', 'power', 'wit', 'friend'];
+    data.scenarios.value = items as unknown as typeof data.scenarios.value;
+    data.catalog.value = {
+      card: () => undefined,
+      support: (id: string) => ({ type: types[Number(id)], hintSkills: [], eventSkills: [] }),
+    } as never;
+    list.value = mergeGimmicks(file.default.items as never, EMPTY_GIMMICK_EDITS);
+    const cards = () =>
+      gimmickNow.value.filter((c) => c.key === 'mujinto/plan-4').map((c) => [c.deck, c.choices]);
+    const own = ['스피드 2·파워 2 덱', ['파워·근성 4(본능), 스피드 3(본능)']];
+    const plan = { left: null, goal: null, done: true, raceGain: null };
+    try {
+      S.editDeck({ scenario: 'mujinto', supports: ['0', '1', '2', '3', '4', '5'] });
+      // 평가회 턴에 읽은 것은 지난 계획이다
+      readHud({ dateText: '클래식급 6월 후반', islandMain: plan }, 1);
+      expect(cards()).toEqual([own]);
+      readHud({ dateText: '클래식급 7월 전반' }, 2);
+      expect(cards()).toEqual([own]);
+      const next = { left: 300, goal: 'ticket', done: false, raceGain: null };
+      readHud({ dateText: '클래식급 7월 전반', islandMain: next }, 3);
+      expect(cards()).toEqual([]);
+      // 한 장이라도 모르면 모두 보인다
+      readHud({ dateText: '클래식급 7월 전반' }, 4);
+      readHud({ dateText: '클래식급 6월 후반' }, 5);
+      S.editDeck({ supports: ['0', '1', '2', '3', '4', null] });
+      for (const [deck, choices] of cards()) {
+        expect(deck).toBeUndefined();
+        expect(choices).toHaveLength(2);
+      }
+    } finally {
+      list.value = null;
+      data.catalog.value = null;
+      data.scenarios.value = [];
+    }
+  });
   it('프레임 순서: 덮음 → 보임, 이벤트 → 다시 덮음 → 숨음, HUD를 읽으면 → 보임', () => {
     const frames = (n: number, ...f: Parameters<typeof watchFrame>) => {
       for (let i = 0; i < n; i++) watchFrame(...f);

@@ -211,7 +211,7 @@ export const advice = {
   training: {
     friendship: (c: number | null) => (c != null && c > 1 ? `우정 훈련 ${c}명` : '우정 훈련'),
     bond: (c: number, more: boolean) => `우정 쌓을 서포트 ${c}명${more ? ' 이상' : ''}`,
-    plan: (turns: number) => `평가회까지 ${turns}턴`,
+    plan: (turns: number) => (turns ? `평가회까지 ${turns}턴` : '이번 턴 뒤 평가회'),
     fail: (rate: number | null) => (rate == null ? '실패율 모름' : `실패 ${rate}%`),
     /** 실패율로 문장을 맺는다 */
     failEnd: (rate: number | null) => (rate == null ? '실패율을 못 읽었어요' : `실패 ${rate}%예요`),
@@ -374,8 +374,12 @@ export const advice = {
       return [stat, ...(pt == null ? [] : [`+${pt}`]), ...rest.map((x) => `(${x})`)].join(' ');
     },
     gains: (list: readonly string[]) => `발전 Pt ${list.join(', ')}`,
-    done: '계획 달성',
-    evalTurns: (t: number) => `평가회까지 ${t}턴`,
+    /** 지금 남은 양이 훈련마다 같을 때: 한 번만 적는다 */
+    left: (goal: 'ticket' | 'plan', pt: number, list: readonly string[]) =>
+      `${goal === 'ticket' ? '특훈권까지' : '완성까지'} 발전 Pt ${n(pt)}: ${list.join(', ')}`,
+    done: '건설 계획 달성',
+    /** 평가회 턴(0)은 그 턴의 행동을 마친 뒤에 평가한다 */
+    evalTurns: (t: number) => (t ? `평가회까지 ${t}턴` : '이번 턴 뒤 평가회'),
     fills: (stats: string) => `건설 계획을 이번에 채우는 훈련: ${stats}`,
     pace: {
       short: '눌러 본 훈련으로는 남은 턴 안에 건설 계획을 채우기 어려움',

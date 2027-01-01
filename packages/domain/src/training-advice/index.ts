@@ -20,6 +20,7 @@ export { litTrainings, markComparison, pressedFacts } from './trainings.ts';
 export { comingPt } from './fixed.ts';
 export { raceAllowed } from './race.ts';
 export { goalFans, knownFans, type KnownFans } from './fans.ts';
+export { buildPlanChosen, islandLeft } from './scenarios/island.ts';
 export { scenarioPlan, specialReady, STYLED_SCENARIOS, type ScenarioPlan } from './scenario.ts';
 export {
   BOND_LAST_TURN,

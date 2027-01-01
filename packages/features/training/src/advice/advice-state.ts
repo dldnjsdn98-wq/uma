@@ -176,7 +176,7 @@ export const compareNow = computed(() => {
 /** 시나리오의 값(3단계). 비교를 껐거나 하나만 눌러 봤어도 보인다 */
 export const scenarioNow = computed(() =>
   adviceInput.value?.turn && !adviceOff.value.has('scenario')
-    ? scenarioPlan(menuReads.value)
+    ? scenarioPlan(menuReads.value, adviceInput.value.turn)
     : null,
 );
 

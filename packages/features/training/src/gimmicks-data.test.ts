@@ -115,3 +115,70 @@ describe('기본 기믹 데이터 → 턴 기준 카드', () => {
     );
   });
 });
+
+describe('무인도 건설 계획(B11)', () => {
+  const BALANCED = ['speed', 'stamina', 'power', 'guts', 'wit', 'friend'] as const;
+  const SP2 = ['speed', 'speed', 'power', 'power', 'wit', 'friend'] as const;
+  const NO_STAMINA = ['speed', 'speed', 'power', 'wit', 'wit', 'friend'] as const;
+  type At = Parameters<typeof gimmickCards>[1];
+  const plans = (turn: number, x: Partial<At> = {}, items = merged) =>
+    gimmickCards(items, { scenarioId: 'mujinto', turn, ...x }).filter((c) =>
+      c.key.startsWith('mujinto/plan-'),
+    );
+  const START = [2, 12, 24, 36, 48];
+
+  it('덱을 알면 그 덱의 편성만 보인다. 조건은 편성의 글이 아니라 따로 적는다', () => {
+    for (const turn of START) {
+      const [own] = plans(turn, { deckTypes: SP2 });
+      expect(own!.deck).toBe('스피드 2·파워 2 덱');
+      expect(own!.choices).toHaveLength(1);
+      const [base] = plans(turn, { deckTypes: BALANCED });
+      expect(base!.deck).toBeUndefined();
+      for (const c of [...own!.choices, ...base!.choices]) expect(c).not.toContain('덱');
+    }
+  });
+  it('스태미나 카드가 없는 덱에는 계획 2, 3에서 그 자리에 파워라고 더한다', () => {
+    const less = (turn: number) =>
+      plans(turn, { deckTypes: NO_STAMINA })[0]!.choices.filter((c) => c.includes('스태미나 카드'));
+    expect(START.map((t) => less(t).length)).toEqual([0, 1, 1, 0, 0]);
+  });
+  it('덱을 모르면 지금처럼 모두 보인다', () => {
+    for (const turn of START) {
+      const g = merged.find((x) => x.key === plans(turn)[0]!.key)!;
+      expect(plans(turn, { deckTypes: null })[0]!.choices).toEqual(g.choices);
+      expect(plans(turn)[0]!.choices).toEqual(g.choices);
+    }
+  });
+  it('이미 골랐으면 그 카드만 숨는다', () => {
+    for (const turn of START) {
+      expect(plans(turn + 1)).toHaveLength(1);
+      expect(plans(turn + 1, { planChosen: true })).toEqual([]);
+    }
+    const at = (planChosen: boolean) =>
+      gimmickCards(merged, { scenarioId: 'mujinto', turn: 36, planChosen }).map((c) => c.key);
+    expect(at(true)).toEqual(at(false).filter((k) => !k.startsWith('mujinto/plan-')));
+    expect(at(true)).toContain('mujinto/classic-camp-ticket');
+  });
+  it('사용자가 고친 편성은 줄이지 않는다', () => {
+    const g = gimmicks.find((x) => x.scenarioId === 'mujinto' && x.id === 'plan-3')!;
+    const edited = mergeGimmicks(gimmicks, {
+      edits: {
+        'mujinto/plan-3': {
+          choices: [...g.choices, '내 편성'].map((text) => ({ text, hidden: false })),
+          reason: null,
+          memo: '',
+          base: { choices: [...g.choices], reason: g.reason },
+        },
+      },
+      added: [],
+    });
+    expect(plans(24, { deckTypes: SP2 }, edited)[0]!.choices).toEqual([...g.choices, '내 편성']);
+  });
+  it('다른 시나리오의 카드는 덱이나 계획 때문에 바뀌지 않는다', () => {
+    for (const { id } of scenarios.filter((s) => s.id !== 'mujinto'))
+      for (let turn = 1; turn <= 78; turn++)
+        expect(
+          gimmickCards(merged, { scenarioId: id, turn, deckTypes: SP2, planChosen: true }),
+        ).toEqual(gimmickCards(merged, { scenarioId: id, turn }));
+  });
+});

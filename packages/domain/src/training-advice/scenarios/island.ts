@@ -26,6 +26,7 @@ import {
 import type {
   Advice,
   AdviceInput,
+  AdviceTurn,
   FixedEvent,
   ScenarioStyle,
   TrainingMenuRead,
@@ -83,7 +84,26 @@ export interface IslandPlan {
   evalTurns: number | null;
 }
 
-export function islandPlan(menus: readonly TrainingMenuRead[]): IslandPlan | null {
+/** 계획을 평가하는 턴. 그 턴의 행동까지 마친 뒤에 평가회가 온다 */
+const isEvalTurn = (turn: number) => turn !== END_TURN && FIXED.some((e) => e.turn === turn);
+
+/**
+ * @param turn 주면 메인에서 읽은 달성과 평가회 턴을 함께 본다. 평가회 턴에는 남은 턴이 화면에 없다: 0으로 둔다
+ */
+export function islandPlan(
+  menus: readonly TrainingMenuRead[],
+  turn?: Pick<AdviceTurn, 'turn' | 'islandMain'> | null,
+): IslandPlan | null {
+  const plan = readPlan(menus);
+  if (!plan || !turn) return plan;
+  return {
+    ...plan,
+    done: plan.done || !!turn.islandMain?.done,
+    evalTurns: isEvalTurn(turn.turn) ? 0 : plan.evalTurns,
+  };
+}
+
+function readPlan(menus: readonly TrainingMenuRead[]): IslandPlan | null {
   const reads = menus.flatMap((r) => (r.island ? [{ stat: r.selected, ...r.island }] : []));
   const gains = reads.flatMap(({ stat, gain, left, goal = null }) =>
     gain != null || (left === 0 && goal) ? [{ stat, gain, left, goal }] : [],
@@ -95,6 +115,37 @@ export function islandPlan(menus: readonly TrainingMenuRead[]): IslandPlan | nul
   return gains.length || done || evalTurns != null
     ? { kind: 'island', gains, done, evalTurns }
     : null;
+}
+
+/**
+ * 새 건설 계획을 이미 골랐는지: 발전 Pt가 보이면 계획이 있다. 평가회 턴에 보이는 것은 지난 계획이다. [실황] 47편에서 다음 계획의 발전 Pt는
+ * 평가회 바로 다음 턴(첫 계획은 3턴)에 보인다
+ */
+export function buildPlanChosen(
+  turn: Pick<AdviceTurn, 'turn' | 'islandMain'> | null,
+  menus: readonly TrainingMenuRead[],
+): boolean {
+  if (!turn || isEvalTurn(turn.turn)) return false;
+  return [turn.islandMain, ...menus.map((r) => r.island)].some(
+    (x) => !!x && (x.goal != null || x.left != null || !!x.done),
+  );
+}
+
+/** 지금 goal까지 남은 발전 Pt. 둘 이상 눌러 봤고, 어느 훈련으로 세어도 같을 때만 안다 */
+export function islandLeft(
+  gains: readonly IslandGain[],
+): { pt: number; goal: 'ticket' | 'plan' } | null {
+  const goal = gains[0]?.goal;
+  if (gains.length < 2 || !goal) return null;
+  const sums = new Set<number>();
+  for (const g of gains) {
+    if (g.goal !== goal || g.gain == null || g.left == null) return null;
+    if (g.left > 0) sums.add(g.gain + g.left);
+  }
+  const [pt] = sums;
+  // 이번에 닿는 훈련(0)은 얼마나 넘는지 모른다
+  if (sums.size !== 1 || gains.some((g) => g.left === 0 && g.gain! < pt!)) return null;
+  return { pt: pt!, goal };
 }
 
 /** 눌러 본 훈련 가운데 가장 많이 오르는 양으로 매 턴 지을 때 goal까지 걸리는 턴. 모르면 null */
@@ -109,16 +160,19 @@ function turnsTo(goal: 'ticket' | 'plan', { gains }: IslandPlan): number | null 
 
 /**
  * 평가회 전에 계획을 채울 여유가 없음. 몇 턴 전부터라는 수는 근거가 없어, 화면의 값으로 걸리는 턴을 세어 견준다. 완성까지
- * 남은 양을 모르면 특훈권까지로 견준다: 완성은 그보다 멀어서, 특훈권까지도 빠듯하면 계획은 더 빠듯하다
+ * 남은 양을 모르면 특훈권까지로 견준다: 완성은 그보다 멀어서, 특훈권까지도 빠듯하면 계획은 더 빠듯하다.
+ * 평가회 턴에는 이번에 채우는 훈련이 있을 때만 말한다: 채우지 못하면 할 수 있는 것이 없다
  */
 export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-plan' }> | null => {
-  const plan = i.turn ? islandPlan(i.menus ?? []) : null;
+  const plan = i.turn ? islandPlan(i.menus ?? [], i.turn) : null;
   if (!plan || plan.done || plan.evalTurns == null) return null;
+  const last = plan.evalTurns === 0;
   const toPlan = turnsTo('plan', plan);
   const need = toPlan ?? turnsTo('ticket', plan);
   if (need == null || need < plan.evalTurns) return null;
   const fills = plan.gains.filter((g) => g.goal === 'plan' && g.left === 0).map((g) => g.stat);
-  const pace = need > plan.evalTurns ? 'short' : toPlan != null ? 'exact' : 'ticket';
+  if (last && !fills.length) return null;
+  const pace = !last && need > plan.evalTurns ? 'short' : toPlan != null ? 'exact' : 'ticket';
   return { kind: 'island-plan', evalTurns: plan.evalTurns, fills, pace };
 };
 

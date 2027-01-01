@@ -613,6 +613,16 @@ describe('기믹 시점 공략(TRN-08)', () => {
     expect(container.querySelector('ol, a')).toBeNull();
   });
 
+  it('지금 덱의 편성이면 어느 덱인지 카드 머리에 적는다(B11)', () => {
+    const [card] = gimmickCards(items, { scenarioId: 'mujinto', turn: 25 });
+    const cards = [{ ...card!, deck: '스피드 2·파워 2 덱' }];
+    const { container, unmount } = render(<GimmickCards cards={cards} />);
+    expect(container.querySelector('.training-gimmick__head')!.textContent).toContain(
+      '스피드 2·파워 2 덱',
+    );
+    unmount();
+  });
+
   it('오버레이에 카드: 첫 추천이 앞, 이유는 ⓘ, 원문 링크', () => {
     const cards = gimmickCards(items, { scenarioId: 'mujinto', turn: 26 });
     const snap = overlaySnapshot({
