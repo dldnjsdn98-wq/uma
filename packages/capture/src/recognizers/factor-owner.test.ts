@@ -205,25 +205,34 @@ describe('게임의 초상이 도감 그림과 달라 조금만 맞는 카드(D4
   };
   const weak = (id: string, count = 10) => ({ id, count });
 
-  it('같은 카드 하나만 거듭 맞으면 그 카드로 안다', async () => {
+  it('같은 카드 하나만 거듭 맞으면 추정으로만 적는다. 확실한 카드로는 내지 않는다', async () => {
     const got = await revealed(() => [weak(B.card)]);
-    expect(got.get('근성')).toMatchObject({ role: 'self', cardId: B.card });
+    expect(got.get('근성')).toMatchObject({ role: 'self', cardId: null, guessId: B.card });
     expect(got.get('스피드')).toMatchObject({ role: 'self', cardId: A.card });
     expect(got.get('근성')!.id).not.toBe(got.get('스피드')!.id);
   });
 
   it('한 번뿐이거나, 읽을 때마다 다르거나, 다른 카드도 비슷하게 맞으면 모름이다', async () => {
-    const cardOf = async (hits: Uma['hits'], frames?: number) =>
-      (await revealed(hits, frames)).get('근성')!.cardId;
-    expect(await cardOf(() => [weak(B.card)], 1)).toBeNull();
-    expect(await cardOf((n) => [weak(`10000${n}`)])).toBeNull();
-    expect(await cardOf(() => [weak(B.card, 12), weak(A.card, 9)])).toBeNull();
-    expect(await cardOf(() => [])).toBeNull();
+    const unknown = async (hits: Uma['hits'], frames?: number) => {
+      const owner = (await revealed(hits, frames)).get('근성')!;
+      expect(owner.cardId).toBeNull();
+      expect(owner).not.toHaveProperty('guessId');
+    };
+    await unknown(() => [weak(B.card)], 1);
+    await unknown((n) => [weak(`10000${n}`)]);
+    await unknown(() => [weak(B.card, 12), weak(A.card, 9)]);
+    await unknown(() => []);
+  });
+
+  it('사이에 다른 카드가 한 번 끼어도, 세 번 가운데 두 번 나온 카드다', async () => {
+    const got = await revealed((n) => [weak(n === 1 ? '999901' : B.card)]);
+    expect(got.get('근성')).toMatchObject({ cardId: null, guessId: B.card });
   });
 
   it('뚜렷이 맞는 카드가 나오면 그것을 쓴다', async () => {
     const got = await revealed((n) => [n < 2 ? weak('999901') : { id: B.card, count: 80 }]);
     expect(got.get('근성')!.cardId).toBe(B.card);
+    expect(got.get('근성')).not.toHaveProperty('guessId');
   });
 
   it('세 번 못 알아본 초상도 가렸다가 다시 보이면 다시 본다', async () => {

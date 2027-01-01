@@ -21,7 +21,7 @@ import {
   summary,
   viewing,
 } from './live-state.ts';
-import { catalog } from './catalog.ts';
+import { personName } from './catalog.ts';
 import { ownFactors } from './live-review.ts';
 import { savedEpoch, undoable } from './live-saved.ts';
 import { rerollPick, rerollStatus } from './reroll-state.ts';
@@ -60,9 +60,8 @@ const own = computed<LiveOwn | null>(() => {
   const people = x?.ready || !done.length ? (x?.people ?? []) : done;
   // 여럿이면 마지막으로 본 본인을 앞세우고 나머지는 수로 알린다(D467)
   const lead = people.find((p) => p.person === viewing.value) ?? people.at(-1);
-  const name = (lead?.cardId && catalog.value?.byId.cards.get(lead.cardId)?.label) || null;
   return {
-    name,
+    name: personName(lead),
     ...(people.length > 1 && { others: people.length - 1 }),
     ready: x?.ready ?? 0,
     check: x?.check ?? 0,

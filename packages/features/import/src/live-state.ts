@@ -350,7 +350,7 @@ export function onEvent(e: RecognitionEvent): void {
   }
   live.value = applyEvent(live.value, e);
   if (e.type !== 'factor' || !e.owner) return;
-  const { role, id, self, cardId } = e.owner;
+  const { role, id, self, cardId, guessId } = e.owner;
   if (role === 'ancestor') {
     // 모르던 줄이 겹친 줄로 계승 근원의 목록에 모두 이어졌으면 더 물을 것이 없다(D494)
     if (lost.value && !hasRows(live.value, lostId)) lost.value = false;
@@ -358,7 +358,7 @@ export function onEvent(e: RecognitionEvent): void {
   }
   // 이름이 가려 별만 보인 줄로는 알리지도, 알린 것을 거두지도 않는다
   if (!e.name) return;
-  const unknown = role === 'unknown' && !self && !cardId;
+  const unknown = role === 'unknown' && !self && !cardId && !guessId;
   viewing.value = self ?? id;
   lost.value = unknown;
   lostId = unknown ? id : null;

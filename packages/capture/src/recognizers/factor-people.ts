@@ -32,7 +32,7 @@ export interface FactorSegment {
   id: number;
   /** 화면 위쪽 초상으로 알아본 본인의 카드 */
   owner: string | null;
-  /** 초상과 비슷해 보이는 카드(D494). 이름을 보일 때만 쓴다: 의상이 틀릴 수 있어 사람을 잇거나 가르지 않는다 */
+  /** 초상과 비슷해 보이는 카드(D494). 의상이 틀릴 수 있어 사람을 잇거나 가르지 않는다 */
   guess?: string | null;
   /** 이 구간에서 본 위쪽 초상의 번호(다른 초상이면 다른 수). 못 봤으면 null: 그사이 다른 개체를 열었을 수 있다(D492) */
   portrait: number | null;
@@ -46,6 +46,8 @@ export interface FactorPerson {
   id: string;
   role: 'self' | 'ancestor' | 'unknown';
   cardId: string | null;
+  /** cardId를 모를 때, 초상과 비슷해 보이는 카드 */
+  guessId?: string;
   /** 모르는 줄을 읽을 때 열려 있던 본인 */
   self?: string;
 }
@@ -196,39 +198,6 @@ function absorb(k: Known, p: Part, shift: number): void {
   if (cardId && !k.person.cardId) k.person = { ...k.person, cardId };
 }
 
-interface Placed {
-  part: Part;
-  to: Known;
-  shift: number;
-}
-
-/**
- * 이름이 모두 가려 별만 보인 줄의 자리(D494). 바로 아래 사람의 목록이 다른 구간에 이어졌고, 거기서 그 위에 있던 사람의 끝줄들과
- * 별이 어긋나지 않으면 그 줄을 다시 본 것이다. 이미 아는 칸에만 놓으므로 그 사람에게 새로 더해지는 것은 없다
- */
-function tailOf(placed: readonly Placed[], parts: readonly Part[], p: Part): Placed | null {
-  if (p.length === null || [...p.cells.values()].some((c) => c.name)) return null;
-  const follows = (a: Part, b: Part | undefined) => b?.segment === a.segment;
-  const placeOf = (x: Part) => placed.find((y) => y.part === x);
-  const next = parts[parts.indexOf(p) + 1];
-  const below = next && follows(p, next) ? placeOf(next)?.to : undefined;
-  const above = new Map<Known, number>();
-  parts.forEach((x, i) => {
-    const after = parts[i + 1];
-    const to = x !== p && follows(x, after) && placeOf(after!)?.to === below && placeOf(x)?.to;
-    if (below && to && to.length !== null) above.set(to, to.length - p.length!);
-  });
-  const [only, ...more] = above;
-  if (!only || more.length) return null;
-  const [to, shift] = only;
-  const known = p.cards.every(({ row, column }) => {
-    const old = to.cells.get(at(row + shift, column));
-    const stars = p.cells.get(at(row, column))?.stars;
-    return !!old?.name && !!stars && old.stars === stars;
-  });
-  return known ? { part: p, to, shift } : null;
-}
-
 /** 그 구간을 볼 때 열려 있던 본인: 앞에서 가장 가까운 본인, 없으면 뒤에서. 초상이 다르면 다른 개체이고, 못 봤으면 모른다 */
 function selfNear(placed: readonly { part: Part; to: Known }[], p: Part): string | undefined {
   const selves = placed
@@ -242,7 +211,7 @@ function selfNear(placed: readonly { part: Part; to: Known }[], p: Part): string
 /** 카드 key → 누구의 몇 번째 줄인지. 사람 id는 처음 본 구간과 첫 줄로 정해, 더 보고 다시 불러도 같다 */
 export function resolvePeople(segments: readonly FactorSegment[]): Map<string, FactorPlace> {
   const known: Known[] = [];
-  const placed: Placed[] = [];
+  const placed: { part: Part; to: Known; shift: number }[] = [];
   const parts = segments.flatMap(partsOf);
   const attach = (p: Part): boolean => {
     const hits = known.flatMap((k) => {
@@ -281,11 +250,6 @@ export function resolvePeople(segments: readonly FactorSegment[]): Map<string, F
   }
   for (const p of rest) {
     if (attach(p)) continue;
-    const tail = tailOf(placed, parts, p);
-    if (tail) {
-      placed.push(tail);
-      continue;
-    }
     add(p, `${p.segment}.u`, 'unknown');
     const k = known.at(-1)!;
     const self = selfNear(placed, p);
@@ -293,7 +257,7 @@ export function resolvePeople(segments: readonly FactorSegment[]): Map<string, F
   }
   for (const k of known)
     if (k.person.role !== 'ancestor' && !k.person.cardId && k.guess)
-      k.person = { ...k.person, cardId: k.guess };
+      k.person = { ...k.person, guessId: k.guess };
 
   const out = new Map<string, FactorPlace>();
   for (const { part, to, shift } of placed)

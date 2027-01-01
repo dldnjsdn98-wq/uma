@@ -11,7 +11,10 @@ export type ImportKind = 'cards' | 'supports';
 
 export interface ImportItem {
   id: string;
+  /** 이름과 의상(칭호) */
   label: string;
+  /** 이름만 */
+  name: string;
   keywords: string[];
 }
 
@@ -26,6 +29,15 @@ export interface ImportCatalog {
 export const catalog = signal<ImportCatalog | null>(null);
 export const catalogError = signal(false);
 let loading: Promise<void> | null = null;
+
+/** 사람의 이름. 비슷해 보이는 카드뿐이면 의상은 틀릴 수 있어 캐릭터 이름만 쓴다(D494) */
+export function personName(
+  p: { cardId: string | null; guessId?: string } | undefined,
+): string | null {
+  const cards = catalog.value?.byId.cards;
+  if (p?.cardId) return cards?.get(p.cardId)?.label ?? null;
+  return (p?.guessId && cards?.get(p.guessId)?.name) || null;
+}
 
 export function loadCatalog(): Promise<void> {
   loading ??= createDataClient({ fetchJson: fetchFromBaseUrl(DATA_BASE) })
@@ -44,6 +56,7 @@ function buildImportCatalog(view: CatalogView): ImportCatalog {
   const cards = view.cards.map((c) => ({
     id: c.id,
     label: c.display.label,
+    name: c.display.name,
     keywords: [
       c.display.name,
       c.display.title,
@@ -57,6 +70,7 @@ function buildImportCatalog(view: CatalogView): ImportCatalog {
     .map((s) => ({
       id: s.id,
       label: s.display.label,
+      name: s.display.name,
       keywords: [s.display.name, s.display.title].filter(Boolean),
     }));
   return {

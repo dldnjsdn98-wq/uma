@@ -10,6 +10,8 @@ export interface SavedIndividual {
   /** FactorOwner.id. 사람을 나누지 못했으면 null */
   person: string | null;
   cardId: string | null;
+  /** cardId를 모를 때, 비슷해 보이는 카드. 버블에 이름을 보일 때만 쓴다 */
+  guessId?: string;
   /** 앞의 모습일 때의 이름(되돌릴 때 쓴다). 모르면 없음 */
   name?: string;
   factors: FactorEntryOut[];

@@ -635,6 +635,35 @@ describe('이어서 저장하고 되돌리기', () => {
     ownerHidden.value = false;
   });
 
+  it('추정한 카드는 이름만 보이고 저장하지 않는다. 의상이 틀릴 수 있다(D494)', async () => {
+    catalog.value = {
+      byId: {
+        cards: new Map([
+          ['c0', { id: 'c0', label: '사쿠라 바쿠신 오 [의상]', name: '사쿠라 바쿠신 오' }],
+        ]),
+      },
+    } as unknown as typeof catalog.value;
+    resetLive();
+    const see = (key: string, name: string, row: number, card: Partial<FactorOwner>) =>
+      onEvent({
+        ...(events[1] as Extract<RecognitionEvent, { type: 'factor' }>),
+        ...{ key, name, owner: { id: 'A', role: 'self', cardId: null, row, column: 0, ...card } },
+      });
+    see('a', '스피드', 0, { guessId: 'c0' });
+    expect(liveStatus.value.own).toMatchObject({ name: '사쿠라 바쿠신 오', ready: 1 });
+    const r = await applyOwnFactors();
+    expect(store.get(r.individualIds[0]!)).not.toHaveProperty('cardId');
+    expect(liveStatus.value.own).toMatchObject({ name: '사쿠라 바쿠신 오', saved: true });
+    // 이어서 저장해도 마찬가지고, 뚜렷이 알아본 뒤에만 적는다
+    see('b', '파워', 1, { guessId: 'c0' });
+    await applyOwnFactors();
+    expect([...store.values()].map((x) => 'cardId' in x)).toEqual([false]);
+    see('c', '근성', 2, { cardId: 'c0' });
+    await applyOwnFactors();
+    expect([...store.values()]).toMatchObject([{ cardId: 'c0' }]);
+    catalog.value = null;
+  });
+
   it('모르던 줄이 누구의 것인지 정해지면 안내를 거둔다. 이름을 못 읽은 줄로는 알리지 않는다(D494)', () => {
     resetLive();
     const see = (key: string, name: string | null, id: string, role: FactorOwner['role']) =>

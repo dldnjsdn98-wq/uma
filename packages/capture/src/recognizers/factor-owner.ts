@@ -99,10 +99,11 @@ export function createOwnerWatch() {
   let tries = 0;
   let cardId: string | null = null;
   /**
-   * 조금만 맞은 카드와, 그것이 거듭 나왔는지. 게임의 초상이 도감 그림과 다른 카드가 있다(사쿠라 바쿠신 오는 8~14개, D494).
+   * 조금만 맞은 카드들과, 그 가운데 두 번 나온 것. 게임의 초상이 도감 그림과 다른 카드가 있다(사쿠라 바쿠신 오는 8~14개, D494).
    * 자기 그림을 뺀 도감 271장을 대조하면 맞는 것은 모두 같은 캐릭터의 다른 의상이었다: 캐릭터는 맞지만 의상은 틀릴 수 있다
    */
-  let weak: { id: string; again: boolean } | null = null;
+  const weak = new Set<string>();
+  let guess: string | null = null;
   /** 이 프레임에서 초상을 봤는지 */
   let seen = false;
   /** 지금까지 본 초상의 수. 다른 화면에 다녀온 뒤에는 같은 초상도 다시 센다 */
@@ -110,7 +111,8 @@ export function createOwnerWatch() {
   const forget = () => {
     tries = 0;
     cardId = null;
-    weak = null;
+    weak.clear();
+    guess = null;
   };
   return {
     /** 이 프레임의 초상으로 아는 카드(모르면 null). 가려서 초상을 못 봤으면 undefined: 앞 개체의 것일 수 있다(D405) */
@@ -119,7 +121,7 @@ export function createOwnerWatch() {
     },
     /** 이 프레임의 초상과 비슷해 보이는 카드. 이름을 보일 때만 쓰고, 같은 사람인지 가르는 데는 쓰지 않는다 */
     get guess(): string | null {
-      return seen && !cardId && weak?.again ? weak.id : null;
+      return seen && !cardId ? guess : null;
     },
     /** 이 프레임에서 본 초상의 번호. 못 봤으면 null */
     get portrait(): number | null {
@@ -157,7 +159,8 @@ export function createOwnerWatch() {
         const read = await readPortrait(frame, ctx, r, MATCH_WIDTHS[tries % MATCH_WIDTHS.length]);
         tries++;
         if (read?.sure) cardId = read.id;
-        else if (read && !weak?.again) weak = { id: read.id, again: weak?.id === read.id };
+        else if (read && weak.has(read.id)) guess ??= read.id;
+        else if (read) weak.add(read.id);
       }
       return changed;
     },

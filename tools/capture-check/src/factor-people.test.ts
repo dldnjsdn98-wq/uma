@@ -296,7 +296,7 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
       expect(got.filter((f) => f.owner!.role === 'unknown')).toEqual([]);
     }, 120_000);
 
-    it('한 번에 여러 줄 내려 구간이 끊기고 본인의 끝줄은 이름이 가려도, 모르는 줄이 남지 않는다(D494)', async () => {
+    it('한 번에 여러 줄 내려 구간이 끊기고 본인의 끝줄은 이름이 가리면, 그 두 칸만 모르는 줄이고 앞 사람에게 붙이지 않는다(D494)', async () => {
       const got = await covering(
         under(0.5),
         [0, 180, 360, JOIN].map(scrolled),
@@ -307,9 +307,12 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
       // 본인의 끝줄: 이름이 가려 별만 읽혔다
       expect(tail.map((f) => [f.name, f.stars !== null])).toEqual(Array(2).fill([null, true]));
       expect(new Set(tail.map((f) => `${f.owner!.role} ${f.owner!.row}`))).toEqual(
-        new Set([`self ${SELF.length / 2 - 1}`]),
+        new Set(['unknown 0']),
       );
-      expect(last.length).toBeGreaterThan(tail.length);
+      // 아래 부모의 줄은 이름으로 이어진다
+      const parent = got.find((f) => f.key.includes(':s1:') && f.owner!.role === 'ancestor');
+      const rest = last.filter((f) => f.owner!.role === 'ancestor');
+      expect(new Set(rest.map((f) => f.owner!.id))).toEqual(new Set([parent!.owner!.id]));
     }, 120_000);
   });
 

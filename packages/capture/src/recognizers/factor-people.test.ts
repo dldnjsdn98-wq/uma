@@ -166,54 +166,33 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
     ]);
   });
 
-  it('비슷해 보이는 카드(guess)는 이름으로만 쓰고, 사람을 잇거나 가르는 데 쓰지 않는다(D494)', () => {
+  it('비슷해 보이는 카드는 따로 적고, 사람을 잇거나 가르는 데 쓰지 않는다(D494)', () => {
     const guess = (id: number, portrait: number | null, o: Partial<FactorSegment> = {}) =>
       seen(id, 0, 5, { owner: null, guess: '104101', portrait, ...o });
-    expect(summary([guess(1, 1)])).toEqual([['self', '104101', 5]]);
+    const cardsOf = (...segments: FactorSegment[]) =>
+      [...new Set([...resolvePeople(segments).values()].map((x) => x.person))].map((p) => [
+        p.role,
+        p.cardId,
+        p.guessId,
+      ]);
+    expect(cardsOf(guess(1, 1))).toEqual([['self', null, '104101']]);
     // 이름을 못 읽은 다른 초상: 같은 카드로 보여도 한 사람으로 합치지 않는다
     const blank = seen(2, 0, 5).cards.map((c) => ({ ...c, name: null }));
-    expect(summary([guess(1, 1), guess(2, 2, { cards: blank })])).toHaveLength(2);
-    // 뚜렷이 알아본 카드가 있으면 그것이 먼저다
-    expect(summary([guess(1, 1), seen(2, 3, 8)])).toEqual([['self', '111601', 8]]);
-    expect(summary([seen(3, 6, 9, { owner: null, guess: '104101' })])).toEqual([
-      ['unknown', '104101', 3],
+    expect(cardsOf(guess(1, 1), guess(2, 2, { cards: blank }))).toHaveLength(2);
+    // 뚜렷이 알아본 카드가 있으면 추정은 적지 않는다
+    expect(cardsOf(guess(1, 1), seen(2, 3, 8))).toEqual([['self', '111601', undefined]]);
+    expect(cardsOf(seen(3, 6, 9, { owner: null, guess: '104101' }))).toEqual([
+      ['unknown', null, '104101'],
     ]);
   });
 
-  describe('이름은 가리고 별만 보인 줄(D494)', () => {
-    /** 8~13줄을 가린 채 본 구간. 부모의 첫 줄 위에 있는 본인의 줄은 이름이 가렸다 */
-    const hidden = (change: (c: SeenCard) => Partial<SeenCard> = () => ({})): FactorSegment => {
-      const s = seen(2, 8, 14, { owner: null, portrait: null });
-      return {
-        ...s,
-        cards: s.cards.map((c) => (c.y < 2 * PITCH ? { ...c, name: null, ...change(c) } : c)),
-      };
-    };
-
-    it('바로 아래 부모의 목록이 이어지면, 앞에서 본 같은 자리의 줄로 본다', () => {
-      expect(summary([seen(1, 0, 16), hidden()])).toEqual([
-        ['self', '111601', 10],
-        ['ancestor', '110001', 6],
-      ]);
-      const got = resolvePeople([seen(1, 0, 16), hidden()]).get('s2:8:1')!;
-      expect(got).toMatchObject({ row: 8, column: 1, person: { id: '1.0' } });
-    });
-
-    it('별이 다르거나, 이름이 하나라도 읽혔거나, 앞에서 못 본 줄이면 모름이다', () => {
-      const unknown = (segments: FactorSegment[]) =>
-        summary(segments).filter(([role]) => role === 'unknown');
-      const all = seen(1, 0, 16);
-      expect(unknown([all, hidden((c) => ({ stars: (c.stars! % 3) + 1 }))])).toHaveLength(1);
-      // 부모가 같은 다른 사람의 줄일 수 있다
-      expect(
-        unknown([all, hidden((c) => (c.column ? {} : { name: '딴 사람의 인자' }))]),
-      ).toHaveLength(1);
-      const gap = { ...all, cards: all.cards.filter((c) => c.key !== 's1:9:1') };
-      expect(unknown([gap, hidden()])).toHaveLength(1);
-      // 부모의 목록이 이어지지 않으면 그 위도 모른다
-      const other = hidden();
-      const cards = other.cards.map((c) => ({ ...c, name: c.name && `딴판 ${c.key}` }));
-      expect(unknown([all, { ...other, cards }])).toHaveLength(1);
-    });
+  it('이름은 가리고 별만 보인 줄은, 아래 부모의 목록이 이어져도 앞 사람의 칸에 넣지 않는다(D494)', () => {
+    // 부모가 같고 끝줄의 별까지 같은 다른 사람일 수 있다
+    const s = seen(2, 8, 14, { owner: null, portrait: null });
+    const cards = s.cards.map((c) => (c.y < 2 * PITCH ? { ...c, name: null } : c));
+    const got = resolvePeople([seen(1, 0, 16), { ...s, cards }]);
+    for (const key of ['s2:8:0', 's2:8:1', 's2:9:0', 's2:9:1'])
+      expect(got.get(key)!.person).toMatchObject({ id: '2.u', role: 'unknown', cardId: null });
+    expect(got.get('s2:10:0')!.person).toBe(got.get('s1:10:0')!.person);
   });
 });

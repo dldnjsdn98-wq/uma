@@ -2,7 +2,7 @@
 import { assetUrl } from '@uma/assets';
 import { ASSET_BASE } from '@uma/runtime';
 import { Badge, Button, HelpIcon, ImageCard, Switch } from '@uma/ui';
-import { catalog } from './catalog.ts';
+import { personName } from './catalog.ts';
 import { includePerson, isIncluded, isShown, type FactorGroup } from './live-review.ts';
 import { FactorRowView } from './LiveRows.tsx';
 import { live } from './live-state.ts';
@@ -14,7 +14,7 @@ export function FactorGroupView({ group }: { group: FactorGroup }) {
   const { id, role, cardId, rows } = group;
   const included = isIncluded(live.value, rows[0]!.owner);
   const include = (on: boolean) => (live.value = includePerson(live.value, id, on));
-  const card = cardId ? (catalog.value?.byId.cards.get(cardId)?.label ?? cardId) : null;
+  const card = personName(group) ?? cardId;
   const open = isShown(live.value, rows[0]!.owner);
   return (
     <section aria-label={card ?? text[role]}>
