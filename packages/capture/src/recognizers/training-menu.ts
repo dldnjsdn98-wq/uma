@@ -432,7 +432,7 @@ function createSpecialWatch() {
 function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
   return {
     ...(sameFaces(a.partners, b.partners) && {
-      partners: b.partners!.map(({ face, ...p }, i) => {
+      partners: b.partners!.map(({ face, npc, ...p }, i) => {
         const was = a.partners![i]!;
         const steady = p.bond === was.bond;
         // 나타나는 중인 얼굴은 두 프레임이 다르다
@@ -440,6 +440,7 @@ function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
         return {
           ...p,
           ...(still && { face }),
+          ...(npc && npc === was.npc && { npc }),
           bond: steady ? p.bond : null,
           band: steady ? p.band : null,
           hint: seenMark(was.hint, p.hint),
@@ -472,9 +473,11 @@ const filled = <T extends object>(before: T | undefined, now: T): T =>
       ) as T)
     : now;
 
-const faceOf = (before: TrainingPartner, now: TrainingPartner) => {
+/** 누구의 얼굴인지에 대한 칸. 한 번 알면 그 훈련을 고른 동안 둔다 */
+const whoOf = (before: TrainingPartner, now: TrainingPartner) => {
   const face = before.face ?? now.face;
-  return face ? { face } : {};
+  const npc = before.npc ?? now.npc;
+  return { ...(face && { face }), ...(npc && { npc }) };
 };
 
 /** 같은 훈련을 고른 동안 확인한 선택 칸을 모은다 */
@@ -484,7 +487,7 @@ function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
     : sameFaces(before.partners, now.partners)
       ? now.partners.map((p, i) => ({
           // 서명은 프레임마다 조금씩 달라 처음 것을 둔다: 같은 값을 다시 내지 않게
-          ...filled(before.partners![i]!, { ...p, ...faceOf(before.partners![i]!, p) }),
+          ...filled(before.partners![i]!, { ...p, ...whoOf(before.partners![i]!, p) }),
           hint: seenMark(before.partners![i]!.hint, p.hint),
         }))
       : now.partners;
@@ -538,7 +541,9 @@ function extrasLine({
     xs?.map((v) => (v === null ? 'n' : v ? '1' : '0')).join('') ?? '-';
   const n = (v: number | string | boolean | null | undefined) =>
     v === null || v === undefined ? 'n' : typeof v === 'boolean' ? (v ? 1 : 0) : v;
-  const faces = partners?.map((p) => `${n(p.type)}/${n(p.band)}/${n(p.bond)}/${n(p.friendship)}`);
+  const faces = partners?.map(
+    (p) => `${p.npc ?? n(p.type)}/${n(p.band)}/${n(p.bond)}/${n(p.friendship)}`,
+  );
   const isle = island
     ? `gain=${n(island.gain)} left=${n(island.left)} goal=${n(island.goal)} done=${n(island.done)} eval=${n(island.evalTurns)}`
     : 'island=-';

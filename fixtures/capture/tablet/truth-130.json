@@ -446,6 +446,7 @@
       "partners": [
         {
           "type": "none",
+          "npc": "director",
           "band": "blue",
           "bond": 18,
           "hint": false,
