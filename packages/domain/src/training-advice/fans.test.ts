@@ -212,7 +212,7 @@ describe('레이스 추천', () => {
         fanGoals: [{ turn: 40, fans }],
       });
       const c = [pick, alt].find((x) => x?.kind === 'race');
-      return c?.kind === 'race' ? c.milestone : null;
+      return c?.kind === 'race' && c.why === 'fans' ? c.milestone : null;
     };
     const april = { turn: 55, fans: 70_000 };
     for (const id of ['grand-live', 'mecha', 'uaf', 'daihoshoku']) {
