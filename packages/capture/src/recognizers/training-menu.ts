@@ -428,11 +428,11 @@ function createSpecialWatch() {
   };
 }
 
-/** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형이 다르면 나타나는 중이다. 우정 테두리는 따로 센다(watchRing) */
+/** 이어진 두 프레임에서 같은 것만 남긴다. 얼굴 수나 유형, 인물이 다르면 나타나는 중이다. 우정 테두리는 따로 센다(watchRing) */
 function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
   return {
     ...(sameFaces(a.partners, b.partners) && {
-      partners: b.partners!.map(({ face, npc, ...p }, i) => {
+      partners: b.partners!.map(({ face, ...p }, i) => {
         const was = a.partners![i]!;
         const steady = p.bond === was.bond;
         // 나타나는 중인 얼굴은 두 프레임이 다르다
@@ -440,7 +440,6 @@ function confirmed(a: MenuExtras, b: MenuExtras): MenuExtras {
         return {
           ...p,
           ...(still && { face }),
-          ...(npc && npc === was.npc && { npc }),
           bond: steady ? p.bond : null,
           band: steady ? p.band : null,
           hint: seenMark(was.hint, p.hint),
@@ -473,11 +472,9 @@ const filled = <T extends object>(before: T | undefined, now: T): T =>
       ) as T)
     : now;
 
-/** 누구의 얼굴인지에 대한 칸. 한 번 알면 그 훈련을 고른 동안 둔다 */
-const whoOf = (before: TrainingPartner, now: TrainingPartner) => {
+const faceOf = (before: TrainingPartner, now: TrainingPartner) => {
   const face = before.face ?? now.face;
-  const npc = before.npc ?? now.npc;
-  return { ...(face && { face }), ...(npc && { npc }) };
+  return face ? { face } : {};
 };
 
 /** 같은 훈련을 고른 동안 확인한 선택 칸을 모은다 */
@@ -487,7 +484,7 @@ function merged(before: MenuExtras, now: MenuExtras): MenuExtras {
     : sameFaces(before.partners, now.partners)
       ? now.partners.map((p, i) => ({
           // 서명은 프레임마다 조금씩 달라 처음 것을 둔다: 같은 값을 다시 내지 않게
-          ...filled(before.partners![i]!, { ...p, ...whoOf(before.partners![i]!, p) }),
+          ...filled(before.partners![i]!, { ...p, ...faceOf(before.partners![i]!, p) }),
           hint: seenMark(before.partners![i]!.hint, p.hint),
         }))
       : now.partners;

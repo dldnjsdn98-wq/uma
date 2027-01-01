@@ -498,7 +498,15 @@ export function watchRing(
   return ring.misses >= RING_MISSES && at - ring.since >= RING_MISS_MS ? false : null;
 }
 
+/**
+ * 두 번 읽은 것이 같은 얼굴들인지. 이사장으로 알아본 것과 아닌 것은 다른 얼굴로 본다: 덱에 없는 인물은 유형이 모두 같아, 이어
+ * 쓰면 한 인물의 게이지가 다른 인물에게 붙는다
+ */
 export const sameFaces = (
   a?: readonly TrainingPartner[],
   b?: readonly TrainingPartner[],
-): boolean => !!a && !!b && a.length === b.length && b.every((p, i) => p.type === a[i]!.type);
+): boolean =>
+  !!a &&
+  !!b &&
+  a.length === b.length &&
+  b.every((p, i) => p.type === a[i]!.type && p.npc === a[i]!.npc);

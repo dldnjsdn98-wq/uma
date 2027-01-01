@@ -153,20 +153,56 @@ describe('훈련 메뉴의 아키카와 이사장(B10a)', () => {
     expect(Math.abs(director!.bond! - 45)).toBeLessThanOrEqual(6);
   });
 
-  it('한 프레임만 이사장처럼 보이면 아직 이사장이라고 하지 않는다', async () => {
-    // 같은 자리의 덱에 없는 얼굴이 바뀌는 중: 이어진 두 프레임이 같아야 한다
-    const [a] = await frames('tablet_menu130_19.jpg', [PHASES[0]!]);
-    const [b] = await frames('tablet_train_e_stamina.jpg', [PHASES[0]!]);
-    const face = { x0: 590, y0: 180, x1: 715, y1: 275 };
-    const mixed = new Uint8ClampedArray(a!.data);
-    for (let y = face.y0; y < face.y1; y++)
-      mixed.set(
-        b!.data.subarray((y * 720 + face.x0) * 4, (y * 720 + face.x1) * 4),
-        (y * 720 + face.x0) * 4,
-      );
-    const swapped = { ...a!, data: mixed };
-    for (const list of await partnersOf([a!, swapped, a!, a!]))
-      for (const p of list) expect(p).not.toHaveProperty('npc');
-    expect((await partnersOf([a!, swapped, swapped, swapped])).at(-1)![0]!.npc).toBe('director');
+  describe('같은 훈련에서 덱에 없는 얼굴이 바뀔 때', () => {
+    /** 터커 브라인(게이지 20)의 화면과, 그 얼굴만 이사장(게이지 0)으로 바꾼 화면 */
+    async function pair(): Promise<[tucker: RgbaImage, director: RgbaImage]> {
+      const [a] = await frames('tablet_menu130_19.jpg', [PHASES[0]!]);
+      const [b] = await frames('tablet_train_e_stamina.jpg', [PHASES[0]!]);
+      const data = new Uint8ClampedArray(a!.data);
+      for (let y = 170; y < 275; y++)
+        data.set(
+          b!.data.subarray((y * a!.width + 590) * 4, (y * a!.width + 715) * 4),
+          (y * a!.width + 590) * 4,
+        );
+      return [a!, { ...a!, data }];
+    }
+    const DIRECTOR_FACE = { type: 'none', npc: 'director', bond: 0, band: null };
+    /** 얼굴과 게이지가 한 인물의 것인지: 이사장은 0, 터커 브라인은 20쯤의 파랑 */
+    function check([p, ...rest]: TrainingPartner[]) {
+      expect(rest).toEqual([]);
+      if (p!.npc) return expect(p).toMatchObject(DIRECTOR_FACE);
+      expect(p).toMatchObject({ type: 'none', band: 'blue' });
+      expect(Math.abs(p!.bond! - 20)).toBeLessThanOrEqual(6);
+    }
+
+    it('한 프레임만 이사장처럼 보이면 아직 이사장이라고 하지 않는다', async () => {
+      const [a, swapped] = await pair();
+      for (const list of await partnersOf([a, swapped, a, a])) {
+        check(list);
+        expect(list[0]).not.toHaveProperty('npc');
+      }
+    });
+
+    it('터커 브라인 → 이사장: 앞 인물의 게이지가 이사장에 붙지 않는다', async () => {
+      const [a, swapped] = await pair();
+      const lists = await partnersOf([a, a, swapped, swapped]);
+      lists.forEach(check);
+      expect(lists[0]![0]).not.toHaveProperty('npc');
+      expect(lists.at(-1)![0]).toMatchObject(DIRECTOR_FACE);
+    });
+
+    it('이사장 → 터커 브라인: 이사장이라는 것이 새 게이지에 붙지 않는다', async () => {
+      const [a, swapped] = await pair();
+      const lists = await partnersOf([swapped, swapped, a, a]);
+      lists.forEach(check);
+      expect(lists[0]![0]).toMatchObject(DIRECTOR_FACE);
+      expect(lists.at(-1)![0]).not.toHaveProperty('npc');
+    });
+
+    it('이사장이 한 프레임만 다르게 보여도 이사장과 그 게이지를 둔다', async () => {
+      const [a, swapped] = await pair();
+      for (const [p] of await partnersOf([swapped, swapped, a, swapped, swapped]))
+        expect(p).toMatchObject(DIRECTOR_FACE);
+    });
   });
 });
