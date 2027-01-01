@@ -37,7 +37,8 @@ export async function claudeModels(call: AiCall): Promise<AiModel[]> {
     for await (const m of clientOf(call).models.list({ limit: 100 }, { signal: call.signal })) {
       const can = m.capabilities;
       if (m.lifecycle === 'retired') continue;
-      if (can?.structured_outputs.supported && can.effort.low.supported)
+      // 형식에는 늘 있다고 되어 있지만, 일부만 온 모델 하나 때문에 목록 전체를 잃지 않는다
+      if (can?.structured_outputs?.supported && can.effort?.low?.supported)
         out.push({ id: m.id, name: m.display_name });
     }
   } catch (e) {
