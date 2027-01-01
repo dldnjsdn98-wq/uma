@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { loadScreenProfiles } from '@uma/capture';
 import { isOverrideLayout, resolveProfile } from '@uma/vision';
 import { hasKoreanFont, nodeOcr, ROOT } from './harness.ts';
-import { CASES, FOLD, measure, readUnderPanel, TARGETS } from './reframe-read.ts';
+import { CASES, FOLD, measure, original, read, readUnderPanel, TARGETS } from './reframe-read.ts';
 import { p, reframe, TABLET, type Piece, type Screen, type Target } from './reframe.ts';
 
 /** 견줄 때의 폭(px) */
@@ -173,6 +173,14 @@ it('선택지가 다섯이어도 맨 위까지 찾는 범위에 든다: 선택�
       expect(top, `${aspect}`).toBeLessThan(0.5 + (first - 0.5) * k - c0[3] / 2);
     }
   }
+});
+
+it('스킬 화면의 마지막 줄 사건에 Pt가 없으면 앞에서 읽은 Pt를 지운다(B13)', async () => {
+  const image = await original('tablet/tablet_skill132_circle_before.jpg');
+  expect((await read([image])).values.skillPt).toBe(596);
+  const covered = await read([image, image], { occlusions: [[], [[0.7, 0.3, 0.15, 0.06]]] });
+  expect(covered.kind).toBe('training-skills');
+  expect(covered.values.skillPt).toBeNull();
 });
 
 describe.skipIf(!hasKoreanFont)('옮긴 화면을 원본과 같게 읽는다', () => {

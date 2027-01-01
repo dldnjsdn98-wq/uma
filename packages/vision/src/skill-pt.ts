@@ -25,10 +25,49 @@ const EDGE_SLACK = 0.3;
 /** 이웃한 숫자의 오른쪽 끝 사이(digitHeight 대비). 실측 0.70~0.84: 더 벌어지면 가운데 숫자를 잃은 것이다 */
 const PITCH_MAX = 1.1;
 const DIGITS_MAX = 4;
+/**
+ * 맨 앞 숫자의 왼쪽이 빈 바탕인지 보는 기준. 가리지 않은 태블릿 프레임 576장에서 빨강 − 파랑은 13 이하, 밝기는 206~235였다.
+ * 80% 흐려진 숫자도 30쯤 남고, 우리 버블과 패널은 이 밝기 밖이다
+ */
+const BLANK = { orange: 22, dark: 190, light: 245 };
+/** 숫자의 흰 테두리와 번진 색이 닿는 폭(digitHeight 대비). 이만큼은 건너뛴다 */
+const OUTLINE = 0.18;
+/** 바탕이 아닌 점이 이만큼(digitHeight² 대비) 넘어야 흔적이다. 압축 얼룩 몇 점은 넘긴다 */
+const TRACE_MIN = 0.01;
+
+/**
+ * 숫자가 놓이는 줄(top~bottom)에 흐려진 숫자나 덮은 창의 흔적이 있는지. 있으면 자릿수나 획을 잃은 것일 수 있다: 우리 창의
+ * 자리(occlusions)는 늦게 오기도 해서 그림에서도 본다. from열의 왼쪽은 빈 바탕이어야 하고, 숫자 쪽에는 주황이 아닌 어두운 점이
+ * 없어야 한다(가리지 않은 프레임에서 0점)
+ */
+function hasTrace(
+  img: RgbaImage,
+  orange: Int16Array,
+  from: number,
+  top: number,
+  bottom: number,
+  limit: number,
+): boolean {
+  let n = 0;
+  for (let y = top; y <= bottom; y++)
+    for (let x = 0; x < img.width; x++) {
+      const i = y * img.width + x;
+      const light =
+        img.data[i * 4]! * 0.299 + img.data[i * 4 + 1]! * 0.587 + img.data[i * 4 + 2]! * 0.114;
+      const tinted = orange[i]! > BLANK.orange;
+      if (
+        x < from
+          ? tinted || light < BLANK.dark || light > BLANK.light
+          : !tinted && light < BLANK.dark
+      )
+        n++;
+    }
+  return n > limit;
+}
 
 /**
  * 칸에 적힌 Pt. 숫자가 아닌 주황 조각이 섞였거나, 하나라도 본과 또렷이 닮지 않았거나, 맨 끝 숫자가 제자리에 없으면 null이다:
- * 자릿수를 잃은 값을 내지 않는다.
+ * 자릿수를 잃은 값을 내지 않는다. 맨 앞 숫자의 왼쪽에 무언가 남아 있어도 null이다.
  * @param digitHeight 이미지 안에서 숫자 하나의 높이(px)
  * @param right 맨 끝 숫자의 오른쪽 끝(px). 게임은 숫자를 오른쪽에 맞춘다
  */
@@ -55,6 +94,10 @@ export function readSkillPt(img: RgbaImage, digitHeight: number, right: number):
   const ends = marks.map((b) => b.right + 1).sort((a, b) => a - b);
   if (Math.abs(ends.at(-1)! - right * scale) > unit * EDGE_SLACK) return null;
   if (ends.some((x, i) => i > 0 && x - ends[i - 1]! > unit * PITCH_MAX)) return null;
+  const from = Math.min(...marks.map((b) => b.left)) - Math.round(unit * OUTLINE);
+  const top = Math.min(...marks.map((b) => b.top));
+  const bottom = Math.max(...marks.map((b) => b.bottom));
+  if (hasTrace(big, orange, from, top, bottom, unit * unit * TRACE_MIN)) return null;
   const { text, sure } = readDigits(bin);
   // 칸 끝에 닿은 숫자는 readDigits가 빼므로 수가 맞는지 본다. 0으로 시작하는 수는 앞자리를 잃은 것이다
   if (!sure || text.length !== marks.length || !/^(0|[1-9]\d*)$/.test(text)) return null;

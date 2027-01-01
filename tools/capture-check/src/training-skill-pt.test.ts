@@ -197,6 +197,85 @@ describe("스킬 화면의 '현재 스킬 Pt'(B13)", () => {
     }
   });
 
+  describe('앞자리가 흐리거나 덮였는데 occlusions가 아직 오지 않았다', () => {
+    const GREY = [216, 216, 222] as const;
+    type Pixel = (x: number, y: number) => number;
+    /** 자리마다 color를 섞는다. amount = 섞는 비율 */
+    const mixed = (img: RgbaImage, color: readonly number[], amount: Pixel): RgbaImage => {
+      const data = new Uint8ClampedArray(img.data);
+      for (let y = 300; y < 450; y++)
+        for (let x = 450; x < 660; x++) {
+          const a = amount(x, y);
+          const i = (y * WIDTH + x) * 4;
+          for (let c = 0; c < 3; c++) data[i + c] = data[i + c]! * (1 - a) + color[c]! * a;
+        }
+      return { ...img, data };
+    };
+    const box =
+      (x0: number, x1: number, a: number): Pixel =>
+      (x, y) =>
+        x >= x0 && x <= x1 && y >= 360 && y <= 393 ? a : 0;
+    const disc =
+      (cx: number, cy: number, r: number): Pixel =>
+      (x, y) =>
+        Math.hypot(x - cx, y - cy) <= r ? 1 : 0;
+    /** 이어서 낸 사건의 값. 사건은 있어야 한다: 스킬 화면인 줄은 안다 */
+    const values = async (images: readonly RgbaImage[]) => {
+      const got: (number | undefined)[] = [];
+      for (const image of images) {
+        const [e] = await read([{ image }]);
+        expect(e).toBeDefined();
+        got.push(e!.skillPt);
+      }
+      return got;
+    };
+    const none = PHASES.map(() => undefined);
+    const BEFORE = 'tablet_skill132_circle_before.jpg'; // 596
+
+    it.each([0.3, 0.5, 0.7, 0.8])(
+      '596의 첫 자리가 %f만큼 흐려지면 96으로 내지 않는다',
+      async (a) => {
+        const images = (await frames(BEFORE)).map((im) => mixed(im, GREY, box(543, 557, a)));
+        for (const v of await values(images)) expect([undefined, 596]).toContain(v);
+        if (a === 0.5) expect(await values(images)).toEqual(none);
+      },
+    );
+
+    it('40의 첫 자리가 흐려지면 0으로 내지 않는다', async () => {
+      const top = await frames('tablet_skill_top.jpg'); // 401
+      const blank = await frames('tablet_skill_buy_after.jpg'); // 2
+      const made = top.map((im, i) =>
+        withDigits(blank[i]!, [
+          [im, 2],
+          [im, 1],
+        ]),
+      );
+      expect(await values(made)).toEqual(PHASES.map(() => 40));
+      const faded = made.map((im) => mixed(im, GREY, box(558, 572, 0.55)));
+      expect(await values(faded)).toEqual(none);
+    });
+
+    it.each([
+      ['어두운', [24, 32, 30]],
+      ['흰', [255, 255, 255]],
+    ] as const)('%s 버블이 첫 자리를 덮으면 96으로 내지 않는다', async (_, color) => {
+      const images = await frames(BEFORE);
+      expect(await values(images.map((im) => mixed(im, color, disc(532, 376, 26))))).toEqual(none);
+      // 버블이 어디에 걸치든 틀린 값은 없다
+      for (let x = 490; x <= 620; x += 5)
+        for (const y of [340, 358, 376, 394, 412]) {
+          const [v] = await values([mixed(images[0]!, color, disc(x, y, 26))]);
+          expect([undefined, 596], `${x},${y}`).toContain(v);
+        }
+    });
+
+    it('숫자의 획을 가린 작은 점 때문에 188을 138로 내지 않는다', async () => {
+      const images = await frames('tablet_skill132_max.jpg');
+      const dotted = images.map((im) => mixed(im, [24, 32, 30], disc(560, 376, 6)));
+      expect(await values(dotted)).toEqual(none);
+    });
+  });
+
   it('스킬 획득 확인·완료 창에서는 내지 않는다', async () => {
     for (const name of ['skill_buy_confirm', 'skill_buy_done', 'learn143_confirm', 'learn143_done'])
       for (const image of await frames(`tablet_${name}.jpg`))

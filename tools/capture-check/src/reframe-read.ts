@@ -143,7 +143,8 @@ function valuesOf(events: readonly RecognitionEvent[]): Values {
           v[`skill ${letters(e.name)}`] = `Lv ${e.hintLv} ${e.cost}${e.acquired ? ' 획득' : ''}`;
         break;
       case 'training-skill-rows':
-        if (e.skillPt !== undefined) v.skillPt = e.skillPt;
+        // 앞에서 읽었어도 마지막 사건에 없으면 모르는 것이다
+        v.skillPt = e.skillPt ?? null;
         break;
       case 'training-start':
         [e.trainee, ...e.supports, ...e.parents].forEach(
@@ -320,7 +321,7 @@ const names = () =>
     catalog: json('packages/data/generated/factor-catalog.json'),
   }).names());
 
-async function original(file: string): Promise<Image> {
+export async function original(file: string): Promise<Image> {
   const { data, info } = await sharp(path.join(ROOT, 'fixtures/capture', file))
     .resize({ width: 720 })
     .ensureAlpha()
