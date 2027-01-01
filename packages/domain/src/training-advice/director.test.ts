@@ -97,6 +97,41 @@ describe('이사장 우정을 채웠는지', () => {
   });
 });
 
+describe('같은 턴에 여러 훈련을 오가며 본 게이지의 차례', () => {
+  type Seen = [selected: 'speed' | 'power', gauge: DirectorGauge | null, gain?: number];
+  const blue: DirectorGauge = { bond: 40, band: 'blue' };
+  const green: DirectorGauge = { bond: 64, band: 'green' };
+  const turn = (...seen: Seen[]) =>
+    seen.reduce<MenuGains[]>((reads, [selected, gauge, gain = 10]) => {
+      const partners = gauge ? [face({ npc: 'director', ...gauge })] : [];
+      const gains = [gain, 0, 5, 0, 0];
+      return withMenuRead(reads, { ...read({ selected, gains }), partners }) ?? reads;
+    }, []);
+  const bond = (...seen: Seen[]) => directorBond({ 40: turn(...seen) });
+
+  it('앞에서 본 훈련의 상승량만 새로 읽어도 모순이 뒤집히지 않는다', () => {
+    expect(bond(['speed', green], ['power', blue])).toBeNull();
+    expect(bond(['speed', green], ['power', blue], ['speed', null, 12])).toBeNull();
+    expect(bond(['speed', green], ['power', blue], ['speed', null, 12], ['power', null, 9])).toBe(
+      null,
+    );
+  });
+  it('앞에서 본 훈련의 게이지를 새로 읽어도 앞뒤가 바뀌지 않는다', () => {
+    expect(bond(['speed', blue], ['power', green], ['speed', green])).toBe('met');
+    expect(bond(['speed', blue], ['power', green], ['speed', blue])).toBeNull();
+    expect(bond(['speed', blue], ['power', green], ['speed', null, 12])).toBe('met');
+  });
+  it('이미 적은 기록을 옮겨 적어도 차례가 남는다([되돌리기])', () => {
+    const reads = turn(['speed', green], ['power', blue], ['speed', null, 12]);
+    const moved = reads.reduce<MenuGains[]>((all, r) => withMenuRead(all, r) ?? all, []);
+    expect(directorBond({ 40: moved })).toBeNull();
+    expect(moved.map((r) => [r.selected, r.gains[0]])).toEqual([
+      ['power', 10],
+      ['speed', 12],
+    ]);
+  });
+});
+
 describe('채운 것으로 본 뒤에 모자라게 읽힌 게이지(모순)', () => {
   type Seen = [turn: number, bond: number | null, band: TrainingPartner['band']];
   /** 그 턴에 스피드 훈련을 차례로 눌러 본 육성 */

@@ -221,7 +221,8 @@ export function withMenuRead(
     const [now, before] = [friendshipButtons?.[k], was?.friendshipButtons?.[k]];
     return before || (now ?? before ?? null);
   });
-  const known = was?.director ?? [];
+  // 게이지는 그 턴의 모든 훈련을 통틀어 본 차례대로 맨 뒤의 훈련에 모은다. 훈련마다 두면 자리가 바뀔 때 앞뒤도 바뀐다
+  const known = reads.flatMap((r) => r.director ?? []);
   const director = joinGauges(known, [...noted, ...directorOf(partners)]);
   const next: MenuGains = {
     selected,
@@ -238,7 +239,7 @@ export function withMenuRead(
     director === known
   )
     return null;
-  return [...reads.filter((r) => r !== was), next];
+  return [...reads.filter((r) => r !== was).map(({ director: _, ...r }) => r), next];
 }
 
 /** 다음 기록 순번 */

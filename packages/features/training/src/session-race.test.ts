@@ -498,6 +498,79 @@ describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 �
     expect(S.state.value.menus[2]).toHaveLength(1);
   });
 
+  describe.each(WHEN)('%s에 이었고 저장이 끝나기 전에 소스가 끝났을 때', (when) => {
+    const resume = async () => {
+      const g = await begin();
+      if (when === WHEN[1]) await g.opened();
+      pauseAndResume();
+      g.done();
+      return g;
+    };
+    const end = async () => {
+      expect(S.switching()).toBe(true);
+      S.stopLive();
+      await settle();
+    };
+
+    it('이미 읽은 것은 새 기록에 적고, 끝난 연결의 화면은 보이지 않는다', async () => {
+      const { first, on, done } = await resume();
+      on({ type: 'screen', at: 0, kind: 'training-event', profileId: 'p' });
+      on(event('e1'));
+      done('training-event');
+      on(menu);
+      done();
+      on(hud('h4', 9, NEW));
+      done();
+      await end();
+      const second = S.activeId.value!;
+      expect(second).not.toBe(first);
+      expect(events()).toEqual(['e1']);
+      expect(turns()).toEqual([1, 2, 3]);
+      expect(S.state.value.menus[2]).toHaveLength(1);
+      expect([S.live.value, S.screenKind.value, S.frames.value]).toEqual([null, null, 1]);
+      await S.persistNow();
+      const rec = await stored().get(second);
+      expect(rec!.log.some((e) => e.kind === 'event')).toBe(true);
+    });
+
+    it('이미 읽은 산 뒤의 값도 견준 뒤에 적는다', async () => {
+      const { on, done, buy } = await resume();
+      on(hud('h4', 9, NEW));
+      done();
+      buy();
+      await end();
+      expect(turns()).toEqual([1, 2, 3]);
+      expect(skillPt()).toBe(45);
+    });
+
+    it('이미 읽은 것이 다른 육성이면 가른다', async () => {
+      const { on, done } = await resume();
+      const other = NEW.map((v) => v - 40);
+      on(event('e1'));
+      on(hud('h4', 9, other));
+      on(hud('h5', 8, other));
+      done();
+      await end();
+      await vi.waitFor(() => expect(turns()).toEqual([3, 4]));
+      await settle();
+      expect(events()).toEqual(['e1']);
+      await S.openSession(S.rolledFrom.value!);
+      expect(turns()).toEqual([1, 2]);
+      expect(events()).toEqual([]);
+    });
+
+    it('새 소스로 바꿨으면 앞 소스의 것은 버린다', async () => {
+      const { on, done } = await resume();
+      on(event('e1'));
+      done();
+      const now = await connect('video');
+      expect(S.switching()).toBe(true);
+      now(event('e2'));
+      await settle();
+      expect(events()).toEqual(['e2']);
+    });
+  });
+
   it('넘어가는 사이에 읽은 것도 멈추기 전과 이은 뒤를 가른다', async () => {
     const { on, done, opened } = await begin();
     await opened();

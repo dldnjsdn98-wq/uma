@@ -879,9 +879,10 @@ function startLink(conn: string, again: boolean): void {
   relinking = true;
   void rollover.then(() => {
     relinking = false;
-    if (live.value?.conn !== conn) return;
-    // 그사이 또 멈췄으면 프레임은 다시 이을 때부터 지켜본다
-    if (paused.value) newLink(conn);
+    // 새 소스로 바꿨다
+    if (live.value && live.value.conn !== conn) return;
+    // 그사이 또 멈췄으면 프레임은 다시 이을 때부터 지켜본다. 끝났으면 이미 읽은 것만 견준다
+    if (paused.value || !live.value) newLink(conn);
     else startLink(conn, again);
   });
 }
@@ -1104,10 +1105,23 @@ export async function startLive(source: FrameSource): Promise<void> {
       },
     }),
   );
+  const connected = () => live.value?.source === source;
+  /** 미뤄 둔 것을 보는 중이다 */
+  let catchingUp = false;
+  /** 기록에 적어도 된다. 미뤄 둔 것은 그사이 연결이 끝났어도 적고, 새 소스로 바꿨으면 버린다 */
+  const accepts = () => connected() || (catchingUp && !live.value);
   /** 새 연결을 시작하기를 기다린다(`startLink`): run을 그다음으로 미뤘으면 true. 새 기록을 열지 못했고 always가 아니면 버린다 */
   const afterRollover = (run: () => void, always = true): boolean => {
     if (!rollover || !relinking) return false;
-    void rollover.then((kept) => void ((kept || always) && run()));
+    void rollover.then((kept) => {
+      if (!kept && !always) return;
+      catchingUp = true;
+      try {
+        run();
+      } finally {
+        catchingUp = false;
+      }
+    });
     return true;
   };
   const inFlight: FrameInFlight = { frame: null, resuming: false, from: null };
@@ -1394,39 +1408,41 @@ export async function startLive(source: FrameSource): Promise<void> {
   const held = () => paused.value || inFlight.resuming;
   /** 그 프레임을 읽는 사이 사용자가 다른 기록을 열었다 */
   const strayed = () => held() && inFlight.from?.has(activeId.value) === false;
+  /** 이 연결에서 마지막으로 본 화면. `screenKind`와 달리 연결이 끝나도 남는다 */
+  let screen: ScreenKind | null = null;
   /** 프레임 하나를 다 읽었다 */
   const frameRead: NonNullable<PipelineOptions['onFrame']> = (info, stats) => {
     if (strayed()) {
       ptRead = undefined;
       return;
     }
-    if (live.value?.source === source) {
+    if (accepts()) {
       const was = otherRunner.value;
       owner.frame();
       settlePt();
       if (diagOn.value && was !== otherRunner.value)
         debugLog(`UmaCapture session skills other=${otherRunner.value ? 1 : 0}`);
     }
-    if (live.value?.source === source) frames.value = stats.processed;
+    if (connected()) frames.value = stats.processed;
     keepWatching(source);
     followSession();
-    if (live.value?.source === source && !held() && !rollover) {
+    if (accepts() && !held() && !rollover) {
       const x = watch.frame(info.kind === 'training-hud', Date.now());
       if (x) rollOver(x);
     }
     const on = trainingCover(info, profiles, readingFrom());
-    if (live.value?.source === source && !held()) {
+    if (accepts() && !held()) {
       // 시작을 취소하고 돌아왔는데 값이 그대로면 HUD 사건이 오지 않는다. 메인이 가리지 않은 채 이어지면 하던 육성이다
       if (!startSeen() || watch.waiting() || info.kind !== 'training-hud' || on) backAt = null;
       else if (Date.now() - (backAt ??= Date.now()) >= NEW_RUN_STILL_MS) holdDeck(null);
     }
-    if (live.value?.source === source) {
+    if (connected()) {
       watchFrame(info.kind, on);
       if (!held()) watchLeft(info.kind, !!on, latestTurn(state.value)?.turn ?? null);
-      writeMenus(unwritten.frame(info.kind, on));
     }
+    if (accepts()) writeMenus(unwritten.frame(info.kind, on));
     // 바꾼 앞 소스의 늦은 프레임이다(D446)
-    if (live.value?.source !== source) return;
+    if (!connected()) return;
     lastFrame.value = toFrameDiag(info);
     // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
     if (diagOn.value) {
@@ -1460,7 +1476,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     // 안드로이드는 네이티브가 같은 기준으로 이미 거른다. 여기서 또 거르면 부탁해 받은 프레임(keepWatching)이 버려진다
     sampler: { fps: 2, skipSimilar: source.kind !== 'android' },
     onEvent: function onEvent(e): void {
-      if (live.value?.source !== source) return;
+      if (!accepts()) return;
       if (afterRollover(() => onEvent(e), ONLY_SHOWN.has(e.type))) return;
       followSession();
       if (strayed()) return;
@@ -1468,9 +1484,11 @@ export async function startLive(source: FrameSource): Promise<void> {
         batch(() => {
           // 스킬을 사지 않고 돌아오면 값이 그대로라 HUD 사건은 오지 않는다(D406)
           if (e.kind === 'training-hud') owner.left();
+          screen = e.kind;
+          learnedPt.screen(e.kind);
+          if (!connected()) return;
           screenKind.value = e.kind;
           onScreen(e.kind);
-          learnedPt.screen(e.kind);
           if (e.kind === 'training-event') onEventScreen();
         });
         return;
@@ -1483,7 +1501,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       if (e.type === 'training-spots') {
         // 멈추기 직전에 읽던 프레임의 것이 늦게 오면 버린다
-        if (!held()) onSpots(e, conn, screenKind.value);
+        if (connected() && !held()) onSpots(e, conn, screen);
         return;
       }
       if (e.type === 'training-skill') onSkillRead(e);
@@ -1512,7 +1530,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (!x) return;
       if (e.type === 'training-skill') {
         // 누구의 스킬 화면인지는 프레임의 줄을 다 읽은 뒤에 안다(D375)
-        if (screenKind.value === 'training-skills') owner.skill(e, x);
+        if (screen === 'training-skills') owner.skill(e, x);
         else if (!otherRunner.value) {
           take(x);
           const batch = LEARNED.exec(e.key)?.[2];

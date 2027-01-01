@@ -67,7 +67,10 @@ export interface MenuGains {
   skillPt: number | null;
   /** 그때 본 훈련 단추 다섯의 무지개 테두리(우정 훈련). 모르는 단추는 null. 옛 기록에는 없다 */
   friendshipButtons?: readonly (boolean | null)[];
-  /** 그 훈련에 있던 이사장의 게이지를 읽은 차례대로. 못 읽었거나 이사장을 알아보지 못했으면 없음(= 모름) */
+  /**
+   * 그 턴에 눌러 본 훈련들에서 읽은 이사장의 게이지를 읽은 차례대로. 그 턴의 맨 뒤 훈련에 모은다(옛 기록은 이사장이 있던 훈련마다
+   * 있다). 못 읽었거나 이사장을 알아보지 못했으면 없음(= 모름)
+   */
   director?: readonly DirectorGauge[];
 }
 
