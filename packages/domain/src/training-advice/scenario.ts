@@ -52,8 +52,11 @@ export const styleOf = (scenarioId: string | null) => STYLES.get(scenarioId) ?? 
 /** 화면에서 읽은 시나리오 값 */
 export type ScenarioPlan = IslandPlan;
 
-export const scenarioPlan = (menus: readonly TrainingMenuRead[]): ScenarioPlan | null =>
-  islandPlan(menus);
+/** @param turn 주면 메인에서 읽은 달성과 평가회 턴을 함께 본다 */
+export const scenarioPlan = (
+  menus: readonly TrainingMenuRead[],
+  turn?: Parameters<typeof islandPlan>[1],
+): ScenarioPlan | null => islandPlan(menus, turn);
 
 /** 시나리오에만 있는 행동. friends = 눌러 본 훈련의 가장 많은 우정 서포트(우정을 껐으면 null) */
 export const scenarioSpecial = (i: AdviceInput, friends: number | null) =>

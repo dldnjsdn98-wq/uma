@@ -32,6 +32,7 @@ import {
   adviceOn,
   compareNow,
   pickGains,
+  planChosen,
   planNow,
   scenarioNow,
   waitNow,
@@ -86,6 +87,14 @@ export const deckSlots = computed<DeckSlotView[]>(() =>
   }),
 );
 
+/** 덱의 서포트 여섯 장의 유형. 하나라도 모르면 null */
+const deckTypes = computed(() => {
+  const types = state.value.deck.supports.flatMap((id) =>
+    id ? (catalog.value?.support(id)?.type ?? []) : [],
+  );
+  return types.length === 6 ? types : null;
+});
+
 /** 지금 기믹 시점인 공략 카드(TRN-08): 덱 설정의 시나리오 + 마지막 HUD 턴. 시나리오를 모르면 없음 */
 export const gimmickNow = computed<GimmickCard[]>(() => {
   const s = state.value;
@@ -94,6 +103,8 @@ export const gimmickNow = computed<GimmickCard[]>(() => {
   return gimmickCards(scenarioGimmicks.value, {
     scenarioId,
     turn: latestTurn(s)?.turn ?? null,
+    planChosen: planChosen.value,
+    deckTypes: deckTypes.value,
     // 화면 기믹: 인식 중이고 그 화면이 떠 있을 때만
     screen: live.value ? gimmickScreenOf(screenKind.value) : null,
   });

@@ -32,6 +32,8 @@ effect(() => {
 
 export const buildNow = computed<ChoiceAdviceInput['build']>(() => {
   if (adviceOff.value.has('scenario')) return null;
+  // 메뉴를 나온 뒤 메인에서 계획 달성을 읽었으면 그 전에 기억한 답은 맞지 않는다
+  if (latestTurn(state.value)?.islandMain?.done) return null;
   const k = known.value;
   const turn = turnOf();
   if (k && k.session === activeId.value && k.turn === turn) return k.answer;

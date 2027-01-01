@@ -1,7 +1,11 @@
 import { Badge, HelpIcon, Icon } from '@uma/ui';
 import { m } from '../messages.ts';
 import { STAT_KEYS } from '@uma/domain/training';
-import type { ScenarioPlan, TrainingComparison } from '@uma/domain/training-advice';
+import {
+  islandLeft,
+  type ScenarioPlan,
+  type TrainingComparison,
+} from '@uma/domain/training-advice';
 import { CompareTable } from './CompareTable.tsx';
 import type { AdviceView } from './view.ts';
 import './advice.css';
@@ -29,23 +33,28 @@ export function AdviceCard({ items, compare, scenario }: AdviceCardProps) {
   );
 }
 
-/** 시나리오 값(3단계). 읽은 그대로이고 권하지 않는다 */
+/** 시나리오 값(3단계). 읽은 값이고 권하지 않는다. 계획을 채웠으면 오르는 양은 볼 일이 없다 */
 export function ScenarioLine({ plan: { gains, done, evalTurns } }: { plan: ScenarioPlan }) {
   const t = m.advice.island;
-  const parts = [
-    ...(gains.length
-      ? [
-          t.gains(
-            gains.map((g) =>
-              t.gain(m.statsShort[STAT_KEYS.indexOf(g.stat)]!, g.gain, g.left, g.goal),
-            ),
-          ),
-        ]
-      : []),
-    ...(done ? [t.done] : []),
-    ...(evalTurns != null ? [t.evalTurns(evalTurns)] : []),
-  ];
-  return <p class="training-scenario uma-muted uma-num">{parts.join(', ')}</p>;
+  const now = done ? null : islandLeft(gains);
+  // 지금 남은 양을 앞에 한 번 적었으면 훈련마다는 이번에 닿는지만 적는다
+  const list = gains.map((g) =>
+    t.gain(
+      m.statsShort[STAT_KEYS.indexOf(g.stat)]!,
+      g.gain,
+      now && g.left !== 0 ? null : g.left,
+      g.goal,
+    ),
+  );
+  const main = done
+    ? t.done
+    : now
+      ? t.left(now.goal, now.pt, list)
+      : list.length
+        ? t.gains(list)
+        : null;
+  const parts = [main, evalTurns != null ? t.evalTurns(evalTurns) : null].filter((x) => x);
+  return <p class="training-scenario uma-muted uma-num">{parts.join(now ? '. ' : ', ')}</p>;
 }
 
 function AdviceList({ items }: { items: readonly AdviceView[] }) {

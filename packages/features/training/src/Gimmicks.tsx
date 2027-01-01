@@ -27,6 +27,7 @@ export function GimmickCards({ cards }: { cards: readonly GimmickCard[] }) {
               </Badge>
               <strong>{g.name}</strong>
               {g.timing && <span class="uma-muted uma-num">{g.timing}</span>}
+              {g.deck && <span class="uma-muted uma-num">{g.deck}</span>}
               <HelpIcon label={m.gimmick.reason}>{g.reason}</HelpIcon>
             </div>
             <ol class="training-gimmick__choices" aria-label={m.gimmick.choices}>

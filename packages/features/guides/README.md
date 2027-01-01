@@ -205,6 +205,7 @@ guideTargetsFor(guides, goal, { profile }); // 같은 계산의 순수 함수(go
       "timing": { "kind": "turns", "from": 13, "to": 13 }, // 육성 턴 번호 범위(포함)
       // 또는 화면으로 나오는 기믹: { "kind": "screen", "screen": "mujinto-facility" }
       "choices": ["트레이닝 시설", "휴식 시설"], // 추천 선택 1~3개(앞이 우선)
+      // 무인도 건설 계획(plan-n)만: 앞에 "스피드 2·파워 2 덱: "을 적으면 그 덱에는 이것만, "스태미나 카드 없는 덱: "을 적으면 그 덱에 더해 보인다
       // 선택: 그 턴에 할 행동 1~2개(앞이 추천, 뒤가 대안). 턴 기믹만. 원문이 분명히 말할 때만 적고 모호하면 뺀다
       // kind: "training"(stat: "speed"|"stamina"|"power"|"guts"|"wit" 선택) | "rest" | "outing" | "race"
       "actions": [{ "kind": "training", "stat": "speed" }],

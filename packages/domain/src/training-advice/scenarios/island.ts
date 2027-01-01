@@ -26,6 +26,7 @@ import {
 import type {
   Advice,
   AdviceInput,
+  AdviceTurn,
   FixedEvent,
   ScenarioStyle,
   TrainingMenuRead,
@@ -83,7 +84,32 @@ export interface IslandPlan {
   evalTurns: number | null;
 }
 
-export function islandPlan(menus: readonly TrainingMenuRead[]): IslandPlan | null {
+/** 계획을 평가하는 턴. 그 턴의 행동까지 마친 뒤에 평가회가 온다 */
+const isEvalTurn = (turn: number) => turn !== END_TURN && FIXED.some((e) => e.turn === turn);
+
+/**
+ * @param turn 주면 메인에서 읽은 달성과 평가회 턴을 함께 본다. 평가회 턴에는 남은 턴이 화면에 없다: 0으로 둔다
+ */
+export function islandPlan(
+  menus: readonly TrainingMenuRead[],
+  turn?: Pick<AdviceTurn, 'turn' | 'islandMain'> | null,
+): IslandPlan | null {
+  const plan = readPlan(menus);
+  if (!plan || !turn) return plan;
+  return {
+    ...plan,
+    done: plan.done || !!turn.islandMain?.done,
+    evalTurns: isEvalTurn(turn.turn) ? 0 : plan.evalTurns,
+  };
+}
+
+/** 눌러 본 훈련의 계획. 메뉴에서 못 읽었어도 메인에서 달성을 읽었으면 달성이다: 다음 특훈권도, 채울 것도 없다 */
+function planOf({ menus, turn }: AdviceInput): IslandPlan | null {
+  const plan = readPlan(menus ?? []);
+  return plan && turn?.islandMain?.done ? { ...plan, done: true } : plan;
+}
+
+function readPlan(menus: readonly TrainingMenuRead[]): IslandPlan | null {
   const reads = menus.flatMap((r) => (r.island ? [{ stat: r.selected, ...r.island }] : []));
   const gains = reads.flatMap(({ stat, gain, left, goal = null }) =>
     gain != null || (left === 0 && goal) ? [{ stat, gain, left, goal }] : [],
@@ -95,6 +121,41 @@ export function islandPlan(menus: readonly TrainingMenuRead[]): IslandPlan | nul
   return gains.length || done || evalTurns != null
     ? { kind: 'island', gains, done, evalTurns }
     : null;
+}
+
+/**
+ * 새 건설 계획을 이미 골랐는지: 발전 Pt나 평가회까지 남은 턴이 하나라도 보이면 계획이 있다. 평가회 턴에 보이는 것은 지난 계획이다.
+ * menus는 이 턴에 눌러 본 것만 준다: 앞 턴의 것이면 지난 계획의 값이다. [실황] 47편에서 다음 계획의 발전 Pt는
+ * 평가회 바로 다음 턴(첫 계획은 3턴)에 보인다
+ */
+export function buildPlanChosen(
+  turn: Pick<AdviceTurn, 'turn' | 'islandMain'> | null,
+  menus: readonly TrainingMenuRead[],
+): boolean {
+  if (!turn || isEvalTurn(turn.turn)) return false;
+  const shown = (
+    x: Pick<IslandGain, 'left'> & { goal?: IslandGain['goal']; done?: boolean | null },
+  ) => x.goal != null || x.left != null || !!x.done;
+  if (turn.islandMain && shown(turn.islandMain)) return true;
+  // 0턴은 지난 계획의 평가회다
+  return menus.some(({ island: x }) => !!x && (shown(x) || x.gain != null || !!x.evalTurns));
+}
+
+/** 지금 goal까지 남은 발전 Pt. 둘 이상 눌러 봤고, 어느 훈련으로 세어도 같을 때만 안다 */
+export function islandLeft(
+  gains: readonly IslandGain[],
+): { pt: number; goal: 'ticket' | 'plan' } | null {
+  const goal = gains[0]?.goal;
+  if (gains.length < 2 || !goal) return null;
+  const sums = new Set<number>();
+  for (const g of gains) {
+    if (g.goal !== goal || g.gain == null || g.left == null) return null;
+    if (g.left > 0) sums.add(g.gain + g.left);
+  }
+  const [pt] = sums;
+  // 이번에 닿는 훈련(0)은 얼마나 넘는지 모른다
+  if (sums.size !== 1 || gains.some((g) => g.left === 0 && g.gain! < pt!)) return null;
+  return { pt: pt!, goal };
 }
 
 /** 눌러 본 훈련 가운데 가장 많이 오르는 양으로 매 턴 지을 때 goal까지 걸리는 턴. 모르면 null */
@@ -109,16 +170,21 @@ function turnsTo(goal: 'ticket' | 'plan', { gains }: IslandPlan): number | null 
 
 /**
  * 평가회 전에 계획을 채울 여유가 없음. 몇 턴 전부터라는 수는 근거가 없어, 화면의 값으로 걸리는 턴을 세어 견준다. 완성까지
- * 남은 양을 모르면 특훈권까지로 견준다: 완성은 그보다 멀어서, 특훈권까지도 빠듯하면 계획은 더 빠듯하다
+ * 남은 양을 모르면 특훈권까지로 견준다: 완성은 그보다 멀어서, 특훈권까지도 빠듯하면 계획은 더 빠듯하다.
+ * 평가회 턴에는 이번에 채우는 훈련이 있을 때만 말한다: 채우지 못하면 할 수 있는 것이 없다.
+ * 무인도가 아니거나 실전(레이스만 할 수 있는 날)이면 메뉴의 값은 남아 있는 것이라 말하지 않는다
  */
 export const islandDeadline = (i: AdviceInput): Extract<Advice, { kind: 'island-plan' }> | null => {
-  const plan = i.turn ? islandPlan(i.menus ?? []) : null;
+  if (i.scenarioId !== 'mujinto' || !i.turn || i.turn.turnsLeft === 0) return null;
+  const plan = islandPlan(i.menus ?? [], i.turn);
   if (!plan || plan.done || plan.evalTurns == null) return null;
+  const last = plan.evalTurns === 0;
   const toPlan = turnsTo('plan', plan);
   const need = toPlan ?? turnsTo('ticket', plan);
   if (need == null || need < plan.evalTurns) return null;
   const fills = plan.gains.filter((g) => g.goal === 'plan' && g.left === 0).map((g) => g.stat);
-  const pace = need > plan.evalTurns ? 'short' : toPlan != null ? 'exact' : 'ticket';
+  if (last && !fills.length) return null;
+  const pace = !last && need > plan.evalTurns ? 'short' : toPlan != null ? 'exact' : 'ticket';
   return { kind: 'island-plan', evalTurns: plan.evalTurns, fills, pace };
 };
 
@@ -172,7 +238,7 @@ function ptToTicket(i: AdviceInput): number | null {
  */
 function raceTakes(i: AdviceInput): 'any' | 'training' | null {
   const pt = goalRacePt(i);
-  if (!pt) return null;
+  if (!pt || i.turn?.islandMain?.done) return null;
   const now = ptToTicket(i);
   if (now != null && now <= pt) return 'any';
   const [most] = (i.menus ?? [])
@@ -186,8 +252,8 @@ function raceTakes(i: AdviceInput): 'any' | 'training' | null {
  * 묻는 때와 같다(D370). race = 이 훈련으로는 닿지 않지만 다음 턴의 목표 레이스로 닿음(D397)
  */
 export function islandWastes(i: AdviceInput, stat: StatName): true | 'race' | null {
-  const { turn = 0 } = i.turn ?? {};
-  if (turn <= 0 || turn > ONE_TICKET_LAST_TURN || !islandReady(i)) return null;
+  const { turn = 0, islandMain } = i.turn ?? {};
+  if (turn <= 0 || turn > ONE_TICKET_LAST_TURN || !islandReady(i) || islandMain?.done) return null;
   const read = (i.menus ?? []).findLast((r) => r.selected === stat && r.island)?.island;
   if (!read || read.done || !read.goal) return null;
   // 파란 선을 넘는 훈련은 화면에 완성까지 남은 양이 보인다
@@ -229,14 +295,14 @@ export function islandSave(i: AdviceInput): boolean {
   const special = islandSpecial(i, null)?.choice;
   if (turn < SAVE_FROM_TURN || turnsLeft === 1 || special?.why !== 'expiring') return false;
   if (special.friends == null || special.friends >= SPECIAL_FRIENDS) return false;
-  const plan = islandPlan(i.menus ?? []);
+  const plan = planOf(i);
   const toPlan = plan && turnsTo('plan', plan);
   return turnsToTicket(plan) === 1 && toPlan != null && toPlan < (plan?.evalTurns ?? 0);
 }
 
 /** 터커 외출에서 고를 것. 특훈권이 있거나 있는지 모르는데 책의 건설 Pt로 선을 넘을지 모르면 말하지 않는다 */
 export function islandTucker(i: AdviceInput): 'book' | 'photo' | null {
-  const plan = islandPlan(i.menus ?? []);
+  const plan = planOf(i);
   const { turn = 0 } = i.turn ?? {};
   if (!plan || plan.done || turn <= 0 || turn > ONE_TICKET_LAST_TURN) return null;
   const state = (i.menus ?? []).flatMap((r) => r.islandSpecial ?? []).at(-1)?.state;
@@ -340,7 +406,7 @@ export function islandSpecial(i: AdviceInput, pressed: number | null): RankedSpe
     choice: { kind: 'special', friends, hint, why },
     rank,
   });
-  const plan = islandPlan(i.menus ?? []);
+  const plan = planOf(i);
   const next = turnsToTicket(plan);
   // 평가회가 먼저 오면 이 계획에서는 다음 특훈권에 닿지 못한다
   const race = raceTakes(i);

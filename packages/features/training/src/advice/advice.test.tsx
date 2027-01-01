@@ -449,6 +449,21 @@ describe('보이고 숨는 때', () => {
       press('none');
       show();
       expect(choiceNow.value).toEqual({ choiceIndex: 0, reason: m.choice.build(80) });
+      // 메뉴를 나온 뒤 메인에서 계획 달성을 읽었으면 그 턴에 기억한 답을 쓰지 않는다. 눌러 보라고도 하지 않는다
+      const islandMain = { left: null, goal: null, done: true, raceGain: null };
+      for (const [dateText, state] of [
+        ['클래식급 5월 후반', 'none'],
+        ['클래식급 6월 전반', 'ready'],
+        ['클래식급 7월 전반', null],
+      ] as const) {
+        next(dateText);
+        if (state) press(state);
+        M.clearTrainingMenu();
+        readHud({ dateText, islandMain }, ++n + 10);
+        show();
+        expect(choiceNow.value).toBeNull();
+        expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+      }
       // 규칙이 말하지 않는 턴에는 눌러 보라고 하지 않는다
       next('시니어급 7월 전반');
       show();
@@ -541,6 +556,160 @@ describe('보이고 숨는 때', () => {
     } finally {
       list.value = null;
       scenarios.value = [];
+    }
+  });
+  it('무인도 건설 계획 카드는 덱의 편성만 보이고, 새 계획의 발전 Pt를 읽으면 숨는다(B11)', async () => {
+    const guides = await import('@uma/feature-guides/selectors');
+    const list = guides.scenarioGimmicks as unknown as Signal<unknown>;
+    const data = await import('../data.ts');
+    const { gimmickNow } = await import('../overlay-state.ts');
+    const { mergeGimmicks, EMPTY_GIMMICK_EDITS } = await import('@uma/domain/guides');
+    const { items } = (await import('../../../../data/generated/scenarios.json')).default;
+    const file = await import('../../../../data/generated/guides/scenario-gimmicks.json');
+    const types = ['speed', 'speed', 'power', 'power', 'wit', 'friend'];
+    data.scenarios.value = items as unknown as typeof data.scenarios.value;
+    data.catalog.value = {
+      card: () => undefined,
+      support: (id: string) => ({ type: types[Number(id)], hintSkills: [], eventSkills: [] }),
+    } as never;
+    list.value = mergeGimmicks(file.default.items as never, EMPTY_GIMMICK_EDITS);
+    const cards = () =>
+      gimmickNow.value.filter((c) => c.key === 'mujinto/plan-4').map((c) => [c.deck, c.choices]);
+    const own = ['스피드 2·파워 2 덱', ['파워·근성 4(본능), 스피드 3(본능)']];
+    const plan = { left: null, goal: null, done: true, raceGain: null };
+    try {
+      S.editDeck({ scenario: 'mujinto', supports: ['0', '1', '2', '3', '4', '5'] });
+      // 평가회 턴에 읽은 것은 지난 계획이다
+      readHud({ dateText: '클래식급 6월 후반', islandMain: plan }, 1);
+      expect(cards()).toEqual([own]);
+      readHud({ dateText: '클래식급 7월 전반' }, 2);
+      expect(cards()).toEqual([own]);
+      const next = { left: 300, goal: 'ticket', done: false, raceGain: null };
+      readHud({ dateText: '클래식급 7월 전반', islandMain: next }, 3);
+      expect(cards()).toEqual([]);
+      // 한 장이라도 모르면 모두 보인다
+      readHud({ dateText: '클래식급 7월 전반' }, 4);
+      readHud({ dateText: '클래식급 6월 후반' }, 5);
+      S.editDeck({ supports: ['0', '1', '2', '3', '4', null] });
+      for (const [deck, choices] of cards()) {
+        expect(deck).toBeUndefined();
+        expect(choices).toHaveLength(2);
+      }
+    } finally {
+      list.value = null;
+      data.catalog.value = null;
+      data.scenarios.value = [];
+    }
+  });
+  it('이미 골라 숨긴 건설 계획은 사용자가 고친 행동도 권하지 않는다(B11)', async () => {
+    const guides = await import('@uma/feature-guides/selectors');
+    const list = guides.scenarioGimmicks as unknown as Signal<unknown>;
+    const data = await import('../data.ts');
+    const { gimmickNow } = await import('../overlay-state.ts');
+    const { items } = (await import('../../../../data/generated/scenarios.json')).default;
+    data.scenarios.value = items as unknown as typeof data.scenarios.value;
+    list.value = [
+      {
+        key: 'mujinto/plan-3',
+        id: 'plan-3',
+        origin: 'edited',
+        scenarioId: 'mujinto',
+        name: '건설 계획 3',
+        timing: { kind: 'turns', from: 24, to: 27 },
+        choices: ['파워'],
+        actions: [{ kind: 'training', stat: 'power' }],
+      },
+    ];
+    const island = { gain: null, left: null, goal: null, done: null, evalTurns: null };
+    const press = (x: object, turn: number) => {
+      const base = { skillPt: 3, failRate: 0, partners: [] };
+      M.menuReads.value = (['speed', 'power'] as const).map((selected) => ({
+        ...base,
+        selected,
+        gains: ['speed', 'stamina', 'power', 'guts', 'wit'].map((s) => (s === selected ? 9 : 0)),
+        island: { ...island, ...x },
+        turn,
+        frame: null,
+      }));
+    };
+    const card = () => gimmickNow.value.some((c) => c.key === 'mujinto/plan-3');
+    /** [카드가 보이는지, 계획의 행동이 추천에 들어갔는지] */
+    const shown = () => [
+      card(),
+      A.adviceInput.value!.gimmicks!.length > 0,
+      JSON.stringify(A.adviceNow.value).includes('건설 계획 3'),
+    ];
+    try {
+      S.editDeck({ scenario: 'mujinto' });
+      const main = { left: 300, goal: 'ticket', done: false, raceGain: null };
+      // 평가회 턴에 보이는 것은 지난 계획이다
+      readHud({ dateText: '주니어급 12월 후반', islandMain: main }, 1);
+      press({}, 24);
+      expect(shown()).toEqual([true, true, true]);
+      readHud({ dateText: '클래식급 1월 전반' }, 2);
+      press({}, 25);
+      expect(shown()).toEqual([true, true, true]);
+      // 앞 턴에 눌러 본 훈련이 아직 남아 있으면 지난 계획의 값이다
+      press({ gain: 65, left: 20, goal: 'plan' }, 24);
+      expect(shown().slice(0, 2)).toEqual([true, true]);
+      press({ gain: 65, evalTurns: 11 }, 25);
+      expect(shown()).toEqual([false, false, false]);
+      // 한 번 본 근거는 훈련 메뉴를 나와 값이 지워져도, 다시 눌러 못 읽어도 이 턴 안에서는 남는다
+      M.clearTrainingMenu();
+      expect(shown()).toEqual([false, false, false]);
+      press({}, 25);
+      expect(shown()).toEqual([false, false, false]);
+      // 새 턴에는 다시 본다
+      readHud({ dateText: '클래식급 1월 후반' }, 3);
+      press({}, 26);
+      expect(shown()).toEqual([true, true, true]);
+      readHud({ dateText: '클래식급 1월 후반', islandMain: main }, 4);
+      expect(shown()).toEqual([false, false, false]);
+      // 앞 육성의 근거와 남은 훈련은 새 육성의 같은 턴에 쓰지 않는다
+      readHud({ dateText: '클래식급 2월 전반' }, 5);
+      press({ gain: 65 }, 27);
+      expect(shown()).toEqual([false, false, false]);
+      const first = S.activeId.value!;
+      await S.startSession({ trainee: STILL, scenario: 'mujinto' });
+      await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
+      readHud({ dateText: '클래식급 2월 전반' }, 6);
+      watchFrame('training-hud', null);
+      press({}, 27);
+      expect(shown()).toEqual([true, true, true]);
+      // 훈련이 남아 있는 채 같은 턴의 다른 기록을 열어도 같다
+      const second = S.activeId.value!;
+      await S.openSession(first);
+      press({ gain: 65 }, 27);
+      expect(card()).toBe(false);
+      await S.openSession(second);
+      expect(card()).toBe(true);
+    } finally {
+      list.value = null;
+      data.scenarios.value = [];
+    }
+  });
+  it('시나리오를 바꾸면 남아 있는 무인도의 값은 보이지 않는다(B11)', async () => {
+    const data = await import('../data.ts');
+    const { items } = (await import('../../../../data/generated/scenarios.json')).default;
+    data.scenarios.value = items as unknown as typeof data.scenarios.value;
+    try {
+      readHud({ dateText: '주니어급 12월 후반' }, 1);
+      M.noteTrainingMenu(
+        {
+          selected: 'wit',
+          gains: [0, 0, 0, 0, 9],
+          skillPt: 3,
+          failRate: 0,
+          island: { gain: 90, left: 0, goal: 'plan', done: false, evalTurns: null },
+        },
+        24,
+      );
+      S.editDeck({ scenario: 'mujinto' });
+      expect(A.scenarioNow.value).toMatchObject({ evalTurns: 0 });
+      S.editDeck({ scenario: 'ura' });
+      expect(A.scenarioNow.value).toBeNull();
+    } finally {
+      data.scenarios.value = [];
     }
   });
   it('프레임 순서: 덮음 → 보임, 이벤트 → 다시 덮음 → 숨음, HUD를 읽으면 → 보임', () => {
