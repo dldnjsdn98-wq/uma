@@ -875,6 +875,8 @@ function newLink(conn: string): void {
 let relinking = false;
 /** 마지막으로 연결한 것. 끝난 뒤에도 남는다 */
 let lastConn = '';
+/** 지금까지 연결한 수. 같은 밀리초에 다시 연결해도 이름이 겹치지 않게 한다 */
+let conns = 0;
 function startLink(conn: string, again: boolean): void {
   startFrameWatch(again);
   if (!rollover) return newLink(conn);
@@ -1085,8 +1087,8 @@ export async function startLive(source: FrameSource): Promise<void> {
   const assetBase = absoluteAssetBase(ASSET_BASE);
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
-  // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다
-  const conn = `c${Date.now().toString(36)}`;
+  // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다. 기록에 남으므로 앱을 다시 켠 뒤와도 달라야 한다
+  const conn = `c${Date.now().toString(36)}-${++conns}`;
   const profiles = loadScreenProfiles();
   registry.register('training:menu-exit', () =>
     menuExitRecognizer({

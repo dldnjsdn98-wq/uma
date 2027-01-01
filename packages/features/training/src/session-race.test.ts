@@ -2,7 +2,7 @@
  * 세션 바꾸기와 저장소 알림이 겹칠 때(D99). 실제 IndexedDB처럼 읽고 쓰는 데 시간이 걸리는 저장소로 본다:
  * 메모리 저장소는 너무 빨라 겹치지 않는다.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
 import { initRuntime, keyedStore } from '@uma/runtime';
 import { createMemoryBackend, createStorage, type StorageBackend } from '@uma/storage';
@@ -424,6 +424,11 @@ describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 �
   const events = () =>
     S.activeLog.value.flatMap((e) => (e.kind === 'event' ? [e.key.split(':').at(-1)] : []));
   const skillPt = () => S.state.value.turns.at(-1)!.skillPt;
+  /** 시험이 끝날 때까지 시계를 멈춘다 */
+  const freeze = () => {
+    const t = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => void t.mockRestore());
+  };
   const WHEN = ['새 기록을 열기 전', '새 기록을 연 뒤'];
 
   it.each(WHEN)('%s에 이어도, 육성 화면을 견주기 전에는 산 뒤의 값을 적지 않는다', async (when) => {
@@ -580,6 +585,17 @@ describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 �
       expect(events()).toEqual(['e2']);
     });
 
+    it('같은 밀리초에 연결한 새 소스도 앞 소스와 가른다', async () => {
+      freeze();
+      const { on, done } = await resume();
+      on(event('e1'));
+      done();
+      const now = await connect('video');
+      now(event('e2'));
+      await end();
+      expect(events()).toEqual(['e2']);
+    });
+
     /** 지금부터 ms 뒤에 받은 것으로 한다 */
     const later = (ms: number, run: () => void) => {
       const t = vi.spyOn(Date, 'now').mockReturnValue(start + ms);
@@ -644,6 +660,14 @@ describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 �
       await end();
       expect(S.settings.value.value.nextDeck).toBeNull();
     });
+  });
+
+  it('같은 밀리초에 다시 연결해도 앞 연결에서 읽은 것과 합치지 않는다', async () => {
+    freeze();
+    await S.startSession({ trainee: '100101' });
+    (await connect('video'))(event('e1'));
+    (await connect('video'))(event('e1'));
+    expect(events()).toEqual(['e1', 'e1']);
   });
 
   it('넘어가는 사이에 읽은 것도 멈추기 전과 이은 뒤를 가른다', async () => {
