@@ -72,6 +72,49 @@ describe('서비스 상시 알림 동작', () => {
       if (a !== 'ACTION_START') expect(body, a).toMatch(new RegExp(`action == ${a}\\b`));
   });
 
+  it('알림의 [중지]는 버블까지 내리고, 시스템이 끊은 공유는 버블을 남긴다(D493)', () => {
+    const src = readFileSync(
+      join(javaRoot, 'kr/gongbang/uma/capture/ScreenCaptureService.kt'),
+      'utf8',
+    );
+    const block = (from: string, close: string) => {
+      const at = src.indexOf(from);
+      expect(at, from).toBeGreaterThan(0);
+      return src.slice(at, src.indexOf(close, at));
+    };
+    const stop = block('intent.action == ACTION_STOP', '\n        }\n');
+    expect(stop).toMatch(/if \(\w+\.hidesBubble\) OverlayController\.hide\(\)/);
+    // 끝내기 시작한 뒤에 내려야 상시 알림을 다시 그리지 않고(D490), 버블 지킴이도 켜지지 않는다
+    expect(stop.indexOf('finish()')).toBeGreaterThan(0);
+    expect(stop.indexOf('finish()')).toBeLessThan(stop.indexOf('OverlayController.hide()'));
+    const system = block('override fun onStop()', '\n                }\n');
+    expect(system).toContain('CaptureEnd.SYSTEM');
+    expect(system).not.toContain('OverlayController');
+  });
+
+  it('스스로 띄우는 버블은 지금 공유가 이어질 때만 띄운다(D493)', () => {
+    const read = (f: string) => readFileSync(join(javaRoot, 'kr/gongbang/uma', f), 'utf8');
+    expect(read('overlay/OverlayController.kt')).toMatch(
+      /fun showWhileCapturing\(ctx: Context\): Boolean = CaptureSession\.joinable && show\(ctx\)/,
+    );
+    expect(read('overlay/OverlayPlugin.kt')).toMatch(
+      /getBoolean\("whileCapturing", false\) == true\) OverlayController\.showWhileCapturing\(context\)/,
+    );
+    expect(read('capture/ScreenCaptureService.kt')).toMatch(
+      /post \{ OverlayController\.showWhileCapturing\(this\) \}/,
+    );
+  });
+
+  it('공유를 끝낸 까닭은 먼저 온 것 하나만 적는다: 메인과 캡처 스레드가 함께 쓴다(D493)', () => {
+    const src = readFileSync(
+      join(javaRoot, 'kr/gongbang/uma/capture/ScreenCaptureService.kt'),
+      'utf8',
+    );
+    expect(src).toContain('private val end = FirstEnd()');
+    expect(src).not.toMatch(/\bend = CaptureEnd/);
+    expect(src.match(/\bend\.record\(/g)).toHaveLength(4);
+  });
+
   it('네트워크 상태 권한과 ML Kit의 통계 전송 구성 요소를 병합에서 뺀다(T23)', () => {
     const manifest = readFileSync(join(javaRoot, '../AndroidManifest.xml'), 'utf8');
     expect(manifest).toContain('xmlns:tools="http://schemas.android.com/tools"');

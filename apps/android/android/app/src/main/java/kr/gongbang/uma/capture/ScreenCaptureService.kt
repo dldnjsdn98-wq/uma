@@ -52,7 +52,8 @@ class ScreenCaptureService : Service() {
     private var contentVisible = true
     private var opts = CaptureOptions()
     private val screen = CaptureScreen(this)
-    private var endReason = "stopped"
+
+    private val end = FirstEnd()
 
     /** 이 서비스가 맡은 공유 번호(CaptureSession.starting). 아직 없으면 0 */
     private var session = 0
@@ -71,12 +72,15 @@ class ScreenCaptureService : Service() {
             return START_NOT_STICKY
         }
         if (intent == null || intent.action == ACTION_STOP) {
+            val asked = if (intent == null) CaptureEnd.SYSTEM else CaptureEnd.asked(intent.getBooleanExtra(EXTRA_FROM_APP, false))
             if (session == 0) {
                 closeStray(startId)
-                return START_NOT_STICKY
+            } else {
+                end.record(asked)
+                finish()
             }
-            endReason = if (intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true) "stopped" else "ended"
-            finish()
+            // 끝내기 시작한 뒤에 내린다: 먼저 내리면 상시 알림을 [버블 띄우기]로 다시 그린다
+            if (asked.hidesBubble) OverlayController.hide()
             return START_NOT_STICKY
         }
         val id = intent.getIntExtra(EXTRA_SESSION, 0)
@@ -89,7 +93,7 @@ class ScreenCaptureService : Service() {
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
         if (resultCode != Activity.RESULT_OK || data == null) {
-            endReason = "error"
+            end.record(CaptureEnd.ERROR)
             finish()
             return START_NOT_STICKY
         }
@@ -100,7 +104,7 @@ class ScreenCaptureService : Service() {
             begin(resultCode, data)
         } catch (e: Exception) {
             if (isDevBuild) Log.e(TAG, "capture start failed", e)
-            endReason = "error"
+            end.record(CaptureEnd.ERROR)
             finish()
         }
         return START_NOT_STICKY
@@ -135,7 +139,7 @@ class ScreenCaptureService : Service() {
             object : MediaProjection.Callback() {
                 override fun onStop() {
                     // 사용자가 시스템 UI에서 공유를 멈추거나 다른 앱이 캡처를 가져감
-                    if (endReason == "stopped") endReason = "ended"
+                    end.record(CaptureEnd.SYSTEM)
                     finish()
                 }
 
@@ -179,7 +183,7 @@ class ScreenCaptureService : Service() {
         CaptureSession.passSimilar = { ms -> h.post { passSimilar(h, ms) } }
         // 캡처 중에는 버블을 띄워 둔다(발견 0건이어도). 허락 창에서 시스템이 버블을 떼어 냈으면 다시 만든다
         // 그사이 끝내라고 했으면 띄우지 않는다: 앱이 이미 버블을 내렸을 수 있다(D491)
-        Handler(mainLooper).post { if (CaptureSession.joinable) OverlayController.show(this) }
+        Handler(mainLooper).post { OverlayController.showWhileCapturing(this) }
     }
 
     private fun targetSize(): Pair<Int, Int> {
@@ -398,7 +402,7 @@ class ScreenCaptureService : Service() {
             releaseCapture()
             t?.quitSafely()
         }
-        CaptureSession.ended(session, endReason)
+        CaptureSession.ended(session, end.reason)
         clearNotification(session)
         super.onDestroy()
     }
