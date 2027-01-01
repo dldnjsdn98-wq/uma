@@ -62,6 +62,11 @@ const advise = (
   );
 const picked = (p: ReturnType<typeof advise>) =>
   p.pick?.kind === 'training' ? [p.pick.facts.stat, p.pick.facts.plan] : (p.pick?.kind ?? null);
+/** 추천과 대안 가운데 '계획을 채울 마지막 기회'라고 한 훈련 */
+const filling = ({ pick, alt }: ReturnType<typeof advise>) =>
+  [pick, alt].flatMap((c) =>
+    c?.kind === 'training' && c.facts.plan != null ? [[c.facts.stat, c.facts.plan]] : [],
+  );
 const noted = (p: ReturnType<typeof advise>) => p.notes.some((n) => n.kind === 'island-plan');
 
 // 지능이 계획을 채우고, 스피드는 못 채운다
@@ -106,14 +111,18 @@ describe('마감을 말하지 않는 때', () => {
         [23, near],
       ] as const) {
         const p = advise(menus, { turn }, { scenarioId });
-        expect(picked(p)).not.toEqual(['wit', 0]);
+        expect(filling(p)).toEqual([]);
         expect(noted(p)).toBe(false);
       }
+    expect(filling(advise(FILLS))).toEqual([['wit', 0]]);
+    expect(filling(advise(near, { turn: 23 }))).toEqual([['wit', 1]]);
   });
   it('실전(레이스만 할 수 있는 날)에는 채울 훈련을 할 수 없다', () => {
-    for (const turn of EVALS) expect(noted(advise(FILLS, { turn, turnsLeft: 0 }))).toBe(false);
-    expect(noted(advise(near, { turn: 23, turnsLeft: 0 }))).toBe(false);
-    expect(picked(advise(near, { turn: 23 }))).toEqual(['wit', 1]);
+    for (const [turn, menus] of [...EVALS.map((t) => [t, FILLS] as const), [23, near] as const]) {
+      const p = advise(menus, { turn, turnsLeft: 0 });
+      expect(filling(p)).toEqual([]);
+      expect(noted(p)).toBe(false);
+    }
   });
 });
 
@@ -140,6 +149,38 @@ describe('이미 채운 계획', () => {
     expect(tucker()).toEqual(['book']);
     expect(tucker(main())).toEqual(['book']);
     expect(tucker(main({ left: null, goal: null, done: true }))).toEqual([null]);
+  });
+  it('메인에서만 달성을 읽었어도 다음 특훈권을 기다리거나 버려진다고 하지 않는다', () => {
+    const DONE = main({ left: null, goal: null, done: true });
+    // 이번 훈련으로 완성에 닿고 우정 서포트가 한 명이라 외출로 기다릴 만하다
+    const near = (left: number) =>
+      menu(
+        'speed',
+        { gain: 80, left, goal: 'plan', done: null, evalTurns: 6 },
+        {
+          partners: [{ type: 'speed', bond: 90, band: 'orange', hint: false, friendship: true }],
+          friendshipButtons: STATS.map((s) => s === 'speed'),
+          islandSpecial: { state: 'ready', friends: 1, hint: false },
+        },
+      );
+    const at = (left: number, t: Partial<AdviceTurn>) => {
+      const { pick, alt } = advise([near(left)], { turn: 30, ...t }, { races: [] });
+      return [pick, alt].map((c) =>
+        c?.kind === 'training'
+          ? { kind: c.kind, ticket: c.ticket ?? null }
+          : c && { kind: c.kind, why: 'why' in c ? c.why : null },
+      );
+    };
+    const save = { kind: 'outing', why: 'save' };
+    expect(at(0, {})).toContainEqual(save);
+    expect(at(0, { islandMain: DONE })).toEqual([{ kind: 'training', ticket: null }, null]);
+    // 다음 턴의 목표 레이스로 닿을 때도 같다
+    const race = { turnsLeft: 1, goal: { text: '재팬컵에 출전', status: null, fansLeft: null } };
+    expect(at(20, race)).toContainEqual({ kind: 'special', why: 'expiring' });
+    expect(at(20, { ...race, islandMain: DONE })).toEqual([
+      { kind: 'training', ticket: null },
+      null,
+    ]);
   });
 });
 

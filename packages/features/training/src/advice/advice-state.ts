@@ -112,13 +112,22 @@ const fanGoals = computed(() => {
     : undefined;
 });
 
-/** 이번 턴에 새 건설 계획을 이미 골랐는지. 턴이 막 바뀌면 앞 턴에 눌러 본 훈련이 아직 남아 있어 이 턴의 것만 본다 */
-export const planChosen = computed(() => {
+/** 지금 화면의 값으로 새 건설 계획을 골랐다고 아는지. 턴이 막 바뀌면 앞 턴에 눌러 본 훈련이 아직 남아 있어 이 턴의 것만 본다 */
+const planSeen = computed(() => {
   const turn = latestTurn(state.value);
   return buildPlanChosen(
     turn,
     menuReads.value.filter((r) => r.turn === turn?.turn),
   );
+});
+/** 계획을 골랐다고 본 육성과 턴. 훈련 메뉴를 나오면 근거가 지워지지만, 고른 계획은 그 턴 안에서 없어지지 않는다 */
+const chosenAt = signal<{ session: string; turn: number } | null>(null);
+
+/** 이번 턴에 새 건설 계획을 이미 골랐는지 */
+export const planChosen = computed(() => {
+  const at = chosenAt.value;
+  const turn = latestTurn(state.value)?.turn;
+  return planSeen.value || (!!at && at.session === activeId.value && at.turn === turn);
 });
 
 /** 추천에 쓰는 값. 보일 때가 아니면 null */
@@ -170,6 +179,15 @@ effect(() => {
     const turn = latestTurn(state.value)?.turn ?? null;
     for (const read of settleTrainingMenu(turn, session)) recordMenu(read, turn);
   });
+});
+
+// 위의 정리보다 뒤에 둔다: 육성이 바뀌면 앞 육성의 훈련을 먼저 지워야 새 육성의 근거로 적지 않는다
+effect(() => {
+  const session = activeId.value;
+  const turn = latestTurn(state.value)?.turn;
+  if (!planSeen.value || !session || turn == null) return;
+  const had = chosenAt.peek();
+  if (had?.session !== session || had.turn !== turn) chosenAt.value = { session, turn };
 });
 
 /** 이번 턴에 눌러 본 훈련 비교. 턴을 모르거나 두 개 이상 눌러 보기 전에는 null */

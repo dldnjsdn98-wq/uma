@@ -449,6 +449,21 @@ describe('보이고 숨는 때', () => {
       press('none');
       show();
       expect(choiceNow.value).toEqual({ choiceIndex: 0, reason: m.choice.build(80) });
+      // 메뉴를 나온 뒤 메인에서 계획 달성을 읽었으면 그 턴에 기억한 답을 쓰지 않는다. 눌러 보라고도 하지 않는다
+      const islandMain = { left: null, goal: null, done: true, raceGain: null };
+      for (const [dateText, state] of [
+        ['클래식급 5월 후반', 'none'],
+        ['클래식급 6월 전반', 'ready'],
+        ['클래식급 7월 전반', null],
+      ] as const) {
+        next(dateText);
+        if (state) press(state);
+        M.clearTrainingMenu();
+        readHud({ dateText, islandMain }, ++n + 10);
+        show();
+        expect(choiceNow.value).toBeNull();
+        expect(noChoiceNow.value).toBe(m.choice.none.unclear);
+      }
       // 규칙이 말하지 않는 턴에는 눌러 보라고 하지 않는다
       next('시니어급 7월 전반');
       show();
@@ -600,7 +615,7 @@ describe('보이고 숨는 때', () => {
         origin: 'edited',
         scenarioId: 'mujinto',
         name: '건설 계획 3',
-        timing: { kind: 'turns', from: 24, to: 25 },
+        timing: { kind: 'turns', from: 24, to: 27 },
         choices: ['파워'],
         actions: [{ kind: 'training', stat: 'power' }],
       },
@@ -617,9 +632,10 @@ describe('보이고 숨는 때', () => {
         frame: null,
       }));
     };
+    const card = () => gimmickNow.value.some((c) => c.key === 'mujinto/plan-3');
     /** [카드가 보이는지, 계획의 행동이 추천에 들어갔는지] */
     const shown = () => [
-      gimmickNow.value.some((c) => c.key === 'mujinto/plan-3'),
+      card(),
       A.adviceInput.value!.gimmicks!.length > 0,
       JSON.stringify(A.adviceNow.value).includes('건설 계획 3'),
     ];
@@ -633,16 +649,40 @@ describe('보이고 숨는 때', () => {
       readHud({ dateText: '클래식급 1월 전반' }, 2);
       press({}, 25);
       expect(shown()).toEqual([true, true, true]);
-      press({ gain: 65, left: 20, goal: 'plan' }, 25);
-      expect(shown()).toEqual([false, false, false]);
       // 앞 턴에 눌러 본 훈련이 아직 남아 있으면 지난 계획의 값이다
       press({ gain: 65, left: 20, goal: 'plan' }, 24);
       expect(shown().slice(0, 2)).toEqual([true, true]);
       press({ gain: 65, evalTurns: 11 }, 25);
       expect(shown()).toEqual([false, false, false]);
-      press({}, 25);
-      readHud({ dateText: '클래식급 1월 전반', islandMain: main }, 3);
+      // 한 번 본 근거는 훈련 메뉴를 나와 값이 지워져도, 다시 눌러 못 읽어도 이 턴 안에서는 남는다
+      M.clearTrainingMenu();
       expect(shown()).toEqual([false, false, false]);
+      press({}, 25);
+      expect(shown()).toEqual([false, false, false]);
+      // 새 턴에는 다시 본다
+      readHud({ dateText: '클래식급 1월 후반' }, 3);
+      press({}, 26);
+      expect(shown()).toEqual([true, true, true]);
+      readHud({ dateText: '클래식급 1월 후반', islandMain: main }, 4);
+      expect(shown()).toEqual([false, false, false]);
+      // 앞 육성의 근거와 남은 훈련은 새 육성의 같은 턴에 쓰지 않는다
+      readHud({ dateText: '클래식급 2월 전반' }, 5);
+      press({ gain: 65 }, 27);
+      expect(shown()).toEqual([false, false, false]);
+      const first = S.activeId.value!;
+      await S.startSession({ trainee: STILL, scenario: 'mujinto' });
+      await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
+      readHud({ dateText: '클래식급 2월 전반' }, 6);
+      watchFrame('training-hud', null);
+      press({}, 27);
+      expect(shown()).toEqual([true, true, true]);
+      // 훈련이 남아 있는 채 같은 턴의 다른 기록을 열어도 같다
+      const second = S.activeId.value!;
+      await S.openSession(first);
+      press({ gain: 65 }, 27);
+      expect(card()).toBe(false);
+      await S.openSession(second);
+      expect(card()).toBe(true);
     } finally {
       list.value = null;
       data.scenarios.value = [];
