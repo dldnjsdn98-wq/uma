@@ -16,6 +16,8 @@ interface Uma {
   face: [number, number];
   /** 줄마다 왼쪽·오른쪽 이름 */
   names: string[];
+  /** n번째 초상 대조에서 나온 카드와 일치 수. 없으면 자기 카드와 뚜렷이 맞는다 */
+  hits?: (n: number) => { id: string; count: number }[];
 }
 const A: Uma = {
   card: '111601',
@@ -43,6 +45,7 @@ interface Shot {
 async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
   const recognizer = factorRecognizer({ people: true });
   let shot = shots[0]!;
+  let matches = 0;
   const image = (width: number, height: number, at: (y: number) => readonly number[]) => {
     const data = new Uint8ClampedArray(width * height * 4);
     for (let y = 0; y < height; y++)
@@ -83,7 +86,7 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
       }
       return image(20, 20, (y) => Array(3).fill(shot.uma.face[y < 10 ? 0 : 1]));
     },
-    match: async () => [{ hits: [{ id: shot.uma.card, count: 80 }] }],
+    match: async () => [{ hits: shot.uma.hits?.(matches++) ?? [{ id: shot.uma.card, count: 80 }] }],
     factorCards: async () => cards(),
     factorNames: async (_id: number, hits: { name: Rect }[]) =>
       hits.map((h) => ({
@@ -187,5 +190,47 @@ describe('초상이 가려진 채 스크롤로 설명된 목록(D492)', () => {
     const two = (names: string[]) => after({ ...A, names });
     expect((await two([A.names[0]!, B.names[1]!])).has('마일')).toBe(true);
     expect((await two(A.names.slice(0, 2))).size).toBe(A.names.length);
+  });
+});
+
+describe('게임의 초상이 도감 그림과 달라 조금만 맞는 카드(D494)', () => {
+  /** A를 보다가 가린 채 B로 넘기고, 패널을 접어 초상을 다시 보인다 */
+  const revealed = async (hits: Uma['hits'], frames = 3) => {
+    const b = { ...B, hits };
+    return watch([
+      ...times(3, { uma: A }, { entered: true }),
+      ...times(3, { uma: b, covered: true }, { broken: true }),
+      ...times(frames, { uma: b }),
+    ]);
+  };
+  const weak = (id: string, count = 10) => ({ id, count });
+
+  it('같은 카드 하나만 거듭 맞으면 그 카드로 안다', async () => {
+    const got = await revealed(() => [weak(B.card)]);
+    expect(got.get('근성')).toMatchObject({ role: 'self', cardId: B.card });
+    expect(got.get('스피드')).toMatchObject({ role: 'self', cardId: A.card });
+    expect(got.get('근성')!.id).not.toBe(got.get('스피드')!.id);
+  });
+
+  it('한 번뿐이거나, 읽을 때마다 다르거나, 다른 카드도 비슷하게 맞으면 모름이다', async () => {
+    const cardOf = async (hits: Uma['hits'], frames?: number) =>
+      (await revealed(hits, frames)).get('근성')!.cardId;
+    expect(await cardOf(() => [weak(B.card)], 1)).toBeNull();
+    expect(await cardOf((n) => [weak(`10000${n}`)])).toBeNull();
+    expect(await cardOf(() => [weak(B.card, 12), weak(A.card, 9)])).toBeNull();
+    expect(await cardOf(() => [])).toBeNull();
+  });
+
+  it('뚜렷이 맞는 카드가 나오면 그것을 쓴다', async () => {
+    const got = await revealed((n) => [n < 2 ? weak('999901') : { id: B.card, count: 80 }]);
+    expect(got.get('근성')!.cardId).toBe(B.card);
+  });
+
+  it('세 번 못 알아본 초상도 가렸다가 다시 보이면 다시 본다', async () => {
+    const b: Uma = { ...B, hits: (n) => (n < 3 ? [] : [{ id: B.card, count: 80 }]) };
+    const open = times(5, { uma: b }, { entered: true });
+    expect((await watch(open)).get('근성')!.cardId).toBeNull();
+    const again = [...open, { uma: b, covered: true }, { uma: b }];
+    expect((await watch(again)).get('근성')!.cardId).toBe(B.card);
   });
 });

@@ -302,7 +302,10 @@ export interface FactorOwner {
   id: string;
   /** self: 이 화면의 본인. ancestor: 부모나 조부모. unknown: 스크롤이 끊겨 누구 것인지 모름 */
   role: 'self' | 'ancestor' | 'unknown';
-  /** 초상으로 알아본 카드. 확실하지 않으면 null. 모르는 줄이면 그때 열려 있던 본인의 카드 */
+  /**
+   * 초상으로 알아본 카드. 확실하지 않으면 null. 모르는 줄이면 그때 열려 있던 본인의 카드. 게임의 초상이 도감 그림과 다른 카드는
+   * 캐릭터만 확실하고 의상은 다를 수 있다(D494)
+   */
   cardId: string | null;
   /** 모르는 줄을 읽을 때 열려 있던 본인의 id. 본인의 첫 줄을 보지 못했으면 없다 */
   self?: string;

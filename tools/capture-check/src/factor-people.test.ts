@@ -295,6 +295,22 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
       expect(segments(got)).toEqual(new Set(['s1']));
       expect(got.filter((f) => f.owner!.role === 'unknown')).toEqual([]);
     }, 120_000);
+
+    it('한 번에 여러 줄 내려 구간이 끊기고 본인의 끝줄은 이름이 가려도, 모르는 줄이 남지 않는다(D494)', async () => {
+      const got = await covering(
+        under(0.5),
+        [0, 180, 360, JOIN].map(scrolled),
+        [0, 330, 330].map(scrolled),
+      );
+      const last = got.filter((f) => f.key.includes(':s3:'));
+      const tail = last.filter((f) => f.owner!.role !== 'ancestor');
+      // 본인의 끝줄: 이름이 가려 별만 읽혔다
+      expect(tail.map((f) => [f.name, f.stars !== null])).toEqual(Array(2).fill([null, true]));
+      expect(new Set(tail.map((f) => `${f.owner!.role} ${f.owner!.row}`))).toEqual(
+        new Set([`self ${SELF.length / 2 - 1}`]),
+      );
+      expect(last.length).toBeGreaterThan(tail.length);
+    }, 120_000);
   });
 
   it('중간부터 보면 본인의 줄은 모름으로 두고, 계승 근원은 가른다', async () => {
