@@ -4,9 +4,7 @@
  */
 import type { DirectorGauge, TrainingState } from '../training/index.ts';
 import { BOND_ERROR, DIRECTOR_BOND } from './limits.ts';
-
-/** met = 채움, short = 마지막으로 봤을 때 모자람. 그 뒤에 이벤트로 올랐을 수 있다 */
-export type DirectorBond = 'met' | 'short';
+import type { DirectorBond } from './types.ts';
 
 function judge({ bond, band }: DirectorGauge): DirectorBond | null {
   // 빈 게이지는 색이 없다

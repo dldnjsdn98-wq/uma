@@ -13,7 +13,6 @@ import {
   type TrainingState,
   type TurnSnapshot,
 } from '../training/index.ts';
-import type { DirectorBond } from './director.ts';
 import type { SkillBonusAdvice, SkillBonusInput } from './skill-bonus.ts';
 
 export { STAT_KEYS };
@@ -219,6 +218,9 @@ export const FACTOR_POINTS: readonly TrainingPoint[] = [
   'fill',
   'skillPt',
 ];
+
+/** 이사장 우정(B10a). met = 채움, short = 마지막으로 봤을 때 모자람. 그 뒤에 이벤트로 올랐을 수 있다 */
+export type DirectorBond = 'met' | 'short';
 
 /** 고유 스킬 레벨이 오르는 팬 수 기준. 총 팬 수를 읽지 못해 모자란지는 모른다 */
 export interface FanMilestone {
