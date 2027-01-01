@@ -16,6 +16,7 @@ import {
 import {
   campReady,
   freeTurn,
+  inCamp,
   infirmaryLit,
   isLowMood,
   lowEnergy,
@@ -379,7 +380,7 @@ function lightTurn(
 
 /**
  * 이 레이스를 훈련보다 먼저 추천할지(B16): 우정 훈련이 1명뿐이라 그것이 가장 나은 훈련이거나, 우정·쌓기·핵심 힌트가 하나도 없음.
- * 체력을 모르면 추천하지 않는다. 우정 쌓기가 먼저인 턴이면 그 훈련이 그대로 추천이다
+ * 체력을 모르면 추천하지 않는다. 할 만한 훈련에 쌓을 서포트(2명 이상)나 핵심 힌트가 있으면 우정이 1명이어도 레이스는 대안이다
  */
 const overtakes = (
   i: AdviceInput,
@@ -390,6 +391,7 @@ const overtakes = (
   top: TurnChoice | undefined,
 ) =>
   i.turn?.energy != null &&
+  !pressed.facts.some((f) => !unfit(f) && (f.bond > 0 || !!f.hint)) &&
   ((top?.kind === 'training' && (top.facts.friendship || !!top.over)) ||
     !!weakTurn(i, off, style, pressed));
 
@@ -449,8 +451,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
 
   const fails = facts.flatMap((f) => f.failRate ?? []);
   const turn = i.turn?.turn ?? 0;
-  const goOut =
-    style.outingFrom != null && turn >= style.outingFrom && !inCampMonths(turn) && !factor;
+  const goOut = style.outingFrom != null && turn >= style.outingFrom && !inCamp(i) && !factor;
   const tired: TurnChoice[] =
     energy != null
       ? [
@@ -607,11 +608,9 @@ function firstTwo(
     energy == null && rests && !off.has('scenario') && scenarioSave(i)
       ? { kind: 'outing', why: 'save' }
       : null;
-  // 약한 훈련 대신 고른 레이스도 특훈권을 버릴 수 있으면 기다리기를 함께 알린다
+  // 훈련 대신 고른 레이스도 특훈권을 버릴 수 있으면 기다리기를 함께 알린다. 목표의 레이스가 이번뿐이면 기다릴 수 없다
   const risksTicket =
-    pick.kind === 'race' &&
-    (pick.why === 'light' || pick.why === 'fans') &&
-    !!scenarioRaceWastes(i);
+    pick.kind === 'race' && pick.why !== 'entry' && !pick.last && !!scenarioRaceWastes(i);
   if (save && (pick.kind === 'special' || risksTicket)) return { pick, alt: save };
   const resting = (c: TurnChoice) =>
     c.kind === 'rest' || (c.kind === 'outing' && c.why === 'energy');

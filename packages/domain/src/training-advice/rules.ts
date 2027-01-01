@@ -51,6 +51,10 @@ export const raceOnly = ({ turn, menus }: AdviceInput) =>
 const restTurn = (i: AdviceInput): AdviceTurn | null =>
   styleOf(i.scenarioId)?.refill ? null : isFinals(i) && !raceOnly(i) ? i.turn : freeTurn(i);
 
+/** 외출이 따로 없는 합숙 중: 7~8월과, 파이널즈가 합숙인 시나리오의 파이널즈 */
+export const inCamp = (i: AdviceInput) =>
+  inCampMonths(i.turn?.turn ?? 0) || (isFinals(i) && !!styleOf(i.scenarioId)?.finalsCamp);
+
 /** 고를 수 있는 턴에 [양호실]이 켜져 있음 */
 export const infirmaryLit = (i: AdviceInput) => freeTurn(i)?.infirmary === true;
 
@@ -76,12 +80,12 @@ export function refillEnergy(i: AdviceInput): number | null {
 
 const LOW_MOODS: readonly (Mood | null)[] = ['bad', 'worst'];
 export const isLowMood = (mood: Mood | null) => LOW_MOODS.includes(mood);
-/** 의욕이 보통보다 낮음. 7~8월에는 외출이 없을 수 있어, 합숙을 아는 시나리오에서만 휴식으로 권한다 */
+/** 의욕이 보통보다 낮음. 7~8월에는 외출이 없을 수 있어, 합숙을 아는 시나리오에서만 휴식으로 권한다. 합숙인 파이널즈도 휴식이다 */
 export function lowMood(i: AdviceInput): { mood: Mood; camp: boolean } | null {
   const t = restTurn(i);
   if (!t?.mood || !isLowMood(t.mood)) return null;
-  const camp = inCampMonths(t.turn);
-  return camp && !styleOf(i.scenarioId)?.camp ? null : { mood: t.mood, camp };
+  const unsure = inCampMonths(t.turn) && !styleOf(i.scenarioId)?.camp;
+  return unsure ? null : { mood: t.mood, camp: inCamp(i) };
 }
 
 /** 목표 스탯을 쓰는 육성인지: 목표의 주자를 키우는 본육성 */

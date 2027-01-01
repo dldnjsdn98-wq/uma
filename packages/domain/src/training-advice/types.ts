@@ -299,6 +299,8 @@ export interface ScenarioStyle {
    * 시나리오는 확인하지 못했다
    */
   camp?: true;
+  /** 파이널즈가 합숙이다: 외출이 따로 없고 휴식이 의욕도 올린다 */
+  finalsCamp?: true;
   /** 휴식과 일반 외출을 하지 않는다. 이 턴에만 체력을 채운다 */
   refill?: readonly Turns[];
   /** 레이스에 나갈 수 없는 턴 */
@@ -317,7 +319,7 @@ export interface ScenarioStyle {
   bondFirst?: true;
   /** 여름 합숙의 마지막 턴에 우정 훈련이면 감수하는 실패율. 본육성만 */
   lastCampFail?: number;
-  /** 우정이 많아야 1명이고 스킬 Pt가 모두 이보다 적으면 레이스를 대안으로, 할 만한 훈련도 없으면 추천으로 낸다. 본육성만 */
+  /** 우정이 많아야 1명이고 스킬 Pt가 모두 이보다 적으면 레이스를 훈련보다 먼저 추천한다. 쌓을 우정이나 핵심 힌트가 있으면 대안으로만 낸다. 본육성만 */
   raceUnderPt?: number;
   /** 이 턴부터 체력이 낮으면 외출이 휴식보다 먼저(합숙 기간은 뺀다). 본육성만 */
   outingFrom?: number;

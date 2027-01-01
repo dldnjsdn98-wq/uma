@@ -107,24 +107,42 @@ describe('파이널즈의 실패율(D495)', () => {
 
   it('73턴 체력 36, 파워 우정 22%, 지능 0%(채우는 양 모름): 위험한 훈련 대신 쉰다', () => {
     const i = input(FINAL, [risky, unread]);
-    expect(plan(i)).toBe('outing:energy / rest:energy');
+    expect(plan(i)).toBe('rest:energy / -');
     expect(plan(input(FINAL, [press('power', 1, { failRate: 16 }), unread]))).toBe(
-      'outing:energy / rest:energy',
+      'rest:energy / -',
     );
     // 휴식이 있는 다른 시나리오, 목표 스탯을 모를 때
     expect(plan({ ...i, scenarioId: 'ura' })).toBe('rest:energy / -');
-    expect(plan({ ...i, targetStats: null })).toBe('outing:energy / rest:energy');
+    expect(plan({ ...i, targetStats: null })).toBe('rest:energy / -');
   });
   it('0%이고 이유가 있는 훈련은 휴식보다 먼저다. 15% 이하인 우정 훈련도 그렇다', () => {
-    expect(plan(input(FINAL, [risky, press('wit', 0)]))).toBe('wit / outing:energy');
+    expect(plan(input(FINAL, [risky, press('wit', 0)]))).toBe('wit / rest:energy');
     expect(plan(input(FINAL, [press('power', 1, { failRate: 15 }), unread]))).toBe(
-      'power / outing:energy',
+      'power / rest:energy',
     );
   });
-  it('의욕이 낮으면 외출이다. 레이스 날에는 말하지 않고, 레이스는 없다', () => {
-    expect(plan(input({ ...FINAL, energy: 80, mood: 'bad' }, [press('wit', 1)]))).toBe(
-      'outing:low / wit',
-    );
+  it('무인도의 파이널즈는 섬 합숙이라 외출이 없다: 의욕이 낮아도 휴식이다', () => {
+    const at = (t: Partial<AdviceTurn>, x: Partial<AdviceInput> = {}) =>
+      plan(input({ ...FINAL, ...t }, [press('wit', 1)], x));
+    for (const mood of ['bad', 'worst'] as const)
+      expect(at({ energy: 80, mood })).toBe('rest:mood / wit');
+    expect(at({ energy: null, mood: 'bad' })).toBe('rest:mood / wit');
+    // 시나리오 추천을 꺼도 할 수 없는 행동은 내지 않는다
+    for (const turn of [73, 75, 78])
+      for (const energy of [null, 20, 36, 60, 90])
+        for (const mood of ['worst', 'bad', 'good', null] as const)
+          for (const factorRun of [false, true])
+            for (const off of [[], ['scenario'], ['bond']] as AdviceGroup[][])
+              for (const menus of [[], [risky], [risky, unread], [press('wit', 1)]])
+                expect(
+                  plan(input({ turn, turnsLeft: 1, energy, mood }, menus, { factorRun }), ...off),
+                ).not.toContain('outing');
+    // 파이널즈 바로 앞 턴과 다른 시나리오의 파이널즈에는 외출이 있다
+    expect(at({ turn: 71, turnsLeft: 2, energy: 80, mood: 'bad' })).toMatch(/^outing:low \//);
+    for (const scenarioId of ['ura', 'legends', null])
+      expect(at({ energy: 80, mood: 'bad' }, { scenarioId })).toBe('outing:low / wit');
+  });
+  it('레이스 날에는 말하지 않고, 레이스는 없다', () => {
     expect(plan(input({ ...FINAL, turnsLeft: 0 }, [risky]))).toBe('- / -');
     expect(plan(input({ ...FINAL, energy: 80 }, [press('wit', 1)]))).toBe('wit / -');
   });
@@ -249,6 +267,52 @@ describe('약한 훈련 대신 레이스(B16)', () => {
     expect(at([press('power', 0, { bond: 2 })])).toMatch(/^power \//);
     const veiled = press('speed', 0, { partners: undefined });
     expect(at([veiled, press('power', 0, { gains: [0, 0, 8, 0, 0] })])).toMatch(/^speed \//);
+  });
+  it('우정 1명인 훈련에 쌓을 서포트 2명이나 핵심 힌트가 함께 있으면 훈련이 추천이고 레이스는 대안이다', () => {
+    // 주니어 18턴: 우정 1명 + 쌓기 2명, 스킬 Pt 5
+    expect(at([lone({ bond: 2 })], { turn: 18 })).toBe('speed / race:light');
+    expect(at([lone({ bond: 1 })], { turn: 18 })).toBe(LIGHT);
+    // 쌓기는 다른 훈련에 있어도 같다. 쌓는 시기가 지났거나 그 훈련이 위험하면 그대로 레이스다
+    const build = (x: Partial<TrainingMenuRead> = {}) => press('power', 0, { bond: 2, ...x });
+    expect(at([lone(), build()])).toBe('speed / race:light');
+    expect(at([lone(), build({ failRate: 16 })])).toBe(LIGHT);
+    expect(at([lone({ bond: 2 })], { turn: 45 })).toBe('race:fans / speed');
+    // 핵심 힌트
+    const deck = { supports: ['s', null, null, null, null, null] };
+    const missing = { skillId: 'k', cards: [], training: true, event: false, gone: false };
+    const key = {
+      state: replay([
+        { kind: 'deck', key: 'd', seq: 1, at: 0, deck },
+      ] as unknown as TrainingEntry[]),
+      missing: [{ ...missing, planned: false, grade: 'core' as const }],
+      skills: { byId: () => ({ id: 'k', name: '충동' }), match: () => null } as never,
+      support: () => ({ type: 'speed', hintSkills: ['k'] }),
+      gradeOf: () => 'core' as const,
+    } as Partial<AdviceInput>;
+    const marked = (stat: StatName) => ({ hintButtons: STATS.map((s) => s === stat) });
+    const given = (stat: StatName, friendship: boolean) => ({
+      ...marked(stat),
+      partners: [{ ...face('speed', friendship), bond: 90, band: 'orange' as const, hint: true }],
+    });
+    expect(at([lone(given('speed', true))], {}, key)).toBe('speed / race:light');
+    expect(at([lone()], {}, key)).toBe(LIGHT);
+    const other = press('power', 0, given('power', false));
+    expect(at([lone(marked('power')), other], {}, key)).toBe('speed / race:light');
+  });
+  it('레이스로 특훈권이 버려질 수 있으면 대안은 기다리는 외출이다. 목표의 팬 수가 이유여도 같다', () => {
+    const island = { gain: 90, left: 0, goal: 'plan' as const, evalTurns: 11, done: false };
+    const ready = { state: 'ready' as const, friends: 1, hint: false };
+    const near = lone({ island, islandSpecial: ready } as Partial<TrainingMenuRead>);
+    const goal = { text: null, status: 'short' as const, fansLeft: 100 };
+    expect(at([near])).toBe('race:light / outing:save');
+    expect(at([near], { turn: 45 })).toBe('race:fans / outing:save');
+    expect(at([near], { goal })).toBe('race:goal / outing:save');
+    // 훈련이 약하지 않아 훈련이 추천일 때와, 나갈 레이스가 이번뿐일 때는 그대로다
+    expect(at([{ ...near, skillPt: 30 }], { goal })).toBe('speed / race:goal');
+    const once = { ...MILE, schedule: [{ year: 2, month: 3, half: 2 }] } as Race;
+    expect(at([near], { goal }, { races: [once] })).toBe('race:goal / speed');
+    // 버려질 특훈권이 없으면 그 훈련이 대안이다
+    expect(at([lone()], { goal })).toBe('race:goal / speed');
   });
   it('데뷔 전, 여름 합숙, 낮거나 모르는 체력, 인자작, 다른 시나리오에서는 그대로다', () => {
     expect(at([lone()], { turn: 10 })).not.toContain('race');
