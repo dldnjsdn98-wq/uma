@@ -97,7 +97,7 @@ function mergeHud(before: Hud, next: Hud): Hud {
     ...(sameTurn ? mergeIsland(next.islandMain, before.islandMain) : {}),
     ...(sameTurn ? mergeInfirmary(next.infirmary, before.infirmary) : {}),
     ...mergeCaps(next.statCaps, before.statCaps),
-    ...(before.unspent ? { unspent: before.unspent } : {}),
+    ...(before.unspent && !next.unspent ? { unspent: before.unspent } : {}),
   };
   // 남은 턴이 있던 화면이 '실전'이 됐으면 시기만 아직 못 읽은 다음 턴이다: 이 턴을 레이스만 하는 턴으로 적지 않는다.
   // 시기까지 바뀌었으면 이 기록은 이미 다음 턴의 것이라 그대로 둔다(D438)
@@ -158,12 +158,21 @@ export function hudWithSkillPt(
   if (!last) return null;
   const { seq: _, key, at: __, ...body } = last;
   // 산 뒤의 값이라 반 넘게 줄어도 잘못 읽은 것이 아니다: 두 번 읽은 것과 같이 본다
-  const { agree, unspent = { skillPt: body.skillPt, ...(agree && { agree: agree.skillPt }) } } =
-    body;
+  const { agree, unspent = [] } = body;
+  // 산 뒤로 육성 화면에서 새로 읽지 않았으면 지금 값은 읽은 것이 아니라 앞에서 이렇게 적은 것이다
+  const read = body.learnedPt
+    ? []
+    : [{ skillPt: body.skillPt, ...(agree && { agree: agree.skillPt }) }];
   const stats = agree?.stats ?? body.stats.map(() => 1);
   return {
     key,
-    body: { ...body, skillPt, learnedPt: true, unspent, agree: { stats, skillPt: 2 } },
+    body: {
+      ...body,
+      skillPt,
+      learnedPt: true,
+      unspent: [...unspent, ...read],
+      agree: { stats, skillPt: 2 },
+    },
   };
 }
 

@@ -840,6 +840,8 @@ let resumed: {
   menus: Record<number, readonly MenuGains[]>;
   /** 그 뒤에 앞 기록과 같은 화면(key)에서 읽은 것. 멈췄다 이으면 인식기의 key가 이어져 이것도 앞의 것과 합쳐진다 */
   again: readonly TrainingEntry[];
+  /** 그 뒤에 스킬을 사고 육성 화면(key)에 고쳐 적은 스킬 Pt */
+  learned: Map<string, number>;
 } | null = null;
 /** 얼굴을 본 연결. 멈췄다 이으면 다른 연결로 친다: 그사이 다른 육성으로 바뀌었을 수 있다 */
 let faceConn = '';
@@ -862,6 +864,7 @@ function markResumed(): void {
           links: [],
           menus: {},
           again: [],
+          learned: new Map(),
         }
       : null;
 }
@@ -880,14 +883,14 @@ function keepAgain(entry: TrainingEntry, body: TrainingEntryBody): void {
 }
 /** 다시 연결한 뒤에 읽은 육성 화면(read)에, 그 뒤에 스킬을 사고 적은 스킬 Pt를 더한다. now = 합쳐진 지금 기록 */
 function withLearnedSince(
-  before: readonly TrainingEntry[],
+  from: NonNullable<typeof resumed>,
   read: TrainingEntry,
   now: TrainingEntry,
 ): TrainingEntry {
-  if (now.kind !== 'hud' || !now.learnedPt || now.skillPt == null) return read;
-  const was = before.find((e) => e.key === now.key);
-  if (was?.kind === 'hud' && was.learnedPt && was.skillPt === now.skillPt) return read;
-  return { ...read, ...hudWithSkillPt([read], now.skillPt)?.body } as TrainingEntry;
+  const pt = from.learned.get(now.key);
+  // 그 뒤에 육성 화면에서 새로 읽었으면 그것이 지금 값이다
+  if (pt === undefined || now.kind !== 'hud' || !now.learnedPt) return read;
+  return { ...read, ...hudWithSkillPt([read], pt)?.body } as TrainingEntry;
 }
 /** 다시 연결한 뒤에 적은 것: 앞 기록에 둘 것(stay)과 지금 하는 육성의 것(mine) */
 function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) {
@@ -902,7 +905,7 @@ function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) 
       return reads ? [{ ...e, reads }] : [];
     }
     const read = from.again.find((x) => x.key === e.key);
-    return read ? [{ ...withLearnedSince(from.log, read, e), seq: e.seq }] : [];
+    return read ? [{ ...withLearnedSince(from, read, e), seq: e.seq }] : [];
   });
   // 앞 기록을 끝냈거나 그 기록의 턴을 고친 것은 앞 기록의 것이다
   const keys = new Set(from.log.map((e) => e.key));
@@ -1288,8 +1291,11 @@ export async function startLive(source: FrameSource): Promise<void> {
     const id = activeId.value;
     const was = activeLog.value.findLast((e) => e.kind === 'hud');
     const hud = pt == null ? null : hudWithSkillPt(activeLog.value, pt);
-    if (!id || !was || !hud) return;
+    if (pt == null || !id || !was || !hud) return;
     const before = spent.value.get(id);
+    const learned = resumedHere()?.learned;
+    const earlier = learned?.get(hud.key);
+    learned?.set(hud.key, pt);
     append(hud.body, hud.key);
     owner.wrote({
       ...hud,
@@ -1297,6 +1303,8 @@ export async function startLive(source: FrameSource): Promise<void> {
         activeLog.value = activeLog.value.map((e) =>
           e.kind === 'hud' && e.key === hud.key ? was : e,
         );
+        if (earlier === undefined) learned?.delete(hud.key);
+        else learned?.set(hud.key, earlier);
         if (before !== undefined) spent.value = new Map(spent.value).set(id, before);
       },
     });

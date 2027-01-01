@@ -2026,6 +2026,52 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
       expect(S.activeLog.value).toEqual(log);
     });
 
+    it('멈추기 전과 똑같은 값이 남게 샀어도 이은 뒤에 산 것이면 옮긴다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      buy(g);
+      expect(now().skillPt).toBe(45);
+      const log = S.activeLog.value;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(245);
+      g.open('training-skills');
+      g.pt(245);
+      g.pt(45);
+      g.buy('직선 가속');
+      g.pt(45);
+      expect(now().skillPt).toBe(45);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBe(45);
+      await S.openSession(first);
+      expect(S.activeLog.value).toEqual(log);
+    });
+
+    it('이은 뒤에 적은 것을 되돌렸으면 산 뒤의 값도 옮기지 않는다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      buy(g);
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(305, 0); // 가려져 있어 멈추기 전에 산 뒤의 값이 남아 있다
+      g.open('training-skills');
+      g.pt(45);
+      g.pt(20);
+      g.buy('직선 가속');
+      g.pt(20);
+      expect(now().skillPt).toBe(20);
+      g.top('남의 고유 스킬', 20);
+      expect(now().skillPt).toBe(45);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBeNull();
+    });
+
     it('멈추기 전에 산 뒤의 값은 새 기록으로 옮기지 않는다', async () => {
       const g = await start('mine');
       const first = S.activeId.value!;

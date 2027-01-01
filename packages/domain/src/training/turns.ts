@@ -218,8 +218,6 @@ export function turnTracker() {
   const moved = (e: Hud, t: TurnSnapshot) => {
     const known = t.skillPt;
     const rose = (v: number | null) => v != null && known != null && v > known && !jumped(v, known);
-    // 이 화면에서 스킬을 샀으면 사기 전에 읽은 값이 올랐어도 나아간 것이다
-    const before = spent && e.unspent?.agree === 0 ? null : (e.unspent?.skillPt ?? null);
     return (
       e.stats.some((x, i) => {
         const v = cleanStat(x);
@@ -227,7 +225,8 @@ export function turnTracker() {
         return v != null && known != null && v > known && !jumped(v, known);
       }) ||
       (!stalePt(e) && rose(e.skillPt)) ||
-      rose(before) ||
+      // 이 화면에서 스킬을 샀으면 사기 전에 읽은 값이 올랐어도 나아간 것이다
+      !!e.unspent?.some((u) => !(spent && u.agree === 0) && rose(u.skillPt)) ||
       (e.energy != null && t.energy != null && Math.abs(e.energy - t.energy) >= 5)
     );
   };

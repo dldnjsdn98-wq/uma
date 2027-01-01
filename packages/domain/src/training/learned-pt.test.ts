@@ -102,6 +102,25 @@ describe('산 뒤의 스킬 Pt', () => {
         [turn + 1, 240],
       ]);
     });
+    it('산 뒤에 오른 값을 읽고 다시 사도 그 턴은 남는다', () => {
+      const h1 = (log: Log, pt: number, agree = 2) => before(log, 'h1', { left: null, pt, agree });
+      const start = before([], 'h0', { left: 6, pt: 205, agree: 2 });
+      const risen = h1(learned(h1(start, 205), 190), 240);
+      const both = [
+        [turn, 205],
+        [turn + 1, 140],
+      ];
+      const again = learned(risen, 140);
+      expect(turns(again)).toEqual(both);
+      // 그 뒤에 같은 화면을 가린 채로 또는 새로 읽어도 그렇다
+      expect(turns(h1(again, 240, 0))).toEqual(both);
+      expect(turns(h1(again, 140))).toEqual(both);
+      // 처음에 오른 것이 근거였으면 그것도 남는다
+      const first = h1(learned(h1(start, 235), 135), 150);
+      expect(turns(learned(first, 140))).toEqual(both);
+      // 사기 전에 바로잡힌 오독은 근거가 아니다
+      expect(turns(learned(h1(risen, 190), 140))).toEqual([[turn, 140]]);
+    });
     it('사기 전의 값이 그대로였거나 가려져 있었으면 다음 턴으로 짐작하지 않는다', () => {
       const start = before([], 'h0', { left: 6, pt: 205, agree: 2 });
       const same = before(start, 'h1', { left: null, pt: 205, agree: 2 });

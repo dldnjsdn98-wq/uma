@@ -84,8 +84,8 @@ export type TrainingEntryBody =
       skillPt: number | null;
       /** 스킬 Pt만 스킬을 산 뒤 스킬 화면에서 읽어 고친 것이다(B13) */
       learnedPt?: true;
-      /** 그렇게 고치기 전에 이 화면에서 읽은 스킬 Pt와 그 확인 수. 데뷔 전의 턴은 오른 값으로 짐작하므로 남긴다 */
-      unspent?: { skillPt: number | null; agree?: number };
+      /** 이 화면에서 읽은 스킬 Pt와 그 확인 수. 살 때마다 그 앞의 것을 남긴다: 데뷔 전의 턴은 오른 값으로 짐작한다 */
+      unspent?: readonly { skillPt: number | null; agree?: number }[];
       moodText: string | null;
       energy: number | null;
       /** 목표 칸. 가려졌거나 못 읽었으면 없음 */
