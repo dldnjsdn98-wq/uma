@@ -35,7 +35,10 @@ type Flag = boolean | null | undefined;
 const glow = (now: Flag, before: Flag) => before || (now ?? before);
 
 type Faces = NonNullable<Values['partners']>;
-/** 같은 턴의 같은 훈련이라 얼굴도 같다. 수나 유형이 다르게 읽혔으면 어느 얼굴인지 몰라 잇지 않는다 */
+/**
+ * 같은 턴의 같은 훈련이라 얼굴도 같다. 수나 유형이 다르게 읽혔으면 어느 얼굴인지 몰라 잇지 않는다. 덱에 없는 인물은 유형이 모두
+ * 같아, 누구인지(`npc`)가 다르면 그 얼굴은 새로 읽은 그대로 둔다: 이으면 이사장에게 다른 인물의 게이지가 붙는다(B10a)
+ */
 function carryFaces(now: Faces, before: Faces): Faces {
   const same =
     now.length === before.length &&
@@ -43,6 +46,7 @@ function carryFaces(now: Faces, before: Faces): Faces {
   if (!same) return now;
   return now.map((p, k) => {
     const was = before[k]!;
+    if (p.npc !== was.npc) return p;
     const friendship = glow(p.friendship, was.friendship);
     return {
       type: p.type ?? was.type,
@@ -51,6 +55,7 @@ function carryFaces(now: Faces, before: Faces): Faces {
       band: p.band ?? (p.bond === 0 ? null : was.band),
       hint: p.hint ?? was.hint,
       ...(friendship !== undefined ? { friendship } : {}),
+      ...(p.npc ? { npc: p.npc } : {}),
     };
   });
 }

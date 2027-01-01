@@ -10,12 +10,12 @@ import { catalog, skills } from './data.ts';
 type Event<T> = Extract<TrainingRecognitionEvent, { type: T }>;
 type SkillEvent = Event<'training-skill'>;
 
-/** 지금 기록의 육성마와 다른 우마무스메의 스킬 화면을 보고 있다. 육성 화면을 읽거나 기록을 바꾸면 풀린다 */
+/** 지금 기록의 육성마와 다른 우마무스메의 스킬 화면을 보고 있다. 육성 화면을 읽거나 기록이나 연결이 바뀌면 풀린다 */
 export const otherRunner = signal(false);
 
 export function skillOwnerWatch<T>(o: {
-  /** 지금 기록과 그 육성마 */
-  now(): { session: string | null; trainee: string | null };
+  /** 지금 기록과 그 육성마, 지금 연결. 멈췄다 이은 사이에 다른 육성의 화면으로 바뀌었을 수 있어 연결마다 처음부터 본다 */
+  now(): { session: string | null; trainee: string | null; link: string };
   write(x: T): void;
   /** 누구의 화면인지 알기 전에 넣은 것을 뺀다 */
   retract(xs: readonly T[]): void;
@@ -26,7 +26,7 @@ export function skillOwnerWatch<T>(o: {
   let written: T[] = [];
   /** 이 육성마의 화면으로 확인함. 정렬을 바꾸면 산 계승 고유가 맨 위로 올 수 있어, 한 번 확인하면 그대로 둔다 */
   let own = false;
-  let session: string | null = null;
+  let at: { session: string | null; link: string } | null = null;
   const reset = () => {
     lines = new Map();
     order = [];
@@ -36,9 +36,9 @@ export function skillOwnerWatch<T>(o: {
     otherRunner.value = false;
   };
   const follow = () => {
-    const now = o.now().session;
-    if (now !== session) reset();
-    session = now;
+    const { session, link } = o.now();
+    if (at?.session !== session || at.link !== link) reset();
+    at = { session, link };
   };
   const judge = () => {
     const { trainee } = o.now();
@@ -62,6 +62,11 @@ export function skillOwnerWatch<T>(o: {
       follow();
       lines.set(e.key, e);
       waiting.push(x);
+    },
+    /** 이 화면에서 읽은 것을 따로 적었다. 남의 화면인 것을 나중에 알면 함께 뺀다 */
+    wrote(x: T) {
+      follow();
+      if (!own) written.push(x);
     },
     /** 프레임 하나를 다 읽었다 */
     frame() {

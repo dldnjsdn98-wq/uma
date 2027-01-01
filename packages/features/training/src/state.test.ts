@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
 import { getPlatform, initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
@@ -1700,6 +1700,712 @@ describe('스킬을 배운 뒤의 스킬 Pt(D483)', () => {
   });
 });
 
+describe('스킬 화면의 스킬 Pt(B13)', () => {
+  type Send = {
+    source: { frames(): AsyncIterable<unknown> };
+    onEvent(e: unknown): void;
+    beforeIngest(f: unknown): Promise<void>;
+    onFrame(i: unknown, s: unknown): void;
+  };
+  /** 육성 메인에서 Pt 305를 읽은 육성 */
+  const start = async (trainee?: string) => {
+    await S.startSession(trainee ? { trainee } : {});
+    const g = await connect();
+    g.open('training-hud');
+    g.hud(305);
+    return g;
+  };
+  const connect = async () => {
+    const frames = async function* () {
+      for (let index = 0; ; index++) yield { index, at: index };
+    };
+    await S.startLive({ kind: 'video', label: 'v', frames, stop: () => {} } as never);
+    const o = pipelineOpts.at(-1)! as unknown as Send;
+    const frame = (kind: string) => o.onFrame({ kind, area: {} }, { processed: 1 });
+    const open = (kind: string) => o.onEvent({ type: 'screen', at: 0, kind, profileId: 'p' });
+    const hud = (skillPt: number, agree = 2, date = '클래식급 4월 전반', key = 'h1') => {
+      o.onEvent({
+        type: 'training-hud',
+        at: 0,
+        key,
+        dateText: date,
+        turnsLeft: 12,
+        stats: [300, 200, 250, 150, 220],
+        skillPt,
+        moodText: '보통',
+        energy: 80,
+        agree: { stats: [2, 2, 2, 2, 2], skillPt: agree },
+      });
+      frame('training-hud');
+    };
+    /** 스킬 화면의 한 프레임. 값을 안 주면 가려져 못 읽은 것 */
+    const pt = (skillPt?: number) => {
+      o.onEvent({
+        type: 'training-skill-rows',
+        at: 0,
+        moving: false,
+        rows: [],
+        ...(skillPt == null ? {} : { skillPt }),
+      });
+      frame('training-skills');
+    };
+    let batch = 0;
+    /** 확인 창 → '스킬 획득 완료' 창 → 스킬 화면. 한 번에 여럿을 사면 사건도 여럿이다 */
+    const buy = (...names: string[]) => buyIn('other', ...names);
+    /** dialog = 확인 창이 분류된 화면. 패널에 덮이면 서포트 상세로 보이기도 한다 */
+    const buyIn = (dialog: string, ...names: string[]) => {
+      open(dialog);
+      frame(dialog);
+      batch++;
+      names.forEach((name, i) =>
+        o.onEvent({
+          type: 'training-skill',
+          at: 0,
+          key: `learned${batch}:${i}`,
+          name,
+          hintLv: null,
+          cost: null,
+          acquired: true,
+          raw: [name],
+        }),
+      );
+      frame(dialog);
+      open('training-skills');
+    };
+    /** 맨 위에 고유 스킬이 보이는 스킬 화면의 한 프레임 */
+    const top = (unique: string, skillPt: number) => {
+      const row = (i: number, name: string) => ({
+        key: `top:${i}`,
+        rect: [0, 0, 1, 1],
+        name,
+        sure: true,
+      });
+      const rows = [row(0, unique), row(1, '외장 탱크')];
+      o.onEvent({ type: 'training-skill-rows', at: 0, moving: false, rows, skillPt });
+      const line = { type: 'training-skill', at: 0, raw: [], hintLv: null };
+      o.onEvent({ ...line, key: 'top:0', name: unique, cost: null, acquired: true });
+      o.onEvent({ ...line, key: 'top:1', name: '외장 탱크', cost: 126 });
+      frame('training-skills');
+    };
+    return { o, open, frame, hud, pt, buy, buyIn, top };
+  };
+  const now = () => S.state.value.turns.at(-1)!;
+  afterEach(() => S.stopLive());
+
+  it('고르기만 한 Pt는 적지 않고, 산 뒤에 읽은 값을 적고 배우기 전 표시를 푼다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145); // 골랐다
+    expect(now().skillPt).toBe(305);
+    g.pt(305); // [리셋]
+    g.pt(145);
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(false);
+    g.buy('외장 탱크', '직선 가속');
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.pt(145);
+    expect(now().skillPt).toBe(145);
+    expect(now().carried).toBeUndefined();
+    expect(S.ptSpent.value).toBe(false);
+    // 그 턴의 다른 값은 그대로다
+    expect(now()).toMatchObject({ stats: [300, 200, 250, 150, 220], energy: 80, mood: 'normal' });
+    expect(S.state.value.turns).toHaveLength(1);
+  });
+
+  it('사지 않고 나가면 그대로다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.open('other'); // 확인 창에서 취소했다
+    g.frame('other');
+    g.open('training-skills');
+    g.pt(145);
+    g.open('training-hud');
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('산 뒤에 이어서 고른 몫은 빼지 않는다. 이어서 사면 다시 적는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buy('외장 탱크');
+    g.pt(145);
+    g.pt(45); // 하나 더 골랐다
+    expect(now().skillPt).toBe(145);
+    g.pt(145);
+    g.pt(45);
+    g.buy('직선 가속');
+    expect(S.ptSpent.value).toBe(true);
+    g.pt(45);
+    expect(now().skillPt).toBe(45);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('산 뒤 처음 읽은 값에 새로 고른 몫이 빠져 있으면 적지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buy('외장 탱크');
+    g.pt(); // 가려졌다
+    g.pt(45);
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.pt(145); // 고른 것을 풀었다
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('고른 화면을 못 보고 샀으면 얼마가 남았는지 몰라 적지 않고, 육성 메인에서 읽을 때까지 기다린다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.buy('외장 탱크');
+    g.pt(45); // 145가 남았는데 벌써 하나 더 골랐다
+    expect(now().skillPt).toBe(305);
+    g.pt(145);
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.open('training-hud');
+    g.hud(145);
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('확인 창이 서포트 상세로 보여도 남을 값을 잊지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buyIn('support-detail', '외장 탱크');
+    g.pt(45); // 하나 더 고른 뒤를 먼저 읽었다
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.pt(145);
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('고른 뒤 Pt가 가려졌으면 그동안 바뀐 선택을 몰라, 가리기 전의 값을 남을 값으로 쓰지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(45);
+    g.pt(); // 가린 채 100을 풀어 145가 남게 샀다
+    g.buy('외장 탱크');
+    g.pt(45); // 푼 것을 다시 골랐다
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    // 산 뒤에 가려져도 같다
+    g.pt();
+    g.buy('직선 가속');
+    g.pt(45);
+    expect(now().skillPt).toBe(305);
+    g.open('training-hud');
+    g.hud(145);
+    expect(now().skillPt).toBe(145);
+  });
+
+  it('가려졌어도 사기 전에 다시 읽었으면 그 값을 쓴다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(45);
+    g.pt();
+    g.pt(145);
+    g.buy('외장 탱크');
+    g.pt(); // 산 뒤에 가려진 것은 상관없다
+    g.pt(145);
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('새로 사면 앞에 산 것의 남을 값으로 막지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buy('외장 탱크');
+    g.pt(45); // 145를 못 보고 하나 더 골랐다
+    expect(now().skillPt).toBe(305);
+    g.buy('직선 가속', '코너 가속');
+    g.pt(45);
+    expect(now().skillPt).toBe(45);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('다음 육성 화면에서 Pt가 가려져 산 뒤의 값을 되돌리지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(205);
+    g.buy('외장 탱크');
+    g.pt(205);
+    g.open('training-hud');
+    g.hud(305, 0, '클래식급 4월 후반', 'h2');
+    expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([205, 205]);
+    expect(now().carried?.skillPt).toBe(true);
+    g.hud(235, 2, '클래식급 4월 후반', 'h2');
+    expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([205, 235]);
+    expect(now().carried).toBeUndefined();
+  });
+
+  describe('누구의 스킬 화면인지 모를 때', () => {
+    let D: Record<string, { value: unknown }>;
+    beforeEach(async () => {
+      const { buildSkillDictionary } = await import('@uma/domain/training');
+      D = (await import('./data.ts')) as unknown as typeof D;
+      D['skills']!.value = buildSkillDictionary([
+        { id: '1', name: '남의 고유 스킬', cost: null },
+        { id: '2', name: '나의 고유 스킬', cost: null },
+        { id: '200762', name: '외장 탱크', cost: 180 },
+      ]);
+      D['catalog']!.value = {
+        cards: [
+          { id: 'other', skills: { unique: ['1'] } },
+          { id: 'mine', skills: { unique: ['2'] } },
+        ],
+        card: () => undefined,
+      };
+    });
+    afterEach(() => {
+      D['skills']!.value = null;
+      D['catalog']!.value = null;
+    });
+    const buy = (g: Awaited<ReturnType<typeof connect>>) => {
+      g.open('training-skills');
+      g.pt(305);
+      g.pt(45);
+      g.buy('외장 탱크');
+      g.pt(45);
+    };
+
+    it('다시 연결하고 같은 육성인지 견주기 전에는 적지 않는다', async () => {
+      await start('mine');
+      S.stopLive();
+      const g = await connect();
+      buy(g);
+      expect(now().skillPt).toBe(305);
+      expect(S.ptSpent.value).toBe(true);
+      g.top('남의 고유 스킬', 45);
+      expect(now().skillPt).toBe(305);
+      expect(S.ptSpent.value).toBe(true);
+      // 육성 메인에서 견준 뒤에는 적는다
+      g.open('training-hud');
+      g.hud(305);
+      buy(g);
+      expect(now().skillPt).toBe(45);
+    });
+
+    it('적은 뒤에 남의 화면인 것을 알면 되돌린다', async () => {
+      const g = await start('mine');
+      const before = S.activeLog.value.find((e) => e.kind === 'hud');
+      buy(g);
+      g.top('남의 고유 스킬', 45);
+      expect(now().skillPt).toBe(305);
+      expect(S.ptSpent.value).toBe(true);
+      expect(S.activeLog.value.find((e) => e.kind === 'hud')).toEqual(before);
+    });
+
+    it('멈췄다 이은 뒤에 사고 다른 육성인 것을 알면, 산 뒤의 값도 새 기록으로 옮긴다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      const log = S.activeLog.value;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(305); // 같은 화면(key)이다
+      buy(g);
+      expect(now().skillPt).toBe(45);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBe(45);
+      await S.openSession(first);
+      expect(S.activeLog.value).toEqual(log);
+    });
+
+    it('멈추기 전과 똑같은 값이 남게 샀어도 이은 뒤에 산 것이면 옮긴다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      buy(g);
+      expect(now().skillPt).toBe(45);
+      const log = S.activeLog.value;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(245);
+      g.open('training-skills');
+      g.pt(245);
+      g.pt(45);
+      g.buy('직선 가속');
+      g.pt(45);
+      expect(now().skillPt).toBe(45);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBe(45);
+      await S.openSession(first);
+      expect(S.activeLog.value).toEqual(log);
+    });
+
+    it('이은 뒤에 적은 것을 되돌렸으면 산 뒤의 값도 옮기지 않는다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      buy(g);
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(305, 0); // 가려져 있어 멈추기 전에 산 뒤의 값이 남아 있다
+      g.open('training-skills');
+      g.pt(45);
+      g.pt(20);
+      g.buy('직선 가속');
+      g.pt(20);
+      expect(now().skillPt).toBe(20);
+      g.top('남의 고유 스킬', 20);
+      expect(now().skillPt).toBe(45);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBeNull();
+    });
+
+    it('멈추기 전에 산 뒤의 값은 새 기록으로 옮기지 않는다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      buy(g);
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(305, 0);
+      expect(now().skillPt).toBe(45);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBeNull();
+    });
+
+    it('멈췄다 이은 뒤에 남의 화면을 봐도, 멈추기 전에 적은 값은 되돌리지 않는다', async () => {
+      const g = await start('mine');
+      buy(g);
+      const log = S.activeLog.value;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      // 육성 메인을 거치지 않았다
+      g.open('training-skills');
+      g.top('남의 고유 스킬', 45);
+      expect(now().skillPt).toBe(45);
+      expect(S.ptSpent.value).toBe(false);
+      expect(S.activeLog.value).toEqual(log);
+    });
+
+    it('멈추기 전에 이 육성마의 화면이었어도, 이은 뒤에는 누구의 화면인지 다시 본다', async () => {
+      const { otherRunner } = await import('./skill-owner.ts');
+      const g = await start('mine');
+      g.open('training-skills');
+      g.top('나의 고유 스킬', 305);
+      const log = S.activeLog.value;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-skills');
+      g.top('남의 고유 스킬', 305);
+      expect(otherRunner.value).toBe(true);
+      expect(S.activeLog.value).toEqual(log);
+      // 거꾸로도 그렇다
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-skills');
+      g.top('나의 고유 스킬', 305);
+      expect(otherRunner.value).toBe(false);
+    });
+
+    it('이은 뒤 새 화면(key)에서 가려져 나온 앞 육성의 값은 새 기록으로 옮기지 않는다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(305, 0, '클래식급 4월 후반', 'h2');
+      expect(now().skillPt).toBe(305);
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+      expect(now().skillPt).toBeNull();
+      expect(now().stats).toEqual([300, 200, 250, 150, 220]);
+    });
+
+    it('이은 뒤에 읽은 적이 있는 값은 그다음 화면에서 가려져도 옮긴다', async () => {
+      const g = await start('mine');
+      const first = S.activeId.value!;
+      S.pauseLive(true);
+      S.pauseLive(false);
+      g.open('training-hud');
+      g.hud(320, 2, '클래식급 4월 후반', 'h2');
+      g.hud(320, 0, '클래식급 5월 전반', 'h3');
+      S.splitResumed();
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+      await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(2));
+      expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([320, 320]);
+    });
+
+    describe('멈추기 전에 읽기 시작한 프레임이 이은 뒤에 끝날 때', () => {
+      /** 프레임을 읽기 시작하고, 끝나기 전에 멈췄다 잇는다 */
+      const pauseWhileReading = async (g: Awaited<ReturnType<typeof connect>>) => {
+        await g.o.beforeIngest({ index: 0, at: 0 });
+        S.pauseLive(true);
+        S.pauseLive(false);
+      };
+
+      it('그 프레임의 고유 스킬로 이은 뒤의 화면을 이 육성마의 것으로 보지 않는다', async () => {
+        const { otherRunner } = await import('./skill-owner.ts');
+        const g = await start('mine');
+        await pauseWhileReading(g);
+        g.open('training-skills');
+        g.top('나의 고유 스킬', 305);
+        const log = S.activeLog.value;
+        await g.o.beforeIngest({ index: 1, at: 1 });
+        g.open('training-skills');
+        g.top('남의 고유 스킬', 305);
+        expect(otherRunner.value).toBe(true);
+        expect(S.activeLog.value).toEqual(log);
+      });
+
+      it('이은 뒤의 첫 프레임부터 새 연결이다: 늦은 프레임이 끝을 알리지 못해도 그렇다', async () => {
+        const { otherRunner } = await import('./skill-owner.ts');
+        const g = await start('mine');
+        g.open('training-skills');
+        g.top('나의 고유 스킬', 305);
+        await pauseWhileReading(g);
+        await g.o.beforeIngest({ index: 1, at: 1 });
+        g.open('training-skills');
+        g.top('남의 고유 스킬', 305);
+        expect(otherRunner.value).toBe(true);
+      });
+
+      it('당겨 온 뒤 읽기를 기다리던 프레임도 멈추기 전의 것이다', async () => {
+        const { otherRunner } = await import('./skill-owner.ts');
+        const g = await start('mine');
+        const frames = g.o.source.frames()[Symbol.asyncIterator]();
+        const { value: frame } = await frames.next();
+        S.pauseLive(true);
+        S.pauseLive(false);
+        await g.o.beforeIngest(frame);
+        g.open('training-skills');
+        g.top('나의 고유 스킬', 305);
+        await frames.next();
+        g.open('training-skills');
+        g.top('남의 고유 스킬', 305);
+        expect(otherRunner.value).toBe(true);
+      });
+
+      it('그 프레임의 육성 화면은 앞 기록에 남고 새 기록으로 옮기지 않는다', async () => {
+        const g = await start('mine');
+        const first = S.activeId.value!;
+        await pauseWhileReading(g);
+        g.hud(320, 2, '클래식급 4월 후반', 'h2');
+        g.hud(330, 2, '클래식급 5월 전반', 'h3');
+        S.splitResumed();
+        await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+        await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+        expect(now().skillPt).toBe(330);
+        // 인식기는 같은 값을 다시 보내지 않는다: 버리지 않고 앞 기록에 적는다
+        await S.openSession(first);
+        expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([305, 320]);
+      });
+
+      it('그 프레임의 육성 화면으로 이은 뒤에도 같은 육성이라고 견주지 않는다', async () => {
+        const g = await start('mine');
+        await pauseWhileReading(g);
+        g.hud(305);
+        buy(g);
+        expect(now().skillPt).toBe(305);
+        g.open('training-hud');
+        g.hud(305);
+        buy(g);
+        expect(now().skillPt).toBe(45);
+      });
+
+      it('그 프레임에서 읽은 산 뒤의 값은 앞 기록의 것이다', async () => {
+        const g = await start('mine');
+        const first = S.activeId.value!;
+        g.open('training-skills');
+        g.pt(305);
+        g.pt(45);
+        g.buy('외장 탱크');
+        await pauseWhileReading(g);
+        g.pt(45);
+        g.open('training-hud');
+        g.hud(330, 2, '클래식급 5월 전반', 'h3');
+        S.splitResumed();
+        await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+        await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+        expect(now().skillPt).toBe(330);
+        await S.openSession(first);
+        expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([45]);
+      });
+
+      it('멈춘 사이 다른 기록을 열었으면 그 프레임의 것을 거기에 적지 않는다', async () => {
+        const g = await start('mine');
+        await g.o.beforeIngest({ index: 0, at: 0 });
+        S.pauseLive(true);
+        await S.startSession({ trainee: 'mine' });
+        const log = S.activeLog.value;
+        S.pauseLive(false);
+        g.hud(320, 2, '클래식급 4월 후반', 'h2');
+        expect(S.activeLog.value).toEqual(log);
+        // 이은 뒤에 읽은 것은 적는다
+        g.hud(330, 2, '클래식급 5월 전반', 'h3');
+        expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([330]);
+      });
+    });
+
+    it('이 육성마의 화면으로 알았으면 그대로 둔다', async () => {
+      const g = await start('mine');
+      buy(g);
+      g.top('나의 고유 스킬', 45);
+      g.top('남의 고유 스킬', 45);
+      expect(now().skillPt).toBe(45);
+      expect(S.ptSpent.value).toBe(false);
+    });
+  });
+
+  it('산 뒤 스킬 화면의 Pt를 못 읽고 메인으로 나왔으면, 다시 들어가 고른 것을 산 뒤로 보지 않는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(45);
+    g.buy('외장 탱크');
+    g.pt();
+    g.open('training-hud');
+    g.hud(305, 0); // 메인의 Pt도 가려졌다
+    g.open('training-skills');
+    g.pt(45);
+    expect(now().skillPt).toBe(305);
+    expect(S.ptSpent.value).toBe(true);
+    g.open('training-hud');
+    g.hud(145);
+    expect(now().skillPt).toBe(145);
+    expect(S.ptSpent.value).toBe(false);
+  });
+
+  it('적은 뒤에도 육성 메인에서 읽은 값이 먼저이고, 가려지면 적은 값이 남는다', async () => {
+    const g = await start();
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(20);
+    g.buy('외장 탱크');
+    g.pt(20); // 절반보다 많이 줄어도 확인된 값이다
+    expect(now().skillPt).toBe(20);
+    g.open('training-hud');
+    g.hud(305, 0);
+    expect(now().skillPt).toBe(20);
+    expect(S.ptSpent.value).toBe(false);
+    g.hud(25);
+    expect(now().skillPt).toBe(25);
+    g.hud(60, 2, '클래식급 4월 후반', 'h2');
+    expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([25, 60]);
+  });
+
+  it('다른 기록을 열었거나 끝낸 육성이면 적지 않는다', async () => {
+    const g = await start();
+    const id = S.activeId.value!;
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buy('외장 탱크');
+    await S.startSession({});
+    g.pt(145);
+    expect(S.state.value.turns).toEqual([]);
+    await S.openSession(id);
+    expect(now().skillPt).toBe(305);
+    g.open('training-skills');
+    g.pt(305);
+    g.pt(145);
+    g.buy('직선 가속');
+    S.endSession();
+    g.pt(145);
+    expect(now().skillPt).toBe(305);
+  });
+});
+
+describe('아키카와 이사장의 우정(B10a)', () => {
+  it('마지막으로 본 게이지를 육성 동안 기억해 공략 안내에 적는다. 다른 육성에는 쓰지 않는다', async () => {
+    const D = (await import('./data.ts')) as unknown as Record<string, { value: unknown }>;
+    const G = (await import('@uma/feature-guides/selectors')) as unknown as Record<
+      string,
+      { value: unknown }
+    >;
+    const O = await import('./overlay-state.ts');
+    D['scenarios']!.value = [{ id: 'mujinto', nameKo: '무인도' }];
+    G['scenarioGimmicks']!.value = [
+      {
+        key: 'mujinto/unique-lv-apr',
+        id: 'unique-lv-apr',
+        scenarioId: 'mujinto',
+        name: '고유 스킬 Lv업: 팬 7만·이사장 우정',
+        timing: { kind: 'turns', from: 49, to: 55 },
+        choices: ['팬 7만 이상', '아키카와 이사장 우정 게이지 초록'],
+        hiddenChoices: [],
+        deadline: true,
+        reason: '',
+        memo: null,
+        source: null,
+        checkedAt: null,
+        origin: 'default',
+        defaultChanged: false,
+      },
+    ];
+    const hud = (dateText: string, key: string) =>
+      S.append(
+        {
+          kind: 'hud',
+          dateText,
+          turnsLeft: null,
+          stats: [900, 700, 800, 400, 600],
+          skillPt: 100,
+          moodText: null,
+          energy: 80,
+        },
+        key,
+      );
+    const press = (turn: number, bond: number | null, band: string | null) =>
+      S.recordMenu(
+        {
+          selected: 'speed',
+          gains: [10, 0, 5, 0, 0],
+          skillPt: 3,
+          partners: [{ type: 'none', npc: 'director', bond, band, hint: null }],
+        } as never,
+        turn,
+      );
+    const shown = () => O.gimmickNow.value.map((c) => c.director);
+    await S.startSession({ scenario: 'mujinto' });
+    const id = S.activeId.value!;
+    hud('시니어급 1월 전반', 'c:h1');
+    expect(shown()).toEqual([undefined]);
+    press(49, 45, 'blue');
+    expect(shown()).toEqual(['short']);
+    hud('시니어급 2월 후반', 'c:h2');
+    expect(shown()).toEqual(['short']);
+    press(52, 63, 'green');
+    press(52, null, null);
+    expect(shown()).toEqual(['met']);
+    await S.startSession({ scenario: 'mujinto' });
+    hud('시니어급 1월 전반', 'c:h1');
+    expect(shown()).toEqual([undefined]);
+    await S.openSession(id);
+    expect(shown()).toEqual(['met']);
+    D['scenarios']!.value = [];
+    G['scenarioGimmicks']!.value = null;
+  });
+});
+
 describe('패널이 이벤트 제목을 덮을 때(D85)', () => {
   it('몇 프레임 이어지면 알리고, 보던 선택지는 그대로 둔다. 육성 화면을 보기 전에는 알리지 않는다', async () => {
     const W = await import('./frame-watch.ts');
@@ -2093,6 +2799,16 @@ describe('다른 우마무스메의 스킬 화면(D375)', () => {
     look('남의 고유 스킬', 3);
     expect(seen()).toBe(mine);
     expect(O.troubleNow.value).toBe('other');
+    // 그 화면의 스킬 Pt도 이 육성의 것이 아니다(B13)
+    const pt = (skillPt: number) => {
+      o.onEvent({ type: 'training-skill-rows', at: 0, moving: false, rows: [], skillPt });
+      o.onFrame({ kind: 'training-skills', area: {} }, { processed: 1 });
+    };
+    pt(200);
+    pt(5);
+    o.onEvent({ ...bought, key: 'learned2:0', name: '외장 탱크', acquired: true });
+    pt(5);
+    expect(S.state.value.turns.at(-1)!.skillPt).toBe(200);
     // 확인 창은 메인이 아니다: 아직 풀지 않는다
     o.onEvent({ type: 'screen', at: 0, kind: 'other', profileId: null });
     expect(O.troubleNow.value).toBe('other');
@@ -2145,7 +2861,8 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
         }),
       event: (key: string, title: string) =>
         onEvent({ type: 'training-event', at: 0, key, title, choices: ['가', '나'] }),
-      press: (selected: string) =>
+      /** director = 그 훈련에 있던 이사장의 게이지 */
+      press: (selected: string, director?: readonly [bond: number, band: string]) =>
         onEvent({
           type: 'training-menu',
           at: 0,
@@ -2154,6 +2871,11 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
           gains: [20, 0, 9, 0, 0],
           skillPt: 5,
           failRate: 0,
+          ...(director && {
+            partners: [
+              { type: 'none', npc: 'director', bond: director[0], band: director[1], hint: null },
+            ],
+          }),
         }),
       start: (key: string) =>
         onEvent({
@@ -2345,6 +3067,129 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
     await S.openSession(first);
     expect(S.state.value.ended).toBe(true);
     expect(titles()).toEqual(['앞 육성의 이벤트', '앞 육성의 마지막 이벤트']);
+    S.stopLive();
+  });
+
+  it('같은 턴의 같은 훈련에서 본 이사장의 게이지도 다시 연결한 뒤의 것만, 읽은 차례 그대로 옮긴다', async () => {
+    const { directorBond } = await import('@uma/domain/training-advice');
+    const [green, blue] = [[64, 'green'] as const, [40, 'blue'] as const];
+    const OCT = '주니어급 10월 후반';
+    const bond = () => directorBond(S.state.value.menus);
+    const seen = () => S.state.value.menus[20]!.find((r) => r.selected === 'speed')?.director;
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    let c = await connect();
+    c.hud('h1', OCT, OLD);
+    c.press('speed', green);
+    c.stay(0);
+    expect(bond()).toBe('met');
+    S.stopLive();
+    c = await connect();
+    c.hud('h1', OCT, OLD);
+    for (const gauge of [green, blue, green]) {
+      c.press('speed', gauge);
+      c.stay(0);
+    }
+    expect(bond()).toBeNull();
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(seen()?.map((g) => g.bond)).toEqual([64, 40, 64]));
+    expect(bond()).toBeNull();
+    const second = S.activeId.value!;
+    await S.openSession(first);
+    expect(seen()?.map((g) => g.bond)).toEqual([64]);
+    expect(bond()).toBe('met');
+    await S.openSession(second);
+    expect(bond()).toBeNull();
+    S.stopLive();
+  });
+
+  it('멈췄다 이은 뒤 같은 화면(key)으로 온 것도 새 기록으로 옮긴다', async () => {
+    const OCT = '주니어급 10월 후반';
+    const seen = () => S.state.value.menus[20]?.find((r) => r.selected === 'speed')?.director;
+    const bonds = () => seen()?.map((g) => g.bond);
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const c = await connect();
+    c.hud('h1', OCT, OLD);
+    c.event('e1', '앞 육성의 이벤트');
+    c.press('speed', [64, 'green']);
+    c.stay(0);
+    const log = S.activeLog.value;
+    S.pauseLive(true);
+    S.pauseLive(false);
+    // 한 칸만 올랐고, 한 칸은 가려져 앞 육성의 값이 그대로 온다
+    c.hud('h1', OCT, [421, ...OLD.slice(1)], [4]);
+    c.event('e1', '새 육성의 이벤트');
+    for (const gauge of [
+      [64, 'green'],
+      [40, 'blue'],
+      [64, 'green'],
+    ] as const) {
+      c.press('speed', gauge);
+      c.stay(0);
+    }
+    expect(S.activeId.value).toBe(first);
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(bonds()).toEqual([64, 40, 64]));
+    expect(turns()).toEqual([20]);
+    expect(S.state.value.turns[0]!.stats).toEqual([421, ...OLD.slice(1, 4), null]);
+    expect(titles()).toEqual(['새 육성의 이벤트']);
+    const second = S.activeId.value!;
+    await S.openSession(first);
+    expect(S.activeLog.value).toEqual(log);
+    expect(bonds()).toEqual([64]);
+    await S.openSession(second);
+    expect(turns()).toEqual([20]);
+    expect(bonds()).toEqual([64, 40, 64]);
+    S.stopLive();
+  });
+
+  it('멈췄다 이은 뒤 같은 화면(key)으로 온 것도 [되돌리기]하면 앞 기록에 붙는다', async () => {
+    const OCT = '주니어급 10월 후반';
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const c = await connect();
+    c.hud('h1', OCT, OLD);
+    S.pauseLive(true);
+    S.pauseLive(false);
+    c.hud('h1', OCT, [421, ...OLD.slice(1)], [4]);
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(turns()).toEqual([20]));
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(S.state.value.turns.map((t) => [t.turn, t.stats])).toEqual([
+      [20, [421, ...OLD.slice(1)]],
+    ]);
+    S.stopLive();
+  });
+
+  it('다시 연결한 뒤에 본 게이지가 앞과 같아도 옮긴다. [되돌리기]하면 모두 앞 기록에 붙는다', async () => {
+    const { directorBond } = await import('@uma/domain/training-advice');
+    const OCT = '주니어급 10월 후반';
+    const bond = () => directorBond(S.state.value.menus);
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    let c = await connect();
+    c.hud('h1', OCT, OLD);
+    c.press('speed', [64, 'green']);
+    c.stay(0);
+    S.stopLive();
+    c = await connect();
+    c.hud('h1', OCT, OLD);
+    c.press('speed', [64, 'green']);
+    c.stay(0);
+    S.splitResumed();
+    await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+    await vi.waitFor(() => expect(bond()).toBe('met'));
+    c.press('speed', [40, 'blue']);
+    c.stay(0);
+    expect(bond()).toBeNull();
+    await S.undoRollover();
+    expect(S.activeId.value).toBe(first);
+    expect(bond()).toBeNull();
     S.stopLive();
   });
 

@@ -175,6 +175,8 @@ export function turnTracker() {
   const weak = new Set<number>();
   /** 그중 남은 턴을 못 읽어 짐작한 줄 */
   let guessed: number | null = null;
+  /** 스킬을 산 뒤의 스킬 Pt를 스킬 화면에서 읽었고(B13), 그 뒤로 육성 화면에서 새로 읽지 못했다 */
+  let spent = false;
   /** 이 육성에서 읽은 스탯의 상한 */
   let caps: (number | null)[] | undefined;
 
@@ -198,27 +200,36 @@ export function turnTracker() {
    * 스킬 Pt: 직전 값의 절반 아래로 떨어지거나 크게 뛰면 오독으로 보고 직전 값(실기기 APK 109: 190 → 6).
    * 스킬을 사면 줄어드는 것은 정상이라 확인된 값은 받아들인다
    */
+  /** 산 뒤의 값을 안 다음 육성 화면에서 아직 못 읽었다: 인식기가 앞에서 낸 값이라 사기 전의 것이다 */
+  const stalePt = (e: Hud) => spent && !e.learnedPt && e.agree?.skillPt === 0;
   const acceptPt = (e: Hud, turn: number, sameTurn: number | null) => {
     const read = e.skillPt != null;
     if (e.skillPt == null) ptGate.skip();
-    else if (ptGate.accept(e.skillPt, turn, e.agree?.skillPt)) return e.skillPt;
+    else if (!stalePt(e) && ptGate.accept(e.skillPt, turn, e.agree?.skillPt)) {
+      spent = !!e.learnedPt;
+      return e.skillPt;
+    }
     const out = sameTurn ?? (read ? ptGate.known() : null);
     if (out != null) ptGate.keep(out);
     return out;
   };
 
   /** 마지막 줄보다 나아갔는지(훈련하면 스탯·Pt가 오르고, 쉬면 체력이 바뀐다) */
-  const moved = (e: Hud, t: TurnSnapshot) =>
-    e.stats.some((x, i) => {
-      const v = cleanStat(x);
-      const known = t.stats[i];
-      return v != null && known != null && v > known && !jumped(v, known);
-    }) ||
-    (e.skillPt != null &&
-      t.skillPt != null &&
-      e.skillPt > t.skillPt &&
-      !jumped(e.skillPt, t.skillPt)) ||
-    (e.energy != null && t.energy != null && Math.abs(e.energy - t.energy) >= 5);
+  const moved = (e: Hud, t: TurnSnapshot) => {
+    const known = t.skillPt;
+    const rose = (v: number | null) => v != null && known != null && v > known && !jumped(v, known);
+    return (
+      e.stats.some((x, i) => {
+        const v = cleanStat(x);
+        const known = t.stats[i];
+        return v != null && known != null && v > known && !jumped(v, known);
+      }) ||
+      (!stalePt(e) && rose(e.skillPt)) ||
+      // 이 화면에서 스킬을 샀으면 사기 전에 읽은 값이 올랐어도 나아간 것이다
+      !!e.unspent?.some((u) => !(spent && u.agree === 0) && rose(u.skillPt)) ||
+      (e.energy != null && t.energy != null && Math.abs(e.energy - t.energy) >= 5)
+    );
+  };
 
   /** 줄어든 스탯이 있는지(다른 육성을 이어 적는 경우. 사용자가 [되돌리기]를 고름) */
   const dropped = (e: Hud, t: TurnSnapshot) =>
@@ -333,6 +344,7 @@ export function turnTracker() {
     const stats = STAT_KEYS.map((_, i) =>
       ef?.stats[i] ? prev!.stats[i]! : acceptStat(i, e, turn, prev?.stats[i] ?? null),
     );
+    if (e.learnedPt) spent = true;
     const pt = ef?.skillPt ? prev!.skillPt : acceptPt(e, turn, prev?.skillPt ?? null);
     // 데뷔 전의 남은 턴은 턴에서 나온다(0·44처럼 잘못 읽은 값을 보이지 않게)
     const left = !before

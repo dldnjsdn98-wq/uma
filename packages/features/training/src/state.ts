@@ -22,11 +22,13 @@ import {
   candidatesLogLine,
   type AndroidGameArea,
   type CapturePipeline,
+  type Frame,
   type FrameDiag,
   type FrameKeeper,
   type FrameSource,
   type SnapshotResult,
   type NormRect,
+  type PipelineOptions,
   type RecognitionEvent,
   type ScreenKind,
 } from '@uma/capture';
@@ -46,6 +48,7 @@ import {
   learnedForBudget,
   unresolvedRows,
   hudTurn,
+  hudWithSkillPt,
   cleanEntries,
   latestRead,
   latestTurn,
@@ -93,6 +96,7 @@ import {
 import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { menuTurnQueue } from './menu-turn.ts';
 import { m } from './messages.ts';
+import { learnedPtWatch } from './learned-pt.ts';
 import { lostTitles, NO_EXTRA, withOwners } from './event-owners.ts';
 import { matchDiag, summarize } from './model.ts';
 import { NEW_RUN_STILL_MS, newRunWatch, type NewRunWatch } from './new-run.ts';
@@ -443,7 +447,7 @@ export async function persistNow(): Promise<void> {
 }
 
 /** '스킬 획득 완료' 창에서 적은 기록(인식기의 key) */
-const LEARNED = /(^|:)learned\d+:/;
+const LEARNED = /(^|:)(learned\d+):/;
 /** 스킬을 배운 뒤 스킬 Pt를 아직 다시 읽지 못한 기록과, 배우기 전의 값 */
 const spent = signal<ReadonlyMap<string, number | null>>(new Map());
 /** 지금 스킬 Pt는 배우기 전의 값이다(D483). 얼마가 들었는지로 셈하지 않는다 */
@@ -475,14 +479,20 @@ export function append(body: TrainingEntryBody, key?: string, at = Date.now()): 
     seq: nextSeq(activeLog.value),
     at,
   } as TrainingEntry;
+  keepAgain(entry, body);
   activeLog.value = compactLog([...activeLog.value, entry]);
   notePt(activeId.value, body, key);
   schedulePersist();
 }
 
 /** 눌러 본 훈련의 상승량을 그 턴에 적는다: 추정 행동에 쓴다(D169). 턴마다 기록 하나를 고쳐 쓴다 */
-export function recordMenu(read: MenuGains, turn: number | null): void {
+export function recordMenu(
+  read: MenuGains & Pick<TrainingMenuRead, 'partners'>,
+  turn: number | null,
+): void {
   if (turn === null || turn === UNKNOWN_TURN) return;
+  const late = resumedHere()?.menus;
+  if (late) late[turn] = withMenuRead(late[turn] ?? [], read) ?? late[turn]!;
   const reads = withMenuRead(state.value.menus[turn] ?? [], read);
   if (reads) append({ kind: 'menu', turn, reads }, `menu:${turn}`);
 }
@@ -774,11 +784,23 @@ export const linkRaising = (individualId: string, raising: FactorRaisingInput) =
 
 // ── 게임 화면 인식 ──────────────────────────────────────────────────────────
 
+/**
+ * 읽고 있는 프레임. 멈춰도 읽던 것은 끝까지 읽어 사건이 늦게 온다(`pipeline.ts`). 그것은 멈추기 전의 화면이므로, 이어도 그
+ * 프레임이 끝난 뒤에 새 연결로 친다. 인식기는 같은 값을 다시 보내지 않아, 버리지 않고 앞 연결의 것으로 적는다
+ */
+interface FrameInFlight {
+  frame: Frame | null;
+  /** 이었지만 멈추기 전의 프레임을 아직 읽고 있다 */
+  resuming: boolean;
+  /** 그 프레임을 적을 기록: 멈춘 때의 것과 거기서 저절로 넘어간 것. 사용자가 그 뒤에 다른 기록을 열었으면 거기에는 적지 않는다 */
+  from: Set<string | null> | null;
+}
 export const live = signal<{
   source: FrameSource;
   pipeline: CapturePipeline;
   conn: string;
   keeper: FrameKeeper;
+  inFlight: FrameInFlight;
 } | null>(null);
 export const paused = signal(false);
 export const ended = signal<'ended' | 'error' | null>(null);
@@ -828,13 +850,45 @@ let resumed: {
   log: readonly TrainingEntry[];
   checked: boolean;
   links: string[];
+  /** 그 뒤에 눌러 본 훈련(턴마다). 기록은 턴마다 하나라 앞에서 읽은 것과 합쳐지고, 합친 것은 다시 가를 수 없다 */
+  menus: Record<number, readonly MenuGains[]>;
+  /** 그 뒤에 앞 기록과 같은 화면(key)에서 읽은 것. 멈췄다 이으면 인식기의 key가 이어져 이것도 앞의 것과 합쳐진다 */
+  again: readonly TrainingEntry[];
+  /** 그 뒤에 스킬을 사고 육성 화면(key)에 고쳐 적은 스킬 Pt */
+  learned: Map<string, number>;
 } | null = null;
 /** 얼굴을 본 연결. 멈췄다 이으면 다른 연결로 친다: 그사이 다른 육성으로 바뀌었을 수 있다 */
 let faceConn = '';
 let links = 0;
+/** 연결하거나 이었다: 여기서부터 다른 육성일 수 있다 */
 function newLink(conn: string): void {
+  markResumed();
   faceConn = `${conn}~${++links}`;
   resumedHere()?.links.push(faceConn);
+  // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고 새로 받는다
+  batch(() => {
+    onScreen(null);
+    clearSpots();
+  });
+}
+/** 새 육성의 기록을 여는 사이에 이었다. 연 뒤에 새 연결을 시작하고, 그동안 읽은 것은 그다음에 차례로 본다(`afterRollover`) */
+let relinking = false;
+/** 마지막으로 연결한 것. 끝난 뒤에도 남는다 */
+let lastConn = '';
+/** 지금까지 연결한 수. 같은 밀리초에 다시 연결해도 이름이 겹치지 않게 한다 */
+let conns = 0;
+function startLink(conn: string, again: boolean): void {
+  startFrameWatch(again);
+  if (!rollover) return newLink(conn);
+  relinking = true;
+  void rollover.then(() => {
+    relinking = false;
+    // 새 소스로 바꿨다
+    if (conn !== lastConn) return;
+    // 그사이 또 멈췄으면 프레임은 다시 이을 때부터 지켜본다. 끝났으면 이미 읽은 것만 견준다
+    if (paused.value || !live.value) newLink(conn);
+    else startLink(conn, again);
+  });
 }
 const resumedHere = () => (resumed?.session === activeId.value ? resumed : null);
 function markResumed(): void {
@@ -843,22 +897,63 @@ function markResumed(): void {
   const s = state.value;
   resumed =
     activeId.value && s.turns.length && !s.ended
-      ? { session: activeId.value, log: activeLog.value, checked: false, links: [] }
+      ? {
+          session: activeId.value,
+          log: activeLog.value,
+          checked: false,
+          links: [],
+          menus: {},
+          again: [],
+          learned: new Map(),
+        }
       : null;
+}
+/** 다시 연결하기 전과 같은 화면의 것이면 합치기 전의 것도 들고 있는다. 훈련은 `recordMenu`가 따로 한다 */
+function keepAgain(entry: TrainingEntry, body: TrainingEntryBody): void {
+  const from = resumedHere();
+  if (!from || body.kind === 'menu' || !from.log.some((e) => e.key === entry.key)) return;
+  // 산 뒤의 값은 합친 기록을 고친 것이다(`withLearnedSince`)
+  if (body.kind === 'hud' && body.learnedPt) return;
+  const read = {
+    ...entry,
+    ...(body.kind === 'hud' ? withoutUnread(body, from.again) : body),
+    seq: nextSeq(from.again),
+  } as TrainingEntry;
+  from.again = compactLog([...from.again, read]);
+}
+/** 다시 연결한 뒤에 읽은 육성 화면(read)에, 그 뒤에 스킬을 사고 적은 스킬 Pt를 더한다. now = 합쳐진 지금 기록 */
+function withLearnedSince(
+  from: NonNullable<typeof resumed>,
+  read: TrainingEntry,
+  now: TrainingEntry,
+): TrainingEntry {
+  const pt = from.learned.get(now.key);
+  // 그 뒤에 육성 화면에서 새로 읽었으면 그것이 지금 값이다
+  if (pt === undefined || now.kind !== 'hud' || !now.learnedPt) return read;
+  return { ...read, ...hudWithSkillPt([read], pt)?.body } as TrainingEntry;
 }
 /** 다시 연결한 뒤에 적은 것: 앞 기록에 둘 것(stay)과 지금 하는 육성의 것(mine) */
 function sinceResumed(from: NonNullable<typeof resumed>, log = activeLog.value) {
   const id = (e: TrainingEntry) => `${e.seq}|${e.key}`;
   const before = new Set(from.log.map(id));
   const last = replay(from.log, {}).turns.at(-1)?.turn ?? 0;
+  /** 그 뒤에 읽은 육성 화면. 여기서 읽은 적 없는 칸의 가려진 값은 앞 육성의 것이라 비운다 */
+  const huds: TrainingEntry[] = [];
+  const own = (e: TrainingEntry): TrainingEntry => {
+    if (e.kind !== 'hud') return e;
+    const mine = { ...e, ...withoutUnread(e, huds) };
+    huds.push(mine);
+    return mine;
+  };
   const late = log.flatMap((e) => {
-    if (!before.has(id(e))) return [e];
-    // 턴마다 하나뿐인 훈련 기록은 앞의 것에 더해진다: 더해진 것만 고른다
-    const was = e.kind === 'menu' && from.log.find((x) => x.key === e.key);
-    if (e.kind !== 'menu' || !was || was.kind !== 'menu') return [];
-    const old = new Set(was.reads.map((x) => JSON.stringify(x)));
-    const reads = e.reads.filter((x) => !old.has(JSON.stringify(x)));
-    return reads.length ? [{ ...e, reads }] : [];
+    if (!before.has(id(e))) return [own(e)];
+    // 앞의 것에 더해진 기록이면 그 뒤에 읽은 것만 고른다
+    if (e.kind === 'menu') {
+      const reads = from.menus[e.turn];
+      return reads ? [{ ...e, reads }] : [];
+    }
+    const read = from.again.find((x) => x.key === e.key);
+    return read ? [own({ ...withLearnedSince(from, read, e), seq: e.seq })] : [];
   });
   // 앞 기록을 끝냈거나 그 기록의 턴을 고친 것은 앞 기록의 것이다
   const keys = new Set(from.log.map((e) => e.key));
@@ -931,7 +1026,13 @@ export async function undoRollover(): Promise<void> {
   rolledFrom.value = null;
   if (!prev) return;
   newRun?.dismiss(prev);
-  await openSession(prev, () => cur && joinFaces(cur, prev));
+  await openSession(prev, () => {
+    if (!cur) return;
+    joinFaces(cur, prev);
+    // 멈추기 전에 읽던 프레임도 되돌린 기록의 것이다
+    const from = live.value?.inFlight.from;
+    if (from?.has(cur)) from.add(prev);
+  });
   // 여는 사이에 읽은 것까지 붙인다
   if (split && activeId.value === prev && left.id === cur) {
     for (const e of left.log)
@@ -948,8 +1049,8 @@ export async function undoRollover(): Promise<void> {
   if (activeId.value === prev && cur && cur !== prev) await removeSession(cur);
 }
 
-const keepAfterEnd = (key: string, body: TrainingEntryBody) => {
-  readAfterEnd = [...readAfterEnd, { key, body, at: Date.now() }].slice(-READ_AFTER_END_MAX);
+const keepAfterEnd = (key: string, body: TrainingEntryBody, at: number) => {
+  readAfterEnd = [...readAfterEnd, { key, body, at }].slice(-READ_AFTER_END_MAX);
 };
 function dropAfterEnd(): void {
   readAfterEnd = [];
@@ -958,6 +1059,12 @@ function dropAfterEnd(): void {
 
 type MenuRead = Extract<RecognitionEvent, { type: 'training-menu' }>;
 type HudEntry = { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> };
+/** 기록에 적지 않고 화면에만 쓰는 사건 */
+const ONLY_SHOWN: ReadonlySet<RecognitionEvent['type']> = new Set([
+  'screen',
+  'training-skill-rows',
+  'training-spots',
+]);
 const isHud = (x: { key: string; body: TrainingEntryBody }): x is HudEntry => x.body.kind === 'hud';
 
 /** 소스로 인식을 시작한다(진행 중 세션이 없으면 새로 만든다) */
@@ -980,17 +1087,19 @@ export async function startLive(source: FrameSource): Promise<void> {
   const assetBase = absoluteAssetBase(ASSET_BASE);
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
-  // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다
-  const conn = `c${Date.now().toString(36)}`;
+  // 연결마다 인식기 key가 처음부터 다시 시작하므로 접두어로 구분한다. 기록에 남으므로 앱을 다시 켠 뒤와도 달라야 한다
+  const conn = `c${Date.now().toString(36)}-${++conns}`;
   const profiles = loadScreenProfiles();
   registry.register('training:menu-exit', () =>
     menuExitRecognizer({
       active: () =>
+        relinking ||
         menuReads.peek().length > 0 ||
         !!specialGains.peek() ||
         menus.length > 0 ||
         unwritten.size() > 0,
-      onLeft: (seen) => {
+      onLeft: function onLeft(seen) {
+        if (afterRollover(() => onLeft(seen))) return;
         const turn = latestTurn(state.value)?.turn ?? null;
         leftTrainingMenu(seen, turn);
         // 들고 있는 것도 같다: 턴이 지났을 수 있다
@@ -1000,6 +1109,29 @@ export async function startLive(source: FrameSource): Promise<void> {
       },
     }),
   );
+  const connected = () => live.value?.source === source;
+  /** 미뤄 둔 것을 보는 중이면 그것을 받은 때 */
+  let receivedAt: number | null = null;
+  /** 지금 보는 것을 받은 때. 얼마나 이어졌는지는 이것으로 센다 */
+  const readAt = () => receivedAt ?? Date.now();
+  /** 기록에 적어도 된다. 미뤄 둔 것은 그사이 연결이 끝났어도 적고, 새 소스로 바꿨으면 그 소스가 끝났어도 버린다 */
+  const accepts = () => connected() || (receivedAt !== null && !live.value && conn === lastConn);
+  /** 새 연결을 시작하기를 기다린다(`startLink`): run을 그다음으로 미뤘으면 true. 새 기록을 열지 못했고 always가 아니면 버린다 */
+  const afterRollover = (run: () => void, always = true): boolean => {
+    if (!rollover || !relinking) return false;
+    const at = readAt();
+    void rollover.then((kept) => {
+      if (!kept && !always) return;
+      receivedAt = at;
+      try {
+        run();
+      } finally {
+        receivedAt = null;
+      }
+    });
+    return true;
+  };
+  const inFlight: FrameInFlight = { frame: null, resuming: false, from: null };
   const watch = newRunWatch<HudEntry>(
     (hud) => {
       const seen = newRunEvidence(state.value, hud, startSeen());
@@ -1019,6 +1151,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     | ({ type: 'training-menu'; key?: string } & TrainingMenuRead)
     | ({ type: 'training-special' } & SpecialGains);
   let menus: { menu: Pressed; turn: number | null }[] = [];
+  const holdMenu = (menu: Pressed) => menus.push({ menu, turn: hudAt });
   /** 그것을 받은 기록. 사용자가 다른 기록을 열면 버린다: 턴이 우연히 같으면 거기에 섞인다(2-B3) */
   let menusIn = activeId.value;
   const followSession = () => {
@@ -1049,7 +1182,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   const writeMenus = (list: { menu: MenuRead; session: string | null }[]) => {
     for (const { menu, session } of list) {
       if (session !== activeId.value) continue;
-      if (undecided()) menus.push({ menu, turn: hudAt });
+      if (undecided()) holdMenu(menu);
       else if (!state.value.ended) {
         const turn = latestTurn(state.value)?.turn ?? null;
         recordMenu(menu, turn);
@@ -1094,11 +1227,14 @@ export async function startLive(source: FrameSource): Promise<void> {
     // 끝낸 기록의 것이 아니고, 시작 화면을 봤으면 그 뒤에 읽은 것만 옮긴다(`takeEarly`)
     split &&= !state.value.ended && !startSeen();
     const prev = activeId.value;
+    const at = readAt();
     if (diagOn.value) debugLog('UmaCapture session new-run');
     const opened = () => {
+      // 저장이 끝나기 전에도 늦은 프레임이 온다
+      if (inFlight.from?.has(prev)) inFlight.from.add(activeId.value);
       const moved = nextSeq(activeLog.value) - 1;
       if (prev) splitFaces(prev, activeId.value!, split ? (resumed?.links ?? []) : []);
-      for (const x of xs) append(x.body, `${conn}:${x.key}`);
+      for (const x of xs) append(x.body, `${conn}:${x.key}`, at);
       splitOff = split ? { from: prev!, to: activeId.value!, moved } : null;
       resumed = null;
     };
@@ -1128,11 +1264,17 @@ export async function startLive(source: FrameSource): Promise<void> {
   moveResumed = () => {
     if (live.value?.source === source && !rollover && resumedHere()) rollOver([], true);
   };
-  const owner = skillOwnerWatch<{ key: string; body: TrainingEntryBody }>({
-    now: () => ({ session: activeId.value, trainee: state.value.deck.trainee }),
+  /** undo = 더한 것이 아니라 고쳐 적은 것을 되돌린다 */
+  const owner = skillOwnerWatch<{ key: string; body: TrainingEntryBody; undo?: () => void }>({
+    now: () => ({
+      session: activeId.value,
+      trainee: state.value.deck.trainee,
+      link: faceConn,
+    }),
     write: (x) => take(x),
     retract(xs) {
-      const keys = new Set(xs.map((x) => `${conn}:${x.key}`));
+      for (const x of [...xs].reverse()) x.undo?.();
+      const keys = new Set(xs.flatMap((x) => (x.undo ? [] : [`${conn}:${x.key}`])));
       readAfterEnd = readAfterEnd.filter((x) => !keys.has(x.key));
       activeLog.value = activeLog.value.filter((x) => !keys.has(x.key));
       schedulePersist();
@@ -1140,6 +1282,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   });
   /** 읽은 것 하나를 기록에 적는다(어느 기록인지, 새 육성인지 여기서 정한다) */
   const take = (x: { key: string; body: TrainingEntryBody }) => {
+    const at = readAt();
     if (isHud(x)) {
       owner.left();
       hudAt = hudTurn(x.body);
@@ -1150,7 +1293,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     if (x.body.kind === 'deck-seen') noteStart(`${conn}:${x.key}`, faceConn);
     // 새 세션을 여는 중이면 그 뒤에 이어 적는다
     if (rollover) {
-      void rollover.then((kept) => kept && append(x.body, `${conn}:${x.key}`));
+      void rollover.then((kept) => kept && append(x.body, `${conn}:${x.key}`, at));
       return;
     }
     const waiting = state.value.ended;
@@ -1160,7 +1303,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (x.body.kind === 'deck-seen' && !old) {
         holdDeck(null);
         rollOver([x]);
-      } else if (x.body.kind !== 'deck-seen') keepAfterEnd(`${conn}:${x.key}`, x.body);
+      } else if (x.body.kind !== 'deck-seen') keepAfterEnd(`${conn}:${x.key}`, x.body, at);
       return;
     }
     if (x.body.kind === 'deck-seen' && state.value.turns.length) {
@@ -1168,7 +1311,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       backAt = null;
       holdDeck({
         key,
-        at: Date.now(),
+        at,
         from: activeId.value!,
         // 같은 화면을 다시 읽은 것이면 처음 본 자리 그대로
         after:
@@ -1191,17 +1334,16 @@ export async function startLive(source: FrameSource): Promise<void> {
         const seen = newRunEvidence(state.value, x.body, startSeen());
         if (seen !== 'unsure')
           seenAfterEnd = seen === 'yes' ? { ...x, key: `${conn}:${x.key}` } : null;
-        keepAfterEnd(`${conn}:${x.key}`, x.body);
+        keepAfterEnd(`${conn}:${x.key}`, x.body, at);
       }
-      const to = watch.hud(x, Date.now());
+      const to = watch.hud(x, at);
       if (to === 'hold') {
         // 다시 연결하고 턴보다 먼저 받은 훈련이다: 앞 기록의 턴으로 알고 있다
         const from = resumedHere();
         if (from?.checked === false && !sinceResumed(from).mine.some((e) => e.kind === 'hud')) {
-          for (const r of menuReads.peek())
-            menus.push({ menu: { ...r, type: 'training-menu' }, turn: hudAt });
+          for (const r of menuReads.peek()) holdMenu({ ...r, type: 'training-menu' });
           const special = specialGains.peek();
-          if (special) menus.push({ menu: { ...special, type: 'training-special' }, turn: hudAt });
+          if (special) holdMenu({ ...special, type: 'training-special' });
           // 시기를 늦게 읽었다. 그사이 메뉴를 나갔으면 이미 비워졌다
           menus = menus.map((x) => ({ ...x, turn: x.turn ?? hudAt }));
         }
@@ -1214,7 +1356,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       const from = resumedHere();
       if (from && !from.checked) from.checked = settlesRun(resumedState(from), x.body);
     }
-    append(x.body, `${conn}:${x.key}`);
+    append(x.body, `${conn}:${x.key}`, at);
     if (isHud(x) && menus.length) settleMenus();
     if (isHud(x)) writeEarly();
     if (diagOn.value) {
@@ -1226,9 +1368,115 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (line) debugLog(line);
     }
   };
+  /** 스킬 화면에서 산 뒤의 스킬 Pt. 누구의 화면인지는 프레임을 다 읽은 뒤에 안다(D375) */
+  const learnedPt = learnedPtWatch(() => `${activeId.value} ${faceConn}`);
+  /** 이 프레임의 스킬 화면에서 읽은 값. null = 못 읽음, 없음 = 읽은 것이 바뀌지 않았거나 스킬 화면이 아님 */
+  let ptRead: number | null | undefined;
+  const settlePt = () => {
+    const read = ptRead;
+    ptRead = undefined;
+    if (otherRunner.value) return learnedPt.clear();
+    if (read === undefined) return;
+    if (read === null) return learnedPt.unread();
+    // 다시 연결하고 육성 메인에서 같은 육성인지 견주기 전이면 남의 화면일 수 있다: 적지 않아도 메인에서 Pt를 읽는다
+    const ready = !undecided() && !state.value.ended && resumedHere()?.checked !== false;
+    const pt = learnedPt.read(read, ready);
+    const id = activeId.value;
+    const was = activeLog.value.findLast((e) => e.kind === 'hud');
+    const hud = pt == null ? null : hudWithSkillPt(activeLog.value, pt);
+    if (pt == null || !id || !was || !hud) return;
+    const before = spent.value.get(id);
+    const learned = resumedHere()?.learned;
+    const earlier = learned?.get(hud.key);
+    learned?.set(hud.key, pt);
+    append(hud.body, hud.key, readAt());
+    owner.wrote({
+      ...hud,
+      undo: () => {
+        activeLog.value = activeLog.value.map((e) =>
+          e.kind === 'hud' && e.key === hud.key ? was : e,
+        );
+        if (earlier === undefined) learned?.delete(hud.key);
+        else learned?.set(hud.key, earlier);
+        if (before !== undefined) spent.value = new Map(spent.value).set(id, before);
+      },
+    });
+    if (diagOn.value) debugLog(`UmaCapture session learned-pt=${pt}`);
+  };
   const keeper = createFrameKeeper();
+  const frameDone = () => {
+    inFlight.frame = null;
+    if (live.value?.source === source && inFlight.resuming) relink(live.value);
+  };
+  const frameBegan = (frame: Frame) => {
+    // 읽다가 그만둔 프레임은 끝을 알리지 않는다
+    if (inFlight.frame !== frame) frameDone();
+    inFlight.frame = frame;
+  };
+  /** 멈추기 전의 프레임을 읽고 있다 */
+  const held = () => paused.value || inFlight.resuming;
+  /** 그 프레임을 읽는 사이 사용자가 다른 기록을 열었다 */
+  const strayed = () => held() && inFlight.from?.has(activeId.value) === false;
+  /** 이 연결에서 마지막으로 본 화면. `screenKind`와 달리 연결이 끝나도 남는다 */
+  let screen: ScreenKind | null = null;
+  /** 프레임 하나를 다 읽었다 */
+  const frameRead: NonNullable<PipelineOptions['onFrame']> = (info, stats) => {
+    if (strayed()) {
+      ptRead = undefined;
+      return;
+    }
+    if (accepts()) {
+      const was = otherRunner.value;
+      owner.frame();
+      settlePt();
+      if (diagOn.value && was !== otherRunner.value)
+        debugLog(`UmaCapture session skills other=${otherRunner.value ? 1 : 0}`);
+    }
+    if (connected()) frames.value = stats.processed;
+    keepWatching(source);
+    followSession();
+    if (accepts() && !held() && !rollover) {
+      const x = watch.frame(info.kind === 'training-hud', readAt());
+      if (x) rollOver(x);
+    }
+    const on = trainingCover(info, profiles, readingFrom());
+    if (accepts() && !held()) {
+      // 시작을 취소하고 돌아왔는데 값이 그대로면 HUD 사건이 오지 않는다. 메인이 가리지 않은 채 이어지면 하던 육성이다
+      if (!startSeen() || watch.waiting() || info.kind !== 'training-hud' || on) backAt = null;
+      else if (readAt() - (backAt ??= readAt()) >= NEW_RUN_STILL_MS) holdDeck(null);
+    }
+    if (connected()) {
+      watchFrame(info.kind, on);
+      if (!held()) watchLeft(info.kind, !!on, latestTurn(state.value)?.turn ?? null);
+    }
+    if (accepts()) writeMenus(unwritten.frame(info.kind, on));
+    // 바꾼 앞 소스의 늦은 프레임이다(D446)
+    if (!connected()) return;
+    lastFrame.value = toFrameDiag(info);
+    // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
+    if (diagOn.value) {
+      const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
+      debugLog(frameLogLine(info, stats.lastMs, game));
+      if (info.kind === 'other' && info.candidates?.length) {
+        const cs = info.candidates.filter((c) => isTrainingKind(c.kind));
+        if (cs.length) debugLog(candidatesLogLine(info, cs));
+      }
+    }
+  };
   const pipeline = createCapturePipeline({
-    source,
+    source: {
+      kind: source.kind,
+      label: source.label,
+      stop: () => source.stop(),
+      // 당겨 온 때부터 읽는 것으로 친다: 분석기를 양보하며 기다리는 사이에도 멈출 수 있다
+      async *frames() {
+        for await (const frame of source.frames()) {
+          frameBegan(frame);
+          yield frame;
+          frameDone();
+        }
+      },
+    },
     analyzer: frameAnalyzerClient(assetBase),
     profiles,
     registry,
@@ -1236,13 +1484,18 @@ export async function startLive(source: FrameSource): Promise<void> {
     recognizer: { factorNames: skillNames.value },
     // 안드로이드는 네이티브가 같은 기준으로 이미 거른다. 여기서 또 거르면 부탁해 받은 프레임(keepWatching)이 버려진다
     sampler: { fps: 2, skipSimilar: source.kind !== 'android' },
-    onEvent(e) {
-      if (live.value?.source !== source) return;
+    onEvent: function onEvent(e): void {
+      if (!accepts()) return;
+      if (afterRollover(() => onEvent(e), ONLY_SHOWN.has(e.type))) return;
       followSession();
+      if (strayed()) return;
       if (e.type === 'screen') {
         batch(() => {
           // 스킬을 사지 않고 돌아오면 값이 그대로라 HUD 사건은 오지 않는다(D406)
           if (e.kind === 'training-hud') owner.left();
+          screen = e.kind;
+          learnedPt.screen(e.kind);
+          if (!connected()) return;
           screenKind.value = e.kind;
           onScreen(e.kind);
           if (e.kind === 'training-event') onEventScreen();
@@ -1252,17 +1505,18 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (e.type === 'training-skill-rows') {
         onSkillRows(e);
         owner.rows(e);
+        ptRead = e.skillPt ?? null;
         return;
       }
       if (e.type === 'training-spots') {
         // 멈추기 직전에 읽던 프레임의 것이 늦게 오면 버린다
-        if (!paused.value) onSpots(e, conn, screenKind.value);
+        if (connected() && !held()) onSpots(e, conn, screen);
         return;
       }
       if (e.type === 'training-skill') onSkillRead(e);
       if (e.type === 'training-menu') {
         // 어느 육성인지 아직 모르면 들고 있고, 끝낸 육성의 것은 받지 않는다
-        if (undecided()) menus.push({ menu: e, turn: hudAt });
+        if (undecided()) holdMenu(e);
         else if (!state.value.ended) {
           const turn = latestTurn(state.value)?.turn ?? null;
           noteTrainingMenu(e, turn);
@@ -1272,7 +1526,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       if (e.type === 'training-special') {
-        if (undecided()) menus.push({ menu: e, turn: hudAt });
+        if (undecided()) holdMenu(e);
         else if (!state.value.ended) noteSpecial(e, latestTurn(state.value)?.turn ?? null);
         // 덱의 모두가 모이지 않는 판이 있는지 본다
         if (diagOn.value)
@@ -1285,8 +1539,12 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (!x) return;
       if (e.type === 'training-skill') {
         // 누구의 스킬 화면인지는 프레임의 줄을 다 읽은 뒤에 안다(D375)
-        if (screenKind.value === 'training-skills') owner.skill(e, x);
-        else if (!otherRunner.value) take(x);
+        if (screen === 'training-skills') owner.skill(e, x);
+        else if (!otherRunner.value) {
+          take(x);
+          const batch = LEARNED.exec(e.key)?.[2];
+          if (batch) learnedPt.learned(batch);
+        }
         return;
       }
       take(x);
@@ -1300,51 +1558,19 @@ export async function startLive(source: FrameSource): Promise<void> {
     // 진단을 켰을 때만 숫자·id 로그(안드로이드 디버그 빌드는 logcat "Capacitor/Console": grep UmaCapture)
     debug: () => (diagOn.value ? debugLog : null),
     async beforeIngest(frame) {
+      frameBegan(frame);
       // 녹화 영상에는 [지금 화면 저장]이 없다
       if (source.kind !== 'video') await keeper.hold(frame);
     },
     onFrame(info, stats) {
       keeper.settle(info.kind);
-      if (live.value?.source === source) {
-        const was = otherRunner.value;
-        owner.frame();
-        if (diagOn.value && was !== otherRunner.value)
-          debugLog(`UmaCapture session skills other=${otherRunner.value ? 1 : 0}`);
-      }
-      if (live.value?.source === source) frames.value = stats.processed;
-      keepWatching(source);
-      followSession();
-      if (live.value?.source === source && !paused.value && !rollover) {
-        const x = watch.frame(info.kind === 'training-hud', Date.now());
-        if (x) rollOver(x);
-      }
-      const on = trainingCover(info, profiles, readingFrom());
-      if (live.value?.source === source && !paused.value) {
-        // 시작을 취소하고 돌아왔는데 값이 그대로면 HUD 사건이 오지 않는다. 메인이 가리지 않은 채 이어지면 하던 육성이다
-        if (!startSeen() || watch.waiting() || info.kind !== 'training-hud' || on) backAt = null;
-        else if (Date.now() - (backAt ??= Date.now()) >= NEW_RUN_STILL_MS) holdDeck(null);
-      }
-      if (live.value?.source === source) {
-        watchFrame(info.kind, on);
-        if (!paused.value) watchLeft(info.kind, !!on, latestTurn(state.value)?.turn ?? null);
-        writeMenus(unwritten.frame(info.kind, on));
-      }
-      // 바꾼 앞 소스의 늦은 프레임이다(D446)
-      if (live.value?.source !== source) return;
-      lastFrame.value = toFrameDiag(info);
-      // 진단: 가져오기와 같은 frame 줄 + 판정 못 한 화면은 육성 화면 후보별 탐침 색(시작·스킬 화면 보정 근거)
-      if (diagOn.value) {
-        const game = (source as { gameArea?: () => AndroidGameArea | null }).gameArea?.() ?? null;
-        debugLog(frameLogLine(info, stats.lastMs, game));
-        if (info.kind === 'other' && info.candidates?.length) {
-          const cs = info.candidates.filter((c) => isTrainingKind(c.kind));
-          if (cs.length) debugLog(candidatesLogLine(info, cs));
-        }
-      }
+      if (!afterRollover(() => frameRead(info, stats))) frameRead(info, stats);
+      frameDone();
     },
   });
   batch(() => {
-    live.value = { source, pipeline, conn, keeper };
+    live.value = { source, pipeline, conn, keeper, inFlight };
+    lastConn = conn;
     paused.value = false;
     ended.value = null;
     frames.value = 0;
@@ -1353,9 +1579,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     onScreen(null);
     clearSpots();
   });
-  markResumed();
-  newLink(conn);
-  startFrameWatch();
+  startLink(conn, false);
   if (over) return onSourceEnd(source, over);
   void pipeline.run().then(
     // 프레임이 더 오지 않는데 끝났다는 알림을 받지 못한 경우
@@ -1378,21 +1602,30 @@ function onSourceEnd(source: FrameSource, reason: SourceEnd): void {
   stopLive();
 }
 
+/** 이은 뒤의 첫 프레임부터 새 연결로 친다 */
+function relink(s: NonNullable<typeof live.value>): void {
+  s.inFlight.resuming = false;
+  s.inFlight.from = null;
+  startLink(s.conn, true);
+}
+
 export function pauseLive(on: boolean): void {
   const s = live.value;
   if (!s || paused.value === on) return;
   if (on) {
     s.pipeline.pause();
     stopFrameWatch();
+    s.inFlight.resuming = false;
+    s.inFlight.from ??= new Set([activeId.value]);
   } else {
     s.pipeline.resume();
-    markResumed();
-    newLink(s.conn);
-    startFrameWatch(true);
+    if (s.inFlight.frame) {
+      s.inFlight.resuming = true;
+      startFrameWatch(true);
+    } else relink(s);
   }
   batch(() => {
     paused.value = on;
-    // 멈춘 사이 화면이 바뀔 수 있다: 옛 줄 자리는 버리고, 다시 시작한 첫 프레임부터 새로 받는다
     onScreen(null);
     clearSpots();
   });

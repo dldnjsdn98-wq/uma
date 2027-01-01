@@ -1,0 +1,62 @@
+/**
+ * 스킬 화면의 '현재 스킬 Pt'(B13)에서 산 뒤의 값만 가려낸다. 게임은 고르기만 한 스킬의 몫도 바로 빼고, [리셋]하거나 그냥 나가면 되돌린다.
+ * 그래서 '스킬 획득 완료' 뒤에 읽은 것만 쓴다. 그 뒤에 또 고르면 더 작게 보이므로, 사기 전에 고른 화면에서 본 '남을 값'보다 작은 것은
+ * 쓰지 않는다. 남을 값을 못 봤으면 어느 것이 산 뒤의 값인지 몰라 아무것도 쓰지 않는다
+ */
+import type { ScreenKind } from '@uma/schema/capture';
+
+/** 스킬 화면과 그 위의 창. 확인·완료 창은 'other'이고, 패널에 덮이면 서포트 상세로 보이기도 한다(`training-learned.ts`) */
+const SKILL_SCREENS: readonly ScreenKind[] = ['training-skills', 'other', 'support-detail'];
+
+/** @param link 지금 기록과 연결. 달라지면 처음부터 다시 본다 */
+export function learnedPtWatch(link: () => string) {
+  /** 마지막으로 산 뒤 고른 것이 없을 때의 값(아는 만큼)과 마지막으로 읽은 값. 둘이 다르면 고른 것이 있다 */
+  let top: number | null = null;
+  let last: number | null = null;
+  /** 마지막 구매. left = 사고 나면 남을 값(못 봤으면 null), best = 산 뒤에 읽은 가장 큰 값, sent = 돌려준 값 */
+  let bought: {
+    batch: string;
+    left: number | null;
+    best: number;
+    sent: number | null;
+  } | null = null;
+  let at = '';
+  const clear = () => {
+    top = last = bought = null;
+  };
+  const follow = () => {
+    if (at !== link()) clear();
+    at = link();
+  };
+  return {
+    clear,
+    /** 다른 화면으로 나가면 다음에 읽는 값이 고르기 전인지 알 수 없다 */
+    screen(kind: ScreenKind) {
+      if (!SKILL_SCREENS.includes(kind)) clear();
+    },
+    /** '스킬 획득 완료' 창의 스킬 하나. batch = 그 창. 여럿을 사면 같은 batch로 이어서 온다 */
+    learned(batch: string) {
+      follow();
+      if (bought?.batch === batch) return;
+      const left = top != null && last != null && last < top ? last : null;
+      bought = { batch, left, best: 0, sent: null };
+      // 이어서 고르면 여기서부터 준다
+      top = left;
+      last = null;
+    },
+    /** 스킬 화면인데 값을 못 읽었다. 그동안 고른 것이 바뀌었을 수 있어, 앞에서 읽은 값을 남을 값으로 쓰지 않는다 */
+    unread() {
+      last = null;
+    },
+    /** 읽은 값을 받아, 기록에 새로 적을 값이 있으면 돌려준다. ready = 지금 기록에 적어도 된다 */
+    read(pt: number, ready: boolean): number | null {
+      follow();
+      top = Math.max(top ?? pt, pt);
+      last = pt;
+      if (bought?.left == null || pt < bought.left) return null;
+      bought.best = Math.max(bought.best, pt);
+      if (!ready || bought.best === bought.sent) return null;
+      return (bought.sent = bought.best);
+    },
+  };
+}

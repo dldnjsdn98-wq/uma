@@ -219,11 +219,16 @@ export const FACTOR_POINTS: readonly TrainingPoint[] = [
   'skillPt',
 ];
 
+/** 이사장 우정(B10a). met = 채움, short = 마지막으로 봤을 때 모자람. 그 뒤에 이벤트로 올랐을 수 있다 */
+export type DirectorBond = 'met' | 'short';
+
 /** 고유 스킬 레벨이 오르는 팬 수 기준. 총 팬 수를 읽지 못해 모자란지는 모른다 */
 export interface FanMilestone {
   /** 이 턴까지 */
   turn: number;
   fans: number;
+  /** 이사장 우정도 있어야 하는 기준이고, 채웠는지 아는 만큼(`directorBond`). 모르면 없음 */
+  director?: DirectorBond;
 }
 
 export interface RaceChoice {
@@ -322,6 +327,8 @@ export interface ScenarioStyle {
   maxStreak?: number;
   /** 고유 스킬이 총 팬 수로 오름 */
   fans?: true;
+  /** 시니어 4월의 고유 스킬 레벨에 이사장 우정이 필요 없음 */
+  noDirector?: true;
   /** 이기면 쓰는 체력 */
   raceCost?: number;
 }

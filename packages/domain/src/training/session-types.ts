@@ -2,7 +2,7 @@
 import type { AptitudeKey } from '../grades/index.ts';
 import type { TrainingScenario } from '@uma/schema/data';
 import type { BudgetSkills } from '../budget/index.ts';
-import type { HudAgree, HudGoal, IslandMain } from '@uma/schema/capture';
+import type { HudAgree, HudGoal, IslandMain, TrainingPartner } from '@uma/schema/capture';
 import type { EventIndex, SkillDictionary } from './catalog.ts';
 import type { MyEventIndex } from './my-events.ts';
 import type { Mood, StatName, StatValues } from './text.ts';
@@ -57,6 +57,9 @@ export type AptitudeEdits = Readonly<Partial<Record<AptitudeKey, number>>>;
 /** 육성 목적: 본육성 / 인자작 */
 export type TrainingPurpose = 'main' | 'factor';
 
+/** 아키카와 이사장의 우정 게이지(B10a). 길이는 몇쯤 어긋날 수 있다. 못 읽은 칸은 null */
+export type DirectorGauge = Pick<TrainingPartner, 'bond' | 'band'>;
+
 /** 훈련 메뉴에서 눌러 본 훈련 하나의 상승량. 표시가 없으면 0, 못 읽었으면 null */
 export interface MenuGains {
   selected: StatName;
@@ -64,6 +67,11 @@ export interface MenuGains {
   skillPt: number | null;
   /** 그때 본 훈련 단추 다섯의 무지개 테두리(우정 훈련). 모르는 단추는 null. 옛 기록에는 없다 */
   friendshipButtons?: readonly (boolean | null)[];
+  /**
+   * 그 턴에 눌러 본 훈련들에서 읽은 이사장의 게이지를 읽은 차례대로. 그 턴의 맨 뒤 훈련에 모은다(옛 기록은 이사장이 있던 훈련마다
+   * 있다). 못 읽었거나 이사장을 알아보지 못했으면 없음(= 모름)
+   */
+  director?: readonly DirectorGauge[];
 }
 
 /** 기록 하나. auto = 화면 인식, 나머지는 사용자 */
@@ -77,6 +85,10 @@ export type TrainingEntryBody =
       raceDay?: true;
       stats: StatValues;
       skillPt: number | null;
+      /** 스킬 Pt만 스킬을 산 뒤 스킬 화면에서 읽어 고친 것이다(B13) */
+      learnedPt?: true;
+      /** 이 화면에서 읽은 스킬 Pt와 그 확인 수. 살 때마다 그 앞의 것을 남긴다: 데뷔 전의 턴은 오른 값으로 짐작한다 */
+      unspent?: readonly { skillPt: number | null; agree?: number }[];
       moodText: string | null;
       energy: number | null;
       /** 목표 칸. 가려졌거나 못 읽었으면 없음 */

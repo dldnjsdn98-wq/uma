@@ -21,6 +21,7 @@
 - 보내는 intent: `skillBudget.importCandidates({ hints, points, mode: 'merge', open })`(T13, 육성 중 [추천 받기]는 open:false + `budgetPlan` 표시), `factors.addIndividual({ factors, source: 'training' })`(T12). 처리기가 없으면 버튼을 숨긴다.
 - 추천 행동(TRN-13)은 `advice/`: `advice-state.ts`(언제 보일지), `view.ts`(문구), `AdviceCard.tsx`(앱·오버레이 공용), `menu-reads.ts`(이번 턴에 눌러 본 훈련)·`CompareTable.tsx`(훈련 비교). 규칙은 `@uma/domain/training-advice`. 배지·알림에는 쓰지 않는다.
 - AI에게 물어보기(TRN-17)는 `ask/`: `ask-state.ts`(언제 보내고 버리는지. 요청은 여기의 `askAi`에서만 나간다), `view.ts`(표시용 값), `AskAi.tsx`(앱·오버레이 공용 단추와 답), `AiSettings.tsx`(제공자·동의·키·모델, 앱 창에만). 보낼 글과 답 확인은 `@uma/domain/training-ai`, 보내기와 키는 `Platform.ai`. 저장: `training.ai`(제공자·모델, 백업에 넣음), `training.aiDevice`(동의·쓴 토큰 수, 백업에 넣지 않음). 키는 저장소에 없다.
+- 스킬 화면의 스킬 Pt(B13)는 `learned-pt.ts`가 산 뒤의 값만 가려내고, `state.ts`가 마지막 육성 화면의 기록에 적는다. 고르기만 한 값은 적지 않는다. 적은 뒤에 남의 스킬 화면인 것을 알면 `skill-owner.ts`가 되돌린다.
 - 못 받은 힌트(TRN-14)는 `overlay-state.ts`의 `missingNow` → `missing-view.ts`(표시용 값) → `MissingHints.tsx`(오버레이·버블). 규칙은 `@uma/domain/training`의 `missingHints`·`isFactorRun`. 떼려면 이 셋과 `OverlaySnapshot.missing`만 지우면 된다.
 - 공개 selector(`./selectors`): `currentRun` — 하던 육성의 턴과 마지막으로 바뀐 때(`current-run.ts`가 저장소만 읽는다). 홈이 쓴다(T30).
 - 읽는 selector: `activeGoalProfile`(목표 등급·스탯 비중), `activeGuideTargets`(공략의 목표 스탯), `budgetPlan`(T13 추천 구입).

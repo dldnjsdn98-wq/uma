@@ -1,6 +1,12 @@
 /** 세션 기록 배열: 자동 기록 갱신(같은 key)과 순번 */
+import type { TrainingPartner } from '@uma/schema/capture';
 import { mergeCaps, mergeGoal, mergeInfirmary, mergeIsland } from './hud-goal.ts';
-import type { MenuGains, TrainingEntry, TrainingEntryBody } from './session-types.ts';
+import type {
+  DirectorGauge,
+  MenuGains,
+  TrainingEntry,
+  TrainingEntryBody,
+} from './session-types.ts';
 import { isBeforeDebut, parseMood, parseTrainingDate, STAT_KEYS } from './text.ts';
 
 export const AUTO_KINDS: ReadonlySet<TrainingEntryBody['kind']> = new Set([
@@ -91,6 +97,7 @@ function mergeHud(before: Hud, next: Hud): Hud {
     ...(sameTurn ? mergeIsland(next.islandMain, before.islandMain) : {}),
     ...(sameTurn ? mergeInfirmary(next.infirmary, before.infirmary) : {}),
     ...mergeCaps(next.statCaps, before.statCaps),
+    ...(before.unspent && !next.unspent ? { unspent: before.unspent } : {}),
   };
   // 남은 턴이 있던 화면이 '실전'이 됐으면 시기만 아직 못 읽은 다음 턴이다: 이 턴을 레이스만 하는 턴으로 적지 않는다.
   // 시기까지 바뀌었으면 이 기록은 이미 다음 턴의 것이라 그대로 둔다(D438)
@@ -106,6 +113,7 @@ function mergeHud(before: Hud, next: Hud): Hud {
     ...now,
     stats: now.stats.map((v, i) => (keep[i] ? (before.stats[i] ?? null) : v)),
     skillPt: keepPt ? before.skillPt : now.skillPt,
+    ...(keepPt && before.learnedPt ? { learnedPt: true as const } : {}),
     agree: {
       stats: now.agree.stats.map((a, i) => (keep[i] ? was.stats[i]! : a)),
       skillPt: keepPt ? was.skillPt : now.agree.skillPt,
@@ -139,12 +147,73 @@ export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
 }
 
 /**
+ * 스킬을 산 뒤 스킬 화면에서 읽은 스킬 Pt(B13)를 마지막 육성 화면의 기록에 적을 것. 같은 key라 그 기록의 갱신이 된다: 나머지 칸은
+ * 그대로이고, 그 뒤에 육성 화면에서 새로 읽으면 그 값이 된다. 육성 화면을 읽은 적이 없으면 null
+ */
+export function hudWithSkillPt(
+  log: readonly TrainingEntry[],
+  skillPt: number,
+): { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> } | null {
+  const last = log.findLast((e) => e.kind === 'hud');
+  if (!last) return null;
+  const { seq: _, key, at: __, ...body } = last;
+  // 산 뒤의 값이라 반 넘게 줄어도 잘못 읽은 것이 아니다: 두 번 읽은 것과 같이 본다
+  const { agree, unspent = [] } = body;
+  // 산 뒤로 육성 화면에서 새로 읽지 않았으면 지금 값은 읽은 것이 아니라 앞에서 이렇게 적은 것이다
+  const read = body.learnedPt
+    ? []
+    : [{ skillPt: body.skillPt, ...(agree && { agree: agree.skillPt }) }];
+  const stats = agree?.stats ?? body.stats.map(() => 1);
+  return {
+    key,
+    body: {
+      ...body,
+      skillPt,
+      learnedPt: true,
+      unspent: [...unspent, ...read],
+      agree: { stats, skillPt: 2 },
+    },
+  };
+}
+
+/** 이사장의 게이지. 이사장으로 알아본 얼굴이 없거나 게이지를 못 읽었으면 빈 목록 */
+function directorOf(partners: readonly TrainingPartner[] | undefined): readonly DirectorGauge[] {
+  const face = partners?.find((p) => p.npc === 'director');
+  return face && (face.bond != null || face.band != null)
+    ? [{ bond: face.bond, band: face.band }]
+    : [];
+}
+const sameGauge = (a: DirectorGauge, b: DirectorGauge | undefined) =>
+  a.bond === b?.bond && a.band === b.band;
+/**
+ * 읽은 게이지를 차례대로 잇는다. 나중 것으로 덮으면 앞뒤가 어긋난 것을 모른다. 같은 게이지는 처음과 마지막 자리만 남긴다: 무엇이 무엇보다
+ * 먼저였는지는 그대로이고 목록은 늘어나지 않는다
+ */
+function joinGauges(
+  before: readonly DirectorGauge[],
+  next: readonly DirectorGauge[],
+): readonly DirectorGauge[] {
+  const all = [...before];
+  for (const g of next) if (!sameGauge(g, all.at(-1))) all.push(g);
+  if (all.length === before.length) return before;
+  const at = (g: DirectorGauge) => (x: DirectorGauge) => sameGauge(x, g);
+  return all.filter((g, i) => i === all.findIndex(at(g)) || i === all.findLastIndex(at(g)));
+}
+
+/**
  * 그 턴에 눌러 본 훈련에 하나를 더한다. 같은 훈련을 다시 읽었는데 이번에 못 읽은 칸이 있으면 앞에서 읽은 값을 둔다.
  * 달라진 것이 없으면 null(적을 것 없음)
  */
 export function withMenuRead(
   reads: readonly MenuGains[],
-  { selected, gains, skillPt, friendshipButtons }: MenuGains,
+  {
+    selected,
+    gains,
+    skillPt,
+    friendshipButtons,
+    director: noted = [],
+    partners,
+  }: MenuGains & { partners?: readonly TrainingPartner[] },
 ): MenuGains[] | null {
   const was = reads.find((r) => r.selected === selected);
   // 테두리는 옅어져 '없음'으로 읽힐 때가 있어, 한 번 보았으면 그대로 둔다(D201)
@@ -152,20 +221,25 @@ export function withMenuRead(
     const [now, before] = [friendshipButtons?.[k], was?.friendshipButtons?.[k]];
     return before || (now ?? before ?? null);
   });
+  // 게이지는 그 턴의 모든 훈련을 통틀어 본 차례대로 맨 뒤의 훈련에 모은다. 훈련마다 두면 자리가 바뀔 때 앞뒤도 바뀐다
+  const known = reads.flatMap((r) => r.director ?? []);
+  const director = joinGauges(known, [...noted, ...directorOf(partners)]);
   const next: MenuGains = {
     selected,
     gains: gains.map((v, i) => v ?? was?.gains[i] ?? null),
     skillPt: skillPt ?? was?.skillPt ?? null,
     ...(lit.some((x) => x != null) ? { friendshipButtons: lit } : {}),
+    ...(director.length ? { director } : {}),
   };
   if (
     was &&
     was.skillPt === next.skillPt &&
     next.gains.every((v, i) => v === was.gains[i]) &&
-    lit.every((v, k) => v === (was.friendshipButtons?.[k] ?? null))
+    lit.every((v, k) => v === (was.friendshipButtons?.[k] ?? null)) &&
+    director === known
   )
     return null;
-  return [...reads.filter((r) => r !== was), next];
+  return [...reads.filter((r) => r !== was).map(({ director: _, ...r }) => r), next];
 }
 
 /** 다음 기록 순번 */

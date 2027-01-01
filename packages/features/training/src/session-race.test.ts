@@ -2,7 +2,7 @@
  * 세션 바꾸기와 저장소 알림이 겹칠 때(D99). 실제 IndexedDB처럼 읽고 쓰는 데 시간이 걸리는 저장소로 본다:
  * 메모리 저장소는 너무 빨라 겹치지 않는다.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
 import { initRuntime, keyedStore } from '@uma/runtime';
 import { createMemoryBackend, createStorage, type StorageBackend } from '@uma/storage';
@@ -33,10 +33,16 @@ vi.mock('@uma/workers/vision', () => ({
   frameAnalyzerClient: () => ({}),
 }));
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
-const pipelines = vi.hoisted(() => [] as { onEvent(e: unknown): void }[]);
+interface Options {
+  onEvent(e: unknown): void;
+  beforeIngest(frame: unknown): Promise<void>;
+  onFrame(info: unknown, stats: unknown): void;
+  source: { stop(): void };
+}
+const pipelines = vi.hoisted(() => [] as Options[]);
 vi.mock('@uma/capture', async (orig) => ({
   ...(await orig<typeof CaptureNs>()),
-  createCapturePipeline: (o: { onEvent(e: unknown): void; source: { stop(): void } }) => {
+  createCapturePipeline: (o: Options) => {
     pipelines.push(o);
     return {
       run: () => new Promise(() => {}),
@@ -116,9 +122,9 @@ const hud = (key: string, turnsLeft: number, stats: number[]) => ({
 });
 const OLD = [152, 154, 135, 109, 139];
 const NEW = [116, 141, 142, 83, 113];
-const connect = async () => {
+const connect = async (kind = 'android') => {
   await S.startLive({
-    kind: 'android',
+    kind,
     label: '폰',
     frames: async function* () {},
     stop: () => {},
@@ -350,6 +356,366 @@ describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록
     await settle();
     expect((await stored().get(first))!.log.some((e) => e.kind === 'set-hint')).toBe(true);
     expect(S.activeId.value).not.toBe(first);
+  });
+});
+
+describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 때(B13): %s', (_, d) => {
+  beforeEach(() => void (delay = d));
+
+  /** 새 육성을 확정하는 HUD까지 읽었고, 그 프레임은 아직 끝나지 않았다 */
+  const begin = async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const on = await connect('video');
+    const o = pipelines.at(-1)!;
+    on(hud('h1', 6, OLD));
+    on(hud('h2', 11, NEW));
+    await o.beforeIngest({});
+    on(hud('h3', 10, NEW));
+    expect(S.switching()).toBe(true);
+    expect(S.activeId.value).toBe(first);
+    const done = (kind = 'training-hud') => o.onFrame({ kind, area: {} }, { processed: 1 });
+    /** 새 기록을 열었고 아직 저장하는 중이다 */
+    const opened = async () => {
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first), { interval: 1 });
+      expect(S.switching()).toBe(true);
+    };
+    let batch = 0;
+    const buy = () => {
+      const screen = (kind: string) => on({ type: 'screen', at: 0, kind, profileId: 'p' });
+      const pt = (skillPt: number) => {
+        on({ type: 'training-skill-rows', at: 0, moving: false, rows: [], skillPt });
+        done('training-skills');
+      };
+      screen('training-skills');
+      pt(200);
+      pt(45);
+      screen('other');
+      const key = `learned${++batch}:0`;
+      const name = '외장 탱크';
+      on({ type: 'training-skill', at: 0, key, name, cost: null, acquired: true, raw: [name] });
+      done('other');
+      screen('training-skills');
+      pt(45);
+    };
+    return { first, on, done, opened, buy };
+  };
+  const pauseAndResume = () => {
+    S.pauseLive(true);
+    S.pauseLive(false);
+  };
+  const event = (key: string) => ({
+    type: 'training-event',
+    at: 0,
+    key,
+    title: key,
+    titleRaw: [],
+    choices: [],
+    votes: { title: 2, total: 2 },
+  });
+  const menu = {
+    type: 'training-menu',
+    at: 0,
+    key: 't1',
+    selected: 'speed',
+    gains: [10, 0, 5, 0, 0],
+    skillPt: 3,
+  };
+  const events = () =>
+    S.activeLog.value.flatMap((e) => (e.kind === 'event' ? [e.key.split(':').at(-1)] : []));
+  const skillPt = () => S.state.value.turns.at(-1)!.skillPt;
+  /** 시험이 끝날 때까지 시계를 멈춘다 */
+  const freeze = () => {
+    const t = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => void t.mockRestore());
+  };
+  const WHEN = ['새 기록을 열기 전', '새 기록을 연 뒤'];
+
+  it.each(WHEN)('%s에 이어도, 육성 화면을 견주기 전에는 산 뒤의 값을 적지 않는다', async (when) => {
+    const { on, done, opened, buy } = await begin();
+    if (when === WHEN[1]) await opened();
+    pauseAndResume();
+    done();
+    await settle();
+    expect(S.switching()).toBe(false);
+    expect(turns()).toEqual([1, 2]);
+    buy();
+    expect(skillPt()).toBe(200);
+    on(hud('h4', 9, NEW));
+    buy();
+    expect(skillPt()).toBe(45);
+  });
+
+  it.each(WHEN)(
+    '%s에 이었고 저장이 끝나기 전에 읽은 육성 화면도 견준다: 같은 육성',
+    async (when) => {
+      const { on, done, opened, buy } = await begin();
+      if (when === WHEN[1]) await opened();
+      pauseAndResume();
+      done();
+      on(menu);
+      done();
+      on(hud('h4', 9, NEW));
+      done();
+      expect(S.switching()).toBe(true);
+      await settle();
+      expect(turns()).toEqual([1, 2, 3]);
+      buy();
+      expect(skillPt()).toBe(45);
+      expect(S.state.value.menus[2]).toHaveLength(1);
+    },
+  );
+
+  it.each(WHEN)(
+    '%s에 이었고 저장이 끝나기 전에 읽은 육성 화면도 견준다: 다른 육성',
+    async (when) => {
+      const { first, on, done, opened } = await begin();
+      if (when === WHEN[1]) await opened();
+      pauseAndResume();
+      done();
+      const other = NEW.map((v) => v - 40);
+      on(event('e1'));
+      on(hud('h4', 9, other));
+      done();
+      on(hud('h5', 8, other));
+      done();
+      expect(S.switching()).toBe(true);
+      await vi.waitFor(() => expect(turns()).toEqual([3, 4]));
+      await settle();
+      expect(events()).toEqual(['e1']);
+      const second = S.rolledFrom.value!;
+      expect(second).not.toBe(first);
+      await S.openSession(second);
+      expect(turns()).toEqual([1, 2]);
+      expect(events()).toEqual([]);
+    },
+  );
+
+  it.each(WHEN)('%s에 멈춰도, 같은 프레임의 훈련 메뉴를 새 기록에 적는다', async (when) => {
+    const { on, done, opened } = await begin();
+    if (when === WHEN[1]) await opened();
+    S.pauseLive(true);
+    if (when === WHEN[0]) await opened();
+    on(menu);
+    done();
+    await settle();
+    expect(turns()).toEqual([1, 2]);
+    expect(S.state.value.menus[2]).toHaveLength(1);
+  });
+
+  describe.each(WHEN)('%s에 이었고 저장이 끝나기 전에 소스가 끝났을 때', (when) => {
+    const resume = async () => {
+      const g = await begin();
+      if (when === WHEN[1]) await g.opened();
+      pauseAndResume();
+      g.done();
+      return g;
+    };
+    const end = async () => {
+      expect(S.switching()).toBe(true);
+      S.stopLive();
+      await settle();
+    };
+
+    it('이미 읽은 것은 새 기록에 적고, 끝난 연결의 화면은 보이지 않는다', async () => {
+      const { first, on, done } = await resume();
+      on({ type: 'screen', at: 0, kind: 'training-event', profileId: 'p' });
+      on(event('e1'));
+      done('training-event');
+      on(menu);
+      done();
+      on(hud('h4', 9, NEW));
+      done();
+      await end();
+      const second = S.activeId.value!;
+      expect(second).not.toBe(first);
+      expect(events()).toEqual(['e1']);
+      expect(turns()).toEqual([1, 2, 3]);
+      expect(S.state.value.menus[2]).toHaveLength(1);
+      expect([S.live.value, S.screenKind.value, S.frames.value]).toEqual([null, null, 1]);
+      await S.persistNow();
+      const rec = await stored().get(second);
+      expect(rec!.log.some((e) => e.kind === 'event')).toBe(true);
+    });
+
+    it('이미 읽은 산 뒤의 값도 견준 뒤에 적는다', async () => {
+      const { on, done, buy } = await resume();
+      on(hud('h4', 9, NEW));
+      done();
+      buy();
+      await end();
+      expect(turns()).toEqual([1, 2, 3]);
+      expect(skillPt()).toBe(45);
+    });
+
+    it('이미 읽은 것이 다른 육성이면 가른다', async () => {
+      const { on, done } = await resume();
+      const other = NEW.map((v) => v - 40);
+      on(event('e1'));
+      on(hud('h4', 9, other));
+      on(hud('h5', 8, other));
+      done();
+      await end();
+      await vi.waitFor(() => expect(turns()).toEqual([3, 4]));
+      await settle();
+      expect(events()).toEqual(['e1']);
+      await S.openSession(S.rolledFrom.value!);
+      expect(turns()).toEqual([1, 2]);
+      expect(events()).toEqual([]);
+    });
+
+    it('새 소스로 바꿨으면 앞 소스의 것은 버린다', async () => {
+      const { on, done } = await resume();
+      on(event('e1'));
+      done();
+      const now = await connect('video');
+      expect(S.switching()).toBe(true);
+      now(event('e2'));
+      await settle();
+      expect(events()).toEqual(['e2']);
+    });
+
+    it('바꾼 새 소스도 저장 전에 끝나면 새 소스의 것만 적는다', async () => {
+      const { on, done } = await resume();
+      on(event('e1'));
+      done();
+      const now = await connect('video');
+      now(event('e2'));
+      await end();
+      expect(events()).toEqual(['e2']);
+    });
+
+    it('같은 밀리초에 연결한 새 소스도 앞 소스와 가른다', async () => {
+      freeze();
+      const { on, done } = await resume();
+      on(event('e1'));
+      done();
+      const now = await connect('video');
+      now(event('e2'));
+      await end();
+      expect(events()).toEqual(['e2']);
+    });
+
+    /** 지금부터 ms 뒤에 받은 것으로 한다 */
+    const later = (ms: number, run: () => void) => {
+      const t = vi.spyOn(Date, 'now').mockReturnValue(start + ms);
+      run();
+      t.mockRestore();
+    };
+    let start = 0;
+    beforeEach(() => void (start = Date.now() + 1000));
+
+    it('다른 육성의 화면이 이어졌으면 가른다: 본 시간은 받은 때로 센다', async () => {
+      const { on, done } = await resume();
+      const other = NEW.map((v) => v - 40);
+      later(0, () => {
+        on(event('e1'));
+        on(hud('h4', 9, other));
+        done();
+      });
+      later(3000, () => done());
+      await end();
+      await vi.waitFor(() => expect(turns()).toEqual([3]));
+      await settle();
+      expect(S.activeLog.value.find((e) => e.kind === 'event')?.at).toBe(start);
+      await S.openSession(S.rolledFrom.value!);
+      expect(turns()).toEqual([1, 2]);
+    });
+
+    it('다른 육성의 화면이 잠깐이었으면 가르지 않는다', async () => {
+      const { on, done } = await resume();
+      later(0, () =>
+        on(
+          hud(
+            'h4',
+            9,
+            NEW.map((v) => v - 40),
+          ),
+        ),
+      );
+      later(0, () => done());
+      later(1000, () => done());
+      await end();
+      await settle();
+      expect(turns()).toEqual([1, 2]);
+    });
+
+    it('시작 화면 뒤에 육성 화면이 이어졌으면 들고 있던 덱을 버린다', async () => {
+      const { on, done } = await resume();
+      const trainee = [{ id: '107702', score: 0.85, count: 40 }];
+      later(0, () => {
+        on({
+          type: 'training-start',
+          at: 0,
+          key: 's1',
+          trainee,
+          supports: [[], [], [], [], [], []],
+          parents: [[], []],
+        });
+        done('training-start');
+        done();
+      });
+      later(1000, () => done());
+      later(3000, () => done());
+      await end();
+      expect(S.settings.value.value.nextDeck).toBeNull();
+    });
+  });
+
+  it('같은 밀리초에 다시 연결해도 앞 연결에서 읽은 것과 합치지 않는다', async () => {
+    freeze();
+    await S.startSession({ trainee: '100101' });
+    (await connect('video'))(event('e1'));
+    (await connect('video'))(event('e1'));
+    expect(events()).toEqual(['e1', 'e1']);
+  });
+
+  it('넘어가는 사이에 읽은 것도 멈추기 전과 이은 뒤를 가른다', async () => {
+    const { on, done, opened } = await begin();
+    await opened();
+    const second = S.activeId.value!;
+    pauseAndResume();
+    on(event('e1'));
+    done();
+    on(event('e2'));
+    on(menu);
+    done();
+    await settle();
+    expect(events()).toEqual(['e1', 'e2']);
+    expect(S.state.value.menus[2]).toHaveLength(1);
+    S.splitResumed();
+    await settle();
+    expect(S.activeId.value).not.toBe(second);
+    expect(events()).toEqual(['e2']);
+    await S.openSession(second);
+    expect(events()).toEqual(['e1']);
+    expect(turns()).toEqual([1, 2]);
+    expect(S.state.value.menus[2]).toBeUndefined();
+  });
+
+  it.each(WHEN)(
+    '%s에 멈춘 채 [되돌리기]하면 그 프레임의 것은 되돌린 기록에 적는다',
+    async (when) => {
+      const { first, on, done, opened } = await begin();
+      if (when === WHEN[1]) await opened();
+      S.pauseLive(true);
+      await settle();
+      await S.undoRollover();
+      on(event('e1'));
+      done();
+      expect(S.activeId.value).toBe(first);
+      expect(events()).toEqual(['e1']);
+    },
+  );
+
+  it('멈춘 사이 다른 기록을 열었으면 그 프레임의 것을 적지 않는다', async () => {
+    const { on, done } = await begin();
+    S.pauseLive(true);
+    await settle();
+    await S.startSession({ trainee: '100201' });
+    on(event('e1'));
+    done();
+    expect(events()).toEqual([]);
   });
 });
 

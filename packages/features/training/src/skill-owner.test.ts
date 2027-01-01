@@ -20,7 +20,7 @@ import { otherRunner, skillOwnerWatch } from './skill-owner.ts';
 const STILL = '109701';
 type Line = [name: string, cost: number | 'done' | null];
 let log: string[];
-let now: { session: string | null; trainee: string | null };
+let now: { session: string | null; trainee: string | null; link: string };
 let watch: ReturnType<typeof skillOwnerWatch<string>>;
 let visit = 0;
 
@@ -55,7 +55,7 @@ function frame(lines: Line[], from = 0) {
 beforeEach(() => {
   visit++;
   log = [];
-  now = { session: 'a', trainee: STILL };
+  now = { session: 'a', trainee: STILL, link: '1' };
   watch = skillOwnerWatch<string>({
     now: () => now,
     write: (x) => void log.push(x),
@@ -108,15 +108,15 @@ it('단서가 없으면 전처럼 적고, 뒤에 남의 화면으로 밝혀지�
 });
 
 it('육성마를 모르거나 이름이 흐리면 막지 않고, 기록을 바꾸면 처음부터 본다', () => {
-  now = { session: 'a', trainee: null };
+  now = { ...now, session: 'a', trainee: null };
   frame([['동경은 벚꽃을 넘는다!', 'done'], ...HINTS]);
   expect(log).toHaveLength(3);
-  now = { session: 'b', trainee: STILL };
+  now = { ...now, session: 'b', trainee: STILL };
   frame([['동겅 벗꼿 넘', 'done'], ...HINTS]);
   expect(log).toHaveLength(6);
   frame([['동경은 벚꽃을 넘는다!', 'done'], ...HINTS]);
   expect(otherRunner.value).toBe(true);
-  now = { session: 'c', trainee: '106901' };
+  now = { ...now, session: 'c', trainee: '106901' };
   frame([['동경은 벚꽃을 넘는다!', 'done'], ...HINTS]);
   expect(otherRunner.value).toBe(false);
 });
@@ -127,7 +127,21 @@ it('다른 화면에서 기록을 바꾸면 스킬 화면을 다시 보기 전�
   // 스킬 화면을 나가며 줄이 하나도 안 잡힌 프레임
   frame([]);
   expect(otherRunner.value).toBe(true);
-  now = { session: 'b', trainee: STILL };
+  now = { ...now, session: 'b', trainee: STILL };
   watch.frame();
   expect(otherRunner.value).toBe(false);
+});
+
+it('연결이 바뀌면 처음부터 다시 본다. 앞 연결에서 적은 것은 빼지 않는다', () => {
+  frame(HINTS, 3);
+  now = { ...now, link: '2' };
+  visit++;
+  frame([['동경은 벚꽃을 넘는다!', 'done'], ...HINTS]);
+  expect(otherRunner.value).toBe(true);
+  expect(log).toHaveLength(2);
+  now = { ...now, link: '3' };
+  visit++;
+  frame([['스칼렛 릴리의 고양', 'done'], ...HINTS]);
+  expect(otherRunner.value).toBe(false);
+  expect(log).toHaveLength(5);
 });

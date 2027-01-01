@@ -31,6 +31,7 @@ import {
   timingLabel,
   type MergedGimmick,
 } from '@uma/domain/guides';
+import type { DirectorBond } from '@uma/domain/training-advice';
 import type { SupportType } from '@uma/schema/data';
 import type { GoalProfile, SkillGrade } from '@uma/schema/goal';
 import { m } from './messages.ts';
@@ -264,6 +265,8 @@ export interface GimmickCard {
   choices: string[];
   /** 지금 덱에만 맞는 편성이면 어느 덱인지('스피드 2·파워 2 덱') */
   deck?: string;
+  /** 이 기믹의 이사장 우정을 채웠는지 아는 만큼. 모르면 없음 */
+  director?: DirectorBond;
   reason: string;
   memo: string | null;
   /** 원문 링크(사용자 기믹은 없음) */
@@ -278,6 +281,9 @@ const GIMMICK_SCREENS: Readonly<Record<string, string>> = {};
 
 export const gimmickScreenOf = (kind: string | null): string | null =>
   (kind && GIMMICK_SCREENS[kind]) ?? null;
+
+/** 이사장 우정도 있어야 하는 기믹(시니어 4월 전반의 고유 스킬 레벨업). 시나리오마다 같은 id다 */
+const DIRECTOR_GIMMICK = 'unique-lv-apr';
 
 /** 지금 보일 기믹의 조건 */
 export interface GimmickWhen {
@@ -307,7 +313,10 @@ export function shownGimmicks(
  */
 export function gimmickCards(
   gimmicks: readonly MergedGimmick[] | null,
-  at: GimmickWhen & { deckTypes?: readonly SupportType[] | null },
+  at: GimmickWhen & {
+    deckTypes?: readonly SupportType[] | null;
+    director?: DirectorBond | null;
+  },
 ): GimmickCard[] {
   if (!gimmicks || !at.scenarioId) return [];
   return shownGimmicks(gimmicks, at).map((g) => {
@@ -320,6 +329,7 @@ export function gimmickCards(
       ...(g.deadline ? { deadline: true } : {}),
       choices,
       ...(deck ? { deck } : {}),
+      ...(at.director && g.id === DIRECTOR_GIMMICK ? { director: at.director } : {}),
       reason: g.reason,
       memo: g.memo,
       source: g.source,
