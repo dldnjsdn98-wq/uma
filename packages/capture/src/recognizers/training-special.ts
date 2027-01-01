@@ -14,7 +14,7 @@ import {
   type FaceLook,
   type Ring,
 } from './training-partners.ts';
-import { attempt, covered, gameColumn } from './training-region.ts';
+import { attempt, covered, gameColumn, shownZeros } from './training-region.ts';
 
 /** 가운데 열 두 칸의 왼쪽 위 유형 칸(스태미나의 빨강, 지능의 초록). 두 줄의 높이를 이것으로 찾는다 */
 const TILE = { x: 0.349, width: 0.042, height: [0.046, 0.058], edge: 0.006, share: 0.7 } as const;
@@ -181,8 +181,8 @@ async function readCell(
 }
 
 type SpecialEvent = Extract<RecognitionEvent, { type: 'training-special' }>;
-/** 훈련 메뉴의 상승량 읽기: 다섯 스탯과 스킬 Pt의 큰 숫자, 작은 추가분 */
-type Gains = { main: (number | null)[]; extra: (number | null)[] } | null;
+/** 훈련 메뉴의 상승량 읽기: 다섯 스탯과 스킬 Pt의 큰 숫자, 작은 추가분, 큰 숫자가 떴는지 */
+type Gains = { main: (number | null)[]; extra: (number | null)[]; shown: boolean[] } | null;
 
 /** 이만큼 읽은 뒤에는 뜸하게 보고, 모두 이만큼 읽으면 그만 읽는다 */
 const FAST_READS = 8;
@@ -266,7 +266,7 @@ export function createSpecialReader() {
       readAt = frame.at;
       extra = cells.extra.map((v, i) => v ?? extra[i] ?? null);
       const total = cells.main.map((v, i) => (v === null ? null : v + (extra[i] ?? 0)));
-      const text = JSON.stringify(total);
+      const text = JSON.stringify([total, shownZeros(total, cells.shown)]);
       same = text === last ? same + 1 : 1;
       last = text;
       // 상승량이 먼저다: 시설 칸에서 난 오류로 잃지 않는다
@@ -290,7 +290,9 @@ export function createSpecialReader() {
         }
         watchFaces(all, frame.at);
       });
-      const settled = total.includes(0) ? reads >= ZERO_READS && same >= ZERO_SAME : same >= 2;
+      // 상한에 닿은 스탯의 `+0`은 읽은 값이라 기다리지 않는다(D496)
+      const absent = total.some((v, i) => v === 0 && !cells.shown[i]);
+      const settled = absent ? reads >= ZERO_READS && same >= ZERO_SAME : same >= 2;
       if (!settled) return [];
       const e: SpecialEvent = {
         type: 'training-special',

@@ -1,0 +1,352 @@
+/**
+ * 상한의 `+0`(D496), 야자수 옆의 추가 스킬 Pt와 튄 프레임(D497), 윗부분이 옅은 숫자(D498). 그 화면의 캡처는 저장소에 두지
+ * 않으므로, 글자를 점으로 그려 기기에서 잰 색과 자리를 흉내 낸다. 글자 인식 엔진은 쓰지 않는다.
+ */
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  arraySource,
+  createCapturePipeline,
+  createRecognizerRegistry,
+  loadScreenProfiles,
+  localAnalyzer,
+  registerTrainingRecognizers,
+} from '@uma/capture';
+import type { NormRect } from '@uma/schema/capture';
+import { createFrameAnalyzer, normRect, readGains, type RgbaImage } from '@uma/vision';
+import { deviceFrames, HEIGHT, WIDTH } from './device-frames.ts';
+import { ROOT } from './harness.ts';
+
+/** 상승량 글꼴의 모양(폭/높이, 가로 10 × 세로 14칸의 잉크) */
+const SHAPES: Record<string, [number, string]> = {
+  '0': [
+    0.669,
+    '0038c98400028effd7600befffff725fff8afff29ff4009ff6dff0004ff8ffe0003ffcffc0002ffeffd0002ffdeff0003ff89ff3008ff65ffd57dfe20affffff60008beea500',
+  ],
+  '1': [
+    0.455,
+    '00004beddb0005effffd26affffffceffffffffc8ffcdfffec16304fffeb00003fffeb00003fffeb00004fffeb00003fffeb00003fffeb00003fffea00003fffea00003dedd8',
+  ],
+  '2': [
+    0.668,
+    '0167bc7420138dffe95229ffffffd34ffe98eff75ff7007ffb0272007ffa000004dff400019fff70005effb50004efd500001cfe3000005ffd8888848ffffffffa7eeedcefc8',
+  ],
+  '5': [
+    0.695,
+    '7deeeeeee38ffffffff37ffeddddd17ff51111108ff22330009ffbeffb509fffffffe36de8129ffb0000000efd0000000dfe7cd1003ffbaffd78eff61dffffffc00179dc9500',
+  ],
+  '6': [
+    0.711,
+    '0259ab8520259effeb622affffffb46ffc67beb39fe2000410dfa1786100ffcdfffd30ffffdbffc2fff3007ee6dfc0003ef99fe1003ef75ffa33bfd309ffffff81017beec610',
+  ],
+  '9': [
+    0.693,
+    '024888830027bfffd7314dffffff918ffb67dfe4bfe1004ff9cfd0000ffcaff4005ffe5fff99ffff07ffffddfd0016850afb0130001ff84ee612bfe33dffffff60029cfdb600',
+  ],
+  '+': [
+    1.018,
+    '0005dd40000007ff60000007ff60000007ff50000007ff60008aadffdaa8effffffffeeffffffffebddeffeddb1118ff61100007ff40000007ff40000007ff40000005ee3000',
+  ],
+};
+type Colour = readonly [number, number, number];
+const EDGE: Colour = [128, 80, 0];
+/** 줄의 윗부분(숫자만 있고 `+`는 없는 높이)과 아랫부분 색: 보통과, 줄어들며 옅어진 것(초록이 빨강보다 조금 세다) */
+const NORMAL: readonly [Colour, Colour] = [
+  [255, 208, 90],
+  [240, 150, 70],
+];
+const PALE: readonly [Colour, Colour] = [
+  [249, 251, 204],
+  [255, 196, 84],
+];
+
+/** 안이 그림인 자리에 흰 테두리, 진한 테두리, 몸통을 차례로 칠한다 */
+function stamp(
+  img: RgbaImage,
+  box: { x: number; y: number; width: number; height: number },
+  inside: (u: number, v: number) => boolean,
+  colour: (v: number) => Colour,
+) {
+  const at = (x: number, y: number) => {
+    const [u, v] = [(x + 0.5 - box.x) / box.width, (y + 0.5 - box.y) / box.height];
+    return u >= 0 && u < 1 && v >= 0 && v < 1 && inside(u, v);
+  };
+  const near = (x: number, y: number, r: number) => {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) if (at(x + dx, y + dy)) return true;
+    return false;
+  };
+  const points: [number, number, Colour][] = [];
+  for (let y = Math.floor(box.y) - 3; y < box.y + box.height + 3; y++)
+    for (let x = Math.floor(box.x) - 3; x < box.x + box.width + 3; x++) {
+      if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
+      if (at(x, y)) points.push([x, y, colour((y + 0.5 - box.y) / box.height)]);
+      else if (near(x, y, 1)) points.push([x, y, EDGE]);
+      else if (near(x, y, 2) && img.data[(y * img.width + x) * 4 + 1]! > 125)
+        points.push([x, y, [255, 255, 255]]);
+    }
+  for (const [x, y, c] of points) img.data.set(c, (y * img.width + x) * 4);
+}
+
+interface Style {
+  colours?: readonly [Colour, Colour];
+  /** 마지막 숫자를 이만큼(높이 대비) 가늘게 */
+  thin?: number;
+  /** 오른쪽에 야자수 아이콘을 붙인다 */
+  palm?: boolean;
+}
+/** `+`와 숫자를 centre에 맞춰 그린다. bottom은 숫자의 아랫변, h는 숫자의 높이 */
+function draw(
+  img: RgbaImage,
+  text: string,
+  centre: number,
+  bottom: number,
+  h: number,
+  { colours = NORMAL, thin, palm }: Style = {},
+) {
+  const pitch = 1.04 * h;
+  const left = centre - (1.8 * h + (text.length - 2) * pitch) / 2;
+  const glyph = (char: string, x: number, height: number, aspect?: number) => {
+    const [a, hex] = SHAPES[char]!;
+    const width = (aspect ?? a) * height;
+    const cell = (c: number, r: number) =>
+      parseInt(hex[Math.min(13, Math.max(0, r)) * 10 + Math.min(9, Math.max(0, c))]!, 16) / 15;
+    stamp(
+      img,
+      { x: x - width / 2, y: bottom - height, width, height },
+      (u, v) => {
+        if (aspect) return true;
+        const [c, r] = [u * 10 - 0.5, v * 14 - 0.5];
+        const [c0, r0] = [Math.floor(c), Math.floor(r)];
+        const [fc, fr] = [c - c0, r - r0];
+        const top = cell(c0, r0) * (1 - fc) + cell(c0 + 1, r0) * fc;
+        const low = cell(c0, r0 + 1) * (1 - fc) + cell(c0 + 1, r0 + 1) * fc;
+        return top * (1 - fr) + low * fr >= 0.5;
+      },
+      (v) => colours[(1 - v) * height > 0.66 * h ? 0 : 1],
+    );
+  };
+  glyph('+', left + 0.36 * h, 0.71 * h);
+  const digits = [...text.slice(1)];
+  digits.forEach((d, i) =>
+    glyph(d, left + 1.45 * h + i * pitch, h, i === digits.length - 1 ? thin : undefined),
+  );
+  if (!palm) return;
+  // 마지막 숫자 바로 옆의 줄기와 그 위의 잎
+  const last = left + 1.45 * h + (digits.length - 1) * pitch;
+  const part = (x: number, y: number, width: number, height: number, c: Colour) =>
+    stamp(
+      img,
+      { x, y, width, height },
+      () => true,
+      () => c,
+    );
+  part(last + 0.55 * h, bottom - 0.72 * h, 0.34 * h, 0.68 * h, [240, 144, 80]);
+  part(last + 0.5 * h, bottom - 1.2 * h, 0.9 * h, 0.3 * h, [128, 224, 32]);
+}
+
+const blank = (width: number, height: number, c: Colour = [150, 170, 190]): RgbaImage => ({
+  width,
+  height,
+  data: new Uint8ClampedArray(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : c[i % 4]!)),
+});
+/** 숫자 높이 21px인 줄 하나를 읽는다 */
+function readOne(text: string, style?: Style, shift = 0) {
+  const img = blank(130, 52);
+  draw(img, text, 60 + shift, 38 + shift, 21, style);
+  return readGains(img, 20).map((g) => g.value);
+}
+const SHIFTS = [0, 0.25, 0.5, 0.75];
+
+describe('상승량 숫자 읽기', () => {
+  it.each(['+0', '+6', '+10', '+11', '+20', '+25', '+96'])('%s', (text) => {
+    for (const s of SHIFTS) expect(readOne(text, {}, s), `${s}`).toEqual([Number(text)]);
+  });
+
+  it('상한의 +0은 0이고, 표시가 없으면 아무것도 내지 않는다(D496)', () => {
+    expect(readOne('+0')).toEqual([0]);
+    expect(readGains(blank(130, 52), 20)).toEqual([]);
+  });
+
+  it('0으로 시작하는 두 자리와, 숫자가 가려진 +는 0이 아니라 비운다', () => {
+    expect(readOne('+05')).toEqual([null]);
+    const img = blank(130, 52);
+    draw(img, '+0', 60, 38, 21);
+    for (let y = 0; y < 52; y++)
+      for (let x = 58; x < 130; x++) img.data.set([40, 44, 42], (y * 130 + x) * 4);
+    expect(readGains(img, 20).map((g) => g.value)).toEqual([null]);
+  });
+
+  it.each(['+20', '+21', '+25', '+26'])(
+    '%s: 옆의 야자수를 자릿수로 붙이지 않는다(D497)',
+    (text) => {
+      for (const s of SHIFTS)
+        expect(readOne(text, { palm: true }, s), `${s}`).toEqual([Number(text)]);
+    },
+  );
+
+  it('뒷자리를 못 읽으면 비운다: +11이 +1이 되지 않는다(D497)', () => {
+    for (const s of SHIFTS)
+      expect([11, null], `${s}`).toContain(readOne('+11', { thin: 0.27 }, s)[0]);
+  });
+
+  it.each(['+6', '+5', '+16'])('%s: 윗부분이 옅어 끊겨도 읽는다(D498)', (text) => {
+    for (const s of SHIFTS)
+      expect(readOne(text, { colours: PALE }, s), `${s}`).toEqual([Number(text)]);
+  });
+});
+
+const load = async (name: string) =>
+  (await deviceFrames(path.join(ROOT, 'fixtures/capture/tablet', name), [[0, 0]]))[0]!;
+/** 파워를 고른 화면과 [섬 특훈]을 고른 화면. 상승량 줄만 지우고 새로 그려 쓴다 */
+const power = load('tablet_train_b_power.jpg');
+const special = load('tablet_island148_17_special.jpg');
+const analyzer = () =>
+  createFrameAnalyzer({
+    matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
+    templates: async () => [],
+  });
+type Gains = Partial<Record<number, string>>;
+async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power) {
+  const from = await screen;
+  const img = { ...from, data: new Uint8ClampedArray(from.data) };
+  const { layout, area } = await analyzer().ingest(from, { profiles: loadScreenProfiles() });
+  const at = (k: string) => normRect(layout!.regions![k]!, area);
+  const [s0, s1, pt] = [at('stat0'), at('stat1'), at('pt')];
+  const unit = Math.min(area.width, (area.height * 9) / 16);
+  const centre = (i: number) => (i === 5 ? pt.x + pt.width / 2 : s0.x + (0.09 + i) * (s1.x - s0.x));
+  for (let y = Math.round(s0.y - 0.145 * unit); y < s0.y - 0.012 * unit; y++)
+    for (let x = 0; x < WIDTH; x++) img.data.set([150, 170, 190], (y * WIDTH + x) * 4);
+  const row = (gains: Gains, bottom: number, h: number, style: Style) => {
+    for (const [i, text] of Object.entries(gains)) draw(img, text!, centre(+i), bottom, h, style);
+  };
+  row(main, s0.y - 0.033 * unit, 21.5, {});
+  row(extra, s0.y - 0.09 * unit, 19, { palm });
+  /** 추가 스킬 Pt의 자리 */
+  const pill: NormRect = [
+    (centre(5) - 30) / WIDTH,
+    (s0.y - 0.135 * unit) / HEIGHT,
+    60 / WIDTH,
+    (0.04 * unit) / HEIGHT,
+  ];
+  return { img, pill };
+}
+async function run(
+  images: RgbaImage[],
+  occlusions: (frame: number) => NormRect[] = () => [],
+  type: 'training-menu' | 'training-special' = 'training-menu',
+) {
+  const registry = createRecognizerRegistry();
+  registerTrainingRecognizers(registry);
+  const out: { gains: (number | null)[]; skillPt: number | null }[] = [];
+  let index = 0;
+  await createCapturePipeline({
+    source: arraySource(
+      images.map((image, i) => async () => {
+        index = i;
+        return image;
+      }),
+      { intervalMs: 600 },
+    ),
+    analyzer: localAnalyzer(analyzer()),
+    profiles: loadScreenProfiles(),
+    registry,
+    ocr: null,
+    occlusions: () => occlusions(index),
+    sampler: { fps: 3, skipSimilar: false },
+    onEvent: (e) => {
+      if (e.type === type) out.push({ gains: e.gains, skillPt: e.skillPt });
+    },
+  }).run();
+  // 선택 칸(얼굴, 우정)이 늦게 정해져 같은 값을 다시 낸 것은 뺀다
+  return out.filter((e, i) => JSON.stringify(e) !== JSON.stringify(out[i - 1]));
+}
+const times = <T>(n: number, v: T) => Array.from({ length: n }, () => v);
+
+describe('훈련 메뉴', () => {
+  it('상한에 닿은 칸은 0으로 낸다. 고른 훈련이 상한이어도, 다른 스탯이 더 올라도 낸다(D496)', async () => {
+    const one = await menu({ 0: '+0', 1: '+11', 2: '+20', 5: '+16' });
+    expect(await run(times(4, one.img))).toEqual([{ gains: [0, 11, 20, 0, 0], skillPt: 16 }]);
+    const own = await menu({ 0: '+0', 1: '+10', 2: '+0', 5: '+16' });
+    expect(await run(times(4, own.img))).toEqual([{ gains: [0, 10, 0, 0, 0], skillPt: 16 }]);
+  });
+
+  it('고른 훈련의 숫자가 아예 없으면 전처럼 내지 않는다', async () => {
+    const { img } = await menu({ 1: '+10', 5: '+16' });
+    expect(await run(times(8, img))).toEqual([]);
+  });
+
+  it('추가 스킬 Pt 20 이상을 야자수 옆에서 읽어 한 번에 마친다(D497)', async () => {
+    const { img } = await menu(
+      { 1: '+11', 2: '+20', 5: '+50' },
+      { 1: '+5', 2: '+10', 5: '+25' },
+      true,
+    );
+    expect(await run(times(6, img))).toEqual([{ gains: [0, 16, 30, 0, 0], skillPt: 75 }]);
+  });
+
+  it('못 읽은 칸이 남아 거듭 읽어도, 튄 값이 낸 값을 바꾸지 않는다(D497)', async () => {
+    const extra = { 1: '+5', 2: '+10', 5: '+25' };
+    const good = await menu({ 1: '+11', 2: '+20', 5: '+50' }, extra);
+    const bad = await menu({ 1: '+1', 2: '+20', 5: '+50' }, extra);
+    const right = { gains: [0, 16, 30, 0, 0], skillPt: 50 };
+    const [g, b] = [good.img, bad.img];
+    expect(await run([g, g, b, b, g, g, b, b, g], () => [good.pill])).toEqual([right]);
+    // 처음에 잘못 냈으면 맞는 값이 더 여러 번 읽힌 뒤에 고치고, 다시 오가지 않는다
+    expect(await run([b, b, g, g, g, g, b, b, g], () => [good.pill])).toEqual([
+      { ...right, gains: [0, 6, 30, 0, 0] },
+      right,
+    ]);
+  });
+
+  it('표가 갈린 채로 마치지 않는다: 가림이 걷히며 값이 다 차도 맞는 값으로 고친다(D497)', async () => {
+    const extra = { 1: '+5', 2: '+10', 5: '+25' };
+    const good = await menu({ 1: '+11', 2: '+20', 5: '+50' }, extra);
+    const bad = await menu({ 1: '+1', 2: '+20', 5: '+50' }, extra);
+    const [g, b] = [good.img, bad.img];
+    // +1과 +11이 두 번씩 읽힌 때에 추가 스킬 Pt까지 다 읽힌다
+    const got = await run([b, b, g, g, g, g, g], (i) => (i < 2 ? [good.pill] : []));
+    expect(got[0]).toEqual({ gains: [0, 6, 30, 0, 0], skillPt: 50 });
+    expect(got.at(-1)).toEqual({ gains: [0, 16, 30, 0, 0], skillPt: 75 });
+  });
+
+  it('숫자가 나온 뒤의 빈칸도 맞서는 표다: 빈칸과 표가 같으면 마치지 않는다(D497)', async () => {
+    const extra = { 1: '+5', 2: '+10', 5: '+25' };
+    const b = await menu({ 1: '+1', 2: '+20', 5: '+50' }, extra);
+    const none = (await menu({ 2: '+20', 5: '+50' }, extra)).img;
+    const g = (await menu({ 1: '+11', 2: '+20', 5: '+50' }, extra)).img;
+    // 가림이 걷히며 추가 스킬 Pt가 읽히는 동안 스태미나의 큰 숫자가 비었다가 맞게 나온다
+    const got = await run([b.img, b.img, none, none, g, g, g, g], (i) => (i < 2 ? [b.pill] : []));
+    expect(got[0]).toEqual({ gains: [0, 6, 30, 0, 0], skillPt: 50 });
+    expect(got.at(-1)).toEqual({ gains: [0, 16, 30, 0, 0], skillPt: 75 });
+  });
+
+  it('한 번만 보인 +0으로 상한을 정하지 않는다. 이어서 보이면 정한다(D496)', async () => {
+    const none = (await menu({ 1: '+10', 5: '+16' })).img;
+    const zero = (await menu({ 1: '+10', 2: '+0', 5: '+16' })).img;
+    expect(await run([none, zero, none, zero, none])).toEqual([]);
+    expect(await run([none, zero, zero])).toEqual([{ gains: [0, 10, 0, 0, 0], skillPt: 16 }]);
+  });
+});
+
+describe('훈련 메뉴: 상한의 +0', () => {
+  it('낸 +0은 몇 프레임 튄 값에 밀리지 않는다(D496)', async () => {
+    const zero = await menu({ 1: '+6', 2: '+0', 5: '+16' }, { 5: '+25' });
+    const odd = (await menu({ 1: '+6', 2: '+9', 5: '+16' }, { 5: '+25' })).img;
+    const z = zero.img;
+    expect(await run([z, z, odd, odd, z, z], () => [zero.pill])).toEqual([
+      { gains: [0, 6, 0, 0, 0], skillPt: 16 },
+    ]);
+  });
+});
+
+describe('섬 특훈', () => {
+  it('한 번만 보인 +0으로 서둘러 내지 않는다. 이어서 보이면 바로 낸다(D496)', async () => {
+    const rest = { 1: '+10', 2: '+11', 3: '+20', 4: '+6', 5: '+16' };
+    const none = (await menu(rest, {}, false, special)).img;
+    const zero = (await menu({ ...rest, 0: '+0' }, {}, false, special)).img;
+    const read = (images: RgbaImage[]) => run(images, () => [], 'training-special');
+    expect(await read([none, zero, none])).toEqual([]);
+    expect(await read([none, zero, zero])).toEqual([{ gains: [0, 10, 11, 20, 6], skillPt: 16 }]);
+  });
+});
