@@ -635,6 +635,69 @@ describe('이어서 저장하고 되돌리기', () => {
     ownerHidden.value = false;
   });
 
+  it('추정한 카드는 이름만 보이고 저장하지 않는다. 의상이 틀릴 수 있다(D494)', async () => {
+    catalog.value = {
+      byId: {
+        cards: new Map([
+          ['c0', { id: 'c0', label: '사쿠라 바쿠신 오 [의상]', name: '사쿠라 바쿠신 오' }],
+        ]),
+      },
+    } as unknown as typeof catalog.value;
+    resetLive();
+    const see = (key: string, name: string, row: number, card: Partial<FactorOwner>) =>
+      onEvent({
+        ...(events[1] as Extract<RecognitionEvent, { type: 'factor' }>),
+        ...{ key, name, owner: { id: 'A', role: 'self', cardId: null, row, column: 0, ...card } },
+      });
+    see('a', '스피드', 0, { guessId: 'c0' });
+    expect(liveStatus.value.own).toMatchObject({ name: '사쿠라 바쿠신 오', ready: 1 });
+    const r = await applyOwnFactors();
+    expect(store.get(r.individualIds[0]!)).not.toHaveProperty('cardId');
+    expect(liveStatus.value.own).toMatchObject({ name: '사쿠라 바쿠신 오', saved: true });
+    // 이어서 저장해도 마찬가지고, 뚜렷이 알아본 뒤에만 적는다
+    see('b', '파워', 1, { guessId: 'c0' });
+    await applyOwnFactors();
+    expect([...store.values()].map((x) => 'cardId' in x)).toEqual([false]);
+    see('c', '근성', 2, { cardId: 'c0' });
+    await applyOwnFactors();
+    expect([...store.values()]).toMatchObject([{ cardId: 'c0' }]);
+    catalog.value = null;
+  });
+
+  it('모르던 줄이 누구의 것인지 정해지면 안내를 거둔다. 이름을 못 읽은 줄로는 알리지 않는다(D494)', () => {
+    resetLive();
+    const see = (key: string, name: string | null, id: string, role: FactorOwner['role']) =>
+      onEvent({
+        ...(events[1] as Extract<RecognitionEvent, { type: 'factor' }>),
+        ...{ key, name, owner: { id, role, cardId: null, row: 0, column: 0 } },
+      });
+    const told = () => liveStatus.value.ownerHidden ?? false;
+    session.value = { source: {}, forget() {} } as unknown as typeof session.value;
+    ownerHidden.value = true;
+    see('a', '스피드', 'A', 'self');
+    // 이름이 가려 별만 보인 줄
+    see('n', null, '2.u', 'unknown');
+    see('p', '지능', 'P', 'ancestor');
+    expect(told()).toBe(false);
+    see('u1', '파워', '3.u', 'unknown');
+    see('u2', '근성', '3.u', 'unknown');
+    see('n', null, 'A', 'self');
+    expect(told()).toBe(true);
+    // 겹친 줄로 부모의 목록에 이어졌다. 모르는 줄이 남아 있는 동안은 알린다
+    see('u1', '파워', 'P', 'ancestor');
+    expect(told()).toBe(true);
+    see('u2', '근성', 'P', 'ancestor');
+    expect(told()).toBe(false);
+    // 이름이 가려 별만 보인 줄이 남아도 거둔다
+    see('u3', '근성', '4.u', 'unknown');
+    see('n4', null, '4.u', 'unknown');
+    expect(told()).toBe(true);
+    see('u3', '근성', 'P', 'ancestor');
+    expect(told()).toBe(false);
+    session.value = null;
+    ownerHidden.value = false;
+  });
+
   it('버블에는 저장한 뒤에도 이름과 되돌릴 수 있음을 알린다. 앱에서 반영한 것은 아니다', async () => {
     expect(liveStatus.value.own).toEqual({ name: null, ready: 1, check: 0 });
     await applyOwnFactors();

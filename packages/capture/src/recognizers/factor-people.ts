@@ -32,6 +32,8 @@ export interface FactorSegment {
   id: number;
   /** 화면 위쪽 초상으로 알아본 본인의 카드 */
   owner: string | null;
+  /** 초상과 비슷해 보이는 카드(D494). 의상이 틀릴 수 있어 사람을 잇거나 가르지 않는다 */
+  guess?: string | null;
   /** 이 구간에서 본 위쪽 초상의 번호(다른 초상이면 다른 수). 못 봤으면 null: 그사이 다른 개체를 열었을 수 있다(D492) */
   portrait: number | null;
   /** 줄 간격 */
@@ -44,6 +46,8 @@ export interface FactorPerson {
   id: string;
   role: 'self' | 'ancestor' | 'unknown';
   cardId: string | null;
+  /** cardId를 모를 때, 초상과 비슷해 보이는 카드 */
+  guessId?: string;
   /** 모르는 줄을 읽을 때 열려 있던 본인 */
   self?: string;
 }
@@ -63,6 +67,7 @@ const at = (row: number, column: number) => `${row}:${column}`;
 interface Part {
   segment: number;
   owner: string | null;
+  guess: string | null;
   portrait: number | null;
   start: PersonStart | null;
   cells: Cells;
@@ -74,6 +79,7 @@ interface Part {
 interface Known {
   person: FactorPerson;
   owner: string | null;
+  guess: string | null;
   portrait: number | null;
   cells: Cells;
   length: number | null;
@@ -104,6 +110,7 @@ function partsOf(s: FactorSegment): Part[] {
     return {
       segment: s.id,
       owner: s.owner,
+      guess: s.guess ?? null,
       portrait: s.portrait,
       start,
       cells,
@@ -184,6 +191,7 @@ function absorb(k: Known, p: Part, shift: number): void {
   }
   if (p.length !== null) k.length ??= p.length + shift;
   k.owner ??= p.owner;
+  k.guess ??= p.guess;
   k.portrait ??= p.portrait;
   // 본인의 카드는 위쪽 초상으로 안다. 처음에 가려졌다가 뒤에 알 수 있다
   const cardId = p.start?.cardId ?? (k.person.role === 'self' ? k.owner : null);
@@ -222,6 +230,7 @@ export function resolvePeople(segments: readonly FactorSegment[]): Map<string, F
     const k: Known = {
       person: { id, role, cardId },
       owner: p.owner,
+      guess: p.guess,
       portrait: p.portrait,
       cells: new Map(),
       length: null,
@@ -246,6 +255,9 @@ export function resolvePeople(segments: readonly FactorSegment[]): Map<string, F
     const self = selfNear(placed, p);
     k.person = { ...k.person, cardId: p.owner, ...(self && { self }) };
   }
+  for (const k of known)
+    if (k.person.role !== 'ancestor' && !k.person.cardId && k.guess)
+      k.person = { ...k.person, guessId: k.guess };
 
   const out = new Map<string, FactorPlace>();
   for (const { part, to, shift } of placed)

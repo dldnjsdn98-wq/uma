@@ -29,6 +29,8 @@ import { ocrEngine } from '@uma/workers/ocr';
 import {
   applyEvent,
   emptyLive,
+  factorName,
+  factorRows,
   payloadOf,
   setThreshold,
   summaryOf,
@@ -186,6 +188,8 @@ let marks = 0;
 export const viewing = signal<string | null>(null);
 /** 마지막으로 읽은 줄이 누구의 것인지 모른다. 부모·조부모의 줄은 치지 않는다(본인이 누구인지 말해 주지 않는다) */
 export const lost = signal(false);
+/** `lost`로 알린 사람(FactorOwner.id) */
+let lostId: string | null = null;
 
 /** 새 소스로 인식을 시작한다(기존 세션은 끝낸다) */
 export async function startLive(source: FrameSource): Promise<void> {
@@ -331,6 +335,10 @@ export function ofConnection(gen: number, e: RecognitionEvent): RecognitionEvent
   };
 }
 
+/** 이 사람에게 이름이 있는 줄이 남았는지. 이름이 가려 별만 보인 줄은 알리지 않으므로 세지 않는다 */
+const hasNamed = (s: LiveReview, owner: string | null): boolean =>
+  factorRows(s).some((r) => r.owner?.id === owner && factorName(r));
+
 /** 인식 사건 하나를 목록에 넣는다(연결의 파이프라인이 부른다) */
 export function onEvent(e: RecognitionEvent): void {
   if (e.type === 'screen') {
@@ -342,12 +350,20 @@ export function onEvent(e: RecognitionEvent): void {
     onReroll(e);
     return;
   }
-  if (e.type === 'factor' && e.owner && e.owner.role !== 'ancestor') {
-    const { role, id, self, cardId } = e.owner;
-    viewing.value = self ?? id;
-    lost.value = role === 'unknown' && !self && !cardId;
-  }
   live.value = applyEvent(live.value, e);
+  if (e.type !== 'factor' || !e.owner) return;
+  const { role, id, self, cardId, guessId } = e.owner;
+  if (role === 'ancestor') {
+    // 이름이 있는 모르던 줄이 겹친 줄로 계승 근원의 목록에 모두 이어졌으면 더 물을 것이 없다(D494)
+    if (lost.value && !hasNamed(live.value, lostId)) lost.value = false;
+    return;
+  }
+  // 이름이 가려 별만 보인 줄로는 알리지도, 알린 것을 거두지도 않는다
+  if (!e.name) return;
+  const unknown = role === 'unknown' && !self && !cardId && !guessId;
+  viewing.value = self ?? id;
+  lost.value = unknown;
+  lostId = unknown ? id : null;
 }
 
 export function pauseLive(on: boolean): void {

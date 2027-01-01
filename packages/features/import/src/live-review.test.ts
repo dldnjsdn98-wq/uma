@@ -359,6 +359,57 @@ describe('인자를 사람마다 묶기', () => {
     expect(ownFactors(togglePick(s, 'n', false))!.check).toBe(1);
   });
 
+  it('누구의 것인지도 이름도 모르는 줄은, 이름을 읽거나 적을 때까지 세지 않는다(D494)', () => {
+    const blank = owned('n', null, 2, of('3.u', 'unknown', 0));
+    let s = applyEvent(list(), blank);
+    expect(ownFactors(s)).toMatchObject({ ready: 2, check: 1 });
+    expect(ownFactors(applyEvent(emptyLive(), blank))).toBeNull();
+    // 가져오기 화면에는 그대로 보인다
+    expect(
+      factorGroups(s)
+        .at(-1)!
+        .rows.map((r) => r.key),
+    ).toEqual(['n']);
+    s = applyEvent(s, owned('n', '직선 달인', 2, of('3.u', 'unknown', 0)));
+    expect(ownFactors(s)).toMatchObject({ ready: 2, check: 2 });
+  });
+
+  it('이름 없이 반영한 칸에 온 줄은 받지 않되, 뒤에 읽힌 다른 사람의 이름은 버리지 않는다(D494)', () => {
+    let s = list();
+    s = clearApplied(s, payloadOf(s).individuals[0]!.keys);
+    s = applyEvent(s, owned('새', null, 2, of('1.0', 'self', 0, 1)));
+    expect(factorRows(s).map((r) => r.key)).toEqual(['p', 'u']);
+    // 이름이 읽히며 다른 사람의 줄로 밝혀졌다
+    const b = { ...of('2.0', 'self', 8), cardId: '110501' };
+    expect(sent(applyEvent(s, owned('새', '근성', 2, b)))).toEqual([['110501', ['근성']]]);
+    // 같은 칸을 다시 읽은 것이면 여전히 받지 않는다
+    const again = applyEvent(s, owned('새', '마일', 2, of('1.0', 'self', 0, 1)));
+    expect(factorRows(again).map((r) => r.key)).toEqual(['p', 'u']);
+  });
+
+  it('반영할 때 함께 지운 이름 없는 줄에서, 뒤에 읽힌 다른 사람의 이름을 버리지 않는다(D494)', () => {
+    const b = { ...of('2.0', 'self', 8), cardId: '110501' };
+    const named = owned('n', '근성', 2, b);
+    for (const at of [of('1.0', 'self', 0), of('2.u', 'unknown', 0)]) {
+      const was = applyEvent(includePerson(list(), '2.u', true), owned('n', null, 3, at));
+      const { keys } = payloadOf(was).individuals[0]!;
+      expect(keys).toContain('n');
+      const s = clearApplied(was, keys);
+      expect(factorRows(s).map((r) => r.key)).toEqual(['p']);
+      expect(sent(applyEvent(s, named))).toEqual([['110501', ['근성']]]);
+      // 저장을 기다리는 사이에 읽혔어도 남긴다
+      expect(sent(clearApplied(applyEvent(was, named), keys, was))).toEqual([['110501', ['근성']]]);
+    }
+  });
+
+  it('반영할 때 함께 지운 이름 없는 줄을 같은 칸에서 다시 읽으면 받지 않는다(D494)', () => {
+    let s = applyEvent(list(), owned('n', null, 3, of('1.0', 'self', 0)));
+    s = clearApplied(s, payloadOf(s).individuals[0]!.keys);
+    for (const name of [null, '스태미나'])
+      s = applyEvent(s, owned('n', name, 3, of('1.0', 'self', 0)));
+    expect(factorRows(s).map((r) => r.key)).toEqual(['p', 'u']);
+  });
+
   it('더 보고 본인의 줄로 밝혀지면 묻지 않고 옮긴다', () => {
     const s = applyEvent(list(), owned('u', '터 다지기', 1, of('1.0', 'self', 1)));
     expect(factorGroups(s).map((g) => g.role)).toEqual(['self', 'ancestor']);

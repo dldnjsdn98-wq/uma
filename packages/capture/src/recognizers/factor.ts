@@ -304,6 +304,7 @@ function createPeopleReader() {
   interface Segment {
     id: number;
     owner: string | null;
+    guess: string | null;
     portrait: number | null;
     pitch: number;
     starts: Start[];
@@ -324,7 +325,16 @@ function createPeopleReader() {
     open(id: number, tracks: Segment['tracks']) {
       // 줄을 하나도 못 본 구간은 남기지 않는다
       if (cur && !cur.tracks().length) segments.pop();
-      cur = { id, owner: null, portrait: null, pitch: 1, starts: [], tracks, middle: 0 };
+      cur = {
+        id,
+        owner: null,
+        guess: null,
+        portrait: null,
+        pitch: 1,
+        starts: [],
+        tracks,
+        middle: 0,
+      };
       segments.push(cur);
     },
     /** 이 프레임에서 사람의 첫 줄을 찾는다. offset = 프레임 y를 구간의 y로 바꾸는 값 */
@@ -339,6 +349,7 @@ function createPeopleReader() {
       // 초상을 못 봤으면 이 구간에서 앞서 안 것을 둔다(새 구간이면 모름)
       if (watch.cardId !== undefined) {
         seg.owner = watch.cardId;
+        seg.guess = watch.guess;
         seg.portrait = watch.portrait;
       }
       seg.pitch = FACTOR_PITCH * list.width;
@@ -368,6 +379,7 @@ function createPeopleReader() {
       const input: FactorSegment[] = segments.map((g) => ({
         id: g.id,
         owner: g.owner,
+        guess: g.guess,
         portrait: g.portrait,
         pitch: g.pitch,
         starts: g.starts.map(({ id, y, self, cardId }) => ({ id, y, self, cardId })),

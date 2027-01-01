@@ -145,6 +145,8 @@ async function register(
 ): Promise<{ to: Omit<SavedIndividual, 'rows'>; edited: boolean } | null> {
   const { person, factors } = x;
   const last = person ? saved.value.find((y) => y.person === person) : undefined;
+  const guessId = x.guessId ?? last?.guessId;
+  const who = { person, ...(guessId && { guessId }) };
   let status: Awaited<ReturnType<typeof replaceIndividual>> = 'missing';
   if (last) {
     const name = await nameOf(last.id);
@@ -154,14 +156,14 @@ async function register(
     status = await replaceIndividual(last, next);
     if (status === 'replaced')
       return {
-        to: { id: last.id, person, ...next, before: { ...last, ...(name && { name }) } },
+        to: { id: last.id, ...who, ...next, before: { ...last, ...(name && { name }) } },
         edited: false,
       };
     if (status === 'kept' && !apart) return null;
   }
   const edited = status === 'kept';
   const cardId = x.cardId ?? (edited ? last!.cardId : null);
-  return { to: { id: await addIndividual(factors, cardId), person, cardId, factors }, edited };
+  return { to: { id: await addIndividual(factors, cardId), ...who, cardId, factors }, edited };
 }
 
 /**

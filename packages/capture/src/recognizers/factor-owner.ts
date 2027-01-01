@@ -14,8 +14,8 @@ const OWNER = { x: -0.14, y: -1.03, width: 0.31, height: 0.34 };
 const PORTRAIT = { x: -0.2, y: -0.07, width: 0.2, height: 0.21 };
 /** 초록 띠를 찾는 자리(목록 위 끝 기준)와, 띠 밑에서 첫 줄 가운데까지 */
 const HEADER = { y: -0.13, height: 0.25, minRow: 0.7, toFirst: 0.08 };
-/** 초상을 이 폭까지 키워 대조한다 */
-const MATCH_WIDTH = 300;
+/** 초상을 이 폭까지 키워 대조한다. 멈춘 화면도 다르게 보도록 번갈아 쓴다 */
+const MATCH_WIDTHS = [300, 360] as const;
 /** 초상으로 카드를 정하는 일치 수와 2위와의 배수. 맞는 카드는 56~109개였고 2위는 없었다 */
 const SURE = { inliers: 30, ratio: 2 };
 /** 못 알아본 초상을 다시 보는 횟수 */
@@ -62,20 +62,22 @@ export async function selfStart(
   return end === null ? null : r.y + end * r.height + HEADER.toFirst * list.width;
 }
 
-/** 초상이 어느 카드인지. 확실하지 않으면 null */
+/** 초상과 맞는 카드. 다른 카드도 비슷하게 맞으면 null. sure = 일치 수만으로 정할 수 있다 */
 async function readPortrait(
   frame: AnalyzedFrame,
   ctx: RecognizerContext,
   rect: Rect,
-): Promise<string | null> {
+  minWidth: number = MATCH_WIDTHS[0],
+): Promise<{ id: string; sure: boolean } | null> {
   const groups = await attempt(ctx, 'factor portrait', () =>
-    ctx.analyzer.match(frame.info.id, rect, 'cards', { minWidth: MATCH_WIDTH }),
+    ctx.analyzer.match(frame.info.id, rect, 'cards', { minWidth }),
   );
   const best = new Map<string, number>();
   for (const g of groups ?? [])
     for (const h of g.hits) best.set(h.id, Math.max(best.get(h.id) ?? 0, h.count));
   const [top, next] = [...best].sort((a, b) => b[1] - a[1]);
-  return top && top[1] >= SURE.inliers && top[1] >= (next?.[1] ?? 0) * SURE.ratio ? top[0] : null;
+  if (!top || top[1] < (next?.[1] ?? 0) * SURE.ratio) return null;
+  return { id: top[0], sure: top[1] >= SURE.inliers };
 }
 
 /** 목록 안의 초상. 다 보이지 않거나 우리 창이 덮었으면 undefined(횟수로 세지 않는다) */
@@ -87,7 +89,8 @@ export async function startPortrait(
 ): Promise<string | null | undefined> {
   const r = place({ ...list, y: firstLine }, PORTRAIT);
   if (r.y < list.y || r.y + r.height > list.y + list.height || covered(frame, r)) return undefined;
-  return readPortrait(frame, ctx, r);
+  const read = await readPortrait(frame, ctx, r);
+  return read?.sure ? read.id : null;
 }
 
 /** 위쪽 패널의 초상 지켜보기 */
@@ -95,14 +98,30 @@ export function createOwnerWatch() {
   let sig: Uint8Array | null = null;
   let tries = 0;
   let cardId: string | null = null;
+  /**
+   * 조금만 맞은 카드들과, 그 가운데 두 번 나온 것. 게임의 초상이 도감 그림과 다른 카드가 있다(사쿠라 바쿠신 오는 8~14개, D494).
+   * 자기 그림을 뺀 도감 271장을 대조하면 맞는 것은 모두 같은 캐릭터의 다른 의상이었다: 캐릭터는 맞지만 의상은 틀릴 수 있다
+   */
+  const weak = new Set<string>();
+  let guess: string | null = null;
   /** 이 프레임에서 초상을 봤는지 */
   let seen = false;
   /** 지금까지 본 초상의 수. 다른 화면에 다녀온 뒤에는 같은 초상도 다시 센다 */
   let portrait = 0;
+  const forget = () => {
+    tries = 0;
+    cardId = null;
+    weak.clear();
+    guess = null;
+  };
   return {
     /** 이 프레임의 초상으로 아는 카드(모르면 null). 가려서 초상을 못 봤으면 undefined: 앞 개체의 것일 수 있다(D405) */
     get cardId(): string | null | undefined {
       return seen ? cardId : undefined;
+    },
+    /** 이 프레임의 초상과 비슷해 보이는 카드. 이름을 보일 때만 쓰고, 같은 사람인지 가르는 데는 쓰지 않는다 */
+    get guess(): string | null {
+      return seen && !cardId ? guess : null;
     },
     /** 이 프레임에서 본 초상의 번호. 못 봤으면 null */
     get portrait(): number | null {
@@ -114,11 +133,15 @@ export function createOwnerWatch() {
       // 다른 화면에 다녀왔으면 다른 개체일 수 있다
       if (frame.kindChanged) {
         sig = null;
-        tries = 0;
-        cardId = null;
+        forget();
       }
       const r = ownerRect(list);
-      if (r.y < 0 || covered(frame, r)) return false;
+      if (r.y < 0) return false;
+      if (covered(frame, r)) {
+        // 창이 걷히면 다시 본다: 창이 움직이던 프레임에서 횟수를 다 썼을 수 있다(D494)
+        tries = 0;
+        return false;
+      }
       // 여기서 난 오류로 스크롤 추적까지 놓치지 않는다
       const img = await attempt(ctx, 'factor owner', () =>
         ctx.analyzer.crop(frame.info.id, r, 200),
@@ -130,12 +153,14 @@ export function createOwnerWatch() {
       if (!sig || changed) {
         sig = now;
         portrait++;
-        tries = 0;
-        cardId = null;
+        forget();
       }
       if (!cardId && tries < PORTRAIT_TRIES) {
+        const read = await readPortrait(frame, ctx, r, MATCH_WIDTHS[tries % MATCH_WIDTHS.length]);
         tries++;
-        cardId = await readPortrait(frame, ctx, r);
+        if (read?.sure) cardId = read.id;
+        else if (read && weak.has(read.id)) guess ??= read.id;
+        else if (read) weak.add(read.id);
       }
       return changed;
     },

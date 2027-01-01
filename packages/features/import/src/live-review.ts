@@ -139,12 +139,13 @@ export function includePerson(s: LiveReview, id: string, on: boolean): LiveRevie
   return { ...s, factors, people: new Map(s.people).set(id, on) };
 }
 
-/** 줄과, 누구의 몇 번째 칸인지. 모르는 줄의 칸은 위로 더 보면 번호가 밀려 쓰지 않는다 */
+/** 누구의 몇 번째 칸인지 */
+const cellOf = (o: FactorOwner): string => `${o.id}/${o.row}/${o.column}`;
+
+/** 줄과 그 칸. 모르는 줄의 칸은 위로 더 보면 번호가 밀려 쓰지 않는다 */
 const marksOf = (r: Pick<FactorRow, 'key' | 'owner'>): string[] => [
   r.key,
-  ...(r.owner && r.owner.role !== 'unknown'
-    ? [`${r.owner.id}/${r.owner.row}/${r.owner.column}`]
-    : []),
+  ...(r.owner && r.owner.role !== 'unknown' ? [cellOf(r.owner)] : []),
 ];
 
 /**
@@ -160,6 +161,18 @@ function markApplied(s: LiveReview, marks: string[], key: string): LiveReview {
     applied: new Map([...s.applied, ...marks.map((x) => [x, s.applied.get(x) ?? key] as const)]),
     factors: new Map([...s.factors].filter(([, r]) => !again(r))),
   };
+}
+
+/**
+ * 이름을 못 읽은 줄이 반영한 칸에 왔다. 받지 않되 반영한 줄로 적지도 않는다: 뒤에 이름이 읽히며 다른 사람의 줄로 밝혀지면
+ * 그때 받아야 한다(D494)
+ */
+function dropUnread(s: LiveReview, key: string): LiveReview {
+  const row = s.factors.get(key);
+  if (!row || row.edit || row.pick !== undefined) return s;
+  const factors = new Map(s.factors);
+  factors.delete(key);
+  return { ...s, factors };
 }
 
 export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
@@ -183,6 +196,7 @@ export function applyEvent(s: LiveReview, e: RecognitionEvent): LiveReview {
   }
   if (e.type === 'factor') {
     const done = marksOf(e).find((x) => s.applied.has(x));
+    if (done && !e.name && !s.applied.has(e.key)) return dropUnread(s, e.key);
     if (done) return markApplied(s, marksOf(e), s.applied.get(done)!);
     const factors = new Map(s.factors);
     const prev = factors.get(e.key);
@@ -270,6 +284,8 @@ export interface FactorGroup {
   id: string;
   role: FactorOwner['role'];
   cardId: string | null;
+  /** cardId를 모를 때, 비슷해 보이는 카드(`FactorOwner.guessId`) */
+  guessId?: string;
   /** 게임 화면의 줄 순서 */
   rows: FactorRow[];
   /** rows와 같은 칸을 다시 읽은 줄(스크롤이 끊겼다 이어짐). 보이지 않고, 반영하면 함께 지운다 */
@@ -292,6 +308,7 @@ export function factorGroups(s: LiveReview): FactorGroup[] {
     const g = groups.get(id) ?? { id, role, cardId, rows: [], repeats: [] };
     groups.set(id, g);
     g.cardId ??= cardId;
+    if (r.owner?.guessId) g.guessId ??= r.owner.guessId;
     const same = g.rows.findIndex(
       (x) => r.owner && x.owner?.row === r.owner.row && x.owner.column === r.owner.column,
     );
@@ -361,7 +378,10 @@ export interface FactorIndividual {
   own: boolean;
   /** 누구인지(FactorOwner.id). 사람을 나누지 못했으면 null: 앞에 저장한 것과 합치지 않는다 */
   person: string | null;
+  /** 등록할 때 적는 카드. 확실히 알 때만 */
   cardId: string | null;
+  /** cardId를 모를 때, 비슷해 보이는 카드. 이름을 보일 때만 쓰고 등록하지 않는다 */
+  guessId?: string;
   factors: FactorEntryOut[];
   keys: string[];
 }
@@ -411,6 +431,7 @@ function individualsOf(s: LiveReview): FactorIndividual[] {
       own: g.role !== 'ancestor',
       person: person || null,
       cardId: g.cardId,
+      ...(g.guessId && { guessId: g.guessId }),
       factors: [],
       keys: [],
     };
@@ -467,27 +488,37 @@ export function joinFactors(
 
 export interface OwnFactors {
   /** 저장하면 들어갈 본인 개체들(처음 본 순서). 저장할 것이 없으면 읽은 본인들. 카드를 모르면 null */
-  people: { person: string | null; cardId: string | null }[];
+  people: Pick<FactorIndividual, 'person' | 'cardId' | 'guessId'>[];
   /** 지금 저장하면 보낼 인자 수 */
   ready: number;
   /** 본인 것이거나 누구 것인지 모르는 줄 가운데, 읽은 값이 확실하지 않아 저장에 들어가지 않는 줄. 사용자가 뺀 줄은 세지 않는다 */
   check: number;
 }
 
+const whoOf = (
+  person: string | null,
+  { cardId, guessId }: Pick<FactorIndividual, 'cardId' | 'guessId'>,
+) => ({ person, cardId, ...(guessId && { guessId }) });
+
+/** 누구의 것인지도 이름도 모르는 줄: 패널에 이름이 가려 별만 보였다. 통째로 가린 줄처럼 세지 않는다(D494) */
+const isBlank = (r: FactorRow): boolean => r.owner?.role === 'unknown' && !factorName(r);
+
 /** 본인 인자를 저장하면 어떻게 되는지. 읽은 본인 인자가 없으면 null */
 export function ownFactors(s: LiveReview): OwnFactors | null {
   const mine = individualsOf(s).filter((x) => x.own);
   const sent = new Set(mine.flatMap((x) => x.keys));
   const groups = factorGroups(s).filter(
-    (g) => g.role !== 'ancestor' && isShown(s, g.rows[0]!.owner),
+    (g) => g.role !== 'ancestor' && isShown(s, g.rows[0]!.owner) && !g.rows.every(isBlank),
   );
   if (!groups.length) return null;
   return {
     people: mine.length
-      ? mine.map(({ person, cardId }) => ({ person, cardId }))
-      : groups.filter((g) => g.role === 'self').map((g) => ({ person: g.id, cardId: g.cardId })),
+      ? mine.map((x) => whoOf(x.person, x))
+      : groups.filter((g) => g.role === 'self').map((g) => whoOf(g.id, g)),
     ready: mine.reduce((n, x) => n + x.factors.length, 0),
-    check: groups.flatMap((g) => g.rows).filter((r) => !sent.has(r.key) && r.pick !== false).length,
+    check: groups
+      .flatMap((g) => g.rows)
+      .filter((r) => !sent.has(r.key) && r.pick !== false && !isBlank(r)).length,
   };
 }
 
@@ -553,6 +584,8 @@ export function withoutChanged(
  * 반영한 행만 목록에서 뺀다. 같은 화면을 계속 인식하면 보유 행은 다시 들어오고, 인자는 다시 받지 않는다.
  * 반영 중에 새로 들어온 행, 보낸 값(후보·돌파, 인자 이름·별)이 바뀐 행, 이름이 없어 보내지 않은 행은 남긴다.
  * keys는 반영할 때 payloadOf가 돌려준 것, sent는 그때의 상태.
+ * 같은 칸이라 함께 지우는 줄 가운데 이름을 못 읽은 줄은 지우기만 하고 반영한 줄로 적지 않는다. 뒤에 다른 사람의 줄로
+ * 밝혀지면 받아야 한다. 기다리는 사이 밝혀졌으면 지우지도 않는다(D494)
  */
 export function clearApplied(
   s: LiveReview,
@@ -561,10 +594,19 @@ export function clearApplied(
 ): LiveReview {
   // 남긴 줄과 같은 칸의 줄도 남긴다: 그 칸을 반영한 것으로 적으면 남긴 줄이 다음 사건에 지워진다
   const kept = new Set(changedSince(s, sent, keys).flatMap(marksOf));
+  const unread = new Map(
+    keys.flatMap((k) => {
+      const was = sent.factors.get(k);
+      return was?.owner && !factorName(was) ? [[k, cellOf(was.owner)] as const] : [];
+    }),
+  );
   const done = new Set(
     keys.filter((k) => {
       const r = s.factors.get(k);
-      return !r || !marksOf(r).some((x) => kept.has(x));
+      if (!r) return true;
+      const cell = unread.get(k);
+      if (cell && (!r.owner || cellOf(r.owner) !== cell)) return false;
+      return !marksOf(r).some((x) => kept.has(x));
     }),
   );
   const sameOwn = (k: string, r: OwnRow) => {
@@ -576,7 +618,7 @@ export function clearApplied(
   const applied = new Map(s.applied);
   for (const k of done) {
     const r = s.factors.get(k);
-    if (r) marksOf(r).forEach((x) => applied.set(x, k));
+    if (r && !unread.has(k)) marksOf(r).forEach((x) => applied.set(x, k));
   }
   return { ...s, own, factors, applied };
 }

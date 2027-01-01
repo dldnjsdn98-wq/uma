@@ -165,4 +165,34 @@ describe('인자 상세의 줄을 사람마다 나누기', () => {
       ['self', '111601', 8],
     ]);
   });
+
+  it('비슷해 보이는 카드는 따로 적고, 사람을 잇거나 가르는 데 쓰지 않는다(D494)', () => {
+    const guess = (id: number, portrait: number | null, o: Partial<FactorSegment> = {}) =>
+      seen(id, 0, 5, { owner: null, guess: '104101', portrait, ...o });
+    const cardsOf = (...segments: FactorSegment[]) =>
+      [...new Set([...resolvePeople(segments).values()].map((x) => x.person))].map((p) => [
+        p.role,
+        p.cardId,
+        p.guessId,
+      ]);
+    expect(cardsOf(guess(1, 1))).toEqual([['self', null, '104101']]);
+    // 이름을 못 읽은 다른 초상: 같은 카드로 보여도 한 사람으로 합치지 않는다
+    const blank = seen(2, 0, 5).cards.map((c) => ({ ...c, name: null }));
+    expect(cardsOf(guess(1, 1), guess(2, 2, { cards: blank }))).toHaveLength(2);
+    // 뚜렷이 알아본 카드가 있으면 추정은 적지 않는다
+    expect(cardsOf(guess(1, 1), seen(2, 3, 8))).toEqual([['self', '111601', undefined]]);
+    expect(cardsOf(seen(3, 6, 9, { owner: null, guess: '104101' }))).toEqual([
+      ['unknown', null, '104101'],
+    ]);
+  });
+
+  it('이름은 가리고 별만 보인 줄은, 아래 부모의 목록이 이어져도 앞 사람의 칸에 넣지 않는다(D494)', () => {
+    // 부모가 같고 끝줄의 별까지 같은 다른 사람일 수 있다
+    const s = seen(2, 8, 14, { owner: null, portrait: null });
+    const cards = s.cards.map((c) => (c.y < 2 * PITCH ? { ...c, name: null } : c));
+    const got = resolvePeople([seen(1, 0, 16), { ...s, cards }]);
+    for (const key of ['s2:8:0', 's2:8:1', 's2:9:0', 's2:9:1'])
+      expect(got.get(key)!.person).toMatchObject({ id: '2.u', role: 'unknown', cardId: null });
+    expect(got.get('s2:10:0')!.person).toBe(got.get('s1:10:0')!.person);
+  });
 });

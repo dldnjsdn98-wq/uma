@@ -304,6 +304,11 @@ export interface FactorOwner {
   role: 'self' | 'ancestor' | 'unknown';
   /** 초상으로 알아본 카드. 확실하지 않으면 null. 모르는 줄이면 그때 열려 있던 본인의 카드 */
   cardId: string | null;
+  /**
+   * cardId가 null일 때만: 초상과 비슷해 보이는 카드(D494). 캐릭터는 맞지만 의상은 틀릴 수 있어, 캐릭터 이름을 보일 때만 쓰고
+   * 저장하지 않는다
+   */
+  guessId?: string;
   /** 모르는 줄을 읽을 때 열려 있던 본인의 id. 본인의 첫 줄을 보지 못했으면 없다 */
   self?: string;
   /** 그 사람의 목록에서 몇 번째 줄(0부터), 어느 열인지. 다시 읽은 같은 칸은 같은 값이다 */
