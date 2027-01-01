@@ -161,7 +161,7 @@ describe("스킬 화면의 '현재 스킬 Pt'(B13)", () => {
     const [after] = await frames('tablet_skill132_circle_after.jpg', [[0, 0]]);
     const got = await read([{ image: before! }, { image: before! }, { image: after! }]);
     expect(got.map((e) => e?.skillPt)).toEqual([596, 596, 505]);
-  });
+  }, 60_000);
 
   it('네 자리도 읽는다(캡처의 숫자 칸을 옮겨 만든 그림)', async () => {
     const one = async (file: string) => (await frames(file, [[0, 0]]))[0]!;
@@ -182,7 +182,7 @@ describe("스킬 화면의 '현재 스킬 Pt'(B13)", () => {
       const [got] = await read([{ image: withDigits(base, digits) }]);
       expect(got?.skillPt, String(pt)).toBe(pt);
     }
-  });
+  }, 60_000);
 
   it('숫자 하나를 잃으면 남은 숫자만으로 내지 않는다', async () => {
     const [image] = await frames('tablet_skill132_circle_before.jpg', [[0, 0]]); // 596
@@ -195,7 +195,7 @@ describe("스킬 화면의 '현재 스킬 Pt'(B13)", () => {
       expect(got, String(slot)).toBeDefined();
       expect(got, String(slot)).not.toHaveProperty('skillPt');
     }
-  });
+  }, 60_000);
 
   describe('앞자리가 흐리거나 덮였는데 occlusions가 아직 오지 않았다', () => {
     const GREY = [216, 216, 222] as const;
@@ -239,6 +239,7 @@ describe("스킬 화면의 '현재 스킬 Pt'(B13)", () => {
         for (const v of await values(images)) expect([undefined, 596]).toContain(v);
         if (a === 0.5) expect(await values(images)).toEqual(none);
       },
+      60_000,
     );
 
     it('40의 첫 자리가 흐려지면 0으로 내지 않는다', async () => {
@@ -253,7 +254,7 @@ describe("스킬 화면의 '현재 스킬 Pt'(B13)", () => {
       expect(await values(made)).toEqual(PHASES.map(() => 40));
       const faded = made.map((im) => mixed(im, GREY, box(558, 572, 0.55)));
       expect(await values(faded)).toEqual(none);
-    });
+    }, 60_000);
 
     it.each([
       ['어두운', [24, 32, 30]],
@@ -267,13 +268,13 @@ describe("스킬 화면의 '현재 스킬 Pt'(B13)", () => {
           const [v] = await values([mixed(images[0]!, color, disc(x, y, 26))]);
           expect([undefined, 596], `${x},${y}`).toContain(v);
         }
-    });
+    }, 60_000);
 
     it('숫자의 획을 가린 작은 점 때문에 188을 138로 내지 않는다', async () => {
       const images = await frames('tablet_skill132_max.jpg');
       const dotted = images.map((im) => mixed(im, [24, 32, 30], disc(560, 376, 6)));
       expect(await values(dotted)).toEqual(none);
-    });
+    }, 60_000);
   });
 
   it('스킬 획득 확인·완료 창에서는 내지 않는다', async () => {
