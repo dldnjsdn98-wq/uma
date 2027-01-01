@@ -791,8 +791,8 @@ interface FrameInFlight {
   frame: Frame | null;
   /** 이었지만 멈추기 전의 프레임을 아직 읽고 있다 */
   resuming: boolean;
-  /** 멈춘 때의 기록. 그 뒤에 사용자가 다른 기록을 열었으면 늦은 프레임의 것이 아니다 */
-  from: { session: string | null } | null;
+  /** 그 프레임을 적을 기록: 멈춘 때의 것과 거기서 저절로 넘어간 것. 사용자가 그 뒤에 다른 기록을 열었으면 거기에는 적지 않는다 */
+  from: Set<string | null> | null;
 }
 export const live = signal<{
   source: FrameSource;
@@ -859,9 +859,17 @@ let resumed: {
 /** 얼굴을 본 연결. 멈췄다 이으면 다른 연결로 친다: 그사이 다른 육성으로 바뀌었을 수 있다 */
 let faceConn = '';
 let links = 0;
+/** 연결하거나 이었다: 여기서부터 다른 육성일 수 있다 */
 function newLink(conn: string): void {
-  faceConn = `${conn}~${++links}`;
-  resumedHere()?.links.push(faceConn);
+  const link = (faceConn = `${conn}~${++links}`);
+  const mark = () => {
+    if (live.value?.conn !== conn) return;
+    markResumed();
+    resumedHere()?.links.push(link);
+  };
+  // 새 육성의 기록을 여는 중이면 그 기록에서 견준다. 그동안 읽은 것은 연 뒤에 차례로 적으므로, 이것도 그 차례에 둔다
+  if (rollover) void rollover.then(mark);
+  else mark();
 }
 const resumedHere = () => (resumed?.session === activeId.value ? resumed : null);
 function markResumed(): void {
@@ -1068,6 +1076,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       },
     }),
   );
+  const inFlight: FrameInFlight = { frame: null, resuming: false, from: null };
   const watch = newRunWatch<HudEntry>(
     (hud) => {
       const seen = newRunEvidence(state.value, hud, startSeen());
@@ -1086,7 +1095,8 @@ export async function startLive(source: FrameSource): Promise<void> {
   type Pressed =
     | ({ type: 'training-menu'; key?: string } & TrainingMenuRead)
     | ({ type: 'training-special' } & SpecialGains);
-  let menus: { menu: Pressed; turn: number | null }[] = [];
+  let menus: { menu: Pressed; turn: number | null; link: number }[] = [];
+  const holdMenu = (menu: Pressed) => menus.push({ menu, turn: hudAt, link: links });
   /** 그것을 받은 기록. 사용자가 다른 기록을 열면 버린다: 턴이 우연히 같으면 거기에 섞인다(2-B3) */
   let menusIn = activeId.value;
   const followSession = () => {
@@ -1117,7 +1127,7 @@ export async function startLive(source: FrameSource): Promise<void> {
   const writeMenus = (list: { menu: MenuRead; session: string | null }[]) => {
     for (const { menu, session } of list) {
       if (session !== activeId.value) continue;
-      if (undecided()) menus.push({ menu, turn: hudAt });
+      if (undecided()) holdMenu(menu);
       else if (!state.value.ended) {
         const turn = latestTurn(state.value)?.turn ?? null;
         recordMenu(menu, turn);
@@ -1127,10 +1137,12 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
     }
   };
-  const settleMenus = () => {
+  /** until = 이 연결까지 읽은 것만 적는다 */
+  const settleMenus = (until = { order: links, link: faceConn }) => {
     const now = latestTurn(state.value)?.turn;
-    const mine = menus.filter((x) => x.turn !== null && x.turn === now);
-    menus = [];
+    const ready = menus.filter((x) => x.link <= until.order);
+    const mine = ready.filter((x) => x.turn !== null && x.turn === now);
+    menus = menus.filter((x) => x.link > until.order);
     for (const { menu, turn } of mine)
       if (menu.type === 'training-menu') {
         noteMenu(menu, turn);
@@ -1140,7 +1152,7 @@ export async function startLive(source: FrameSource): Promise<void> {
             activeId.value,
             { key, selected, ...(partners && { partners }) },
             turn,
-            faceConn,
+            until.link,
           );
       } else noteSpecial(menu, turn);
   };
@@ -1162,8 +1174,11 @@ export async function startLive(source: FrameSource): Promise<void> {
     // 끝낸 기록의 것이 아니고, 시작 화면을 봤으면 그 뒤에 읽은 것만 옮긴다(`takeEarly`)
     split &&= !state.value.ended && !startSeen();
     const prev = activeId.value;
+    const linked = { order: links, link: faceConn };
     if (diagOn.value) debugLog('UmaCapture session new-run');
     const opened = () => {
+      // 저장이 끝나기 전에도 늦은 프레임이 온다
+      if (inFlight.from?.has(prev)) inFlight.from.add(activeId.value);
       const moved = nextSeq(activeLog.value) - 1;
       if (prev) splitFaces(prev, activeId.value!, split ? (resumed?.links ?? []) : []);
       for (const x of xs) append(x.body, `${conn}:${x.key}`);
@@ -1173,7 +1188,7 @@ export async function startLive(source: FrameSource): Promise<void> {
     rolling.value = true;
     const going = startSession(undefined, opened, split ? takeResumed : undefined);
     const mine = switches;
-    rollover = going.then((kept) => {
+    const rolled = going.then((kept) => {
       rollover = null;
       rolling.value = false;
       // 그사이 사용자가 다른 기록을 열었으면 새 육성의 것을 거기에 적지 않는다(D242)
@@ -1183,7 +1198,9 @@ export async function startLive(source: FrameSource): Promise<void> {
           rolledFrom.value = prev;
           rolledTo = activeId.value;
         }
-        settleMenus();
+        settleMenus(linked);
+        // 여는 사이에 멈췄다 이었으면 그 뒤에 읽은 것은 견줄 기준을 잡은 뒤에 적는다(`newLink`)
+        if (links > linked.order) void rolled.then(() => settleMenus());
         writeEarly(prev);
         menusIn = activeId.value;
       } else {
@@ -1192,6 +1209,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       }
       return kept;
     });
+    rollover = rolled;
   };
   moveResumed = () => {
     if (live.value?.source === source && !rollover && resumedHere()) rollOver([], true);
@@ -1272,10 +1290,9 @@ export async function startLive(source: FrameSource): Promise<void> {
         // 다시 연결하고 턴보다 먼저 받은 훈련이다: 앞 기록의 턴으로 알고 있다
         const from = resumedHere();
         if (from?.checked === false && !sinceResumed(from).mine.some((e) => e.kind === 'hud')) {
-          for (const r of menuReads.peek())
-            menus.push({ menu: { ...r, type: 'training-menu' }, turn: hudAt });
+          for (const r of menuReads.peek()) holdMenu({ ...r, type: 'training-menu' });
           const special = specialGains.peek();
-          if (special) menus.push({ menu: { ...special, type: 'training-special' }, turn: hudAt });
+          if (special) holdMenu({ ...special, type: 'training-special' });
           // 시기를 늦게 읽었다. 그사이 메뉴를 나갔으면 이미 비워졌다
           menus = menus.map((x) => ({ ...x, turn: x.turn ?? hudAt }));
         }
@@ -1336,7 +1353,6 @@ export async function startLive(source: FrameSource): Promise<void> {
     if (diagOn.value) debugLog(`UmaCapture session learned-pt=${pt}`);
   };
   const keeper = createFrameKeeper();
-  const inFlight: FrameInFlight = { frame: null, resuming: false, from: null };
   const frameDone = () => {
     inFlight.frame = null;
     if (live.value?.source === source && inFlight.resuming) relink(live.value);
@@ -1348,12 +1364,8 @@ export async function startLive(source: FrameSource): Promise<void> {
   };
   /** 멈추기 전의 프레임을 읽고 있다 */
   const held = () => paused.value || inFlight.resuming;
-  /** 그 프레임을 읽는 사이 사용자가 다른 기록을 열었다. 새 육성으로 저절로 넘어간 것은 그 프레임의 기록이다 */
-  const strayed = () => {
-    const { from } = inFlight;
-    if (!held() || !from || from.session === activeId.value) return false;
-    return rolledFrom.value !== from.session || rolledTo !== activeId.value;
-  };
+  /** 그 프레임을 읽는 사이 사용자가 다른 기록을 열었다 */
+  const strayed = () => held() && inFlight.from?.has(activeId.value) === false;
   const pipeline = createCapturePipeline({
     source: {
       kind: source.kind,
@@ -1404,7 +1416,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (e.type === 'training-skill') onSkillRead(e);
       if (e.type === 'training-menu') {
         // 어느 육성인지 아직 모르면 들고 있고, 끝낸 육성의 것은 받지 않는다
-        if (undecided()) menus.push({ menu: e, turn: hudAt });
+        if (undecided()) holdMenu(e);
         else if (!state.value.ended) {
           const turn = latestTurn(state.value)?.turn ?? null;
           noteTrainingMenu(e, turn);
@@ -1414,7 +1426,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         return;
       }
       if (e.type === 'training-special') {
-        if (undecided()) menus.push({ menu: e, turn: hudAt });
+        if (undecided()) holdMenu(e);
         else if (!state.value.ended) noteSpecial(e, latestTurn(state.value)?.turn ?? null);
         // 덱의 모두가 모이지 않는 판이 있는지 본다
         if (diagOn.value)
@@ -1506,7 +1518,6 @@ export async function startLive(source: FrameSource): Promise<void> {
     onScreen(null);
     clearSpots();
   });
-  markResumed();
   newLink(conn);
   startFrameWatch();
   if (over) return onSourceEnd(source, over);
@@ -1535,7 +1546,6 @@ function onSourceEnd(source: FrameSource, reason: SourceEnd): void {
 function relink(s: NonNullable<typeof live.value>): void {
   s.inFlight.resuming = false;
   s.inFlight.from = null;
-  markResumed();
   newLink(s.conn);
   startFrameWatch(true);
   batch(() => {
@@ -1551,7 +1561,7 @@ export function pauseLive(on: boolean): void {
     s.pipeline.pause();
     stopFrameWatch();
     s.inFlight.resuming = false;
-    s.inFlight.from ??= { session: activeId.value };
+    s.inFlight.from ??= new Set([activeId.value]);
   } else {
     s.pipeline.resume();
     if (s.inFlight.frame) {

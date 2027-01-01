@@ -33,10 +33,16 @@ vi.mock('@uma/workers/vision', () => ({
   frameAnalyzerClient: () => ({}),
 }));
 vi.mock('@uma/workers/ocr', () => ({ ocrEngine: () => null }));
-const pipelines = vi.hoisted(() => [] as { onEvent(e: unknown): void }[]);
+interface Options {
+  onEvent(e: unknown): void;
+  beforeIngest(frame: unknown): Promise<void>;
+  onFrame(info: unknown, stats: unknown): void;
+  source: { stop(): void };
+}
+const pipelines = vi.hoisted(() => [] as Options[]);
 vi.mock('@uma/capture', async (orig) => ({
   ...(await orig<typeof CaptureNs>()),
-  createCapturePipeline: (o: { onEvent(e: unknown): void; source: { stop(): void } }) => {
+  createCapturePipeline: (o: Options) => {
     pipelines.push(o);
     return {
       run: () => new Promise(() => {}),
@@ -116,9 +122,9 @@ const hud = (key: string, turnsLeft: number, stats: number[]) => ({
 });
 const OLD = [152, 154, 135, 109, 139];
 const NEW = [116, 141, 142, 83, 113];
-const connect = async () => {
+const connect = async (kind = 'android') => {
   await S.startLive({
-    kind: 'android',
+    kind,
     label: '폰',
     frames: async function* () {},
     stop: () => {},
@@ -350,6 +356,144 @@ describe.each(Object.entries(SPEEDS))('새 육성으로 넘어갈 때 새 기록
     await settle();
     expect((await stored().get(first))!.log.some((e) => e.kind === 'set-hint')).toBe(true);
     expect(S.activeId.value).not.toBe(first);
+  });
+});
+
+describe.each(Object.entries(SPEEDS))('넘어가는 사이에 멈췄다 이을 때(B13): %s', (_, d) => {
+  beforeEach(() => void (delay = d));
+
+  /** 새 육성을 확정하는 HUD까지 읽었고, 그 프레임은 아직 끝나지 않았다 */
+  const begin = async () => {
+    await S.startSession({ trainee: '100101' });
+    const first = S.activeId.value!;
+    const on = await connect('video');
+    const o = pipelines.at(-1)!;
+    on(hud('h1', 6, OLD));
+    on(hud('h2', 11, NEW));
+    await o.beforeIngest({});
+    on(hud('h3', 10, NEW));
+    expect(S.switching()).toBe(true);
+    expect(S.activeId.value).toBe(first);
+    const done = (kind = 'training-hud') => o.onFrame({ kind, area: {} }, { processed: 1 });
+    /** 새 기록을 열었고 아직 저장하는 중이다 */
+    const opened = async () => {
+      await vi.waitFor(() => expect(S.activeId.value).not.toBe(first), { interval: 1 });
+      expect(S.switching()).toBe(true);
+    };
+    let batch = 0;
+    const buy = () => {
+      const screen = (kind: string) => on({ type: 'screen', at: 0, kind, profileId: 'p' });
+      const pt = (skillPt: number) => {
+        on({ type: 'training-skill-rows', at: 0, moving: false, rows: [], skillPt });
+        done('training-skills');
+      };
+      screen('training-skills');
+      pt(200);
+      pt(45);
+      screen('other');
+      const key = `learned${++batch}:0`;
+      const name = '외장 탱크';
+      on({ type: 'training-skill', at: 0, key, name, cost: null, acquired: true, raw: [name] });
+      done('other');
+      screen('training-skills');
+      pt(45);
+    };
+    return { first, on, done, opened, buy };
+  };
+  const pauseAndResume = () => {
+    S.pauseLive(true);
+    S.pauseLive(false);
+  };
+  const event = (key: string) => ({
+    type: 'training-event',
+    at: 0,
+    key,
+    title: key,
+    titleRaw: [],
+    choices: [],
+    votes: { title: 2, total: 2 },
+  });
+  const menu = {
+    type: 'training-menu',
+    at: 0,
+    key: 't1',
+    selected: 'speed',
+    gains: [10, 0, 5, 0, 0],
+    skillPt: 3,
+  };
+  const events = () =>
+    S.activeLog.value.flatMap((e) => (e.kind === 'event' ? [e.key.split(':').at(-1)] : []));
+  const skillPt = () => S.state.value.turns.at(-1)!.skillPt;
+  const WHEN = ['새 기록을 열기 전', '새 기록을 연 뒤'];
+
+  it.each(WHEN)('%s에 이어도, 육성 화면을 견주기 전에는 산 뒤의 값을 적지 않는다', async (when) => {
+    const { on, done, opened, buy } = await begin();
+    if (when === WHEN[1]) await opened();
+    pauseAndResume();
+    done();
+    await settle();
+    expect(S.switching()).toBe(false);
+    expect(turns()).toEqual([1, 2]);
+    buy();
+    expect(skillPt()).toBe(200);
+    on(hud('h4', 9, NEW));
+    buy();
+    expect(skillPt()).toBe(45);
+  });
+
+  it.each(WHEN)('%s에 멈춰도, 같은 프레임의 훈련 메뉴를 새 기록에 적는다', async (when) => {
+    const { on, done, opened } = await begin();
+    if (when === WHEN[1]) await opened();
+    S.pauseLive(true);
+    if (when === WHEN[0]) await opened();
+    on(menu);
+    done();
+    await settle();
+    expect(turns()).toEqual([1, 2]);
+    expect(S.state.value.menus[2]).toHaveLength(1);
+  });
+
+  it('넘어가는 사이에 읽은 것도 멈추기 전과 이은 뒤를 가른다', async () => {
+    const { on, done, opened } = await begin();
+    await opened();
+    const second = S.activeId.value!;
+    pauseAndResume();
+    on(event('e1'));
+    done();
+    on(event('e2'));
+    on(menu);
+    await settle();
+    expect(events()).toEqual(['e1', 'e2']);
+    expect(S.state.value.menus[2]).toHaveLength(1);
+    S.splitResumed();
+    await settle();
+    expect(S.activeId.value).not.toBe(second);
+    expect(events()).toEqual(['e2']);
+    await S.openSession(second);
+    expect(events()).toEqual(['e1']);
+    expect(turns()).toEqual([1, 2]);
+    expect(S.state.value.menus[2]).toBeUndefined();
+  });
+
+  it('멈춘 채 [되돌리기]하면 그 프레임의 것은 되돌린 기록에 적는다', async () => {
+    const { first, on, done } = await begin();
+    S.pauseLive(true);
+    await settle();
+    await S.undoRollover();
+    on(event('e1'));
+    done();
+    expect(S.activeId.value).toBe(first);
+    expect(events()).toEqual(['e1']);
+  });
+
+  it('멈춘 사이 다른 기록을 열었으면 그 프레임의 것을 적지 않는다', async () => {
+    const { on, done } = await begin();
+    S.pauseLive(true);
+    await settle();
+    await S.startSession({ trainee: '100201' });
+    on(event('e1'));
+    done();
+    expect(events()).toEqual([]);
   });
 });
 
