@@ -20,8 +20,8 @@ export function cleanEntries(entries: readonly RaceEntry[]): RaceEntry[] {
 
 /** 파이널즈 앞 마지막 턴(시니어급 12월 후반) */
 export const LAST_TURN = 72;
-/** 맞는 적성으로 보는 기준: 마장과 거리가 모두 A(추천 행동의 레이스와 같다) */
-const FIT_APTITUDE = 7;
+/** 맞는 적성으로 보는 기준: 마장과 거리가 모두 B 이상(G 1 ~ S 8). 추천 행동의 레이스도 이것을 쓴다 */
+export const FIT_APTITUDE = 6;
 const GRADES: readonly Race['grade'][] = ['G1', 'G2', 'G3', 'OP', 'Pre-OP'];
 const isGraded = (r: Race) => GRADES.indexOf(r.grade) <= GRADES.indexOf('G3');
 

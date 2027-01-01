@@ -95,11 +95,13 @@ const plan = (i: AdviceInput, ...off: AdviceGroup[]) => {
 };
 
 describe('쓸 수 없는 턴과 행동', () => {
-  it('레이스 날, 파이널즈, 시기를 모르는 턴에는 휴식·외출·레이스가 없다', () => {
-    for (const t of [{ turnsLeft: 0 }, { turn: 73 }, { turn: 0 }])
-      expect(
-        plan(input({ energy: 20, mood: 'bad', goal: short, ...t }, [], { races: [race('1', 20)] })),
-      ).toEqual([null, null]);
+  it('레이스 날과 시기를 모르는 턴에는 휴식·외출·레이스가 없다. 파이널즈에는 레이스만 없다(D495)', () => {
+    const at = (t: Partial<AdviceTurn>) =>
+      plan(input({ energy: 20, mood: 'bad', goal: short, ...t }, [], { races: [race('1', 20)] }));
+    for (const t of [{ turnsLeft: 0 }, { turn: 73, turnsLeft: 0 }, { turn: 0 }])
+      expect(at(t)).toEqual([null, null]);
+    expect(at({ turn: 73 })).toEqual(['rest:energy', 'outing']);
+    expect(at({ turn: 73, energy: 90, mood: 'good' })).toEqual([null, null]);
   });
   it('데뷔전으로 짐작한 턴이라도 훈련을 눌러 봤으면 체력과 의욕을 본다(D420)', () => {
     const at = (t: Partial<AdviceTurn>, menus: TrainingMenuRead[]) =>
@@ -136,7 +138,9 @@ describe('레이스', () => {
       expect(at([race('1', 20)], { goal: { ...short, status } })).toEqual([null, null]);
     expect(at([race('1', 20)], { goal: undefined })).toEqual([null, null]);
     expect(at([race('1', 20, { terrain: 'dirt' })])).toEqual([null, null]);
-    expect(at([race('1', 20, { distance: 2000 })])).toEqual([null, null]);
+    // 거리 B부터 맞는다(B16). C는 아니다
+    expect(at([race('1', 20, { distance: 2000 })])).toEqual(['race!', null]);
+    expect(at([race('1', 20, { distance: 1200 })])).toEqual([null, null]);
     expect(at([race('1', 21)])).toEqual([null, null]);
   });
   it('목표까지 맞는 레이스가 이번뿐이면 훈련보다 먼저, 아니면 대안이다', () => {
@@ -163,16 +167,16 @@ describe('레이스', () => {
 describe('체력과 의욕', () => {
   it('체력 50 이하: 실패율 0%인 훈련이 없으면 휴식, 있으면 훈련이고 휴식은 대안이다', () => {
     expect(plan(input({ energy: 42 }))).toEqual(['rest:energy', null]);
-    const risky = press('speed', { ...FRIEND, failRate: 12 });
+    const risky = press('speed', { ...FRIEND, failRate: 16 });
     expect(plan(input({ energy: 42 }, [risky]))).toEqual(['rest:energy', null]);
-    expect(trainingAdvice(input({ energy: 42 }, [risky])).pick).toMatchObject({ minFail: 12 });
+    expect(trainingAdvice(input({ energy: 42 }, [risky])).pick).toMatchObject({ minFail: 16 });
     expect(plan(input({ energy: 42 }, [press('speed', FRIEND)]))).toEqual(['speed', 'rest:energy']);
   });
-  it('체력 50 이하: 실패율 1~10%면 우정 훈련·건설 계획만 휴식보다 먼저다. 쌓기나 채우는 양뿐이면 휴식이다', () => {
+  it('체력 50 이하: 실패율 1~15%면 우정 훈련·건설 계획만 휴식보다 먼저다. 쌓기나 채우는 양뿐이면 휴식이다', () => {
     const tired = (...menus: TrainingMenuRead[]) => plan(input({ energy: 42 }, menus));
     const friend = (failRate: number) => press('speed', { ...FRIEND, failRate });
-    expect(tired(friend(10))).toEqual(['speed', 'rest:energy']);
-    expect(tired(friend(11))).toEqual(['rest:energy', null]);
+    expect(tired(friend(15))).toEqual(['speed', 'rest:energy']);
+    expect(tired(friend(16))).toEqual(['rest:energy', null]);
     const build = press('power', { partners: [face('wit'), face('guts')], failRate: 4 });
     expect(tired(build)).toEqual(['rest:energy', 'power']);
     expect(tired(press('speed', { failRate: 3 }), press('power', { failRate: 4 }))[0]).toBe(
@@ -206,11 +210,11 @@ describe('훈련끼리', () => {
       versus: { better: 'fill', by: 6, worse: 'fail' },
     });
   });
-  it('실패율이 10%를 넘는 훈련은 대안도 아니다(D386). 10%까지는 0%와 같은 줄이고, 다른 점이 같으면 낮은 쪽이다. 채우는 양은 모자란 스탯만 센다', () => {
-    const near = press('speed', { ...FRIEND, failRate: 10 });
+  it('실패율이 15%를 넘는 훈련은 대안도 아니다(D386). 15%까지는 0%와 같은 줄이고, 다른 점이 같으면 낮은 쪽이다. 채우는 양은 모자란 스탯만 센다', () => {
+    const near = press('speed', { ...FRIEND, failRate: 15 });
     expect(plan(input({}, [near, press('power')]))).toEqual(['speed', 'power']);
     expect(plan(input({}, [press('speed', { failRate: 3 }), press('power')]))[0]).toBe('power');
-    const friend = press('speed', { ...FRIEND, failRate: 11 });
+    const friend = press('speed', { ...FRIEND, failRate: 16 });
     const safe = input({}, [friend, press('power')]);
     expect(plan(safe)).toEqual(['power', null]);
     expect(trainingAdvice(safe).pick).toMatchObject({ onlySafe: true });

@@ -97,7 +97,7 @@ describe('훈련하면 다음 턴의 목표 레이스로 버려짐(118pt, 지능
     const done = { ...wit, island: { ...wit.island!, left: null, goal: null, done: true } };
     for (const m of [none, done]) expect(plan({}, [m]).alt).toBeNull();
   });
-  it('대안 자리를 레이스가 쓰면 훈련의 이유에 표시한다. 그 레이스로도 버려진다', () => {
+  it('레이스가 추천이면 대안인 훈련의 이유에 표시한다. 그 레이스로도 버려진다', () => {
     const races = [
       {
         id: '1',
@@ -115,11 +115,11 @@ describe('훈련하면 다음 턴의 목표 레이스로 버려짐(118pt, 지능
         aptitudes,
       });
     const p = race(118, 22);
-    expect(p.pick).toMatchObject({ kind: 'training', ticket: 'race' });
+    expect(p.alt).toMatchObject({ kind: 'training', ticket: 'race' });
     // 118 - 22 = 96은 목표 레이스로 닿지 않는다
-    expect(p.alt).toMatchObject({ kind: 'race' });
-    expect(p.alt).not.toHaveProperty('ticket');
-    expect(race(118, 60).alt).toMatchObject({ kind: 'race', ticket: 'sure' });
+    expect(p.pick).toMatchObject({ kind: 'race' });
+    expect(p.pick).not.toHaveProperty('ticket');
+    expect(race(118, 60).pick).toMatchObject({ kind: 'race', ticket: 'sure' });
   });
 });
 

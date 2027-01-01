@@ -90,9 +90,9 @@ describe('이번 훈련으로 특훈권이 버려지지 않는 턴', () => {
     expect(at(null)).toMatchObject({ kind: 'training' });
   });
   it('실패율이 상한을 넘거나 못 읽은 훈련은 앞에 두지 않는다. 체력이 낮으면 0%여야 한다', () => {
-    for (const failRate of [11, null])
+    for (const failRate of [16, null])
       expect(advise([menu('power', 3, { failRate })]).pick).toMatchObject(SPECIAL);
-    expect(advise([menu('power', 3, { failRate: 10 })])).toMatchObject(TRAIN);
+    expect(advise([menu('power', 3, { failRate: 15 })])).toMatchObject(TRAIN);
     const tired = { energy: 40 };
     expect(advise([menu('power', 3, { failRate: 5 })], tired).pick).toMatchObject(SPECIAL);
     expect(advise([menu('power', 3)], tired)).toMatchObject(TRAIN);

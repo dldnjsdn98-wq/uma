@@ -186,7 +186,7 @@ it('특훈권이 곧 버려지는 턴의 레이스에는 그 사실이 붙는다
     },
   ] as unknown as NonNullable<AdviceInput['races']>;
   const aptitudes = { turf: 7, dirt: 1, short: 5, mile: 7, middle: 6, long: 1 };
-  const alt = (left: number) =>
+  const race = (left: number) =>
     at(
       [
         hot({
@@ -196,10 +196,10 @@ it('특훈권이 곧 버려지는 턴의 레이스에는 그 사실이 붙는다
       ],
       { turn: 30 },
       { races, aptitudes },
-    ).alt;
-  expect(alt(0)).toMatchObject({ kind: 'race', ticket: true });
-  expect(alt(400)).toMatchObject({ kind: 'race' });
-  expect(alt(400)).not.toHaveProperty('ticket');
+    ).pick;
+  expect(race(0)).toMatchObject({ kind: 'race', ticket: true });
+  expect(race(400)).toMatchObject({ kind: 'race' });
+  expect(race(400)).not.toHaveProperty('ticket');
 });
 
 /** HUD를 차례로 읽은 뒤의 추천 */

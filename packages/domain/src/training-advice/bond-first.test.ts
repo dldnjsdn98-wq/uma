@@ -86,7 +86,7 @@ describe('데뷔 전', () => {
     expect(stats(advise([menu('speed', 1, 2), menu('power', 0, 3)]))).toEqual(['power', 'speed']);
   });
   it('실패율과 건설 계획의 마지막 기회는 그 앞이다', () => {
-    const risky = menu('power', 0, 3, { failRate: 11 });
+    const risky = menu('power', 0, 3, { failRate: 16 });
     expect(stats(advise([menu('speed', 1, 0), risky]))[0]).toBe('speed');
     const island = (left: number) => ({
       gain: 60,
@@ -172,7 +172,7 @@ describe('데뷔 뒤 주니어(본육성)', () => {
       why: 'friendship',
     });
   });
-  it('밀린 우정 훈련은 훈련이 약할 때의 레이스보다 먼저 대안이 된다', () => {
+  it('우정 쌓기가 먼저인 턴에는 약한 훈련 대신 레이스를 추천하지 않고, 밀린 우정 훈련이 대안이다', () => {
     const races = [
       {
         id: '1',
@@ -185,7 +185,7 @@ describe('데뷔 뒤 주니어(본육성)', () => {
     ] as unknown as NonNullable<AdviceInput['races']>;
     const aptitudes = { turf: 7, dirt: 1, short: 5, mile: 7, middle: 6, long: 1 };
     const x = { races, aptitudes };
-    expect(stats(advise([menu('speed', 1, 0)], junior, x))).toEqual(['speed', 'race']);
+    expect(stats(advise([menu('speed', 1, 0)], junior, x))).toEqual(['race', 'speed']);
     expect(stats(advise([menu('speed', 1, 0), menu('power', 0, 2)], junior, x))).toEqual([
       'power',
       'speed',

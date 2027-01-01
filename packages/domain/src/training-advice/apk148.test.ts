@@ -53,10 +53,11 @@ const plan = (
     ...x,
   });
 
+/** 실기기의 실패율은 12%와 11%였다. 안전선을 15%로 올려(B16) 그보다 높은 값으로 본다 */
 describe('D367 체력을 모를 때(5턴)', () => {
   const turn = { turn: 5, stats: [146, 214, 174, 126, 137] };
-  const speed = menu('speed', [19, 0, 3, 0, 0], 11, 12, [face('power', 'blue', 40)]);
-  const power = menu('power', [0, 6, 23, 0, 0], 15, 11, [
+  const speed = menu('speed', [19, 0, 3, 0, 0], 11, 17, [face('power', 'blue', 40)]);
+  const power = menu('power', [0, 6, 23, 0, 0], 15, 16, [
     face('stamina', 'green', 63),
     face('speed', 'blue', 31),
   ]);

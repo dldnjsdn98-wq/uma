@@ -87,7 +87,7 @@ describe('우정 1명보다 20 이상 더 오르는 훈련', () => {
   it.each<[string, Pressed, Pressed]>([
     ['20보다 적게 더 오름', ONE, { ...BIG, gain: 61 }],
     ['스킬 Pt가 적음', ONE, { ...BIG, pt: 17 }],
-    ['실패율이 상한을 넘음', ONE, { ...BIG, fail: 11 }],
+    ['실패율이 상한을 넘음', ONE, { ...BIG, fail: 16 }],
     ['실패율을 못 읽음', { ...ONE, fail: null }, BIG],
     ['상승량을 못 읽음', ONE, { ...BIG, gain: null }],
     ['우정이 2명', { ...ONE, friends: 2 }, BIG],
