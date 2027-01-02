@@ -13,20 +13,23 @@ import {
 } from '@uma/domain/budget';
 import { ASSET_BASE, usePlatform } from '@uma/runtime';
 import { Button, Drawer, Field, toast } from '@uma/ui';
-import { updateState } from './actions.ts';
 import type { BudgetData } from './data.ts';
 import { m } from './messages.ts';
 import { mergeReads } from './model.ts';
+import { savePlan } from './save.ts';
 
 const log = createLogger('skill-budget');
 
 export function ImportDrawer({
   open,
   onClose,
+  run,
   data,
 }: {
   open: boolean;
   onClose: () => void;
+  /** 가져온 후보를 넣을 육성. 사진을 읽는 동안 바뀌어도 이 육성의 것이다 */
+  run: string | null;
   data: BudgetData;
 }) {
   const platform = usePlatform();
@@ -44,18 +47,14 @@ export function ImportDrawer({
     let added = 0;
     let conflicts = 0;
     let owned = 0;
-    try {
-      await updateState((s) => {
-        const r = mergeReads(s, reads, source, data.index.byId);
-        added = r.added;
-        conflicts = r.conflicts;
-        owned = r.owned;
-        return r.state;
-      });
-    } catch {
-      toast.error(m.saveFailed);
-      return;
-    }
+    const saved = await savePlan(run, (s) => {
+      const r = mergeReads(s, reads, source, data.index.byId);
+      added = r.added;
+      conflicts = r.conflicts;
+      owned = r.owned;
+      return r.state;
+    });
+    if (!saved) return;
     if (added || !owned) toast.success(m.import.added(added));
     if (owned) toast.show(m.import.owned(owned));
     if (conflicts) toast.show(m.import.conflicts(conflicts));

@@ -3,7 +3,7 @@ import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { Badge, Collapsible, HelpIcon, Notice } from '@uma/ui';
 import { m } from './messages.ts';
 import { budgetState, currentPlan, guideTargets } from './state.ts';
-import { needsCheck } from './view.ts';
+import { needsCheck, shownResult } from './view.ts';
 
 /** 추천에 든 그 분야 스킬 수(회복량이 있는 스킬 / 종반 가속 스킬) */
 const pickedIn = (
@@ -13,22 +13,37 @@ const pickedIn = (
 
 export function Summary() {
   const plan = currentPlan.value;
-  const r = plan?.result;
-  if (!r) return null;
+  const r = shownResult(plan);
+  if (!plan) return null;
   // 확인하면 계산에 들어가는 것만 알린다(조건이 맞지 않는 스킬은 계산 제외 목록에 있다)
   // 추천이 하나도 없으면 제목과 큰 버튼이 확인하라고 말한다
-  const held = r.ok && r.items.length ? plan.held.filter(needsCheck).map((c) => c.name) : [];
-  if (!r.ok)
+  const held = r?.items.length ? plan.held.filter(needsCheck).map((c) => c.name) : [];
+  const error = plan.result.ok ? null : plan.result.error;
+  // 보유 Pt를 모르는 것은 제목이 말한다
+  if (error?.code === 'points-unknown') return null;
+  const { relaxed } = plan;
+  const dropped = relaxed?.dropped.map((c) => c.name) ?? [];
+  const maybe = relaxed?.maybe.map((c) => c.name) ?? [];
+  // 꼭 필요한 것도 다 못 사면 균형은 평가하지 않는다
+  if (error && (error.code !== 'required-over' || relaxed?.kind !== 'soft' || !r?.items.length))
     return (
-      <p class="uma-field__error" role="alert">
-        {m.error(r.error)}
-      </p>
+      <div class="spb-stack spb-stack--tight">
+        <p class="uma-field__error" role="alert">
+          {m.error(error)}
+        </p>
+        {dropped.length > 0 && <Notice tone="warn">{m.dropped(dropped)}</Notice>}
+        {maybe.length > 0 && <Notice tone="warn">{m.maybe(maybe)}</Notice>}
+      </div>
     );
   // 추천한 것이 없으면 균형을 말할 것도 없다
-  const balance = r.items.length ? r.balance : [];
-  if (!held.length && !balance.length) return null;
+  const balance = r?.items.length ? r.balance : [];
+  if (!r || !(held.length || balance.length || r.limited || error)) return null;
   return (
     <div class="spb-stack spb-stack--tight">
+      {error?.code === 'required-over' && (
+        <Notice tone="warn">{m.relaxed(error, [...dropped, ...maybe])}</Notice>
+      )}
+      {r.limited && <Notice tone="warn">{m.limited}</Notice>}
       {held.length > 0 && <Notice tone="warn">{m.held(held)}</Notice>}
       {balance.length > 0 && (
         <div class="spb-stack spb-stack--tight" role="status" data-testid="spb-balance">

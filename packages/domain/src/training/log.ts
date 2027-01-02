@@ -114,6 +114,7 @@ function mergeHud(before: Hud, next: Hud): Hud {
     stats: now.stats.map((v, i) => (keep[i] ? (before.stats[i] ?? null) : v)),
     skillPt: keepPt ? before.skillPt : now.skillPt,
     ...(keepPt && before.learnedPt ? { learnedPt: true as const } : {}),
+    ...(keepPt ? { ptAt: before.ptAt ?? before.at } : {}),
     agree: {
       stats: now.agree.stats.map((a, i) => (keep[i] ? was.stats[i]! : a)),
       skillPt: keepPt ? was.skillPt : now.agree.skillPt,
@@ -156,7 +157,7 @@ export function hudWithSkillPt(
 ): { key: string; body: Extract<TrainingEntryBody, { kind: 'hud' }> } | null {
   const last = log.findLast((e) => e.kind === 'hud');
   if (!last) return null;
-  const { seq: _, key, at: __, ...body } = last;
+  const { seq: _, key, at: __, ptAt: ___, ...body } = last;
   // 산 뒤의 값이라 반 넘게 줄어도 잘못 읽은 것이 아니다: 두 번 읽은 것과 같이 본다
   const { agree, unspent = [] } = body;
   // 산 뒤로 육성 화면에서 새로 읽지 않았으면 지금 값은 읽은 것이 아니라 앞에서 이렇게 적은 것이다
@@ -174,6 +175,31 @@ export function hudWithSkillPt(
       agree: { stats, skillPt: 2 },
     },
   };
+}
+
+/** '스킬 획득 완료' 창에서 적은 기록(인식기의 key) */
+export const LEARNED_KEY = /(^|:)(learned\d+):/;
+
+/**
+ * 스킬을 배운 뒤 스킬 Pt를 아직 다시 읽지 못했는지(D483)를 기록만으로 안다: 앱을 다시 켜도 배우기 전의 값을 지금 값으로 보지
+ * 않는다(B19). latest = 지금 상태의 마지막 턴. 옛 턴을 고쳤거나 받아들이지 않은 값을 읽은 것은 읽은 것이 아니다
+ */
+export function ptSpentIn(
+  log: readonly TrainingEntry[],
+  latest: { turn: number; skillPt: number | null } | null,
+): boolean {
+  const now = latest?.skillPt ?? null;
+  const learned = log
+    .filter((e) => e.kind === 'skill-seen' && !!e.acquired && LEARNED_KEY.test(e.key))
+    .map((e) => e.at);
+  if (!learned.length) return false;
+  const at = Math.max(...learned);
+  return !log.some((e) => {
+    if (e.kind !== 'hud' && e.kind !== 'set-turn') return false;
+    if (e.skillPt == null || e.skillPt !== now) return false;
+    if (e.kind === 'set-turn') return e.turn === latest?.turn && e.at > at;
+    return e.agree?.skillPt !== 0 && (e.ptAt ?? e.at) > at;
+  });
 }
 
 /** 이사장의 게이지. 이사장으로 알아본 얼굴이 없거나 게이지를 못 읽었으면 빈 목록 */

@@ -1,20 +1,22 @@
 /** 보유 Pt(늘 보임)와 상태 할인·균형 규칙(접는 행, SPB-01·04) */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { STATUS_DISCOUNTS, type StatusDiscount } from '@uma/domain/budget';
 import { Collapsible, Field, HelpIcon, Input, Segmented, Switch } from '@uma/ui';
 import { m } from './messages.ts';
-import { save } from './save.ts';
-import { budgetState } from './state.ts';
+import { save, savePlan } from './save.ts';
+import { budgetPoints, budgetState } from './state.ts';
+import { effectiveDiscount, setPoints } from './sync-model.ts';
 import { fmtInt, parsePoints } from './view.ts';
 
-export function PointsField() {
-  const s = budgetState.value.value;
-  const [points, setPoints] = useState(fmtInt(s.points));
-  // 칸을 비운 동안에는 0을 채워 넣지 않는다(이어서 새 숫자를 적는다). 칸을 벗어나면 0으로 보인다
-  useEffect(
-    () => setPoints((text) => (text === '' && s.points === 0 ? text : fmtInt(s.points))),
-    [s.points],
-  );
+/** run = 이 칸이 보이는 육성 */
+export function PointsField({ run }: { run: string | null }) {
+  const { points } = budgetPoints.value;
+  // 모르는 Pt는 비워 둔다. 0은 정말 0 Pt일 때만 보인다
+  const shown = points == null ? '' : fmtInt(points);
+  const [text, setText] = useState(shown);
+  const editing = useRef(false);
+  // 칸을 비운 동안에는 값을 채워 넣지 않는다(이어서 새 숫자를 적는다). 칸을 벗어나면 보인다
+  useEffect(() => setText((now) => (now === '' && editing.current ? now : shown)), [shown]);
   return (
     <Field label={m.settings.points} help={m.settings.pointsHelp}>
       {(id) => (
@@ -23,13 +25,20 @@ export function PointsField() {
           type="text"
           inputMode="numeric"
           autoComplete="off"
-          value={points}
+          value={text}
           onChange={(v) => {
-            setPoints(v);
+            editing.current = true;
+            setText(v);
             const n = parsePoints(v);
-            if (n != null) void save((st) => ({ ...st, points: n }));
+            // 비우면 직접 적은 값을 지우고 육성의 값으로 돌아간다
+            if (v.trim() === '') void savePlan(run, (st) => setPoints(st, null));
+            else if (n != null) void savePlan(run, (st) => setPoints(st, n));
           }}
-          onBlur={() => setPoints(fmtInt(budgetState.value.value.points))}
+          onBlur={() => {
+            editing.current = false;
+            const now = budgetPoints.value.points;
+            setText(now == null ? '' : fmtInt(now));
+          }}
         />
       )}
     </Field>
@@ -39,12 +48,9 @@ export function PointsField() {
 /** 자주 바꾸지 않는 조건. 접은 행에 지금 값을 보인다 */
 export function Conditions() {
   const s = budgetState.value.value;
+  const discount = effectiveDiscount(s);
   return (
-    <Collapsible
-      title={m.settings.title}
-      look="row"
-      value={m.settings.value(s.discount, s.balance)}
-    >
+    <Collapsible title={m.settings.title} look="row" value={m.settings.value(discount, s.balance)}>
       <div class="spb-settings">
         <div class="spb-field">
           <span class="spb-label">
@@ -52,12 +58,18 @@ export function Conditions() {
           </span>
           <Segmented
             label={m.settings.discount}
-            value={String(s.discount)}
+            value={String(discount)}
             items={STATUS_DISCOUNTS.map((d) => ({
               value: String(d),
               label: m.settings.discounts[d],
             }))}
-            onChange={(v) => void save((st) => ({ ...st, discount: Number(v) as StatusDiscount }))}
+            onChange={(v) =>
+              void save((st) => ({
+                ...st,
+                discount: Number(v) as StatusDiscount,
+                discountByUser: true,
+              }))
+            }
           />
         </div>
         <div class="spb-field">

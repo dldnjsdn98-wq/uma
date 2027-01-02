@@ -1,6 +1,6 @@
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { budgetPlan } from '@uma/feature-skill-budget/selectors';
-import { hintRows, type HintRow } from '@uma/domain/training';
+import { hintRows, latestTurn, learnedSkills, type HintRow } from '@uma/domain/training';
 import type { GoalProfile } from '@uma/schema/goal';
 import {
   Badge,
@@ -20,7 +20,7 @@ import { skills, tiers } from './data.ts';
 import { m } from './messages.ts';
 import { fmtNum, gradeOf, isImportant } from './model.ts';
 import { SkillPickDialog, Unresolved } from './Review.tsx';
-import { activeId, canSendBudget, sendToBudget, setHint, state } from './state.ts';
+import { activeId, canSendBudget, ptSpent, sendToBudget, setHint, state } from './state.ts';
 
 const hintColumns = (
   profile: GoalProfile | null,
@@ -155,7 +155,8 @@ export function HintsTab() {
           {m.hints.add}
         </Button>
         <span class="training-spacer" />
-        {canSendBudget() && rows.length > 0 && <SendToBudget />}
+        {/* 힌트가 없어도 Pt를 보내거나 구입장을 이 육성의 것으로 바꿀 수 있다 */}
+        {canSendBudget() && activeId.value && <SendToBudget />}
       </div>
       {canSendBudget() && <BudgetPlanPanel />}
       <Table
@@ -183,12 +184,14 @@ export function HintsTab() {
 
 /** 힌트를 스킬 구입장(T13)으로: 추천만 갱신하거나 구입장을 연다 */
 function SendToBudget() {
+  const plan = async () => {
+    await sendToBudget(false);
+    const got = budgetPlan.value;
+    if (got && !got.error && !got.picks.length) toast.show(m.hints.planNone);
+  };
   return (
     <>
-      <Button
-        size="sm"
-        onClick={() => void sendToBudget(false).catch(() => toast.error(m.hints.planFailed))}
-      >
+      <Button size="sm" onClick={() => void plan().catch(() => toast.error(m.hints.planFailed))}>
         {m.hints.plan}
       </Button>
       <Button
@@ -207,33 +210,57 @@ function SendToBudget() {
   );
 }
 
-/** 구입장(T13) 추천: 힌트를 open:false로 보낸 뒤 budgetPlan selector로 읽는다 */
+/** 구입장(T13) 추천: 힌트를 open:false로 보낸 뒤 budgetPlan selector로 읽는다. 다른 육성의 계획이면 보이지 않는다 */
 function BudgetPlanPanel() {
   const plan = budgetPlan.value;
-  if (!plan || (!plan.picks.length && !plan.error)) return null;
+  if (!plan || plan.runId !== activeId.value || (!plan.picks.length && !plan.error)) return null;
+  // 받은 뒤로 Pt가 바뀌었거나 스킬을 샀으면 추천과 남는 Pt는 앞의 것이다.
+  // 직접 적은 Pt는 육성의 Pt와 견주지 않고, 추천한 것을 이미 배웠는지로 안다
+  const learned = learnedSkills(state.value, tiers.value);
+  const old =
+    plan.picks.some((p) => learned.has(p.skillId)) ||
+    (plan.points != null &&
+      (ptSpent.value ||
+        (plan.pointsState !== 'manual' && plan.points !== latestTurn(state.value)?.skillPt)));
   return (
     <Panel>
       <div class="training-bar">
         <strong>{m.hints.planTitle}</strong>
-        <span class="uma-muted">{m.hints.planPoints(plan.cost, plan.remaining)}</span>
-        {!plan.balanceMet && (
+        {old && (
+          <Badge tone="warn" icon="redo">
+            {m.hints.planOld}
+          </Badge>
+        )}
+        {!old && plan.remaining != null && (
+          <span class="uma-muted">{m.hints.planPoints(plan.cost, plan.remaining)}</span>
+        )}
+        {!old && plan.balanceMet === false && (
           <Badge tone="warn" icon="warning">
             {m.hints.planBalance}
           </Badge>
         )}
-        {plan.error && (
+        {!old && plan.error && (
           <Badge tone="warn" icon="warning">
-            {m.hints.planError}
+            {plan.relaxed
+              ? plan.error.code === 'required-over' && plan.error.unsure
+                ? m.hints.planUnsure
+                : m.hints.planRelaxed
+              : plan.points == null
+                ? m.hints.planNoPoints
+                : m.hints.planError}
           </Badge>
         )}
       </div>
-      <ChipGroup label={m.hints.planTitle}>
-        {plan.picks.map((p) => (
-          <Chip key={p.skillId} {...(p.why === 'required' ? { icon: 'star' as const } : {})}>
-            {p.name} {fmtNum(p.cost)}
-          </Chip>
-        ))}
-      </ChipGroup>
+      {/* 이미 산 스킬이 살 것으로 남아 보이지 않게 한다 */}
+      {!old && (
+        <ChipGroup label={m.hints.planTitle}>
+          {plan.picks.map((p) => (
+            <Chip key={p.skillId} {...(p.why === 'required' ? { icon: 'star' as const } : {})}>
+              {p.name} {fmtNum(p.cost)}
+            </Chip>
+          ))}
+        </ChipGroup>
+      )}
     </Panel>
   );
 }

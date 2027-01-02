@@ -40,7 +40,9 @@ export function PickTable({
       header: m.result.why,
       phone: { under: 'name' },
       cell: (r) => (
-        <Badge tone={WHY_TONE[r.why]}>{r.trigger ? m.trigger.why(r.trigger) : m.why[r.why]}</Badge>
+        <Badge tone={WHY_TONE[r.why]}>
+          {r.trigger ? m.trigger.why(r.trigger) : r.evolution ? m.trigger.evolution : m.why[r.why]}
+        </Badge>
       ),
     },
     {
@@ -81,6 +83,9 @@ export function PickTable({
   );
 }
 
+/** 스킬 id → 이름 */
+const nameOf = (data: BudgetData) => (id: string) => data.index.byId(id)?.name ?? id;
+
 function CandidateTable({
   rows,
   selected,
@@ -118,8 +123,11 @@ function CandidateTable({
           <Badge tone={r.candidate.reason === 'unreviewed' ? 'warn' : 'neutral'}>
             {m.reasonText(r.candidate.reason)}
           </Badge>
-        ) : r.row.required ? (
-          <Badge tone="accent">{m.why.required}</Badge>
+        ) : r.row.required || r.skip ? (
+          <span class="spb-row">
+            {r.row.required && <Badge tone="accent">{m.why.required}</Badge>}
+            {r.skip && <span class="uma-muted">{m.skip(r.skip, nameOf(data))}</span>}
+          </span>
         ) : null,
     },
     {

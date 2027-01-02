@@ -2,7 +2,7 @@
  * 후보 한 줄 상세·수정(SPB-03): 분류·설명, 힌트 Lv, 총비용, 확인·필수·습득, 이름 고르기, 인식 원문.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { MAX_POINTS, type Candidate } from '@uma/domain/budget';
+import { MAX_POINTS, type Candidate, type SkipReason } from '@uma/domain/budget';
 import {
   Badge,
   Button,
@@ -18,10 +18,11 @@ import {
 } from '@uma/ui';
 import { loadDescriptions, type BudgetData } from './data.ts';
 import { m } from './messages.ts';
-import { chooseSkill, removeRow, updateRow } from './model.ts';
-import { save } from './save.ts';
-import { goalTriggers } from './state.ts';
-import type { StoredRow } from './store.ts';
+import { chooseSkill, removeRow } from './model.ts';
+import { savePlan } from './save.ts';
+import { goalEvolutions, goalTriggers } from './state.ts';
+import type { BudgetState, StoredRow } from './store.ts';
+import { editRow } from './sync-model.ts';
 import { CLASS_ICON, GRADE_TONE, parseCost, skillClass } from './view.ts';
 
 /** 스킬 설명(상세 파일은 처음 열 때만 불러온다. 실패하면 설명 없이 둔다) */
@@ -48,6 +49,8 @@ const HINT_OPTIONS = [
 ];
 
 type Patch = (p: Partial<StoredRow>) => void;
+/** 연 행이 있는 육성의 계획을 고친다 */
+type Edit = (fn: (s: BudgetState) => BudgetState) => Promise<boolean>;
 
 function CostFields({
   row,
@@ -100,6 +103,9 @@ function CostCompare({ row, candidate }: { row: StoredRow; candidate: Candidate 
           {m.cost[candidate.costStatus]}
         </Badge>
       )}
+      {candidate.costLow != null &&
+        candidate.cost != null &&
+        candidate.costLow < candidate.cost && <span>{m.detail.unsure(candidate.costLow)}</span>}
     </div>
   );
 }
@@ -125,10 +131,12 @@ function RowFlags({ row, patch }: { row: StoredRow; patch: Patch }) {
 /** 이름(스킬) 고르기. 같은 이름이 여럿이면 그 후보만 보인다 */
 function SkillChoice({
   row,
+  edit,
   data,
   options,
 }: {
   row: StoredRow;
+  edit: Edit;
   data: BudgetData;
   options: readonly PickerOption[];
 }) {
@@ -143,7 +151,7 @@ function SkillChoice({
         options={ambiguous ? options.filter((o) => row.options.includes(o.value)) : options}
         onChange={(id) => {
           const s = data.index.byId(id);
-          if (s) void save((st) => chooseSkill(st, row.key, s));
+          if (s) void edit((st) => chooseSkill(st, row.key, s));
         }}
       />
     </Collapsible>
@@ -152,23 +160,32 @@ function SkillChoice({
 
 export function RowDrawer({
   row,
+  run,
   candidate,
+  skip,
   data,
   skillOptions,
   onClose,
 }: {
   row: StoredRow | null;
+  /** 이 행이 어느 육성의 계획에 있는지(잇지 않았으면 null) */
+  run: string | null;
   candidate: Candidate | null;
+  /** 계산했지만 고르지 않은 까닭 */
+  skip: SkipReason | null;
   data: BudgetData;
   skillOptions: readonly PickerOption[];
   onClose: () => void;
 }) {
   const key = row?.key ?? '';
-  const patch: Patch = (p) => void save((s) => updateRow(s, key, p));
+  const edit: Edit = (fn) => savePlan(run, fn);
+  const patch: Patch = (p) => void edit((s) => editRow(s, key, p));
   const description = useDescription(row?.skillId ?? null);
   const skill = row?.skillId ? data.index.byId(row.skillId) : undefined;
   const cls = skillClass(skill, candidate);
   const trigger = row?.skillId ? goalTriggers.value.get(row.skillId) : undefined;
+  const evolution = row?.skillId ? goalEvolutions.value.get(row.skillId) : undefined;
+  const nameOf = (id: string) => data.index.byId(id)?.name ?? id;
   return (
     <Drawer
       open={!!row}
@@ -186,7 +203,7 @@ export function RowDrawer({
           icon="trash"
           onClick={() => {
             onClose();
-            void save((s) => removeRow(s, key)).then((ok) => ok && toast.success(m.detail.removed));
+            void edit((s) => removeRow(s, key)).then((ok) => ok && toast.success(m.detail.removed));
           }}
         >
           {m.detail.remove}
@@ -206,6 +223,7 @@ export function RowDrawer({
               {m.reasonText(candidate.reason)}
             </Badge>
           )}
+          {skip && <Badge>{m.skip(skip, nameOf)}</Badge>}
           <div class="spb-row">
             <span class="uma-strong">{m.detail.value(candidate?.value ?? null)}</span>
             <span class="uma-muted">{m.detail.ratio(candidate?.referenceRatio ?? null)}</span>
@@ -214,7 +232,10 @@ export function RowDrawer({
           {candidate && <CostCompare row={row} candidate={candidate} />}
           <RowFlags row={row} patch={patch} />
           {trigger && <p class="uma-muted spb-desc">{m.trigger.detail(trigger)}</p>}
-          <SkillChoice row={row} data={data} options={skillOptions} />
+          {evolution && (
+            <p class="uma-muted spb-desc">{m.trigger.evolutionDetail(nameOf(evolution))}</p>
+          )}
+          <SkillChoice row={row} edit={edit} data={data} options={skillOptions} />
           {row.raw && (
             <Collapsible title={m.detail.raw}>
               <pre class="spb-raw">{row.raw}</pre>

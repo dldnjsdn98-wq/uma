@@ -36,8 +36,10 @@ export function storeBackupSlice(
     title: opts.title,
     version: 1,
     async export() {
-      const data: Record<string, StoreDump> = {};
-      for (const def of opts.stores) data[def.name] = await get().dump(def);
+      const dumps = await get().dumpMany(opts.stores);
+      const data: Record<string, StoreDump> = Object.fromEntries(
+        opts.stores.map((def, i) => [def.name, dumps[i]!]),
+      );
       return { version: 1, data };
     },
     async validate(payload) {
@@ -158,15 +160,19 @@ export async function restoreBackup(
       await slice.import(payload);
     } catch (e) {
       if (!snapshot || !opts.storage) throw e;
+      let kept: string[];
       try {
-        await opts.storage.restoreSnapshot(snapshot);
+        kept = await opts.storage.restoreSnapshot(snapshot);
       } catch (rollback) {
         throw new BackupError(
           `"${slice.title}" 가져오기에 실패했고 되돌리지도 못했습니다: ${(rollback as Error).message}`,
         );
       }
+      const left = kept.length
+        ? '. 다른 탭이 새 버전으로 바꾼 데이터는 그대로 두었으니 새로고침하세요'
+        : '';
       throw new BackupError(
-        `"${slice.title}" 가져오기에 실패해 가져오기 전 상태로 되돌렸습니다: ${(e as Error).message}`,
+        `"${slice.title}" 가져오기에 실패해 가져오기 전 상태로 되돌렸습니다${left}: ${(e as Error).message}`,
       );
     }
   }

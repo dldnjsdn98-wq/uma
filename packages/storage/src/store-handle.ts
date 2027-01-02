@@ -1,6 +1,7 @@
 import { createLogger } from '@uma/core';
-import type { KeyedStoreDefinition, SingleStoreDefinition } from '@uma/schema';
-import { SINGLE_KEY, type StorageBackend } from './backend.ts';
+import type { KeyedStoreDefinition, SingleStoreDefinition, StoreDefinition } from '@uma/schema';
+import { SINGLE_KEY, type StorageBackend, type StoreContent } from './backend.ts';
+import { StoreVersionError } from './define.ts';
 
 const log = createLogger('storage');
 
@@ -17,6 +18,15 @@ export interface SingleStore<T> {
   /** 기본값으로 되돌린다(저장된 값 삭제). */
   reset(): Promise<void>;
   subscribe(listener: StoreListener): () => void;
+}
+
+/**
+ * single store 둘을 한 값처럼: 같은 때의 둘을 읽고, 고쳐 쓰기는 읽기부터 쓰기까지 한 트랜잭션으로 한다(하나만 바뀌거나, 그사이
+ * 다른 탭이 쓴 것을 덮지 않는다). 저장된 버전이 더 새것이면 StoreVersionError
+ */
+export interface StorePair<A, B> {
+  get(): Promise<[A, B]>;
+  update(fn: (a: A, b: B) => [A, B]): Promise<[A, B]>;
 }
 
 export interface KeyedStore<T> {
@@ -89,6 +99,59 @@ export function createStoreQueue(): StoreQueue {
   };
 }
 
+/** 등록한 뒤에 다른 탭이 더 새 버전으로 올렸으면 거부한다: 이 탭은 그 형식을 몰라, 옛 형식으로 덮거나 잘못 읽는다 */
+export function assertKnownVersions(
+  defs: readonly Pick<StoreDefinition<unknown>, 'name' | 'version'>[],
+  contents: readonly StoreContent[],
+): void {
+  defs.forEach((def, i) => {
+    const stored = contents[i]!.version;
+    if (stored !== undefined && stored > def.version)
+      throw new StoreVersionError(def.name, stored, def.version);
+  });
+}
+
+function parseSingle<T>(def: SingleStoreDefinition<T>, raw: unknown): T {
+  if (raw === undefined) return def.defaults();
+  const parsed = def.schema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  log.warn(`store "${def.name}" 값 형식이 맞지 않아 기본값을 씁니다`, parsed.error.issues);
+  return def.defaults();
+}
+
+/** single store 둘의 손잡이. 등록 여부는 부르는 쪽(Storage)이 확인한다. */
+export function storePair<A, B>(
+  a: SingleStoreDefinition<A>,
+  b: SingleStoreDefinition<B>,
+  backend: StorageBackend,
+  channel: StoreChannel,
+  queue: StoreQueue,
+): StorePair<A, B> {
+  const names = [a.name, b.name];
+  const parse = (contents: readonly StoreContent[]): [A, B] => {
+    assertKnownVersions([a, b], contents);
+    const [x, y] = contents.map(({ entries }) => entries.find(([k]) => k === SINGLE_KEY)?.[1]);
+    return [parseSingle(a, x), parseSingle(b, y)];
+  };
+  return {
+    // 따로 읽으면 그 사이 다른 탭이 둘을 바꿔, 앞의 것과 뒤의 것이 섞인다
+    get: () => queue.after(names, async () => parse(await backend.readMany(names))),
+    update: (fn) =>
+      queue.exclusive(names, async () => {
+        let next!: [A, B];
+        await backend.updateMany(names, (now) => {
+          next = fn(...parse(now));
+          return [
+            { store: a.name, entries: [[SINGLE_KEY, a.schema.parse(next[0])]], version: a.version },
+            { store: b.name, entries: [[SINGLE_KEY, b.schema.parse(next[1])]], version: b.version },
+          ];
+        });
+        for (const n of names) channel.emit(n);
+        return next;
+      }),
+  };
+}
+
 /** 값 하나짜리 store를 읽고 쓰는 손잡이. 등록 여부는 부르는 쪽(Storage)이 확인한다. */
 export function singleStore<T>(
   def: SingleStoreDefinition<T>,
@@ -96,14 +159,7 @@ export function singleStore<T>(
   channel: StoreChannel,
   queue: StoreQueue,
 ): SingleStore<T> {
-  const read = async (): Promise<T> => {
-    const raw = await backend.get(def.name, SINGLE_KEY);
-    if (raw === undefined) return def.defaults();
-    const parsed = def.schema.safeParse(raw);
-    if (parsed.success) return parsed.data;
-    log.warn(`store "${def.name}" 값 형식이 맞지 않아 기본값을 씁니다`, parsed.error.issues);
-    return def.defaults();
-  };
+  const read = async () => parseSingle(def, await backend.get(def.name, SINGLE_KEY));
   /** 검증을 마친 값을 쓴다(줄 안에서만 부른다) */
   const write = async (valid: T) => {
     await backend.put(def.name, SINGLE_KEY, valid);

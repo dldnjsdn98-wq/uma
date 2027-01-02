@@ -91,6 +91,8 @@ export type TrainingEntryBody =
       skillPt: number | null;
       /** 스킬 Pt만 스킬 화면에서 읽어 고친 것이다(스킬을 산 뒤 B13, 들어오기 전에 오름 D503) */
       learnedPt?: true;
+      /** 스킬 Pt를 읽은 시각. 그 뒤로 가려져 앞의 값을 그대로 둔 때만 있다(없으면 기록의 시각) */
+      ptAt?: number;
       /** 이 화면에서 읽은 스킬 Pt와 그 확인 수. 살 때마다 그 앞의 것을 남긴다: 데뷔 전의 턴은 오른 값으로 짐작한다 */
       unspent?: readonly { skillPt: number | null; agree?: number }[];
       moodText: string | null;
@@ -317,8 +319,19 @@ export interface TrainingState {
   aptitudes: AptitudeEdits;
   /** 육성 목적. 사용자가 정하지 않았으면 null */
   purpose: TrainingPurpose | null;
+  /** 스킬 id → 스킬 획득 화면의 줄. 읽은 것이 없으면 없음. 힌트 표와 달리 Lv0도 들어 있다 */
+  shown?: Record<string, ShownSkill>;
   /** 이 기록에서 첫 턴을 읽기 전에 시작 화면을 보았음(`joinedAt`) */
   startSeen?: true;
+}
+
+/** 스킬 획득 화면에서 확실히 읽은, 아직 배우지 않은 줄(B19) */
+export interface ShownSkill {
+  /** 화면의 힌트 Lv. 0 = 힌트 없이 살 수 있음 */
+  hintLv: number;
+  /** 화면의 필요 Pt(하위 단계 포함). 못 읽었으면 null */
+  cost: number | null;
+  at: number;
 }
 
 export interface AcquiredState {

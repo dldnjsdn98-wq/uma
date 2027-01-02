@@ -27,6 +27,17 @@ export interface PersistedValue<T> {
   reload(): Promise<void>;
 }
 
+/** 시그널로 보일 값의 저장소 쪽 */
+interface Source<T> {
+  /** 바뀌면 다시 읽을 store들. 모두 등록돼야 읽는다 */
+  names: readonly string[];
+  defaults(): T;
+  get(): Promise<T>;
+  set(next: T): Promise<void>;
+  /** 저장된 값에서 고쳐 쓰고, 쓴 값을 돌려준다 */
+  update(fn: (saved: T) => T): Promise<T>;
+}
+
 const cache = new WeakMap<SingleStoreDefinition<unknown>, PersistedValue<unknown>>();
 
 /**
@@ -37,7 +48,43 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
   const hit = cache.get(def as SingleStoreDefinition<unknown>);
   if (hit) return hit as PersistedValue<T>;
 
-  const value = signal<T>(def.defaults());
+  const api = fromSource<T>({
+    names: [def.name],
+    defaults: def.defaults,
+    get: () => getStorage().single(def).get(),
+    set: (next) => getStorage().single(def).set(next),
+    update: (fn) => getStorage().single(def).update(fn),
+  });
+  cache.set(def as SingleStoreDefinition<unknown>, api as PersistedValue<unknown>);
+  return api;
+}
+
+/**
+ * single store 둘을 합친 값 하나를 시그널로 쓴다. 둘은 늘 한 트랜잭션으로 함께 저장된다. 앞 버전의 탭이 다시 저장해도 지워지면
+ * 안 되는 칸을 다른 store로 뗄 때 쓴다(B19). 부를 때마다 새로 만들므로 모듈에 하나만 둔다
+ */
+export function persistedPair<A, B, T>(
+  a: SingleStoreDefinition<A>,
+  b: SingleStoreDefinition<B>,
+  { join, split }: { join(a: A, b: B): T; split(value: T): [A, B] },
+): PersistedValue<T> {
+  const pair = () => getStorage().pair(a, b);
+  return fromSource<T>({
+    names: [a.name, b.name],
+    defaults: () => join(a.defaults(), b.defaults()),
+    get: async () => join(...(await pair().get())),
+    set: async (next) => void (await pair().update(() => split(next))),
+    async update(fn) {
+      let written!: T;
+      await pair().update((x, y) => split((written = fn(join(x, y)))));
+      return written;
+    },
+  });
+}
+
+function fromSource<T>(source: Source<T>): PersistedValue<T> {
+  const { names } = source;
+  const value = signal<T>(source.defaults());
   /** 저장소에 있다고 마지막으로 확인한 값. 화면의 값은 아직 저장되지 않았을 수 있다 */
   let stored = value.value;
   const loaded = signal(false);
@@ -45,7 +92,7 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
 
   const reload = async () => {
     const v = ++version;
-    const data = await getStorage().single(def).get();
+    const data = await source.get();
     if (v !== version) return; // 더 나중 요청이 있었음
     stored = data;
     batch(() => {
@@ -54,13 +101,16 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
     });
   };
 
-  const safeReload = () => reload().catch((e) => log.error(`store "${def.name}" 불러오기 실패`, e));
+  const safeReload = () =>
+    reload().catch((e) => log.error(`store "${names.join(', ')}" 불러오기 실패`, e));
   onRuntimeReady((ctx) => {
     // 등록(startFeatures) 전이면 등록될 때 알림을 받아 읽는다.
-    ctx.storage.subscribe(def.name, () => {
-      if (ctx.storage.isRegistered(def.name)) void safeReload();
-    });
-    if (ctx.storage.isRegistered(def.name)) void safeReload();
+    const ready = () => names.every((n) => ctx.storage.isRegistered(n));
+    for (const n of names)
+      ctx.storage.subscribe(n, () => {
+        if (ready()) void safeReload();
+      });
+    if (ready()) void safeReload();
   });
 
   /** 화면을 next로 먼저 바꾸고 write로 저장한다. write는 실제로 저장한 값을 돌려준다 */
@@ -82,27 +132,21 @@ export function persisted<T>(def: SingleStoreDefinition<T>): PersistedValue<T> {
     }
   };
 
-  const api: PersistedValue<T> = {
+  return {
     value,
     loaded,
     set: (next) =>
       save(next, async () => {
-        await getStorage().single(def).set(next);
+        await source.set(next);
         return next;
       }),
     async update(fn) {
       const seen = value.value;
       const next = fn(seen);
-      await save(next, () =>
-        getStorage()
-          .single(def)
-          .update((saved) => (sameValue(saved, seen) ? next : fn(saved))),
-      );
+      await save(next, () => source.update((saved) => (sameValue(saved, seen) ? next : fn(saved))));
     },
     reload,
   };
-  cache.set(def as SingleStoreDefinition<unknown>, api as PersistedValue<unknown>);
-  return api;
 }
 
 /** keyed store 핸들(실행 환경 준비 뒤에 부른다). */

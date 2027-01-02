@@ -5,17 +5,20 @@ import { migrateValue, StoreVersionError } from './define.ts';
 import { MEDIA_STORES } from './media-stores.ts';
 import { prepareDump, type PreparedRestore, type StoreDump } from './restore.ts';
 import {
+  assertKnownVersions,
   createStoreChannel,
   createStoreQueue,
   keyedStore,
   singleStore,
+  storePair,
   type KeyedStore,
   type SingleStore,
+  type StorePair,
   type StoreListener,
 } from './store-handle.ts';
 
 export type { PreparedRestore, StoreDump } from './restore.ts';
-export type { KeyedStore, SingleStore, StoreListener } from './store-handle.ts';
+export type { KeyedStore, SingleStore, StoreListener, StorePair } from './store-handle.ts';
 
 const log = createLogger('storage');
 
@@ -31,8 +34,12 @@ export interface Storage {
   isRegistered(name: string): boolean;
   single<T>(def: SingleStoreDefinition<T>): SingleStore<T>;
   keyed<T>(def: KeyedStoreDefinition<T>): KeyedStore<T>;
-  /** 백업용: store의 모든 항목(현재 버전) */
+  /** single store 둘을 함께 읽고 한 트랜잭션으로 쓴다. 앞 버전이 모르는 칸을 다른 store로 뗀 기능이 쓴다(B19) */
+  pair<A, B>(a: SingleStoreDefinition<A>, b: SingleStoreDefinition<B>): StorePair<A, B>;
+  /** 백업용: store의 모든 항목(현재 버전). 다른 탭이 더 새 버전으로 올렸으면 StoreVersionError */
   dump(def: StoreDefinition<unknown>): Promise<StoreDump>;
+  /** 여러 store를 같은 때의 내용으로 뜬다(받은 순서). 함께 저장하는 store는 따로 뜨면 사이의 쓰기로 섞인다 */
+  dumpMany(defs: readonly StoreDefinition<any>[]): Promise<StoreDump[]>; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** 백업 복원 1단계: 덤프를 마이그레이션·검증만 한다(쓰지 않음). 형식이 틀리면 예외. */
   prepareRestore(def: StoreDefinition<unknown>, dump: StoreDump): PreparedRestore;
   /** 백업 복원 2단계: 준비한 값으로 store를 교체한다. */
@@ -41,8 +48,11 @@ export interface Storage {
   commitRestoreMany(prepared: readonly PreparedRestore[]): Promise<void>;
   /** 등록된 모든 store와 사진의 지금 내용을 뜬다. 백업 가져오기 전에 쓴다. */
   snapshot(): Promise<StorageSnapshot>;
-  /** snapshot으로 되돌린다(한 트랜잭션). */
-  restoreSnapshot(snapshot: StorageSnapshot): Promise<void>;
+  /**
+   * snapshot으로 되돌린다(한 트랜잭션). 그 뒤에 다른 탭이 더 새 버전으로 올린 store는 옛 형식으로 덮지 않고 그대로 두며,
+   * 그 이름들을 돌려준다
+   */
+  restoreSnapshot(snapshot: StorageSnapshot): Promise<string[]>;
   /** prepareRestore + commitRestore. 형식이 틀리면 이 store는 바꾸지 않는다. */
   restore(def: StoreDefinition<unknown>, dump: StoreDump): Promise<void>;
   /** 이 Storage로 store를 바꿀 때 알림(같은 탭의 다른 화면과 맞추는 용도). 다른 탭의 변경은 알리지 않는다 */
@@ -86,16 +96,6 @@ export function createStorage(backend: StorageBackend): Storage {
       );
   };
 
-  /** 여러 store를 한 트랜잭션으로 바꾼다. 먼저 부른 쓰기가 끝난 뒤에 돌아 바꾼 내용이 덮이지 않게 한다. */
-  const replace = (items: readonly StoreReplacement[]) =>
-    queue.exclusive(
-      items.map((i) => i.store),
-      async () => {
-        await backend.replaceMany(items);
-        for (const { store } of items) emit(store);
-      },
-    );
-
   const storage: Storage = {
     backend,
     async register(list) {
@@ -122,18 +122,32 @@ export function createStorage(backend: StorageBackend): Storage {
       return keyedStore(def, backend, channel, queue);
     },
 
+    pair<A, B>(a: SingleStoreDefinition<A>, b: SingleStoreDefinition<B>): StorePair<A, B> {
+      ensure(a as StoreDefinition<unknown>);
+      ensure(b as StoreDefinition<unknown>);
+      return storePair(a, b, backend, channel, queue);
+    },
+
     async dump(def) {
-      ensure(def);
-      // 형식이 깨진 항목은 백업에 넣지 않는다(복원할 때 백업 전체가 거부되지 않게)
-      const entries: [string, unknown][] = [];
-      let dropped = 0;
-      for (const [k, v] of await queue.after([def.name], () => backend.entries(def.name))) {
-        if (def.schema.safeParse(v).success) entries.push([k, v]);
-        else dropped += 1;
-      }
-      if (dropped)
-        log.warn(`store "${def.name}" 형식이 깨진 항목 ${dropped}개를 백업에서 뺐습니다`);
-      return { version: def.version, entries };
+      return (await storage.dumpMany([def]))[0]!;
+    },
+
+    async dumpMany(list) {
+      for (const def of list) ensure(def);
+      const names = list.map((def) => def.name);
+      const contents = await queue.after(names, () => backend.readMany(names));
+      assertKnownVersions(list, contents);
+      return list.map((def, i) => {
+        const all = contents[i]!.entries;
+        // 형식이 깨진 항목은 백업에 넣지 않는다(복원할 때 백업 전체가 거부되지 않게)
+        const entries = all.flatMap(([k, v]): [string, unknown][] =>
+          def.schema.safeParse(v).success ? [[k, v]] : [],
+        );
+        const dropped = all.length - entries.length;
+        if (dropped)
+          log.warn(`store "${def.name}" 형식이 깨진 항목 ${dropped}개를 백업에서 뺐습니다`);
+        return { version: def.version, entries };
+      });
     },
 
     prepareRestore(def, dump) {
@@ -147,29 +161,51 @@ export function createStorage(backend: StorageBackend): Storage {
 
     async commitRestoreMany(list) {
       for (const p of list) ensure(p.def);
-      await replace(
-        list.map(({ def, entries }) => ({ store: def.name, entries, version: def.version })),
-      );
+      const names = list.map(({ def }) => def.name);
+      await queue.exclusive(names, async () => {
+        await backend.updateMany(names, (now) => {
+          assertKnownVersions(
+            list.map(({ def }) => def),
+            now,
+          );
+          return list.map(({ def, entries }) => ({
+            store: def.name,
+            entries,
+            version: def.version,
+          }));
+        });
+        names.forEach(emit);
+      });
     },
 
     async snapshot() {
       // 사진 store는 사진을 처음 쓸 때 등록된다. 그 전이면 스냅샷에서 빠져 되돌릴 수 없으므로 먼저 등록한다
       await storage.register([...MEDIA_STORES]);
       return queue.after([...defs.keys()], async () => {
-        const items: StoreReplacement[] = [];
-        for (const def of defs.values()) {
-          items.push({
-            store: def.name,
-            entries: await backend.entries(def.name),
-            version: (await backend.getVersion(def.name)) ?? def.version,
-          });
-        }
-        return { items };
+        const contents = await backend.readMany([...defs.keys()]);
+        return {
+          items: contents.map((c): StoreReplacement => ({
+            ...c,
+            version: c.version ?? defs.get(c.store)!.version,
+          })),
+        };
       });
     },
 
     async restoreSnapshot(snapshot) {
-      await replace(snapshot.items);
+      // 먼저 부른 쓰기가 끝난 뒤에 돌아 되돌린 내용이 덮이지 않게 한다
+      const names = snapshot.items.map((i) => i.store);
+      return queue.exclusive(names, async () => {
+        let kept: string[] = [];
+        await backend.updateMany(names, (now) => {
+          const isNewer = ({ version }: StoreReplacement, i: number) =>
+            (now[i]!.version ?? version) > version;
+          kept = snapshot.items.filter(isNewer).map((i) => i.store);
+          return snapshot.items.filter((item, i) => !isNewer(item, i));
+        });
+        names.filter((n) => !kept.includes(n)).forEach(emit);
+        return kept;
+      });
     },
 
     async restore(def, dump) {

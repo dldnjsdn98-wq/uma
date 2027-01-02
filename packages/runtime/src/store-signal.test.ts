@@ -281,3 +281,47 @@ describe('persisted: 저장이 실패했을 때(D455)', () => {
     expect(await saved()).toEqual({ mode: 'dark', size: 7 });
   });
 });
+
+describe('persistedPair', () => {
+  const more = defineStore<{ note?: string | undefined }>({
+    name: 'test.more',
+    version: 1,
+    schema: z.object({ note: z.string().optional() }),
+    defaults: () => ({}),
+  });
+  const open = async () => {
+    const storage = createStorage(backend);
+    runtime.initRuntime({ storage, platform });
+    const store = runtime.persistedPair(def, more, {
+      join: (a, b) => ({ ...a, ...b }),
+      split: ({ note, ...a }) => [a, note === undefined ? {} : { note }],
+    });
+    await storage.register([def]);
+    expect(store.loaded.value).toBe(false); // 둘 다 등록돼야 읽는다
+    await storage.register([more]);
+    await vi.waitFor(() => expect(store.loaded.value).toBe(true));
+    return { storage, store };
+  };
+
+  it('합친 값으로 고치고, 한쪽만 아는 탭이 다시 저장해도 다른 쪽은 남는다', async () => {
+    const { storage, store } = await open();
+    await store.update((s) => ({ ...s, size: 2, note: '더한 칸' }));
+    expect(await saved()).toEqual({ mode: 'system', size: 2 });
+    expect(await storage.single(more).get()).toEqual({ note: '더한 칸' });
+    await (await otherTab()).update((s) => ({ ...s, size: 3 }));
+    // 화면은 아직 모르지만, 저장된 값에서 다시 고친다
+    await store.update((s) => ({ ...s, mode: 'dark' }));
+    expect(store.value.value).toEqual({ mode: 'dark', size: 3, note: '더한 칸' });
+    expect(await saved()).toEqual({ mode: 'dark', size: 3 });
+  });
+
+  it('저장하지 못하면 둘 다 저장된 값으로 돌아간다', async () => {
+    const { store } = await open();
+    await store.set({ mode: 'a', size: 1, note: '처음' });
+    vi.spyOn(backend, 'updateMany').mockRejectedValueOnce(new Error('가득 참'));
+    await expect(store.update((s) => ({ ...s, size: 9, note: '나중' }))).rejects.toThrow('가득 참');
+    expect(store.value.value).toEqual({ mode: 'a', size: 1, note: '처음' });
+    await store.reload();
+    expect(store.value.value).toEqual({ mode: 'a', size: 1, note: '처음' });
+  });
+});

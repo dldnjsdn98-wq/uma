@@ -30,6 +30,7 @@ import {
   type FactorRead,
   type HintState,
   type SeenEvent,
+  type ShownSkill,
   type TrainingContext,
   type TrainingDeck,
   type AptitudeEdits,
@@ -100,6 +101,8 @@ interface Replay {
   rows: Map<string, boolean>;
   /** 스킬 화면에서 어느 스킬인지 정한 줄의 이름. 같은 이름을 못 맞춘 줄은 알릴 것이 없다(D211) */
   placed: Set<string>;
+  /** 스킬 화면에서 확실히 읽은, 배우지 않은 줄 */
+  shown: Map<string, ShownSkill>;
   /** 그때의 상태 할인(모르면 null) */
   discountAt: (at: number) => number | null;
 }
@@ -538,10 +541,13 @@ function applySkillSeen(r: Replay, e: EntryOf<'skill-seen'>): void {
   if (sure && found?.instead && r.rows.get(found.instead) === false) {
     r.hints.delete(found.instead);
     r.rows.delete(found.instead);
+    r.shown.delete(found.instead);
   }
   const h = hintOf(r, id);
   h.hintLv = hintLv;
   h.uncertain = !sure;
+  if (sure && !e.acquired && e.at >= (r.shown.get(id)?.at ?? 0))
+    r.shown.set(id, { hintLv, cost: e.cost, at: e.at });
   if (!sure && !known) r.rows.set(id, false);
   // 사용자가 골랐거나, 비용으로 확인했거나, 다른 데서도 받은 힌트이면 이름만으로 정한 것이 아니다
   if (sure) {
@@ -558,7 +564,9 @@ function setHint(r: Replay, e: EntryOf<'set-hint'>): void {
   h.manual = true;
   h.uncertain = false;
   // 0으로 내리면 잘못 읽은 힌트다: 이벤트 결과의 근거로도 쓰지 않는다
-  if (h.hintLv === 0) for (const got of r.got.values()) got.delete(e.skillId);
+  if (h.hintLv > 0) return;
+  for (const got of r.got.values()) got.delete(e.skillId);
+  r.shown.delete(e.skillId);
 }
 
 /** 기록 → 상태(처음부터 다시 접기) */
@@ -588,6 +596,7 @@ export function replay(
     lines: new Map(),
     rows: new Map(),
     placed: new Set(),
+    shown: new Map(),
     // 사용자가 무시했거나 다른 스킬이라고 한 줄은 근거가 아니다
     discountAt: statusDiscounts(
       log.filter((e) => !rejected.has(e.key) && !reassigned.has(e.key)),
@@ -702,6 +711,7 @@ export function replay(
     entries: raceEntries,
     aptitudes: aptitudes && aptitudes.trainee === r.deck.trainee ? aptitudes.edits : {},
     purpose,
+    ...(r.shown.size ? { shown: Object.fromEntries(r.shown) } : {}),
     ...(startSeen ? { startSeen } : {}),
   };
 }

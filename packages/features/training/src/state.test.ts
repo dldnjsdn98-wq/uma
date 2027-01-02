@@ -1,6 +1,6 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Platform } from '@uma/platform';
-import { getPlatform, initRuntime, intents } from '@uma/runtime';
+import { getPlatform, getStorage, initRuntime, intents } from '@uma/runtime';
 import { createMemoryBackend, createStorage, exportBackup, importBackup } from '@uma/storage';
 import type { FeatureModule } from '@uma/schema';
 import type * as ShellNs from '@uma/feature-shell/selectors';
@@ -179,7 +179,7 @@ describe('세션 기록', () => {
     expect(await S.sendToBudget(false)).toBe(0);
     S.setAcquired('200762', null);
     off();
-    expect(got).toEqual([
+    expect(got).toMatchObject([
       { hints: [{ skillId: '200762', hintLv: 2 }], mode: 'merge', open: false, points: 120 },
       { hints: [], owned: ['200762'], mode: 'merge', open: false, points: 120 },
     ]);
@@ -3570,5 +3570,136 @@ describe('다시 연결했을 때 다른 육성을 옛 기록에 섞지 않는�
     await S.openSession(first);
     expect(S.activeLog.value.some((e) => e.kind === 'reject')).toBe(true);
     S.stopLive();
+  });
+});
+
+describe('구입장이 읽는 스냅숏(B19)', () => {
+  const hud = (skillPt: number, at: number) =>
+    S.append(
+      {
+        kind: 'hud',
+        dateText: '클래식급 4월 전반',
+        turnsLeft: 12,
+        stats: [300, 200, 250, 150, 220],
+        skillPt,
+        moodText: null,
+        energy: 80,
+        agree: { stats: [2, 2, 2, 2, 2], skillPt: 2 },
+      },
+      'b19:h1',
+      at,
+    );
+  const ask = () => intents.send('training.getBudgetSnapshot', {});
+  let off = () => {};
+  beforeAll(async () => {
+    const data = await import('./data.ts');
+    // 이름을 맞추지 않는 시험이라 빈 사전이면 된다
+    data.tiers.value = { byId: () => undefined, lower: () => [], family: () => [] } as never;
+    data.skills.value = { byId: () => undefined, match: () => null } as never;
+    off = intents.register('training', {
+      'training.getBudgetSnapshot': feature.intents!['training.getBudgetSnapshot']!,
+    });
+  });
+  afterAll(async () => {
+    off();
+    const data = await import('./data.ts');
+    data.tiers.value = null;
+    data.skills.value = null;
+  });
+
+  it('내용이 바뀌면 revision이, 다른 기록을 열면 generation이 커진다', async () => {
+    await S.startSession({});
+    hud(305, 1000);
+    const a = await ask();
+    expect(a).toMatchObject({
+      version: 1,
+      activeId: S.activeId.value,
+      ptState: 'confirmed',
+      points: 305,
+      observedAt: 1000,
+    });
+    expect(await ask()).toEqual(a);
+    hud(145, 2000);
+    const b = await ask();
+    expect(b).toMatchObject({ points: 145, generation: a.generation });
+    expect(b.revision).toBeGreaterThan(a.revision);
+    await S.startSession({});
+    const c = await ask();
+    expect(c.generation).toBeGreaterThan(b.generation);
+    expect(c).toMatchObject({ ptState: 'pending', points: null });
+    await S.closeSession();
+    expect(await ask()).toMatchObject({ activeId: null, ptState: 'unlinked', points: null });
+  });
+
+  it('배운 뒤 Pt를 다시 읽기 전에는 늦은 값이고, 구입장에도 보내지 않는다', async () => {
+    const got: { points?: number }[] = [];
+    const stop = intents.register('skill-budget', {
+      'skillBudget.importCandidates': async (p) => {
+        got.push(p);
+        return { added: 0, updated: 0, unknown: [] };
+      },
+    });
+    await S.startSession({});
+    hud(0, 1000);
+    // 힌트 없이 Pt만 있어도 보낸다. 0도 값이다
+    await S.sendToBudget(false);
+    const from = () =>
+      ask().then(({ activeId, generation, revision }) => ({ activeId, generation, revision }));
+    expect(got).toEqual([{ hints: [], mode: 'merge', open: false, points: 0, from: await from() }]);
+    hud(305, 2000);
+    S.append(
+      { kind: 'skill-seen', name: '외장 탱크', hintLv: null, cost: null, acquired: true },
+      'b19:learned1:0',
+      3000,
+    );
+    expect(await ask()).toMatchObject({ ptState: 'stale', points: 305 });
+    // 보낼 힌트가 없어도 구입장이 지금 육성으로 바꿔 보게 한다
+    await S.sendToBudget(false);
+    expect(got[1]).toEqual({ hints: [], mode: 'merge', open: false, from: await from() });
+    stop();
+  });
+
+  it('배운 직후 앱을 다시 켜도 늦은 값이고, 새로 읽으면 지금 값이다', async () => {
+    const { sessionsStore } = await import('./store.ts');
+    const log = [
+      {
+        kind: 'hud',
+        dateText: '클래식급 4월 전반',
+        turnsLeft: 12,
+        stats: [300, 200, 250, 150, 220],
+        skillPt: 305,
+        moodText: null,
+        energy: 80,
+        agree: { stats: [2, 2, 2, 2, 2], skillPt: 2 },
+        key: 'b19:h1',
+        seq: 1,
+        at: 1000,
+      },
+      {
+        kind: 'skill-seen',
+        name: '외장 탱크',
+        hintLv: null,
+        cost: null,
+        acquired: true,
+        key: 'b19:learned1:0',
+        seq: 2,
+        at: 3000,
+      },
+    ] as never;
+    // 이 모듈이 본 적 없는 기록을 여는 것은 앱을 다시 켠 것과 같다
+    await getStorage()
+      .keyed(sessionsStore)
+      .put('trn-restart', {
+        id: 'trn-restart',
+        createdAt: '2027-01-02T00:00:00.000Z',
+        updatedAt: '2027-01-02T00:00:00.000Z',
+        log,
+        summary: { trainee: null, supports: [], lastTurn: 31, stats: [], hints: 0, ended: false },
+      });
+    await S.openSession('trn-restart');
+    expect(S.ptSpent.value).toBe(true);
+    expect(await ask()).toMatchObject({ ptState: 'stale', points: 305 });
+    hud(145, 4000);
+    expect(await ask()).toMatchObject({ ptState: 'confirmed', points: 145 });
   });
 });

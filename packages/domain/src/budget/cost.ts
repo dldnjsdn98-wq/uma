@@ -56,7 +56,8 @@ export function purchaseCost(
   return total;
 }
 
-export type CostStatus = 'unknown' | 'hint-only' | 'match' | 'mismatch';
+/** screen-only = 자료에 기본 비용이 없어 화면 비용을 그대로 씀 */
+export type CostStatus = 'unknown' | 'hint-only' | 'match' | 'mismatch' | 'screen-only';
 
 /** 화면 비용과 힌트 계산 비용 대조 */
 export function costCheck(
