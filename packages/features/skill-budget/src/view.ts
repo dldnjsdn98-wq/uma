@@ -209,9 +209,10 @@ export function headline(
     }
     if (e.code !== 'required-over') return { title: m.headline.fix };
     const items = relaxed?.result.items ?? [];
-    if (relaxed?.kind === 'soft' && items.length) return buy(relaxed.result);
+    if (relaxed?.kind === 'soft' && items.length)
+      return { ...buy(relaxed.result), ...(e.unsure ? { note: m.headline.unsure } : {}) };
     return {
-      title: m.headline.over(e.short),
+      title: e.unsure ? m.headline.maybeOver(e.short) : m.headline.over(e.short),
       ...(items.length ? { note: m.headline.partial(items.length, relaxed!.result.cost) } : {}),
     };
   }

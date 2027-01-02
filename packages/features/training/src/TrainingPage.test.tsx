@@ -10,6 +10,7 @@ import type { TrainingEvent, TrainingEventsFile } from '@uma/schema/data';
 import type { CaptureSourceInfo } from '@uma/capture';
 import type { Platform } from '@uma/platform';
 import type { ComponentType } from 'preact';
+import type { Signal } from '@preact/signals';
 import type * as ImportNs from '@uma/feature-import/selectors';
 import type * as CaptureNs from '@uma/capture';
 import type * as StateNs from './state.ts';
@@ -792,6 +793,43 @@ describe('육성 도우미 화면', () => {
     expect(await screen.findByText(m.load.base)).toBeTruthy();
     fireEvent.click(btn(m.load.retry));
     await waitFor(() => expect(screen.queryByText(m.load.base)).toBeNull());
+  });
+
+  it('추천 구입은 지금 육성의 것만 보이고, 힌트가 없어도 받을 수 있다(B19 1차 검수)', async () => {
+    const { intents } = await import('@uma/runtime');
+    const { budgetPlan } = await import('@uma/feature-skill-budget/selectors');
+    const plan = budgetPlan as unknown as Signal<unknown>;
+    const off = intents.register('test', {
+      'skillBudget.importCandidates': async () => ({ added: 0, updated: 0, unknown: [] }),
+    });
+    plan.value = {
+      runId: S.activeId.value,
+      points: 1340,
+      pointsState: 'confirmed',
+      error: null,
+      relaxed: null,
+      picks: [{ skillId: '200762', name: '외장 탱크', cost: 126, why: 'value' }],
+      cost: 126,
+      remaining: 1214,
+      balanceMet: true,
+    };
+    show();
+    expect(screen.getByText(m.hints.planPoints(126, 1214))).toBeTruthy();
+    // 산 뒤로 Pt를 다시 읽지 못했으면 남는 Pt를 말하지 않는다
+    S.append(
+      { kind: 'skill-seen', name: '외장 탱크', hintLv: null, cost: null, acquired: true },
+      'c1:learned1:0',
+    );
+    await waitFor(() => expect(screen.queryByText(m.hints.planPoints(126, 1214))).toBeNull());
+    expect(screen.getByText(m.hints.planOld)).toBeTruthy();
+    // 다른 육성: 힌트는 없고 Pt만 있다
+    await S.startSession({});
+    S.append(hud('클래식급 4월 전반', [300, 200, 250, 150, 220], 90), 'b1');
+    await waitFor(() => expect(screen.queryByText(m.hints.planTitle)).toBeNull());
+    expect(btn(m.hints.plan)).toBeTruthy();
+    expect(btn(m.hints.budget)).toBeTruthy();
+    plan.value = null;
+    off();
   });
 
   it('보내기에 실패하면 무엇이 안 됐는지 알린다(D5)', async () => {

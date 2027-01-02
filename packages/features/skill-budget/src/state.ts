@@ -5,14 +5,17 @@ import { computed } from '@preact/signals';
 import { planBudget, runnerEvolutionBases, type BudgetPlan } from '@uma/domain/budget';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { persisted } from '@uma/runtime';
+import { persistedPair } from '@uma/runtime';
 import { budgetData, budgetGuides, requestGuides } from './data.ts';
-import { liveRun } from './live-run.ts';
+import { liveRun, opening } from './live-run.ts';
 import { runnerTriggers, withRunnerTriggers } from './model.ts';
-import { budgetStore } from './store.ts';
+import { budgetStore, budgetSyncStore, joinState, splitState } from './store.ts';
 import { effectiveDiscount, pointsInfo } from './sync-model.ts';
 
-export const budgetState = persisted(budgetStore);
+export const budgetState = persistedPair(budgetStore, budgetSyncStore, {
+  join: joinState,
+  split: splitState,
+});
 
 /** 현재 목표에 맞는 공략 값(공략이 없거나 아직 불러오지 않았으면 null) */
 export const guideTargets = computed<GuideTargets | null>(() => {
@@ -54,7 +57,9 @@ export const budgetRows = computed(() =>
 );
 
 /** 보유 Pt와, 그 값을 어디까지 믿을 수 있는지 */
-export const budgetPoints = computed(() => pointsInfo(budgetState.value.value, liveRun.value));
+export const budgetPoints = computed(() =>
+  pointsInfo(budgetState.value.value, liveRun.value, opening.value),
+);
 
 /** 현재 행·보유 Pt·목표로 계산한 추천(데이터가 없으면 null). 입력이 바뀌면 다시 계산된다 */
 export const currentPlan = computed<BudgetPlan | null>(() => {

@@ -10,13 +10,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type * as DataNs from '@uma/data';
 import type { Platform } from '@uma/platform';
 import { initRuntime, intents } from '@uma/runtime';
-import type { FeaturePageProps, TrainingBudgetSnapshot } from '@uma/schema';
+import type { FeaturePageProps, IntentPayload, TrainingBudgetSnapshot } from '@uma/schema';
 import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
-import { createMemoryBackend, createStorage } from '@uma/storage';
+import { createMemoryBackend, createStorage, defineStore, type SingleStore } from '@uma/storage';
 import * as ui from '@uma/ui';
 import { m } from './messages.ts';
 import type * as StateNs from './state.ts';
-import { budgetStore, type BudgetState, type StoredRow } from './store.ts';
+import { budgetStore, type BudgetBase, type BudgetState, type StoredRow } from './store.ts';
+import { V1_STATE, type V1State } from './v1-schema.fixture.ts';
 
 const h = vi.hoisted(() => ({ failLoads: 0, loads: 0, guides: 0 }));
 
@@ -150,10 +151,9 @@ let toasts: ReturnType<typeof spyToasts>;
 
 let S: typeof StateNs;
 /** 같은 저장소를 쓰는 다른 탭의 구입장 */
-let otherTab: () => Promise<{
-  get(): Promise<BudgetState>;
-  set(next: BudgetState): Promise<void>;
-}>;
+let otherTab: () => Promise<SingleStore<BudgetBase>>;
+/** B19 앞 버전의 탭: 그때의 형식으로 읽고 쓴다 */
+let oldTab: () => Promise<SingleStore<V1State>>;
 let goal: { profile: Signal<GoalProfile | null>; status: Signal<string> };
 let Page: ComponentType<FeaturePageProps>;
 const show = () => render(<Page {...({} as FeaturePageProps)} />);
@@ -229,6 +229,17 @@ beforeAll(async () => {
     const other = createStorage(backend);
     await other.register(feature.storage!);
     return other.single(budgetStore);
+  };
+  oldTab = async () => {
+    const def = defineStore<V1State>({
+      name: 'skill-budget.state',
+      version: 1,
+      schema: V1_STATE,
+      defaults: () => ({ points: 0, discount: 0, balance: true, rows: [] }),
+    });
+    const other = createStorage(backend);
+    await other.register([def]);
+    return other.single(def);
   };
   const selectors = await import('@uma/feature-goal/selectors');
   goal = {
@@ -769,5 +780,139 @@ describe('육성 연동(B19)', () => {
     back();
     await waitFor(() => expect(points().value).toBe('480'));
     expect(S.budgetState.value.value.rows).toMatchObject([{ skillId: '101', hintLv: 4 }]);
+  });
+});
+
+describe('육성 연동 1차 검수', () => {
+  const base: TrainingBudgetSnapshot = {
+    version: 1,
+    activeId: 'run-1',
+    generation: 100,
+    revision: 1,
+    turn: 31,
+    observedAt: Date.UTC(2027, 0, 2, 12, 5),
+    ptState: 'confirmed',
+    points: 500,
+    candidatesState: 'ready',
+    hints: [
+      { skillId: '101', hintLv: 1, screenCost: null },
+      { skillId: '102', hintLv: 0, screenCost: 160 },
+    ],
+    owned: [],
+    discount: null,
+  };
+  let now = base;
+  let gen = base.generation;
+  let off = () => {};
+  const say = (o: Partial<TrainingBudgetSnapshot>) =>
+    (now = { ...now, revision: now.revision + 1, ...o });
+  const stamp = ({ activeId, generation, revision } = now) => ({
+    activeId: activeId!,
+    generation,
+    revision,
+  });
+  const send = async (o: Partial<IntentPayload<'skillBudget.importCandidates'>>) => {
+    const { handleImport } = await import('./actions.ts');
+    return handleImport({ hints: [], open: false, ...o });
+  };
+  const ids = () => S.budgetState.value.value.rows.map((r) => r.skillId);
+  beforeEach(async () => {
+    // 시험마다 앞 시험의 어느 답보다 새것이어야 한다
+    now = { ...base, generation: (gen += 10) };
+    off = intents.register('training', { 'training.getBudgetSnapshot': async () => now });
+    await setState({ points: 0, rows: [] });
+  });
+  afterEach(() => off());
+
+  it('지운 후보는 [추천 받기]로도 돌아오지 않는다', async () => {
+    const hints = now.hints.map(({ skillId, hintLv }) => ({ skillId, hintLv }));
+    await send({ hints, from: stamp() });
+    expect(ids()).toEqual(['101', '102']);
+    const { removeRow } = await import('./model.ts');
+    await S.budgetState.update((s) => removeRow(s, s.rows[1]!.key));
+    await send({ hints, from: stamp() });
+    await send({ hints });
+    expect(ids()).toEqual(['101']);
+  });
+
+  it('보낸 뒤에 육성이나 내용이 바뀌었으면 보낸 것을 통째로 버리고 지금 값만 쓴다', async () => {
+    const old = { hints: [{ skillId: '104', hintLv: 3 }], points: 999, from: stamp() };
+    say({ activeId: 'run-2', generation: now.generation + 1, points: 70, hints: [] });
+    expect(await send(old)).toEqual({ added: 0, updated: 0, unknown: [] });
+    expect(ids()).toEqual([]);
+    expect(S.budgetState.value.value).toMatchObject({ points: 70, link: { activeId: 'run-2' } });
+    // 같은 육성의 앞 내용도 같다
+    const before = { ...old, from: stamp() };
+    say({ points: 60 });
+    await send(before);
+    expect(ids()).toEqual([]);
+    expect(S.budgetState.value.value.points).toBe(60);
+  });
+
+  it('스냅숏이 늦게 온 것이어서 버렸으면 함께 온 후보도 버린다', async () => {
+    const late = now;
+    say({ activeId: 'run-2', generation: now.generation + 1, points: 70, hints: [] });
+    await send({});
+    now = late;
+    await send({ hints: [{ skillId: '104', hintLv: 3 }], points: 999 });
+    expect(ids()).toEqual([]);
+    expect(S.budgetState.value.value).toMatchObject({ points: 70, link: { activeId: 'run-2' } });
+  });
+
+  it('앱을 켠 직후 기록을 여는 중이면 앞서 저장한 값을 보이지 않고 기다린다', async () => {
+    await ready();
+    const status = () => screen.getByTestId('spb-sync');
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.confirmed)).toBeTruthy());
+    say({ activeId: null, ptState: 'pending', points: null, hints: [] });
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.pending)).toBeTruthy());
+    expect(title()).toBe(m.headline.pending.replace('\n', ' '));
+    now = { ...base, generation: gen + 1 };
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.confirmed)).toBeTruthy());
+  });
+
+  it('앞 버전 탭이 다시 저장해도 연동·잠금·지운 후보·다른 육성의 계획이 남는다', async () => {
+    const { editRow, setPoints } = await import('./sync-model.ts');
+    const { removeRow } = await import('./model.ts');
+    await send({});
+    await S.budgetState.update((s) => editRow(s, s.rows[0]!.key, { hintLv: 4 }));
+    say({ activeId: 'run-2', generation: now.generation + 1, points: 70 });
+    await send({});
+    await S.budgetState.update((s) =>
+      setPoints(removeRow(editRow(s, s.rows[0]!.key, { hintLv: 5 }), s.rows[1]!.key), 300),
+    );
+    const before = S.budgetState.value.value;
+    expect(before).toMatchObject({ pointsLocked: true, removed: [{ skillId: '102' }] });
+    // 앞 버전이 아는 칸만 읽고 그대로 다시 쓴다
+    const tab = await oldTab();
+    await tab.update((s) => ({ ...s, balance: false }));
+    await S.budgetState.reload();
+    expect(S.budgetState.value.value).toEqual({ ...before, balance: false });
+    expect(S.budgetState.value.value.plans?.['run-1']?.rows[0]).toMatchObject({
+      hintLv: 4,
+      locked: ['hintLv'],
+    });
+    // 그 뒤에 맞춰도 잠금과 지운 것을 지킨다
+    say({ points: 80 });
+    await send({});
+    expect(S.budgetState.value.value).toMatchObject({ points: 300, rows: [{ hintLv: 5 }] });
+    expect(ids()).toEqual(['101']);
+  });
+
+  it('전체 백업을 거쳐도 그대로고, 앞 버전의 백업을 되살리면 연동이 비워진다', async () => {
+    const { removeRow } = await import('./model.ts');
+    const { backup } = (await import('./index.ts')).default;
+    await send({});
+    await S.budgetState.update((s) => removeRow(s, s.rows[1]!.key));
+    const before = S.budgetState.value.value;
+    const saved = structuredClone(await backup!.export());
+    await setState({ points: 5, rows: [] });
+    await backup!.import(saved);
+    await waitFor(() => expect(S.budgetState.value.value).toEqual(before));
+    const { 'skill-budget.state': state } = saved.data as Record<string, unknown>;
+    await backup!.import({ version: 1, data: { 'skill-budget.state': state } });
+    await waitFor(() => expect(S.budgetState.value.value.link).toBeUndefined());
+    expect(ids()).toEqual(['101']);
   });
 });

@@ -9,13 +9,15 @@ import {
   createStoreQueue,
   keyedStore,
   singleStore,
+  storePair,
   type KeyedStore,
   type SingleStore,
+  type StorePair,
   type StoreListener,
 } from './store-handle.ts';
 
 export type { PreparedRestore, StoreDump } from './restore.ts';
-export type { KeyedStore, SingleStore, StoreListener } from './store-handle.ts';
+export type { KeyedStore, SingleStore, StoreListener, StorePair } from './store-handle.ts';
 
 const log = createLogger('storage');
 
@@ -31,6 +33,8 @@ export interface Storage {
   isRegistered(name: string): boolean;
   single<T>(def: SingleStoreDefinition<T>): SingleStore<T>;
   keyed<T>(def: KeyedStoreDefinition<T>): KeyedStore<T>;
+  /** single store 둘을 함께 읽고 한 트랜잭션으로 쓴다. 앞 버전이 모르는 칸을 다른 store로 뗀 기능이 쓴다(B19) */
+  pair<A, B>(a: SingleStoreDefinition<A>, b: SingleStoreDefinition<B>): StorePair<A, B>;
   /** 백업용: store의 모든 항목(현재 버전) */
   dump(def: StoreDefinition<unknown>): Promise<StoreDump>;
   /** 백업 복원 1단계: 덤프를 마이그레이션·검증만 한다(쓰지 않음). 형식이 틀리면 예외. */
@@ -120,6 +124,12 @@ export function createStorage(backend: StorageBackend): Storage {
     keyed<T>(def: KeyedStoreDefinition<T>): KeyedStore<T> {
       ensure(def as StoreDefinition<unknown>);
       return keyedStore(def, backend, channel, queue);
+    },
+
+    pair<A, B>(a: SingleStoreDefinition<A>, b: SingleStoreDefinition<B>): StorePair<A, B> {
+      ensure(a as StoreDefinition<unknown>);
+      ensure(b as StoreDefinition<unknown>);
+      return storePair(a, b, backend, channel, queue);
     },
 
     async dump(def) {

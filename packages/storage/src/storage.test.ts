@@ -388,3 +388,44 @@ describe.each(backends)('single store의 겹친 쓰기 (%s)', (_label, make) => 
     expect(most).toBe(3);
   });
 });
+
+describe.each(backends)('pair: single store 둘(%s)', (_, open) => {
+  const a = defineStore({
+    name: 'pair.a',
+    version: 1,
+    schema: z.object({ n: z.number() }),
+    defaults: () => ({ n: 0 }),
+  });
+  const b = defineStore({
+    name: 'pair.b',
+    version: 1,
+    schema: z.object({ memo: z.string().optional() }),
+    defaults: () => ({}),
+  });
+  const setup = async () => {
+    const storage = createStorage(await open());
+    await storage.register([a, b]);
+    return storage;
+  };
+
+  it('함께 읽고 함께 쓰며, 하나씩 쓰는 것과 부른 순서를 지킨다', async () => {
+    const storage = await setup();
+    const pair = storage.pair(a, b);
+    expect(await pair.get()).toEqual([{ n: 0 }, {}]);
+    const heard: string[] = [];
+    for (const d of [a, b]) storage.subscribe(d.name, () => heard.push(d.name));
+    const first = storage.single(a).update((x) => ({ n: x.n + 1 }));
+    const both = pair.update((x, y) => [{ n: x.n * 10 }, { ...y, memo: '둘' }]);
+    const last = storage.single(a).update((x) => ({ n: x.n + 5 }));
+    await Promise.all([first, both, last]);
+    expect(await pair.get()).toEqual([{ n: 15 }, { memo: '둘' }]);
+    expect(heard).toEqual(['pair.a', 'pair.a', 'pair.b', 'pair.a']);
+  });
+
+  it('하나라도 형식이 틀리면 둘 다 그대로다', async () => {
+    const pair = (await setup()).pair(a, b);
+    await pair.update(() => [{ n: 1 }, { memo: '처음' }]);
+    await expect(pair.update(() => [{ n: 2 }, { memo: 3 as never }])).rejects.toThrow();
+    expect(await pair.get()).toEqual([{ n: 1 }, { memo: '처음' }]);
+  });
+});

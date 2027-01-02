@@ -45,6 +45,8 @@ export interface BudgetSkills {
         name: string;
         cost: number | null;
         harm?: string | null;
+        /** 계승 스킬. 자료에 비용이 아직 없을 수 있다 */
+        inherited?: boolean;
         /** 진화 전 스킬 */
         evolvesFrom?: { skillId: string } | null;
       }
@@ -226,19 +228,17 @@ const pricesOf = (base: number | null, discount: number) =>
   HINT_DISCOUNT.map((_, lv) => hintCost(base, lv, discount));
 
 /**
- * 화면 비용이 이 행의 힌트 Lv와 아는 하위 단계로 나올 수 있는지(모르는 하위 힌트와 상태 할인은 따져 본다).
- * 맞으면 하위 힌트를 몰라도 화면 비용이 정확한 총비용이다.
+ * 화면 비용이 이 행의 힌트 Lv, 지금 상태 할인, 아는 하위 단계로 나올 수 있는지(모르는 하위 힌트만 따져 본다).
+ * 맞으면 하위 힌트를 몰라도 화면 비용이 정확한 총비용이다. 다른 할인으로만 설명되면 쓰지 않는다: 잘못 읽은 값일 수 있다
  */
-function screenCostFits(prices: TierPrices, cost: number): boolean {
-  return STATUS_DISCOUNTS.some((discount) => {
-    const own = hintCost(prices.self.base, prices.self.hintLv, discount);
-    const lower = prices.lower
-      .filter((t) => !t.owned)
-      .map((t) =>
-        t.hintLv == null ? pricesOf(t.base, discount) : [hintCost(t.base, t.hintLv, discount)],
-      );
-    return own != null && own <= cost && fits(cost - own, lower);
-  });
+function screenCostFits(prices: TierPrices, cost: number, discount: number): boolean {
+  const own = hintCost(prices.self.base, prices.self.hintLv, discount);
+  const lower = prices.lower
+    .filter((t) => !t.owned)
+    .map((t) =>
+      t.hintLv == null ? pricesOf(t.base, discount) : [hintCost(t.base, t.hintLv, discount)],
+    );
+  return own != null && own <= cost && fits(cost - own, lower);
 }
 
 /**
@@ -390,10 +390,16 @@ export function prepareCandidates(
     const v = skill ? valuation(id) : null;
     const prices = tierPrices(r, rows, skills);
     const expectedCost = prices && priceOf(prices, discount);
+    const onScreen = r.cost == null && r.reviewed && !prices?.self.owned ? r.screenCost : null;
+    // 자료에 기본 비용이 없는 계승 스킬은 견줄 것이 없어, 확인한 화면 비용이 유일한 값이다
+    const screenOnly =
+      onScreen != null &&
+      !!skill?.inherited &&
+      skill.cost == null &&
+      isPossibleCost(skills, id, onScreen);
     const fromScreen =
-      r.cost == null && r.reviewed && r.screenCost != null && prices != null && !prices.self.owned
-        ? screenCostFits(prices, r.screenCost)
-        : false;
+      screenOnly ||
+      (onScreen != null && prices != null && screenCostFits(prices, onScreen, discount));
     const rawCost = r.cost ?? (fromScreen ? r.screenCost : expectedCost);
     const cost = isCost(rawCost) ? rawCost : null;
     const cheapest =
@@ -454,7 +460,11 @@ export function prepareCandidates(
       costLow: r.cost == null && !fromScreen && cost != null ? (cheapest ?? cost) : cost,
       autoCost: r.cost == null,
       expectedCost,
-      costStatus: fromScreen ? 'match' : costCheck(expectedCost, r.screenCost).status,
+      costStatus: screenOnly
+        ? 'screen-only'
+        : fromScreen
+          ? 'match'
+          : costCheck(expectedCost, r.screenCost).status,
       value,
       net: score == null ? null : score - owned.score,
       ratio,

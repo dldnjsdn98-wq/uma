@@ -44,14 +44,17 @@ import {
   isAuto,
   isLaterTurn,
   leftoverHud,
+  budgetSnapshotOf,
   hintsForBudget,
   learnedForBudget,
+  LEARNED_KEY,
   unresolvedRows,
   hudTurn,
   hudWithSkillPt,
   cleanEntries,
   latestRead,
   latestTurn,
+  ptSpentIn,
   resolveScenario,
   nextSeq,
   DEBUT_TURN,
@@ -76,6 +79,7 @@ import {
   type MyEventDraft,
   type MyEventIndex,
 } from '@uma/domain/training';
+import type { TrainingBudgetSnapshot } from '@uma/schema';
 import type { FactorRaisingInput } from '@uma/schema/factors';
 import { ASSET_BASE, intents, keyedStore, persisted } from '@uma/runtime';
 import { absoluteAssetBase, frameAnalyzerClient } from '@uma/workers/vision';
@@ -363,6 +367,7 @@ function switchTo(id: string | null, createdAt = '', entries: TrainingEntry[] = 
     activeId.value = id;
     activeCreatedAt = createdAt;
     activeLog.value = entries;
+    if (id) restoreSpent(id);
   });
 }
 
@@ -446,17 +451,23 @@ export async function persistNow(): Promise<void> {
   }
 }
 
-/** '스킬 획득 완료' 창에서 적은 기록(인식기의 key) */
-const LEARNED = /(^|:)(learned\d+):/;
 /** 스킬을 배운 뒤 스킬 Pt를 아직 다시 읽지 못한 기록과, 배우기 전의 값 */
 const spent = signal<ReadonlyMap<string, number | null>>(new Map());
 /** 지금 스킬 Pt는 배우기 전의 값이다(D483). 얼마가 들었는지로 셈하지 않는다 */
 export const ptSpent = computed(() => !!activeId.value && spent.value.has(activeId.value));
+/** 연 기록에서 다시 안다: 앱을 다시 켜면 위의 표시가 사라져, 배우기 전의 값이 지금 값으로 보였다(B19) */
+function restoreSpent(id: string): void {
+  const latest = latestTurn(state.value);
+  const next = new Map(spent.value);
+  if (ptSpentIn(activeLog.value, latest)) next.set(id, latest?.skillPt ?? null);
+  else next.delete(id);
+  spent.value = next;
+}
 /** 기록을 더한 뒤에 본다. 배우면 Pt가 반드시 줄므로, 상태의 값이 달라졌으면(읽었거나 고쳤음) 지금 값이다 */
 function notePt(id: string, body: TrainingEntryBody, key?: string): void {
   const now = latestTurn(state.value)?.skillPt ?? null;
   const next = new Map(spent.value);
-  if (body.kind === 'skill-seen' && body.acquired && key && LEARNED.test(key)) {
+  if (body.kind === 'skill-seen' && body.acquired && key && LEARNED_KEY.test(key)) {
     if (!next.has(id)) next.set(id, now);
   } else if (next.has(id)) {
     const was = next.get(id);
@@ -755,18 +766,54 @@ export const setTurn = (turn: number, stats: (number | null)[], skillPt?: number
 
 // ── 다른 기능으로 보내기 ────────────────────────────────────────────────────
 
+/** 연 기록이 바뀐 횟수. A → B → A로 돌아와도 커진다 */
+let budgetGeneration = 0;
+effect(() => {
+  void activeId.value;
+  budgetGeneration++;
+});
+const budgetValues = computed(() =>
+  budgetSnapshotOf({
+    state: activeId.value ? state.value : null,
+    log: activeLog.value,
+    skills: skills.value,
+    tiers: tiers.value,
+    ptSpent: ptSpent.value,
+  }),
+);
+let budgetRevision = 0;
+let lastBudget = '';
+/** 구입장이 읽을 지금 값과 그 번호(B19). 내용이 바뀌었으면 번호가 커진다 */
+export function budgetSnapshotNow(): TrainingBudgetSnapshot {
+  const now = budgetValues.value;
+  // 앱을 켠 직후: 이어서 할 기록을 아직 여는 중이면 없는 것이 아니다
+  const opening = !activeId.value && !!settings.value.value.activeId;
+  const content = {
+    activeId: activeId.value,
+    ...now,
+    ...(opening ? { ptState: 'pending' as const } : {}),
+  };
+  const key = JSON.stringify(content);
+  if (key !== lastBudget) {
+    lastBudget = key;
+    budgetRevision++;
+  }
+  return { version: 1, generation: budgetGeneration, revision: budgetRevision, ...content };
+}
+
 export const canSendBudget = () => intents.has('skillBudget.importCandidates');
 
 /**
- * 힌트 → 스킬 구입장 후보(T13). 지금 스킬 Pt도 함께 보낸다(힌트가 없어도 Pt를 알면 보낸다). 보낸 개수.
+ * 힌트 → 스킬 구입장 후보(T13). 지금 스킬 Pt도 함께 보낸다. 힌트와 Pt가 없어도 보낸다: 구입장이 이 육성의 계획으로 바꾼다(B19). 보낸 개수.
  * open=false(육성 중): 화면 이동 없이 추천만 갱신(budgetPlan으로 읽음), open=true: 구입장을 연다.
  */
 export async function sendToBudget(open: boolean): Promise<number> {
+  const { activeId: id, generation, revision } = budgetSnapshotNow();
+  if (!id || !canSendBudget()) return 0;
   const hints = hintsForBudget(state.value, tiers.value);
   const owned = learnedForBudget(state.value, tiers.value);
   // 스킬을 배운 뒤 다시 읽지 못했으면 지금 Pt를 모른다(D483)
   const pt = ptSpent.value ? null : latestRead(state.value)?.skillPt;
-  if (!(hints.length || owned.length || pt != null) || !canSendBudget()) return 0;
   await intents.send('skillBudget.importCandidates', {
     hints,
     // 앞서 보낸 뒤에 배운 스킬이 구입장에 남지 않게 한다(D180)
@@ -774,6 +821,8 @@ export async function sendToBudget(open: boolean): Promise<number> {
     mode: 'merge',
     open,
     ...(pt != null ? { points: pt } : {}),
+    // 받는 쪽이 그사이 육성이나 내용이 바뀐 것을 가려 버린다
+    from: { activeId: id, generation, revision },
   });
   return hints.length;
 }
@@ -1546,7 +1595,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         if (screen === 'training-skills') owner.skill(e, x);
         else if (!otherRunner.value) {
           take(x);
-          const batch = LEARNED.exec(e.key)?.[2];
+          const batch = LEARNED_KEY.exec(e.key)?.[2];
           if (batch) learnedPt.learned(batch);
         }
         return;

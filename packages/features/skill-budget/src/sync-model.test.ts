@@ -239,3 +239,44 @@ describe('기존 길과 저장', () => {
     expect(apply(r)).toMatchObject({ points: 500, rows: [{ skillId: '10' }] });
   });
 });
+
+describe('1차 검수', () => {
+  it('앞 버전에서 확인한 행은 몇 번을 맞춰도 육성 값으로 덮지 않는다', () => {
+    const v1 = (o: object) => ({
+      ...addSkill(empty(), S['10']!)!.rows[0]!,
+      source: 'photo' as const,
+      hintLv: 1,
+      cost: 144,
+      ...o,
+    });
+    const old = { ...empty(), rows: [v1({})] };
+    const once = apply(old, { revision: 1 });
+    const twice = apply(once, { revision: 2, hints: [hint('10', 4, 112)] });
+    expect(rowOf(twice, '10')).toMatchObject({ hintLv: 1, cost: 144, reviewed: true });
+    expect(rowOf(apply(twice, { revision: 3 }), '10')).toMatchObject({ hintLv: 1, cost: 144 });
+    // 습득이라고 적은 것도 지킨다. 안 배웠다고 적은 적은 없으니 그 뒤에 배운 것은 따라간다
+    const owned = apply(apply({ ...empty(), rows: [v1({ owned: true })] }));
+    expect(rowOf(owned, '10')).toMatchObject({ owned: true });
+    expect(rowOf(apply(twice, { hints: [], owned: ['10'] }), '10')).toMatchObject({ owned: true });
+    // 확인하지 않은 행은 전처럼 육성의 값이 된다
+    const raw = apply(apply({ ...empty(), rows: [v1({ reviewed: false })] }));
+    expect(rowOf(raw, '10')).toMatchObject({ hintLv: 3, cost: null });
+  });
+
+  it('importCandidates도 지운 후보를 되살리지 않는다. 그 뒤에 배웠으면 넣는다', () => {
+    const a = apply(empty(), { hints: [hint('10', 1), hint('11', 1)] });
+    const b = removeRow(a, rowOf(a, '11')!.key);
+    const send = (o: object) =>
+      applyImport(b, { hints: [{ skillId: '11', hintLv: 2 }], ...o }, lookup);
+    expect(send({})).toMatchObject({ result: { added: 0 } });
+    expect(rowOf(send({}).state, '11')).toBeUndefined();
+    expect(rowOf(send({ mode: 'replace' }).state, '11')).toBeUndefined();
+    expect(rowOf(send({ hints: [], owned: ['11'] }).state, '11')).toMatchObject({ owned: true });
+  });
+
+  it('기록을 여는 중이면 앞서 저장한 값도, 미연동도 아니고 대기다', () => {
+    expect(pointsInfo(empty(), null, true)).toEqual({ state: 'pending', points: null });
+    expect(pointsInfo(apply(empty()), null, true)).toEqual({ state: 'pending', points: null });
+    expect(pointsInfo(setPoints(apply(empty()), 90), null, true)).toMatchObject({ points: 90 });
+  });
+});

@@ -5,10 +5,12 @@
 import { computed } from '@preact/signals';
 import type { BalanceStatus, PickReason, PlanError } from '@uma/domain/budget';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { budgetPoints, currentPlan } from './state.ts';
+import { budgetPoints, budgetState, currentPlan } from './state.ts';
 import type { PointsState } from './sync-model.ts';
 
 export interface BudgetPlanSummary {
+  /** 어느 육성 기록의 계획인지(B19). 육성과 잇지 않았으면 null. 다른 육성의 화면에 보이지 않는다 */
+  runId: string | null;
   /** 계산한 목표 id(목표가 없으면 null: 필수만 계산) */
   goalId: string | null;
   /** null = 보유 Pt를 모름(0 Pt와 다르다) */
@@ -43,6 +45,7 @@ export const budgetPlan = computed<BudgetPlanSummary | null>(() => {
   const r = plan.result;
   const shown = r.ok ? r : (plan.relaxed?.result ?? null);
   return {
+    runId: budgetState.value.value.link?.activeId ?? null,
     goalId: activeGoalProfile.value?.goal.id ?? null,
     points,
     pointsState: state,

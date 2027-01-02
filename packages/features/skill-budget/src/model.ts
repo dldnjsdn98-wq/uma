@@ -53,6 +53,31 @@ export function newRow(
   };
 }
 
+export type LockField = NonNullable<StoredRow['locked']>[number];
+
+/** 잠금을 적기 전에 만든 행: 사진·글자는 확인했으면, 직접 더한 것은 값을 고쳤으면 사용자의 값으로 본다 */
+function lockedBefore(row: StoredRow): boolean {
+  if (row.synced || row.source === 'training') return false;
+  if (row.source === 'manual') return row.cost != null || (row.hintLv ?? 0) > 0 || row.owned;
+  return row.reviewed;
+}
+/**
+ * 잠금을 적기 전에 만든 행이 이미 잠근 칸. 값이 있는 것만: 비운 칸과 습득하지 않음은 직접 정한 것이 아니라 육성을 따라간다.
+ * 맞추면 행에 적어 둔다(적지 않으면 다음에 맞출 때 육성의 행으로 보여 덮인다)
+ */
+export function locksOf(row: StoredRow): readonly LockField[] {
+  if (row.locked) return row.locked;
+  if (!lockedBefore(row)) return [];
+  const hint = row.source === 'manual' ? (row.hintLv ?? 0) > 0 : row.hintLv != null;
+  return [
+    ...(row.cost != null ? (['cost'] as const) : []),
+    ...(hint ? (['hintLv'] as const) : []),
+    ...(row.owned ? (['owned'] as const) : []),
+    ...(row.reviewed && row.source !== 'manual' ? (['reviewed'] as const) : []),
+  ];
+}
+export const isLocked = (row: StoredRow, field: LockField): boolean => locksOf(row).includes(field);
+
 /** 근거 원문 보관 길이(저장 형식의 raw 최대 길이) */
 const RAW_MAX = 400;
 
@@ -211,9 +236,16 @@ export function removeRow(state: BudgetState, key: string): BudgetState {
   const row = state.rows.find((r) => r.key === key);
   const rows = state.rows.filter((r) => r.key !== key);
   const id = row?.skillId;
-  if (!id || !state.link) return { ...state, rows };
+  // 아직 잇지 않았어도 육성에서 온 것이면 적는다: 힌트를 다시 보내도 돌아오지 않게
+  if (!id || !(state.link || row.source === 'training')) return { ...state, rows };
   const others = (state.removed ?? []).filter((r) => r.skillId !== id);
   return { ...state, rows, removed: [...others, { skillId: id, owned: row.owned }] };
+}
+
+/** 직접 지운 후보인지. 다시 넣지 않되, 지운 뒤에 배웠으면 상위의 비용이 달라지므로 넣는다 */
+export function isRemoved(state: BudgetState, skillId: string, owned: boolean): boolean {
+  const gone = state.removed?.find((r) => r.skillId === skillId);
+  return !!gone && (gone.owned || !owned);
 }
 
 /** 초기화(SPB-07): 후보와 보유 Pt를 비우고 할인·균형 설정은 둔다. 이어진 육성의 값은 다음에 맞출 때 다시 들어온다 */
@@ -257,7 +289,7 @@ export function applyImport(
     if (at >= 0) {
       const prev = rows[at]!;
       const hintLv = prev.source === 'training' ? lv : Math.max(prev.hintLv ?? 0, lv);
-      if (hintLv !== prev.hintLv && !prev.locked?.includes('hintLv')) {
+      if (hintLv !== prev.hintLv && !isLocked(prev, 'hintLv')) {
         // 직접 확인한 비용이 아니면 새 힌트로 다시 계산되게 비운다
         const cost = prev.reviewed ? prev.cost : null;
         rows[at] = { ...prev, hintLv, cost, screenCost: null, reviewed: true };
@@ -265,6 +297,7 @@ export function applyImport(
       }
       continue;
     }
+    if (isRemoved(state, id, false)) continue;
     rows.push(
       newRow({
         skillId: id,
@@ -281,11 +314,11 @@ export function applyImport(
     const skill = known(id);
     if (!skill) continue;
     const at = rows.findIndex((r) => r.skillId === id);
-    if (rows[at]?.locked?.includes('owned')) continue;
+    if (at >= 0 && isLocked(rows[at]!, 'owned')) continue;
     if (at >= 0) {
       if (!rows[at]!.owned || !rows[at]!.reviewed) updated++;
       rows[at] = { ...rows[at]!, owned: true, reviewed: true };
-    } else {
+    } else if (!isRemoved(state, id, true)) {
       rows.push(
         newRow({ skillId: id, name: skill.name, owned: true, reviewed: true, source: 'training' }),
       );

@@ -48,6 +48,9 @@ await s.get();
 await s.update(fn);
 await s.reset();
 s.subscribe(cb);
+// single 둘을 한 트랜잭션으로(업데이트 전 탭이 지우면 안 되는 칸을 새 store로 뗐을 때)
+const p = storage.pair(budgetStore, budgetSyncStore);
+await p.update((a, b) => [nextA, nextB]);
 const k = storage.keyed(individualsStore);
 await k.put(id, v);
 await k.get(id);

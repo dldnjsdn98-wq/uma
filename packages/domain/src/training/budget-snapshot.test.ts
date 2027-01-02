@@ -4,7 +4,9 @@ import type { BudgetSkills } from '../budget/index.ts';
 import {
   budgetSnapshotOf,
   buildSkillDictionary,
+  compactLog,
   hintsForBudget,
+  ptSpentIn,
   replay,
   type TrainingEntry,
   type TrainingEntryBody,
@@ -139,5 +141,40 @@ describe('후보', () => {
     const s = snap([line('k:0', '말괄량이', 0, 108), line('k:1', '잔머리', 0, 99)]);
     expect(s.discount).toBe(10);
     expect(snap([line('k:0', '말괄량이', 0, 108)]).discount).toBeNull();
+  });
+});
+
+describe('배운 뒤 Pt를 다시 읽었는지 기록에서 안다(B19 1차 검수)', () => {
+  const learned = () => line('c1:learned1:0', '외장 탱크', null, null, true);
+  const spent = (...log: TrainingEntry[]) => {
+    const kept = compactLog(log);
+    return ptSpentIn(kept, replay(kept, { skills, tiers }).turns.at(-1) ?? null);
+  };
+
+  it('배운 뒤로 읽지 못했으면 늦은 값, 읽었으면 지금 값', () => {
+    expect(spent(hud(305))).toBe(false);
+    expect(spent(hud(305), learned())).toBe(true);
+    expect(spent(hud(305), learned(), hud(145))).toBe(false);
+    expect(spent(hud(305), learned(), hud(145), learned())).toBe(true);
+    // 배운 것을 잘못 알았다: 그 값이 그대로 다시 보였다
+    expect(spent(hud(305), learned(), hud(305))).toBe(false);
+    // 스킬 목록에서 '획득'으로 보인 줄은 방금 산 것이 아니다
+    expect(spent(hud(305), line('c1:s:0', '외장 탱크', null, null, true))).toBe(false);
+  });
+
+  it('배운 뒤의 화면이 가려져 앞의 값을 그대로 냈으면 읽은 것이 아니다', () => {
+    expect(spent(hud(305), learned(), hud(305, { agree: 0 }))).toBe(true);
+    const next = { dateText: '클래식급 4월 후반', key: 'h2' };
+    expect(spent(hud(305), learned(), hud(305, { ...next, agree: 0 }))).toBe(true);
+    expect(spent(hud(305), learned(), hud(145, next))).toBe(false);
+  });
+
+  it('직접 고친 Pt도 지금 값이다', () => {
+    const fix = E('m:9', { kind: 'set-turn', turn: 31, skillPt: 145 });
+    const [h, l] = [hud(305), learned()];
+    const later = { ...fix, at: l.at + 1000, seq: l.seq + 1 };
+    expect(spent(h, l, later)).toBe(false);
+    // 옛 턴을 고친 것은 지금 값이 아니다
+    expect(spent(h, l, { ...later, turn: 20 } as TrainingEntry)).toBe(true);
   });
 });

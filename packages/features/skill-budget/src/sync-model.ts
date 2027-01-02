@@ -3,23 +3,22 @@
  * 잠그지 않은 값은 육성이 말하는 대로 따라간다: 힌트 Lv이 내려가거나 습득이 풀리기도 한다.
  */
 import type { TrainingBudgetSnapshot } from '@uma/schema';
-import { clampHint, clampPt, defaultRequired, isPurchasable, newRow } from './model.ts';
+import {
+  clampHint,
+  clampPt,
+  defaultRequired,
+  isLocked,
+  isPurchasable,
+  isRemoved,
+  locksOf,
+  newRow,
+  type LockField,
+} from './model.ts';
 import type { SkillInfo, SkillLookup } from './model.ts';
 import { PLAN_KEYS, type BudgetState, type RunPlan, type StoredRow } from './store.ts';
 
 /** 따로 보관하는 지난 육성의 계획 수. 오래된 것부터 버린다 */
 const MAX_PLANS = 8;
-
-export type LockField = NonNullable<StoredRow['locked']>[number];
-
-/** 잠금을 적기 전에 만든 행: 사진·글자는 확인했으면, 직접 더한 것은 값을 고쳤으면 사용자의 값으로 본다 */
-function lockedBefore(row: StoredRow): boolean {
-  if (row.synced || row.source === 'training') return false;
-  if (row.source === 'manual') return row.cost != null || (row.hintLv ?? 0) > 0 || row.owned;
-  return row.reviewed;
-}
-const isLocked = (row: StoredRow, field: LockField): boolean =>
-  row.locked ? row.locked.includes(field) : lockedBefore(row);
 
 /** 육성에서 사라지면 함께 지워도 되는 행(사용자가 손댄 것이 없음) */
 const isDisposable = (row: StoredRow): boolean =>
@@ -100,7 +99,9 @@ function toldSkills(snap: TrainingBudgetSnapshot, lookup: SkillLookup): Map<stri
   return out;
 }
 
-function updated(row: StoredRow, told: Told): StoredRow {
+function updated(before: StoredRow, told: Told): StoredRow {
+  const locked = locksOf(before);
+  const row: StoredRow = locked.length ? { ...before, locked: [...locked] } : before;
   const owned = isLocked(row, 'owned') ? row.owned : told.owned;
   if (told.hintLv == null) return { ...row, owned, reviewed: owned || row.reviewed, synced: true };
   const hintLv = isLocked(row, 'hintLv') ? row.hintLv : told.hintLv;
@@ -148,11 +149,9 @@ export function applySnapshot(
     while (keys.has(key)) key += '+';
     return key;
   };
-  const removed = new Map((s.removed ?? []).map((r) => [r.skillId, r.owned]));
   for (const [id, t] of told) {
     if (done.has(id) || rows.length >= 2000) continue;
-    // 직접 지운 후보는 다시 넣지 않는다. 그 뒤에 배웠으면 상위의 비용이 달라지므로 넣는다
-    if (removed.has(id) && (removed.get(id) || !t.owned)) continue;
+    if (isRemoved(s, id, t.owned)) continue;
     rows.push(
       newRow({
         key: keyOf(id),
@@ -192,7 +191,7 @@ export function editRow(state: BudgetState, key: string, patch: Partial<StoredRo
     ...state,
     rows: state.rows.map((r) => {
       if (r.key !== key) return r;
-      const before = r.locked ?? (lockedBefore(r) ? (['hintLv', 'cost', 'owned'] as const) : []);
+      const before = locksOf(r);
       const confirmed = patch.reviewed ? (['hintLv', 'cost'] as const) : [];
       // 비운 값은 육성의 값이나 계산으로 돌아간다
       const cleared = new Set<LockField>(
@@ -221,9 +220,13 @@ export interface PointsInfo {
   points: number | null;
 }
 
-/** 보유 Pt를 어디까지 믿을 수 있는지. live = 이번에 켠 뒤 육성에서 값을 받은 기록(없으면 null) */
-export function pointsInfo(s: BudgetState, live: string | null): PointsInfo {
+/**
+ * 보유 Pt를 어디까지 믿을 수 있는지. live = 이번에 켠 뒤 육성에서 값을 받은 기록(없으면 null),
+ * opening = 이어서 할 기록을 여는 중(저장된 값이 그 육성의 것인지 모른다)
+ */
+export function pointsInfo(s: BudgetState, live: string | null, opening = false): PointsInfo {
   if (s.pointsLocked) return { state: 'manual', points: s.points };
+  if (opening) return { state: 'pending', points: null };
   const { link } = s;
   // 잠금을 적기 전에 저장한 값은 어디서 온 것인지 몰라 직접 적은 것으로 본다
   if (!link) return s.points > 0 ? { state: 'manual', points: s.points } : UNKNOWN;

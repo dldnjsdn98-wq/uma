@@ -17,6 +17,7 @@ interface Skill {
   id: string;
   name: string;
   cost: number | null;
+  inherited?: boolean;
   lower?: string[];
   harm?: string;
   evolvesFrom?: { skillId: string };
@@ -33,6 +34,9 @@ const SKILLS: Skill[] = [
   { id: 'x', name: '따로 사는 스킬', cost: 100 },
   { id: 'y', name: '따로 사는 스킬 둘', cost: 100 },
   { id: 'heal', name: '회복', cost: 100 },
+  { id: 'dash', name: '기본 120', cost: 120 },
+  { id: 'new', name: '비용을 모르는 계승', cost: null, inherited: true },
+  { id: 'own', name: '비용을 모르는 고유', cost: null },
 ];
 const find = (id: string) => SKILLS.find((s) => s.id === id);
 const lower = (id: string) => find(id)?.lower ?? [];
@@ -449,5 +453,42 @@ describe('계산하지 못한 때', () => {
     const r = optimizeBudget(items, 500, null, [], { maxSteps: 10 });
     expect(r).toMatchObject({ ok: true, limited: true, cost: 100, remaining: 400 });
     expect(optimizeBudget(items, 500)).not.toHaveProperty('limited');
+  });
+});
+
+describe('화면 비용을 믿을 때(B19 1차 검수)', () => {
+  const one = (o: Partial<BudgetRow> & { skillId: string }, discount = 0) =>
+    prepareCandidates([row(o.skillId, o)], {
+      skills,
+      profile: profileOf([val('dash', 1), val('new', 1), val('own', 1)]),
+      discount,
+    })[0]!;
+
+  it('할인이 0이면 기본 120 Lv0의 화면 108을 쓰지 않고, 할인 10%면 쓴다', () => {
+    const seen = { skillId: 'dash', hintLv: 0, screenCost: 108 };
+    expect(one(seen)).toMatchObject({ cost: 120, costStatus: 'mismatch' });
+    expect(one(seen, 10)).toMatchObject({ cost: 108, costStatus: 'match' });
+  });
+
+  it('기본 비용이 없는 계승 스킬은 확인한 화면 비용으로 계산한다', () => {
+    const seen = { skillId: 'new', hintLv: 1, screenCost: 180 };
+    expect(one(seen)).toMatchObject({ cost: 180, costLow: 180, reason: null });
+    // 확인 전이거나, 비용일 수 없는 숫자거나, 계승이 아니면 쓰지 않는다
+    expect(one({ ...seen, reviewed: false }).cost).toBeNull();
+    expect(one({ ...seen, screenCost: 7 })).toMatchObject({ cost: null, reason: 'no-cost' });
+    expect(one({ ...seen, skillId: 'own' })).toMatchObject({ cost: null, reason: 'no-cost' });
+  });
+});
+
+describe('공략 우선순위와 가치', () => {
+  it('더 나아지지 않는 공략 우선 스킬에는 Pt를 쓰지 않는다', () => {
+    const P = profileOf([val('x', 0), val('y', 0.8)]);
+    const p = plan([row('x'), row('y')], 100, { profile: P, priority: ['x'] });
+    expect(picked(p)).toEqual(['y']);
+    expect(p.skips.x).toEqual({ code: 'worthless' });
+    expect(picked(plan([row('x')], 100, { profile: P, priority: ['x'] }))).toEqual([]);
+    // 가치가 있으면 전처럼 앞세운다
+    const Q = profileOf([val('x', 0.1), val('y', 0.8)]);
+    expect(picked(plan([row('x'), row('y')], 100, { profile: Q, priority: ['x'] }))).toEqual(['x']);
   });
 });

@@ -10,6 +10,7 @@ import {
   toBackupJson,
   type SkillInfo,
 } from './model.ts';
+import { m } from './messages.ts';
 import { budgetStore, type BudgetState } from './store.ts';
 import type { PointsState } from './sync-model.ts';
 import { headline } from './view.ts';
@@ -326,6 +327,22 @@ describe('제목(headline)', () => {
       note: '1,160 Pt를 쓰고 40 Pt가 남아요',
     });
     expect(say(plan(ok(1, 160)), 160).note).toBe('160 Pt를 모두 써요');
+  });
+
+  it('비용을 모르는 부족은 확실한 부족으로 말하지 않는다', () => {
+    const over = { code: 'required-over', required: 306, points: 260, short: 46, unsure: true };
+    const p = (kind: 'soft' | 'partial', unsure: boolean) =>
+      ({
+        ...plan({ ok: false, error: { ...over, unsure } } as never),
+        relaxed: { kind, result: ok(1, 126, 134), dropped: [], report: null },
+      }) as never;
+    expect(say(p('soft', false), 260).note).toBe('126 Pt를 쓰고 134 Pt가 남아요');
+    expect(say(p('soft', true), 260).note).toBe(m.headline.unsure);
+    expect(say(p('partial', true), 260).title).toBe(m.headline.maybeOver(46));
+    expect(m.relaxed(46, ['가'], true)).toContain('확실하지 않아');
+    expect(m.relaxed(46, ['가'], true)).not.toContain('더 필요해');
+    expect(m.error(over as never)).not.toContain('부족해요');
+    expect(m.error({ ...over, unsure: false } as never)).toContain('46 Pt 부족해요');
   });
 
   it('아직 말할 수 없으면 다음에 할 일을 말한다', () => {

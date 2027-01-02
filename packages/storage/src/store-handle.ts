@@ -19,6 +19,12 @@ export interface SingleStore<T> {
   subscribe(listener: StoreListener): () => void;
 }
 
+/** single store 둘을 한 값처럼: 함께 읽고 한 트랜잭션으로 쓴다(하나만 바뀐 채 남지 않는다) */
+export interface StorePair<A, B> {
+  get(): Promise<[A, B]>;
+  update(fn: (a: A, b: B) => [A, B]): Promise<[A, B]>;
+}
+
 export interface KeyedStore<T> {
   readonly def: KeyedStoreDefinition<T>;
   get(id: string): Promise<T | undefined>;
@@ -89,6 +95,43 @@ export function createStoreQueue(): StoreQueue {
   };
 }
 
+async function readSingle<T>(def: SingleStoreDefinition<T>, backend: StorageBackend): Promise<T> {
+  const raw = await backend.get(def.name, SINGLE_KEY);
+  if (raw === undefined) return def.defaults();
+  const parsed = def.schema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  log.warn(`store "${def.name}" 값 형식이 맞지 않아 기본값을 씁니다`, parsed.error.issues);
+  return def.defaults();
+}
+
+/** single store 둘의 손잡이. 등록 여부는 부르는 쪽(Storage)이 확인한다. */
+export function storePair<A, B>(
+  a: SingleStoreDefinition<A>,
+  b: SingleStoreDefinition<B>,
+  backend: StorageBackend,
+  channel: StoreChannel,
+  queue: StoreQueue,
+): StorePair<A, B> {
+  const names = [a.name, b.name];
+  const read = async (): Promise<[A, B]> => [
+    await readSingle(a, backend),
+    await readSingle(b, backend),
+  ];
+  return {
+    get: () => queue.after(names, read),
+    update: (fn) =>
+      queue.exclusive(names, async () => {
+        const next = fn(...(await read()));
+        await backend.replaceMany([
+          { store: a.name, entries: [[SINGLE_KEY, a.schema.parse(next[0])]], version: a.version },
+          { store: b.name, entries: [[SINGLE_KEY, b.schema.parse(next[1])]], version: b.version },
+        ]);
+        for (const n of names) channel.emit(n);
+        return next;
+      }),
+  };
+}
+
 /** 값 하나짜리 store를 읽고 쓰는 손잡이. 등록 여부는 부르는 쪽(Storage)이 확인한다. */
 export function singleStore<T>(
   def: SingleStoreDefinition<T>,
@@ -96,14 +139,7 @@ export function singleStore<T>(
   channel: StoreChannel,
   queue: StoreQueue,
 ): SingleStore<T> {
-  const read = async (): Promise<T> => {
-    const raw = await backend.get(def.name, SINGLE_KEY);
-    if (raw === undefined) return def.defaults();
-    const parsed = def.schema.safeParse(raw);
-    if (parsed.success) return parsed.data;
-    log.warn(`store "${def.name}" 값 형식이 맞지 않아 기본값을 씁니다`, parsed.error.issues);
-    return def.defaults();
-  };
+  const read = () => readSingle(def, backend);
   /** 검증을 마친 값을 쓴다(줄 안에서만 부른다) */
   const write = async (valid: T) => {
     await backend.put(def.name, SINGLE_KEY, valid);

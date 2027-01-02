@@ -113,6 +113,16 @@ describe('구입장 전 과정 골든(한신 2200, 균형 끔)', () => {
         expect(roots(ids)).toBe(ids.length);
         expect(res.cost).toBeLessThanOrEqual(c.budget);
         expect(round(res.value)).toBeLessThan(c.expected.value);
+        // 현행의 조합에서 계열마다 값이 큰 하나만 남긴 것도 살 수 있는 조합이다: 그보다 못하면 안 된다
+        const best = new Map<string, number>();
+        for (const id of c.expected.ids) {
+          const v = plan.candidates.find((x) => x.id === id)!.value ?? 0;
+          best.set(rootOf(id), Math.max(best.get(rootOf(id)) ?? 0, v));
+        }
+        const floor = [...best.values()].reduce((n, v) => n + v, 0);
+        expect(floor).toBeGreaterThan(0);
+        expect(res.items.length).toBeGreaterThan(0);
+        expect(round(res.value)).toBeGreaterThanOrEqual(round(floor));
         return;
       }
       expect(res.items.map((x) => x.id).sort()).toEqual(c.expected.ids);

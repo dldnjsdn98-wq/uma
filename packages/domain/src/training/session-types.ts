@@ -87,6 +87,8 @@ export type TrainingEntryBody =
       skillPt: number | null;
       /** 스킬 Pt만 스킬 화면에서 읽어 고친 것이다(스킬을 산 뒤 B13, 들어오기 전에 오름 D503) */
       learnedPt?: true;
+      /** 스킬 Pt를 읽은 시각. 그 뒤로 가려져 앞의 값을 그대로 둔 때만 있다(없으면 기록의 시각) */
+      ptAt?: number;
       /** 이 화면에서 읽은 스킬 Pt와 그 확인 수. 살 때마다 그 앞의 것을 남긴다: 데뷔 전의 턴은 오른 값으로 짐작한다 */
       unspent?: readonly { skillPt: number | null; agree?: number }[];
       moodText: string | null;

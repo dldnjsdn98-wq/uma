@@ -45,6 +45,10 @@ export const m = {
     more: (short: number) => `${pt(short)}를 더 모으면\n첫 스킬을 살 수 있어요`,
     none: '지금은 살 스킬이 없어요',
     over: (short: number) => `우선 구매 스킬을 다 사려면\n${pt(short)}가 더 필요해요`,
+    /** 하위 힌트를 몰라 비싸게 잡은 비용이 있다: 확실한 부족이 아니다 */
+    maybeOver: (short: number) =>
+      `우선 구매 스킬을 다 사려면\n최대 ${pt(short)}가 더 필요할 수 있어요`,
+    unsure: '비용을 모르는 스킬이 있어 더 살 수도 있어요',
     fix: '우선 구매 스킬을\n먼저 고쳐 주세요',
   },
   /** 보유 Pt와 후보가 육성의 어느 값인지(B19) */
@@ -139,7 +143,9 @@ export const m = {
       case 'required-invalid':
         return `우선 구매 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 우선 구매를 풀거나 고쳐 주세요`;
       case 'required-over':
-        return `우선 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요${e.unsure ? '. 하위 스킬의 힌트를 확인하면 줄어들 수 있어요' : ''}`;
+        return e.unsure
+          ? `우선 구매 최대 ${pt(e.required)}, 보유 ${pt(e.points)}. 하위 스킬의 힌트를 확인하면 모자라는지 알 수 있어요`
+          : `우선 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요`;
       case 'points-unknown':
         return '보유 Pt를 아직 몰라요';
       case 'required-same-family':
@@ -149,8 +155,12 @@ export const m = {
     }
   },
   /** 금색·계승 기본 우선 구매까지는 살 수 없어 풀었다 */
-  relaxed: (short: number, names: readonly string[]) =>
-    `레어와 계승까지 다 사려면 ${pt(short)}가 더 필요해 일부를 뺐어요${names.length ? `: ${some(names)}` : ''}`,
+  relaxed: (short: number, names: readonly string[], unsure: boolean) =>
+    `${
+      unsure
+        ? `하위 스킬의 힌트를 몰라 비용이 확실하지 않아요. 최대 ${pt(short)} 모자랄 수 있어 일부를 뺐어요`
+        : `레어와 계승까지 다 사려면 ${pt(short)}가 더 필요해 일부를 뺐어요`
+    }${names.length ? `: ${some(names)}` : ''}`,
   /** 우선 구매 가운데 이번에 사지 못하는 것 */
   dropped: (names: readonly string[]) => `이번에 못 사는 우선 구매: ${some(names)}`,
   limited: '후보가 많아 우선 구매만 골랐어요. 사지 않을 후보를 지우면 모두 계산해요',
@@ -197,6 +207,7 @@ export const m = {
     unknown: '비용 모름',
     'hint-only': '힌트로 계산',
     match: '화면 비용과 일치',
+    'screen-only': '화면 비용으로 계산',
     mismatch: '화면 비용과 다름, 힌트·할인·하위 단계를 확인해 주세요',
   } satisfies Record<CostStatus, string>,
   classes: {

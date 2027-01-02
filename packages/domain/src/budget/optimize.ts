@@ -244,8 +244,8 @@ function search<T extends OptimizeItem>(
         rec: tenths(gives.recoveryPct) / step,
         acc: gives.accel,
         value,
-        // 지금보다 나빠지는 스킬은 공략에 있어도 앞세우지 않는다
-        prio: value < 0 ? 0 : (weights.get(row.id) ?? 0),
+        // 지금보다 나아지지 않는 스킬은 공략에 있어도 앞세우지 않는다: Pt만 쓴다
+        prio: value > 0 ? (weights.get(row.id) ?? 0) : 0,
       };
     });
     const keeps = keepsOf(list[0]);

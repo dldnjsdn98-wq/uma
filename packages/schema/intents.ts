@@ -59,6 +59,12 @@ export interface TrainingBudgetSnapshot {
   discount: number | null;
 }
 
+/** 육성의 어느 때 값인지. 스냅숏의 같은 이름 칸과 견준다 */
+export type TrainingBudgetStamp = { activeId: string } & Pick<
+  TrainingBudgetSnapshot,
+  'generation' | 'revision'
+>;
+
 /** 형식은 docs/06-모듈-API.md 4장을 따른다. `unknown`은 소유 작업이 확정할 자리. */
 export type IntentMap = {
   /**
@@ -227,6 +233,8 @@ export type IntentMap = {
    * - `mode`: 'merge'(기본) | 'replace'(새 육성: 기존 후보를 비우고 넣는다. `points`가 없으면 보유 Pt도 모르는 것으로 비운다)
    * - `open`: 기본 true(#/skill-budget로 이동). false면 화면 이동 없이 반영하고
    *   추천은 `@uma/feature-skill-budget/selectors`의 `budgetPlan`으로 읽는다
+   * - `from`: 보낸 값이 어느 때의 것인지(B19, 선택). 그 사이 연 육성이나 내용이 바뀌었으면 받는 쪽이 보낸 것을 통째로 버린다
+   * - 구입장에서 직접 지운 후보는 다시 넣지 않는다(그 뒤에 배운 것은 넣는다)
    * 결과 `unknown`은 스킬 데이터에 없거나 구입할 수 없는(비용 없음) id(무시됨)
    */
   'skillBudget.importCandidates': {
@@ -236,6 +244,7 @@ export type IntentMap = {
       points?: number;
       mode?: 'merge' | 'replace';
       open?: boolean;
+      from?: TrainingBudgetStamp;
     };
     result: { added: number; updated: number; unknown: string[] };
   };

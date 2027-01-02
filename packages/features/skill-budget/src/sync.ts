@@ -5,7 +5,7 @@ import type { TrainingBudgetSnapshot } from '@uma/schema';
 import { useEffect } from 'preact/hooks';
 import { loadData } from './data.ts';
 import { budgetState } from './state.ts';
-import { liveRun } from './live-run.ts';
+import { liveRun, opening } from './live-run.ts';
 import { applySnapshot } from './sync-model.ts';
 
 const log = createLogger('skill-budget');
@@ -15,40 +15,42 @@ const INTENT = 'training.getBudgetSnapshot';
 export const canSync = () => intents.has(INTENT);
 
 type Stamp = Pick<TrainingBudgetSnapshot, 'generation' | 'revision'>;
+/** late = 그사이 더 새 답이 왔음, failed = 육성 도우미가 없거나 답하지 못했음 */
+export type Read = TrainingBudgetSnapshot | 'late' | 'failed';
 /** 지금까지 받은 가장 새 답 */
 let newest: Stamp | null = null;
 const isOlder = (a: Stamp, b: Stamp | null) =>
   !!b && (a.generation - b.generation || a.revision - b.revision) < 0;
 
-/** 스냅숏을 받는다. 못 받았거나 그사이 더 새 답이 왔으면 null */
-export async function readSnapshot(): Promise<TrainingBudgetSnapshot | null> {
-  if (!canSync()) return null;
+/** 이것보다 새 답을 이미 받았는지 */
+export const isLate = (stamp: Stamp) => isOlder(stamp, newest);
+
+export async function readSnapshot(): Promise<Read> {
+  if (!canSync()) return 'failed';
   try {
     const snap = await intents.send(INTENT, {});
-    if (isOlder(snap, newest)) return null;
+    if (isLate(snap)) return 'late';
     newest = { generation: snap.generation, revision: snap.revision };
+    opening.value = !snap.activeId && snap.ptState === 'pending';
     return snap;
   } catch (e) {
     log.warn('육성 값을 읽지 못함', e instanceof Error ? e.message : 'unknown');
     liveRun.value = null;
-    return null;
+    return 'failed';
   }
 }
 
-/** 저장하는 동안 더 새 답이 왔는지까지 보고 반영한다 */
-export const isCurrent = (snap: TrainingBudgetSnapshot) => !isOlder(snap, newest);
-
 export async function syncTraining(): Promise<void> {
   const snap = await readSnapshot();
-  if (!snap) return;
+  if (typeof snap === 'string') return;
   try {
     const { index } = await loadData();
     if (!budgetState.loaded.value) await budgetState.reload();
-    if (!isCurrent(snap)) return;
+    if (isLate(snap)) return;
     const now = budgetState.value.value;
     if (applySnapshot(now, snap, index.byId) !== now)
-      await budgetState.update((s) => (isCurrent(snap) ? applySnapshot(s, snap, index.byId) : s));
-    if (isCurrent(snap)) liveRun.value = snap.activeId;
+      await budgetState.update((s) => (isLate(snap) ? s : applySnapshot(s, snap, index.byId)));
+    if (!isLate(snap)) liveRun.value = snap.activeId;
   } catch (e) {
     log.warn('육성 값을 반영하지 못함', e instanceof Error ? e.message : 'unknown');
     liveRun.value = null;
