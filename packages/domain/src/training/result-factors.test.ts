@@ -414,9 +414,12 @@ describe('결과 인자를 사람마다 나누기', () => {
     ];
     const parent = shown('가', '나', '다', '라', '마');
     const other = shown('가', '바', '사', '아', '자', '차');
-    expect(wholePeople(result(...OWN), [...OWN, ...parent], other)).toEqual(
-      [OWN, other].map(wholeRows),
-    );
+    const parts = [result(...OWN), [...OWN, ...parent], other];
+    const both = [OWN, other].map(wholeRows);
+    expect(wholePeople(...parts)).toEqual(both);
+    // 인자획득으로 돌아와도 같다
+    expect(wholePeople(...parts, result(...OWN))).toEqual(both);
+    expect(wholePeople(...parts, result(...OWN), other, result(...OWN))).toEqual(both);
   });
 
   it('겹치는 수가 같은 회차가 둘이면 나중 회차에 붙인다(D504)', () => {

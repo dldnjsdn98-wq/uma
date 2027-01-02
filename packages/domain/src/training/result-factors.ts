@@ -267,13 +267,31 @@ const overlap = (rows: readonly ResultFactor[], g: Group) =>
     g.rows,
   );
 
+/** 본인보다 그 부모·조부모로 이미 본 사람과 더 많이 겹친다 */
+const closerBelow = (self: Group, groups: readonly Group[], rows: readonly ResultFactor[]) =>
+  self.sure &&
+  groups.some(
+    (g) =>
+      !g.sure &&
+      isBelow(g, self) &&
+      !headsDiffer(g.rows, rows) &&
+      !starsDiffer(g.rows, rows) &&
+      overlap(rows, g) > overlap(rows, self),
+  );
+
 /**
- * 계승 상세에서 따로 본 본인. 이미 이 사람의 부모·조부모로 나온 사람은 아니다. 여럿이면 가장 많이 겹치는 사람이고, 같은 수면
- * (청·적이 같은 부모와 아직 가를 수 없으면) 더 읽을 때까지 없는 것으로 둔다
+ * 계승 상세에서 따로 본 본인. 이미 이 사람의 부모·조부모로 나왔거나 그들과 더 많이 겹치는 사람은 아니다. 여럿이면
+ * 가장 많이 겹치는 사람이고, 같은 수면 (청·적이 같은 부모와 아직 가를 수 없으면) 더 읽을 때까지 없는 것으로 둔다
  */
 function selfOf(run: Group, groups: readonly Group[]): Group | null {
   const [best, second] = groups
-    .filter((g) => !g.sure && !isBelow(g, run) && sameSelf(run.rows, g.rows))
+    .filter(
+      (g) =>
+        !g.sure &&
+        !isBelow(g, run) &&
+        sameSelf(run.rows, g.rows) &&
+        !closerBelow(run, groups, g.rows),
+    )
     .map((g) => ({ g, shared: overlap(run.rows, g) }))
     .sort((a, b) => b.shared - a.shared);
   return best && best.shared !== second?.shared ? best.g : null;
@@ -288,18 +306,6 @@ function seenAs(g: Group, rows: readonly ResultFactor[]): boolean {
   if (rows.some(isHead) ? !sharedHeads(g.rows, rows).length : !hasHead(g.rows)) return false;
   return samePerson(g.rows, rows);
 }
-
-/** 본인보다 그 부모·조부모로 이미 본 사람과 더 많이 겹친다 */
-const closerBelow = (self: Group, groups: readonly Group[], rows: readonly ResultFactor[]) =>
-  self.sure &&
-  groups.some(
-    (g) =>
-      !g.sure &&
-      isBelow(g, self) &&
-      !headsDiffer(g.rows, rows) &&
-      !starsDiffer(g.rows, rows) &&
-      overlap(rows, g) > overlap(rows, self),
-  );
 
 export function resultFactors(
   factors: readonly ResultFactor[],
