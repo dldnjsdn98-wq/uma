@@ -120,7 +120,10 @@ const headsDiffer = (a: readonly ResultFactor[], b: readonly ResultFactor[]) =>
     return x && y && !sameRow(x, y);
   });
 
-/** 둘 다 흰 인자를 읽었는데 적게 읽은 쪽의 절반도 겹치지 않는다: 청·적·녹이 같아도 재획득한 다른 회차다(D504) */
+/**
+ * 둘 다 흰 인자를 읽었는데 적게 읽은 쪽의 절반도 겹치지 않는다: 청·적·녹이 같아도 재획득한 다른 회차이거나, 청·적만 같은
+ * 부모다(D504)
+ */
 function whitesDiffer(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
   const [few, many] = [clearWhites(a), clearWhites(b)].sort((x, y) => x.length - y.length);
   return sharedWith(few!, many!) * 2 < few!.length;
@@ -132,8 +135,8 @@ const starsDiffer = (a: readonly ResultFactor[], b: readonly ResultFactor[]) =>
 
 /** 같은 사람을 다시 본 것인가. 청·적·녹이나 흰 인자의 별이 하나라도 다르면 아니고, 겹치는 줄이 절반이 안 되면 모른다(아니라고 본다) */
 function samePerson(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
-  if (headsDiffer(a, b) || starsDiffer(a, b)) return false;
-  if (sharedHeads(a, b).length === HEADS.length) return !whitesDiffer(a, b);
+  if (headsDiffer(a, b) || starsDiffer(a, b) || whitesDiffer(a, b)) return false;
+  if (sharedHeads(a, b).length === HEADS.length) return true;
   const named = b.filter((f) => f.name);
   const shared = sharedWith(named, a);
   return shared > 0 && shared * 2 >= named.length;
@@ -142,8 +145,8 @@ function samePerson(a: readonly ResultFactor[], b: readonly ResultFactor[]): boo
 /** 인자획득에서 본 본인과 계승 상세에서 본 사람이 같은가. 어느 쪽이든 몇 줄만 읽었을 수 있어 적게 읽은 쪽으로 견준다 */
 function sameSelf(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
   const heads = sharedHeads(a, b);
-  if (!heads.length || headsDiffer(a, b) || starsDiffer(a, b)) return false;
-  if (heads.length === HEADS.length) return !whitesDiffer(a, b);
+  if (!heads.length || headsDiffer(a, b) || starsDiffer(a, b) || whitesDiffer(a, b)) return false;
+  if (heads.length === HEADS.length) return true;
   const [few, many] = [a, b]
     .map((rows) => rows.filter((f) => f.name))
     .sort((x, y) => x.length - y.length);
@@ -254,10 +257,23 @@ function absorb(groups: Group[], self: Group, g: Group): void {
   groups.splice(Math.max(i, j), 1);
 }
 
-/** 계승 상세에서 따로 본 본인. 청·적이 같은 부모와 아직 가를 수 없으면 더 읽을 때까지 없는 것으로 둔다 */
+/** 이름을 읽은 줄 가운데 그 사람과 겹치는 수 */
+const overlap = (rows: readonly ResultFactor[], g: Group) =>
+  sharedWith(
+    rows.filter((f) => f.name),
+    g.rows,
+  );
+
+/**
+ * 계승 상세에서 따로 본 본인. 이미 이 사람의 부모·조부모로 나온 사람은 아니다. 여럿이면 가장 많이 겹치는 사람이고, 같은 수면
+ * (청·적이 같은 부모와 아직 가를 수 없으면) 더 읽을 때까지 없는 것으로 둔다
+ */
 function selfOf(run: Group, groups: readonly Group[]): Group | null {
-  const found = groups.filter((g) => !g.sure && sameSelf(run.rows, g.rows));
-  return found.length === 1 ? found[0]! : null;
+  const [best, second] = groups
+    .filter((g) => !g.sure && !isBelow(g, run) && sameSelf(run.rows, g.rows))
+    .map((g) => ({ g, shared: overlap(run.rows, g) }))
+    .sort((a, b) => b.shared - a.shared);
+  return best && best.shared !== second?.shared ? best.g : null;
 }
 
 /**
@@ -310,15 +326,13 @@ export function resultFactors(
       if (self) absorb(groups, now, self);
       continue;
     }
-    // 한 스크롤에 같은 사람이 두 번 나오지 않는다
+    // 한 스크롤에 같은 사람이 두 번 나오지 않는다. 가장 많이 겹치는 사람이고, 같은 수면 인자획득으로 안 본인(나중 회차)이 먼저다
     const seen = groups.filter((x) => !above.includes(x) && seenAs(x, b.rows));
+    const most = Math.max(...seen.map((x) => overlap(b.rows, x)));
+    const best = seen.filter((x) => overlap(b.rows, x) === most);
     const g =
-      // 청·적·녹이 같은 회차가 여럿이면 흰 인자가 가장 많이 겹치는 쪽, 같으면 나중 것
-      seen
-        .filter((x) => x.sure)
-        .reverse()
-        .sort((x, y) => sharedWith(b.rows, y.rows) - sharedWith(b.rows, x.rows))[0] ??
-      seen[0] ??
+      best.findLast((x) => x.sure) ??
+      best[0] ??
       (b.rows.some(isHead) ? open(b.first, false) : null);
     if (!g) {
       dropped += b.rows.filter((f) => f.name).length;

@@ -365,6 +365,38 @@ describe('결과 인자를 사람마다 나누기', () => {
     ).toEqual([wholeRows(OWN)]);
   });
 
+  it('본인의 아래에 나온 부모는 다시 봐도 본인이 되지 않는다(D504)', () => {
+    const alike: Row[] = [OWN[0]!, OWN[1]!, ...OTHER];
+    expect(wholePeople(result(...OWN), [...OWN, ...alike], result(...OWN))).toEqual([
+      wholeRows(OWN),
+    ]);
+  });
+
+  it('상세를 먼저 봤으면 가장 많이 겹치는 사람이 본인이다(D504)', () => {
+    const alike: Row[] = [OWN[0]!, OWN[1]!, OWN[4]!, OTHER[0]!];
+    const own = [wholeRows(OWN)];
+    expect(wholePeople([...OWN, ...alike], result(...OWN))).toEqual(own);
+    expect(wholePeople([...OWN, ...alike], result(...OWN), result(...OWN))).toEqual(own);
+  });
+
+  it('새 스크롤에 부모만 나오면 더 많이 겹치는 부모에게 붙인다(D504)', () => {
+    const alike: Row[] = [OWN[0]!, OWN[1]!, ...OTHER];
+    expect(wholePeople(result(...OWN), [...OWN, ...alike], alike)).toEqual([wholeRows(OWN)]);
+  });
+
+  it('새 스크롤에 나온 부모가 본인과 흰 인자를 함께 가져도 같다(D504)', () => {
+    const closer: Row[] = [OWN[0]!, OWN[1]!, OWN[4]!, OTHER[0]!];
+    const parts = [result(...OWN), [...OWN, ...closer], closer];
+    expect(wholePeople(...parts)).toEqual([wholeRows(OWN)]);
+    expect(wholePeople(...parts, result(...OWN))).toEqual([wholeRows(OWN)]);
+  });
+
+  it('처음 보는 부모도 흰 인자가 겹치지 않으면 본인에게 붙이지 않는다(D504)', () => {
+    const alike: Row[] = [OWN[0]!, OWN[1]!, ...OTHER];
+    expect(wholePeople(result(...OWN), alike)).toEqual([OWN, alike].map(wholeRows));
+    expect(wholePeople(OWN, alike)).toEqual([OWN, alike].map(wholeRows));
+  });
+
   it('별이 다른 흰 인자만 이어지면 앞 회차에 남기지 않는다(D504)', () => {
     const before: Row[] = [...HEADS, ['가', 1], ['나', 1]];
     const whites: Row[] = [
@@ -386,9 +418,9 @@ describe('결과 인자를 사람마다 나누기', () => {
     // 이름을 읽으면 권한다
     expect(wholePeople(result(unread, ...WHITES), result(...OWN))).toEqual([wholeRows(OWN)]);
     // 청·적·녹 없이 이어진 상세의 줄도 그 회차에 붙이지 않는다
-    expect(wholePeople(result(unread, ...WHITES), [PARENT[3]!, ...PARENT], result(...OWN))).toEqual(
-      [wholeRows(OWN)],
-    );
+    const after = group(result(unread, ...WHITES), [PARENT[3]!, ...PARENT], result(...OWN));
+    expect(after.people.map(whole)).toEqual([wholeRows(OWN)]);
+    expect(after.dropped).toBe(1);
   });
 
   it('같은 스크롤에서 늦게 읽힌 줄도 높이대로 나눈다(D504)', () => {
