@@ -780,6 +780,12 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         reads = Math.min(reads, MAX_READS - 1);
       }
       hidden = cover;
+      // 남은 상한을 이제 알았으면, 횟수를 다 썼어도 비워 낸 것을 다시 본다(D507)
+      const left = roomOf(frame, now);
+      if (left !== null && left !== room) {
+        room = left;
+        reads = Math.min(reads, MAX_READS - 1);
+      }
       const late = reads >= MAX_READS;
       if (done || reads >= LATE_READS || (late && frame.at - readAt < LATE_MS)) {
         // 더 읽지 않아도, 값을 내지 못한 프레임에서 정해진 칸이 남아 있을 수 있다(D232)
@@ -802,7 +808,6 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       };
       await readExtras(frame, ctx, at);
       const own = read.gains[now]!;
-      room = roomOf(frame, now) ?? room;
       /**
        * 고른 훈련의 스탯이 상한까지 남은 만큼만 오르는지(D507). 상한에서 잘린 값이라 다른 스탯이 더 올라도 맞다. 상승량은 남은
        * 상한을 넘지 않으므로, 덜 나타나 작게 읽힌 수는 이것과 같을 수 없다

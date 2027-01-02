@@ -19,24 +19,9 @@ const MAX_TRIES = 6;
 /** 번갈아 쓰는 확대 높이. 같은 그림을 같은 방법으로 읽으면 늘 같은 답이라 확인이 되지 않는다 */
 const HEIGHTS = [48, 64] as const;
 
-/** 이 프레임의 스탯이 상한까지 얼마나 남았는지. 스탯과 상한을 모두 두 번 이상 같게 읽은 칸만 있고 나머지는 null */
+/** 이 프레임의 스탯이 상한까지 얼마나 남았는지. 모르는 칸은 null */
 const rooms = new WeakMap<FrameInfo, readonly (number | null)[]>();
-/** HUD 인식기가 적고 그 뒤의 훈련 메뉴 인식기가 쓴다(D507) */
-export const noteRoom = (
-  { info }: AnalyzedFrame,
-  stats: readonly NumberValue[],
-  caps: readonly (number | null)[],
-) =>
-  rooms.set(
-    info,
-    caps.map((cap, i) => {
-      const { value, agree } = stats[i]!;
-      return cap !== null && value !== null && agree >= CONFIRMED && cap >= value
-        ? cap - value
-        : null;
-    }),
-  );
-/** 그 스탯(0~4)이 상한까지 남은 만큼. 모르면 null */
+/** 그 스탯(0~4)이 상한까지 남은 만큼. 모르면 null. HUD 인식기 뒤에 도는 훈련 메뉴 인식기가 쓴다(D507) */
 export const roomOf = ({ info }: AnalyzedFrame, stat: number): number | null =>
   rooms.get(info)?.[stat] ?? null;
 
@@ -48,6 +33,14 @@ interface Cell {
   done: boolean;
 }
 const again = (value: number | null): Cell => ({ value, votes: new Map(), tries: 0, done: false });
+/**
+ * 상한까지 남은 만큼. 스탯은 두 번 이상 같게 읽은 것만, 상한은 이번에 들어와서 읽은 것만 쓴다: 앞 턴의 상한은 이벤트로 올랐을 수
+ * 있다
+ */
+const roomIn = ({ value: cap, votes }: Cell, { value, agree }: NumberValue): number | null =>
+  cap !== null && votes.has(cap) && value !== null && agree >= CONFIRMED && cap >= value
+    ? cap - value
+    : null;
 
 export interface CapsTurn {
   /** 턴을 가르는 글자 */
@@ -126,6 +119,10 @@ export function createCapsReader() {
         cell.done = true;
       }
     }
+    rooms.set(
+      frame.info,
+      cells.map((c, i) => roomIn(c, stats[i]!)),
+    );
     return cells.some((c) => c.value !== null) ? cells.map((c) => c.value) : undefined;
   };
 }

@@ -23,7 +23,7 @@ import {
   region,
   voteKey,
 } from './training-region.ts';
-import { createCapsReader, noteRoom } from './training-caps.ts';
+import { createCapsReader } from './training-caps.ts';
 import { createGoalReader } from './training-goal.ts';
 import { readInfirmary } from './training-infirmary.ts';
 import { createIslandMainReader, islandMainAreas } from './training-island.ts';
@@ -412,7 +412,6 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       );
       const turn = { key: dateKey, ...(dateKey.includes('데뷔') && { debut: turnsLeft }) };
       const statCaps = await attempt(ctx, 'hud caps', () => readCaps(frame, ctx, turn, stats));
-      if (statCaps) noteRoom(frame, stats, statCaps);
       const islandMain =
         !menu && (await attempt(ctx, 'island main', () => readIslandMain(frame, ctx, dateKey)));
       const main = !menu && frame.info.kind === 'training-hud';

@@ -11,6 +11,7 @@ import {
   loadScreenProfiles,
   localAnalyzer,
   registerTrainingRecognizers,
+  type RecognitionEvent,
 } from '@uma/capture';
 import type { NormRect } from '@uma/schema/capture';
 import { createFrameAnalyzer, normRect, readGains, type RgbaImage } from '@uma/vision';
@@ -228,7 +229,25 @@ function nearCap(img: RgbaImage, top: number, bottom: number) {
       img.data.copyWithin((y * img.width + to) * 4, s, s + 13 * 4);
     }
 }
-async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power, near = false) {
+/** 상한 1718을 1731로 고친다: 스태미나 상한 `1713`의 끝 두 자리를 바꿔 쓴다. 1711에서 20 남는다 */
+function raiseCap(img: RgbaImage, top: number, bottom: number) {
+  const from = new Uint8ClampedArray(img.data);
+  for (const [to, x] of [
+    [342, 250],
+    [351, 241],
+  ] as const)
+    for (let y = Math.round(top); y < bottom; y++) {
+      const s = (y * img.width + x) * 4;
+      img.data.set(from.subarray(s, s + 9 * 4), (y * img.width + to) * 4);
+    }
+}
+async function menu(
+  main: Gains,
+  extra: Gains = {},
+  palm = false,
+  screen = power,
+  near: false | 1718 | 1731 = false,
+) {
   const from = await screen;
   const img = { ...from, data: new Uint8ClampedArray(from.data) };
   const { layout, area } = await analyzer().ingest(from, { profiles: loadScreenProfiles() });
@@ -244,6 +263,7 @@ async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power
   row(main, s0.y - 0.033 * unit, 21.5, {});
   row(extra, s0.y - 0.09 * unit, 19, { palm });
   if (near) nearCap(img, s0.y, s0.y + s0.height);
+  if (near === 1731) raiseCap(img, s0.y + s0.height * 1.15, s0.y + s0.height * 1.85);
   /** 상한이 적힌 줄 */
   const caps: NormRect = [
     s0.x / WIDTH,
@@ -260,14 +280,16 @@ async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power
   ];
   return { img, pill, caps };
 }
-async function run(
+type GainEvent = Extract<RecognitionEvent, { type: 'training-menu' | 'training-special' }>;
+/** 낸 사건을 모두, 낸 프레임 번호와 함께 */
+async function eventsOf(
   images: RgbaImage[],
   occlusions: (frame: number) => NormRect[] = () => [],
-  type: 'training-menu' | 'training-special' = 'training-menu',
+  type: GainEvent['type'] = 'training-menu',
 ) {
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
-  const out: { gains: (number | null)[]; skillPt: number | null }[] = [];
+  const out: { frame: number; event: GainEvent }[] = [];
   let index = 0;
   await createCapturePipeline({
     source: arraySource(
@@ -284,9 +306,16 @@ async function run(
     occlusions: () => occlusions(index),
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => {
-      if (e.type === type) out.push({ gains: e.gains, skillPt: e.skillPt });
+      if (e.type === type) out.push({ frame: index, event: e as GainEvent });
     },
   }).run();
+  return out;
+}
+async function run(...args: Parameters<typeof eventsOf>) {
+  const out = (await eventsOf(...args)).map(({ event: { gains, skillPt } }) => ({
+    gains,
+    skillPt,
+  }));
   // 선택 칸(얼굴, 우정)이 늦게 정해져 같은 값을 다시 낸 것은 뺀다
   return out.filter((e, i) => JSON.stringify(e) !== JSON.stringify(out[i - 1]));
 }
@@ -370,7 +399,8 @@ describe('훈련 메뉴: 상한의 +0', () => {
 });
 
 describe('훈련 메뉴: 상한 직전(D507)', () => {
-  const near = (main: Gains, extra: Gains = {}) => menu(main, extra, false, power, true);
+  const near = (main: Gains, extra: Gains = {}, cap: 1718 | 1731 = 1718) =>
+    menu(main, extra, false, power, cap);
 
   it('고른 스탯이 남은 상한만큼만 오르면, 다른 스탯이 더 올라도 낸다', async () => {
     const { img } = await near({ 1: '+6', 2: '+7', 5: '+16' }, { 1: '+5', 5: '+10' });
@@ -399,6 +429,36 @@ describe('훈련 메뉴: 상한 직전(D507)', () => {
       { gains: Array(5).fill(null), skillPt: 16 },
       { gains: [0, 11, 7, 0, 0], skillPt: 16 },
     ]);
+  });
+
+  it('앞 턴의 상한으로 정하지 않는다: 오른 상한이 가려졌으면 비우고, 걷히면 고쳐 낸다', async () => {
+    const before = await near({ 1: '+6', 2: '+7', 5: '+16' });
+    const odd = (await near({ 1: '+11', 2: '+7', 5: '+16' }, {}, 1731)).img;
+    const right = (await near({ 1: '+25', 2: '+20', 5: '+16' }, {}, 1731)).img;
+    // 훈련 메뉴를 떠났다가 다음 턴의 메뉴로 들어온다. 상한은 그사이 1718에서 1731로 올랐다
+    const away = blank(WIDTH, HEIGHT);
+    const images = [
+      ...times(4, before.img),
+      ...times(2, away),
+      ...times(2, odd),
+      ...times(14, right),
+    ];
+    const got = await run(images, (i) => (i >= 6 && i < 15 ? [before.caps] : []));
+    expect(got).toEqual([
+      { gains: [0, 6, 7, 0, 0], skillPt: 16 },
+      { gains: Array(5).fill(null), skillPt: 16 },
+      { gains: [0, 25, 20, 0, 0], skillPt: 16 },
+    ]);
+  });
+
+  it('다 읽어 본 뒤에 상한이 걷혀도 비운 것을 한 번만 고쳐 낸다', async () => {
+    const OPEN = 30;
+    const { img, caps } = await near({ 1: '+11', 2: '+7', 5: '+16' });
+    const got = await eventsOf(times(OPEN + 12, img), (i) => (i < OPEN ? [caps] : []));
+    const [hidden, open] = [got.filter((e) => e.frame < OPEN), got.filter((e) => e.frame >= OPEN)];
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const { event } of hidden) expect(event.gains).toEqual(Array(5).fill(null));
+    expect(open.map(({ event }) => event.gains)).toEqual([[0, 11, 7, 0, 0]]);
   });
 });
 

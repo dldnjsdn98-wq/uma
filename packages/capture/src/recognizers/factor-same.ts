@@ -12,6 +12,10 @@ export const THUMB = { left: 0.12, width: 1.2 };
 const SAME_NAME = 0.82;
 /** 자른 자리가 어긋나는 만큼 */
 const SLIP = 2;
+/** 어긋나 본 자리. 대개 제자리에서 맞으므로 가까운 것부터 본다 */
+const SLIPS = [-2, -1, 0, 1, 2]
+  .flatMap((dy) => [-2, -1, 0, 1, 2].map((dx) => ({ dx, dy })))
+  .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
 
 const gray = (p: RgbaPixels): Float64Array =>
   Float64Array.from({ length: p.width * p.height }, (_, i) => {
@@ -42,7 +46,5 @@ export function sameName(a: RgbaPixels, b: RgbaPixels, ratio: number): boolean {
     const spread = (saa - (sa * sa) / n) * (sbb - (sb * sb) / n);
     return spread > 0 ? (sab - (sa * sb) / n) / Math.sqrt(spread) : 0;
   };
-  for (let dy = -SLIP; dy <= SLIP; dy++)
-    for (let dx = -SLIP; dx <= SLIP; dx++) if (match(dx, dy) >= SAME_NAME) return true;
-  return false;
+  return SLIPS.some(({ dx, dy }) => match(dx, dy) >= SAME_NAME);
 }

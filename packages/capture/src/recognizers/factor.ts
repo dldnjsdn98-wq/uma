@@ -613,14 +613,19 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
     cards: readonly FactorCardHit[],
   ): Promise<boolean> => {
     let [same, other] = [0, 0];
-    for (const card of cards) {
+    const pairs = cards.flatMap((card) => {
       const track = tracker.find(place(card, list))?.data;
-      if (!track?.thumb || covered(frame, card.name) || covered(frame, card.band)) continue;
+      const hidden = covered(frame, card.name) || covered(frame, card.band);
+      return track?.thumb && !hidden ? [{ card, track, thumb: track.thumb }] : [];
+    });
+    for (const [i, { card, track, thumb }] of pairs.entries()) {
+      // 움직인 프레임마다 하는 일이다: 남은 것이 모두 어긋나도 같은 목록이면 그만 본다
+      if (same > other + pairs.length - i) break;
       const now = await cropThumb(ctx, frame.info.id, card);
       if (!now) continue;
       const stars = majorityVote(track.stars).value;
       const otherStars = !!stars && !!card.stars && stars !== card.stars;
-      if (!otherStars && sameName(track.thumb, now, card.name.height / card.name.width)) same++;
+      if (!otherStars && sameName(thumb, now, card.name.height / card.name.width)) same++;
       else other++;
     }
     return same <= other;

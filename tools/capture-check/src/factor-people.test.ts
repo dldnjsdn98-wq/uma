@@ -178,6 +178,21 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
     expect(seen.filter((f) => f.owner!.role === 'self')).toEqual([]);
   }, 120_000);
 
+  it.each([20, 160, 360])(
+    '우리 창이 없는 화면에서도 같은 사람을 스크롤하면 구간이 나뉘지 않는다(한 번에 %dpx, D506)',
+    async (step) => {
+      const down = slow(0, 540, step);
+      const { events } = await runFrames(
+        [scrolled(0), ...down, ...down.toReversed()].map((f) => async () => f),
+        { ocr: null, profiles: loadScreenProfiles(), sampler: { skipSimilar: false } },
+      );
+      const rows = latest(events);
+      expect(rows.length).toBeGreaterThanOrEqual(SELF.length);
+      expect(new Set(rows.map((f) => f.key.split(':')[1]))).toEqual(new Set(['s1']));
+    },
+    120_000,
+  );
+
   /**
    * 우리 패널을 편 채 보는 화면(D369): 처음 뜨는 자리(PanelPlace.kt, 게임 폭의 0.86배)에 불투명한 패널을 그린다.
    * bottom을 주면 그만큼 아래로 늘린 패널이다(사용자가 끌어서 키움)
