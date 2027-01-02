@@ -2,7 +2,9 @@ import { defineFeature } from '@uma/schema';
 import { getStorage, lazyPage } from '@uma/runtime';
 import { storeBackupSlice } from '@uma/storage';
 import { m } from './messages.ts';
-import { plannerStore } from './store.ts';
+import { plannerFiltersStore, plannerStore } from './store.ts';
+
+const stores = [plannerStore, plannerFiltersStore];
 
 /**
  * 가계도 설계 + 목표 기반 자동 설계(PLN, T09). 현재 목표의 주자·대회·핵심 스킬로 가계도를 자동 설계하고,
@@ -17,6 +19,6 @@ export default defineFeature({
   route: '/planner',
   nav: { group: 'plan' },
   Page: lazyPage(() => import('./PlannerPage.tsx')),
-  storage: [plannerStore],
-  backup: storeBackupSlice(getStorage, { id: 'planner', title: '가계도', stores: [plannerStore] }),
+  storage: stores,
+  backup: storeBackupSlice(getStorage, { id: 'planner', title: '가계도', stores }),
 });

@@ -22,6 +22,12 @@ export interface PlannerCtx {
   isOwned: (id: string) => boolean;
   individuals: readonly IndividualSource[];
   individual: (id: string) => IndividualSource | undefined;
+  /** 자동 설계에 보낼 실제 개체. 거르지 않으면 `individuals` 그대로다 */
+  candidates: readonly IndividualSource[];
+  /** '계승 전용 개체만'을 켰는지 */
+  inheritOnlyFilter: boolean;
+  /** 인자 평가에서 계승 전용으로 표시한 개체인지(B12). 표시일 뿐이라 계산에 넣지 않는다 */
+  isInheritOnly: (id: string) => boolean;
   affinity: AffinityIndex;
   evalCtx: EvaluateContext;
   evaluation: TreeEvaluation;

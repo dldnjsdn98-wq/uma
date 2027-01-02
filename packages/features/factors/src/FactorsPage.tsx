@@ -17,7 +17,9 @@ import {
   Select,
   Skeleton,
   Table,
+  toast,
 } from '@uma/ui';
+import { setInheritOnly } from './actions.ts';
 import { listColumns, type ListView } from './columns.tsx';
 import { CompareDrawer } from './CompareDrawer.tsx';
 import { CriteriaDialog } from './CriteriaDialog.tsx';
@@ -30,6 +32,7 @@ import { RerollPage } from './reroll/RerollPage.tsx';
 import {
   catalog,
   catalogFailed,
+  deps,
   draftVersion,
   ensureCatalog,
   guideStatsFor,
@@ -37,10 +40,11 @@ import {
   pastedImages,
   loaded,
 } from './state.ts';
-import { SORTS, prefsStore, type FactorSort } from './store.ts';
+import { SORTS, filtersStore, prefsStore, type FactorSort } from './store.ts';
 import './factors.css';
 
 const prefs = persisted(prefsStore);
+const filters = persisted(filtersStore);
 
 export default function FactorsPage({ subpath, query }: FeaturePageProps) {
   useEffect(() => void ensureCatalog(), []);
@@ -75,6 +79,7 @@ function FactorList() {
   const view = useSignal<ListView>('summary');
   const compareOpen = useSignal(false);
   const p = prefs.value.value;
+  const inheritOnlyOnly = filters.value.value.inheritOnly;
   const scored = useComputed<ScoredIndividual[] | null>(() => {
     const cat = catalog.value;
     if (!cat || !loaded.value) return null;
@@ -87,7 +92,11 @@ function FactorList() {
     );
     return sortScored(list, prefs.value.value.sort);
   });
-  const rows = (scored.value ?? []).filter((s) => !p.passOnly || s.evaluation.status === 'pass');
+  const rows = (scored.value ?? []).filter(
+    (s) =>
+      (!p.passOnly || s.evaluation.status === 'pass') &&
+      (!inheritOnlyOnly || s.individual.inheritOnly),
+  );
   const selected = new Set(p.compare);
   const toggle = (id: string) => {
     const next = selected.has(id)
@@ -96,7 +105,10 @@ function FactorList() {
     void prefs.update((v) => ({ ...v, compare: next }));
   };
 
-  const columns = listColumns(view.value, selected, toggle);
+  const mark = (id: string, on: boolean) =>
+    void setInheritOnly(deps(), id, on).catch(() => toast.error(m.inheritOnly.failed));
+
+  const columns = listColumns(view.value, selected, toggle, mark);
   const compareRows = (scored.value ?? []).filter((s) => selected.has(s.individual.id));
   const cannotCompare = compareRows.length < 2;
   // 개체가 하나도 없으면 표의 빈 안내가 대신한다
@@ -139,6 +151,11 @@ function FactorList() {
               checked={p.passOnly}
               onChange={(passOnly) => void prefs.update((v) => ({ ...v, passOnly }))}
               label={m.passOnly}
+            />
+            <Checkbox
+              checked={inheritOnlyOnly}
+              onChange={(inheritOnly) => void filters.update((v) => ({ ...v, inheritOnly }))}
+              label={m.inheritOnly.only}
             />
             <span class="uma-muted">{m.shown(rows.length, scored.value?.length ?? 0)}</span>
             <HelpIcon label={m.courseHelp}>{m.courseLegend}</HelpIcon>

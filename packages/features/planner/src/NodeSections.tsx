@@ -14,7 +14,7 @@ import {
   type PositionMode,
 } from '@uma/domain/lineage';
 import { Badge, Button, Checkbox, Field, HelpIcon, Input, Segmented, Select, toast } from '@uma/ui';
-import { editDraft } from './actions.ts';
+import { editDraft, setInheritOnlyFilter } from './actions.ts';
 import { characterAt, type PlannerCtx } from './context.ts';
 import { apt, grade, m } from './messages.ts';
 import { adviceSummary } from './TreeNode.tsx';
@@ -25,30 +25,44 @@ interface NodeFieldsProps {
   patch: (p: Partial<DraftNode>) => void;
 }
 
-/** 이 칸에 둘 실제 개체(인자 평가) */
+/** 이 칸에 둘 실제 개체(인자 평가). 거르기는 자동 설계와 같은 설정이고, 이 칸에 지금 둔 개체만 걸러도 남는다 */
 export function IndividualField({ ctx, node, patch }: NodeFieldsProps) {
-  const individuals = ctx.individuals.filter((x) => !node.cardId || x.cardId === node.cardId);
+  const individuals = ctx.individuals.filter(
+    (x) =>
+      (!ctx.inheritOnlyFilter || ctx.isInheritOnly(x.id) || x.id === node.individualId) &&
+      (!node.cardId || x.cardId === node.cardId),
+  );
   return (
-    <Field label={m.node.individual}>
-      {(id) => (
-        <Select
-          id={id}
-          value={node.individualId ?? ''}
-          onChange={(v) => {
-            const ind = ctx.individual(v);
-            patch(
-              ind
-                ? { individualId: ind.id, cardId: ind.cardId, factor: ind.own ?? node.factor }
-                : { individualId: undefined },
-            );
-          }}
-          options={[
-            { value: '', label: m.node.individualNone },
-            ...individuals.map((x) => ({ value: x.id, label: x.name })),
-          ]}
-        />
-      )}
-    </Field>
+    <div class="pln-section">
+      <Field label={m.node.individual}>
+        {(id) => (
+          <Select
+            id={id}
+            value={node.individualId ?? ''}
+            onChange={(v) => {
+              const ind = ctx.individual(v);
+              patch(
+                ind
+                  ? { individualId: ind.id, cardId: ind.cardId, factor: ind.own ?? node.factor }
+                  : { individualId: undefined },
+              );
+            }}
+            options={[
+              { value: '', label: m.node.individualNone },
+              ...individuals.map((x) => ({
+                value: x.id,
+                label: ctx.isInheritOnly(x.id) ? m.node.individualMarked(x.name) : x.name,
+              })),
+            ]}
+          />
+        )}
+      </Field>
+      <Checkbox
+        checked={ctx.inheritOnlyFilter}
+        onChange={(v) => void setInheritOnlyFilter(v)}
+        label={m.advanced.inheritOnly}
+      />
+    </div>
   );
 }
 

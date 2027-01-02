@@ -22,6 +22,21 @@ const touched = (ind: FactorIndividual, factors: FactorEntry[]): FactorIndividua
   complete: false,
 });
 
+/** 계승 전용 표시(B12). 끄면 칸을 없애 표시한 적 없는 개체와 같아진다. 인자를 바꾼 것이 아니라 전체 목록 확인은 그대로다 */
+export function withInheritOnly(ind: FactorIndividual, on: boolean): FactorIndividual {
+  const next = { ...ind };
+  if (on) next.inheritOnly = true;
+  else delete next.inheritOnly;
+  return next;
+}
+
+/** 계승 전용 표시와 고친 날을 빼고 같은 개체인지. 같으면 저장할 때 개체를 다시 쓰지 않는다 */
+export function sameBody(a: FactorIndividual, b: FactorIndividual): boolean {
+  const body = (x: FactorIndividual) =>
+    JSON.stringify({ ...withInheritOnly(x, false), updatedAt: '' });
+  return body(a) === body(b);
+}
+
 export const isOcr = (f: FactorEntry) =>
   f.origin === 'ocr' || f.sources.some((s) => s.startsWith('사진 '));
 

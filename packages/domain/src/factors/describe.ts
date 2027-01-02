@@ -25,6 +25,8 @@ export const FACTOR_CATEGORY_LABELS: Record<FactorCategory, string> = {
   unclassified: '미분류',
 };
 
+/** 개체의 `inheritOnly` 표시 이름. 인자 평가, 가계도, 육성의 부모 고르기가 함께 쓴다 */
+export const INHERIT_ONLY_LABEL = '계승 전용';
 export const FACTOR_STATUS_LABELS: Record<FactorStatus, string> = {
   pass: '통과',
   fail: '미달',

@@ -160,6 +160,11 @@ export const FactorIndividual = z.object({
   source: z.string().min(1).max(40),
   /** 육성 카드 id(선택, 가계도 설계용) */
   cardId: z.string().regex(/^\d+$/).nullable(),
+  /**
+   * '계승 전용': 부모로 쓰려고 둔 개체라는 사용자의 표시(B12). 게임의 제한이 아니고 점수·판정·적성에 쓰지 않는다.
+   * 표시하지 않았으면 칸이 없다. 저장된 개체 레코드와 백업의 개체에는 넣지 않고, 인자 평가가 따로 둔 표시를 읽을 때 붙인다
+   */
+  inheritOnly: z.boolean().optional(),
   memo: z.string().max(500),
   createdAt: z.string(),
   updatedAt: z.string(),

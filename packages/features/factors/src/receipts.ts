@@ -17,9 +17,9 @@ export async function attachComposite(composite: string, sourceCount?: number): 
   if (r === 'mismatch') toast.show(m.photos.receiptsMismatch);
 }
 
-/** 임시 저장한 뒤 사진을 영수증으로 보낸다. 합성본이 오면 임시 입력을 다시 연다 */
-export async function sendToReceipts(ind: FactorIndividual): Promise<void> {
-  await saveDraft(deps(), ind, { receipts: true });
+/** 임시 저장한 뒤 사진을 영수증으로 보낸다. 합성본이 오면 임시 입력을 다시 연다. `keepMark`는 saveDraft와 같다 */
+export async function sendToReceipts(ind: FactorIndividual, keepMark: boolean): Promise<void> {
+  await saveDraft(deps(), ind, { receipts: true, keepMark });
   const images = ind.images;
   void intents
     .send('receipts.openWithImages', {

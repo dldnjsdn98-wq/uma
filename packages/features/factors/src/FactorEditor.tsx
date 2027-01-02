@@ -2,13 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { navigate, persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorIndividual } from '@uma/schema/factors';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
-import { Button, Dialog, EmptyState, Input, PageHeader, Skeleton, toast } from '@uma/ui';
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  HelpIcon,
+  Input,
+  PageHeader,
+  Skeleton,
+  Switch,
+  toast,
+} from '@uma/ui';
 import {
   clearDraft,
   newIndividual,
   removeIndividual,
   saveDraft,
   saveIndividual,
+  saveMarkOnly,
 } from './actions.ts';
 import { ChipEditDialog } from './ChipEditDialog.tsx';
 import { useEditorState } from './editor-state.ts';
@@ -17,10 +28,12 @@ import {
   isAllConfirmed,
   joinSameNames,
   normalizeForSave,
+  sameBody,
   unsettledRows,
 } from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { holdOpen } from './in-use.ts';
+import { readDraft, readIndividual } from './inherit-only.ts';
 import { m } from './messages.ts';
 import { hasToConfirm, scoreIndividual, type ScoredIndividual } from './model.ts';
 import { OverlapPanel } from './origin/OverlapPanel.tsx';
@@ -38,20 +51,25 @@ import { useRecognize } from './use-recognize.ts';
 const prefs = persisted(prefsStore);
 
 type Loaded =
-  | { kind: 'ready'; ind: FactorIndividual; isNew: boolean }
+  | {
+      kind: 'ready';
+      ind: FactorIndividual;
+      /** 저장돼 있는 것. 새 개체면 null */
+      stored: FactorIndividual | null;
+    }
   | { kind: 'loading' }
   | { kind: 'missing' };
 
 async function load(target: string): Promise<Loaded> {
   const d = deps();
-  if (target === 'new') return { kind: 'ready', ind: newIndividual(d), isNew: true };
+  if (target === 'new') return { kind: 'ready', ind: newIndividual(d), stored: null };
   if (target === 'draft') {
-    const draft = (await d.draft.get()).individual;
+    const draft = await readDraft(d);
     if (!draft) return { kind: 'missing' };
-    return { kind: 'ready', ind: draft, isNew: !(await d.individuals.get(draft.id)) };
+    return { kind: 'ready', ind: draft, stored: (await readIndividual(d, draft.id)) ?? null };
   }
-  const ind = await d.individuals.get(target);
-  return ind ? { kind: 'ready', ind, isNew: false } : { kind: 'missing' };
+  const ind = await readIndividual(d, target);
+  return ind ? { kind: 'ready', ind, stored: ind } : { kind: 'missing' };
 }
 
 /** 개체의 결과를 한 문장으로(까닭은 바로 아래 점수 근거에 있다). 점수도 판정도 아직 없으면 다음에 할 일을 말한다 */
@@ -134,7 +152,7 @@ export function FactorEditor({
     <Editor
       key={version}
       initial={state.ind}
-      isNew={state.isNew}
+      saved={state.stored}
       fromDraft={target === 'draft'}
       edited={edited}
     />
@@ -143,18 +161,20 @@ export function FactorEditor({
 
 function Editor({
   initial,
-  isNew,
+  saved: initialSaved,
   fromDraft,
   edited,
 }: {
   initial: FactorIndividual;
-  isNew: boolean;
+  /** 저장돼 있는 개체. 새 개체면 null */
+  saved: FactorIndividual | null;
   fromDraft: boolean;
   /** 고치는 중인지 물을 자리. 여기서 채운다 */
   edited: { current: () => boolean };
 }) {
-  const editor = useEditorState(initial, fromDraft);
-  const { ind, latest, dirty, change, markSaved, inTurn } = editor;
+  const isNew = !initialSaved;
+  const editor = useEditorState(initial, initialSaved, fromDraft);
+  const { ind, latest, dirty, change, markTouched, markSaved, inTurn } = editor;
   const recognition = useRecognize(editor);
   const photos = usePhotos(editor, {
     takePasted: isNew && !fromDraft,
@@ -189,27 +209,44 @@ function Editor({
   /** 이 화면을 떠났으면 저장이 끝나도 주소를 옮기지 않는다 */
   const open = useRef(true);
   useEffect(() => () => void (open.current = false), []);
-  /** 개체가 저장소에 있는지(새 개체도 저장한 뒤로는 있다) */
-  const stored = useRef(!isNew);
+  /** 저장된 것으로 아는 모습. 이것과 내용이 같으면 개체를 다시 쓰지 않는다. 한 번도 저장하지 않았으면 null */
+  const stored = useRef(initialSaved);
   const save = () =>
     inTurn(async () => {
+      let touched = false;
       try {
         await photos.settled();
         // 넣자마자 읽기 시작한 사진이 있으면 끝까지 읽고 저장한다(저장하면 화면이 바뀌어 읽던 것이 사라진다)
         const reading = recognition.finished();
         if (reading) await reading;
         const snapshot = latest.current;
-        const saved = await saveIndividual(deps(), normalizeForSave(snapshot, cat));
-        stored.current = true;
+        // 저장하는 사이 누른 것은 다음 저장의 것이다
+        touched = markTouched.current;
+        markTouched.current = false;
+        const saved =
+          stored.current && sameBody(snapshot, stored.current)
+            ? await saveMarkOnly(deps(), ind.id, touched ? !!snapshot.inheritOnly : undefined)
+            : await saveIndividual(deps(), normalizeForSave(snapshot, cat), { keepMark: !touched });
+        if (!saved) {
+          markTouched.current ||= touched;
+          toast.error(m.editor.gone);
+          return;
+        }
+        stored.current = snapshot;
         await photos.settled();
         const edited = latest.current !== snapshot;
         // 그 사이 고친 것은 임시 입력에 남긴다(다시 열어도 이어지게)
-        if (fromDraft) await (edited ? saveDraft(deps(), latest.current) : clearDraft(deps()));
+        if (fromDraft)
+          await (edited
+            ? saveDraft(deps(), latest.current, { keepMark: !touched && !markTouched.current })
+            : clearDraft(deps()));
         const current = markSaved(snapshot, saved);
+        if (current) stored.current = saved;
         toast.success(m.editor.saved);
         // 주소를 옮기면 편집기를 새로 연다: 그 사이 고친 것이 있으면 옮기지 않는다
         if (isNew && current && open.current) navigate(`/factors/${saved.id}`, { replace: true });
       } catch {
+        markTouched.current ||= touched;
         toast.error(m.editor.saveFailed);
       }
     });
@@ -238,7 +275,7 @@ function Editor({
         const reading = recognition.finished();
         if (reading) await reading;
         const snapshot = latest.current;
-        await saveDraft(deps(), snapshot);
+        await saveDraft(deps(), snapshot, { keepMark: !markTouched.current });
         markSaved(snapshot);
         toast.success(m.editor.draftSaved);
       } catch {
@@ -316,6 +353,14 @@ function Editor({
           known={origins.raising?.trainee ?? null}
           onChange={(cardId) => change({ ...latest.current, cardId })}
         />
+        <span class="factors-row">
+          <Switch
+            checked={!!ind.inheritOnly}
+            onChange={editor.setMark}
+            label={m.inheritOnly.label}
+          />
+          <HelpIcon label={`${m.inheritOnly.label} 도움말`}>{m.inheritOnly.help}</HelpIcon>
+        </span>
       </div>
 
       <div class="factors-editor">
