@@ -22,7 +22,6 @@ import {
   selfStart,
   startPortrait,
 } from './factor-owner.ts';
-import { pairColumns } from './factor-lines.ts';
 import { resolvePeople, type FactorSegment, type PersonStart } from './factor-people.ts';
 import { sameName, STILL, THUMB } from './factor-same.ts';
 import { attempt, cleanOcrText, covered } from './training-region.ts';
@@ -302,16 +301,8 @@ const startsPerson = (color: FactorColor | null, column: number): boolean =>
 /** 읽은 카드와 그 칸 */
 interface ReadCard {
   card: FactorCardHit;
-  /** 바탕색. 우리 창이 이름을 덮었으면 모른다 */
-  color: FactorColor | null;
   cell: Track<FactorTrack>;
 }
-/** 한 프레임에서 두 열의 칸이 이만큼(줄 간격 대비) 안에 있으면 한 줄일 수 있다. 위아래 줄은 1이다 */
-const SAME_LINE = 0.75;
-/** 왼쪽 칸이 이 안에서(줄 간격 대비) 이어지면 같은 사람의 다음 줄이다. 같은 사람은 1, 다음 사람의 첫 줄은 1.69 떨어져 있다 */
-const NEXT_LINE = 1.345;
-/** 여러 프레임의 짝을 견줄 때, 오른쪽이 비면 안 되는 줄을 비우는 대신 봐주는 차이(줄 간격 대비) */
-const LONE = 0.5;
 /** 옆 사람의 초상이 걸칠 수 있는 거리(줄 간격 대비). 한 줄뿐인 사람도 다음 사람의 첫 줄과는 1.69 떨어져 있다 */
 const FACE_REACH = 1.5;
 
@@ -320,11 +311,10 @@ const FACE_REACH = 1.5;
  * `factor-owner.ts`
  */
 function createPeopleReader() {
-  type Cell = Track<FactorTrack>;
   interface Start extends PersonStart {
     tries: number;
-    /** 첫 줄의 색으로 읽힌 적이 있는 칸들. 처음 본 자리(y)는 어긋날 수 있어 이 칸들로 찾는다 */
-    cells: Cell[];
+    /** 첫 줄의 색으로 읽힌 적이 있는 칸들 */
+    cells: Track<FactorTrack>[];
   }
   interface Segment {
     id: number;
@@ -333,93 +323,19 @@ function createPeopleReader() {
     portrait: number | null;
     pitch: number;
     starts: Start[];
-    /** 지금까지 찾은 첫 줄의 수(합친 것 포함). 다음 번호로 쓴다 */
-    found: number;
-    /** 한 프레임에서 한 줄로 묶인 왼쪽 칸 → 오른쪽 칸 → 그때의 세로 차이 가운데 가장 작은 것 */
-    gaps: Map<Cell, Map<Cell, number>>;
-    tracks: () => Cell[];
+    tracks: () => Track<FactorTrack>[];
     /** 두 열을 가르는 x */
     middle: number;
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
   /**
-   * 왼쪽 칸의 오른쪽이 비면 안 되는 줄인지: 같은 사람의 줄이 아래에 더 있다(오른쪽이 비는 것은 한 사람의 끝줄뿐이다). 바로 아래가
-   * 파랑이면 다음 사람의 첫 줄이다
+   * 첫 줄의 자리. 처음 색을 읽은 프레임만 튀어 칸의 평균 자리와 반 줄 넘게 벌어졌으면 평균을 쓴다: 그대로 두면 그 칸이 윗사람의
+   * 것이 된다
    */
-  const needsRight = (g: Segment, y: number, below?: { y: number; color: FactorColor | null }) =>
-    !!below && below.y - y < g.pitch * NEXT_LINE && !startsPerson(below.color, 0);
-  /**
-   * 칸마다 그 줄의 자리. 두 칸의 평균 자리는 따로 쌓여 반 줄 넘게 벌어질 수 있으므로, 한 프레임에서 한 줄이었던 두 칸의
-   * 가운데를 쓴다. 프레임마다 묶인 짝이 다르면 차이가 작았던 짝을 더 믿는다: 크게 어긋난 한 프레임이 끝까지 남지 않는다
-   */
-  const linesOf = (g: Segment): ((t: Cell) => number) => {
-    const mates = new Map<Cell, Cell>();
-    const down = (cells: Iterable<Cell>) => [...cells].sort((a, b) => a.y - b.y);
-    const left = down(g.tracks().filter((t) => !columnOf(g, t.x)));
-    const pairs = pairColumns(
-      left,
-      down(g.tracks().filter((t) => columnOf(g, t.x))),
-      (l, r) => g.gaps.get(l)?.get(r) ?? null,
-      g.pitch * SAME_LINE,
-      (i) => {
-        const next = left[i + 1];
-        const below = next && { y: next.y, color: majorityVote(next.data.colors).value };
-        return needsRight(g, left[i]!.y, below) ? g.pitch * LONE : 0;
-      },
-    );
-    for (const [l, r] of pairs) mates.set(l, r).set(r, l);
-    return (t) => (t.y + (mates.get(t) ?? t).y) / 2;
-  };
-  /** 첫 줄의 지금 자리: 칸을 알면 그 줄의 자리 */
-  const startLine = (s: Start, line: (t: Cell) => number): number =>
-    s.cells.length ? s.cells.reduce((n, t) => n + line(t), 0) / s.cells.length : s.y;
-  /**
-   * 이 프레임에서 한 줄인 두 칸을 적는다. 되도록 많이 묶고, 그 가운데 오른쪽이 비면 안 되는 줄을 덜 비우고, 그다음 차이가 작은
-   * 쪽이다. hidden = 그 칸의 오른쪽 자리를 우리 창이 덮었는지(비어 보여도 된다)
-   */
-  const pairUp = (
-    g: Segment,
-    cards: readonly ReadCard[],
-    hidden: (left: FactorCardHit) => boolean,
-  ) => {
-    const sorted = [...cards].sort((a, b) => a.card.center.y - b.card.center.y);
-    const left = sorted.filter((c) => !c.card.column);
-    const gapOf = (a: ReadCard, b: ReadCard) => Math.abs(a.card.center.y - b.card.center.y);
-    const big = g.pitch * (cards.length + 1);
-    const pairs = pairColumns(
-      left,
-      sorted.filter((c) => c.card.column),
-      (a, b) => (gapOf(a, b) < g.pitch * SAME_LINE ? gapOf(a, b) : null),
-      big * (cards.length + 1),
-      (i) => {
-        const { card } = left[i]!;
-        const next = left[i + 1];
-        const below = next && { y: next.card.center.y, color: next.color };
-        return needsRight(g, card.center.y, below) && !hidden(card) ? big : 0;
-      },
-    );
-    for (const [a, b] of pairs) {
-      const row = g.gaps.get(a.cell) ?? new Map<Cell, number>();
-      g.gaps.set(a.cell, row.set(b.cell, Math.min(row.get(b.cell) ?? Infinity, gapOf(a, b))));
-    }
-  };
-  /** 같은 줄을 둘로 찾아 둔 첫 줄을 먼저 찾은 것으로 합친다(나란한 두 칸인 줄 뒤에 알았을 때) */
-  const mergeStarts = (g: Segment) => {
-    const line = linesOf(g);
-    const kept: Start[] = [];
-    for (const s of g.starts) {
-      const same = kept.find(
-        (k) => Math.abs(startLine(k, line) - startLine(s, line)) < g.pitch / 2,
-      );
-      if (!same) {
-        kept.push(s);
-        continue;
-      }
-      same.self ||= s.self;
-      same.cardId ??= s.cardId;
-      same.cells.push(...s.cells);
-    }
-    g.starts = kept;
+  const startY = (g: Segment, s: Start): number => {
+    if (!s.cells.length) return s.y;
+    const avg = s.cells.reduce((n, t) => n + t.y, 0) / s.cells.length;
+    return Math.abs(Math.round(s.y) - Math.round(avg)) >= g.pitch / 2 ? avg : s.y;
   };
   /** 첫 줄이라는 색의 근거. 열마다, 여러 프레임의 색 가운데 첫 줄의 색이었던 비율로 잰다 */
   const evidence = (g: Segment, s: Start) => {
@@ -444,12 +360,11 @@ function createPeopleReader() {
    * 더 걸친다)
    */
   const startsOf = (g: Segment): Start[] => {
-    const line = linesOf(g);
     const ranked = g.starts
       .map((s) => {
         const e = evidence(g, s);
         const clear = Number(s.self || e.most > 0.5);
-        return { s, ...e, clear, sure: s.self || e.most >= 0.5, y: startLine(s, line) };
+        return { s, ...e, clear, sure: s.self || e.most >= 0.5, y: startY(g, s) };
       })
       .filter((x) => x.sure || x.s.cardId)
       .sort((a, b) => b.clear - a.clear || b.columns - a.columns || b.sum - a.sum || a.y - b.y);
@@ -478,8 +393,6 @@ function createPeopleReader() {
         portrait: null,
         pitch: 1,
         starts: [],
-        found: 0,
-        gaps: new Map(),
         tracks,
         middle: 0,
       };
@@ -502,27 +415,26 @@ function createPeopleReader() {
       }
       seg.pitch = FACTOR_PITCH * list.width;
       seg.middle = list.x + list.width / 2;
-      const beside = (r: Rect): Rect => ({ ...r, x: r.x + list.width / 2 });
-      pairUp(seg, cards, (c) => covered(frame, beside(c.name)) && covered(frame, beside(c.band)));
-      const line = linesOf(seg);
-      const startAt = (y: number): Start => {
-        const old = seg.starts.find((s) => Math.abs(startLine(s, line) - y) < seg.pitch / 2);
-        if (old) return old;
-        const s = { id: seg.found++, y, self: false, cardId: null, tries: 0, cells: [] };
-        seg.starts.push(s);
-        return s;
+      const add = (frameY: number, self: boolean, cell?: Track<FactorTrack>) => {
+        const y = frameY + offset;
+        let start =
+          seg.starts.find((s) => cell && s.cells.includes(cell)) ??
+          seg.starts.find((s) => Math.abs(startY(seg, s) - y) < seg.pitch / 2);
+        if (!start) {
+          start = { id: seg.starts.length, y, self, cardId: null, tries: 0, cells: [] };
+          seg.starts.push(start);
+        }
+        start.self ||= self;
+        if (cell && !start.cells.includes(cell)) start.cells.push(cell);
       };
-      for (const { card, color, cell } of cards) {
-        if (!startsPerson(color, card.column)) continue;
-        if (seg.starts.some((s) => s.cells.includes(cell))) continue;
-        startAt(line(cell)).cells.push(cell);
-      }
+      for (const { card, cell } of cards)
+        if (startsPerson(card.color, card.column) && !covered(frame, card.name))
+          add(card.center.y, false, cell);
       const self = await attempt(ctx, 'factor header', () => selfStart(frame, ctx, list));
-      if (self !== null) startAt(self + offset).self = true;
-      mergeStarts(seg);
+      if (self !== null) add(self, true);
       for (const s of seg.starts) {
         if (s.self || s.cardId || s.tries >= PORTRAIT_TRIES) continue;
-        const id = await startPortrait(frame, ctx, list, startLine(s, line) - offset);
+        const id = await startPortrait(frame, ctx, list, startY(seg, s) - offset);
         if (id === undefined) continue;
         s.tries++;
         s.cardId = id;
@@ -531,32 +443,29 @@ function createPeopleReader() {
     /** 지금까지 본 모든 줄의 주인. 앞에서 정한 뒤로 달라진 것이 없으면 null */
     resolve(): { track: FactorTrack; key: string; owner: FactorOwner }[] | null {
       const all = new Map<string, FactorTrack>();
-      const input: FactorSegment[] = segments.map((g) => {
-        const line = linesOf(g);
-        return {
-          id: g.id,
-          owner: g.owner,
-          guess: g.guess,
-          portrait: g.portrait,
-          pitch: g.pitch,
-          starts: startsOf(g).map((s) => ({
-            id: s.id,
-            y: Math.round(startLine(s, line)),
-            self: s.self,
-            cardId: s.cardId,
-          })),
-          cards: g.tracks().map((t) => {
-            all.set(t.key, t.data);
-            return {
-              key: t.key,
-              y: Math.round(line(t)),
-              column: columnOf(g, t.x),
-              name: majorityVote(t.data.names).value,
-              stars: majorityVote(t.data.stars).value,
-            };
-          }),
-        };
-      });
+      const input: FactorSegment[] = segments.map((g) => ({
+        id: g.id,
+        owner: g.owner,
+        guess: g.guess,
+        portrait: g.portrait,
+        pitch: g.pitch,
+        starts: startsOf(g).map((s) => ({
+          id: s.id,
+          y: Math.round(startY(g, s)),
+          self: s.self,
+          cardId: s.cardId,
+        })),
+        cards: g.tracks().map((t) => {
+          all.set(t.key, t.data);
+          return {
+            key: t.key,
+            y: Math.round(t.y),
+            column: columnOf(g, t.x),
+            name: majorityVote(t.data.names).value,
+            stars: majorityVote(t.data.stars).value,
+          };
+        }),
+      }));
       const sig = JSON.stringify(input);
       if (sig === last) return null;
       last = sig;
@@ -671,7 +580,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         const t = track.data;
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;
-        read.push({ card, color: hidden.name ? null : card.color, cell: track });
+        read.push({ card, cell: track });
         if (!hidden.stars) t.stars.push(card.stars);
         if (card.color && !hidden.name) t.colors.push(card.color);
         if (!hidden.name && !hidden.stars) t.thumb ??= await cropThumb(ctx, info.id, card);
