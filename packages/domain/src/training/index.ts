@@ -21,6 +21,15 @@ export * from './race-entries.ts';
 export * from './run-aptitudes.ts';
 export { EVENT_OVER_MS, eventStatus, type EventStatus } from './event-progress.ts';
 export * from './missing-hints.ts';
+export {
+  ASSIST_GUIDE,
+  assistJson,
+  assistSummary,
+  assistText,
+  type AssistAction,
+  type AssistInput,
+  type AssistSummary,
+} from './skydive-assist.ts';
 export { joinedAt } from './joined.ts';
 export * from './menu-faces.ts';
 export * from './deck-evidence.ts';

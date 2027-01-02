@@ -21,6 +21,7 @@
 - 보내는 intent: `skillBudget.importCandidates({ hints, points, mode: 'merge', open })`(T13, 육성 중 [추천 받기]는 open:false + `budgetPlan` 표시), `factors.addIndividual({ factors, source: 'training' })`(T12). 처리기가 없으면 버튼을 숨긴다.
 - 추천 행동(TRN-13)은 `advice/`: `advice-state.ts`(언제 보일지), `view.ts`(문구), `AdviceCard.tsx`(앱·오버레이 공용), `menu-reads.ts`(이번 턴에 눌러 본 훈련)·`CompareTable.tsx`(훈련 비교). 규칙은 `@uma/domain/training-advice`. 배지·알림에는 쓰지 않는다.
 - AI에게 물어보기(TRN-17)는 `ask/`: `ask-state.ts`(언제 보내고 버리는지. 요청은 여기의 `askAi`에서만 나간다), `view.ts`(표시용 값), `AskAi.tsx`(앱·오버레이 공용 단추와 답), `AiSettings.tsx`(제공자·동의·키·모델, 앱 창에만). 보낼 글과 답 확인은 `@uma/domain/training-ai`, 보내기와 키는 `Platform.ai`. 저장: `training.ai`(제공자·모델, 백업에 넣음), `training.aiDevice`(동의·쓴 토큰 수, 백업에 넣지 않음). 키는 저장소에 없다.
+- UMA ASSIST(B18)는 `SkydiveAssistCard.tsx`(진행 탭의 접힌 줄, 누를 때만 복사)와 `skydive-assist.ts`(값 모으기). 나가는 글은 `@uma/domain/training`의 `assistSummary`가 고른 것이 전부다. 떼려면 이 둘과 `ProgressTab.tsx`의 한 줄, `messages.ts`의 `assist`를 지운다.
 - 스킬 화면의 스킬 Pt(B13)는 `learned-pt.ts`가 산 뒤의 값만 가려내고, `state.ts`가 마지막 육성 화면의 기록에 적는다. 고르기만 한 값은 적지 않는다. 사지 않았어도 이 육성마의 화면에 들어와 고르기 전에 읽은 값이 기록보다 크면 적는다(결승의 보상, D503). 적은 뒤에 남의 스킬 화면인 것을 알면 `skill-owner.ts`가 되돌린다.
 - 못 받은 힌트(TRN-14)는 `overlay-state.ts`의 `missingNow` → `missing-view.ts`(표시용 값) → `MissingHints.tsx`(오버레이·버블). 규칙은 `@uma/domain/training`의 `missingHints`·`isFactorRun`. 떼려면 이 셋과 `OverlaySnapshot.missing`만 지우면 된다.
 - 공개 selector(`./selectors`): `currentRun` — 하던 육성의 턴과 마지막으로 바뀐 때(`current-run.ts`가 저장소만 읽는다). 홈이 쓴다(T30).

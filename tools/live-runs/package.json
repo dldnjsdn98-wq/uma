@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "compare": "tsx src/main.ts",
-    "deck": "tsx src/deck.ts"
+    "deck": "tsx src/deck.ts",
+    "replay": "tsx src/replay.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
