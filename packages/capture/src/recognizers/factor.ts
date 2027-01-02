@@ -302,10 +302,16 @@ const startsPerson = (color: FactorColor | null, column: number): boolean =>
 /** 읽은 카드와 그 칸 */
 interface ReadCard {
   card: FactorCardHit;
+  /** 바탕색. 우리 창이 이름을 덮었으면 모른다 */
+  color: FactorColor | null;
   cell: Track<FactorTrack>;
 }
 /** 한 프레임에서 두 열의 칸이 이만큼(줄 간격 대비) 안에 있으면 한 줄일 수 있다. 위아래 줄은 1이다 */
 const SAME_LINE = 0.75;
+/** 왼쪽 칸이 이 안에서(줄 간격 대비) 이어지면 같은 사람의 다음 줄이다. 같은 사람은 1, 다음 사람의 첫 줄은 1.69 떨어져 있다 */
+const NEXT_LINE = 1.345;
+/** 여러 프레임의 짝을 견줄 때, 오른쪽이 비면 안 되는 줄을 비우는 대신 봐주는 차이(줄 간격 대비) */
+const LONE = 0.5;
 /** 옆 사람의 초상이 걸칠 수 있는 거리(줄 간격 대비). 한 줄뿐인 사람도 다음 사람의 첫 줄과는 1.69 떨어져 있다 */
 const FACE_REACH = 1.5;
 
@@ -337,17 +343,29 @@ function createPeopleReader() {
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
   /**
+   * 왼쪽 칸의 오른쪽이 비면 안 되는 줄인지: 같은 사람의 줄이 아래에 더 있다(오른쪽이 비는 것은 한 사람의 끝줄뿐이다). 바로 아래가
+   * 파랑이면 다음 사람의 첫 줄이다
+   */
+  const needsRight = (g: Segment, y: number, below?: { y: number; color: FactorColor | null }) =>
+    !!below && below.y - y < g.pitch * NEXT_LINE && !startsPerson(below.color, 0);
+  /**
    * 칸마다 그 줄의 자리. 두 칸의 평균 자리는 따로 쌓여 반 줄 넘게 벌어질 수 있으므로, 한 프레임에서 한 줄이었던 두 칸의
    * 가운데를 쓴다. 프레임마다 묶인 짝이 다르면 차이가 작았던 짝을 더 믿는다: 크게 어긋난 한 프레임이 끝까지 남지 않는다
    */
   const linesOf = (g: Segment): ((t: Cell) => number) => {
     const mates = new Map<Cell, Cell>();
     const down = (cells: Iterable<Cell>) => [...cells].sort((a, b) => a.y - b.y);
+    const left = down(g.tracks().filter((t) => !columnOf(g, t.x)));
     const pairs = pairColumns(
-      down(g.gaps.keys()),
-      down(new Set([...g.gaps.values()].flatMap((m) => [...m.keys()]))),
+      left,
+      down(g.tracks().filter((t) => columnOf(g, t.x))),
       (l, r) => g.gaps.get(l)?.get(r) ?? null,
       g.pitch * SAME_LINE,
+      (i) => {
+        const next = left[i + 1];
+        const below = next && { y: next.y, color: majorityVote(next.data.colors).value };
+        return needsRight(g, left[i]!.y, below) ? g.pitch * LONE : 0;
+      },
     );
     for (const [l, r] of pairs) mates.set(l, r).set(r, l);
     return (t) => (t.y + (mates.get(t) ?? t).y) / 2;
@@ -355,15 +373,30 @@ function createPeopleReader() {
   /** 첫 줄의 지금 자리: 칸을 알면 그 줄의 자리 */
   const startLine = (s: Start, line: (t: Cell) => number): number =>
     s.cells.length ? s.cells.reduce((n, t) => n + line(t), 0) / s.cells.length : s.y;
-  /** 이 프레임에서 한 줄인 두 칸을 적는다. 되도록 많이 묶고, 그 가운데 차이가 작은 쪽이다 */
-  const pairUp = (g: Segment, cards: readonly ReadCard[]) => {
+  /**
+   * 이 프레임에서 한 줄인 두 칸을 적는다. 되도록 많이 묶고, 그 가운데 오른쪽이 비면 안 되는 줄을 덜 비우고, 그다음 차이가 작은
+   * 쪽이다. hidden = 그 칸의 오른쪽 자리를 우리 창이 덮었는지(비어 보여도 된다)
+   */
+  const pairUp = (
+    g: Segment,
+    cards: readonly ReadCard[],
+    hidden: (left: FactorCardHit) => boolean,
+  ) => {
     const sorted = [...cards].sort((a, b) => a.card.center.y - b.card.center.y);
+    const left = sorted.filter((c) => !c.card.column);
     const gapOf = (a: ReadCard, b: ReadCard) => Math.abs(a.card.center.y - b.card.center.y);
+    const big = g.pitch * (cards.length + 1);
     const pairs = pairColumns(
-      sorted.filter((c) => !c.card.column),
+      left,
       sorted.filter((c) => c.card.column),
       (a, b) => (gapOf(a, b) < g.pitch * SAME_LINE ? gapOf(a, b) : null),
-      g.pitch * cards.length,
+      big * (cards.length + 1),
+      (i) => {
+        const { card } = left[i]!;
+        const next = left[i + 1];
+        const below = next && { y: next.card.center.y, color: next.color };
+        return needsRight(g, card.center.y, below) && !hidden(card) ? big : 0;
+      },
     );
     for (const [a, b] of pairs) {
       const row = g.gaps.get(a.cell) ?? new Map<Cell, number>();
@@ -469,7 +502,8 @@ function createPeopleReader() {
       }
       seg.pitch = FACTOR_PITCH * list.width;
       seg.middle = list.x + list.width / 2;
-      pairUp(seg, cards);
+      const beside = (r: Rect): Rect => ({ ...r, x: r.x + list.width / 2 });
+      pairUp(seg, cards, (c) => covered(frame, beside(c.name)) && covered(frame, beside(c.band)));
       const line = linesOf(seg);
       const startAt = (y: number): Start => {
         const old = seg.starts.find((s) => Math.abs(startLine(s, line) - y) < seg.pitch / 2);
@@ -478,8 +512,8 @@ function createPeopleReader() {
         seg.starts.push(s);
         return s;
       };
-      for (const { card, cell } of cards) {
-        if (!startsPerson(card.color, card.column) || covered(frame, card.name)) continue;
+      for (const { card, color, cell } of cards) {
+        if (!startsPerson(color, card.column)) continue;
         if (seg.starts.some((s) => s.cells.includes(cell))) continue;
         startAt(line(cell)).cells.push(cell);
       }
@@ -637,7 +671,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         const t = track.data;
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;
-        read.push({ card, cell: track });
+        read.push({ card, color: hidden.name ? null : card.color, cell: track });
         if (!hidden.stars) t.stars.push(card.stars);
         if (card.color && !hidden.name) t.colors.push(card.color);
         if (!hidden.name && !hidden.stars) t.thumb ??= await cropThumb(ctx, info.id, card);

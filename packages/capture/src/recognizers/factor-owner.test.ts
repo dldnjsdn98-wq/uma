@@ -14,7 +14,7 @@ interface Uma {
   card: string;
   /** 초상 그림의 밝기(서로 다르게) */
   face: [number, number];
-  /** 줄마다 왼쪽·오른쪽 이름 */
+  /** 줄마다 왼쪽·오른쪽 이름. ''은 빈칸(홀수로 끝난 줄의 오른쪽) */
   names: string[];
   /** 부모의 첫 줄(파랑·분홍)이 시작하는 칸 */
   parent?: number;
@@ -39,6 +39,8 @@ const B: Uma = {
 interface Shot {
   uma: Uma;
   covered?: boolean;
+  /** 목록을 덮은 우리 창 */
+  panel?: Rect;
   /** 다른 화면에서 막 들어왔다 */
   entered?: boolean;
   /** 스크롤을 놓쳤다 */
@@ -69,6 +71,7 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
     return LIST.y + 20 + (Math.floor(i / 2) + (i < parent ? 0 : apart)) * PITCH;
   };
   const first = (i: number) => i < 2 || i - (i % 2) === shot.uma.parent;
+  /** 이름 번호마다의 칸. 빈칸도 자리를 둔다 */
   const cards = (): FactorCardHit[] =>
     shot.uma.names.map((_, i) => {
       const column = i % 2;
@@ -127,7 +130,7 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
         ...found[+i]!,
         color,
       }));
-      return [...found, ...again];
+      return [...found.filter((_, i) => shot.uma.names[i]), ...again];
     },
     factorNames: async (_id: number, hits: { name: Rect }[]) =>
       hits.map((h) => ({
@@ -154,7 +157,7 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
       list: LIST,
       layout: { columns: 2 },
       scroll: s.entered ? null : { dy: 0, ok: !s.broken, error: s.broken ? 60 : s.moved ? 10 : 0 },
-      occlusions: s.covered ? [BUBBLE] : [],
+      occlusions: [...(s.covered ? [BUBBLE] : []), ...(s.panel ? [s.panel] : [])],
     } as unknown as FrameInfo;
     const frame: AnalyzedFrame = { index, at: index, info, kindChanged: !!s.entered };
     for (const e of await recognizer.recognize(frame, ctx))
@@ -421,6 +424,94 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
         }
     },
   );
+
+  describe('홀수로 끝나는 목록', () => {
+    const roles = (got: Map<string, FactorOwner>, names: string[]) =>
+      names.filter(Boolean).map((n) => [n, got.get(n)!.role]);
+    const all = (names: string[], role: string) => names.filter(Boolean).map((n) => [n, role]);
+
+    it.each([
+      ['왼쪽을 흰색으로 읽어도', { 4: 'white' }],
+      ['양쪽 색을 다 읽어도', {}],
+    ] as [string, Shot['misread']][])(
+      '부모의 첫 줄 오른쪽 칸을 아래의 홀수 끝줄과 묶지 않는다: %s',
+      async (_, misread) => {
+        const names = [...B.names, '도쿄 우준'];
+        const uma: Uma = { ...B, names, parent: 4, apart: 0.69 };
+        const mine = names.slice(4);
+        for (const shift of [
+          { 4: -10, 5: 5, 6: -14 },
+          { 4: -11, 5: 11, 6: -11 },
+        ])
+          for (const more of [0, 3]) {
+            const got = await watch([
+              { uma, entered: true, shift, misread },
+              ...times(more, { uma, misread }),
+            ]);
+            expect(roles(got, names.slice(0, 4))).toEqual(all(names.slice(0, 4), 'self'));
+            expect(roles(got, mine)).toEqual(all(mine, 'ancestor'));
+            expect(mine.map((n) => [got.get(n)!.row, got.get(n)!.column])).toEqual([
+              [0, 0],
+              [0, 1],
+              [1, 0],
+            ]);
+            expect(idsOf(got, mine).size).toBe(1);
+          }
+      },
+    );
+
+    it('왼쪽이 가린 프레임에서 아랫줄과 묶였어도, 함께 보인 프레임의 짝을 쓴다', async () => {
+      const names = [...B.names, '도쿄 우준'];
+      const shift = { 4: -10, 5: 5, 6: -14 };
+      const uma: Uma = { ...B, names, parent: 4, apart: 0.69 };
+      const hidden: Uma = { ...uma, names: names.map((n, i) => (i === 4 ? '' : n)) };
+      const got = await watch([
+        { uma: hidden, entered: true, shift },
+        { uma, shift, misread: { 4: 'white' } },
+      ]);
+      expect(roles(got, names.slice(4))).toEqual(all(names.slice(4), 'ancestor'));
+      expect(idsOf(got, names.slice(4)).size).toBe(1);
+    });
+
+    it('오른쪽 칸을 우리 창이 덮은 줄은 비워 둔다: 아랫줄의 오른쪽 칸을 끌어오지 않는다', async () => {
+      const names = [...B.names, '도쿄 우준', '안자 기념'];
+      const uma: Uma = { ...B, names, parent: 4 };
+      const panel = { x: 250, y: 473, width: 150, height: 26 };
+      const got = await watch([{ uma, entered: true, panel, shift: { 4: 8, 7: -8 } }]);
+      expect(got.has(names[5]!)).toBe(false);
+      for (const [name, row] of [
+        [names[4]!, 0],
+        [names[6]!, 1],
+        [names[7]!, 1],
+      ] as const)
+        expect(got.get(name), name).toMatchObject({ role: 'ancestor', row });
+    });
+
+    it('앞사람의 홀수 끝줄 바로 아래(1.69줄)에서 시작하는 사람의 첫 줄은 그대로 한 줄이다', async () => {
+      const next = ['도쿄 우준', '안자 기념'];
+      const self = [...B.names.slice(0, 5), ''];
+      // 어긋난 칸은 앞사람의 끝줄과도 0.75줄 안이다
+      const cases: [Record<number, number>, Shot['misread']][] = [
+        [{ 4: 15, 7: -17 }, {}],
+        [{ 4: 15, 7: -17 }, { 7: 'white' }],
+        [{ 4: 8, 7: -10 }, { 6: 'white' }],
+      ];
+      for (const tail of [[], [B.names[5]!]])
+        for (const [shift, misread] of cases)
+          for (const more of [0, 3]) {
+            const uma: Uma = { ...B, names: [...self, ...next, ...tail], parent: 6, apart: 0.69 };
+            const got = await watch([
+              { uma, entered: true, shift, misread },
+              ...times(more, { uma, misread }),
+            ]);
+            const mine = [...next, ...tail];
+            expect(roles(got, self)).toEqual(all(self, 'self'));
+            expect(roles(got, mine)).toEqual(all(mine, 'ancestor'));
+            expect(mine.map((n) => got.get(n)!.row)).toEqual([0, 0, 1].slice(0, mine.length));
+            expect(idsOf(got, mine).size).toBe(1);
+          }
+    });
+  });
 
   it('부모 바로 위의 잘못 읽은 본인 줄은, 부모의 초상이 걸쳐 맞아도 떼지 않는다', async () => {
     const parent = A.names.slice(0, 2);

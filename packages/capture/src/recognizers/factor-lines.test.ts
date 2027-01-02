@@ -31,4 +31,17 @@ describe('두 열의 칸을 줄로 묶기', () => {
     expect(pairs([100, 200], [30, 130], 1e6)).toHaveLength(2);
     expect(pairs([100, 170], [30, 100], 75)).toEqual([[100, 100]]);
   });
+
+  it('짝 없이 두면 안 되는 왼쪽 칸이 있으면, 조금 더 멀어도 그 칸과 묶는다', () => {
+    const near = (l: number, r: number) => (Math.abs(l - r) < 75 ? Math.abs(l - r) : null);
+    const pick = (lone: number, worth = 1e6) =>
+      pairColumns([0, 100], [55], near, worth, (i) => (i ? 0 : lone));
+    expect(pick(0)).toEqual([[100, 55]]);
+    expect(pick(1000)).toEqual([[0, 55]]);
+    // 빼는 값이 작으면 그보다 많이 가까운 쪽을 이기지 못한다
+    expect(pick(5, 75)).toEqual([[100, 55]]);
+    expect(pick(20, 75)).toEqual([[0, 55]]);
+    // 짝이 될 칸이 없으면 그대로 비운다
+    expect(pairColumns([0, 100], [], near, 1e6, () => 1000)).toEqual([]);
+  });
 });
