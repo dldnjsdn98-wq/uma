@@ -70,6 +70,13 @@ describe('지금 육성 화면인지', () => {
     },
   );
 
+  it('육성 끝의 인자획득 화면은 육성의 마지막 화면이다(D504)', () => {
+    const t = trainingNow();
+    t.helper(true);
+    t.screen('factor-result');
+    expect(t.now.value).toBe(true);
+  });
+
   it('연결을 끊으면 잊는다: 다시 연결해 모르는 화면부터 읽어도 앞의 육성으로 보지 않는다', () => {
     const t = start();
     t.reset();

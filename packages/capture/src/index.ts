@@ -28,10 +28,12 @@ export * from './pipeline.ts';
 export * from './android.ts';
 export * from './diag.ts';
 export * from './snapshot.ts';
+export { BASE_FACTORS, factorNamesOf } from './factor-names.ts';
 export { ownershipRecognizer } from './recognizers/ownership.ts';
 export { matchScore, alternativesOf } from './recognizers/candidates.ts';
 export {
   factorRecognizer,
+  factorResultRecognizer,
   createNameDictionary,
   editDistance,
   cleanOcrText,
@@ -70,7 +72,7 @@ export type { TrainingRecognitionEvent, CandidateAlternative } from '@uma/schema
 export { factorCovered, ownerCovered } from './recognizers/factor-cover.ts';
 
 import { ownershipRecognizer } from './recognizers/ownership.ts';
-import { factorRecognizer } from './recognizers/factor.ts';
+import { factorRecognizer, factorResultRecognizer } from './recognizers/factor.ts';
 import { factorRerollRecognizer } from './recognizers/factor-reroll.ts';
 import type { RecognizerRegistry } from './registry.ts';
 
@@ -98,7 +100,7 @@ import {
 } from './recognizers/training.ts';
 
 /**
- * 육성 화면 인식기 5종(T15: HUD·이벤트·힌트·스킬·시작 화면)과 결과 인자(기본 인자 인식기)를 등록한다.
+ * 육성 화면 인식기 5종(T15: HUD·이벤트·힌트·스킬·시작 화면)과 결과 인자(육성 끝의 인자획득 화면, 인자 상세)를 등록한다.
  * 안드로이드(T19)도 같은 등록을 쓴다. 돌려준 함수로 모두 해제
  */
 export function registerTrainingRecognizers(registry: RecognizerRegistry): () => void {
@@ -115,6 +117,7 @@ export function registerTrainingRecognizers(registry: RecognizerRegistry): () =>
     // 앞의 인식기들이 그 프레임에서 본 것을 모아 낸다: 뒤에 둔다(T26)
     registry.register('training:spots', trainingSpotsRecognizer),
     registry.register('factor', factorRecognizer),
+    registry.register('factor-result', factorResultRecognizer),
   ];
   return () => offs.forEach((off) => off());
 }

@@ -29,6 +29,10 @@ export interface FactorRead {
   stars: 1 | 2 | 3 | null;
   color: 'blue' | 'red' | 'green' | 'white' | null;
   conflict: boolean;
+  /** 본인의 것이 분명하다(육성 끝의 인자획득 화면, D504). 인자 상세에서 읽은 줄에는 없다 */
+  own?: true;
+  /** 읽은 칸의 높이(줄 간격 = 1). 같은 스크롤에서 읽은 칸끼리만 견줄 수 있다. 예전 기록에는 없다(D504) */
+  line?: number;
 }
 
 /** 덱에서 정한 이벤트 선택지 하나(TRN-11). 덱 기능의 `deckSelection.eventChoices`와 같은 모양 */

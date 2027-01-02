@@ -29,7 +29,8 @@ import {
   needsOcr,
   newFactorTrack,
   readNames,
-  type ReadNameOptions,
+  ROW_NAME_READ,
+  ROW_PITCH,
   toEvent,
   type FactorTrack,
   type NameDictionary,
@@ -39,8 +40,7 @@ import { attempt, covered, readRegion, region } from './training-region.ts';
 type RerollEvent = Extract<RecognitionEvent, { type: 'factor-reroll' }>;
 type PageAt = RerollEvent['page'];
 
-/** 줄 간격(카드 폭 비율)과, 줄 간격을 1로 본 치수: 목록 위에서 첫 카드까지·목록 끝에서 남는 여백(폴드 실측) */
-const PITCH = 120 / 984;
+/** 줄 간격을 1로 본 치수: 목록 위에서 첫 카드까지·목록 끝에서 남는 여백(폴드 실측) */
 const TOP_GAP = 9 / 120;
 const END_GAP = 28 / 120;
 /** 맨 아래까지 내렸을 때 마지막 카드와 목록 끝 사이 */
@@ -63,12 +63,6 @@ const NEW_SET_MS = 10 * 60_000;
 const THUMB_WIDTH = 320;
 /** 목록 끝에서 튕기는 중으로 보는 어긋남(줄 간격 비율). 그동안은 막대 길이도 줄어 전체 줄 수를 잴 수 없다 */
 const BOUNCE = 0.15;
-
-/** 한글 글자 인식은 끝의 ○를 낱자 ㅇ으로 읽는다. 인자 이름은 ㅇ으로 끝나지 않는다 */
-const NAME_READ: ReadNameOptions = {
-  clean: (raw) => raw.replace(/ㅇ[.\s]*$/, '○'),
-  english: true,
-};
 
 /** 이름 그림의 서명 차이가 이 안이면 같은 줄. 캡처 실측: 같은 줄은 21 이하, 다른 줄은 99%가 32 이상 */
 const SAME_ROW = 26;
@@ -124,7 +118,7 @@ function bouncing(
   const first = cards[0];
   const last = cards.at(-1);
   if (!first || !last) return false;
-  const pitch = list.width * PITCH;
+  const pitch = list.width * ROW_PITCH;
   const above = (first.band.y - list.y) / pitch;
   const below = (list.y + list.height - last.band.y - last.band.height) / pitch;
   return (
@@ -176,7 +170,7 @@ function placeRows(
   thumb: { top: number; size: number },
   known: number | null,
 ): { total: number; offset: number; rows: PlacedRow[] } | null {
-  const pitch = list.width * PITCH;
+  const pitch = list.width * ROW_PITCH;
   const view = list.height / pitch;
   const total = known ?? Math.round(view / thumb.size);
   const range = Math.max(0, total - (view - END_GAP));
@@ -367,7 +361,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
       })
       .slice(0, RECHECK_ROWS);
     if (!seen.length) return 'unseen';
-    await readNames(seen, frame.info.id, ctx, dict, NAME_READ);
+    await readNames(seen, frame.info.id, ctx, dict, ROW_NAME_READ);
     // 읽은 이름이 모두 똑같은 칸수만큼 떨어진 줄의 것이면 다른 목록이 아니라 줄 번호가 밀린 프레임이다
     const shifts = new Set(
       seen.flatMap(({ index, track }) => {
@@ -501,7 +495,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
 
       const sigs = await rowSignatures(frame, ctx, list, rows);
       const tops = rows.map((r) => r.card.band.y);
-      const near = list.width * PITCH * STILL;
+      const near = list.width * ROW_PITCH * STILL;
       const still =
         !!before &&
         before.tops.length === tops.length &&
@@ -518,7 +512,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
 
       if (!loose)
         p.totals.push(
-          short ? cards.length : Math.round(list.height / (list.width * PITCH) / thumb.size),
+          short ? cards.length : Math.round(list.height / (list.width * ROW_PITCH) / thumb.size),
         );
       const seen: { card: FactorCardHit; track: RowTrack; reads: number }[] = [];
       for (const [i, { index, card }] of rows.entries()) {
@@ -532,7 +526,7 @@ export function factorRerollRecognizer(): ScreenRecognizer {
         if (card.color) t.colors.push(card.color);
       }
       const queue = ctx.ocr ? seen.filter((r) => needsOcr(r.track)) : [];
-      await readNames(queue, info.id, ctx, dict, NAME_READ);
+      await readNames(queue, info.id, ctx, dict, ROW_NAME_READ);
       // 줄 그림은 정해진 이름과 같게 읽힌 프레임의 것을 쓴다. 이름이 바뀌면 그림도 바꾼다
       for (const { card, track: t, reads } of seen) {
         const read = t.names.length > reads ? (t.names.at(-1) ?? null) : null;

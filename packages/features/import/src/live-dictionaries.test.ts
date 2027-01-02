@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createNameDictionary, factorKey } from '@uma/capture';
+import { createNameDictionary, factorKey, factorNamesOf } from '@uma/capture';
 import catalog from '../../../data/generated/factor-catalog.json' with { type: 'json' };
 import details from '../../../data/generated/factor-details.json' with { type: 'json' };
 import index from '../../../data/generated/skills/index.json' with { type: 'json' };
-import { factorNamesOf } from './live-dictionaries.ts';
 
 const races = createNameDictionary(factorNamesOf(index.items, catalog));
 const all = createNameDictionary(factorNamesOf(index.items, catalog, details.items));

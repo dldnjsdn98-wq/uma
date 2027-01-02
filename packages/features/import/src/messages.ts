@@ -122,6 +122,7 @@ export const m = {
       'support-detail': '서포트 카드 상세',
       'factor-detail': '인자 상세',
       'factor-reroll': '재획득 인자 선택',
+      'factor-result': '인자획득 · 여기서는 읽지 않아요',
       'skill-purchase': '스킬 구입 · 여기서는 읽지 않아요',
       'training-hud': '육성',
       'training-event': '육성 이벤트',
