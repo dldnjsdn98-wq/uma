@@ -4,7 +4,7 @@ import { intents } from '@uma/runtime';
 import type { TrainingBudgetSnapshot } from '@uma/schema';
 import { useEffect } from 'preact/hooks';
 import { loadData } from './data.ts';
-import { budgetState } from './state.ts';
+import { budgetState, loadState } from './state.ts';
 import { liveRun, opening } from './live-run.ts';
 import { applySnapshot } from './sync-model.ts';
 
@@ -50,7 +50,7 @@ export async function syncTraining(): Promise<void> {
   if (typeof snap === 'string') return;
   try {
     const { index } = await loadData();
-    if (!budgetState.loaded.value) await budgetState.reload();
+    await loadState();
     if (isLate(snap)) return;
     const now = budgetState.value.value;
     if (applySnapshot(now, snap, index.byId) !== now)

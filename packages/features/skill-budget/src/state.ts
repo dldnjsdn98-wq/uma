@@ -17,6 +17,19 @@ export const budgetState = persistedPair(budgetStore, budgetSyncStore, {
   split: splitState,
 });
 
+let loadingState: Promise<void> | null = null;
+/**
+ * 저장된 계획을 아직 읽지 못했으면 읽는다. 실패하면 예외이고, 다음에 부르면 다시 읽는다.
+ * 진행 중이면 그 읽기를 함께 기다린다: reload는 나중에 시작한 것만 값을 넣어, 저마다 부르면 서로의 답을 버리며 끝나지 않는다(B19)
+ */
+export function loadState(): Promise<void> {
+  loadingState ??= (async () => {
+    // 저장 등이 사이에 끼면 reload는 값을 넣지 않고 끝난다
+    while (!budgetState.loaded.value) await budgetState.reload();
+  })().finally(() => (loadingState = null));
+  return loadingState;
+}
+
 /** 현재 목표에 맞는 공략 값(공략이 없거나 아직 불러오지 않았으면 null) */
 export const guideTargets = computed<GuideTargets | null>(() => {
   const profile = activeGoalProfile.value;

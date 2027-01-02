@@ -36,6 +36,7 @@ import {
   goalEvolutions,
   goalTriggers,
   guideTargets,
+  loadState,
 } from './state.ts';
 import { Basis, Summary } from './Summary.tsx';
 import { useTrainingSync } from './sync.ts';
@@ -50,8 +51,7 @@ import './skill-budget.css';
 const loadPage = async () => {
   requestGuides();
   const data = await loadData();
-  // 그사이 더 나중에 시작한 읽기가 있으면 reload는 값을 넣지 않고 끝난다
-  while (!budgetState.loaded.value) await budgetState.reload();
+  await loadState();
   return data;
 };
 
