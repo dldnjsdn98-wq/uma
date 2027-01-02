@@ -357,9 +357,11 @@ function createPeopleReader() {
   /** 첫 줄이라는 색의 근거. 열마다, 여러 프레임의 색 가운데 첫 줄의 색이었던 비율로 잰다 */
   const evidence = (g: Segment, s: Start) => {
     const shares = [0, 0];
+    let votes = 0;
     for (const { x, data } of s.cells) {
       const column = columnOf(g, x);
       const first = data.colors.filter((c) => startsPerson(c, column)).length;
+      votes += first;
       // 색을 읽은 적이 없으면 근거가 없다
       if (first) shares[column] = Math.max(shares[column]!, first / data.colors.length);
     }
@@ -367,6 +369,7 @@ function createPeopleReader() {
       most: Math.max(...shares),
       columns: shares.filter((x) => x > 0).length,
       sum: shares[0]! + shares[1]!,
+      votes,
     };
   };
   /**
@@ -374,7 +377,7 @@ function createPeopleReader() {
    * 읽었으면 목록에서 읽은 것을 쓴다. 추정으로만 알면 의상은 틀릴 수 있어(D494) 캐릭터가 다를 때만 다른 카드로 본다
    */
   const faceReach = (g: Segment, o: Start, x: Start): number => {
-    const sure = o.self ? (g.owner ?? o.cardId ?? o.face) : o.cardId;
+    const sure = o.self ? (g.owner ?? o.face) : o.cardId;
     if (sure) return sure === x.cardId ? FACE_REACH : 0;
     if (!o.self) return FACE_REACH;
     if (g.guess) return x.cardId?.startsWith(g.guess.slice(0, CHARACTER_DIGITS)) ? FACE_REACH : 0;
@@ -385,22 +388,26 @@ function createPeopleReader() {
    * 색이 같은 수로 갈리면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다. 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다.
    * 다만 초상은 두 줄 높이라 위나 아래 줄에서 봐도 걸친다. 가까이에 더 뚜렷한 첫 줄이 있으면 그 사람의 초상을 본 것이다.
    * 그 사람의 초상이 다른 카드면 걸친 것이 아니므로 둘 다 남긴다(`faceReach`).
-   * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은 줄, 두 열에서 모두 첫 줄의 색을 본 줄, 그 비율이 큰 줄, 위쪽 줄(초상은 아래로
-   * 더 걸친다)
+   * 한 번 본 색은 오독일 수 있어 뚜렷하다고 보지 않고, 그 위의 초상도 지우지 못한다.
+   * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은(두 번 이상) 줄, 두 열에서 모두 첫 줄의 색을 본 줄, 그 비율이 큰 줄, 위쪽 줄
+   * (초상은 아래로 더 걸친다)
    */
   const startsOf = (g: Segment): Start[] => {
     const ranked = g.starts
       .map((s) => {
         const e = evidence(g, s);
-        const clear = Number(s.self || e.most > 0.5);
+        const clear = Number(s.self || (e.most > 0.5 && e.votes >= 2));
         return { s, ...e, clear, sure: s.self || e.most >= 0.5, y: rowY(s) };
       })
       .filter((x) => x.sure || x.s.cardId)
       .sort((a, b) => b.clear - a.clear || b.columns - a.columns || b.sum - a.sum || a.y - b.y);
     const out: typeof ranked = [];
-    for (const x of ranked)
-      if (x.sure || !out.some((o) => Math.abs(o.y - x.y) < g.pitch * faceReach(g, o.s, x.s)))
-        out.push(x);
+    type Ranked = (typeof ranked)[number];
+    /** x의 초상이 o의 것이 걸쳐 보인 것인지 */
+    const spilled = (o: Ranked, x: Ranked) =>
+      (o.s.self || o.votes >= 2 || o.y <= x.y) &&
+      Math.abs(o.y - x.y) < g.pitch * faceReach(g, o.s, x.s);
+    for (const x of ranked) if (x.sure || !out.some((o) => spilled(o, x))) out.push(x);
     return out.map((x) => x.s);
   };
   const segments: Segment[] = [];
@@ -475,6 +482,11 @@ function createPeopleReader() {
           seg.starts.push(start);
         }
         start.self ||= self;
+        // 본인인 줄 알기 전에 읽은 초상
+        if (start.self && start.cardId) {
+          start.face ??= start.cardId;
+          start.cardId = null;
+        }
         if (!read) return;
         if (!start.cells.includes(read.cell)) start.cells.push(read.cell);
         // 이 줄의 두 칸은 볼 때마다 고쳐 적는다: 튄 프레임에서는 아랫줄의 칸에 이어졌을 수 있다

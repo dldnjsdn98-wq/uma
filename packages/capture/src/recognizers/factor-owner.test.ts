@@ -585,9 +585,19 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       expectOneParent(await seen(wrong, { 5: 'white' }, white));
     });
 
-    it('아랫줄의 색이 동률이어도 진짜 첫 줄을 본인에게 섞지 않는다', async () => {
-      const late = { ...white, 6: null } as const;
-      const got = await seen(late, late, late, { 6: null }, wrong, white);
+    // 아랫줄은 한 번 본 색이 첫 줄의 색이라(1/1) 첫 줄로 남아도, 그 위의 진짜 첫 줄을 지우지 못한다
+    const late = { ...white, 6: null } as const;
+    const noRight = { 4: 'white', 5: null, 6: null } as const;
+    it.each<[string, Shot['misread'][]]>([
+      ['동률이어도', [late, late, late, { 6: null }, wrong, white]],
+      ['한 번뿐이어도', [late, late, late, { 6: null }, wrong]],
+      [
+        '한 번뿐이고 첫 줄의 오른쪽을 못 읽었어도',
+        [noRight, noRight, noRight, { 5: null, 6: null }, { ...wrong, 5: null }],
+      ],
+    ])('아랫줄의 색이 %s 진짜 첫 줄을 본인에게 섞지 않는다', async (_, misreads) => {
+      const got = await seen(...misreads);
+      for (const name of B.names.slice(0, 4)) expect(got.get(name)!.role).toBe('self');
       for (const name of mine.slice(0, 2))
         expect(got.get(name), name).toMatchObject({ role: 'ancestor', row: 0 });
     });
@@ -637,7 +647,10 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
         { uma, ...every, shift },
         ...times(5, { uma, misread: white, ...every }),
       ]);
-      for (const name of B.names.slice(0, 2)) expect(got.get(name)!.role).toBe('self');
+      // 목록 안의 초상은 본인인 줄 알기 전에 읽었어도 본인의 카드로 내지 않는다
+      const cardId = hits || every?.covered ? null : B.card;
+      for (const name of B.names.slice(0, 2))
+        expect(got.get(name), name).toMatchObject({ role: 'self', cardId });
       for (const [i, name] of B.names.slice(2).entries())
         expect(got.get(name), name).toMatchObject({
           role: 'ancestor',
