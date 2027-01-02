@@ -51,30 +51,58 @@ const sharedWith = (rows: readonly ResultFactor[], other: readonly ResultFactor[
 
 /** key의 끝 번호를 뗀 것 = 끊기지 않고 따라간 스크롤 한 번 */
 const segmentOf = (key: string) => key.slice(0, key.lastIndexOf(':'));
-/** 같은 스크롤에서 읽은 두 칸이 같은 줄에 나란히 있다. 높이를 모르면 아니라고 본다 */
-const beside = (a: ResultFactor, b: ResultFactor) =>
-  a.line != null && b.line != null && Math.abs(a.line - b.line) < 0.5;
+/** 한 줄 안의 차례: 청·적·녹 먼저 */
+const rankOf = (f: ResultFactor) => {
+  const i = HEADS.findIndex((c) => c === f.color);
+  return i < 0 ? HEADS.length : i;
+};
+
+/**
+ * 같은 스크롤에서 읽은 줄들을 화면의 차례로 늘어놓는다. 읽은 순서는 그와 다를 수 있다: 첫 줄의 두 칸은 높이가 1px만 달라도
+ * 적인자가 먼저 읽히고, 가렸던 줄은 늦게, 올려 보면 거꾸로 읽힌다(D504). 높이가 없는 예전 기록은 읽은 순서 그대로 둔다
+ */
+function inOrder(list: readonly ResultFactor[]): ResultFactor[] {
+  const segments = new Map<string, ResultFactor[]>();
+  for (const f of list) {
+    const seg = `${segmentOf(f.key)}|${f.line == null}`;
+    segments.set(seg, [...(segments.get(seg) ?? []), f]);
+  }
+  return [...segments.values()].flatMap((read) => {
+    if (read.some((f) => f.line == null)) return read;
+    const lines: ResultFactor[][] = [];
+    for (const f of [...read].sort((a, b) => a.line! - b.line!)) {
+      const line = lines.at(-1);
+      if (line && f.line! - line[0]!.line! < 0.5) line.push(f);
+      else lines.push([f]);
+    }
+    return lines.flatMap((line) =>
+      line.sort((a, b) => rankOf(a) - rankOf(b) || read.indexOf(a) - read.indexOf(b)),
+    );
+  });
+}
+
+/** 계승 상세의 적인자는 그 사람의 첫 줄, 녹인자는 둘째 줄이다. top보다 그만큼 넘게 아래면 다른 사람의 것이다 */
+const tooLow = (top: ResultFactor, f: ResultFactor) =>
+  top.line != null && f.line != null && f.line - top.line >= (f.color === 'red' ? 0.5 : 1.5);
 
 function blocksOf(list: readonly ResultFactor[]): Block[] {
   const out: Block[] = [];
   let segment: string | null = null;
-  for (const f of list) {
+  for (const f of inOrder(list)) {
     const last = out.at(-1);
     const seg = segmentOf(f.key);
     const first = seg !== segment;
     segment = seg;
-    if (!last || first) out.push({ rows: [f], first });
-    // 인자획득 화면에는 본인뿐이라 나누지 않는다
-    else if (f.own || !isHead(f)) last.rows.push(f);
-    else if (f.color === 'blue') {
-      // 청인자는 늘 새 사람의 첫 줄이다. 첫 줄의 두 칸은 높이가 1px만 달라도 적인자가 먼저 읽히므로, 같은 줄의 적인자가 앞에
-      // 있으면 거기부터 이 사람이다(D504)
-      const i = last.rows.findLastIndex((x) => x.color === 'red' && beside(x, f));
-      if (i === 0) last.rows.push(f);
-      else out.push({ rows: [...(i > 0 ? last.rows.splice(i) : []), f], first: false });
-    }
-    // 적·녹은 이미 있는 색이 또 나왔을 때만 새 사람이다
-    else if (last.rows.some((x) => x.color === f.color)) out.push({ rows: [f], first: false });
+    // 청인자는 늘 새 사람의 첫 줄이다. 적·녹은 이미 있는 색이 또 나왔거나 제 자리보다 아래에 있을 때만. 인자획득 화면에는
+    // 본인뿐이라 나누지 않는다
+    const next =
+      !f.own &&
+      isHead(f) &&
+      !!last &&
+      (f.color === 'blue' ||
+        last.rows.some((x) => x.color === f.color) ||
+        tooLow(last.rows[0]!, f));
+    if (!last || first || next) out.push({ rows: [f], first });
     else last.rows.push(f);
   }
   return out;
@@ -102,6 +130,23 @@ function samePerson(a: readonly ResultFactor[], b: readonly ResultFactor[]): boo
   return shared > 0 && shared * 2 >= named.length;
 }
 
+/** 이름이 같은 흰 인자의 별이 다르다 */
+const starsDiffer = (a: readonly ResultFactor[], b: readonly ResultFactor[]) =>
+  clearWhites(a).some((x) => clearWhites(b).some((y) => x.name === y.name && !sameRow(x, y)));
+
+/** 인자획득에서 본 본인과 계승 상세에서 본 사람이 같은가. 어느 쪽이든 몇 줄만 읽었을 수 있어 적게 읽은 쪽으로 견준다 */
+function sameSelf(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
+  const heads = HEADS.filter((c) => headOf(a, c) && headOf(b, c));
+  if (!heads.length || headsDiffer(a, b)) return false;
+  if (heads.length === HEADS.length) return !whitesDiffer(a, b);
+  const [few, many] = [a, b]
+    .map((rows) => rows.filter((f) => f.name))
+    .sort((x, y) => x.length - y.length);
+  const shared = sharedWith(few!, many!);
+  // 청인자 하나쯤은 부모와도 같을 수 있다
+  return shared >= 2 && shared * 2 >= few!.length;
+}
+
 /** 인자획득 화면의 줄 번호(맨 윗줄 = 0). 청·적·녹이 차례로 맨 위 세 줄이라 하나라도 읽었으면 안다 */
 function placesOf(rows: readonly ResultFactor[]): Map<number, ResultFactor> {
   const out = new Map<number, ResultFactor>();
@@ -120,18 +165,42 @@ function placesOf(rows: readonly ResultFactor[]): Map<number, ResultFactor> {
 }
 
 /**
- * 인자획득 화면에서 이어 읽은 줄들이 그 회차의 것일 수 있는가. 다르다는 근거가 없으면 그 회차로 본다: 스크롤이 끊겨 겹치는 줄이
- * 없는 흰 인자도 본인의 것이다. 재획득하면 흰 인자가 늘거나 줄어 줄이 밀리므로, 줄 번호를 알면 같은 줄이 하나라도 다를 때 다른
- * 회차로 본다
+ * 줄 번호를 아는 흰 인자끼리 견준 것. 재획득하면 흰 인자가 늘거나 줄어 줄이 밀리므로, 같은 줄이 하나라도 다르거나 같은 인자가
+ * 다른 줄에 있으면 다른 회차다. 견줄 줄이 없으면 null
+ */
+function samePlaces(
+  a: ReadonlyMap<number, ResultFactor>,
+  b: ReadonlyMap<number, ResultFactor>,
+): boolean | null {
+  const whites = [...a].filter(([, f]) => !isHead(f));
+  let same: boolean | null = null;
+  for (const [i, f] of b) {
+    if (isHead(f)) continue;
+    for (const [j, x] of whites) {
+      if (i === j ? !sameRow(x, f) : x.name === f.name) return false;
+      if (i === j) same = true;
+    }
+  }
+  return same;
+}
+
+/** 두 회차가 어긋나는 데가 없다 */
+const runsAgree = (a: Group, b: Group) =>
+  !headsDiffer(a.rows, b.rows) &&
+  !starsDiffer(a.rows, b.rows) &&
+  samePlaces(a.places, b.places) !== false;
+
+/**
+ * 인자획득 화면에서 이어 읽은 줄들이 그 회차의 것일 수 있는가. 청·적·녹 없이 이어진 줄은 다르다는 근거가 없으면 그 회차로
+ * 본다: 스크롤이 끊겨 겹치는 줄이 없는 흰 인자도 본인의 것이다
  */
 function sameRun(run: Group, rows: readonly ResultFactor[]): boolean {
-  if (headsDiffer(run.rows, rows)) return false;
-  const pairs = [...placesOf(rows)].flatMap(([i, f]) => {
-    const was = run.places.get(i);
-    return was && !isHead(was) && !isHead(f) ? [[was, f] as const] : [];
-  });
-  if (pairs.length) return pairs.every(([x, y]) => sameRow(x, y));
-  if (rows.some(isHead)) return !whitesDiffer(run.rows, rows);
+  if (rows.some(isHead))
+    return (
+      !headsDiffer(run.rows, rows) &&
+      !starsDiffer(run.rows, rows) &&
+      (samePlaces(run.places, placesOf(rows)) ?? !whitesDiffer(run.rows, rows))
+    );
   // 이름이 같은 줄의 별이 더 많이 다르면 다른 회차다
   const again = clearWhites(rows).filter((f) =>
     clearWhites(run.rows).some((x) => x.name === f.name),
@@ -146,6 +215,11 @@ function merge(into: ResultFactor[], rows: readonly ResultFactor[]): void {
     if (i < 0) into.push(f);
     else if ((into[i]!.conflict && !f.conflict) || into[i]!.stars == null) into[i] = f;
   }
+}
+
+/** 줄 번호도 또렷이 읽은 쪽을 남긴다: 별을 못 읽은 줄이 확정된 별을 지우지 않는다 */
+function addPlaces(into: Group, places: ReadonlyMap<number, ResultFactor>): void {
+  for (const [i, f] of places) if (into.places.get(i)?.stars == null) into.places.set(i, f);
 }
 
 /** `person`이 `top`의 부모·조부모로 아래에 나왔는지(D423) */
@@ -163,6 +237,38 @@ function putBelow(self: Group, others: readonly Group[]): void {
       self.below.add(g);
       g.own = false;
     }
+}
+
+/** 따로 두었던 `g`가 `self`와 같은 사람이었다. 먼저 본 쪽의 자리와 순서를 따른다 */
+function absorb(groups: Group[], self: Group, g: Group): void {
+  // g의 위에 나온 사람들
+  putBelow(
+    self,
+    groups.filter((x) => x !== self && isBelow(g, x)),
+  );
+  for (const x of g.below) if (x !== self) self.below.add(x);
+  for (const x of groups) if (x.below.delete(g) && x !== self) x.below.add(self);
+  const [i, j] = [groups.indexOf(self), groups.indexOf(g)];
+  const rows: ResultFactor[] = [];
+  for (const x of i < j ? [self, g] : [g, self]) merge(rows, x.rows);
+  self.rows = rows;
+  addPlaces(self, g.places);
+  groups[Math.min(i, j)] = self;
+  groups.splice(Math.max(i, j), 1);
+}
+
+/** 계승 상세에서 따로 본 본인 */
+function selvesOf(run: Group, groups: readonly Group[]): Group[] {
+  const others = groups.filter((g) => !g.sure);
+  const sure = others.filter((g) => sameSelf(run.rows, g.rows));
+  if (sure.length) return sure;
+  // 청·적·녹으로 견줄 수 없으면 겹치는 흰 인자가 가장 많은 사람. 같은 수면 누구인지 모른다
+  const [best, second] = others
+    .filter((g) => !HEADS.some((c) => headOf(g.rows, c) && headOf(run.rows, c)))
+    .filter((g) => samePerson(g.rows, run.rows))
+    .map((g) => ({ g, shared: sharedWith(run.rows, g.rows) }))
+    .sort((a, b) => b.shared - a.shared);
+  return best && best.shared !== second?.shared ? [best.g] : [];
 }
 
 export function resultFactors(
@@ -190,23 +296,23 @@ export function resultFactors(
     if (b.rows[0]!.own) {
       // 청·적·녹 없이 이어진 줄은 지금 회차의 것이다. 다시 나왔으면 앞 회차로 돌아간 것일 수도 있다
       const earlier = b.rows.some(isHead) ? groups.filter((g) => g.sure).reverse() : [];
-      run =
-        [...(run ? [run] : []), ...earlier].find((g) => sameRun(g, b.rows)) ??
-        // 계승 상세에서 먼저 본 본인
-        groups.find((g) => !g.sure && samePerson(g.rows, b.rows)) ??
-        open(true, true);
-      if (!run.sure) {
-        run.sure = run.own = true;
-        putBelow(
-          run,
-          groups.filter((g) => isBelow(run!, g)),
-        );
-      }
-      merge(run.rows, b.rows);
-      for (const [i, f] of placesOf(b.rows)) run.places.set(i, f);
+      const fits: Group[] = [...new Set([...(run ? [run] : []), ...earlier])].filter((g) =>
+        sameRun(g, b.rows),
+      );
+      const now: Group = fits[0] ?? open(true, true);
+      run = now;
+      merge(now.rows, b.rows);
+      addPlaces(now, placesOf(b.rows));
+      // 겹치는 줄이 없어 나눠 둔 회차들이 이번에 함께 읽은 줄로 이어졌다
+      for (const g of fits.slice(1))
+        if (sharedWith(clearWhites(b.rows), clearWhites(g.rows)) && runsAgree(now, g))
+          absorb(groups, now, g);
+      for (const g of selvesOf(now, groups)) absorb(groups, now, g);
       continue;
     }
-    const seen = groups.filter((x) => samePerson(x.rows, b.rows));
+    const seen = groups.filter(
+      (x) => samePerson(x.rows, b.rows) || (x.sure && sameSelf(x.rows, b.rows)),
+    );
     const g =
       // 청·적·녹이 같은 회차가 여럿이면 흰 인자가 가장 많이 겹치는 쪽, 같으면 나중 것
       seen

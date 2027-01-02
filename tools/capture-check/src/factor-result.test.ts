@@ -94,8 +94,21 @@ const analyzer = () =>
     templates: async () => [],
   });
 /** occlusions = 우리 버블·패널이 덮은 자리(화면 비율) */
-const kindOf = async (img: Image, occlusions: NormRect[] = []) =>
-  (await analyzer().ingest(copy(img), { profiles, manualArea: null, occlusions })).kind;
+const kindOf = async (img: Image, occlusions: NormRect[] = []) => {
+  const shown = copy(img);
+  for (const o of occlusions) paint(shown, o);
+  return (await analyzer().ingest(shown, { profiles, manualArea: null, occlusions })).kind;
+};
+/** 버블은 어두운 바탕에 밝은 글자라 덮은 자리의 무늬가 목록처럼 뚜렷하다 */
+function paint(img: Image, [x, y, w, h]: NormRect) {
+  const [x0, x1] = [Math.round(x * img.width), Math.round((x + w) * img.width)];
+  const [y0, y1] = [Math.round(y * img.height), Math.round((y + h) * img.height)];
+  for (let py = y0; py < y1; py++)
+    for (let px = x0; px < x1; px++) {
+      const text = (py - y0) % 16 < 5 && px - x0 > 4 && x1 - px > 4;
+      img.data.set(text ? [240, 240, 245, 255] : [30, 32, 40, 255], (py * img.width + px) * 4);
+    }
+}
 /** 목록의 왼쪽·오른쪽 가장자리에 붙인 버블 */
 const BUBBLES: NormRect[] = [
   [0.02, 0.2, 0.12, 0.08],
