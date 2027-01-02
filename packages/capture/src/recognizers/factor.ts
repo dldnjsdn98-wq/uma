@@ -10,6 +10,7 @@ import {
   majorityVote,
   type FactorCardHit,
   type Rect,
+  type Track,
   type Tracker,
 } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
@@ -304,6 +305,8 @@ const startsPerson = (color: FactorColor | null, column: number): boolean =>
 function createPeopleReader() {
   interface Start extends PersonStart {
     tries: number;
+    /** 첫 줄의 색으로 읽힌 적이 있는 칸들. 처음 본 자리(y)는 어긋날 수 있어 이 칸들로 찾는다 */
+    cells: Track<FactorTrack>[];
   }
   interface Segment {
     id: number;
@@ -317,15 +320,25 @@ function createPeopleReader() {
     middle: number;
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
+  /** 첫 줄의 지금 자리: 칸을 알면 그 칸들의 가운데 */
+  const lineOf = (s: Start): number =>
+    s.cells.length ? s.cells.reduce((n, t) => n + t.y, 0) / s.cells.length : s.y;
+  /** 여러 프레임에서 첫 줄의 색이 다른 색보다 적지 않았는지. 같으면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다 */
+  const looksFirst = (g: Segment, t: Track<FactorTrack>): boolean => {
+    const first = t.data.colors.filter((c) => startsPerson(c, columnOf(g, t.x))).length;
+    return first * 2 >= t.data.colors.length;
+  };
   /**
    * 첫 줄로 볼 것들. 한 프레임의 색만 믿으면 흰 줄을 한 번 잘못 읽은 것이 남아 본인의 아래 줄이 계승 근원으로 떨어진다(D500).
-   * 그 줄의 색을 여러 프레임의 다수로 정해, 아직 첫 줄의 색인 것만 쓴다
+   * 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다. 다만 바로 위가 첫 줄이면 그 초상이 걸쳐 보인 것이다(초상은 두 줄 높이)
    */
   const startsOf = (g: Segment): Start[] => {
-    const rows = g
-      .tracks()
-      .filter((t) => startsPerson(majorityVote(t.data.colors).value, columnOf(g, t.x)));
-    return g.starts.filter((s) => s.self || rows.some((t) => Math.abs(t.y - s.y) < g.pitch / 2));
+    const sure = new Set(g.starts.filter((s) => s.self || s.cells.some((t) => looksFirst(g, t))));
+    const below = (s: Start, o: Start) => {
+      const gap = lineOf(s) - lineOf(o);
+      return gap > 0 && gap < g.pitch * 1.5;
+    };
+    return g.starts.filter((s) => sure.has(s) || (s.cardId && ![...sure].some((o) => below(s, o))));
   };
   const segments: Segment[] = [];
   const watch = createOwnerWatch();
@@ -352,12 +365,12 @@ function createPeopleReader() {
       };
       segments.push(cur);
     },
-    /** 이 프레임에서 사람의 첫 줄을 찾는다. offset = 프레임 y를 구간의 y로 바꾸는 값 */
+    /** 이 프레임에서 사람의 첫 줄을 찾는다. cards = 읽은 카드와 그 칸, offset = 프레임 y를 구간의 y로 바꾸는 값 */
     async look(
       frame: AnalyzedFrame,
       ctx: RecognizerContext,
       list: Rect,
-      cards: readonly FactorCardHit[],
+      cards: readonly { card: FactorCardHit; cell: Track<FactorTrack> }[],
       offset: number,
     ) {
       const seg = cur!;
@@ -369,19 +382,23 @@ function createPeopleReader() {
       }
       seg.pitch = FACTOR_PITCH * list.width;
       seg.middle = list.x + list.width / 2;
-      const add = (frameY: number, self: boolean) => {
-        const y = frameY + offset;
-        const old = seg.starts.find((s) => Math.abs(s.y - y) < seg.pitch / 2);
-        if (old) old.self ||= self;
-        else seg.starts.push({ id: seg.starts.length, y, self, cardId: null, tries: 0 });
+      const startAt = (y: number): Start => {
+        const old = seg.starts.find((s) => Math.abs(lineOf(s) - y) < seg.pitch / 2);
+        if (old) return old;
+        const s = { id: seg.starts.length, y, self: false, cardId: null, tries: 0, cells: [] };
+        seg.starts.push(s);
+        return s;
       };
-      for (const c of cards)
-        if (startsPerson(c.color, c.column) && !covered(frame, c.name)) add(c.center.y, false);
+      for (const { card, cell } of cards) {
+        if (!startsPerson(card.color, card.column) || covered(frame, card.name)) continue;
+        if (seg.starts.some((s) => s.cells.includes(cell))) continue;
+        startAt(cell.y).cells.push(cell);
+      }
       const self = await attempt(ctx, 'factor header', () => selfStart(frame, ctx, list));
-      if (self !== null) add(self, true);
-      for (const s of startsOf(seg)) {
+      if (self !== null) startAt(self + offset).self = true;
+      for (const s of seg.starts) {
         if (s.self || s.cardId || s.tries >= PORTRAIT_TRIES) continue;
-        const id = await startPortrait(frame, ctx, list, s.y - offset);
+        const id = await startPortrait(frame, ctx, list, lineOf(s) - offset);
         if (id === undefined) continue;
         s.tries++;
         s.cardId = id;
@@ -396,7 +413,12 @@ function createPeopleReader() {
         guess: g.guess,
         portrait: g.portrait,
         pitch: g.pitch,
-        starts: startsOf(g).map(({ id, y, self, cardId }) => ({ id, y, self, cardId })),
+        starts: startsOf(g).map((s) => ({
+          id: s.id,
+          y: Math.round(lineOf(s)),
+          self: s.self,
+          cardId: s.cardId,
+        })),
         cards: g.tracks().map((t) => {
           all.set(t.key, t.data);
           return {
@@ -511,6 +533,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
       if (followed && info.occlusions?.length && info.scroll!.error > STILL)
         if (await otherList(frame, ctx, list, cards)) newSegment(radius);
       const touched = new Map<string, FactorTrack>();
+      const read: { card: FactorCardHit; cell: Track<FactorTrack> }[] = [];
       const ocrQueue: { card: FactorCardHit; track: FactorTrack }[] = [];
       for (const card of cards) {
         // 우리 버블·패널이 덮은 이름과 별은 읽지 않는다(D320). 색은 이름의 바탕에서 온다
@@ -518,6 +541,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         if (hidden.name && hidden.stars) continue;
         const { track } = tracker.assign(place(card, list), newFactorTrack);
         found = true;
+        read.push({ card, cell: track });
         const t = track.data;
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;
@@ -540,7 +564,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         );
       };
       if (people) {
-        await people.look(frame, ctx, list, cards, offset - list.y);
+        await people.look(frame, ctx, list, read, offset - list.y);
         // 앞에서 본 줄도 주인이 정해지거나 바뀌면 다시 낸다
         for (const { key, track, owner } of people.resolve() ?? []) {
           const moved = JSON.stringify(track.owner) !== JSON.stringify(owner);
