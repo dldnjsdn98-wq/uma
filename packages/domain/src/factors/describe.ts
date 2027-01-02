@@ -83,10 +83,12 @@ export function describeRowReason(r: FactorRowReason): string {
   }
 }
 
+const UNKNOWN_FIT = '유효한지 미리 알 수 없는 인자';
+
 export function describeReason(r: FactorReason): string {
   switch (r.code) {
     case 'min':
-      return `${r.kind === 'skills' ? '유효 스킬' : '확인한 히든'} ${r.actual}종, 기준은 ${r.min}종이에요${r.pending ? '. 확인할 인자가 있어요' : ''}`;
+      return `${r.kind === 'skills' ? '유효 스킬' : '확인한 히든'} ${r.actual}종, 기준은 ${r.min}종이에요${r.pending ? `. ${r.toConfirm ? '확인할 인자' : UNKNOWN_FIT}가 있어요` : ''}`;
     case 'required-missing':
       return `조건 인자 ${r.name} ${r.stars}★ 이상이 없어요`;
     case 'required-unreviewed':
@@ -97,8 +99,12 @@ export function describeReason(r: FactorReason): string {
       return `조건 인자 ${r.name}: ${describeRowReason(r.reason)}`;
     case 'incomplete':
       return '전체 목록을 아직 확인하지 않았어요';
-    case 'uncertain':
-      return `확인할 인자가 ${r.count}종 있어요`;
+    case 'uncertain': {
+      const unknown = r.count - r.toConfirm;
+      if (!r.toConfirm) return `${UNKNOWN_FIT}가 ${unknown}종 있어요`;
+      const todo = `확인할 인자가 ${r.toConfirm}종 있어요`;
+      return unknown ? `${todo}. ${UNKNOWN_FIT}도 ${unknown}종 있어요` : todo;
+    }
     case 'empty':
       return '넣은 인자가 없어요';
     case 'estimated-race':

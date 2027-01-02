@@ -22,7 +22,7 @@ import {
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { holdOpen } from './in-use.ts';
 import { m } from './messages.ts';
-import { scoreIndividual, type ScoredIndividual } from './model.ts';
+import { hasToConfirm, scoreIndividual, type ScoredIndividual } from './model.ts';
 import { OverlapPanel } from './origin/OverlapPanel.tsx';
 import { RaisingPanel } from './origin/RaisingPanel.tsx';
 import { useOrigins } from './origin/use-origins.ts';
@@ -64,7 +64,11 @@ function Headline({ scored, count }: { scored: ScoredIndividual | null; count: n
   return (
     <PageHeader
       kind="sentence"
-      title={m.editor.head(scored.score?.score ?? null, scored.evaluation.status)}
+      title={m.editor.head(
+        scored.score?.score ?? null,
+        scored.evaluation.status,
+        hasToConfirm(scored.evaluation),
+      )}
     />
   );
 }

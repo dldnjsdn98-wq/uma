@@ -334,6 +334,40 @@ describe('개체 판정', () => {
     );
     expect(empty.reasons.map((r) => r.code)).toContain('empty');
   });
+  it('사용자가 확인할 인자와, 확인했지만 유효한지 알 수 없는 인자를 나눠 적는다(D505)', () => {
+    const say = (factors: FactorEntry[], over: Partial<typeof criteria> = {}) =>
+      evaluateIndividual(
+        { id: 'a', name: 'A', complete: true, factors },
+        { catalog, ctx, criteria: { ...criteria, minSkills: 0, ...over } },
+      );
+    // 이름과 별을 모두 확인했다: 발동 조건(직선 주파)과 효과(잔디 유전자)를 모를 뿐이다
+    const settled = [f('스피드', 3), f('직선 주파', 2), f('잔디 유전자', 1)];
+    const done = say(settled);
+    expect(done).toMatchObject({ status: 'pending', counts: { valid: 1, pending: 2 } });
+    expect(done.reasons.map(describeReason)).toEqual([
+      '유효한지 미리 알 수 없는 인자가 2종 있어요',
+    ]);
+    // 확인 전, 별 모름, 엇갈림, 미분류는 그대로 확인할 인자다
+    const todo = [
+      f('파워', 1, { reviewed: false }),
+      f('근성', null),
+      f('지능', 2, { conflict: true }),
+      f('없는 인자', 1),
+    ];
+    expect(say(todo).reasons.map(describeReason)).toEqual(['확인할 인자가 4종 있어요']);
+    expect(say([...settled, ...todo]).reasons.map(describeReason)).toEqual([
+      '확인할 인자가 4종 있어요. 유효한지 미리 알 수 없는 인자도 2종 있어요',
+    ]);
+    // 최소 유효 스킬의 덧붙임도 같은 기준이다
+    const min = (factors: FactorEntry[]) =>
+      describeReason(say(factors, { minSkills: 1 }).reasons[0]!);
+    expect(min(settled)).toBe(
+      '유효 스킬 0종, 기준은 1종이에요. 유효한지 미리 알 수 없는 인자가 있어요',
+    );
+    expect(min([f('직선 주파', 2, { reviewed: false })])).toBe(
+      '유효 스킬 0종, 기준은 1종이에요. 확인할 인자가 있어요',
+    );
+  });
   it('최소 스킬 미달·조건 인자', () => {
     const e = evaluateIndividual(
       { id: 'a', name: 'A', complete: true, factors: [f('스피드', 3), f('잔디', 1)] },

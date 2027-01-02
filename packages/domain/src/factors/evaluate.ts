@@ -93,13 +93,22 @@ export interface CategorySummary {
 }
 
 export type FactorReason =
-  | { code: 'min'; kind: 'skills' | 'hidden'; actual: number; min: number; pending: boolean }
+  | {
+      code: 'min';
+      kind: 'skills' | 'hidden';
+      actual: number;
+      min: number;
+      pending: boolean;
+      /** 사용자가 확인하면 채울 수도 있는지. pending인데 아니면 유효한지 알 수 없는 인자만 남았다 */
+      toConfirm: boolean;
+    }
   | { code: 'required-missing'; name: string; stars: number }
   | { code: 'required-unreviewed'; name: string }
   | { code: 'required-stars'; name: string }
   | { code: 'required-row'; name: string; reason: FactorRowReason }
   | { code: 'incomplete' }
-  | { code: 'uncertain'; count: number }
+  /** count = 확인 필요인 행 모두, toConfirm = 그 가운데 사용자가 확인하거나 고쳐야 하는 행(D505) */
+  | { code: 'uncertain'; count: number; toConfirm: number }
   | { code: 'empty' }
   | { code: 'estimated-race' }
   | { code: 'no-goal' }
@@ -220,6 +229,18 @@ export function factorCourseFit(
 
 const reviewedOk = (r: FactorEntry) => r.reviewed && isValidStars(r.stars) && !r.conflict;
 
+/**
+ * 사용자가 확인하거나 고치면 풀리는 확인 필요인지(D505).
+ * 나머지는 이름과 별을 확인했어도 발동이 경기 상황에 달렸거나 효과를 몰라 남는다.
+ */
+const TO_CONFIRM: readonly FactorRowReason['code'][] = [
+  'unreviewed',
+  'unclassified',
+  'aptitude-name',
+];
+const needsConfirm = (r: ClassifiedFactor) =>
+  r.status === 'pending' && TO_CONFIRM.includes(r.reason.code);
+
 /** 행 판정. 확인(이름·별)되고 충돌이 없을 때만 판정한다 */
 function judgeRow(
   row: FactorEntry,
@@ -304,10 +325,12 @@ function checkMinimums(
     ['hidden', actuals.hidden, criteria.minHidden, mayBeHidden],
   ] as const) {
     if (actual >= min) continue;
-    const pending = actual + rows.filter(possible).length >= min || !complete;
+    const candidates = rows.filter(possible);
+    const pending = actual + candidates.length >= min || !complete;
+    const toConfirm = pending && (!complete || candidates.some(needsConfirm));
     out.push({
       outcome: pending ? 'pending' : 'fail',
-      reason: { code: 'min', kind, actual, min, pending },
+      reason: { code: 'min', kind, actual, min, pending, toConfirm },
     });
   }
   return out;
@@ -361,7 +384,12 @@ export function evaluateIndividual(
   }
   const pend = (reason: FactorReason) => findings.push({ outcome: 'pending', reason });
   if (!complete) pend({ code: 'incomplete' });
-  if (counts.pending) pend({ code: 'uncertain', count: counts.pending });
+  if (counts.pending)
+    pend({
+      code: 'uncertain',
+      count: counts.pending,
+      toConfirm: rows.filter(needsConfirm).length,
+    });
   if (!rows.length) pend({ code: 'empty' });
   if (!ctx.race) pend({ code: 'no-goal' });
   else if (ctx.race.status !== 'confirmed') pend({ code: 'estimated-race' });
