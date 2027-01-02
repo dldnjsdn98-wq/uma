@@ -391,6 +391,42 @@ describe('결과 인자를 사람마다 나누기', () => {
     expect(wholePeople(...parts, result(...OWN))).toEqual([wholeRows(OWN)]);
   });
 
+  it.each([4, 5])(
+    '이미 본 부모가 새 스크롤에서 흰 인자 %i개를 더 보여도 본인에게 섞지 않는다(D504)',
+    (n) => {
+      const closer: Row[] = [OWN[0]!, OWN[1]!, OWN[4]!, OTHER[0]!];
+      const more = ['가', '나', '다', '라', '마'].slice(0, n).map((w): Row => [w, 1]);
+      const parts = [result(...OWN), [...OWN, ...closer], [...closer, ...more]];
+      expect(group(...parts).dropped).toBe(0);
+      expect(wholePeople(...parts)).toEqual([wholeRows(OWN)]);
+      expect(wholePeople(...parts, result(...OWN))).toEqual([wholeRows(OWN)]);
+      // 본인이 함께 나와도 같다
+      expect(wholePeople(...parts, [...OWN, ...closer, ...more])).toEqual([wholeRows(OWN)]);
+    },
+  );
+
+  it('이미 본 부모와 더 많이 겹치면 그 부모로 볼 수 없어도 본인에게 붙이지 않는다(D504)', () => {
+    const shown = (...whites: string[]): Row[] => [
+      OWN[0]!,
+      OWN[1]!,
+      OWN[4]!,
+      ...whites.map((w): Row => [w, 1]),
+    ];
+    const parent = shown('가', '나', '다', '라', '마');
+    const other = shown('가', '바', '사', '아', '자', '차');
+    expect(wholePeople(result(...OWN), [...OWN, ...parent], other)).toEqual(
+      [OWN, other].map(wholeRows),
+    );
+  });
+
+  it('겹치는 수가 같은 회차가 둘이면 나중 회차에 붙인다(D504)', () => {
+    const [first, later] = [seenAt([3, '가', 1], [4, '나', 1]), seenAt([3, '가', 1], [4, '다', 1])];
+    expect(wholePeople(first, later, [...HEADS, ['가', 1], ['라', 1]])).toEqual([
+      wholeRows([...HEADS, ['가', 1], ['나', 1]]),
+      wholeRows([...HEADS, ['가', 1], ['다', 1], ['라', 1]]),
+    ]);
+  });
+
   it('처음 보는 부모도 흰 인자가 겹치지 않으면 본인에게 붙이지 않는다(D504)', () => {
     const alike: Row[] = [OWN[0]!, OWN[1]!, ...OTHER];
     expect(wholePeople(result(...OWN), alike)).toEqual([OWN, alike].map(wholeRows));

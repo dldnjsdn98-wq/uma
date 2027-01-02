@@ -133,16 +133,7 @@ function whitesDiffer(a: readonly ResultFactor[], b: readonly ResultFactor[]): b
 const starsDiffer = (a: readonly ResultFactor[], b: readonly ResultFactor[]) =>
   clearWhites(a).some((x) => clearWhites(b).some((y) => x.name === y.name && !sameRow(x, y)));
 
-/** 같은 사람을 다시 본 것인가. 청·적·녹이나 흰 인자의 별이 하나라도 다르면 아니고, 겹치는 줄이 절반이 안 되면 모른다(아니라고 본다) */
-function samePerson(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
-  if (headsDiffer(a, b) || starsDiffer(a, b) || whitesDiffer(a, b)) return false;
-  if (sharedHeads(a, b).length === HEADS.length) return true;
-  const named = b.filter((f) => f.name);
-  const shared = sharedWith(named, a);
-  return shared > 0 && shared * 2 >= named.length;
-}
-
-/** 인자획득에서 본 본인과 계승 상세에서 본 사람이 같은가. 어느 쪽이든 몇 줄만 읽었을 수 있어 적게 읽은 쪽으로 견준다 */
+/** 청·적·녹을 함께 읽은 두 사람이 같은가. 어느 쪽이든 몇 줄만 읽었을 수 있어 적게 읽은 쪽으로 견준다 */
 function sameSelf(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
   const heads = sharedHeads(a, b);
   if (!heads.length || headsDiffer(a, b) || starsDiffer(a, b) || whitesDiffer(a, b)) return false;
@@ -153,6 +144,18 @@ function sameSelf(a: readonly ResultFactor[], b: readonly ResultFactor[]): boole
   const shared = sharedWith(few!, many!);
   // 청인자 하나쯤은 부모와도 같을 수 있다
   return shared >= 2 && shared * 2 >= few!.length;
+}
+
+/**
+ * 같은 사람을 다시 본 것인가. 청·적·녹이나 흰 인자의 별이 하나라도 다르면 아니고, 겹치는 줄이 절반이 안 되면 모른다(아니라고
+ * 본다)
+ */
+function samePerson(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
+  if (sameSelf(a, b)) return true;
+  if (headsDiffer(a, b) || starsDiffer(a, b) || whitesDiffer(a, b)) return false;
+  const named = b.filter((f) => f.name);
+  const shared = sharedWith(named, a);
+  return shared > 0 && shared * 2 >= named.length;
 }
 
 /** 인자획득 화면의 줄 번호(맨 윗줄 = 0). 청·적·녹이 차례로 맨 위 세 줄이라 하나라도 읽었으면 안다 */
@@ -283,8 +286,20 @@ function selfOf(run: Group, groups: readonly Group[]): Group | null {
 function seenAs(g: Group, rows: readonly ResultFactor[]): boolean {
   if (!g.sure) return samePerson(g.rows, rows);
   if (rows.some(isHead) ? !sharedHeads(g.rows, rows).length : !hasHead(g.rows)) return false;
-  return samePerson(g.rows, rows) || sameSelf(g.rows, rows);
+  return samePerson(g.rows, rows);
 }
+
+/** 본인보다 그 부모·조부모로 이미 본 사람과 더 많이 겹친다 */
+const closerBelow = (self: Group, groups: readonly Group[], rows: readonly ResultFactor[]) =>
+  self.sure &&
+  groups.some(
+    (g) =>
+      !g.sure &&
+      isBelow(g, self) &&
+      !headsDiffer(g.rows, rows) &&
+      !starsDiffer(g.rows, rows) &&
+      overlap(rows, g) > overlap(rows, self),
+  );
 
 export function resultFactors(
   factors: readonly ResultFactor[],
@@ -327,7 +342,9 @@ export function resultFactors(
       continue;
     }
     // 한 스크롤에 같은 사람이 두 번 나오지 않는다. 가장 많이 겹치는 사람이고, 같은 수면 인자획득으로 안 본인(나중 회차)이 먼저다
-    const seen = groups.filter((x) => !above.includes(x) && seenAs(x, b.rows));
+    const seen = groups.filter(
+      (x) => !above.includes(x) && seenAs(x, b.rows) && !closerBelow(x, groups, b.rows),
+    );
     const most = Math.max(...seen.map((x) => overlap(b.rows, x)));
     const best = seen.filter((x) => overlap(b.rows, x) === most);
     const g =
