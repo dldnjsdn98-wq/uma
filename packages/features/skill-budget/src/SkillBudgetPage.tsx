@@ -19,7 +19,7 @@ import {
   type PickerOption,
 } from '@uma/ui';
 import { AllCandidates, PickTable } from './BudgetTables.tsx';
-import { loadData, requestGuides, type BudgetData } from './data.ts';
+import { budgetData, loadData, requestGuides, type BudgetData } from './data.ts';
 import { GoalLine } from './GoalLine.tsx';
 import { ImportDrawer } from './ImportDrawer.tsx';
 import { m } from './messages.ts';
@@ -43,10 +43,16 @@ import { SyncStatus } from './SyncStatus.tsx';
 import { headline, needsCheck, pickRows } from './view.ts';
 import './skill-budget.css';
 
-/** 스킬 데이터를 읽는다. 지난번 공략 읽기가 실패했으면 화면을 열 때 공략도 다시 읽는다 */
-const loadPage = () => {
+/**
+ * 스킬 데이터와 저장된 계획을 읽는다. 지난번 공략이나 계획 읽기가 실패했으면 화면을 열 때와 [다시 시도]에서 다시 읽는다.
+ * 계획을 읽기 전에는 어느 육성의 것인지 몰라 본문을 보이지 않는다
+ */
+const loadPage = async () => {
   requestGuides();
-  return loadData();
+  const data = await loadData();
+  // 그사이 더 나중에 시작한 읽기가 있으면 reload는 값을 넣지 않고 끝난다
+  while (!budgetState.loaded.value) await budgetState.reload();
+  return data;
 };
 
 function AddSkill({
@@ -141,13 +147,12 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
         <PageHeader title={m.title} />
         <EmptyState
           icon="warning"
-          title={m.loadFailed}
+          title={budgetData.value ? m.stateFailed : m.loadFailed}
           action={<Button onClick={retry}>{m.retry}</Button>}
         />
       </div>
     );
-  // 저장된 값을 읽기 전에는 어느 육성의 계획인지 모른다
-  if (!data || !budgetState.loaded.value)
+  if (!data)
     return (
       <div class="spb-page">
         <PageHeader title={m.title} />

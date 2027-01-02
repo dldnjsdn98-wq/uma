@@ -98,10 +98,10 @@ function mergeRow(prev: StoredRow, r: PurchaseRead): { row: StoredRow; conflict:
   };
 }
 
-/** 육성에서 온 값이 그 칸을 덮지 않게 한다 */
+/** 육성에서 온 값이 그 칸을 덮지 않게 한다. 적지 않은 앞 버전의 잠금도 함께 적는다(하나만 적으면 나머지가 풀린다) */
 const withLock = (row: StoredRow, field: 'owned'): StoredRow => ({
   ...row,
-  locked: [...new Set([...(row.locked ?? []), field])],
+  locked: [...new Set([...locksOf(row), field])],
 });
 
 /** 사진·텍스트에서 읽은 후보를 더한다. 같은 스킬이 확인 전이면 값이 다를 때 충돌로 비운다 */

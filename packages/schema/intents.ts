@@ -230,7 +230,8 @@ export type IntentMap = {
    *   사진과 달리 확인된 행으로 들어가므로 보내는 쪽은 확인한 힌트만 보낸다
    * - `owned`: 이미 습득한 스킬(후보에서 빠지고, 상위 단계 비용에서 하위 비용이 빠진다)
    * - `points`: 현재 스킬 Pt(HUD) → 보유 Pt
-   * - `mode`: 'merge'(기본) | 'replace'(새 육성: 기존 후보를 비우고 넣는다. `points`가 없으면 보유 Pt도 모르는 것으로 비운다)
+   * - `mode`: 'merge'(기본) | 'replace'(새 육성: 기존 후보를 비우고 넣는다. `points`가 없으면 보유 Pt도 모르는 것으로 비운다.
+   *   사용자가 직접 적은 Pt는 `points`가 있든 없든 그대로 둔다)
    * - `open`: 기본 true(#/skill-budget로 이동). false면 화면 이동 없이 반영하고
    *   추천은 `@uma/feature-skill-budget/selectors`의 `budgetPlan`으로 읽는다
    * - `from`: 보낸 값이 어느 때의 것인지(B19, 선택). 그 사이 연 육성이나 내용이 바뀌었으면 받는 쪽이 보낸 것을 통째로 버린다

@@ -31,6 +31,7 @@ const some = (names: readonly string[]) =>
 export const m = {
   title: '스킬 구입',
   loadFailed: '스킬 데이터를 불러오지 못했어요',
+  stateFailed: '저장된 계획을 불러오지 못했어요',
   retry: '다시 시도',
   saveFailed: '저장하지 못했어요',
   runChanged: '육성이 바뀌어 저장하지 않았어요',

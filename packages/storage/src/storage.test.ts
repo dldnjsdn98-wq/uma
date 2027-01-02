@@ -624,6 +624,31 @@ describe.each(backends)('여러 탭의 pair(%s, B19 3차 검수)', (label, open)
     expect(await next.backend.getVersion('tabs.b')).toBe(2);
   });
 
+  it('모든 store가 더 새 버전이면 되돌릴 것이 없고, 내용도 버전도 그대로다(5차 검수)', async () => {
+    const [old, next] = await tabs();
+    await old.register([a, b]);
+    await old.pair(a, b).update(() => [{ n: 1 }, { n: 1 }]);
+    const snapshot = await old.snapshot();
+    const names = snapshot.items.map((i) => i.store);
+    await next.register([store('tabs.a', 2), store('tabs.b', 2)]);
+    for (const { store: name, version } of snapshot.items) {
+      await next.backend.put(name, '', { n: 9 });
+      await next.backend.setVersion(name, version + 1);
+    }
+    const before = await next.backend.readMany(names);
+    const changed = vi.fn();
+    for (const name of names) old.subscribe(name, changed);
+    expect(await old.restoreSnapshot(snapshot)).toEqual(names);
+    expect(await next.backend.readMany(names)).toEqual(before);
+    expect(changed).not.toHaveBeenCalled();
+    // 빈 교체 뒤에도 저장소를 쓸 수 있다
+    await old.backend.updateMany(['tabs.a'], () => []);
+    await old.backend.updateMany(['tabs.a'], ([now]) => [
+      { store: 'tabs.a', entries: [['', { n: 10 }]], version: now!.version! },
+    ]);
+    expect(await next.backend.get('tabs.a', '')).toEqual({ n: 10 });
+  });
+
   it('고치다 예외가 나면 둘 다 그대로다', async () => {
     const [tab] = await tabs();
     await tab.register([a, b]);

@@ -394,3 +394,30 @@ describe('3차 검수', () => {
     expect(pointsInfo(mine, 'run-1')).toEqual({ state: 'manual', points: 70 });
   });
 });
+
+describe('5차 검수', () => {
+  it('앞 버전에서 확인한 행은 잇기 전에 획득 완료를 읽어도 확인한 값이 잠긴 채다', () => {
+    const v1 = {
+      ...addSkill(empty(), S['10']!)!.rows[0]!,
+      source: 'photo' as const,
+      hintLv: 1,
+      cost: 144,
+    };
+    const read = {
+      skillId: '10',
+      name: '직선 가속',
+      options: ['10'],
+      hintLv: null,
+      screenCost: null,
+      owned: true,
+      raw: '',
+      line: 0,
+    };
+    const got = mergeReads({ ...empty(), rows: [v1] }, [read], 'photo', lookup).state;
+    expect([...rowOf(got, '10')!.locked!].sort()).toEqual(['cost', 'hintLv', 'owned', 'reviewed']);
+    const mine = { hintLv: 1, cost: 144, owned: true, reviewed: true };
+    const once = apply(got, { hints: [hint('10', 4, 112)] });
+    expect(rowOf(once, '10')).toMatchObject(mine);
+    expect(rowOf(apply(once, { revision: 2, hints: [hint('10', 5)] }), '10')).toMatchObject(mine);
+  });
+});
