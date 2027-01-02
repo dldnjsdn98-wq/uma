@@ -57,6 +57,8 @@ export const settingsSchema = z.object({
   mode: z.enum(['precise', 'fast']),
   budgetMs: z.union([z.literal(15000), z.literal(60000), z.literal(180000)]),
   useIndividuals: z.boolean(),
+  /** 실제 개체 가운데 계승 전용으로 표시한 것만(B12). 없으면 전체. 예전 저장값에는 없다 */
+  inheritOnlyOnly: z.boolean().optional(),
   rentalId: z.string().nullable(),
 });
 export type PlannerSettings = z.infer<typeof settingsSchema>;

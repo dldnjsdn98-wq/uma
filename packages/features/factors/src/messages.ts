@@ -2,7 +2,7 @@
  * 인자 평가 화면 문구(docs/05 6장): 버튼은 동사 2~5자, 라벨은 명사, 메시지는 한 줄,
  * 값이 들어가는 문구는 함수. 판정 근거 문장은 @uma/domain/factors의 describe*를 쓴다.
  */
-import type { FactorStatus, ScorePart } from '@uma/domain/factors';
+import { INHERIT_ONLY_LABEL, type FactorStatus, type ScorePart } from '@uma/domain/factors';
 import type { FactorSort } from './store.ts';
 
 const HEAD: Record<FactorStatus, string> = {
@@ -35,6 +35,13 @@ export const m = {
   starsUnsure: '별 수 확인 필요',
   compareHint: '개체를 2개 이상 골라 비교해요',
   passOnly: '통과만',
+  inheritOnly: {
+    label: INHERIT_ONLY_LABEL,
+    only: `${INHERIT_ONLY_LABEL}만`,
+    of: (name: string) => `${name} ${INHERIT_ONLY_LABEL}`,
+    help: '부모로 쓰려고 둔 개체라는 내 표시예요. 점수와 판정은 바뀌지 않아요',
+    failed: '표시를 바꾸지 못했어요',
+  },
   backup: '백업',
   importLegacy: '예전 백업 가져오기',
   imported: (n: number) => `개체 ${n}개를 가져왔어요`,

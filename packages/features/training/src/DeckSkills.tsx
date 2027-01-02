@@ -1,4 +1,5 @@
 import { assetUrl } from '@uma/assets';
+import { INHERIT_ONLY_LABEL } from '@uma/domain/factors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import type { FactorIndividual } from '@uma/schema/factors';
 import { ASSET_BASE } from '@uma/runtime';
@@ -133,7 +134,12 @@ function ParentLink({ slot }: { slot: DeckSlotView }) {
   const all = list
     .filter((x) => x.id !== other?.linked)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const same = slot.id ? all.filter((x) => x.cardId === slot.id) : [];
+  // 같은 카드의 개체 안에서만 계승 전용 표시를 앞에 둔다(B12). 나머지는 최근 순서 그대로
+  const same = slot.id
+    ? all
+        .filter((x) => x.cardId === slot.id)
+        .sort((a, b) => Number(!!b.inheritOnly) - Number(!!a.inheritOnly))
+    : [];
   const rest = all.filter((x) => !same.includes(x));
   return (
     <div class="training-stack">
@@ -153,6 +159,7 @@ function ParentLink({ slot }: { slot: DeckSlotView }) {
               <Button size="sm" onClick={() => linkParent(index, x.id)}>
                 {m.deckSkills.linkOne(x.name)}
               </Button>
+              {x.inheritOnly && <Badge tone="neutral">{INHERIT_ONLY_LABEL}</Badge>}
               <span class="uma-muted">{describe(x)}</span>
             </li>
           ))}

@@ -27,6 +27,8 @@ export const factorPrefs = z.object({
   sort: z.enum(SORTS),
   /** '통과 개체만' */
   passOnly: z.boolean(),
+  /** '계승 전용만'(B12). 없으면 전체. 예전 저장값에는 없다 */
+  inheritOnlyOnly: z.boolean().optional(),
   /** 비교에 고른 개체 id */
   compare: z.array(z.string()).max(20),
   /** 겹침 표에 목표에 도움이 안 되는 스킬도 보이기(FAC-12). 예전 저장값에는 없다 */

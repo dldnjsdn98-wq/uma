@@ -6,7 +6,7 @@ import {
   describeReason,
   type FactorEvaluation,
 } from '@uma/domain/factors';
-import { Badge, Checkbox, Tooltip, type Column } from '@uma/ui';
+import { Badge, Checkbox, Chip, Tooltip, type Column } from '@uma/ui';
 import { m } from './messages.ts';
 import { categoryCell, courseCounts, type ScoredIndividual } from './model.ts';
 import { STATUS_ICON, STATUS_TONE, ScoreBreakdown } from './view.tsx';
@@ -17,6 +17,7 @@ export function listColumns(
   view: ListView,
   selected: ReadonlySet<string>,
   toggle: (id: string) => void,
+  setInheritOnly: (id: string, on: boolean) => void,
 ): Column<ScoredIndividual>[] {
   return [
     {
@@ -37,7 +38,19 @@ export function listColumns(
       key: 'name',
       header: m.col.name,
       sortValue: (r) => r.individual.name,
-      cell: (r) => <span class="uma-strong">{r.individual.name}</span>,
+      cell: ({ individual: { id, name, inheritOnly } }) => (
+        <span class="factors-row">
+          <span class="uma-strong">{name}</span>
+          <Chip
+            selected={!!inheritOnly}
+            icon={inheritOnly ? 'check' : undefined}
+            aria-label={m.inheritOnly.of(name)}
+            onClick={() => setInheritOnly(id, !inheritOnly)}
+          >
+            {m.inheritOnly.label}
+          </Chip>
+        </span>
+      ),
     },
     // 판정은 이름 바로 뒤(폰에서 오른쪽이 잘려도 보이게, UI 점검 #05)
     {

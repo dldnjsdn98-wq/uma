@@ -4,7 +4,7 @@
 
 | 파일                                                                      | 역할                                                                                                                                          |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/store.ts`                                                            | store `factors.individuals`(keyed, `FactorIndividual`), `factors.prefs`(판정 기준·정렬·비교 선택), `factors.draft`(임시 입력 하나)            |
+| `src/store.ts`                                                            | store `factors.individuals`(keyed, `FactorIndividual`), `factors.prefs`(판정 기준·정렬·거르기·비교 선택), `factors.draft`(임시 입력 하나)     |
 | `src/actions.ts`                                                          | 저장·삭제·임시 입력·사진 참조(retain/release)·`factors.addIndividual` 처리·시작 시 정리·BackupSlice                                           |
 | `src/legacy-import.ts`                                                    | 현행 `인자평가-백업.json` 가져오기(새 id, 기존 뒤에 추가, 기준 덮어쓰기)                                                                      |
 | `src/editor.ts`                                                           | 편집 규칙(인식 결과 반영, 텍스트 추가, 칩 수정, 모두 확인, 사진 분리) — 순수                                                                  |

@@ -371,6 +371,12 @@ function SearchFields({ settings: s }: { settings: PlannerSettings }) {
         onChange={(v) => void setSettings({ useIndividuals: v })}
         label={m.advanced.individuals}
       />
+      <Switch
+        checked={!!s.inheritOnlyOnly}
+        disabled={!s.useIndividuals}
+        onChange={(v) => void setSettings({ inheritOnlyOnly: v })}
+        label={m.advanced.inheritOnly}
+      />
     </div>
   );
 }

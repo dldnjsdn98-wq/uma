@@ -6,7 +6,7 @@
 
 - 화면 `#/planner`: 추천 가계도 3안(점수·근거) / 트리 워크스페이스(직접 편집·이동·복사·교환·고정·한 칸 추천) / 고급 설정
 - 보내는 intent: `deck.designFor({ cardId, targetSkills })` — 결과의 '새로 육성할 개체'
-- 저장: `planner.state`(v1) — 설정, 트리 초안(31칸), 마지막 자동 설계의 대여 원본, 대여 이력, 저장 슬롯. 되돌리기 이력은 메모리에만
+- 저장: `planner.state`(v1) — 설정(실제 개체 거르기 `inheritOnlyOnly` 포함), 트리 초안(31칸), 마지막 자동 설계의 대여 원본, 대여 이력, 저장 슬롯. 되돌리기 이력은 메모리에만
 - 공개 selector 없음
 
 ## 공개 selector(`@uma/feature-planner/selectors`)

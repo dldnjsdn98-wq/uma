@@ -127,11 +127,15 @@ export function ResultDetail({
             value={m.people(individuals.length)}
           >
             <div class="pln-row">
-              {individuals.map((k) => (
-                <Badge key={k} tone="accent">
-                  #{alt.slots.indexOf(k)} {slotEntry(ctx, k).individual?.name}
-                </Badge>
-              ))}
+              {individuals.map((k) => {
+                const name = slotEntry(ctx, k).individual?.name ?? '';
+                return (
+                  <Badge key={k} tone="accent">
+                    #{alt.slots.indexOf(k)}{' '}
+                    {ctx.isInheritOnly(individualIdOf(k)!) ? m.node.individualMarked(name) : name}
+                  </Badge>
+                );
+              })}
             </div>
           </Collapsible>
         )}

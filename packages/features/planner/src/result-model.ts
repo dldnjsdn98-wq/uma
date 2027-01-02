@@ -41,7 +41,7 @@ export function objectiveOf(ctx: PlannerCtx) {
     affinity: ctx.affinity,
     pool: objectivePool(
       ctx.cards,
-      ctx.state.settings.useIndividuals ? ctx.individuals : [],
+      ctx.state.settings.useIndividuals ? ctx.candidates : [],
       runner,
       ctx.card,
     ),

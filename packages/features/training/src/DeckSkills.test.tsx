@@ -45,14 +45,14 @@ vi.mock('@uma/feature-factors/selectors', async () => {
     updatedAt: `2026-12-${day}T00:00:00Z`,
     factors: [{ name: '스피드', stars: 3, colorCategory: 'stat' }],
   });
-  const list = [
+  const list = signal([
     ind('ind-1', '다른 개체', '100999', '05'),
     ind('ind-2', '같은 카드 개체', '100201', '01'),
     ind('ind-3', '옛 개체', '100401', '02'),
     ind('ind-4', '새 개체', '100401', '09'),
-  ];
+  ]);
   return {
-    factorIndividuals: { list: signal(list), byId: (id: string) => list.find((x) => x.id === id) },
+    factorIndividuals: { list, byId: (id: string) => list.value.find((x) => x.id === id) },
   };
 });
 vi.mock('./data.ts', () => ({
@@ -64,6 +64,8 @@ const { DeckSkillRow } = await import('./DeckSkills.tsx');
 const { deckSlots } = (await import('./overlay-state.ts')) as unknown as {
   deckSlots: Signal<DeckSlotView[]>;
 };
+const { list: individuals } = (await import('@uma/feature-factors/selectors'))
+  .factorIndividuals as unknown as { list: Signal<{ id: string; inheritOnly?: boolean }[]> };
 
 afterEach(() => {
   cleanup();
@@ -101,6 +103,73 @@ describe('덱 줄(TRN-09)', () => {
     expect(list.textContent).toContain(`스피드 ★★★ · ${solidDate('2026-12-09')}`);
     fireEvent.click(buttons[1]!);
     expect(linkParent).toHaveBeenCalledWith(1, 'ind-3');
+  });
+
+  describe('계승 전용 표시(B12)', () => {
+    const tagged = (...ids: string[]) =>
+      void (individuals.value = individuals.value.map(({ inheritOnly: _, ...x }) =>
+        ids.includes(x.id) ? { ...x, inheritOnly: true } : x,
+      ));
+    afterEach(() => tagged());
+    const same = () =>
+      within(screen.getByRole('list', { name: '같은 카드의 개체' }))
+        .getAllByRole('listitem')
+        .map((x) => x.textContent);
+
+    it('같은 카드의 개체 안에서만 먼저 보이고, 저절로 연결하지 않는다', () => {
+      tagged('ind-1', 'ind-3');
+      render(<DeckSkillRow />);
+      fireEvent.click(screen.getByRole('button', { name: '카드100401' }));
+      expect(same()).toEqual([
+        expect.stringMatching(/^옛 개체 연결계승 전용/),
+        expect.stringMatching(/^새 개체 연결스피드/),
+      ]);
+      expect(linkParent).not.toHaveBeenCalled();
+      // 다른 카드의 개체는 표시가 있어도 앞으로 오지 않는다
+      expect(screen.queryByRole('button', { name: '다른 개체 연결' })).toBeNull();
+    });
+
+    it('둘 다 표시했으면 최근 것부터다', () => {
+      tagged('ind-3', 'ind-4');
+      render(<DeckSkillRow />);
+      fireEvent.click(screen.getByRole('button', { name: '카드100401' }));
+      expect(same()).toEqual([
+        expect.stringMatching(/^새 개체 연결/),
+        expect.stringMatching(/^옛 개체 연결/),
+      ]);
+    });
+
+    it('다른 부모 칸에 연결한 개체는 표시가 있어도 뺀다', () => {
+      tagged('ind-3');
+      const before = deckSlots.value;
+      deckSlots.value = before.map((x) =>
+        x.ref.kind === 'parent' && x.ref.index === 0
+          ? { ...x, id: '100401', linked: 'ind-3', rows: [] }
+          : x,
+      );
+      render(<DeckSkillRow />);
+      fireEvent.click(screen.getAllByRole('button', { name: '카드100401' })[1]!);
+      expect(screen.getByRole('button', { name: '새 개체 연결' })).toBeTruthy();
+      expect(screen.queryByText(/옛 개체/)).toBeNull();
+      deckSlots.value = before;
+    });
+
+    it('카드를 못 읽은 칸은 최근 것부터 그대로다', () => {
+      tagged('ind-2');
+      const before = deckSlots.value;
+      deckSlots.value = before.map((x) =>
+        x.ref.kind === 'parent' && x.ref.index === 0 ? { ...x, id: null } : x,
+      );
+      render(<DeckSkillRow />);
+      fireEvent.click(screen.getByRole('button', { name: '부모 1번' }));
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+        expect.stringContaining('새 개체'),
+        expect.stringContaining('다른 개체'),
+        expect.stringContaining('옛 개체'),
+        expect.stringContaining('같은 카드 개체'),
+      ]);
+      deckSlots.value = before;
+    });
   });
 
   it('부모: 못 읽은 칸도 눌러 개체를 고르면 바로 연결한다. 다른 부모 칸의 개체는 빼고 최근 것부터', () => {

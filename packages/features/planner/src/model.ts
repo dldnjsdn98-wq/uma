@@ -130,6 +130,20 @@ export function resolveInputs(
   };
 }
 
+/**
+ * 고를 실제 개체: '계승 전용 개체만'을 켰으면 표시한 것과 사용자가 트리에 고정한 것만(B12).
+ * 고정한 개체를 빼면 고정을 지킬 수 없어 설계가 실패한다
+ */
+export function candidateIndividuals(
+  individuals: readonly IndividualSource[],
+  state: Pick<PlannerState, 'settings' | 'draft'>,
+  isInheritOnly: (id: string) => boolean,
+): readonly IndividualSource[] {
+  if (!state.settings.inheritOnlyOnly) return individuals;
+  const pinned = new Set(state.draft.map((n) => n.mode !== 'auto' && n.individualId));
+  return individuals.filter((x) => isInheritOnly(x.id) || pinned.has(x.id));
+}
+
 /** Worker 요청(직렬화 가능) */
 export function buildRequest(
   inputs: ResolvedInputs,

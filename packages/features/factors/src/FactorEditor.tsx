@@ -2,7 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { navigate, persisted } from '@uma/runtime';
 import { FACTOR_LIMITS, type FactorIndividual } from '@uma/schema/factors';
 import { activeGoalProfile, goalProfileStatus } from '@uma/feature-goal/selectors';
-import { Button, Dialog, EmptyState, Input, PageHeader, Skeleton, toast } from '@uma/ui';
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  HelpIcon,
+  Input,
+  PageHeader,
+  Skeleton,
+  Switch,
+  toast,
+} from '@uma/ui';
 import {
   clearDraft,
   newIndividual,
@@ -18,6 +28,7 @@ import {
   joinSameNames,
   normalizeForSave,
   unsettledRows,
+  withInheritOnly,
 } from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { holdOpen } from './in-use.ts';
@@ -316,6 +327,14 @@ function Editor({
           known={origins.raising?.trainee ?? null}
           onChange={(cardId) => change({ ...latest.current, cardId })}
         />
+        <span class="factors-row">
+          <Switch
+            checked={!!ind.inheritOnly}
+            onChange={(on) => change(withInheritOnly(latest.current, on))}
+            label={m.inheritOnly.label}
+          />
+          <HelpIcon label={`${m.inheritOnly.label} 도움말`}>{m.inheritOnly.help}</HelpIcon>
+        </span>
       </div>
 
       <div class="factors-editor">

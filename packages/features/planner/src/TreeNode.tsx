@@ -120,6 +120,7 @@ export function TreeNode({
               {ev.acquisition !== 'train' && (
                 <Badge tone="neutral">{m.acquisition[acquisition!]}</Badge>
               )}
+              {ind && ctx.isInheritOnly(ind.id) && <Badge tone="neutral">{m.inheritOnly}</Badge>}
               {n?.badge && <Badge tone="accent">{n.badge}</Badge>}
             </span>
           )}

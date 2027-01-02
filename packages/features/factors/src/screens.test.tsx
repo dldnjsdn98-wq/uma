@@ -236,6 +236,22 @@ describe('편집기: 저장·임시 저장·삭제', () => {
     expect(await deps().individuals.list()).toHaveLength(0);
   });
 
+  it('계승 전용을 켜고 저장하면 남고, 전체 목록 확인과 인자는 그대로다(B12)', async () => {
+    const ind = await seed('가', { complete: true, factors: [entry('r1', '스피드', 3)] });
+    await open(ind.id);
+    const box = () => screen.getByRole('switch', { name: '계승 전용' });
+    const title = screen.getByRole('heading', { level: 1 }).textContent;
+    expect(box().getAttribute('aria-checked')).toBe('false');
+    await act(async () => void fireEvent.click(box()));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
+    await click('저장');
+    await settle();
+    expect(await deps().individuals.get(ind.id)).toEqual({ ...ind, inheritOnly: true });
+    cleanup();
+    await open(ind.id);
+    expect(box().getAttribute('aria-checked')).toBe('true');
+  });
+
   it('없는 개체는 안내를 보인다', async () => {
     render(<FactorsPage subpath="none" query={new URLSearchParams()} {...({} as object)} />);
     expect(await screen.findByText('개체를 찾을 수 없어요')).toBeTruthy();
@@ -957,6 +973,31 @@ describe('목록', () => {
     await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '분류별' })));
     expect(heads()).toHaveLength(16);
     expect(heads().at(4)).toBe('청인자');
+  });
+
+  it('계승 전용: 줄에서 켜고 끄고, 걸러 보는 것은 켰을 때만 한다(B12)', async () => {
+    await seed('가', { cardId: '100101' });
+    await seed('나', { cardId: '100101' });
+    await waitFor(() => expect(individuals.value).toHaveLength(2));
+    await open('');
+    const tag = (name: string) => button(`${name} 계승 전용`);
+    const pressed = (name: string) => tag(name).getAttribute('aria-pressed');
+    const filter = () => screen.getByRole('checkbox', { name: '계승 전용만' }) as HTMLInputElement;
+    const names = () => screen.queryAllByRole('button', { name: / 계승 전용$/ }).length;
+    expect([pressed('가'), pressed('나'), filter().checked]).toEqual(['false', 'false', false]);
+    expect(screen.getByText('개체 2개')).toBeTruthy();
+
+    await act(async () => void fireEvent.click(tag('가')));
+    await waitFor(() => expect(pressed('가')).toBe('true'));
+    expect([pressed('나'), names(), path()]).toEqual(['false', 2, '']); // 줄을 열지 않는다
+    await act(async () => void fireEvent.click(filter()));
+    await waitFor(() => expect(names()).toBe(1));
+    expect(screen.getByText('개체 2개 중 1개')).toBeTruthy();
+    await act(async () => void fireEvent.click(tag('가')));
+    expect(await screen.findByText('조건에 맞는 개체가 없어요')).toBeTruthy();
+    await act(async () => void fireEvent.click(filter()));
+    await waitFor(() => expect(names()).toBe(2));
+    expect(individuals.value.some((i) => 'inheritOnly' in i)).toBe(false);
   });
 
   it('폰에서도 읽게: 열의 뜻과 비교할 수 없는 이유는 글자로 적는다(D63)', async () => {

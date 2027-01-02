@@ -30,6 +30,7 @@ import {
   restoreRaisings,
   type RaisingRecord,
 } from './raising.ts';
+import { withInheritOnly } from './editor.ts';
 import { isIndividualInUse, isOpen, reloadOpen } from './in-use.ts';
 import { inOrder, restoreRerolls } from './reroll/queue.ts';
 import {
@@ -115,15 +116,28 @@ export async function whileHolding<T>(owner: string, task: () => Promise<T>): Pr
   }
 }
 
+const sameContent = (a: FactorIndividual, b: FactorIndividual) =>
+  JSON.stringify(FactorIndividual.parse(a)) === JSON.stringify(FactorIndividual.parse(b));
+
+/** 계승 전용 표시만 달라졌는지 */
+const isMarkOnly = (prev: FactorIndividual, next: FactorIndividual) =>
+  !!prev.inheritOnly !== !!next.inheritOnly &&
+  sameContent(prev, {
+    ...withInheritOnly(next, !!prev.inheritOnly),
+    updatedAt: prev.updatedAt,
+  });
+
 /**
  * 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다. 육성 카드가 비었는데 키운 정보로 육성마를 알면 채운다(D347):
- * 편집하는 사이 연결된 카드를 화면의 옛 값이 지우지 않게.
+ * 편집하는 사이 연결된 카드를 화면의 옛 값이 지우지 않게. 계승 전용 표시만 바꿨으면 고친 날은 그대로다: 고친 날이
+ * 동점의 순서를 가리므로, 표시가 목록과 가계도 후보의 순서를 바꾸지 않게.
  */
 export function saveIndividual(deps: FactorDeps, ind: FactorIndividual): Promise<FactorIndividual> {
   return inIndividualOrder(async () => {
     const cardId = ind.cardId ?? (await deps.raisings.get(ind.id))?.trainee ?? null;
-    const next = FactorIndividual.parse({ ...ind, cardId, updatedAt: nowIso(deps) });
-    const prev = await deps.individuals.get(next.id);
+    const prev = await deps.individuals.get(ind.id);
+    const updatedAt = prev && isMarkOnly(prev, { ...ind, cardId }) ? prev.updatedAt : nowIso(deps);
+    const next = FactorIndividual.parse({ ...ind, cardId, updatedAt });
     if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
       throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
     return whileHolding(ownerOf(next.id), async () => {
@@ -131,6 +145,22 @@ export function saveIndividual(deps: FactorDeps, ind: FactorIndividual): Promise
       await deps.individuals.put(next.id, next);
       return next;
     });
+  });
+}
+
+/**
+ * 목록에서 계승 전용 표시를 켜고 끈다(B12). 표시만 바꾸고 고친 날은 그대로다. 같은 개체가 임시 입력에 있으면 함께 바꾼다:
+ * 이어서 저장할 때 옛 표시로 돌아가지 않게. 지운 개체면 false
+ */
+export function setInheritOnly(deps: FactorDeps, id: string, on: boolean): Promise<boolean> {
+  return inIndividualOrder(async () => {
+    const cur = await deps.individuals.get(id);
+    if (!cur) return false;
+    await deps.individuals.put(id, withInheritOnly(cur, on));
+    const draft = await deps.draft.get();
+    if (draft.individual?.id === id)
+      await deps.draft.set({ ...draft, individual: withInheritOnly(draft.individual, on) });
+    return true;
   });
 }
 
@@ -289,14 +319,12 @@ export async function addIndividualFromIntent(
 }
 
 /**
- * 이번 실행에서 `factors.addIndividual`로 만든 개체 → 만들 때의 모습. 저장하면 고친 시각이, 연결하면 육성 카드가 달라진다.
+ * 이번 실행에서 `factors.addIndividual`로 만든 개체 → 만들 때의 모습. 저장하면 고친 시각이, 연결하면 육성 카드가,
+ * 표시하면 계승 전용이 달라진다.
  * 저장된 시각만으로는 직접 등록한 개체와 확실히 가를 수 없어 메모리에만 둔다: 앱을 다시 켜면 되돌리지 않는다.
  */
 const justAdded = new Map<string, string>();
-const versionOf = (ind: FactorIndividual) => `${ind.updatedAt} ${ind.cardId}`;
-
-const sameContent = (a: FactorIndividual, b: FactorIndividual) =>
-  JSON.stringify(FactorIndividual.parse(a)) === JSON.stringify(FactorIndividual.parse(b));
+const versionOf = (ind: FactorIndividual) => `${ind.updatedAt} ${ind.cardId} ${!!ind.inheritOnly}`;
 
 /** 임시 입력이 이 개체를 고치는 중인지. 저장된 것과 똑같고 열려 있지도 영수증을 기다리지도 않으면 아니다(D479) */
 async function isDraftEdited(deps: FactorDeps, cur: FactorIndividual): Promise<boolean> {

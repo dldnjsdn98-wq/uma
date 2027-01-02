@@ -12,7 +12,7 @@ import type { PlannerRequest } from '@uma/workers/planner';
 import { plannerState } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { loadFactorCatalog, type PlannerData } from './data.ts';
-import { buildRequest, resolveInputs, withRunner } from './model.ts';
+import { buildRequest, candidateIndividuals, resolveInputs, withRunner } from './model.ts';
 import { preview, workerInput } from './search.ts';
 
 function useFactorCatalog(enabled: boolean) {
@@ -73,6 +73,8 @@ export function usePlannerCtx(
     const editDraft = withRunner(state.draft, inputs.runner?.id);
     const draft = shown ?? editDraft;
     const indMap = new Map(individuals.map((x) => [x.id, x]));
+    const inheritOnly = new Set(list.filter((x) => x.inheritOnly).map((x) => x.id));
+    const isInheritOnly = (id: string) => inheritOnly.has(id);
     const evalCtx: EvaluateContext = {
       card,
       isOwned,
@@ -92,6 +94,8 @@ export function usePlannerCtx(
       isOwned,
       individuals,
       individual: (id) => indMap.get(id),
+      candidates: candidateIndividuals(individuals, state, isInheritOnly),
+      isInheritOnly,
       affinity: data.affinity,
       evalCtx,
       evaluation: evaluateTree(draft, evalCtx),
@@ -112,7 +116,7 @@ export function usePlannerRequest(ctx: PlannerCtx | null): PlannerRequest | null
       ctx.inputs,
       { ...ctx.state, draft: ctx.editDraft },
       ownedIds,
-      ctx.individuals,
+      ctx.candidates,
     );
-  }, [ctx?.inputs, ctx?.editDraft, ctx?.state, ctx?.individuals, ctx?.cards]);
+  }, [ctx?.inputs, ctx?.editDraft, ctx?.state, ctx?.candidates, ctx?.cards]);
 }
