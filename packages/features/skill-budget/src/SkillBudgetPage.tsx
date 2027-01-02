@@ -3,7 +3,7 @@
  * 스킬 추가, 전체 후보, 할인과 균형, 계산 근거는 그 아래 행이다(docs/05 4·8장).
  */
 import { useSignal } from '@preact/signals';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import { goalProfileStatus } from '@uma/feature-goal/selectors';
 import type { FeaturePageProps } from '@uma/schema';
 import { useLoad } from '@uma/runtime';
@@ -49,12 +49,20 @@ const loadPage = () => {
   return loadData();
 };
 
-function AddSkill({ data, options }: { data: BudgetData; options: readonly PickerOption[] }) {
+function AddSkill({
+  run,
+  data,
+  options,
+}: {
+  run: string | null;
+  data: BudgetData;
+  options: readonly PickerOption[];
+}) {
   const add = async (skill: SkillInfo) => {
     const key = newRowKey();
     // 저장된 최신 값에 더한다. 다른 탭이 같은 스킬을 먼저 넣었으면 그대로 둔다
     let added = false;
-    const saved = await savePlan((s) => {
+    const saved = await savePlan(run, (s) => {
       const next = addSkill(s, skill, key);
       added = !!next;
       return next ?? s;
@@ -88,10 +96,12 @@ function AddSkill({ data, options }: { data: BudgetData; options: readonly Picke
 function ResetDialog({
   open,
   onClose,
+  run,
   onReset,
 }: {
   open: boolean;
   onClose: () => void;
+  run: string | null;
   /** 비우기 직전(열린 상세를 닫는다) */
   onReset: () => void;
 }) {
@@ -108,9 +118,7 @@ function ResetDialog({
             onClick={() => {
               onClose();
               onReset();
-              void savePlan(resetState, undefined, true).then(
-                (ok) => ok && toast.success(m.resetDone),
-              );
+              void savePlan(run, resetState).then((ok) => ok && toast.success(m.resetDone));
             }}
           >
             {m.reset}
@@ -127,32 +135,6 @@ function ResetDialog({
 export default function SkillBudgetPage(_: FeaturePageProps) {
   const { data, error, retry } = useLoad(loadPage);
   useTrainingSync();
-  const importOpen = useSignal(false);
-  const resetOpen = useSignal(false);
-  /** 상세를 연 행과 그때의 육성. 육성이 만든 행은 다른 육성에도 같은 키가 있다 */
-  const opened = useSignal<{ key: string; run: string | null } | null>(null);
-  const run = budgetState.value.value.link?.activeId ?? null;
-  const select = (key: string) => (opened.value = { key, run });
-  const close = () => (opened.value = null);
-  // 처음 이은 것은 보던 후보가 그대로 옮겨 온 것이라 닫지 않는다
-  const left = opened.value?.run != null && opened.value.run !== run;
-  const selected = left ? null : (opened.value?.key ?? null);
-  useEffect(() => {
-    if (left) close();
-  }, [left]);
-  const rows = budgetRows.value;
-  const plan = currentPlan.value;
-
-  const skillOptions = useMemo<PickerOption[]>(
-    () =>
-      data
-        ? data.index.all
-            .filter(isPurchasable)
-            .map((x) => ({ value: x.id, label: x.name, keywords: [x.id] }))
-        : [],
-    [data],
-  );
-
   if (error)
     return (
       <div class="spb-page">
@@ -164,13 +146,38 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
         />
       </div>
     );
-  if (!data)
+  // 저장된 값을 읽기 전에는 어느 육성의 계획인지 모른다
+  if (!data || !budgetState.loaded.value)
     return (
       <div class="spb-page">
         <PageHeader title={m.title} />
         <Skeleton height="12rem" />
       </div>
     );
+  const run = budgetState.value.value.link?.activeId ?? null;
+  return <Plan key={run ?? ''} run={run} data={data} />;
+}
+
+/**
+ * 육성 하나의 계획. 육성이 바뀌면(key) 새로 그려 열린 창과 적던 글자를 모두 버린다. 앞 육성을 보며 적던 것이 새 육성에 들어가지
+ * 않게 한다(B19). 그리기 전에 누른 것도 run으로 앞 육성에 저장된다
+ */
+function Plan({ run, data }: { run: string | null; data: BudgetData }) {
+  const importOpen = useSignal(false);
+  const resetOpen = useSignal(false);
+  const selected = useSignal<string | null>(null);
+  const select = (key: string) => (selected.value = key);
+  const close = () => (selected.value = null);
+  const rows = budgetRows.value;
+  const plan = currentPlan.value;
+
+  const skillOptions = useMemo<PickerOption[]>(
+    () =>
+      data.index.all
+        .filter(isPurchasable)
+        .map((x) => ({ value: x.id, label: x.name, keywords: [x.id] })),
+    [data],
+  );
 
   const picks = pickRows(
     plan,
@@ -178,8 +185,8 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
     goalTriggers.value,
     goalEvolutions.value,
   );
-  const selRow = rows.find((r) => r.key === selected) ?? null;
-  const selCandidate = plan?.candidates.find((c) => c.key === selected) ?? null;
+  const selRow = rows.find((r) => r.key === selected.value) ?? null;
+  const selCandidate = plan?.candidates.find((c) => c.key === selected.value) ?? null;
 
   const toCheck = plan?.candidates.filter(needsCheck) ?? [];
   const head = headline(plan, budgetPoints.value, {
@@ -198,7 +205,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
         note={head.note?.replaceAll(' Pt', '\u00a0Pt')}
       />
       <div class="spb-bar">
-        <PointsField />
+        <PointsField run={run} />
         <div class="spb-actions">
           {main !== 'import' && (
             <Button variant={main ? 'secondary' : 'primary'} icon="import" onClick={openImport}>
@@ -208,7 +215,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
           <MoreMenu data={data} onReset={() => (resetOpen.value = true)} />
         </div>
       </div>
-      <SyncStatus />
+      <SyncStatus run={run} />
       {main && (
         <div class="spb-main">
           <Button
@@ -230,14 +237,14 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
         </>
       )}
       <div class="spb-more">
-        <AddSkill data={data} options={skillOptions} />
+        <AddSkill run={run} data={data} options={skillOptions} />
         <div>
           {rows.length > 0 && (
             <AllCandidates
               data={data}
               rows={rows}
               plan={plan}
-              selected={selected}
+              selected={selected.value}
               onSelect={select}
             />
           )}
@@ -248,13 +255,14 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       <ImportDrawer
         open={importOpen.value}
         onClose={() => (importOpen.value = false)}
+        run={run}
         data={data}
       />
       <RowDrawer
         row={selRow}
         run={run}
         candidate={selCandidate}
-        skip={(selected && plan?.skips[selected]) || null}
+        skip={(selected.value && plan?.skips[selected.value]) || null}
         data={data}
         skillOptions={skillOptions}
         onClose={close}
@@ -262,6 +270,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       <ResetDialog
         open={resetOpen.value}
         onClose={() => (resetOpen.value = false)}
+        run={run}
         onReset={close}
       />
     </div>

@@ -33,6 +33,7 @@ export const m = {
   loadFailed: '스킬 데이터를 불러오지 못했어요',
   retry: '다시 시도',
   saveFailed: '저장하지 못했어요',
+  runChanged: '육성이 바뀌어 저장하지 않았어요',
   /** 제목(docs/05 4장): 지금 Pt로 무엇을 사면 되는지, 아직 말할 수 없으면 다음에 할 일 */
   headline: {
     empty: '구입 화면을 가져오면\n살 스킬을 골라 드려요',

@@ -22,7 +22,7 @@ import { chooseSkill, removeRow } from './model.ts';
 import { savePlan } from './save.ts';
 import { goalEvolutions, goalTriggers } from './state.ts';
 import type { BudgetState, StoredRow } from './store.ts';
-import { editRow, isRunRow } from './sync-model.ts';
+import { editRow } from './sync-model.ts';
 import { CLASS_ICON, GRADE_TONE, parseCost, skillClass } from './view.ts';
 
 /** 스킬 설명(상세 파일은 처음 열 때만 불러온다. 실패하면 설명 없이 둔다) */
@@ -178,7 +178,7 @@ export function RowDrawer({
   onClose: () => void;
 }) {
   const key = row?.key ?? '';
-  const edit: Edit = (fn) => savePlan(fn, run, isRunRow(key));
+  const edit: Edit = (fn) => savePlan(run, fn);
   const patch: Patch = (p) => void edit((s) => editRow(s, key, p));
   const description = useDescription(row?.skillId ?? null);
   const skill = row?.skillId ? data.index.byId(row.skillId) : undefined;

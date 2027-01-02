@@ -8,7 +8,8 @@ import { budgetPoints, budgetState } from './state.ts';
 import { effectiveDiscount, setPoints } from './sync-model.ts';
 import { fmtInt, parsePoints } from './view.ts';
 
-export function PointsField() {
+/** run = 이 칸이 보이는 육성 */
+export function PointsField({ run }: { run: string | null }) {
   const { points } = budgetPoints.value;
   // 모르는 Pt는 비워 둔다. 0은 정말 0 Pt일 때만 보인다
   const shown = points == null ? '' : fmtInt(points);
@@ -30,8 +31,8 @@ export function PointsField() {
             setText(v);
             const n = parsePoints(v);
             // 비우면 직접 적은 값을 지우고 육성의 값으로 돌아간다
-            if (v.trim() === '') void savePlan((st) => setPoints(st, null));
-            else if (n != null) void savePlan((st) => setPoints(st, n));
+            if (v.trim() === '') void savePlan(run, (st) => setPoints(st, null));
+            else if (n != null) void savePlan(run, (st) => setPoints(st, n));
           }}
           onBlur={() => {
             editing.current = false;

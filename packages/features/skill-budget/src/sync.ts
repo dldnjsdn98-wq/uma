@@ -22,6 +22,11 @@ let newest: Stamp | null = null;
 const isOlder = (a: Stamp, b: Stamp | null) =>
   !!b && (a.generation - b.generation || a.revision - b.revision) < 0;
 
+/** 스냅숏이 아니어도 육성이 말한 때를 알았으면 적는다. 그보다 앞의 것은 늦은 것이다 */
+export const noteStamp = ({ generation, revision }: Stamp): void => {
+  if (!isOlder({ generation, revision }, newest)) newest = { generation, revision };
+};
+
 /** 이것보다 새 답을 이미 받았는지 */
 export const isLate = (stamp: Stamp) => isOlder(stamp, newest);
 
@@ -30,7 +35,7 @@ export async function readSnapshot(): Promise<Read> {
   try {
     const snap = await intents.send(INTENT, {});
     if (isLate(snap)) return 'late';
-    newest = { generation: snap.generation, revision: snap.revision };
+    noteStamp(snap);
     opening.value = !snap.activeId && snap.ptState === 'pending';
     return snap;
   } catch (e) {

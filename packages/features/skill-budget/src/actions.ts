@@ -7,7 +7,7 @@ import { loadData } from './data.ts';
 import { applyImport } from './model.ts';
 import { budgetState } from './state.ts';
 import { applySnapshot, switchPlan } from './sync-model.ts';
-import { isLate, readSnapshot, type Read } from './sync.ts';
+import { isLate, noteStamp, readSnapshot, type Read } from './sync.ts';
 import type { BudgetState } from './store.ts';
 
 export const updateState = (fn: (s: BudgetState) => BudgetState) => budgetState.update(fn);
@@ -23,7 +23,12 @@ type Result = IntentResult<'skillBudget.importCandidates'>;
 function isFresh({ from }: Payload, snap: Read, s: BudgetState): boolean {
   if (snap === 'late') return false;
   if (!from) return true;
-  if (snap === 'failed') return from.activeId === s.link?.activeId && !isLate(from);
+  if (snap === 'failed') {
+    if (from.activeId !== s.link?.activeId || isLate(from)) return false;
+    // 저장을 기다리는 앞의 것과 나중에 오는 앞의 답이 이것을 덮지 않게 한다
+    noteStamp(from);
+    return true;
+  }
   return (
     from.activeId === snap.activeId &&
     from.generation === snap.generation &&

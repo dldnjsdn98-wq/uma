@@ -7,7 +7,7 @@ import { setPoints } from './sync-model.ts';
 import { canSync } from './sync.ts';
 import { CANDIDATES_LOOK, POINTS_LOOK } from './view.ts';
 
-export function SyncStatus() {
+export function SyncStatus({ run }: { run: string | null }) {
   const { link } = budgetState.value.value;
   const { state } = budgetPoints.value;
   // 육성 도우미가 없는 웹판에서는 이을 것이 없다
@@ -24,7 +24,11 @@ export function SyncStatus() {
         <span class="uma-muted">{m.sync.at(link.turn, new Date(link.observedAt))}</span>
       )}
       {state === 'manual' && link?.points != null && (
-        <Button size="sm" variant="ghost" onClick={() => void savePlan((s) => setPoints(s, null))}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => void savePlan(run, (s) => setPoints(s, null))}
+        >
           {m.sync.useLinked(link.points)}
         </Button>
       )}

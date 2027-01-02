@@ -16,17 +16,20 @@ import { Button, Drawer, Field, toast } from '@uma/ui';
 import type { BudgetData } from './data.ts';
 import { m } from './messages.ts';
 import { mergeReads } from './model.ts';
-import { shownRun, updatePlan } from './save.ts';
+import { savePlan } from './save.ts';
 
 const log = createLogger('skill-budget');
 
 export function ImportDrawer({
   open,
   onClose,
+  run,
   data,
 }: {
   open: boolean;
   onClose: () => void;
+  /** 가져온 후보를 넣을 육성. 사진을 읽는 동안 바뀌어도 이 육성의 것이다 */
+  run: string | null;
   data: BudgetData;
 }) {
   const platform = usePlatform();
@@ -36,12 +39,7 @@ export function ImportDrawer({
   const parseText = (value: string) =>
     parsePurchaseScreen(value, data.names, (id, cost) => isPossibleCost(data.index, id, cost));
 
-  /** run = 읽기 시작할 때 보이던 육성. 사진을 읽는 동안 육성이 바뀔 수 있다 */
-  const add = async (
-    source: 'photo' | 'text',
-    reads: readonly PurchaseRead[],
-    run: string | null,
-  ) => {
+  const add = async (source: 'photo' | 'text', reads: readonly PurchaseRead[]) => {
     if (reads.length === 0) {
       toast.error(m.import.none);
       return;
@@ -49,25 +47,20 @@ export function ImportDrawer({
     let added = 0;
     let conflicts = 0;
     let owned = 0;
-    try {
-      await updatePlan((s) => {
-        const r = mergeReads(s, reads, source, data.index.byId);
-        added = r.added;
-        conflicts = r.conflicts;
-        owned = r.owned;
-        return r.state;
-      }, run);
-    } catch {
-      toast.error(m.saveFailed);
-      return;
-    }
+    const saved = await savePlan(run, (s) => {
+      const r = mergeReads(s, reads, source, data.index.byId);
+      added = r.added;
+      conflicts = r.conflicts;
+      owned = r.owned;
+      return r.state;
+    });
+    if (!saved) return;
     if (added || !owned) toast.success(m.import.added(added));
     if (owned) toast.show(m.import.owned(owned));
     if (conflicts) toast.show(m.import.conflicts(conflicts));
   };
 
   const readPhotos = async () => {
-    const run = shownRun();
     const files = await platform.files.open({
       multiple: true,
       filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
@@ -89,7 +82,7 @@ export function ImportDrawer({
       }
       const joined = rows.join('\n');
       text.value = text.value ? `${text.value}\n${joined}` : joined;
-      await add('photo', reads, run);
+      await add('photo', reads);
     } catch (e) {
       log.warn('구입 화면 OCR 실패', e instanceof Error ? e.message : 'unknown');
       toast.error(m.import.failed);
@@ -132,7 +125,7 @@ export function ImportDrawer({
             variant="primary"
             icon="plus"
             disabled={!text.value.trim()}
-            onClick={() => void add('text', parseText(text.value), shownRun())}
+            onClick={() => void add('text', parseText(text.value))}
           >
             {m.import.parse}
           </Button>

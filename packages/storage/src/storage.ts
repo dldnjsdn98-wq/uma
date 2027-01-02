@@ -48,8 +48,11 @@ export interface Storage {
   commitRestoreMany(prepared: readonly PreparedRestore[]): Promise<void>;
   /** 등록된 모든 store와 사진의 지금 내용을 뜬다. 백업 가져오기 전에 쓴다. */
   snapshot(): Promise<StorageSnapshot>;
-  /** snapshot으로 되돌린다(한 트랜잭션). */
-  restoreSnapshot(snapshot: StorageSnapshot): Promise<void>;
+  /**
+   * snapshot으로 되돌린다(한 트랜잭션). 그 뒤에 다른 탭이 더 새 버전으로 올린 store는 옛 형식으로 덮지 않고 그대로 두며,
+   * 그 이름들을 돌려준다
+   */
+  restoreSnapshot(snapshot: StorageSnapshot): Promise<string[]>;
   /** prepareRestore + commitRestore. 형식이 틀리면 이 store는 바꾸지 않는다. */
   restore(def: StoreDefinition<unknown>, dump: StoreDump): Promise<void>;
   /** 이 Storage로 store를 바꿀 때 알림(같은 탭의 다른 화면과 맞추는 용도). 다른 탭의 변경은 알리지 않는다 */
@@ -192,9 +195,16 @@ export function createStorage(backend: StorageBackend): Storage {
     async restoreSnapshot(snapshot) {
       // 먼저 부른 쓰기가 끝난 뒤에 돌아 되돌린 내용이 덮이지 않게 한다
       const names = snapshot.items.map((i) => i.store);
-      await queue.exclusive(names, async () => {
-        await backend.replaceMany(snapshot.items);
-        names.forEach(emit);
+      return queue.exclusive(names, async () => {
+        let kept: string[] = [];
+        await backend.updateMany(names, (now) => {
+          const isNewer = ({ version }: StoreReplacement, i: number) =>
+            (now[i]!.version ?? version) > version;
+          kept = snapshot.items.filter(isNewer).map((i) => i.store);
+          return snapshot.items.filter((item, i) => !isNewer(item, i));
+        });
+        names.filter((n) => !kept.includes(n)).forEach(emit);
+        return kept;
       });
     },
 

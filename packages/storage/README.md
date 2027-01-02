@@ -37,7 +37,7 @@ export const individualsStore = defineStore({
 
 형식을 바꿀 때: `version`을 올리고 `migrations[새 버전]`을 넣고, 옛 형식 값으로 마이그레이션 테스트를 쓴다(예: `packages/features/_example/src/store.test.ts`). 빠진 단계가 있으면 `defineStore`가 바로 오류를 낸다. 저장된 버전이 앱보다 높으면 `StoreVersionError`. 버전 확인과 변환은 한 트랜잭션에서 하므로, 탭 여러 개가 동시에 시작해도 마이그레이션은 한 번만 돈다. 변환이 실패하면 아무것도 바뀌지 않는다.
 
-등록한 뒤에 다른 탭이 더 새 버전으로 올릴 수도 있다. `pair`, `dump`·`dumpMany`(백업), `commitRestore(Many)`(복원)는 그 트랜잭션에서 저장된 버전을 다시 보고, 더 새것이면 읽지도 쓰지도 않고 `StoreVersionError`를 낸다. `single`·`keyed`의 읽기와 쓰기는 등록할 때만 본다.
+등록한 뒤에 다른 탭이 더 새 버전으로 올릴 수도 있다. `pair`, `dump`·`dumpMany`(백업), `commitRestore(Many)`(복원)는 그 트랜잭션에서 저장된 버전을 다시 보고, 더 새것이면 읽지도 쓰지도 않고 `StoreVersionError`를 낸다. 가져오기에 실패해 되돌릴 때(`restoreSnapshot`)는 더 새것이 된 store만 그대로 두고 나머지를 되돌린다. `single`·`keyed`의 읽기와 쓰기는 등록할 때만 본다.
 
 기능 코드는 보통 `@uma/runtime`의 `persisted(def)`/`keyedStore(def)`로 쓴다. 직접 쓸 때:
 

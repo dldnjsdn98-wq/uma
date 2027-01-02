@@ -1004,7 +1004,7 @@ describe('육성 연동 1차 검수', () => {
         splitState(
           applySnapshot(joinState(a, b), snap, (id) => ({
             id,
-            name: names.get(id)!,
+            name: names.get(id) ?? id,
             cost: 100,
             rarity: 1,
             inherited: false,
@@ -1059,6 +1059,152 @@ describe('육성 연동 1차 검수', () => {
       expect(plans().now.pointsLocked).toBeUndefined();
       expect(plans().before).toMatchObject({ points: 333, pointsLocked: true });
     });
+
+    /** 바뀐 것을 이 탭도 안다 */
+    const notice = async (run: string | undefined) => {
+      await S.budgetState.reload();
+      await waitFor(() => expect(S.budgetState.value.value.link?.activeId).toBe(run));
+    };
+    const pointsBox = () =>
+      screen.getByRole<HTMLInputElement>('textbox', { name: m.settings.points });
+    const type = (el: Element, value: string) => fireEvent.input(el, { target: { value } });
+    const openImport = (text: string) => {
+      fireEvent.click(btn(m.import.open));
+      const dialog = screen.getByRole('dialog', { name: m.import.title });
+      type(within(dialog).getByRole('textbox', { name: m.import.text }), text);
+      return within(dialog).getByRole('button', { name: m.import.parse });
+    };
+    /** 다른 탭이 앞 형식의 백업을 불러와 잇기와 넣어 둔 계획이 없어졌다 */
+    const unlinkElsewhere = async () => {
+      const { budgetSyncStore } = await import('./store.ts');
+      const storage = createStorage(shared);
+      await storage.register([budgetStore, budgetSyncStore]);
+      await storage.pair(budgetStore, budgetSyncStore).update((a) => [{ ...a, points: 11 }, {}]);
+    };
+
+    it('Pt를 적는 중에 바뀌면 이어 적은 숫자가 새 육성에 잠기지 않는다(4차 검수)', async () => {
+      await start();
+      const box = pointsBox();
+      box.focus();
+      type(box, '1');
+      await waitFor(() => expect(S.budgetState.value.value.points).toBe(1));
+      await switchElsewhere();
+      await notice('run-2');
+      type(box, '15');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(plans().now).toMatchObject({ points: 70 });
+      expect(plans().now.pointsLocked).toBeUndefined();
+      expect(pointsBox().value).toBe('70');
+      // 적던 칸은 끝났고, 새 칸은 눌러야 적힌다
+      expect(document.activeElement).not.toBe(pointsBox());
+    });
+
+    it('가져오기를 연 사이 바뀌면 닫히고, 붙여 넣은 글자가 새 육성에 남지 않는다(4차 검수)', async () => {
+      await start();
+      const add = openImport('페이스 업 110');
+      await switchElsewhere();
+      await notice('run-2');
+      fireEvent.click(add);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(ids()).toEqual(['101', '102']);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.click(btn(m.import.open));
+      expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: m.import.text }).value).toBe(
+        '',
+      );
+    });
+
+    it('초기화를 확인하는 사이 바뀌면 닫히고 새 육성을 비우지 않는다(4차 검수)', async () => {
+      await start();
+      fireEvent.click(btn(m.more));
+      fireEvent.click(screen.getByRole('menuitem', { name: m.reset }));
+      const ok = within(screen.getByRole('dialog', { name: m.reset })).getByRole('button', {
+        name: m.reset,
+      });
+      await switchElsewhere();
+      await notice('run-2');
+      fireEvent.click(ok);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(ids()).toEqual(['101', '102']);
+      expect(plans().now.points).toBe(70);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('스킬을 고르는 사이 바뀌면 고르기가 닫힌다(4차 검수)', async () => {
+      await start();
+      const box = screen.getByRole('combobox', { name: m.candidates.addLabel });
+      fireEvent.focusIn(box);
+      type(box, '페이스 업');
+      await screen.findByRole('option', { name: '페이스 업' });
+      await switchElsewhere();
+      await notice('run-2');
+      await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+    });
+
+    it('잇기 전에 연 상세는 육성을 이으면 닫히고, 그사이 고친 것은 섞이지 않는다(4차 검수)', async () => {
+      off();
+      const mine = row('104', '페이스 업', { hintLv: 1 });
+      await setState({ rows: [mine] });
+      await ready();
+      const dialog = openRow('페이스 업');
+      await switchElsewhere();
+      const hintLv = within(dialog).getByRole('combobox', { name: m.detail.hintLv });
+      fireEvent.change(hintLv, { target: { value: '5' } });
+      await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(m.runChanged));
+      await notice('run-2');
+      expect(stored('페이스 업')).toMatchObject({ hintLv: 1 });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('보던 육성의 계획이 없어졌으면 Pt와 가져온 후보를 잇지 않은 계획에 넣지 않는다(4차 검수)', async () => {
+      await start();
+      const add = openImport('페이스 업 110');
+      await unlinkElsewhere();
+      fireEvent.click(add);
+      await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(m.runChanged));
+      await notice(undefined);
+      expect(ids()).toEqual(['101', '102']);
+      expect(toasts.success).not.toHaveBeenCalled();
+      cleanup();
+      toasts.error.mockClear();
+
+      await setState({ points: 0, rows: [] });
+      off = intents.register('training', { 'training.getBudgetSnapshot': async () => now });
+      await start();
+      await unlinkElsewhere();
+      type(pointsBox(), '333');
+      await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(m.runChanged));
+      await notice(undefined);
+      expect(S.budgetState.value.value).toMatchObject({ points: 11 });
+      expect(S.budgetState.value.value.pointsLocked).toBeUndefined();
+    });
+  });
+
+  it('스냅숏 없이 받은 것보다 앞의 것이 늦게 오면 버린다(4차 검수)', async () => {
+    await send({});
+    off();
+    off = intents.register('training', {
+      'training.getBudgetSnapshot': async () => {
+        throw new Error('읽지 못함');
+      },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const at = (n: number, points: number) =>
+      send({ points, from: { ...stamp(), revision: now.revision + n } });
+    await at(3, 999);
+    await expect(at(2, 888)).rejects.toThrow();
+    expect(S.budgetState.value.value.link?.points).toBe(999);
+    // 같은 것은 다시 받아도 된다
+    await at(3, 999);
+    // 함께 와도 같다
+    const both = await Promise.allSettled([at(5, 555), at(4, 444)]);
+    expect(both.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(S.budgetState.value.value.link?.points).toBe(555);
+    // 늦게 온 앞의 스냅숏도 덮지 않는다
+    off();
+    off = intents.register('training', { 'training.getBudgetSnapshot': async () => now });
+    await send({});
+    expect(S.budgetState.value.value.link?.points).toBe(555);
   });
 
   it('육성 값을 읽지 못해도 같은 육성이 보낸 새 Pt로 계산한다(3차 검수)', async () => {

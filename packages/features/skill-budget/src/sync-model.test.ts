@@ -341,24 +341,25 @@ describe('3차 검수', () => {
     const a = apply(empty());
     const b = apply(a, run2);
     const edit = (s: BudgetState) => editRow(s, 'trn-10', { hintLv: 5 });
-    const edited = inRun(b, 'run-1', edit, true);
+    const edited = inRun(b, 'run-1', edit);
     expect({ ...edited, plans: undefined }).toEqual({ ...b, plans: undefined });
     expect(edited.plans!['run-1']!.rows[0]).toMatchObject({ hintLv: 5, locked: ['hintLv'] });
     // 돌아오면 고친 값이 있다
     expect(rowOf(apply(edited, { generation: 3 }), '10')).toMatchObject({ hintLv: 5 });
-    const gone = inRun(b, 'run-1', (s) => removeRow(s, 'trn-10'), true);
+    const gone = inRun(b, 'run-1', (s) => removeRow(s, 'trn-10'));
     expect(rowOf(gone, '10')).toBeTruthy();
     expect(gone.plans!['run-1']).toMatchObject({ rows: [], removed: [{ skillId: '10' }] });
     // 그대로면 지금 계획을 고친다
-    expect(rowOf(inRun(b, 'run-2', edit, true), '10')).toMatchObject({ hintLv: 5 });
+    expect(rowOf(inRun(b, 'run-2', edit), '10')).toMatchObject({ hintLv: 5 });
   });
 
   it('고칠 계획이 없어졌으면 다른 육성을 고치지 않고 알린다', () => {
     const b = { ...apply(empty(), run2), plans: {} };
     expect(() => inRun(b, 'run-1', (s) => setPoints(s, 9))).toThrow();
-    // 잇기 전에 더하던 것은 처음 이은 육성의 것이 된다. 육성이 만든 행의 키는 어느 육성의 것인지 모른다
-    expect(inRun(b, null, (s) => setPoints(s, 9))).toMatchObject({ points: 9 });
-    expect(() => inRun(b, null, (s) => removeRow(s, 'trn-10'), true)).toThrow();
+    // 잇기 전과 뒤도 다른 계획이다(4차 검수)
+    expect(() => inRun(b, null, (s) => setPoints(s, 9))).toThrow();
+    expect(() => inRun(empty(), 'run-1', (s) => setPoints(s, 9))).toThrow();
+    expect(inRun(empty(), null, (s) => setPoints(s, 9))).toMatchObject({ points: 9 });
   });
 
   it('스냅숏 없이 받은 Pt도 계산에 쓴다', () => {
@@ -372,5 +373,24 @@ describe('3차 검수', () => {
     const mine = applyImport(setPoints(a, 70), { hints: [], points: 999 }, lookup).state;
     expect(pointsInfo(mine, null)).toEqual({ state: 'manual', points: 70 });
     expect(setPoints(mine, null).points).toBe(999);
+  });
+
+  it('비우고 받는데 Pt가 없으면 앞의 Pt로 계산하지 않는다(4차 검수)', () => {
+    const a = apply(empty());
+    const got = applyImport(a, { hints: [], mode: 'replace' }, lookup).state;
+    expect(got.points).toBe(0);
+    expect(got.link).toMatchObject({
+      activeId: 'run-1',
+      points: null,
+      turn: null,
+      observedAt: null,
+    });
+    expect(pointsInfo(got, 'run-1')).toEqual({ state: 'pending', points: null });
+    // 더하는 것이면 가진 Pt를 둔다
+    const merged = applyImport(a, { hints: [], mode: 'merge' }, lookup).state;
+    expect(merged.link).toEqual(a.link);
+    // 직접 적은 Pt는 그대로다
+    const mine = applyImport(setPoints(a, 70), { hints: [], mode: 'replace' }, lookup).state;
+    expect(pointsInfo(mine, 'run-1')).toEqual({ state: 'manual', points: 70 });
   });
 });

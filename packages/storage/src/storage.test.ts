@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createMemoryBackend, type StorageBackend } from './backend.ts';
-import { storeBackupSlice } from './backup.ts';
+import { collectBackup, restoreBackup, storeBackupSlice } from './backup.ts';
 import { createIdbBackend } from './idb.ts';
 import { defineStore, migrateValue, StoreVersionError } from './define.ts';
 import { createStorage } from './storage.ts';
@@ -573,6 +573,55 @@ describe.each(backends)('여러 탭의 pair(%s, B19 3차 검수)', (label, open)
     expect(await next.backend.entries('tabs.b')).toEqual([['', { n: 2 }]]);
     expect(await next.backend.getVersion('tabs.b')).toBe(2);
     expect(await next.backend.entries('tabs.a')).toEqual([['', { n: 1 }]]);
+  });
+
+  it('전체 복원을 되돌릴 때 다른 탭이 더 새 버전으로 올린 것은 덮지 않는다(4차 검수)', async () => {
+    const [old, next] = await tabs();
+    await old.register([a, b]);
+    const pair = old.pair(a, b);
+    await pair.update(() => [{ n: 1 }, { n: 1 }]);
+    const slices = [a, b].map((def) =>
+      storeBackupSlice(old, { id: def.name, title: def.name, stores: [def] }),
+    );
+    const backup = await collectBackup(slices);
+    await pair.update(() => [{ n: 2 }, { n: 2 }]);
+    const changed = vi.fn();
+    old.subscribe('tabs.b', changed);
+    const storage = {
+      async snapshot() {
+        const s = await old.snapshot();
+        const newer = store('tabs.b', 2);
+        await next.register([newer]);
+        await next.single(newer).set({ n: 9 });
+        return s;
+      },
+      restoreSnapshot: old.restoreSnapshot,
+    };
+    const error = await restoreBackup(slices, backup, { storage }).catch((e: Error) => e);
+    expect(await next.backend.entries('tabs.b')).toEqual([['', { n: 9 }]]);
+    expect(await next.backend.getVersion('tabs.b')).toBe(2);
+    // 나머지는 되돌린다
+    expect(await next.backend.entries('tabs.a')).toEqual([['', { n: 2 }]]);
+    // 되돌리지 않은 것을 되돌렸다고 하지 않는다
+    expect((error as Error).message).toMatch(/새 버전으로 바꾼 데이터는 그대로/);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('스냅숏을 되돌리면 지키느라 두고 온 store를 알려 준다(4차 검수)', async () => {
+    const [old, next] = await tabs();
+    await old.register([a, b]);
+    await old.pair(a, b).update(() => [{ n: 1 }, { n: 1 }]);
+    const snapshot = await old.snapshot();
+    await old.pair(a, b).update(() => [{ n: 2 }, { n: 2 }]);
+    expect(await old.restoreSnapshot(snapshot)).toEqual([]);
+    expect(await old.pair(a, b).get()).toEqual([{ n: 1 }, { n: 1 }]);
+    await next.register([store('tabs.b', 2)]);
+    expect(await old.restoreSnapshot(snapshot)).toEqual(['tabs.b']);
+    expect(await next.backend.getVersion('tabs.b')).toBe(2);
+    // 이미 새 버전일 때 뜬 것이면 그대로 되돌린다
+    const newer = await old.snapshot();
+    expect(await old.restoreSnapshot(newer)).toEqual([]);
+    expect(await next.backend.getVersion('tabs.b')).toBe(2);
   });
 
   it('고치다 예외가 나면 둘 다 그대로다', async () => {
