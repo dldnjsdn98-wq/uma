@@ -50,6 +50,19 @@ beforeEach(async () => {
   D = await import('./data.ts');
 });
 
+describe('결과 인자의 이름 사전(D504)', () => {
+  it('스킬이 아닌 청·적 인자도 안다. 인자 자료를 못 읽어도 같다', async () => {
+    await D.loadBase();
+    expect(D.skillNames.value).toEqual(expect.arrayContaining(['근성', '마일']));
+    vi.resetModules();
+    for (const name of ['factorCatalog', 'factorDetails']) broken.add(name);
+    D = await import('./data.ts');
+    await D.loadBase();
+    expect(D.loadFailed.value.base).toBe(false);
+    expect(D.skillNames.value).toEqual(expect.arrayContaining(['근성', '마일']));
+  });
+});
+
 describe('자료 불러오기 실패(D5)', () => {
   it('다 읽으면 알림 없음. 이벤트 파일이 없는 카드는 실패가 아니다', async () => {
     await D.loadBase();

@@ -28,7 +28,14 @@ import {
 import { holdOpen, keepIndividualsUsed } from './in-use.ts';
 import { linkRaising } from './raising.ts';
 import { rerollsStore } from './reroll/store.ts';
-import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
+import {
+  draftStore,
+  filtersStore,
+  individualsStore,
+  inheritOnlyStore,
+  prefsStore,
+  raisingsStore,
+} from './store.ts';
 
 const codec: ImageCodec = {
   async analyze(blob, spec) {
@@ -46,14 +53,19 @@ const png = (name: string) => new Blob([`img:1080x2340:${name}`], { type: 'image
 
 async function setup(backend: StorageBackend = createMemoryBackend()) {
   const storage = createStorage(backend);
-  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore, raisingsStore]);
+  await storage.register([
+    ...[individualsStore, inheritOnlyStore, raisingsStore, rerollsStore],
+    ...[draftStore, prefsStore, filtersStore],
+  ]);
   const media = createMediaStore(storage, { codec });
   const deps: FactorDeps = {
     individuals: storage.keyed(individualsStore),
     prefs: storage.single(prefsStore),
+    filters: storage.single(filtersStore),
     draft: storage.single(draftStore),
     rerolls: storage.keyed(rerollsStore),
     raisings: storage.keyed(raisingsStore),
+    marks: storage.keyed(inheritOnlyStore),
     media,
     now: () => new Date('2026-12-10T00:00:00Z'),
   };

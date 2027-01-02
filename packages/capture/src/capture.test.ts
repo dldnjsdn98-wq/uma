@@ -25,6 +25,8 @@ import {
   createNameDictionary,
   editDistance,
   factorRecognizer,
+  factorResultRecognizer,
+  ROW_PITCH,
 } from './recognizers/factor.ts';
 import { registerDefaultRecognizers } from './index.ts';
 
@@ -681,6 +683,78 @@ describe('factorRecognizer', () => {
     const none = factorRecognizer();
     await none.recognize({ index: 9, at: 9, info, kindChanged: true }, ctx);
     expect(none.finish?.(100)).toEqual([]);
+  });
+});
+
+describe('factorResultRecognizer', () => {
+  /** 한 줄에 하나씩인 목록을 오프셋만큼 내려 본다. */
+  const read = async (offsets: number[]) => {
+    const list = { x: 0, y: 100, width: 600, height: 400 };
+    const pitch = list.width * ROW_PITCH;
+    const info = (k: number) =>
+      ({
+        id: k + 1,
+        width: 600,
+        height: 600,
+        area: { x: 0, y: 0, width: 600, height: 600 },
+        profileId: 'p',
+        kind: 'factor-result',
+        layout: { kind: 'factor-result', probes: [], list: [0, 0.1, 1, 0.4], columns: 1 },
+        list,
+        scroll: k ? { dy: offsets[k]! - offsets[k - 1]!, ok: true, error: 2 } : null,
+      }) as unknown as FrameInfo;
+    const port = {
+      factorCards: async (id: number) =>
+        Array.from({ length: 12 }, (_, row) => ({ row, y: 130 + row * pitch - offsets[id - 1]! }))
+          .filter(({ y }) => y > list.y && y < list.y + list.height)
+          .map(({ row, y }) => ({
+            column: 0,
+            name: { x: 30, y: y - 30, width: 300, height: 30 },
+            band: { x: 0, y, width: 600, height: 20 },
+            center: { x: 300, y },
+            stars: ((row % 3) + 1) as 1 | 2 | 3,
+            color: (['blue', 'red', 'green'] as const)[row] ?? ('white' as const),
+            whiteText: true,
+            background: [0, 0, 0],
+          })),
+      // 이름 그림은 늘 같다: 줄은 별로 가른다
+      crop: async () => ({
+        width: 120,
+        height: 20,
+        data: Uint8ClampedArray.from({ length: 120 * 20 * 4 }, (_, i) => ((i >> 2) * 37) % 251),
+      }),
+    } as unknown as FrameAnalyzerPort;
+    const ctx: RecognizerContext = {
+      analyzer: port,
+      ocr: null,
+      signal: new AbortController().signal,
+      options: {},
+    };
+    const r = factorResultRecognizer();
+    const last = new Map<string, Extract<RecognitionEvent, { type: 'factor' }>>();
+    for (let k = 0; k < offsets.length; k++)
+      for (const e of await r.recognize(
+        { index: k, at: k, info: info(k), kindChanged: k === 0 },
+        ctx,
+      ))
+        if (e.type === 'factor') last.set(e.key, e);
+    return { pitch, rows: [...last.values()] };
+  };
+
+  it('거꾸로 올려 윗줄이 새로 나와도 줄 번호가 겹치지 않는다(D504)', async () => {
+    const pitch = 600 * ROW_PITCH;
+    // 아래에서 시작해 처음 본 줄이 화면을 벗어날 때까지 올린다
+    const { rows } = await read([5, 4, 3, 2, 1, 0].map((n) => n * pitch));
+    const order = [...rows].sort((a, b) => a.owner!.row - b.owner!.row);
+    expect(order.map((e) => e.owner!.row)).toEqual(rows.map((_, i) => i));
+    expect(order.slice(0, 4).map((e) => e.color)).toEqual(['blue', 'red', 'green', 'white']);
+  });
+
+  it('줄 높이를 함께 내고, 처음 본 뒤로 바꾸지 않는다(D504)', async () => {
+    const { rows, pitch } = await read([0, 0, 600 * ROW_PITCH * 2]);
+    const lines = rows.map((e) => e.line!).sort((a, b) => a - b);
+    expect(lines[0]).toBeCloseTo(30 / pitch, 1);
+    lines.forEach((l, i) => expect(l - lines[0]!).toBeCloseTo(i, 1));
   });
 });
 

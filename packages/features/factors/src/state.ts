@@ -9,8 +9,16 @@ import { loadCatalog, loadGuides } from './data.ts';
 import { guideTargetsFor, type GuideTargets } from '@uma/domain/guides';
 import type { GuideFile } from '@uma/schema/data';
 import type { GoalProfile } from '@uma/schema/goal';
+import { readIndividuals } from './inherit-only.ts';
 import { rerollsStore } from './reroll/store.ts';
-import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
+import {
+  draftStore,
+  filtersStore,
+  individualsStore,
+  inheritOnlyStore,
+  prefsStore,
+  raisingsStore,
+} from './store.ts';
 
 const log = createLogger('factors');
 
@@ -18,13 +26,15 @@ const log = createLogger('factors');
 export const deps = (): FactorDeps => ({
   individuals: keyedStore(individualsStore),
   prefs: getStorage().single(prefsStore),
+  filters: getStorage().single(filtersStore),
   draft: getStorage().single(draftStore),
   rerolls: keyedStore(rerollsStore),
   raisings: keyedStore(raisingsStore),
+  marks: keyedStore(inheritOnlyStore),
   media: mediaOf(getStorage()),
 });
 
-/** 저장된 개체 전체(최근 수정 순) */
+/** 저장된 개체 전체(최근 수정 순, 계승 전용 표시를 붙여서) */
 export const individuals = signal<readonly FactorIndividual[]>([]);
 export const loaded = signal(false);
 
@@ -51,14 +61,18 @@ export function ensureCatalog(): Promise<FactorCatalog | null> {
   );
 }
 
+/** 개체 목록을 이루는 store. 어느 것이 바뀌어도 다시 읽는다 */
+const SHOWN = [individualsStore, inheritOnlyStore];
+
 let version = 0;
 async function reload() {
   const v = ++version;
-  const list = await keyedStore(individualsStore).list();
+  const list = await readIndividuals({
+    individuals: keyedStore(individualsStore),
+    marks: keyedStore(inheritOnlyStore),
+  });
   if (v !== version) return;
-  individuals.value = list
-    .map((e) => e.value)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  individuals.value = list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   loaded.value = true;
 }
 
@@ -77,10 +91,10 @@ onRuntimeReady((ctx) => {
   ctx.storage.subscribe(raisingsStore.name, safeRaisings);
   safeRaisings();
   const safe = () => {
-    if (ctx.storage.isRegistered(individualsStore.name))
+    if (SHOWN.every((s) => ctx.storage.isRegistered(s.name)))
       reload().catch((e) => log.error('인자 개체를 불러오지 못했습니다', e));
   };
-  ctx.storage.subscribe(individualsStore.name, safe);
+  for (const s of SHOWN) ctx.storage.subscribe(s.name, safe);
   safe();
 });
 

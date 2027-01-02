@@ -62,6 +62,7 @@ CLAUDE.md와 docs/04-총괄-운영.md를 먼저 읽고, 지시서의 범위·계
 
 ## 결정 기록
 
+- **계승 전용 개체만(B12 1단계, 2027-01-02)**: 새 store `planner.filters`의 `inheritOnly`(기본 전체)에 둔다. `planner.state`에 넣으면 이 기능을 모르는 예전 탭이 가계도를 저장할 때 지워진다(PR #818 검수). 그래서 되돌리기 이력과 슬롯에는 들어가지 않고, 백업에는 함께 담는다. 고급 설정과 칸 상세가 같은 설정을 쓴다. 표시는 `IndividualSource`에 넣지 않고 화면 문맥(`isInheritOnly`)에만 둔다: 탐색 요청에 들어가면 서명이 달라져, 거르지 않아도 표시를 바꿀 때 결과가 버려진다. 켰을 때도 위치를 고정한 개체는 탐색에 보낸다(빼면 고정을 지킬 수 없다). 칸의 개체 목록에는 그 칸에 지금 둔 개체만 예외로 남긴다.
 - **엔진 이식**: 현행 빔 서치·윗세대 구성·정밀 탐색(분기한정)·제약·대여 규칙을 순수 함수로 다시 썼다. 오류는 한국어 문장 대신 코드(`LineageFailure`), 문장은 `features/planner/messages.ts`. 평가 규칙(세대별 목표)은 `evaluateTree`와 `buildLineage`가 같은 함수(`farmingTargets`·`startAptitudes`·`sourceFactors`)를 쓴다
 - **정밀 탐색은 제너레이터**: Worker가 12ms 조각으로 돌리고 사이에 양보해 cancel 메시지를 받는다(현행은 terminate로만 취소). Worker는 카드·상성 데이터를 Worker마다 한 번만 받는다(`dataVersion`, `no-data`면 재전송)
 - **이력**: 탐색 중 결과는 트리에 '미리 보기'로만 보이고(저장·이력 없음), 끝나거나 취소하거나 후보를 고를 때 한 번만 반영한다(현행 버그 6)

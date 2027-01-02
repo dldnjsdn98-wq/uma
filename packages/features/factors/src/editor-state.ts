@@ -1,8 +1,13 @@
 import { useRef, useState } from 'preact/hooks';
 import type { FactorIndividual } from '@uma/schema/factors';
+import { withInheritOnly } from './editor.ts';
 
-/** 편집 중인 개체와 '저장 안 함' 표시 */
-export function useEditorState(initial: FactorIndividual, initiallyDirty: boolean) {
+/** 편집 중인 개체와 '저장 안 함' 표시. `saved`는 저장돼 있는 개체(새 개체면 null) */
+export function useEditorState(
+  initial: FactorIndividual,
+  saved: FactorIndividual | null,
+  initiallyDirty: boolean,
+) {
   const [ind, setIndState] = useState(initial);
   /** 마지막으로 반영한 값. 사진 추가·인식처럼 기다린 뒤 바꾸는 곳은 이 값 위에 고친다(그 사이 변경 보존) */
   const latest = useRef(initial);
@@ -14,6 +19,15 @@ export function useEditorState(initial: FactorIndividual, initiallyDirty: boolea
   const change = (next: FactorIndividual) => {
     setInd(next);
     setDirty(true);
+  };
+  /**
+   * 계승 전용을 사용자가 바꿨는지(임시 입력이 저장된 것과 다르면 그때 바꾼 것이다). 누르지 않았으면 저장할 때 화면의 값을
+   * 쓰지 않는다: 그 사이 다른 탭에서 바꾼 표시를 덮지 않게
+   */
+  const markTouched = useRef(!!initial.inheritOnly !== !!saved?.inheritOnly);
+  const setMark = (on: boolean) => {
+    markTouched.current = true;
+    change(withInheritOnly(latest.current, on));
   };
   /**
    * 저장이 끝났음을 알린다. 저장한 값(snapshot) 뒤로 고친 것이 없으면 saved로 바꾸고 '저장 안 함'을 끈다.
@@ -36,6 +50,17 @@ export function useEditorState(initial: FactorIndividual, initiallyDirty: boolea
   const isWriting = () => pending.current > 0;
   /** 진행 중인 저장이 끝날 때까지 기다린다 */
   const written = () => writing.current.catch(() => undefined);
-  return { ind, latest, dirty, change, markSaved, inTurn, written, isWriting };
+  return {
+    ind,
+    latest,
+    dirty,
+    change,
+    setMark,
+    markTouched,
+    markSaved,
+    inTurn,
+    written,
+    isWriting,
+  };
 }
 export type EditorState = ReturnType<typeof useEditorState>;

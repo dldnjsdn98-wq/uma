@@ -27,7 +27,12 @@ export function PhotoPanel({ editor, photos, recognition }: Props) {
         <h2 class="uma-heading factors-h">{m.photos.title}</h2>
         <div class="factors-row">
           {intents.has('receipts.openWithImages') && ind.images.length > 0 && (
-            <Button size="sm" variant="ghost" icon="receipt" onClick={() => sendToReceipts(ind)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="receipt"
+              onClick={() => sendToReceipts(ind, !editor.markTouched.current)}
+            >
               {m.photos.receipts}
             </Button>
           )}

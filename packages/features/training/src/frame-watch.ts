@@ -52,6 +52,7 @@ const OUTSIDE: ReadonlySet<ScreenKind> = new Set([
   'owned-cards',
   'support-list',
   'factor-detail',
+  'factor-result',
 ]);
 
 /** 육성과 상관없는 화면만 이만큼(ms) 이어지면 육성 화면을 열라고 알린다 */
@@ -109,9 +110,9 @@ export function watchFrame(kind: ScreenKind, on: TrainingCover): void {
     if (kind.startsWith('training-')) hudRead.value = 0;
   }
   inTraining ||= kind.startsWith('training-');
-  // 인자 상세는 결과를 읽는 화면이라 육성과 상관있다
+  // 인자 상세와 인자획득은 결과를 읽는 화면이라 육성과 상관있다
   metTraining ||= inTraining;
-  if (metTraining || kind === 'factor-detail') awaySince = null;
+  if (metTraining || kind === 'factor-detail' || kind === 'factor-result') awaySince = null;
   else awaySince ??= lastAt;
   checkAway();
   if (OUTSIDE.has(kind)) raising = false;

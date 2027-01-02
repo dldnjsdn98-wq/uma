@@ -82,6 +82,7 @@ function Page({ individualAt }: { individualAt?: number }) {
     card,
     isOwned: () => true,
     individual: () => individual,
+    isInheritOnly: () => false,
     affinity: buildAffinityIndex({ items: [] }),
     evaluation,
     draft,

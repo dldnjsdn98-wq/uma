@@ -1,4 +1,5 @@
 /** 가계도 화면 문구(docs/05 6장: 버튼은 동사, 라벨은 명사, 메시지는 한 줄) */
+import { INHERIT_ONLY_LABEL } from '@uma/domain/factors';
 import { APTITUDE_NAMES, GRADE_LABELS, type AptitudeKey } from '@uma/domain/grades';
 import type { LineageFailure, PositionMode, TreeWarning } from '@uma/domain/lineage';
 import type { RecommendReason } from '@uma/domain/lineage';
@@ -92,6 +93,7 @@ export const m = {
     budget: '정밀 시간',
     budgets: { 15000: '15초', 60000: '1분', 180000: '3분' } as Record<number, string>,
     individuals: '인자 평가 개체 사용',
+    inheritOnly: `${INHERIT_ONLY_LABEL} 개체만`,
     individualsHelp: '인자 평가에 등록한 실제 개체(육성 카드가 있는 것)를 부모 후보로 써요',
     rental: '대여 이력 고정',
     rentalNone: '사용 안 함',
@@ -221,6 +223,8 @@ export const m = {
     train: '직접 육성',
     individual: '실제 개체',
   } as Record<string, string>,
+  /** 인자 평가에서 표시한 개체(B12) */
+  inheritOnly: INHERIT_ONLY_LABEL,
   owned: '보유',
   unowned: '미보유',
   rentalNeeded: '대여 필요',
@@ -233,6 +237,7 @@ export const m = {
     lock: '적인자 잠금',
     individual: '실제 개체',
     individualNone: '쓰지 않음',
+    individualMarked: (name: string) => `${name} (${INHERIT_ONLY_LABEL})`,
     table: '시작 보정',
     cols: {
       type: '적성',
