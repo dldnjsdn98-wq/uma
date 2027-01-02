@@ -68,6 +68,9 @@ export function skillOwnerWatch<T>(o: {
       follow();
       if (!own) written.push(x);
     },
+    /** 이 육성마의 화면으로 확인했고, 보이는 줄에 고른 것이 없다. 고른 줄은 필요 Pt가 안 보여 못 읽은 줄과 구별되지 않는다 */
+    unpicked: () =>
+      own && order.every((key) => lines.get(key)?.acquired || lines.get(key)?.cost != null),
     /** 프레임 하나를 다 읽었다 */
     frame() {
       follow();

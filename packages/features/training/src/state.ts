@@ -1368,7 +1368,7 @@ export async function startLive(source: FrameSource): Promise<void> {
       if (line) debugLog(line);
     }
   };
-  /** 스킬 화면에서 산 뒤의 스킬 Pt. 누구의 화면인지는 프레임을 다 읽은 뒤에 안다(D375) */
+  /** 스킬 화면에서 산 뒤의 스킬 Pt와, 들어오기 전에 오른 스킬 Pt(D503). 누구의 화면인지는 프레임을 다 읽은 뒤에 안다(D375) */
   const learnedPt = learnedPtWatch(() => `${activeId.value} ${faceConn}`);
   /** 이 프레임의 스킬 화면에서 읽은 값. null = 못 읽음, 없음 = 읽은 것이 바뀌지 않았거나 스킬 화면이 아님 */
   let ptRead: number | null | undefined;
@@ -1380,7 +1380,8 @@ export async function startLive(source: FrameSource): Promise<void> {
     if (read === null) return learnedPt.unread();
     // 다시 연결하고 육성 메인에서 같은 육성인지 견주기 전이면 남의 화면일 수 있다: 적지 않아도 메인에서 Pt를 읽는다
     const ready = !undecided() && !state.value.ended && resumedHere()?.checked !== false;
-    const pt = learnedPt.read(read, ready);
+    const known = owner.unpicked() ? (latestTurn(state.value)?.skillPt ?? null) : null;
+    const pt = learnedPt.read(read, ready, known);
     const id = activeId.value;
     const was = activeLog.value.findLast((e) => e.kind === 'hud');
     const hud = pt == null ? null : hudWithSkillPt(activeLog.value, pt);
