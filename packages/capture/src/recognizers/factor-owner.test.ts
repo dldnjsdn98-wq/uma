@@ -388,18 +388,25 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
     describe('오른쪽 칸이 가려 있다가 처음 보이는 프레임에서', () => {
       const panel = { x: 250, y: 473, width: 150, height: 26 };
       const before = { uma: P, misread: { 4: null, 5: null }, panel };
-      it.each<[string, Shot['shift'], Partial<Shot>]>([
-        ['왼쪽과 함께 튀어도', {}, { shift: { 4: 17.9, 5: 17.9 } }],
+      it.each<[string, number, Shot['shift'], Partial<Shot>]>([
+        ['왼쪽과 함께 튀어도', 10, {}, { shift: { 4: 17.9, 5: 17.9 } }],
         [
           '왼쪽만 쌓인 자리와 반대로 어긋나고 흰색으로 읽혀도',
+          10,
           { 4: 13 },
           { shift: { 5: -9 }, misread: { 5: 'white' } },
         ],
-      ])('두 칸 모두 부모의 첫 줄이다: %s', async (_, shift, jump) => {
+        [
+          '쌓인 자리와는 반 줄 넘게 벌어져도',
+          15,
+          { 4: 13 },
+          { shift: { 4: -4.5, 5: -9 }, misread: { 5: 'white' } },
+        ],
+      ])('두 칸 모두 부모의 첫 줄이다: %s', async (_, count, shift, jump) => {
         for (const more of [0, 5])
           expectParent(
             await watch([
-              ...times(10, { ...before, shift }, { entered: true }),
+              ...times(count, { ...before, shift }, { entered: true }),
               { uma: P, ...jump },
               ...times(more, { uma: P }),
             ]),
@@ -609,12 +616,26 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
         undefined,
         { covered: true, panel: { x: 40, y: 395, width: 60, height: 45 } },
       ],
+      [
+        '본인의 초상을 모르는 채 처음 색을 읽은 프레임만 크게 어긋나도',
+        { 2: -12, 3: -12 },
+        undefined,
+        { covered: true },
+      ],
+      [
+        // 내내 1.345줄 안이라 본인의 초상을 모르면 합친다. 첫 프레임에서만 본인의 초상이 목록 안에 다 보인다
+        '위쪽이 가려도 목록 안의 본인 초상이 다르면, 더 가까워도',
+        { 2: -12, 3: -12 },
+        undefined,
+        { covered: true, shift: { 2: -12, 3: -12 } },
+        { shift: { 0: 2, 1: 2, 2: -12, 3: -12 } },
+      ],
     ])('%s', async (_, shift, hits, every, first) => {
       const uma: Uma = { ...B, parent: 2, apart: 0.69, parentCard: A.card, hits };
       const got = await watch([
         ...times(3, { uma, misread: white, ...every }, { entered: true, ...first }),
-        { uma, shift, ...every },
-        ...times(2, { uma, misread: white, ...every }),
+        { uma, ...every, shift },
+        ...times(5, { uma, misread: white, ...every }),
       ]);
       for (const name of B.names.slice(0, 2)) expect(got.get(name)!.role).toBe('self');
       for (const [i, name] of B.names.slice(2).entries())
@@ -634,22 +655,28 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
   });
 
   it('첫 줄 바로 아래의 잘못 읽은 줄은, 본인의 초상이 걸쳐 맞아도 떼지 않는다', async () => {
-    const cases: [Uma['hits'], Partial<Shot>][] = [
+    const cases: [Uma['hits'], Partial<Shot>, Partial<Shot>?][] = [
       [undefined, {}],
       // 위쪽 초상으로는 같은 캐릭터의 다른 의상으로 추정했다
       [() => [{ id: '110502', count: 10 }], {}],
-      [undefined, { covered: true }],
       // 본인의 초상은 못 읽고, 한 줄 아래에서만 걸쳐 보인다
+      [undefined, { covered: true }],
       [undefined, { covered: true, panel: { x: 40, y: 395, width: 60, height: 30 } }],
+      // 본인의 첫 줄을 어긋난 자리에서 처음 봤다
+      [undefined, { covered: true }, { shift: { 0: -12, 1: -12 } }],
+      // 목록 안의 본인 초상을 첫 프레임에서 읽었다
+      [undefined, { covered: true }, { shift: { 0: 2, 1: 2 } }],
     ];
-    for (const [hits, every] of cases) {
+    for (const [hits, every, first] of cases) {
       const shot: Shot = { uma: { ...B, hits }, ...every };
       const got = await watch([
-        ...times(3, shot, { entered: true }),
+        ...times(3, shot, { entered: true, ...first }),
         { ...shot, misread: { 2: 'blue' } },
-        ...times(3, shot),
+        ...times(5, shot),
       ]);
-      for (const name of B.names) expect(got.get(name)!.role).toBe('self');
+      // 목록 안의 초상은 견주는 데만 쓰고 본인의 카드로 내지 않는다
+      const cardId = hits || every.covered ? null : B.card;
+      for (const name of B.names) expect(got.get(name)).toMatchObject({ role: 'self', cardId });
       expect(idsOf(got, B.names).size).toBe(1);
     }
   });

@@ -341,15 +341,19 @@ function createPeopleReader() {
     middle: number;
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
+  /** 그 줄의 칸들이 여러 프레임에서 쌓은 자리의 가운데. 칸을 모르면 처음 본 자리 */
+  const rowY = (s: Start): number => {
+    const row = s.row.filter((t) => t !== undefined);
+    return row.length ? row.reduce((n, t) => n + t.y, 0) / row.length : s.y;
+  };
   /**
    * 첫 줄의 자리. 처음 색을 읽은 프레임만 튀어 제 줄의 칸 하나라도 반 줄 넘게 벌어졌으면 두 칸의 가운데를 쓴다: 그대로 두면 그
    * 칸이 윗사람의 것이 된다
    */
-  const startY = (g: Segment, s: Start): number => {
-    const row = s.row.filter((t) => t !== undefined);
-    const far = row.some((t) => Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 2);
-    return far ? row.reduce((n, t) => n + t.y, 0) / row.length : s.y;
-  };
+  const startY = (g: Segment, s: Start): number =>
+    s.row.some((t) => t && Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 2)
+      ? rowY(s)
+      : s.y;
   /** 첫 줄이라는 색의 근거. 열마다, 여러 프레임의 색 가운데 첫 줄의 색이었던 비율로 잰다 */
   const evidence = (g: Segment, s: Start) => {
     const shares = [0, 0];
@@ -389,7 +393,7 @@ function createPeopleReader() {
       .map((s) => {
         const e = evidence(g, s);
         const clear = Number(s.self || e.most > 0.5);
-        return { s, ...e, clear, sure: s.self || e.most >= 0.5, y: startY(g, s) };
+        return { s, ...e, clear, sure: s.self || e.most >= 0.5, y: rowY(s) };
       })
       .filter((x) => x.sure || x.s.cardId)
       .sort((a, b) => b.clear - a.clear || b.columns - a.columns || b.sum - a.sum || a.y - b.y);
@@ -479,7 +483,8 @@ function createPeopleReader() {
         const beside = cards
           .filter((c) => c.card.column !== read.card.column && near(c.card.center.y, frameY))
           .sort((a, b) => a.card.center.y - b.card.center.y)[0];
-        if (beside && near(beside.cell.y, read.cell.y))
+        // 쌓인 자리가 한 줄 안이면 두 칸의 가운데에서 둘 다 반 줄 안이다. 그보다 멀면 다른 줄의 칸에 이어진 것이다
+        if (beside && Math.abs(beside.cell.y - read.cell.y) < seg.pitch)
           start.row[1 - read.card.column] = beside.cell;
       };
       for (const read of cards)
