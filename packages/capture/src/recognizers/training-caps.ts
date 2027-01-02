@@ -2,10 +2,12 @@
  * 육성 화면의 스탯 아래에 적힌 상한(`/1850`) 읽기(T31 H1). 메인과 훈련 메뉴에 모두 있고, 상승 표시와 겹치지 않는다.
  * 글자 인식 엔진 없이 모양으로만 읽는다. 상한은 이벤트에서만 바뀌므로, 화면에 들어왔거나 턴이 바뀐 뒤 몇 번만 본다.
  */
+import { DEBUT_TURN } from '@uma/domain/training';
 import { binarizeForOcr, readDigits, resampleRegion, type FrameInfo, type Rect } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
 import { covered, region } from './training-region.ts';
 import type { NumberValue } from './training-number.ts';
+import { turnChanged, type ReadTurn } from './training-turn.ts';
 
 const CELLS = [0, 1, 2, 3, 4] as const;
 /** 상한이 적힌 자리(스탯 칸 대비). 오른쪽 점선과 아래 테두리에 닿지 않는다 */
@@ -46,22 +48,20 @@ const roomIn = ({ value: cap, votes }: Cell, { value, agree }: NumberValue): num
     ? cap - value
     : null;
 
-export interface CapsTurn {
-  /** 턴을 가르는 글자 */
-  key: string;
-  /** 데뷔 전이면 남은 턴(못 읽었으면 null), 뒤면 undefined */
-  debut?: number | null;
-}
-
-/** 다른 육성을 새로 시작했는지: 데뷔 전으로 돌아왔거나 데뷔까지 남은 턴이 늘었다 */
-const startedOver = (before: CapsTurn, now: CapsTurn): boolean =>
-  now.debut !== undefined &&
-  (before.debut === undefined ? before.key !== '' : (now.debut ?? 0) > (before.debut ?? Infinity));
+/**
+ * 다른 육성을 새로 시작했는지: 데뷔 전으로 돌아왔거나 데뷔 전에서 턴이 되돌아갔다. 데뷔까지 남은 턴을 아직 못 읽었으면 턴은 앞의
+ * 것이지만 데뷔 전인 것은 안다. 앞의 턴을 모르면 새로 시작한 것으로 보지 않는다
+ */
+const startedOver = (before: ReadTurn | null, now: ReadTurn): boolean =>
+  now.debut &&
+  before !== null &&
+  before.turn !== null &&
+  ((!before.debut && before.turn > DEBUT_TURN) || (now.turn !== null && now.turn < before.turn));
 
 /** 스피드·스태미나·파워·근성·지능의 상한. 못 읽은 칸은 null, 한 칸도 못 읽었으면 undefined */
 export function createCapsReader() {
   let cells = CELLS.map(() => again(null));
-  let turn: CapsTurn = { key: '' };
+  let turn: ReadTurn | null = null;
   /** 값은 두고 다시 확인하게 한다 */
   const recheck = () => {
     cells = cells.map((c) => again(c.value));
@@ -69,13 +69,12 @@ export function createCapsReader() {
   const read = async (
     frame: AnalyzedFrame,
     ctx: RecognizerContext,
-    now: CapsTurn,
+    now: ReadTurn,
     stats: readonly NumberValue[],
   ): Promise<(number | null)[] | undefined> => {
     if (startedOver(turn, now)) cells = CELLS.map(() => again(null));
-    else if (now.key !== turn.key) recheck();
-    // 남은 턴을 못 읽은 프레임은 앞의 수를 둔다
-    turn = now.debut === null ? { ...now, debut: turn.debut ?? null } : now;
+    else if (turnChanged(turn?.turn ?? null, now.turn)) recheck();
+    turn = now;
     const places = CELLS.map((i): Rect | null => {
       const r = region(frame, `stat${i}`);
       if (!r || cells[i]!.done) return null;

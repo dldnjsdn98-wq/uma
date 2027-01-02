@@ -292,21 +292,28 @@ const regionOf = async (name: string) => {
   const { layout, area } = await analyzer().ingest(await power, { profiles: loadScreenProfiles() });
   return normRect(layout!.regions![name]!, area);
 };
-/** 시기 칸의 그림만 바꾼다(좌우로 뒤집는다). 글자는 `date`로 정해 준다 */
-async function otherDate(from: RgbaImage): Promise<RgbaImage> {
+/**
+ * 그 칸에 빗금을 긋는다: 그림이 바뀌어 다시 읽게 되고, 숫자면 모양으로는 못 읽는다. 글자는 `RunOptions`로 정해 준다.
+ * gap = 빗금 사이(px)
+ */
+async function hatched(from: RgbaImage, name: string, gap: number): Promise<RgbaImage> {
   const img = { ...from, data: new Uint8ClampedArray(from.data) };
-  const r = await regionOf('date');
-  const [left, right] = [Math.round(r.x), Math.round(r.x + r.width)];
+  const r = await regionOf(name);
   for (let y = Math.round(r.y); y < r.y + r.height; y++)
-    for (let x = left; x < right; x++) {
-      const s = (y * img.width + left + right - 1 - x) * 4;
-      img.data.set(from.data.subarray(s, s + 4), (y * img.width + x) * 4);
-    }
+    for (let x = Math.round(r.x); x < r.x + r.width; x++)
+      img.data.set(
+        (x + y) % gap < gap / 4 ? [90, 60, 40] : [250, 250, 250],
+        (y * img.width + x) * 4,
+      );
   return img;
 }
+const otherDate = (from: RgbaImage) => hatched(from, 'date', 9);
 interface RunOptions {
   /** 그 프레임에서 시기로 읽히는 글자. 없으면 글자 인식을 쓰지 않는다 */
   date?: (frame: number) => string;
+  /** 시기 말고 글자 인식으로 읽는 칸의 글자(모양으로 못 읽은 숫자) */
+  other?: (frame: number) => string;
+  onHud?: (e: Extract<RecognitionEvent, { type: 'training-hud' }>) => void;
   /** 그 자리를 자르다가 오류가 나게 한다 */
   fails?: (frame: number, rect: Rect) => boolean;
 }
@@ -316,16 +323,16 @@ async function eventsOf(
   images: RgbaImage[],
   occlusions: (frame: number) => NormRect[] = () => [],
   type: GainEvent['type'] = 'training-menu',
-  { date, fails }: RunOptions = {},
+  { date, other, onHud, fails }: RunOptions = {},
 ) {
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
   const out: { frame: number; event: GainEvent }[] = [];
   let index = 0;
   const local = localAnalyzer(analyzer());
-  // 가장 넓은 칸이 시기 줄이다. 다른 글자는 모두 못 읽는다
+  // 가장 넓은 칸이 시기 줄이다. 다른 글자는 정해 주지 않으면 못 읽는다
   const recognize = async (image: { width?: number }) => {
-    const text = (image.width ?? 0) > 300 ? date!(index) : '';
+    const text = (image.width ?? 0) > 300 ? date!(index) : (other?.(index) ?? '');
     return { text, lines: [{ text, confidence: 90, bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }] };
   };
   await createCapturePipeline({
@@ -349,6 +356,7 @@ async function eventsOf(
     occlusions: () => occlusions(index),
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => {
+      if (e.type === 'training-hud') onHud?.(e);
       if (e.type === type) out.push({ frame: index, event: e as GainEvent });
     },
   }).run();
@@ -589,6 +597,76 @@ describe('훈련 메뉴: 상한 직전(D507)', () => {
       );
       expect(new Set(got.map(({ event }) => event.key))).toEqual(new Set(['m1:power']));
       expect(got.filter((e) => e.frame >= TURN + 5)).toEqual([]);
+    });
+
+    /** 앞 턴(1718까지 7 남음)과 새 턴(1731, 상한이 가려졌다가 걷힘)의 메뉴가 바로 이어질 때 낸 [key, 상승량] */
+    const acrossTurns = async (first: string, second: string) => {
+      const before = await near({ 1: '+6', 2: '+7', 5: '+16' });
+      const next = async (main: Gains) => otherDate((await near(main, {}, 1731)).img);
+      const odd = await next({ 1: '+11', 2: '+7', 5: '+16' });
+      const right = await next({ 1: '+25', 2: '+20', 5: '+16' });
+      const got = await eventsOf(
+        [...times(TURN, before.img), ...times(6, odd), ...times(8, right)],
+        (i) => (i >= TURN && i < TURN + 6 ? [before.caps] : []),
+        'training-menu',
+        { date: (i) => (i < TURN ? first : second) },
+      );
+      const seen = got.map(({ event }) => JSON.stringify([event.key, event.gains]));
+      return [...new Set(seen)].map((x) => JSON.parse(x) as unknown);
+    };
+    it.each([
+      ['월을 잘못 읽었어도 전후반이 다르면', '주니어급 11월 전반', '주니어급 14월 후반'],
+      ['파이널즈의 다음 경기면', 'URA 파이널즈 준결승', 'URA 파이널즈 결승'],
+    ])('%s 새 턴이다(기록의 턴과 같게)', async (_why, first, second) => {
+      expect(await acrossTurns(first, second)).toEqual([
+        ['m1:power', [0, 6, 7, 0, 0]],
+        ['m2:power', Array(5).fill(null)],
+        ['m2:power', [0, 25, 20, 0, 0]],
+      ]);
+    });
+
+    it.each([
+      ['클래식급 7월 전반', '클래식금 7월 전반'],
+      ['URA 파이널즈 준결승', 'URA Finals Semi'],
+    ])(
+      '같은 턴의 시기를 다르게 읽은 사이에 상한이 가려져도, 읽어 둔 표를 잃지 않는다(%s → %s)',
+      async (first, second) => {
+        const shown = await near({ 1: '+11', 2: '+7', 5: '+16' });
+        const again = await otherDate(shown.img);
+        // 상한은 첫 두 장에서만 보이고, 둘째 장부터 시기가 다르게 읽힌다
+        const got = await eventsOf(
+          [shown.img, ...times(9, again)],
+          (i) => (i < 2 ? [] : [shown.caps]),
+          'training-menu',
+          { date: (i) => (i < 1 ? first : second) },
+        );
+        const seen = got.map(({ event }) => JSON.stringify([event.key, event.gains]));
+        expect([...new Set(seen)].map((x) => JSON.parse(x))).toEqual([
+          ['m1:power', [0, 11, 7, 0, 0]],
+        ]);
+      },
+    );
+
+    it('데뷔까지 남은 턴이 있을 수 없는 수로 읽혔다 돌아와도 같은 턴이다(8 → 44 → 8)', async () => {
+      const shown = await near({ 1: '+11', 2: '+7', 5: '+16' });
+      const odd = await hatched(shown.img, 'turns', 36);
+      const left: (number | null)[] = [];
+      const got = await eventsOf(
+        [...times(4, shown.img), ...times(8, odd), ...times(6, shown.img)],
+        (i) => (i < 4 ? [] : [shown.caps]),
+        'training-menu',
+        {
+          date: () => '주니어급 데뷔 이전',
+          other: (i) => (i >= 4 && i < 12 ? '44' : ''),
+          onHud: (e) => left.push(e.turnsLeft),
+        },
+      );
+      const read = left.filter((v) => v !== null);
+      expect(read.filter((v, i) => v !== read[i - 1])).toEqual([8, 44, 8]);
+      const seen = got.map(({ event }) => JSON.stringify([event.key, event.gains]));
+      expect([...new Set(seen)].map((x) => JSON.parse(x))).toEqual([
+        ['m1:power', [0, 11, 7, 0, 0]],
+      ]);
     });
   });
 

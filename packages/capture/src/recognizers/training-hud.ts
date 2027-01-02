@@ -38,7 +38,7 @@ import {
   type NumberValue,
 } from './training-number.ts';
 import { noteMain } from './training-spots.ts';
-import { createTurnCounter, noteTurn, periodOf } from './training-turn.ts';
+import { createTurnReader, isDate, noteTurn } from './training-turn.ts';
 
 /**
  * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
@@ -288,7 +288,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   const readIslandMain = createIslandMainReader();
   const mainButtons = createMainButtons();
   const caps = createCapsReader();
-  const countTurn = createTurnCounter();
+  const readTurn = createTurnReader();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
@@ -301,7 +301,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         if (!rect || covered(frame, rect)) return prev?.text ?? null;
         // 아직 한 번도 못 읽었으면 그림이 그대로여도 몇 번은 다시 읽는다(D317)
         // 화면이 바뀌는 중에 잘못 읽은 시기도 그렇다: 그대로 두면 그림이 바뀔 때까지 턴을 모른다(D486)
-        const known = !!prev?.text && (name !== 'date' || periodOf(prev.text) !== null);
+        const known = !!prev?.text && (name !== 'date' || isDate(prev.text));
         const settled = !!prev && (known || (prev.tries ?? 0) >= MAX_TEXT_READS);
         const r = await readRegion(frame, ctx, rect, {
           skipIf: settled ? prev.sig : null,
@@ -351,7 +351,8 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);
       const menu = await inMenu(frame, ctx);
-      noteTurn(frame, countTurn(texts['date'] ?? null, turnsLeft));
+      const turn = readTurn(texts['date'] ?? null, turnsLeft, raceDay);
+      noteTurn(frame, turn);
       const date = voteKey(texts['date'] ?? '');
       const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
       if (dk && dk !== dateKey) {
@@ -404,7 +405,6 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       const goal = await attempt(ctx, 'goal', () =>
         readGoal(frame, ctx, quiet || busy > GOAL_WAIT),
       );
-      const turn = { key: dateKey, ...(dateKey.includes('데뷔') && { debut: turnsLeft }) };
       const statCaps = await attempt(ctx, 'hud caps', () => caps.read(frame, ctx, turn, stats));
       const islandMain =
         !menu && (await attempt(ctx, 'island main', () => readIslandMain(frame, ctx, dateKey)));

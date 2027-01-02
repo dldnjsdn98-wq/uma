@@ -1,44 +1,43 @@
 /**
- * 턴이 바뀌었는지(D507). HUD 인식기가 프레임마다 적고, 그 뒤에 도는 훈련 메뉴 인식기가 쓴다: 중간 화면을 놓치면 앞 턴의 메뉴와
- * 새 턴의 메뉴가 이어져 보인다
+ * HUD에서 읽은 턴(D507). 시기 글자의 해석은 육성 기록과 같은 것(`parseTrainingDate`)을 써서, 기록이 새 턴으로 보는 화면을 인식기가
+ * 앞 턴으로 보거나 그 반대가 되지 않게 한다. 상한(HUD)과 훈련 메뉴가 같은 턴을 쓴다
  */
+import { DEBUT_TURN, isBeforeDebut, parseTrainingDate } from '@uma/domain/training';
 import type { FrameInfo } from '@uma/vision';
 import type { AnalyzedFrame } from '../registry.ts';
 
-/**
- * 시기로 읽히는 글자면 그 뜻만 남긴 것, 아니면(잘못 읽은 것이면) null. 나머지 글자가 조금 달라도 같은 시기다.
- * 턴 번호는 domain의 `parseTrainingDate`가 정한다
- */
-export function periodOf(text: string): string | null {
-  const t = text.normalize('NFKC').replace(/\s/g, '').toLowerCase();
-  if (/데뷔/.test(t)) return '데뷔';
-  if (/파이널|final/.test(t)) return `파이널${/준결승|semi|결승/.exec(t)?.[0] ?? ''}`;
-  const year = /주니어|클래식|시니어/.exec(t)?.[0];
-  const half = /[전후]반/.exec(t)?.[0];
-  const month = Number(/(\d{1,2})월/.exec(t)?.[1]);
-  return year && half && month >= 1 && month <= 12 ? `${year}${month}${half}` : null;
+export interface ReadTurn {
+  /** 1~75. 아직 한 번도 못 읽었으면 null */
+  turn: number | null;
+  /** 시기가 데뷔 전으로 읽혔다 */
+  debut: boolean;
 }
 
+/** 시기로 읽히는 글자인지. 아니면 잘못 읽은 것이다 */
+export const isDate = (text: string): boolean => parseTrainingDate(text, null, 1) !== null;
+
+/** 못 읽은 프레임은 바뀐 것으로 보지 않는다 */
+export const turnChanged = (before: number | null, now: number | null): boolean =>
+  before !== null && now !== null && before !== now;
+
 /**
- * 턴이 바뀔 때마다 1씩 느는 수를 낸다. 시기나 남은 턴을 못 읽은 프레임은 앞과 같은 턴으로 본다. 데뷔 전에는 시기 글자가 늘
- * 같아 남은 턴으로도 가른다(D106)
+ * 프레임마다 읽은 시기와 남은 턴으로 지금 턴을 낸다. 시기나 데뷔까지 남은 턴을 못 읽었거나 있을 수 없는 수면 앞의 턴이고, 월만 잘못
+ * 읽었으면 전후반으로 같은 턴인지 다음 턴인지 가른다
  */
-export function createTurnCounter() {
-  let count = 0;
-  let last: { period: string; left: number | null } | null = null;
-  return (date: string | null, turnsLeft: number | null): number => {
-    const period = date === null ? null : periodOf(date);
-    if (period === null) return count;
-    const left = period === '데뷔' && turnsLeft ? turnsLeft : null;
-    const same = last?.period === period;
-    const moved = same && left !== null && last!.left !== null && left !== last!.left;
-    if (last && (!same || moved)) count++;
-    last = { period, left: left ?? (same ? last!.left : null) };
-    return count;
+export function createTurnReader() {
+  let last: number | null = null;
+  return (date: string | null, turnsLeft: number | null, raceDay: boolean): ReadTurn => {
+    const debut = isBeforeDebut(date);
+    // 데뷔 전의 '실전'은 데뷔전 날이다(D372)
+    const read =
+      debut && raceDay ? DEBUT_TURN : (parseTrainingDate(date, last, turnsLeft)?.turn ?? null);
+    last = read ?? last;
+    return { turn: last, debut };
   };
 }
 
-const turns = new WeakMap<FrameInfo, number>();
-export const noteTurn = ({ info }: AnalyzedFrame, turn: number) => turns.set(info, turn);
-/** 이 프레임의 턴(`createTurnCounter`의 수). HUD를 읽지 못했으면 null */
+const turns = new WeakMap<FrameInfo, number | null>();
+/** HUD 인식기가 적고, 그 뒤에 도는 훈련 메뉴 인식기가 쓴다 */
+export const noteTurn = ({ info }: AnalyzedFrame, { turn }: ReadTurn) => turns.set(info, turn);
+/** 이 프레임의 턴. 모르거나 HUD를 읽지 못했으면 null */
 export const turnAt = ({ info }: AnalyzedFrame): number | null => turns.get(info) ?? null;
