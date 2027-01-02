@@ -28,6 +28,7 @@ import {
 import { useState } from 'preact/hooks';
 import { m } from './messages.ts';
 import { fmtNum, snapshotLabel, statTotal } from './model.ts';
+import { SkydiveAssistCard } from './SkydiveAssistCard.tsx';
 import { TurnStats } from './TurnStats.tsx';
 import { names } from './data.ts';
 import {
@@ -89,6 +90,7 @@ export function ProgressTab() {
       <TurnStats />
       {rows.length > 1 && <StatChart rows={rows} stat={stat} onStat={setStat} />}
       <GoalProgress />
+      <SkydiveAssistCard />
       <Table
         columns={timelineColumns(setEdit)}
         rows={[...rows].reverse()}

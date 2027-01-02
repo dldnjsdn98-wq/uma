@@ -580,6 +580,20 @@ export const m = {
     ended: '종료',
     act: '기록 관리',
   },
+  /** 외부 어시스트에 붙여 넣을 읽기 전용 요약(B18) */
+  assist: {
+    title: 'UMA ASSIST',
+    summary: 'UMA ASSIST 요약',
+    copy: 'UMA ASSIST 요약 복사',
+    copyGuide: '로컬 지침 복사',
+    copyJson: 'JSON 복사',
+    copied: '요약을 복사했어요',
+    guideCopied: '지침을 복사했어요',
+    jsonCopied: 'JSON을 복사했어요',
+    failed: '복사하지 못했어요',
+    helpLabel: 'UMA ASSIST 도움말',
+    help: '복사만 하고 보내지 않아요. 화면 사진, 닉네임, 트레이너 ID, 카드 이름은 넣지 않아요. JSON에는 지난 턴도 있어요',
+  },
   /** 육성 기록 → 인자 평가 개체의 키운 정보(FAC-12) */
   raising: {
     open: '인자 평가에 연결',

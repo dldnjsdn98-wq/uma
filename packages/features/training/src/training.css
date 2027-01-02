@@ -45,6 +45,13 @@
 .training-spacer {
   flex: 1;
 }
+/* 복사할 글(B18): 좁은 화면에서도 잘리지 않고 줄을 바꾼다 */
+.training-assist__text {
+  margin: 0;
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .training-head {
   display: grid;
   gap: var(--uma-space-3);
