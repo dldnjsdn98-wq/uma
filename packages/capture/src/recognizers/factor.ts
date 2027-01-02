@@ -305,6 +305,11 @@ interface ReadCard {
 }
 /** 옆 사람의 초상이 걸칠 수 있는 거리(줄 간격 대비). 한 줄뿐인 사람도 다음 사람의 첫 줄과는 1.69 떨어져 있다 */
 const FACE_REACH = 1.5;
+/**
+ * 본인의 초상을 모를 때의 그 거리. 본인의 둘째 줄(1줄)과 다음 사람의 첫 줄(1.69줄) 사이다: 둘째 줄을 잘못 읽고 본인의 초상이 걸쳐
+ * 맞은 것만 거른다
+ */
+const UNKNOWN_REACH = 1.345;
 /** 카드 id에서 캐릭터를 나타내는 앞자리 수. 나머지는 의상이다 */
 const CHARACTER_DIGITS = 4;
 
@@ -319,6 +324,10 @@ function createPeopleReader() {
     frame: number;
     /** 첫 줄의 색으로 읽힌 적이 있는 칸들 */
     cells: Track<FactorTrack>[];
+    /** 이 줄의 왼쪽·오른쪽 칸. 색을 못 읽은 반대쪽 칸은 한 프레임에서 나란히 본 것이다 */
+    row: (Track<FactorTrack> | undefined)[];
+    /** 본인의 목록 안 초상. 옆 사람과 가르는 데만 쓰고 사람의 카드로 내지 않는다(D405) */
+    face: string | null;
   }
   interface Segment {
     id: number;
@@ -333,12 +342,13 @@ function createPeopleReader() {
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
   /**
-   * 첫 줄의 자리. 처음 색을 읽은 프레임만 튀어 제 칸 하나라도 1/3줄 넘게 벌어졌으면 칸들의 평균을 쓴다: 그대로 두면 그 칸이
-   * 윗사람의 것이 된다
+   * 첫 줄의 자리. 처음 색을 읽은 프레임만 튀어 제 줄의 칸 하나라도 반 줄 넘게 벌어졌으면 두 칸의 가운데를 쓴다: 그대로 두면 그
+   * 칸이 윗사람의 것이 된다
    */
   const startY = (g: Segment, s: Start): number => {
-    const far = s.cells.some((t) => Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 3);
-    return far ? s.cells.reduce((n, t) => n + t.y, 0) / s.cells.length : s.y;
+    const row = s.row.filter((t) => t !== undefined);
+    const far = row.some((t) => Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 2);
+    return far ? row.reduce((n, t) => n + t.y, 0) / row.length : s.y;
   };
   /** 첫 줄이라는 색의 근거. 열마다, 여러 프레임의 색 가운데 첫 줄의 색이었던 비율로 잰다 */
   const evidence = (g: Segment, s: Start) => {
@@ -356,20 +366,21 @@ function createPeopleReader() {
     };
   };
   /**
-   * o가 x의 초상과 다른 사람인지. 본인의 초상은 위쪽 패널에서 읽고, 못 읽었으면 본인인 줄 알기 전에 목록에서 읽은 것을 쓴다.
-   * 추정으로만 알면 의상은 틀릴 수 있어(D494) 캐릭터가 다를 때만 그렇다. 어느 한쪽이라도 모르면 아니다
+   * x에서 알아본 초상이 o의 것일 수 있는 거리(줄 간격 대비). o의 초상이 다른 카드면 0이다. 본인의 초상은 위쪽 패널에서 읽고, 못
+   * 읽었으면 목록에서 읽은 것을 쓴다. 추정으로만 알면 의상은 틀릴 수 있어(D494) 캐릭터가 다를 때만 다른 카드로 본다
    */
-  const otherFace = (g: Segment, o: Start, x: Start): boolean => {
-    const sure = o.self ? (g.owner ?? o.cardId) : o.cardId;
-    if (!x.cardId) return false;
-    if (sure) return sure !== x.cardId;
-    return o.self && !!g.guess && !x.cardId.startsWith(g.guess.slice(0, CHARACTER_DIGITS));
+  const faceReach = (g: Segment, o: Start, x: Start): number => {
+    const sure = o.self ? (g.owner ?? o.cardId ?? o.face) : o.cardId;
+    if (sure) return sure === x.cardId ? FACE_REACH : 0;
+    if (!o.self) return FACE_REACH;
+    if (g.guess) return x.cardId?.startsWith(g.guess.slice(0, CHARACTER_DIGITS)) ? FACE_REACH : 0;
+    return UNKNOWN_REACH;
   };
   /**
    * 첫 줄로 볼 것들. 한 프레임의 색만 믿으면 흰 줄을 한 번 잘못 읽은 것이 남아 본인의 아래 줄이 계승 근원으로 떨어진다(D500).
    * 색이 같은 수로 갈리면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다. 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다.
    * 다만 초상은 두 줄 높이라 위나 아래 줄에서 봐도 걸친다. 가까이에 더 뚜렷한 첫 줄이 있으면 그 사람의 초상을 본 것이다.
-   * 그 사람의 초상이 다른 카드면 걸친 것이 아니므로 둘 다 남긴다.
+   * 그 사람의 초상이 다른 카드면 걸친 것이 아니므로 둘 다 남긴다(`faceReach`).
    * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은 줄, 두 열에서 모두 첫 줄의 색을 본 줄, 그 비율이 큰 줄, 위쪽 줄(초상은 아래로
    * 더 걸친다)
    */
@@ -384,10 +395,7 @@ function createPeopleReader() {
       .sort((a, b) => b.clear - a.clear || b.columns - a.columns || b.sum - a.sum || a.y - b.y);
     const out: typeof ranked = [];
     for (const x of ranked)
-      if (
-        x.sure ||
-        !out.some((o) => Math.abs(o.y - x.y) < g.pitch * FACE_REACH && !otherFace(g, o.s, x.s))
-      )
+      if (x.sure || !out.some((o) => Math.abs(o.y - x.y) < g.pitch * faceReach(g, o.s, x.s)))
         out.push(x);
     return out.map((x) => x.s);
   };
@@ -433,7 +441,8 @@ function createPeopleReader() {
       }
       seg.pitch = FACTOR_PITCH * list.width;
       seg.middle = list.x + list.width / 2;
-      const add = (frameY: number, self: boolean, cell?: Track<FactorTrack>) => {
+      const add = (frameY: number, self: boolean, read?: ReadCard) => {
+        const cell = read?.cell;
         const y = frameY + offset;
         const near = (a: number, b: number) => Math.abs(a - b) < seg.pitch / 2;
         // 같은 기준끼리 견준다: 평균으로 바로잡은 자리는 칸의 평균과, 처음 본 자리는 이 프레임의 자리와. 바로잡은 첫 줄의 처음
@@ -445,7 +454,8 @@ function createPeopleReader() {
           );
         };
         let start =
-          seg.starts.find((s) => cell && s.cells.includes(cell)) ?? seg.starts.find(sameLine);
+          seg.starts.find((s) => cell && (s.cells.includes(cell) || s.row.includes(cell))) ??
+          seg.starts.find(sameLine);
         if (!start) {
           start = {
             id: seg.starts.length,
@@ -455,23 +465,36 @@ function createPeopleReader() {
             tries: 0,
             frame: frame.index,
             cells: [],
+            row: [],
+            face: null,
           };
           seg.starts.push(start);
         }
         start.self ||= self;
-        if (cell && !start.cells.includes(cell)) start.cells.push(cell);
+        if (!read) return;
+        if (!start.cells.includes(read.cell)) start.cells.push(read.cell);
+        // 이 줄의 두 칸은 볼 때마다 고쳐 적는다: 튄 프레임에서는 아랫줄의 칸에 이어졌을 수 있다
+        start.row[read.card.column] = read.cell;
+        // 반대쪽은 반 줄 안의 가장 위 칸이다: 사람의 첫 줄 위는 멀고, 어긋나면 제 아랫줄이 더 가까울 수 있다
+        const beside = cards
+          .filter((c) => c.card.column !== read.card.column && near(c.card.center.y, frameY))
+          .sort((a, b) => a.card.center.y - b.card.center.y)[0];
+        if (beside && near(beside.cell.y, read.cell.y))
+          start.row[1 - read.card.column] = beside.cell;
       };
-      for (const { card, cell } of cards)
-        if (startsPerson(card.color, card.column) && !covered(frame, card.name))
-          add(card.center.y, false, cell);
+      for (const read of cards)
+        if (startsPerson(read.card.color, read.card.column) && !covered(frame, read.card.name))
+          add(read.card.center.y, false, read);
       const self = await attempt(ctx, 'factor header', () => selfStart(frame, ctx, list));
       if (self !== null) add(self, true);
       for (const s of seg.starts) {
-        if (s.self || s.cardId || s.tries >= PORTRAIT_TRIES) continue;
+        // 본인의 카드는 위쪽 초상으로 안다. 그것을 못 읽었을 때만 목록 안의 것을 본다
+        if (s.cardId || s.face || (s.self && seg.owner) || s.tries >= PORTRAIT_TRIES) continue;
         const id = await startPortrait(frame, ctx, list, startY(seg, s) - offset);
         if (id === undefined) continue;
         s.tries++;
-        s.cardId = id;
+        if (s.self) s.face = id;
+        else s.cardId = id;
       }
     },
     /** 지금까지 본 모든 줄의 주인. 앞에서 정한 뒤로 달라진 것이 없으면 null */

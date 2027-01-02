@@ -385,13 +385,26 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       expectParent(await watch([...before, right, ...times(5, { uma: P })]));
     });
 
-    it('가려 있던 오른쪽 칸을 왼쪽과 함께 어긋난 프레임에서 처음 봐도 두 사람으로 가르지 않는다', async () => {
+    describe('오른쪽 칸이 가려 있다가 처음 보이는 프레임에서', () => {
       const panel = { x: 250, y: 473, width: 150, height: 26 };
-      const unread = { 4: null, 5: null };
-      const before = times(10, { uma: P, misread: unread, panel }, { entered: true });
-      const jump = { uma: P, shift: { 4: 17.9, 5: 17.9 } };
-      expectParent(await watch([...before, jump]));
-      expectParent(await watch([...before, jump, ...times(5, { uma: P })]));
+      const before = { uma: P, misread: { 4: null, 5: null }, panel };
+      it.each<[string, Shot['shift'], Partial<Shot>]>([
+        ['왼쪽과 함께 튀어도', {}, { shift: { 4: 17.9, 5: 17.9 } }],
+        [
+          '왼쪽만 쌓인 자리와 반대로 어긋나고 흰색으로 읽혀도',
+          { 4: 13 },
+          { shift: { 5: -9 }, misread: { 5: 'white' } },
+        ],
+      ])('두 칸 모두 부모의 첫 줄이다: %s', async (_, shift, jump) => {
+        for (const more of [0, 5])
+          expectParent(
+            await watch([
+              ...times(10, { ...before, shift }, { entered: true }),
+              { uma: P, ...jump },
+              ...times(more, { uma: P }),
+            ]),
+          );
+      });
     });
   });
 
@@ -589,6 +602,13 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
         { covered: true },
         { panel: { x: 100, y: 361, width: 300, height: 38 }, shift: { 0: 2, 1: 2 } },
       ],
+      ['처음부터 본인인 줄 알고 위쪽 초상만 가려도', near, undefined, { covered: true }],
+      [
+        '본인의 초상을 위쪽도 목록 안도 못 봐도',
+        near,
+        undefined,
+        { covered: true, panel: { x: 40, y: 395, width: 60, height: 45 } },
+      ],
     ])('%s', async (_, shift, hits, every, first) => {
       const uma: Uma = { ...B, parent: 2, apart: 0.69, parentCard: A.card, hits };
       const got = await watch([
@@ -614,13 +634,20 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
   });
 
   it('첫 줄 바로 아래의 잘못 읽은 줄은, 본인의 초상이 걸쳐 맞아도 떼지 않는다', async () => {
-    // 위쪽 초상으로는 같은 캐릭터의 다른 의상으로 추정한 때도 같다
-    for (const hits of [undefined, () => [{ id: '110502', count: 10 }]]) {
-      const uma: Uma = { ...B, hits };
+    const cases: [Uma['hits'], Partial<Shot>][] = [
+      [undefined, {}],
+      // 위쪽 초상으로는 같은 캐릭터의 다른 의상으로 추정했다
+      [() => [{ id: '110502', count: 10 }], {}],
+      [undefined, { covered: true }],
+      // 본인의 초상은 못 읽고, 한 줄 아래에서만 걸쳐 보인다
+      [undefined, { covered: true, panel: { x: 40, y: 395, width: 60, height: 30 } }],
+    ];
+    for (const [hits, every] of cases) {
+      const shot: Shot = { uma: { ...B, hits }, ...every };
       const got = await watch([
-        ...times(3, { uma }, { entered: true }),
-        { uma, misread: { 2: 'blue' } },
-        ...times(3, { uma }),
+        ...times(3, shot, { entered: true }),
+        { ...shot, misread: { 2: 'blue' } },
+        ...times(3, shot),
       ]);
       for (const name of B.names) expect(got.get(name)!.role).toBe('self');
       expect(idsOf(got, B.names).size).toBe(1);
