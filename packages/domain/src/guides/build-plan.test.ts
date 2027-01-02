@@ -5,7 +5,7 @@ import { deckChoices, isBuildPlan } from './index.ts';
 
 const BASE = '스피드·스태미나 3(본능), 남는 칸은 파워·근성';
 const OWN = '스피드 2·파워 2 덱: 파워·근성 3(본능), 스피드·스태미나 2';
-const LESS = '스태미나 카드 없는 덱: 스태미나 자리에 파워';
+const LESS = '스태미나 카드 없는 덱: 스피드·파워 3(본능), 스태미나·근성 2';
 const choices = [BASE, OWN, LESS];
 const deck = (...types: SupportType[]) => deckChoices(choices, types);
 
@@ -22,8 +22,24 @@ describe('덱에 맞는 편성만', () => {
       deck: null,
     });
   });
-  it('스태미나 카드가 없으면 기본 편성에 그 한 줄을 더한다', () => {
-    expect(deck('speed', 'speed', 'power', 'wit', 'wit', 'friend').choices).toEqual([BASE, LESS]);
+  it('스태미나 카드가 없으면 기본 편성 대신 그 편성만 남긴다(D501)', () => {
+    const less = {
+      choices: ['스피드·파워 3(본능), 스태미나·근성 2'],
+      deck: '스태미나 카드 없는 덱',
+    };
+    expect(deck('speed', 'speed', 'power', 'guts', 'wit', 'friend')).toEqual(less);
+    expect(deck('speed', 'power', 'guts', 'wit', 'wit', 'friend')).toEqual(less);
+    // 스피드 2·파워 2보다 많이 넣은 덱도 스태미나 카드가 없으면 하나다
+    expect(deck('speed', 'speed', 'speed', 'power', 'power', 'wit')).toEqual(less);
+  });
+  it('스피드 2·파워 2 덱은 스태미나 카드가 없어도 제 편성이다. 글의 차례와 상관없다', () => {
+    const types: SupportType[] = ['speed', 'speed', 'power', 'power', 'wit', 'friend'];
+    for (const list of [choices, [LESS, BASE, OWN]])
+      expect(deckChoices(list, types).deck).toBe('스피드 2·파워 2 덱');
+  });
+  it('스태미나 카드 없는 덱의 편성이 적히지 않은 계획은 기본 편성이다', () => {
+    const types: SupportType[] = ['speed', 'speed', 'power', 'guts', 'wit', 'friend'];
+    expect(deckChoices([BASE, OWN], types)).toEqual({ choices: [BASE], deck: null });
   });
   it('조건보다 많이 넣은 덱은 어느 쪽인지 몰라 둘 다 둔다', () => {
     expect(deck('speed', 'speed', 'speed', 'power', 'power', 'stamina')).toEqual({

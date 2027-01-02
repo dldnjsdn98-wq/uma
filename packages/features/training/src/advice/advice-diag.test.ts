@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { TrainingFacts, TurnChoice } from '@uma/domain/training-advice';
+import type { AdviceGroup, TrainingFacts, TurnChoice } from '@uma/domain/training-advice';
 import raceData from '../../../../data/generated/races.json';
 import type { Race } from '@uma/schema/data';
 import type { NoChoice } from '@uma/domain/training';
-import { choiceDiag, planDiag } from './advice-diag.ts';
+import { choiceDiag, planDiag, settingsDiag } from './advice-diag.ts';
 
 const RACES = raceData.items as unknown as Race[];
 const NHK = RACES.find((r) => r.nameKo === 'NHK 마일컵')!;
@@ -109,6 +109,16 @@ describe('추천 하나', () => {
     // 직접 적은 이름이 id 자리에 있어도 내보내지 않는다
     expect(pick({ ...entry, raceId: '직접 적은 이름', name: null })).toBe('race.n:entry');
   });
+});
+
+it('설정은 켰는지, 끈 종류, 레이스 자료의 수를 적는다(D502)', () => {
+  const at = (on: boolean, off: AdviceGroup[], races = 312) =>
+    settingsDiag({ on, off: new Set(off), races });
+  expect(at(true, [])).toBe('UmaCapture advice settings on=1 off=n races=312');
+  expect(at(true, ['race'])).toBe('UmaCapture advice settings on=1 off=race races=312');
+  expect(at(false, ['race', 'events'], 0)).toBe(
+    'UmaCapture advice settings on=0 off=race,events races=0',
+  );
 });
 
 it('선택지는 이벤트의 id와 1부터 세는 번호로 적는다', () => {

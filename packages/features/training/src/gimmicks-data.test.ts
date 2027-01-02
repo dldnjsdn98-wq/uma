@@ -140,7 +140,8 @@ describe('기본 기믹 데이터 → 턴 기준 카드', () => {
 describe('무인도 건설 계획(B11)', () => {
   const BALANCED = ['speed', 'stamina', 'power', 'guts', 'wit', 'friend'] as const;
   const SP2 = ['speed', 'speed', 'power', 'power', 'wit', 'friend'] as const;
-  const NO_STAMINA = ['speed', 'speed', 'power', 'wit', 'wit', 'friend'] as const;
+  /** APK 473 기기 점검의 덱(TC-133) */
+  const NO_STAMINA = ['speed', 'speed', 'power', 'guts', 'wit', 'friend'] as const;
   type At = Parameters<typeof gimmickCards>[1];
   const plans = (turn: number, x: Partial<At> = {}, items = merged) =>
     gimmickCards(items, { scenarioId: 'mujinto', turn, ...x }).filter((c) =>
@@ -158,10 +159,27 @@ describe('무인도 건설 계획(B11)', () => {
       for (const c of [...own!.choices, ...base!.choices]) expect(c).not.toContain('덱');
     }
   });
-  it('스태미나 카드가 없는 덱에는 계획 2, 3에서 그 자리에 파워라고 더한다', () => {
-    const less = (turn: number) =>
-      plans(turn, { deckTypes: NO_STAMINA })[0]!.choices.filter((c) => c.includes('스태미나 카드'));
-    expect(START.map((t) => less(t).length)).toEqual([0, 1, 1, 0, 0]);
+  it('스태미나 카드가 없는 덱에는 지을 수 있는 편성 하나만 보인다(D501)', () => {
+    const less = '스태미나 카드 없는 덱';
+    expect(
+      START.map((turn) => plans(turn, { deckTypes: NO_STAMINA }).map((c) => [c.deck, c.choices])),
+    ).toEqual([
+      [[undefined, ['스피드·스태미나·파워·근성 1']]],
+      [[less, ['바다의 집·지능 1, 스피드·파워 2']]],
+      [[less, ['스피드·파워 3(본능), 스태미나·근성 2']]],
+      // 시설은 계획마다 한 단계씩 오른다: 스태미나는 3까지다. 게임의 자동 설정과 같다
+      [[less, ['스피드·파워 4(본능), 스태미나 3']]],
+      [[less, ['스피드·파워 5(본능), 근성 3']]],
+    ]);
+  });
+  it('스태미나 카드가 있는 기본 덱의 편성은 그대로다(D501)', () => {
+    expect(START.map((turn) => plans(turn, { deckTypes: BALANCED })[0]!.choices)).toEqual([
+      ['스피드·스태미나·파워·근성 1'],
+      ['바다의 집·지능 1, 스피드·스태미나 2'],
+      ['스피드·스태미나 3(본능), 남는 칸은 파워·근성'],
+      ['스피드·스태미나 4(본능), 파워 3'],
+      ['스피드·스태미나 5(본능), 파워 4(또는 파워·근성 3)'],
+    ]);
   });
   it('덱을 모르면 지금처럼 모두 보인다', () => {
     for (const turn of START) {

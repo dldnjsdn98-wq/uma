@@ -2,6 +2,7 @@
  * 추천의 진단 한 줄(설정 '인식 진단'을 켰을 때만). 숫자와 id만 적는다: 이유의 글, 레이스·스킬·기믹의 이름은 넣지 않는다.
  * - `UmaCapture advice turn=61 pick=wit:friendship,fail=4 alt=rest:energy more=power`
  * - `UmaCapture advice event=s30001-af8941e6 choice=2 why=hint`, 권하지 않으면 `choice=n why=unread:energy`
+ * - `UmaCapture advice settings on=1 off=race,events races=312`: [추천 보기]를 켰는지, 꺼 둔 종류, 읽은 레이스 자료의 수(D502)
  * - `UmaCapture onscreen outline=menu:3 pick=power`, `UmaCapture onscreen line=nospot pick=rest`(T26: 게임 화면 위에 보인 것)
  * 추천 하나는 `행동:규칙[,값…]`이고 없으면 `n`이다. 순수 계산
  */
@@ -10,6 +11,7 @@ import { findRace, type ChoiceOutcome, type NoChoice } from '@uma/domain/trainin
 import {
   FACTOR_POINTS,
   TRAINING_POINTS,
+  type AdviceGroup,
   type TrainingFacts,
   type TrainingPoint,
   type TurnChoice,
@@ -89,6 +91,14 @@ export function planDiag(
   const more = pick?.more ? ` more=${pick.more}` : '';
   return `UmaCapture advice turn=${turn ?? 'n'} pick=${text(pick)} alt=${text(alt)}${more}`;
 }
+
+/** 추천의 설정과 자료. 꺼 둔 종류에는 앱이 아는 이름(영문)만 있다 */
+export const settingsDiag = (x: {
+  on: boolean;
+  off: ReadonlySet<AdviceGroup>;
+  races: number;
+}): string =>
+  `UmaCapture advice settings on=${x.on ? 1 : 0} off=${[...x.off].join(',') || 'n'} races=${x.races}`;
 
 /** 선택지의 번호는 1부터(화면 위에서부터) */
 export const choiceDiag = (eventId: string, { pick, none }: ChoiceOutcome): string =>
