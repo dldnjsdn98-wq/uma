@@ -5,6 +5,7 @@ import { assistJson, assistSummary, replay, type TrainingEntry } from '@uma/doma
 import { compare, readFolder } from './compare.ts';
 import { loadGameData } from './names.ts';
 import {
+  errorText,
   fromResults,
   readAssistRuns,
   replayReport,
@@ -108,6 +109,7 @@ describe('결측과 이상한 턴', () => {
       '91턴: 없는 턴임',
       '91턴: 체력이 0~100이 아님(130)',
     ]);
+    expect(odd(turn(1, { turnsLeft: -3 }))).toEqual(['1턴: 남은 턴이 음수임(-3)']);
     expect(odd(turn(1, { skillPt: -5, stats: [300, -1, 250, 150, 220] }))).toEqual([
       '1턴: 스태미나가 음수임(-1)',
       '1턴: 스킬 Pt가 음수임(-5)',
@@ -148,7 +150,7 @@ describe('UMA ASSIST JSON', () => {
       ptSpent: false,
       advice: {
         pick: { kind: 'training', stat: 'wit' },
-        alt: { kind: 'race', raceId: '1', races: [] },
+        alt: { kind: 'race', entry: false, raceId: null, races: [] },
       },
       hints: null,
       gimmicks: null,
@@ -174,9 +176,119 @@ describe('UMA ASSIST JSON', () => {
     expect(() => readAssistRuns('{')).toThrow('JSON이 아님');
     expect(() => readAssistRuns('{"format":"x"}')).toThrow('기록 1: UMA ASSIST JSON이 아님');
     expect(() => readAssistRuns(json.replace('"version": 1', '"version": 2'))).toThrow(
-      '기록 1: 모르는 버전(2)',
+      '기록 1: 지원하지 않는 버전임',
     );
     expect(() => readAssistRuns('[]')).toThrow('기록이 없음');
+  });
+});
+
+describe('경로나 임의의 글을 출력하지 않는다', () => {
+  const SECRET = 'C:\\Users\\홍길동\\memo.txt';
+  const record = (over: object) =>
+    JSON.stringify({
+      format: 'uma-assist',
+      version: 1,
+      turns: [{ turn: 30, turnsLeft: 0, energy: 50, mood: 'good', stats: [1, 2, 3, 4, 5] }],
+      advice: null,
+      ...over,
+    });
+  /** CLI가 내는 글: 보고서나 오류 */
+  const output = (text: string) => {
+    try {
+      return replayReport(replaySummary(readAssistRuns(text)));
+    } catch (e) {
+      return errorText(e);
+    }
+  };
+
+  it('JSON의 버전', () => {
+    expect(output(record({ version: SECRET }))).toBe('기록 1: 지원하지 않는 버전임');
+  });
+
+  it('JSON의 모르는 행동과 스탯', () => {
+    for (const bad of [
+      { kind: SECRET },
+      { kind: 'toString' },
+      { kind: 7 },
+      SECRET,
+      { kind: 'training', stat: SECRET },
+      { kind: 'training' },
+      { kind: 'press', stats: [SECRET] },
+      { kind: 'press', stats: SECRET },
+      { kind: 'press', stats: [] },
+    ])
+      for (const advice of [
+        { pick: bad, alt: null },
+        { pick: { kind: 'rest' }, alt: bad },
+      ])
+        expect(output(record({ advice }))).toBe('기록 1: 모르는 행동이 있음');
+    expect(output(record({ advice: { pick: { kind: 'rest' }, alt: null } }))).toContain(
+      '- 기록 1 30턴: 목표 레이스의 날인데 추천이 있음(rest)',
+    );
+  });
+
+  it('모르는 의욕은 모름이다', () => {
+    const [run] = readAssistRuns(record({ turns: [{ turn: 30, mood: SECRET }] }));
+    expect(run!.turns[0]!.mood).toBeNull();
+  });
+
+  it('육성번호는 짧은 영문·숫자일 때만 적고, 아니면 차례로 적는다', () => {
+    const bad = turn(90);
+    const ids = [SECRET, '/home/hong/x', '홍길동', 'a'.repeat(41), 'jp-101-9k5MKypFY8w', 'R01'];
+    const summary = replaySummary(ids.map((id) => ({ id, turns: [bad] })));
+    expect(summary.odd.map((x) => x.run)).toEqual([
+      '기록 1',
+      '기록 2',
+      '기록 3',
+      '기록 4',
+      'jp-101-9k5MKypFY8w',
+      'R01',
+    ]);
+    expect(replayReport(summary)).not.toMatch(/홍길동|Users|home/);
+  });
+
+  it('CSV의 육성번호에 든 경로', async () => {
+    const source = await readFolder(fileURLToPath(new URL('../sample/', import.meta.url)));
+    const tables = Object.fromEntries(
+      Object.entries(source.tables).map(([k, v]) => [k, v!.replaceAll('R01', SECRET)]),
+    );
+    const { results } = await compare({ ...source, tables }, await loadGameData());
+    expect(results[0]!.run.id).toBe(SECRET);
+    const runs = fromResults(results).map((r) => ({ ...r, turns: [...r.turns, turn(90)] }));
+    const report = replayReport(replaySummary(runs));
+    expect(report).toContain('- 기록 1 90턴: 없는 턴임');
+    expect(report).not.toContain('홍길동');
+  });
+
+  it('오류는 정해 둔 글과 짧은 코드만 적는다', () => {
+    const coded = (code: string) => Object.assign(new Error(`open '${SECRET}'`), { code });
+    expect(errorText(coded('ENOENT'))).toBe('읽지 못함(ENOENT)');
+    expect(errorText(coded(SECRET))).toBe('돌리지 못함');
+    expect(errorText(new TypeError(SECRET))).toBe('돌리지 못함');
+    expect(errorText(SECRET)).toBe('돌리지 못함');
+  });
+});
+
+describe('JSON의 나머지', () => {
+  const one = (over: object) =>
+    replaySummary(
+      readAssistRuns(
+        JSON.stringify({ format: 'uma-assist', version: 1, turns: [{ turn: 30 }], ...over }),
+      ),
+    );
+
+  it('출주표의 레이스가 대안으로 밀렸으면 알린다', () => {
+    const entry = { kind: 'race', entry: true, raceId: null, races: [] };
+    expect(texts(one({ advice: { pick: { kind: 'rest' }, alt: entry } }).rules)).toEqual([
+      '30턴: 출주표에 레이스가 있는데 추천이 레이스가 아님(rest)',
+    ]);
+    expect(one({ advice: { pick: entry, alt: { kind: 'rest' } } }).rules).toEqual([]);
+    const plain = { ...entry, entry: false };
+    expect(one({ advice: { pick: { kind: 'rest' }, alt: plain } }).rules).toEqual([]);
+  });
+
+  it('턴이 하나도 없으면 읽지 않는다', () => {
+    expect(() => one({ turns: [] })).toThrow('기록 1: 턴이 없음');
   });
 });
 

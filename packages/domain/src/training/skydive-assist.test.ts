@@ -36,7 +36,7 @@ const input = (over: Partial<AssistInput> = {}): AssistInput => ({
   ptSpent: false,
   advice: {
     pick: { kind: 'training', stat: 'speed' },
-    alt: { kind: 'race', raceId: null, races: ['청엽상'] },
+    alt: { kind: 'race', entry: false, raceId: null, races: ['청엽상'] },
   },
   hints: [
     { id: '200762', name: '외장 탱크', grade: 'required' },
@@ -99,7 +99,7 @@ describe('UMA ASSIST 요약', () => {
       ],
       advice: {
         pick: { kind: 'training', stat: 'speed' },
-        alt: { kind: 'race', raceId: null, races: ['청엽상'] },
+        alt: { kind: 'race', entry: false, raceId: null, races: ['청엽상'] },
       },
       hints: [{ id: '200762', name: '외장 탱크', grade: 'required' }],
       gimmicks: [{ id: 'g1', name: '건설 계획 고르기' }],
@@ -183,6 +183,89 @@ describe('UMA ASSIST 요약', () => {
     expect(assistText(summary)).toContain('지금 기믹: 직접 고친 기믹 2개(이름은 뺌)');
   });
 
+  describe('저장 기록이 망가졌을 때(백업 복원 등)', () => {
+    const SECRET = 'C:\\Users\\홍길동\\memo.txt';
+    const all = (over: Partial<AssistInput>) => {
+      const summary = assistSummary(input(over));
+      return { summary, text: assistText(summary) + assistJson(summary) };
+    };
+
+    it('숫자 칸의 글자와 셀 수 없는 수는 모름이다', () => {
+      const set = state({
+        kind: 'set-turn',
+        turn: 32,
+        stats: [820, 410, 600, 250, 425],
+        skillPt: SECRET,
+      } as unknown as TrainingEntryBody);
+      expect(all({ state: set }).text).not.toContain('홍길동');
+
+      const last = RUN.turns.at(-1)!;
+      const broken = {
+        ...last,
+        turn: SECRET,
+        turnsLeft: SECRET,
+        energy: Infinity,
+        mood: SECRET,
+        stats: [SECRET, NaN, '600', 250, { a: SECRET }],
+        skillPt: SECRET,
+      } as unknown as typeof last;
+      const { summary, text: out } = all({ state: { ...RUN, turns: [broken] } });
+      expect(summary.turns).toEqual([
+        {
+          turn: null,
+          guessed: false,
+          turnsLeft: null,
+          energy: null,
+          mood: null,
+          stats: [null, null, null, 250, null],
+          skillPt: null,
+        },
+      ]);
+      expect(out).not.toContain('홍길동');
+      expect(out).not.toContain('undefined');
+    });
+
+    it('이어받은 턴도 숫자일 때만 적는다', () => {
+      const first = { ...RUN.turns[1]!, turn: '32홍길동' } as unknown as (typeof RUN.turns)[0];
+      const { startSeen: _, ...rest } = RUN;
+      const { summary, text: out } = all({ state: { ...rest, turns: [first] } });
+      expect(summary.joinedTurn).toBeNull();
+      expect(out).not.toContain('홍길동');
+    });
+
+    it('모르는 행동, 스탯, 유형, 등급, id는 담지 않는다', () => {
+      type Pick = NonNullable<AssistInput['advice']>['pick'];
+      const of = (pick: unknown) =>
+        all({ advice: { pick: pick as Pick, alt: null } }).summary.advice!.pick;
+      expect(of({ kind: SECRET })).toBeNull();
+      expect(of({ kind: 'toString' })).toBeNull();
+      expect(of({ kind: 'training', stat: SECRET })).toBeNull();
+      expect(of({ kind: 'press', stats: [SECRET] })).toBeNull();
+      expect(of({ kind: 'press', stats: ['wit', SECRET] })).toEqual({
+        kind: 'press',
+        stats: ['wit'],
+      });
+      for (const raceId of [SECRET, '123456789012', 7])
+        expect(of({ kind: 'race', entry: true, raceId, races: [] })).toEqual({
+          kind: 'race',
+          entry: true,
+          raceId: null,
+          races: [],
+        });
+      const { summary, text: out } = all({
+        factorRun: true,
+        supportTypes: [SECRET, 'toString', 'wit'] as unknown as AssistInput['supportTypes'],
+        hints: [
+          { id: SECRET, name: SECRET, grade: 'core' },
+          { id: '200762', name: '외장 탱크', grade: SECRET },
+        ] as unknown as AssistInput['hints'],
+      });
+      expect(summary.deckTypes).toEqual({ unknown: 2, wit: 1 });
+      expect(summary.hints).toEqual([{ id: '200762', name: '외장 탱크', grade: null }]);
+      expect(out).not.toContain('홍길동');
+    });
+  });
+
   it('행동마다 이름이 있다', () => {
     const pick = (p: NonNullable<AssistInput['advice']>['pick']) =>
       /앱의 추천: (.+)/.exec(text({ advice: { pick: p, alt: null } }))![1];
@@ -191,11 +274,13 @@ describe('UMA ASSIST 요약', () => {
     expect(pick({ kind: 'outing' })).toBe('외출');
     expect(pick({ kind: 'infirmary' })).toBe('양호실');
     expect(pick({ kind: 'special' })).toBe('섬 특훈');
-    expect(pick({ kind: 'race', raceId: '1', races: [] })).toBe('출주표의 레이스');
-    expect(pick({ kind: 'race', raceId: '1', races: ['청엽상'] })).toBe('출주표의 레이스 (청엽상)');
-    expect(pick({ kind: 'race', raceId: null, races: ['가', '나', '다', '라'] })).toBe(
-      '레이스 (가, 나, 다 외 1개)',
+    expect(pick({ kind: 'race', entry: true, raceId: '1', races: [] })).toBe('출주표의 레이스');
+    expect(pick({ kind: 'race', entry: true, raceId: '1', races: ['청엽상'] })).toBe(
+      '출주표의 레이스 (청엽상)',
     );
+    expect(
+      pick({ kind: 'race', entry: false, raceId: null, races: ['가', '나', '다', '라'] }),
+    ).toBe('레이스 (가, 나, 다 외 1개)');
   });
 
   it('턴을 읽기 전에는 시기를 모름으로 두고, 짐작한 턴과 파이널즈를 적는다', () => {

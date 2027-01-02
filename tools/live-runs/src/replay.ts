@@ -4,7 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compare, readFolder } from './compare.ts';
 import { loadGameData } from './names.ts';
-import { fromResults, readAssistRuns, replayReport, replaySummary } from './skydive-replay.ts';
+import {
+  errorText,
+  fromResults,
+  readAssistRuns,
+  replayReport,
+  replaySummary,
+} from './skydive-replay.ts';
 
 const [target] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 // pnpm은 이 패키지 폴더에서 돌린다: 준 경로는 부른 곳에서 센다
@@ -20,16 +26,12 @@ async function readRuns() {
 
 try {
   const runs = await readRuns();
-  if (!runs.length) throw new Error('읽을 기록이 없음');
   const summary = replaySummary(runs);
-  process.stdout.write(`${replayReport(summary)}\n`);
+  if (runs.length) process.stdout.write(`${replayReport(summary)}\n`);
+  else console.error('읽을 기록이 없음');
   // 결측과 이상한 값은 기록의 문제라 알리기만 한다
-  if (summary.rules.length) process.exitCode = 1;
+  process.exitCode = !runs.length ? 2 : summary.rules.length ? 1 : 0;
 } catch (e) {
-  // 오류의 글에는 PC의 경로가 들어 있을 수 있다
-  const code = (e as NodeJS.ErrnoException).code;
-  console.error(
-    `${path.basename(from)}: ${code ? `읽지 못함(${code})` : e instanceof Error ? e.message : String(e)}`,
-  );
+  console.error(errorText(e));
   process.exitCode = 2;
 }

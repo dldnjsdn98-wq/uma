@@ -3,8 +3,9 @@
  * 앱에는 아무것도 보내지 않는다.
  * - CSV(`data/`, `sample/`): `compare`가 다시 돌린 추천을 본다
  * - JSON: 앱에서 복사한 UMA ASSIST JSON 하나나 여러 개의 배열. 추천은 복사한 때의 턴에만 있다
+ * 기록에는 PC의 경로나 사람이 적은 글이 섞여 있을 수 있다. 보고서와 오류에는 숫자, 정해 둔 이름, 짧은 육성번호만 적는다
  */
-import type { AssistAction } from '@uma/domain/training';
+import { MOODS, STAT_KEYS } from '@uma/domain/training';
 import type { TurnChoice, TurnPlan } from '@uma/domain/training-advice';
 import type { RunResult } from './compare.ts';
 import { STAT_NAMES } from './format.ts';
@@ -87,13 +88,14 @@ function brokenRules(t: ReplayTurn, { pick, alt, entry }: ReplayPlan): string[] 
 }
 
 /** 혼자 봐도 이상한 값 */
-function oddValues({ turn, energy, stats, skillPt }: ReplayTurn): string[] {
+function oddValues({ turn, turnsLeft, energy, stats, skillPt }: ReplayTurn): string[] {
   const minus = [...STAT_NAMES, '스킬 Pt'].flatMap((name, k) => {
     const v = [...stats, skillPt][k];
     return v != null && v < 0 ? [`${name}가 음수임(${v})`] : [];
   });
   return [
     ...(turn != null && (turn < 1 || turn > LAST_TURN) ? ['없는 턴임'] : []),
+    ...(turnsLeft != null && turnsLeft < 0 ? [`남은 턴이 음수임(${turnsLeft})`] : []),
     ...(energy != null && (energy < 0 || energy > 100) ? [`체력이 0~100이 아님(${energy})`] : []),
     ...minus,
   ];
@@ -107,6 +109,10 @@ const jumps = (before: ReplayTurn, now: ReplayTurn): string[] =>
     return b < a * DROP_MIN || (b > a * 2 && b - a > JUMP_MIN) ? [`${name}가 ${a} → ${b}`] : [];
   });
 
+/** 그대로 적어도 되는 육성번호(`R01`, `jp-101-…`, JSON의 `기록 1`). 아니면 차례로 적는다: 글자만 바꾸면 경로의 낱말이 남는다 */
+const SAFE_ID = /^(?:기록 \d+|[A-Za-z0-9_-]{1,40})$/;
+const safeId = (id: string, k: number) => (SAFE_ID.test(id) ? id : `기록 ${k + 1}`);
+
 export function replaySummary(runs: readonly ReplayRun[]): ReplaySummary {
   const all = runs.flatMap((r) => r.turns);
   const count = (of: (t: ReplayTurn) => boolean) => all.filter(of).length;
@@ -115,11 +121,12 @@ export function replaySummary(runs: readonly ReplayRun[]): ReplaySummary {
   const rules: ReplayIssue[] = [];
   const odd: ReplayIssue[] = [];
   let skipped = 0;
-  for (const { id, turns } of runs) {
+  for (const [n, { id, turns }] of runs.entries()) {
+    const run = safeId(id, n);
     let last: ReplayTurn | null = null;
     turns.forEach((t, k) => {
       const where = t.turn == null ? `${k + 1}번째 줄` : `${t.turn}턴`;
-      const issue = (text: string) => ({ run: id, where, text });
+      const issue = (text: string) => ({ run, where, text });
       // 출주표가 있을 때와 없을 때의 추천이 같은 것을 어기면 한 번만 적는다
       rules.push(...[...new Set(t.plans.flatMap((p) => brokenRules(t, p)))].map(issue));
       odd.push(...oddValues(t).map(issue));
@@ -182,35 +189,75 @@ type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-function assistAction(v: unknown): ReplayAction | null {
-  if (!isObject(v) || typeof v['kind'] !== 'string') return null;
-  const a = v as AssistAction;
-  const stat =
-    a.kind === 'training' ? a.stat : a.kind === 'press' ? [a.stats].flat().join('+') : '';
-  return { name: a.kind + (stat && `:${stat}`), race: a.kind === 'race', overFail: false };
+/** 글을 그대로 보여 줘도 되는 오류. 기록에서 읽은 값은 넣지 않는다 */
+class ReplayError extends Error {}
+
+/** CLI가 적을 오류. 다른 오류의 글에는 PC의 경로가 들어 있을 수 있어 코드만 적는다 */
+export function errorText(e: unknown): string {
+  if (e instanceof ReplayError) return e.message;
+  const code = isObject(e) ? e['code'] : null;
+  return typeof code === 'string' && /^E[A-Z]{2,15}$/.test(code)
+    ? `읽지 못함(${code})`
+    : '돌리지 못함';
+}
+
+const PLAIN_KINDS: readonly unknown[] = ['rest', 'outing', 'infirmary', 'special', 'race'];
+const isStat = (v: unknown) => (STAT_KEYS as readonly unknown[]).includes(v);
+
+/** 행동의 이름. 앱이 적는 행동이 아니면 null */
+function actionName({ kind, stat, stats }: Json): string | null {
+  if (kind === 'training') return isStat(stat) ? `training:${String(stat)}` : null;
+  if (kind === 'press')
+    return Array.isArray(stats) && stats.length && stats.every(isStat)
+      ? `press:${stats.join('+')}`
+      : null;
+  return PLAIN_KINDS.includes(kind) ? String(kind) : null;
+}
+
+function assistAction(v: unknown, id: string): ReplayAction | null {
+  if (v == null) return null;
+  const name = isObject(v) ? actionName(v) : null;
+  // 추천이 없는 것으로 보면 엉뚱한 어긋남을 알리게 된다
+  if (!name) throw new ReplayError(`${id}: 모르는 행동이 있음`);
+  return { name, race: name === 'race', overFail: false };
+}
+
+/** 추천이나 대안이 출주표의 레이스면 그 턴의 출주표에 레이스가 있다 */
+const isEntry = (v: unknown) =>
+  isObject(v) && v['kind'] === 'race' && (v['entry'] === true || v['raceId'] != null);
+
+function assistPlan(advice: unknown, id: string): ReplayPlan[] {
+  if (!isObject(advice)) return [];
+  const { pick, alt } = advice;
+  return [
+    {
+      pick: assistAction(pick, id),
+      alt: assistAction(alt, id),
+      entry: isEntry(pick) || isEntry(alt),
+    },
+  ];
 }
 
 function assistRun(v: unknown, id: string): ReplayRun {
   if (!isObject(v) || v['format'] !== 'uma-assist' || !Array.isArray(v['turns']))
-    throw new Error(`${id}: UMA ASSIST JSON이 아님`);
-  if (v['version'] !== 1) throw new Error(`${id}: 모르는 버전(${String(v['version'])})`);
-  const { turns, advice } = v;
+    throw new ReplayError(`${id}: UMA ASSIST JSON이 아님`);
+  if (v['version'] !== 1) throw new ReplayError(`${id}: 지원하지 않는 버전임`);
+  const turns: unknown[] = v['turns'];
+  if (!turns.length) throw new ReplayError(`${id}: 턴이 없음`);
+  const plans = assistPlan(v['advice'], id);
   return {
     id,
-    turns: (turns as unknown[]).map((raw, k, all): ReplayTurn => {
+    turns: turns.map((raw, k, all): ReplayTurn => {
       const t = isObject(raw) ? raw : {};
       const stats = Array.isArray(t['stats']) ? (t['stats'] as unknown[]) : [];
-      const now = k === all.length - 1 && isObject(advice) ? advice : null;
       return {
         turn: num(t['turn']),
         turnsLeft: num(t['turnsLeft']),
         energy: num(t['energy']),
-        mood: typeof t['mood'] === 'string' ? t['mood'] : null,
+        mood: MOODS.find((x) => x === t['mood']) ?? null,
         stats: STAT_NAMES.map((_, s) => num(stats[s])),
         skillPt: num(t['skillPt']),
-        plans: now
-          ? [{ pick: assistAction(now['pick']), alt: assistAction(now['alt']), entry: false }]
-          : [],
+        plans: k === all.length - 1 ? plans : [],
       };
     }),
   };
@@ -222,14 +269,14 @@ export function readAssistRuns(text: string): ReplayRun[] {
   try {
     json = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
-    throw new Error('JSON이 아님');
+    throw new ReplayError('JSON이 아님');
   }
   const list: unknown[] = Array.isArray(json) ? json : [json];
-  if (!list.length) throw new Error('기록이 없음');
+  if (!list.length) throw new ReplayError('기록이 없음');
   return list.map((v, k) => assistRun(v, `기록 ${k + 1}`));
 }
 
-/** 마크다운. 기록의 이름과 숫자만 적고 경로는 적지 않는다 */
+/** 마크다운 */
 export function replayReport(s: ReplaySummary): string {
   const issues = (title: string, list: readonly ReplayIssue[]) => [
     `${title}: ${list.length ? `${list.length}건` : '없음'}`,

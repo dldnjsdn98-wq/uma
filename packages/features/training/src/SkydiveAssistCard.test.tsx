@@ -17,6 +17,7 @@ vi.mock('./data.ts', async () => {
     catalog: signal(null),
     tiers: signal(null),
     skills: signal(null),
+    races: signal([{ id: '7', nameKo: '청엽상' }]),
     scenarios: signal([{ id: 'mujinto', nameKo: '무인도', aliases: [] }]),
     names: { card: (id: string) => `카드${id}` },
   };
@@ -168,6 +169,34 @@ describe('UMA ASSIST 카드', () => {
       expect(shown).toContain(line);
   });
 
+  it('망가진 저장 값과 자료에 없는 레이스·스킬의 id는 복사하지 않는다', async () => {
+    const SECRET = 'C:\\Users\\홍길동';
+    S.state.value = run(
+      { kind: 'deck', deck: { supports: ['30001'] } },
+      { kind: 'set-turn', turn: 32, stats: [820, 410, 600, 250, 425], skillPt: SECRET },
+    );
+    D.catalog.value = { support: () => ({ type: 'wit' }) };
+    D.tiers.value = {};
+    D.skills.value = { byId: () => undefined };
+    M.missingRaw.value = [{ skillId: SECRET, grade: 'core', gone: false }];
+    A.planNow.value = {
+      pick: { kind: 'race', why: 'entry', raceId: SECRET, name: null },
+      alt: { kind: 'race', why: 'entry', raceId: '999999', name: null },
+    };
+    open();
+    fireEvent.click(btn(t.copy));
+    fireEvent.click(btn(t.copyJson));
+    await waitFor(() => expect(copied()).toHaveLength(2));
+    expect(copied().join()).not.toMatch(/홍길동|999999/);
+    expect(copied()[0]).toContain('스킬 Pt: 모름');
+    expect(copied()[0]).toContain('앱의 추천: 출주표의 레이스\n');
+    expect(JSON.parse(copied()[1]!)).toMatchObject({
+      turns: [{ turn: 32, skillPt: null }],
+      advice: { pick: { kind: 'race', entry: true, raceId: null } },
+      hints: [],
+    });
+  });
+
   it('자료를 못 불러왔으면 남은 힌트와 기믹은 없음이 아니라 모름이다', () => {
     open();
     const shown = screen.getByLabelText(t.summary).textContent!;
@@ -177,8 +206,8 @@ describe('UMA ASSIST 카드', () => {
 });
 
 it('추천에서 행동만 남긴다', () => {
-  const of = (c: object) => assistAction(c as TurnChoice);
-  expect(assistAction(null)).toBeNull();
+  const of = (c: object) => assistAction(c as TurnChoice, [{ id: '7', nameKo: '청엽상' }]);
+  expect(assistAction(null, [])).toBeNull();
   expect(of({ kind: 'training', facts: { stat: 'wit', failRate: 3 } })).toEqual({
     kind: 'training',
     stat: 'wit',
@@ -189,11 +218,13 @@ it('추천에서 행동만 남긴다', () => {
   });
   expect(of({ kind: 'race', why: 'entry', raceId: '7', name: '청엽상' })).toEqual({
     kind: 'race',
+    entry: true,
     raceId: '7',
     races: ['청엽상'],
   });
   expect(of({ kind: 'race', why: 'fans', names: ['청엽상'] })).toEqual({
     kind: 'race',
+    entry: false,
     raceId: null,
     races: ['청엽상'],
   });

@@ -1,23 +1,24 @@
 /**
  * UMA ASSIST 요약(B18): 사용자가 외부 어시스트에 직접 붙여 넣을 글과 JSON. 순수 함수이고 보내는 일은 없다.
  * 복사하는 것은 `assistSummary`가 골라 담은 것이 전부다: 읽은 숫자, 자료의 id와 표준 이름. 화면 사진, 읽은 글자 원문, 닉네임,
- * 트레이너 ID, 카드, 부모, 직접 적은 기믹 이름은 담지 않는다. 새 값을 더하면 `skydive-assist.test.ts`가 고정한 글이 달라져
+ * 트레이너 ID, 카드, 부모, 직접 적은 기믹 이름은 담지 않는다. 저장 기록은 백업에서 온 망가진 것일 수 있어, 숫자 칸은 유한한 숫자만,
+ * 나머지는 정해진 값만 통과시키고 아니면 모름으로 둔다. 새 값을 더하면 `skydive-assist.test.ts`가 고정한 글이 달라져
  * 실패한다
  */
-import type { SkillGrade } from '@uma/schema/goal';
+import { SKILL_GRADES, type SkillGrade } from '@uma/schema/goal';
 import { joinedAt } from './joined.ts';
 import type { SupportType } from './menu-faces.ts';
 import { latestRead } from './session.ts';
 import type { TrainingState } from './session-types.ts';
-import { STAT_KEYS, type Mood, type StatName } from './text.ts';
+import { MOODS, STAT_KEYS, type Mood, type StatName } from './text.ts';
 
 /** 행동 하나. 추천(`TurnChoice`)에서 이유와 견준 값을 뺀 것 */
 export type AssistAction =
   | { kind: 'training'; stat: StatName }
   | { kind: 'press'; stats: readonly StatName[] }
   | { kind: 'rest' | 'outing' | 'infirmary' | 'special' }
-  /** raceId = 출주표에 넣은 레이스. 추천이 고른 레이스면 null. races = 맞는 레이스의 이름 */
-  | { kind: 'race'; raceId: string | null; races: readonly string[] };
+  /** entry = 출주표에 넣은 레이스. raceId = 그 레이스의 자료 id(자료에 없거나 추천이 고른 레이스면 null). races = 자료의 이름 */
+  | { kind: 'race'; entry: boolean; raceId: string | null; races: readonly string[] };
 
 export interface AssistAdvice {
   pick: AssistAction | null;
@@ -78,35 +79,59 @@ export interface AssistSummary {
   editedGimmicks: number;
 }
 
-/** 부르는 쪽의 객체에 다른 값이 붙어 있어도 따라 나가지 않게 아는 칸만 옮긴다 */
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null =>
+  list.find((x) => x === v) ?? null;
+/** 자료의 레이스·스킬 id. 트레이너 ID(12자리)보다 짧다 */
+const isDataId = (v: unknown): v is string => typeof v === 'string' && /^\d{1,9}$/.test(v);
+
+/** 아는 행동의 아는 칸만 옮긴다. 부르는 쪽의 객체에 붙은 다른 값과 모르는 행동은 따라 나가지 않는다 */
 function plainAction(a: AssistAction | null): AssistAction | null {
   if (!a) return null;
   switch (a.kind) {
-    case 'training':
-      return { kind: a.kind, stat: a.stat };
-    case 'press':
-      return { kind: a.kind, stats: [...a.stats] };
+    case 'training': {
+      const stat = oneOf(STAT_KEYS, a.stat);
+      return stat && { kind: a.kind, stat };
+    }
+    case 'press': {
+      const stats = a.stats.flatMap((s) => oneOf(STAT_KEYS, s) ?? []);
+      return stats.length ? { kind: a.kind, stats } : null;
+    }
     case 'race':
-      return { kind: a.kind, raceId: a.raceId, races: [...a.races] };
-    default:
+      return {
+        kind: a.kind,
+        entry: a.entry === true,
+        raceId: isDataId(a.raceId) ? a.raceId : null,
+        races: [...a.races],
+      };
+    case 'rest':
+    case 'outing':
+    case 'infirmary':
+    case 'special':
       return { kind: a.kind };
+    default:
+      return null;
   }
 }
 
 export function assistSummary(i: AssistInput): AssistSummary {
   const deckTypes: AssistSummary['deckTypes'] = {};
-  for (const t of i.supportTypes) deckTypes[t ?? 'unknown'] = (deckTypes[t ?? 'unknown'] ?? 0) + 1;
+  for (const raw of i.supportTypes) {
+    const t = oneOf(DECK_TYPES, raw) ?? 'unknown';
+    deckTypes[t] = (deckTypes[t] ?? 0) + 1;
+  }
   const turns = i.state.turns.map((snap, k, all): AssistTurn => {
     // 앞 턴에서 이어 온 칸은 이 턴에 읽은 값이 아니다
     const t = latestRead({ ...i.state, turns: [snap] })!;
+    const turn = num(t.turn);
     return {
-      turn: t.turn > 0 ? t.turn : null,
+      turn: turn != null && turn > 0 ? turn : null,
       guessed: !!t.guessed,
-      turnsLeft: t.turnsLeft,
-      energy: t.energy,
-      mood: t.mood,
-      stats: STAT_KEYS.map((_, s) => t.stats[s] ?? null),
-      skillPt: i.ptSpent && k === all.length - 1 ? null : t.skillPt,
+      turnsLeft: num(t.turnsLeft),
+      energy: num(t.energy),
+      mood: oneOf(MOODS, t.mood),
+      stats: STAT_KEYS.map((_, s) => num(t.stats[s])),
+      skillPt: i.ptSpent && k === all.length - 1 ? null : num(t.skillPt),
     };
   });
   const named = i.gimmicks?.filter((g) => g.origin === 'default');
@@ -116,13 +141,14 @@ export function assistSummary(i: AssistInput): AssistSummary {
     scenario: i.scenario && { id: i.scenario.id, name: i.scenario.nameKo },
     purpose: i.factorRun ? 'factor' : 'main',
     deckTypes,
-    joinedTurn: joinedAt(i.state),
+    joinedTurn: num(joinedAt(i.state)),
     turns,
     advice: i.advice && { pick: plainAction(i.advice.pick), alt: plainAction(i.advice.alt) },
     hints:
       i.hints
-        ?.filter((h) => i.factorRun || h.grade === 'required' || h.grade === 'core')
-        .map(({ id, name, grade }) => ({ id, name, grade })) ?? null,
+        ?.filter((h) => isDataId(h.id))
+        .filter((h) => i.factorRun || h.grade === 'required' || h.grade === 'core')
+        .map(({ id, name, grade }) => ({ id, name, grade: oneOf(SKILL_GRADES, grade) })) ?? null,
     gimmicks: named?.map(({ id, name }) => ({ id, name })) ?? null,
     editedGimmicks: (i.gimmicks?.length ?? 0) - (named?.length ?? 0),
   };
@@ -142,6 +168,8 @@ const TYPE_NAMES: Record<SupportType | 'unknown', string> = {
   group: '그룹',
   unknown: UNKNOWN,
 };
+/** 글에 적는 순서 */
+const DECK_TYPES = [...STAT_KEYS, 'friend', 'group', 'unknown'] as const;
 const MOOD_NAMES: Record<Mood, string> = {
   best: '최상',
   good: '양호',
@@ -181,7 +209,7 @@ function actionText(a: AssistAction): string {
     case 'race': {
       const more = a.races.length - RACES_SHOWN;
       const names = a.races.slice(0, RACES_SHOWN).join(', ') + (more > 0 ? ` 외 ${more}개` : '');
-      return `${a.raceId ? '출주표의 레이스' : '레이스'}${names && ` (${names})`}`;
+      return `${a.entry ? '출주표의 레이스' : '레이스'}${names && ` (${names})`}`;
     }
   }
 }
@@ -194,8 +222,9 @@ const listText = (xs: readonly string[] | null) => known(xs, (v) => v.join(', ')
 /** 사람과 외부 어시스트가 함께 읽는 글. 지난 턴은 JSON에만 있다 */
 export function assistText(s: AssistSummary): string {
   const t = s.turns.at(-1);
-  const types = [...STAT_KEYS, 'friend', 'group', 'unknown'] as const;
-  const deck = types.flatMap((x) => (s.deckTypes[x] ? [`${TYPE_NAMES[x]} ${s.deckTypes[x]}`] : []));
+  const deck = DECK_TYPES.flatMap((x) =>
+    s.deckTypes[x] ? [`${TYPE_NAMES[x]} ${s.deckTypes[x]}`] : [],
+  );
   const gimmicks = s.gimmicks && [
     ...s.gimmicks.map((g) => g.name),
     ...(s.editedGimmicks ? [`직접 고친 기믹 ${s.editedGimmicks}개(이름은 뺌)`] : []),
