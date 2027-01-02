@@ -3,7 +3,8 @@
  * 앱에는 아무것도 보내지 않는다.
  * - CSV(`data/`, `sample/`): `compare`가 다시 돌린 추천을 본다
  * - JSON: 앱에서 복사한 UMA ASSIST JSON 하나나 여러 개의 배열. 추천은 복사한 때의 턴에만 있다
- * 기록에는 PC의 경로나 사람이 적은 글이 섞여 있을 수 있다. 보고서와 오류에는 숫자, 정해 둔 이름, 짧은 육성번호만 적는다
+ * 기록에는 PC의 경로나 사람이 적은 글이 섞여 있을 수 있다. 보고서와 오류에는 숫자와 정해 둔 이름만 적고, 육성은 읽은
+ * 차례(`기록 1`)로 부른다
  */
 import { MOODS, STAT_KEYS } from '@uma/domain/training';
 import type { TurnChoice, TurnPlan } from '@uma/domain/training-advice';
@@ -34,12 +35,13 @@ export interface ReplayTurn {
   /** 이 턴에 낸 추천. 돌리지 않았으면 빈 목록 */
   plans: readonly ReplayPlan[];
 }
+/** 육성번호는 닉네임이나 트레이너 ID일 수 있어 여기까지 가져오지 않는다 */
 export interface ReplayRun {
-  id: string;
   turns: readonly ReplayTurn[];
 }
 
 export interface ReplayIssue {
+  /** `기록 1` */
   run: string;
   where: string;
   text: string;
@@ -109,11 +111,14 @@ const jumps = (before: ReplayTurn, now: ReplayTurn): string[] =>
     return b < a * DROP_MIN || (b > a * 2 && b - a > JUMP_MIN) ? [`${name}가 ${a} → ${b}`] : [];
   });
 
-/** 그대로 적어도 되는 육성번호(`R01`, `jp-101-…`, JSON의 `기록 1`). 아니면 차례로 적는다: 글자만 바꾸면 경로의 낱말이 남는다 */
-const SAFE_ID = /^(?:기록 \d+|[A-Za-z0-9_-]{1,40})$/;
-const safeId = (id: string, k: number) => (SAFE_ID.test(id) ? id : `기록 ${k + 1}`);
+/** 글을 그대로 보여 줘도 되는 오류. 기록에서 읽은 값은 넣지 않는다 */
+class ReplayError extends Error {}
 
+const runName = (k: number) => `기록 ${k + 1}`;
+
+/** 육성이나 턴이 하나도 없으면 까닭과 함께 던진다 */
 export function replaySummary(runs: readonly ReplayRun[]): ReplaySummary {
+  if (!runs.length) throw new ReplayError('기록이 없음');
   const all = runs.flatMap((r) => r.turns);
   const count = (of: (t: ReplayTurn) => boolean) => all.filter(of).length;
   const empty = (f: Field) => (t: ReplayTurn) =>
@@ -121,8 +126,9 @@ export function replaySummary(runs: readonly ReplayRun[]): ReplaySummary {
   const rules: ReplayIssue[] = [];
   const odd: ReplayIssue[] = [];
   let skipped = 0;
-  for (const [n, { id, turns }] of runs.entries()) {
-    const run = safeId(id, n);
+  for (const [n, { turns }] of runs.entries()) {
+    const run = runName(n);
+    if (!turns.length) throw new ReplayError(`${run}: 턴이 없음`);
     let last: ReplayTurn | null = null;
     turns.forEach((t, k) => {
       const where = t.turn == null ? `${k + 1}번째 줄` : `${t.turn}턴`;
@@ -168,7 +174,6 @@ const planOf = (p: TurnPlan | null, entry: boolean): ReplayPlan[] =>
 /** `compare`의 결과. 실제로 나간 레이스를 출주표에 넣고 낸 추천도 함께 본다 */
 export const fromResults = (results: readonly RunResult[]): ReplayRun[] =>
   results.map(({ run, turns, withEntries }) => ({
-    id: run.id,
     turns: run.turns.map(
       ({ turn, turnsLeft, energy, mood, stats, skillPt, action }, k): ReplayTurn => ({
         turn,
@@ -188,9 +193,6 @@ export const fromResults = (results: readonly RunResult[]): ReplayRun[] =>
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
-/** 글을 그대로 보여 줘도 되는 오류. 기록에서 읽은 값은 넣지 않는다 */
-class ReplayError extends Error {}
 
 /** CLI가 적을 오류. 다른 오류의 글에는 PC의 경로가 들어 있을 수 있어 코드만 적는다 */
 export function errorText(e: unknown): string {
@@ -243,10 +245,8 @@ function assistRun(v: unknown, id: string): ReplayRun {
     throw new ReplayError(`${id}: UMA ASSIST JSON이 아님`);
   if (v['version'] !== 1) throw new ReplayError(`${id}: 지원하지 않는 버전임`);
   const turns: unknown[] = v['turns'];
-  if (!turns.length) throw new ReplayError(`${id}: 턴이 없음`);
   const plans = assistPlan(v['advice'], id);
   return {
-    id,
     turns: turns.map((raw, k, all): ReplayTurn => {
       const t = isObject(raw) ? raw : {};
       const stats = Array.isArray(t['stats']) ? (t['stats'] as unknown[]) : [];
@@ -272,8 +272,7 @@ export function readAssistRuns(text: string): ReplayRun[] {
     throw new ReplayError('JSON이 아님');
   }
   const list: unknown[] = Array.isArray(json) ? json : [json];
-  if (!list.length) throw new ReplayError('기록이 없음');
-  return list.map((v, k) => assistRun(v, `기록 ${k + 1}`));
+  return list.map((v, k) => assistRun(v, runName(k)));
 }
 
 /** 마크다운 */
@@ -282,7 +281,7 @@ export function replayReport(s: ReplaySummary): string {
     `${title}: ${list.length ? `${list.length}건` : '없음'}`,
     ...list.map((x) => `- ${x.run} ${x.where}: ${x.text}`),
   ];
-  const rate = (n: number) => (s.turns ? `${((n / s.turns) * 100).toFixed(1)}%` : '—');
+  const rate = (n: number) => `${((n / s.turns) * 100).toFixed(1)}%`;
   return [
     '# 오프라인 리플레이 검증',
     '',

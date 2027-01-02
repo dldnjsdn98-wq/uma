@@ -32,7 +32,7 @@ const plan = (over: Partial<ReplayPlan> = {}): ReplayPlan => ({
   ...over,
 });
 const rest = { name: 'rest', race: false, overFail: false };
-const run = (...turns: ReplayTurn[]): ReplayRun => ({ id: 'R', turns });
+const run = (...turns: ReplayTurn[]): ReplayRun => ({ turns });
 const texts = (xs: { where: string; text: string }[]) => xs.map((x) => `${x.where}: ${x.text}`);
 const rules = (...turns: ReplayTurn[]) => texts(replaySummary([run(...turns)]).rules);
 const odd = (...turns: ReplayTurn[]) => texts(replaySummary([run(...turns)]).odd);
@@ -167,7 +167,7 @@ describe('UMA ASSIST JSON', () => {
       entry: false,
     });
     expect(one[0]!.turns[0]!.stats[0]).toBe(330);
-    expect(readAssistRuns(`[${json},${json}]`).map((r) => r.id)).toEqual(['기록 1', '기록 2']);
+    expect(readAssistRuns(`[${json},${json}]`)).toHaveLength(2);
   });
 
   it('숫자가 아닌 칸은 모름이고, 형식이 다르면 까닭을 말한다', () => {
@@ -178,7 +178,7 @@ describe('UMA ASSIST JSON', () => {
     expect(() => readAssistRuns(json.replace('"version": 1', '"version": 2'))).toThrow(
       '기록 1: 지원하지 않는 버전임',
     );
-    expect(() => readAssistRuns('[]')).toThrow('기록이 없음');
+    expect(() => replaySummary(readAssistRuns('[]'))).toThrow('기록이 없음');
   });
 });
 
@@ -232,32 +232,30 @@ describe('경로나 임의의 글을 출력하지 않는다', () => {
     expect(run!.turns[0]!.mood).toBeNull();
   });
 
-  it('육성번호는 짧은 영문·숫자일 때만 적고, 아니면 차례로 적는다', () => {
-    const bad = turn(90);
-    const ids = [SECRET, '/home/hong/x', '홍길동', 'a'.repeat(41), 'jp-101-9k5MKypFY8w', 'R01'];
-    const summary = replaySummary(ids.map((id) => ({ id, turns: [bad] })));
-    expect(summary.odd.map((x) => x.run)).toEqual([
-      '기록 1',
-      '기록 2',
-      '기록 3',
-      '기록 4',
-      'jp-101-9k5MKypFY8w',
-      'R01',
-    ]);
-    expect(replayReport(summary)).not.toMatch(/홍길동|Users|home/);
-  });
-
-  it('CSV의 육성번호에 든 경로', async () => {
+  it('CSV의 육성번호는 적지 않고 차례로만 적는다', async () => {
     const source = await readFolder(fileURLToPath(new URL('../sample/', import.meta.url)));
-    const tables = Object.fromEntries(
-      Object.entries(source.tables).map(([k, v]) => [k, v!.replaceAll('R01', SECRET)]),
-    );
-    const { results } = await compare({ ...source, tables }, await loadGameData());
-    expect(results[0]!.run.id).toBe(SECRET);
-    const runs = fromResults(results).map((r) => ({ ...r, turns: [...r.turns, turn(90)] }));
-    const report = replayReport(replaySummary(runs));
-    expect(report).toContain('- 기록 1 90턴: 없는 턴임');
-    expect(report).not.toContain('홍길동');
+    const data = await loadGameData();
+    for (const id of ['PlayerNick', '123456789012', 'jp-101-9k5MKypFY8w', '홍길동', SECRET]) {
+      const tables = Object.fromEntries(
+        Object.entries(source.tables).map(([k, v]) => [k, v!.replaceAll('R02', id)]),
+      );
+      const { results } = await compare({ ...source, tables }, data);
+      expect(results.map((r) => r.run.id)).toEqual(['R01', id]);
+      // 스피드 800 → 80은 이상한 값, 목표 레이스의 날의 추천은 어긋난 추천
+      const bad = [
+        turn(60, { stats: [800, 200, 250, 150, 220] }),
+        turn(61, { stats: [80, 200, 250, 150, 220], turnsLeft: 0, plans: [plan()] }),
+      ];
+      const summary = replaySummary(fromResults(results).map((r) => ({ ...r, turns: bad })));
+      const report = replayReport(summary);
+      for (const k of [1, 2]) {
+        expect(report).toContain(`- 기록 ${k} 61턴: 스피드가 800 → 80`);
+        expect(report).toContain(`- 기록 ${k} 61턴: 목표 레이스의 날인데 추천이 있음`);
+      }
+      expect(report).not.toContain(id);
+      expect(report).not.toContain('R01');
+      expect(JSON.stringify(summary)).not.toContain(JSON.stringify(id).slice(1, -1));
+    }
   });
 
   it('오류는 정해 둔 글과 짧은 코드만 적는다', () => {
@@ -290,6 +288,18 @@ describe('JSON의 나머지', () => {
   it('턴이 하나도 없으면 읽지 않는다', () => {
     expect(() => one({ turns: [] })).toThrow('기록 1: 턴이 없음');
   });
+});
+
+it('턴 CSV가 비었거나 없으면 0턴의 보고서 대신 까닭을 말한다', async () => {
+  const source = await readFolder(fileURLToPath(new URL('../sample/', import.meta.url)));
+  const data = await loadGameData();
+  const { 턴: rows, ...info } = source.tables;
+  for (const tables of [info, { ...info, 턴: rows!.split('\n')[0]! }]) {
+    const { results } = await compare({ ...source, tables }, data);
+    expect(results).toHaveLength(2);
+    expect(() => replaySummary(fromResults(results))).toThrow('기록 1: 턴이 없음');
+  }
+  expect(() => replaySummary(fromResults([]))).toThrow('기록이 없음');
 });
 
 it('CSV 기록(sample/)을 다시 돌려 요약한다', async () => {

@@ -25,12 +25,10 @@ async function readRuns() {
 }
 
 try {
-  const runs = await readRuns();
-  const summary = replaySummary(runs);
-  if (runs.length) process.stdout.write(`${replayReport(summary)}\n`);
-  else console.error('읽을 기록이 없음');
+  const summary = replaySummary(await readRuns());
+  process.stdout.write(`${replayReport(summary)}\n`);
   // 결측과 이상한 값은 기록의 문제라 알리기만 한다
-  process.exitCode = !runs.length ? 2 : summary.rules.length ? 1 : 0;
+  if (summary.rules.length) process.exitCode = 1;
 } catch (e) {
   console.error(errorText(e));
   process.exitCode = 2;
