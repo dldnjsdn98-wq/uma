@@ -22,6 +22,7 @@ import {
   selfStart,
   startPortrait,
 } from './factor-owner.ts';
+import { pairColumns } from './factor-lines.ts';
 import { resolvePeople, type FactorSegment, type PersonStart } from './factor-people.ts';
 import { sameName, STILL, THUMB } from './factor-same.ts';
 import { attempt, cleanOcrText, covered } from './training-region.ts';
@@ -328,36 +329,46 @@ function createPeopleReader() {
     starts: Start[];
     /** 지금까지 찾은 첫 줄의 수(합친 것 포함). 다음 번호로 쓴다 */
     found: number;
-    /** 한 프레임에 함께 보인 왼쪽 칸과 오른쪽 칸, 그때의 세로 차이 가운데 가장 작은 것 */
-    gaps: { left: Cell; right: Cell; gap: number }[];
+    /** 한 프레임에서 한 줄로 묶인 왼쪽 칸 → 오른쪽 칸 → 그때의 세로 차이 가운데 가장 작은 것 */
+    gaps: Map<Cell, Map<Cell, number>>;
     tracks: () => Cell[];
     /** 두 열을 가르는 x */
     middle: number;
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
   /**
-   * 칸마다 그 줄의 자리. 두 칸의 평균 자리는 따로 쌓여 반 줄 넘게 벌어질 수 있으므로, 한 프레임에서 나란했던 두 칸은 한 줄로
-   * 묶어 가운데를 쓴다
+   * 칸마다 그 줄의 자리. 두 칸의 평균 자리는 따로 쌓여 반 줄 넘게 벌어질 수 있으므로, 한 프레임에서 한 줄이었던 두 칸의
+   * 가운데를 쓴다. 프레임마다 묶인 짝이 다르면 차이가 작았던 짝을 더 믿는다: 크게 어긋난 한 프레임이 끝까지 남지 않는다
    */
   const linesOf = (g: Segment): ((t: Cell) => number) => {
     const mates = new Map<Cell, Cell>();
-    for (const { left, right } of [...g.gaps].sort((a, b) => a.gap - b.gap))
-      if (!mates.has(left) && !mates.has(right)) mates.set(left, right).set(right, left);
+    const down = (cells: Iterable<Cell>) => [...cells].sort((a, b) => a.y - b.y);
+    const pairs = pairColumns(
+      down(g.gaps.keys()),
+      down(new Set([...g.gaps.values()].flatMap((m) => [...m.keys()]))),
+      (l, r) => g.gaps.get(l)?.get(r) ?? null,
+      g.pitch * SAME_LINE,
+    );
+    for (const [l, r] of pairs) mates.set(l, r).set(r, l);
     return (t) => (t.y + (mates.get(t) ?? t).y) / 2;
   };
   /** 첫 줄의 지금 자리: 칸을 알면 그 줄의 자리 */
   const startLine = (s: Start, line: (t: Cell) => number): number =>
     s.cells.length ? s.cells.reduce((n, t) => n + line(t), 0) / s.cells.length : s.y;
-  /** 이 프레임에 나란히 보인 칸들을 적는다 */
+  /** 이 프레임에서 한 줄인 두 칸을 적는다. 되도록 많이 묶고, 그 가운데 차이가 작은 쪽이다 */
   const pairUp = (g: Segment, cards: readonly ReadCard[]) => {
-    for (const a of cards)
-      for (const b of cards) {
-        const gap = Math.abs(a.card.center.y - b.card.center.y);
-        if (a.card.column || !b.card.column || gap >= g.pitch * SAME_LINE) continue;
-        const old = g.gaps.find((x) => x.left === a.cell && x.right === b.cell);
-        if (old) old.gap = Math.min(old.gap, gap);
-        else g.gaps.push({ left: a.cell, right: b.cell, gap });
-      }
+    const sorted = [...cards].sort((a, b) => a.card.center.y - b.card.center.y);
+    const gapOf = (a: ReadCard, b: ReadCard) => Math.abs(a.card.center.y - b.card.center.y);
+    const pairs = pairColumns(
+      sorted.filter((c) => !c.card.column),
+      sorted.filter((c) => c.card.column),
+      (a, b) => (gapOf(a, b) < g.pitch * SAME_LINE ? gapOf(a, b) : null),
+      g.pitch * cards.length,
+    );
+    for (const [a, b] of pairs) {
+      const row = g.gaps.get(a.cell) ?? new Map<Cell, number>();
+      g.gaps.set(a.cell, row.set(b.cell, Math.min(row.get(b.cell) ?? Infinity, gapOf(a, b))));
+    }
   };
   /** 같은 줄을 둘로 찾아 둔 첫 줄을 먼저 찾은 것으로 합친다(나란한 두 칸인 줄 뒤에 알았을 때) */
   const mergeStarts = (g: Segment) => {
@@ -377,34 +388,42 @@ function createPeopleReader() {
     }
     g.starts = kept;
   };
-  /** 여러 프레임의 색 가운데 첫 줄의 색이었던 비율. 색을 읽은 적이 없으면 0 */
-  const firstShare = (g: Segment, s: Start): number =>
-    Math.max(
-      0,
-      ...s.cells.map(({ x, data: { colors } }) =>
-        colors.length
-          ? colors.filter((c) => startsPerson(c, columnOf(g, x))).length / colors.length
-          : 0,
-      ),
-    );
+  /** 첫 줄이라는 색의 근거. 열마다, 여러 프레임의 색 가운데 첫 줄의 색이었던 비율로 잰다 */
+  const evidence = (g: Segment, s: Start) => {
+    const shares = [0, 0];
+    for (const { x, data } of s.cells) {
+      const column = columnOf(g, x);
+      const first = data.colors.filter((c) => startsPerson(c, column)).length;
+      // 색을 읽은 적이 없으면 근거가 없다
+      if (first) shares[column] = Math.max(shares[column]!, first / data.colors.length);
+    }
+    return {
+      most: Math.max(...shares),
+      columns: shares.filter((x) => x > 0).length,
+      sum: shares[0]! + shares[1]!,
+    };
+  };
   /**
    * 첫 줄로 볼 것들. 한 프레임의 색만 믿으면 흰 줄을 한 번 잘못 읽은 것이 남아 본인의 아래 줄이 계승 근원으로 떨어진다(D500).
    * 색이 같은 수로 갈리면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다. 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다.
-   * 다만 초상은 두 줄 높이라 위나 아래 줄에서 봐도 걸친다. 가까이에 더 뚜렷한 첫 줄이 있으면 그 사람의 초상을 본 것이다
+   * 다만 초상은 두 줄 높이라 위나 아래 줄에서 봐도 걸친다. 가까이에 더 뚜렷한 첫 줄이 있으면 그 사람의 초상을 본 것이다.
+   * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은 줄, 두 열에서 모두 첫 줄의 색을 본 줄, 그 비율이 큰 줄, 위쪽 줄(초상은 아래로
+   * 더 걸친다)
    */
   const startsOf = (g: Segment): Start[] => {
     const line = linesOf(g);
-    const sure = (s: Start) => s.self || firstShare(g, s) >= 0.5;
-    const out = g.starts.filter(sure);
-    const byFace = g.starts
-      .filter((s) => !sure(s) && s.cardId)
-      .sort((a, b) => firstShare(g, b) - firstShare(g, a));
-    for (const s of byFace) {
-      const near = (o: Start) =>
-        Math.abs(startLine(s, line) - startLine(o, line)) < g.pitch * FACE_REACH;
-      if (!out.some(near)) out.push(s);
-    }
-    return out;
+    const ranked = g.starts
+      .map((s) => {
+        const e = evidence(g, s);
+        const clear = Number(s.self || e.most > 0.5);
+        return { s, ...e, clear, sure: s.self || e.most >= 0.5, y: startLine(s, line) };
+      })
+      .filter((x) => x.sure || x.s.cardId)
+      .sort((a, b) => b.clear - a.clear || b.columns - a.columns || b.sum - a.sum || a.y - b.y);
+    const out: typeof ranked = [];
+    for (const x of ranked)
+      if (x.sure || !out.some((o) => Math.abs(o.y - x.y) < g.pitch * FACE_REACH)) out.push(x);
+    return out.map((x) => x.s);
   };
   const segments: Segment[] = [];
   const watch = createOwnerWatch();
@@ -427,7 +446,7 @@ function createPeopleReader() {
         pitch: 1,
         starts: [],
         found: 0,
-        gaps: [],
+        gaps: new Map(),
         tracks,
         middle: 0,
       };
