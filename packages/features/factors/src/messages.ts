@@ -87,8 +87,10 @@ export const m = {
   openReceipts: '영수증 합치기',
   missingAptitude: '맞는 적인자 없음',
   editor: {
-    head: (score: number | null, status: FactorStatus) =>
-      (score === null ? '' : `목표 점수는 ${score}점,\n`) + HEAD[status],
+    /** toConfirm: 사용자가 확인할 것이 남았는지. 다 확인했으면 할 일이 남은 것처럼 말하지 않는다(D505) */
+    head: (score: number | null, status: FactorStatus, toConfirm: boolean) =>
+      (score === null ? '' : `목표 점수는 ${score}점,\n`) +
+      (status === 'pending' && !toConfirm ? '판정은 달라질 수 있어요' : HEAD[status]),
     headEmpty: '사진이나 글로\n인자를 넣어 주세요',
     headBusy: '점수를 계산하고 있어요',
     headNoGoal: '목표를 정하면\n점수를 알려 드려요',

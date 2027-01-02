@@ -68,6 +68,10 @@ export function sortScored(
   return [...list].sort(cmp[sort]);
 }
 
+/** 사용자가 확인할 것이 남았는지. 아니면 확인 필요는 경기 조건이나 효과를 몰라 남은 것이다(D505) */
+export const hasToConfirm = (e: Pick<FactorEvaluation, 'reasons'>): boolean =>
+  e.reasons.some((r) => r.code === 'incomplete' || (r.code === 'uncertain' && r.toConfirm > 0));
+
 /** 분류 칸 문구(FAC-09): "N종 S★", 별 미확인 수는 따로. 없으면 null */
 export function categoryCell(s: CategorySummary): { text: string; unknown: number } | null {
   if (!s.types) return null;

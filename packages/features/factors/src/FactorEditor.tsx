@@ -22,7 +22,7 @@ import {
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { holdOpen } from './in-use.ts';
 import { m } from './messages.ts';
-import { scoreIndividual, type ScoredIndividual } from './model.ts';
+import { hasToConfirm, scoreIndividual, type ScoredIndividual } from './model.ts';
 import { OverlapPanel } from './origin/OverlapPanel.tsx';
 import { RaisingPanel } from './origin/RaisingPanel.tsx';
 import { useOrigins } from './origin/use-origins.ts';
@@ -55,7 +55,16 @@ async function load(target: string): Promise<Loaded> {
 }
 
 /** 개체의 결과를 한 문장으로(까닭은 바로 아래 점수 근거에 있다). 점수도 판정도 아직 없으면 다음에 할 일을 말한다 */
-function Headline({ scored, count }: { scored: ScoredIndividual | null; count: number }) {
+function Headline({
+  scored,
+  count,
+  confirming,
+}: {
+  scored: ScoredIndividual | null;
+  count: number;
+  /** 확인 버튼이 떠 있는지. 이름이 빈 줄은 판정에 없어 까닭만으로는 알 수 없다 */
+  confirming: boolean;
+}) {
   const goal = goalProfileStatus.value;
   if (!count) return <PageHeader kind="sentence" title={m.editor.headEmpty} />;
   if (!scored || goal === 'loading')
@@ -64,7 +73,11 @@ function Headline({ scored, count }: { scored: ScoredIndividual | null; count: n
   return (
     <PageHeader
       kind="sentence"
-      title={m.editor.head(scored.score?.score ?? null, scored.evaluation.status)}
+      title={m.editor.head(
+        scored.score?.score ?? null,
+        scored.evaluation.status,
+        confirming || hasToConfirm(scored.evaluation),
+      )}
     />
   );
 }
@@ -288,7 +301,7 @@ function Editor({
         </div>
       </div>
 
-      <Headline scored={scored} count={ind.factors.length} />
+      <Headline scored={scored} count={ind.factors.length} confirming={!!confirming} />
 
       <div class="factors-row">
         <Input

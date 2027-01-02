@@ -276,6 +276,78 @@ describe('편집기: 모두 맞아요, 저장', () => {
     expect(screen.queryByRole('button', { name: '모두 맞아요, 저장' })).toBeNull();
   });
 
+  it('다 확인하고 저장한 개체를 다시 열면 확인할 인자가 있다고 하지 않는다(D505)', async () => {
+    await open('new');
+    await addText('스피드 3\n중거리 2');
+    expect(screen.getByText('확인할 인자가 2종 있어요')).toBeTruthy();
+    await click('모두 맞아요, 저장');
+    await waitFor(() => expect(path()).toMatch(/^\/factors\/f/));
+    const [saved] = await deps().individuals.list();
+    cleanup();
+    await open(saved!.id);
+    expect(screen.getByRole('checkbox', { name: '전체 목록 확인' })).toHaveProperty(
+      'checked',
+      true,
+    );
+    expect(screen.queryByText(/확인할 인자가/)).toBeNull();
+    // 목표가 없어 거리 인자가 맞는지는 아직 모른다
+    expect(screen.getByText('유효한지 미리 알 수 없는 인자가 1종 있어요')).toBeTruthy();
+  });
+
+  describe('목표가 있을 때의 제목(D505)', () => {
+    const title = () => screen.getByRole('heading', { level: 1 }).textContent;
+    const setGoal = async (profile: object | null) => {
+      const goal = (await import('@uma/feature-goal/selectors')) as unknown as Record<
+        'activeGoalProfile' | 'goalProfileStatus',
+        { value: unknown }
+      >;
+      goal.activeGoalProfile.value = profile;
+      goal.goalProfileStatus.value = profile ? 'ready' : 'none';
+    };
+    beforeEach(() =>
+      setGoal({
+        goal: { id: 'g', name: '', pace: '1', runnerCardId: null, target: { kind: 'custom' } },
+        race: {
+          ...{ ground: 1, distance: 1600, trackId: null, banned: [] },
+          ...{ competitionId: 'c', status: 'estimated' },
+        },
+        course: { distanceType: 'mile', trackName: null },
+        skills: [],
+        index: {},
+        balance: [],
+        statProfile: { weights: { speed: 1, stamina: 0, power: 0, guts: 0, wit: 0 } },
+      }),
+    );
+    afterEach(() => setGoal(null));
+
+    it('다 확인했으면 대회 조건이 예상이어도 할 일이 남았다고 하지 않는다', async () => {
+      const ind = await seed('가', { factors: [entry('r1', '스피드', 2, false)] });
+      await open(ind.id);
+      expect(title()).toMatch(/^목표 점수는 \d+점,\s*확인할 것이 남았어요$/);
+      await click('모두 맞아요, 저장');
+      await settle();
+      cleanup();
+      await open(ind.id);
+      expect(title()).toMatch(/^목표 점수는 \d+점,\s*판정은 달라질 수 있어요$/);
+      expect(screen.getByText('대회 조건이 아직 예상이에요')).toBeTruthy();
+    });
+
+    it('빈 줄이 남아 [확인할 인자]가 떠 있으면 제목도 확인할 것이 남았다고 한다', async () => {
+      await open('new');
+      await click('인자 추가');
+      await click('닫기');
+      await act(
+        async () => void fireEvent.click(screen.getByRole('checkbox', { name: '전체 목록 확인' })),
+      );
+      expect(screen.getByRole('checkbox', { name: '전체 목록 확인' })).toHaveProperty(
+        'checked',
+        true,
+      );
+      expect(button('확인할 인자 1개')).toBeTruthy();
+      expect(title()).toMatch(/확인할 것이 남았어요$/);
+    });
+  });
+
   it('별을 모르거나 엇갈린 줄이 있으면 저장하지 않고 그 줄을 연다', async () => {
     const ind = await seed('가', {
       factors: [
