@@ -2,7 +2,7 @@
  * 육성 화면의 스탯 아래에 적힌 상한(`/1850`) 읽기(T31 H1). 메인과 훈련 메뉴에 모두 있고, 상승 표시와 겹치지 않는다.
  * 글자 인식 엔진 없이 모양으로만 읽는다. 상한은 이벤트에서만 바뀌므로, 화면에 들어왔거나 턴이 바뀐 뒤 몇 번만 본다.
  */
-import { binarizeForOcr, readDigits, resampleRegion, type Rect } from '@uma/vision';
+import { binarizeForOcr, readDigits, resampleRegion, type FrameInfo, type Rect } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext } from '../registry.ts';
 import { covered, region } from './training-region.ts';
 import type { NumberValue } from './training-number.ts';
@@ -18,6 +18,27 @@ const CONFIRMED = 2;
 const MAX_TRIES = 6;
 /** 번갈아 쓰는 확대 높이. 같은 그림을 같은 방법으로 읽으면 늘 같은 답이라 확인이 되지 않는다 */
 const HEIGHTS = [48, 64] as const;
+
+/** 이 프레임의 스탯이 상한까지 얼마나 남았는지. 스탯과 상한을 모두 두 번 이상 같게 읽은 칸만 있고 나머지는 null */
+const rooms = new WeakMap<FrameInfo, readonly (number | null)[]>();
+/** HUD 인식기가 적고 그 뒤의 훈련 메뉴 인식기가 쓴다(D507) */
+export const noteRoom = (
+  { info }: AnalyzedFrame,
+  stats: readonly NumberValue[],
+  caps: readonly (number | null)[],
+) =>
+  rooms.set(
+    info,
+    caps.map((cap, i) => {
+      const { value, agree } = stats[i]!;
+      return cap !== null && value !== null && agree >= CONFIRMED && cap >= value
+        ? cap - value
+        : null;
+    }),
+  );
+/** 그 스탯(0~4)이 상한까지 남은 만큼. 모르면 null */
+export const roomOf = ({ info }: AnalyzedFrame, stat: number): number | null =>
+  rooms.get(info)?.[stat] ?? null;
 
 interface Cell {
   value: number | null;

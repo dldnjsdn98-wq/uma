@@ -653,11 +653,10 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         opts.result ? list : widened(list),
         columns,
       );
-      // 스크롤로 이은 목록이라도, 우리 창이 덮은 화면이면 정말 같은 목록인지 본다. 한 줄에 하나씩인 목록은 줄이 모두 비슷해
-      // 한 줄 밀려 이어질 수 있으므로 늘 본다
+      // 스크롤로 이은 목록이라도 정말 같은 목록인지 본다. 사람마다 줄의 모양과 간격이 같아, 여러 줄을 단숨에 넘기면 부모의 끝에
+      // 본인의 끝이 이어진다(D506). 한 줄에 하나씩인 목록도 한 줄 밀려 이어질 수 있다
       const followed = !opened && !frame.kindChanged && info.scroll?.ok;
-      const doubtful = opts.result || !!info.occlusions?.length;
-      if (followed && doubtful && info.scroll!.error > STILL)
+      if (followed && info.scroll!.error > STILL)
         if (await otherList(frame, ctx, list, cards)) newSegment(radius);
       const touched = new Map<string, FactorTrack>();
       const read: ReadCard[] = [];

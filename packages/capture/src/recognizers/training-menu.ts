@@ -11,6 +11,7 @@ import {
 } from '@uma/schema/capture';
 import { binarizeForOcr, readDigits, readGains, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import { roomOf } from './training-caps.ts';
 import {
   islandAreas,
   readIsland,
@@ -650,6 +651,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let last = '';
   let sent = '';
   let done = false;
+  /** 고른 훈련의 스탯이 상한까지 남은 만큼(HUD에서). 메뉴에 있는 동안 바뀌지 않아, 가려진 프레임은 앞의 것을 쓴다 */
+  let room: number | null = null;
   /** 바로 앞에 읽은 선택 칸과, 지금까지 확인한 것 */
   let extras: MenuExtras = {};
   let known: MenuExtras = {};
@@ -674,6 +677,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     last = '';
     sent = '';
     done = false;
+    room = null;
     extras = {};
     known = {};
     extraReads = 0;
@@ -798,7 +802,14 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       };
       await readExtras(frame, ctx, at);
       const own = read.gains[now]!;
-      const text = JSON.stringify(read);
+      room = roomOf(frame, now) ?? room;
+      /**
+       * 고른 훈련의 스탯이 상한까지 남은 만큼만 오르는지(D507). 상한에서 잘린 값이라 다른 스탯이 더 올라도 맞다. 상승량은 남은
+       * 상한을 넘지 않으므로, 덜 나타나 작게 읽힌 수는 이것과 같을 수 없다
+       */
+      const full = own !== null && own > 0 && own === room;
+      // 상한을 뒤늦게 읽었으면 비워 낸 것을 고쳐 낸다
+      const text = JSON.stringify([read, full]);
       const seen = JSON.stringify([read, shownZeros(total, cells.shown)]);
       same = seen === last ? same + 1 : 1;
       last = seen;
@@ -809,7 +820,7 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       }
       if (same < 2 || text === sent) return [];
       // 고른 훈련의 스탯이 오르지 않았으면 단추 자리가 다른 화면이거나 숫자가 아직 나타나지 않았다. `+0`이 떴으면 상한이다
-      const capped = own === 0 && cells.shown[now]!;
+      const capped = full || (own === 0 && cells.shown[now]!);
       if (own === 0 && !capped) return [];
       // 보통은 고른 훈련의 스탯이 가장 많이 오른다. 서포트 보너스로 뒤집혔는지 숫자가 덜 나타났는지 알 수 없으니,
       // 끝까지 그대로면 눌러 봤다는 것만 알리고 상승량은 비운다

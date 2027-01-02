@@ -39,6 +39,10 @@ const SHAPES: Record<string, [number, string]> = {
     0.711,
     '0259ab8520259effeb622affffffb46ffc67beb39fe2000410dfa1786100ffcdfffd30ffffdbffc2fff3007ee6dfc0003ef99fe1003ef75ffa33bfd309ffffff81017beec610',
   ],
+  '7': [
+    0.753,
+    '8dcddccdcaaffffffffc7eeeeffff7033339ff9000002dfb1000008ff3000003dfa0000006fe3000002bfe1000003ef80000006ff70000008ff3000000aff1000000aed00000',
+  ],
   '9': [
     0.693,
     '024888830027bfffd7314dffffff918ffb67dfe4bfe1004ff9cfd0000ffcaff4005ffe5fff99ffff07ffffddfd0016850afb0130001ff84ee612bfe33dffffff60029cfdb600',
@@ -207,7 +211,24 @@ const analyzer = () =>
     templates: async () => [],
   });
 type Gains = Partial<Record<number, string>>;
-async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power) {
+/**
+ * 파워 1711: 근성 `107`에서 1과 7을 옮겨 쓴다. 상한 1718까지 7 남는다(D507). 숫자는 폭 13px이고 x는 `power` 화면에서 쟀다
+ */
+function nearCap(img: RgbaImage, top: number, bottom: number) {
+  const [one, seven] = [421, 448];
+  const places = [
+    [307, one],
+    [320, seven],
+    [334, one],
+    [347, one],
+  ] as const;
+  for (const [to, from] of places)
+    for (let y = Math.round(top); y < bottom; y++) {
+      const s = (y * img.width + from) * 4;
+      img.data.copyWithin((y * img.width + to) * 4, s, s + 13 * 4);
+    }
+}
+async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power, near = false) {
   const from = await screen;
   const img = { ...from, data: new Uint8ClampedArray(from.data) };
   const { layout, area } = await analyzer().ingest(from, { profiles: loadScreenProfiles() });
@@ -222,6 +243,14 @@ async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power
   };
   row(main, s0.y - 0.033 * unit, 21.5, {});
   row(extra, s0.y - 0.09 * unit, 19, { palm });
+  if (near) nearCap(img, s0.y, s0.y + s0.height);
+  /** 상한이 적힌 줄 */
+  const caps: NormRect = [
+    s0.x / WIDTH,
+    (s0.y + s0.height * 1.15) / HEIGHT,
+    (5 * (s1.x - s0.x)) / WIDTH,
+    (s0.height * 0.7) / HEIGHT,
+  ];
   /** 추가 스킬 Pt의 자리 */
   const pill: NormRect = [
     (centre(5) - 30) / WIDTH,
@@ -229,7 +258,7 @@ async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power
     60 / WIDTH,
     (0.04 * unit) / HEIGHT,
   ];
-  return { img, pill };
+  return { img, pill, caps };
 }
 async function run(
   images: RgbaImage[],
@@ -336,6 +365,39 @@ describe('훈련 메뉴: 상한의 +0', () => {
     const z = zero.img;
     expect(await run([z, z, odd, odd, z, z], () => [zero.pill])).toEqual([
       { gains: [0, 6, 0, 0, 0], skillPt: 16 },
+    ]);
+  });
+});
+
+describe('훈련 메뉴: 상한 직전(D507)', () => {
+  const near = (main: Gains, extra: Gains = {}) => menu(main, extra, false, power, true);
+
+  it('고른 스탯이 남은 상한만큼만 오르면, 다른 스탯이 더 올라도 낸다', async () => {
+    const { img } = await near({ 1: '+6', 2: '+7', 5: '+16' }, { 1: '+5', 5: '+10' });
+    expect(await run(times(6, img))).toEqual([{ gains: [0, 11, 7, 0, 0], skillPt: 26 }]);
+  });
+
+  it('다른 칸이 몇 프레임마다 튀어 네 번 이어지지 않아도 낸다', async () => {
+    const a = (await near({ 1: '+11', 2: '+7', 5: '+56' })).img;
+    const b = (await near({ 1: '+11', 2: '+7', 5: '+5' })).img;
+    const got = await run([a, a, b, a, a, b, a, a, b, a, a, b]);
+    expect(got).toEqual([{ gains: [0, 11, 7, 0, 0], skillPt: 56 }]);
+  });
+
+  it('남은 상한과 다르게 읽혔거나 상한이 멀면 전처럼 비운다', async () => {
+    const blankRead = { gains: Array(5).fill(null), skillPt: 16 };
+    const gains = { 1: '+11', 2: '+6', 5: '+16' };
+    expect(await run(times(8, (await near(gains)).img))).toEqual([blankRead]);
+    const far = await menu({ ...gains, 2: '+7' });
+    expect(await run(times(8, far.img))).toEqual([blankRead]);
+  });
+
+  it('상한이 가려져 비웠어도 걷히면 고쳐 내고, 다시 가려도 되돌리지 않는다', async () => {
+    const { img, caps } = await near({ 1: '+11', 2: '+7', 5: '+16' });
+    const got = await run(times(20, img), (i) => (i < 8 || i >= 13 ? [caps] : []));
+    expect(got).toEqual([
+      { gains: Array(5).fill(null), skillPt: 16 },
+      { gains: [0, 11, 7, 0, 0], skillPt: 16 },
     ]);
   });
 });
