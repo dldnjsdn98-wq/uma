@@ -584,17 +584,13 @@ describe('보이고 숨는 때', () => {
       expect(cards()).toEqual([own]);
       readHud({ dateText: '클래식급 7월 전반' }, 2);
       expect(cards()).toEqual([own]);
+      // 한 장이라도 모르면 모두 보인다
+      S.editDeck({ supports: ['0', '1', '2', '3', '4', null] });
+      expect(cards()).toEqual([[undefined, expect.objectContaining({ length: 3 })]]);
+      S.editDeck({ supports: ['0', '1', '2', '3', '4', '5'] });
       const next = { left: 300, goal: 'ticket', done: false, raceGain: null };
       readHud({ dateText: '클래식급 7월 전반', islandMain: next }, 3);
       expect(cards()).toEqual([]);
-      // 한 장이라도 모르면 모두 보인다
-      readHud({ dateText: '클래식급 7월 전반' }, 4);
-      readHud({ dateText: '클래식급 6월 후반' }, 5);
-      S.editDeck({ supports: ['0', '1', '2', '3', '4', null] });
-      for (const [deck, choices] of cards()) {
-        expect(deck).toBeUndefined();
-        expect(choices).toHaveLength(2);
-      }
     } finally {
       list.value = null;
       data.catalog.value = null;
@@ -1548,12 +1544,53 @@ describe("'인식 진단'의 추천 줄", () => {
       latestTurn(S.state.value)!.turn,
     );
   const STAT_GAINS = { speed: [30, 0, 0, 0, 0], wit: [0, 0, 0, 0, 9] };
+  const isSettings = (l: string) => l.startsWith('UmaCapture advice settings ');
+  const dropSettings = () => lines.splice(0, lines.length, ...lines.filter((l) => !isSettings(l)));
+  const settingsLines = () => lines.filter(isSettings);
+
+  it('끈 종류와 레이스 자료의 수를 연결할 때와 바뀔 때만 남긴다(D502)', async () => {
+    const data = await import('../data.ts');
+    await A.setAdviceGroup('race', false);
+    expect(settingsLines()).toEqual([]);
+    try {
+      await diagnose(true);
+      const first = 'UmaCapture advice settings on=1 off=race races=0';
+      expect(settingsLines()).toEqual([first]);
+      // 추천이나 화면이 바뀌어도, 같은 것을 다시 꺼도 더 남기지 않는다
+      readHud({ energy: 30 });
+      await A.setAdviceGroup('race', false);
+      await S.settings.update((s) => ({ ...s, clickThrough: !s.clickThrough }));
+      expect(settingsLines()).toEqual([first]);
+      data.races.value = [{}, {}] as never;
+      await A.setAdviceGroup('events', false);
+      // 모르는 종류의 글은 적지 않는다
+      await S.settings.update((s) => ({ ...s, adviceOff: [...s.adviceOff!, '모르는 글'] }));
+      await A.setAdviceOn(false);
+      await A.setAdviceOn(true);
+      expect(settingsLines().slice(1)).toEqual([
+        'UmaCapture advice settings on=1 off=race races=2',
+        'UmaCapture advice settings on=1 off=race,events races=2',
+        'UmaCapture advice settings on=0 off=race,events races=2',
+        'UmaCapture advice settings on=1 off=race,events races=2',
+      ]);
+      // 연결이 없으면 남기지 않고, 다시 연결하면 설정이 그대로여도 한 번 남긴다
+      lines.length = 0;
+      S.stopLive();
+      await A.setAdviceGroup('events', true);
+      expect(settingsLines()).toEqual([]);
+      await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
+      expect(settingsLines()).toEqual(['UmaCapture advice settings on=1 off=race races=2']);
+    } finally {
+      data.races.value = [];
+    }
+  });
 
   it('꺼져 있으면 남기지 않고, 켜면 추천이 바뀔 때마다 한 번 남긴다', async () => {
     press('speed', 5);
     press('wit', 5);
     expect(lines).toEqual([]);
     await diagnose(true);
+    dropSettings();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^UmaCapture advice turn=31 pick=speed:fill,fail=0/);
     // 같은 추천이면 다시 남기지 않는다: 값만 바뀌거나, 이벤트 화면에 가렸다 돌아와도
@@ -1566,6 +1603,23 @@ describe("'인식 진단'의 추천 줄", () => {
     expect(lines).toHaveLength(2);
     // 한글이 없다: 이유의 글과 이름은 넣지 않는다
     for (const l of lines) expect(l).toMatch(/^UmaCapture [\x20-\x7e]+$/);
+  });
+  it('설정이 그대로여도 다시 연결하거나 진단을 껐다 켜면 한 번 더 남긴다(D502)', async () => {
+    const line = 'UmaCapture advice settings on=1 off=race races=0';
+    await A.setAdviceGroup('race', false);
+    await diagnose(true);
+    expect(settingsLines()).toEqual([line]);
+    const session = S.activeId.value;
+    S.stopLive();
+    expect(settingsLines()).toEqual([line]);
+    await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
+    // 같은 육성을 이어도 연결이 새것이면 남긴다
+    expect(S.activeId.value).toBe(session);
+    expect(settingsLines()).toEqual([line, line]);
+    await diagnose(false);
+    expect(settingsLines()).toHaveLength(2);
+    await diagnose(true);
+    expect(settingsLines()).toEqual([line, line, line]);
   });
   it('턴이 막 바뀌어 앞 턴의 훈련이 남아 있는 사이에는 남기지 않는다', async () => {
     press('speed', 5);

@@ -25,7 +25,7 @@ import { activeGuideTargets, scenarioGimmicks } from '@uma/feature-guides/select
 import { liveFound } from '@uma/feature-import/selectors';
 import type { OverlayState } from '@uma/platform';
 import { getPlatform, intents } from '@uma/runtime';
-import { choiceDiag, planDiag } from './advice/advice-diag.ts';
+import { choiceDiag, planDiag, settingsDiag } from './advice/advice-diag.ts';
 import {
   adviceInput,
   adviceNow,
@@ -261,15 +261,27 @@ const choiceLine = computed(() => {
   const id = state.value.current?.eventId;
   return outcome && id ? choiceDiag(id, outcome) : null;
 });
-/** 줄이 바뀔 때마다 한 번 남긴다. 가려졌다 같은 추천이 돌아오면 다시 남기지 않는다. 진단을 끄면 계산도 하지 않는다 */
-export function logChanges(line: { readonly value: string | null }): () => void {
+/** 추천의 설정과 자료의 진단 줄(D502). 연결이 없으면 추천도 없으니 null */
+const settingsLine = computed(() =>
+  live.value
+    ? settingsDiag({ on: adviceOn.value, off: adviceOff.value, races: races.value.length })
+    : null,
+);
+/**
+ * 줄이 바뀔 때마다 한 번 남긴다. 가려졌다 같은 추천이 돌아오면 다시 남기지 않는다. 진단을 끄면 계산도 하지 않는다
+ * @param scope 이것이 바뀌면 같은 줄도 다시 남긴다. 기본은 육성마다
+ */
+export function logChanges(
+  line: { readonly value: string | null },
+  scope: () => string | null | undefined = () => activeId.value,
+): () => void {
   let last: string | null = null;
   return effect(() => {
     if (!diagOn.value) {
       last = null;
       return;
     }
-    const now = line.value && `${activeId.value} ${line.value}`;
+    const now = line.value && `${scope()} ${line.value}`;
     if (!now || now === last) return;
     last = now;
     debugLog(line.value!);
@@ -294,7 +306,11 @@ export function wireOverlay(): (() => void) | undefined {
     // 닫혀 있으면 만들지도 않는다(D445)
     if (overlayState.value.open) overlay.publish('training', snapshot.value);
   });
-  const offLogs = [planLine, choiceLine].map(logChanges);
+  const offLogs = [
+    logChanges(settingsLine, () => live.value?.conn),
+    logChanges(planLine),
+    logChanges(choiceLine),
+  ];
   return () => {
     off();
     offActions();
