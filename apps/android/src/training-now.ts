@@ -11,6 +11,8 @@ const TRAINING: ReadonlySet<LiveScreen> = new Set<LiveScreen>([
   'training-hint',
   'training-skills',
   'training-start',
+  // 육성의 마지막 화면. 결과 인자 등록은 육성 패널이 권한다(D504)
+  'factor-result',
 ]);
 /** 육성이 아닌 것이 분명한 화면. 서포트 상세와 스킬 구입은 육성 중에도 열려 여기에 없다 */
 const ELSEWHERE: ReadonlySet<LiveScreen> = new Set<LiveScreen>([

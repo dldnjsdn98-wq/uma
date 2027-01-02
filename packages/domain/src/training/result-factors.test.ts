@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { entryFromRecognition } from './events.ts';
+import { replay } from './replay.ts';
 import { resultFactors, type ResultFactor } from './result-factors.ts';
 import type { TrainingEntry } from './session-types.ts';
 
 type Row = [name: string | null, stars: 1 | 2 | 3, color?: 'blue' | 'red' | 'green'];
+/** 육성 끝 `인자획득` 화면에서 읽은 줄 */
+const result = (...rows: Row[]) => ({ rows });
 const OWN: Row[] = [
   ['스태미나', 3, 'blue'],
   ['마일', 2, 'red'],
@@ -24,7 +28,7 @@ const GRAND: Row[] = [
 ];
 
 /** 스크롤 한 번씩 읽은 줄 → 기록과 상태의 인자 */
-function read(...parts: (Row[] | 'hud')[]) {
+function read(...parts: (Row[] | { rows: Row[] } | 'hud')[]) {
   const log: TrainingEntry[] = [];
   const factors: ResultFactor[] = [];
   parts.forEach((p, s) => {
@@ -32,9 +36,13 @@ function read(...parts: (Row[] | 'hud')[]) {
       log.push({ key: `h${s}`, seq: log.length + 1, at: 0, kind: 'hud' } as TrainingEntry);
       return;
     }
-    p.forEach(([name, stars, color = 'white'], i) => {
+    const own = !Array.isArray(p);
+    (own ? p.rows : p).forEach(([name, stars, color = 'white'], i) => {
       const key = `c1:factor:factor:s${s}:${i}`;
-      factors.push({ key, name, stars, color, conflict: false } as ResultFactor);
+      factors.push({
+        ...({ key, name, stars, color, conflict: false } as ResultFactor),
+        ...(own && { own }),
+      });
       log.push({ key, seq: log.length + 1, at: 0, kind: 'factor' } as unknown as TrainingEntry);
     });
   });
@@ -97,6 +105,60 @@ describe('결과 인자를 사람마다 나누기', () => {
   it('청·적이 같아도 녹이 다르면 다른 사람이다', () => {
     const other: Row[] = [OWN[0]!, OWN[1]!, ['Never Say Never', 2, 'green'], ['집중력', 2]];
     expect(read([...OWN, ...other]).people).toEqual([names(OWN)]);
+  });
+
+  it('첫 줄의 적인자가 청인자보다 먼저 읽혀도 한 사람이다(D504)', () => {
+    const flip = ([blue, red, green, white, ...rest]: Row[]) => [
+      red!,
+      blue!,
+      white!,
+      green!,
+      ...rest,
+    ];
+    const people = (...parts: Parameters<typeof read>) =>
+      read(...parts).people.map((g) => [...g].sort());
+    expect(people([...flip(OWN), ...flip(PARENT)])).toEqual([names(OWN).sort()]);
+    expect(people([...OWN, ...flip(PARENT)])).toEqual([names(OWN).sort()]);
+    expect(people([...flip(OWN), ...PARENT])).toEqual([names(OWN).sort()]);
+  });
+
+  it('인자획득 화면의 줄은 읽은 순서와 상관없이 모두 본인의 것이다(D504)', () => {
+    const [blue, red, green, ...whites] = OWN;
+    // 패널이 첫 줄을 덮어 나중에 읽었다
+    expect(read('hud', result(...whites, green!, red!, blue!))).toEqual({
+      people: [[...names(whites), green![0], red![0], blue![0]]],
+      dropped: 0,
+    });
+    // 이어서 본 계승 상세의 본인과 합치고 부모는 뺀다
+    expect(read('hud', result(...OWN), [...OWN, ['터다지기', 1], ...PARENT]).people).toEqual([
+      [...names(OWN), '터다지기'],
+    ]);
+  });
+
+  it('인자를 재획득해 목록이 바뀌었으면 섞지 않는다(D504)', () => {
+    const again: Row[] = [['지능', 1, 'blue'], OWN[1]!, OWN[2]!, ['집중력', 2]];
+    expect(read(result(...OWN), result(...again)).people).toEqual([names(OWN), names(again)]);
+  });
+
+  it('인식 사건의 본인 표시가 기록과 상태까지 간다(D504)', () => {
+    const event = {
+      type: 'factor' as const,
+      at: 1,
+      key: 'result:s1:0',
+      name: '지능',
+      stars: 1 as const,
+      color: 'blue' as const,
+      votes: { name: 1, stars: 1, total: 1 },
+      conflict: false,
+      raw: [],
+    };
+    const factorsOf = (e: Parameters<typeof entryFromRecognition>[0]) => {
+      const { key, body } = entryFromRecognition(e)!;
+      return replay([{ key, at: 1, seq: 1, ...body } as TrainingEntry]).factors;
+    };
+    const owner = { id: 'result', role: 'self', cardId: null, row: 0, column: 0 } as const;
+    expect(factorsOf({ ...event, owner })[0]).toMatchObject({ name: '지능', own: true });
+    expect(factorsOf(event)[0]).not.toHaveProperty('own');
   });
 
   it('청인자를 못 알아봐도 적인자가 또 나오면 나눈다', () => {

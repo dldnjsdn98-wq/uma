@@ -51,11 +51,14 @@ function blocksOf(list: readonly ResultFactor[]): Block[] {
     const seg = segmentOf(f.key);
     const first = seg !== segment;
     segment = seg;
-    // 청인자는 늘 새 사람의 첫 줄이다. 적·녹은 이미 있는 색이 또 나왔을 때만
+    // 청인자는 늘 새 사람의 첫 줄이다. 적·녹은 이미 있는 색이 또 나왔을 때만. 첫 줄의 두 칸은 높이가 1px만 달라도 적인자가
+    // 먼저 읽히므로, 바로 앞에 적인자 하나뿐이면 같은 사람이다(D504). 인자획득 화면에는 본인뿐이라 나누지 않는다
+    const beside = last?.rows.length === 1 && last.rows[0]!.color === 'red';
     const next =
+      !f.own &&
       isHead(f) &&
       !!last?.rows.length &&
-      (f.color === 'blue' || last.rows.some((x) => x.color === f.color));
+      (f.color === 'blue' ? !beside : last.rows.some((x) => x.color === f.color));
     if (!last || first || next) out.push({ rows: [f], first, headed: isHead(f) });
     else {
       last.rows.push(f);

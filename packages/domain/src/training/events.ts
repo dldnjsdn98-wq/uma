@@ -89,6 +89,7 @@ export function entryFromRecognition(
           stars: e.stars,
           color: e.color,
           conflict: e.conflict,
+          ...(e.owner?.role === 'self' && { own: true as const }),
         },
       };
     default:

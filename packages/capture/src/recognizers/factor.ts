@@ -236,6 +236,14 @@ export interface ReadNameOptions {
   english?: boolean;
 }
 
+/** 한 줄에 하나씩인 목록(재획득, 인자획득)의 줄 간격(카드 폭 비율) */
+export const ROW_PITCH = 120 / 984;
+/** 그 목록의 이름 읽기. 한글 글자 인식은 끝의 ○를 낱자 ㅇ으로 읽는다. 인자 이름은 ㅇ으로 끝나지 않는다 */
+export const ROW_NAME_READ: ReadNameOptions = {
+  clean: (raw) => raw.replace(/ㅇ[.\s]*$/, '○'),
+  english: true,
+};
+
 /**
  * 카드 이름을 차례로 읽어 이름 표를 더한다(사전이 있으면 사전 이름으로 보정).
  * 읽기가 끝난 것만 횟수로 센다: 글자 인식 준비가 잠시 실패해도 되살아나면 다시 읽는다(D79). 한 카드의 실패가 나머지
@@ -549,11 +557,17 @@ function createPeopleReader() {
 export interface FactorRecognizerOptions {
   /** 본인·부모·조부모를 나눈다(가져오기). 초상 대조가 필요해 비싸다 */
   people?: boolean;
+  /** 육성 끝의 `인자획득` 화면을 읽는다: 한 줄에 하나씩이고 모두 본인의 인자다(D504) */
+  result?: boolean;
 }
+
+/** 육성 끝의 `인자획득` 화면. 인자 상세와 함께 등록하므로 key의 앞부분이 다르다 */
+export const factorResultRecognizer = (): ScreenRecognizer => factorRecognizer({ result: true });
 
 export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenRecognizer {
   const people = opts.people ? createPeopleReader() : null;
-  let tracker: Tracker<FactorTrack> = createTracker<FactorTrack>(1, 'factor:');
+  const id = opts.result ? 'factor-result' : 'factor';
+  let tracker: Tracker<FactorTrack> = createTracker<FactorTrack>(1, `${id}:`);
   let segment = 0;
   let offset = 0;
   /** 이번 연결에서 인자를 하나라도 읽었는지 */
@@ -564,7 +578,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
   const newSegment = (radius: number) => {
     segment++;
     offset = 0;
-    const mine = createTracker<FactorTrack>(radius, `factor:s${segment}:`);
+    const mine = createTracker<FactorTrack>(radius, `${id}:s${segment}:`);
     tracker = mine;
     people?.open(segment, () => mine.all());
   };
@@ -611,8 +625,8 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
   };
 
   return {
-    id: 'factor',
-    kinds: ['factor-detail'],
+    id,
+    kinds: [opts.result ? 'factor-result' : 'factor-detail'],
     async recognize(frame, ctx: RecognizerContext) {
       const { info } = frame;
       const list = info.list;
@@ -624,17 +638,26 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         dict = dictSource ? createNameDictionary(dictSource) : null;
       }
       // 줄 간격(열 폭의 약 0.3)보다 충분히 작게: 이웃 줄 카드와 섞이지 않게
-      const radius = Math.max(8, (list.width / columns) * 0.12);
+      const radius = Math.max(
+        8,
+        opts.result ? list.width * ROW_PITCH * 0.4 : (list.width / columns) * 0.12,
+      );
       // 사람을 나누면 끊긴 구간도 이어 보거나 따로 묻는다: 다른 개체인지 알리지 않는다
       const opened = (await people?.changed(frame, ctx, list)) ?? false;
       if (opened) newSegment(radius);
       else if (followScroll(frame, radius) && !people)
         out.push({ type: 'individual-change', at: frame.at });
 
-      const cards = await ctx.analyzer.factorCards(info.id, widened(list), columns);
-      // 스크롤로 이은 목록이라도, 우리 창이 덮은 화면이면 정말 같은 목록인지 본다
+      const cards = await ctx.analyzer.factorCards(
+        info.id,
+        opts.result ? list : widened(list),
+        columns,
+      );
+      // 스크롤로 이은 목록이라도, 우리 창이 덮은 화면이면 정말 같은 목록인지 본다. 한 줄에 하나씩인 목록은 줄이 모두 비슷해
+      // 한 줄 밀려 이어질 수 있으므로 늘 본다
       const followed = !opened && !frame.kindChanged && info.scroll?.ok;
-      if (followed && info.occlusions?.length && info.scroll!.error > STILL)
+      const doubtful = opts.result || !!info.occlusions?.length;
+      if (followed && doubtful && info.scroll!.error > STILL)
         if (await otherList(frame, ctx, list, cards)) newSegment(radius);
       const touched = new Map<string, FactorTrack>();
       const read: ReadCard[] = [];
@@ -655,7 +678,18 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         touched.set(track.key, t);
         if (ctx.ocr && !hidden.name && needsOcr(t)) ocrQueue.push({ card, track: t });
       }
-      await readNames(ocrQueue, info.id, ctx, dict);
+      await readNames(ocrQueue, info.id, ctx, dict, opts.result ? ROW_NAME_READ : {});
+      if (opts.result) {
+        const top = Math.min(...tracker.all().map((t) => t.y));
+        for (const { cell } of read)
+          cell.data.owner = {
+            id: 'result',
+            role: 'self',
+            cardId: null,
+            row: Math.round((cell.y - top) / (list.width * ROW_PITCH)),
+            column: 0,
+          };
+      }
       const emit = (key: string, t: FactorTrack) => {
         const e: FactorEvent = { ...toEvent(key, t, frame.at), ...(t.owner && { owner: t.owner }) };
         const sig = signature(e);

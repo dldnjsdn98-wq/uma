@@ -20,6 +20,7 @@ import {
 } from '@uma/domain/training';
 import type { Race, TrainingScenario } from '@uma/schema/data';
 import { buildSkillIndex, type SkillIndex } from '@uma/domain/skills';
+import { factorNamesOf } from '@uma/capture';
 import { DATA_BASE } from '@uma/runtime';
 import { skillBonusData } from './skill-bonus-data.ts';
 
@@ -34,7 +35,7 @@ export const scenarios = signal<readonly TrainingScenario[]>([]);
 export const races = signal<readonly Race[]>([]);
 /** 스킬 계열(상위·하위 단계): 힌트 표 필요 Pt를 구입장(T13)과 같은 규칙으로 계산할 때 쓴다 */
 export const tiers = signal<SkillIndex | null>(null);
-/** 스킬 이름 목록(결과 인자 OCR 보정에도 쓴다) */
+/** 결과 인자의 이름을 맞춰 볼 사전: 스킬에 청·적·특수·시나리오·레이스 인자를 더한 것(D504) */
 export const skillNames = signal<string[]>([]);
 
 /** 못 불러온 자료(화면에 알리고 `retryLoad`로 다시 읽는다) */
@@ -66,8 +67,15 @@ export function loadBase(): Promise<void> {
     dataClient()
       .load('supportSkillBonus')
       .catch(() => null),
+    // 못 읽으면 특수·시나리오·레이스 인자의 이름만 모른다
+    dataClient()
+      .load('factorCatalog')
+      .catch(() => null),
+    dataClient()
+      .load('factorDetails')
+      .catch(() => null),
   ])
-    .then(([view, index, scenarioFile, details, raceFile, bonusFile]) => {
+    .then(([view, index, scenarioFile, details, raceFile, bonusFile, factorFile, effects]) => {
       if (raceFile) races.value = raceFile.items.filter((r) => r.schedule.length);
       if (scenarioFile) scenarios.value = scenarioFile.items;
       catalog.value = view;
@@ -84,7 +92,11 @@ export function loadBase(): Promise<void> {
       skills.value = buildSkillDictionary(
         index.items.map((s) => ({ id: s.id, name: s.name, cost: s.cost })),
       );
-      skillNames.value = index.items.filter((s) => s.localized).map((s) => s.name);
+      skillNames.value = factorNamesOf(
+        index.items.filter((s) => s.localized),
+        { items: factorFile?.items ?? [], raceNames: factorFile?.raceNames ?? [] },
+        effects?.items,
+      );
       // 시나리오만 못 읽어도 알린다(덱 설정의 선택지가 빈다)
       setFailed({ base: !scenarioFile });
     })

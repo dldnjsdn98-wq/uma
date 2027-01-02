@@ -18,10 +18,12 @@ export const SCREEN_KINDS = [
   'support-list',
   /** 서포트 카드 상세(CAP-04 교차 확인) */
   'support-detail',
-  /** 계승(인자) 상세·육성 결과 인자 목록(CAP-05) */
+  /** 계승(인자) 상세(CAP-05) */
   'factor-detail',
   /** 재획득 `인자선택` 화면(회차마다 한 줄 목록, FAC-11) */
   'factor-reroll',
+  /** 육성 끝의 `인자획득` 화면(본인의 결과 인자, 한 줄 목록, D504) */
+  'factor-result',
   /** 스킬 구입 화면(판별만, 처리는 T13 SPB-02) */
   'skill-purchase',
   /** 육성 HUD(시기·남은 턴·스탯·스킬 Pt·의욕·체력, TRN-02) — T15 */
@@ -355,7 +357,7 @@ export type RecognitionEvent =
       /** 읽은 원문(최다 순) */
       raw: string[];
       thumb?: RgbaPixels;
-      /** 누구의 인자인지(인자 상세). 목록을 더 보면 바뀔 수 있어, 바뀌면 같은 key로 다시 온다 */
+      /** 누구의 인자인지(인자 상세. 인자획득 화면은 늘 self). 목록을 더 보면 바뀔 수 있어, 바뀌면 같은 key로 다시 온다 */
       owner?: FactorOwner;
     }
   | {
