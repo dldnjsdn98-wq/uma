@@ -335,9 +335,9 @@ describe('개체 판정', () => {
     expect(empty.reasons.map((r) => r.code)).toContain('empty');
   });
   it('사용자가 확인할 인자와, 확인했지만 유효한지 알 수 없는 인자를 나눠 적는다(D505)', () => {
-    const say = (factors: FactorEntry[], over: Partial<typeof criteria> = {}) =>
+    const say = (factors: FactorEntry[], over: Partial<typeof criteria> = {}, complete = true) =>
       evaluateIndividual(
-        { id: 'a', name: 'A', complete: true, factors },
+        { id: 'a', name: 'A', complete, factors },
         { catalog, ctx, criteria: { ...criteria, minSkills: 0, ...over } },
       );
     // 이름과 별을 모두 확인했다: 발동 조건(직선 주파)과 효과(잔디 유전자)를 모를 뿐이다
@@ -359,14 +359,35 @@ describe('개체 판정', () => {
       '확인할 인자가 4종 있어요. 유효한지 미리 알 수 없는 인자도 2종 있어요',
     ]);
     // 최소 유효 스킬의 덧붙임도 같은 기준이다
-    const min = (factors: FactorEntry[]) =>
-      describeReason(say(factors, { minSkills: 1 }).reasons[0]!);
+    const min = (factors: FactorEntry[], complete = true) =>
+      describeReason(say(factors, { minSkills: 1 }, complete).reasons[0]!);
     expect(min(settled)).toBe(
       '유효 스킬 0종, 기준은 1종이에요. 유효한지 미리 알 수 없는 인자가 있어요',
     );
     expect(min([f('직선 주파', 2, { reviewed: false })])).toBe(
       '유효 스킬 0종, 기준은 1종이에요. 확인할 인자가 있어요',
     );
+    // 줄은 다 확인했고 전체 목록만 확인 전이면, 없는 '확인할 인자'를 찾게 하지 않는다
+    expect(min([f('스피드', 3)], false)).toBe(
+      '유효 스킬 0종, 기준은 1종이에요. 빠진 인자가 있을 수 있어요',
+    );
+  });
+  it('적인자로 잘못 분류한 스킬은 확인했어도 고칠 인자로 센다. 판정과 사유는 그대로다(D505)', () => {
+    const e = evaluateIndividual(
+      {
+        id: 'a',
+        name: 'A',
+        complete: true,
+        factors: [f('직선 주파', 2, { category: 'aptitude' })],
+      },
+      { catalog, ctx, criteria: { ...criteria, minSkills: 0 } },
+    );
+    expect(e.rows[0]).toMatchObject({
+      status: 'pending',
+      reason: { code: 'skill' },
+      courseFit: { reason: { code: 'aptitude-name' } },
+    });
+    expect(e.reasons.map(describeReason)).toEqual(['확인할 인자가 1종 있어요']);
   });
   it('최소 스킬 미달·조건 인자', () => {
     const e = evaluateIndividual(

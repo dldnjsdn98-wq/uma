@@ -85,10 +85,18 @@ export function describeRowReason(r: FactorRowReason): string {
 
 const UNKNOWN_FIT = '유효한지 미리 알 수 없는 인자';
 
+/** 최소 종 수를 아직 채울 수도 있는 까닭. 사용자가 할 일을 먼저 말한다 */
+const minPending = (r: Extract<FactorReason, { code: 'min' }>): string =>
+  r.toConfirm
+    ? '확인할 인자가 있어요'
+    : r.incomplete
+      ? '빠진 인자가 있을 수 있어요'
+      : `${UNKNOWN_FIT}가 있어요`;
+
 export function describeReason(r: FactorReason): string {
   switch (r.code) {
     case 'min':
-      return `${r.kind === 'skills' ? '유효 스킬' : '확인한 히든'} ${r.actual}종, 기준은 ${r.min}종이에요${r.pending ? `. ${r.toConfirm ? '확인할 인자' : UNKNOWN_FIT}가 있어요` : ''}`;
+      return `${r.kind === 'skills' ? '유효 스킬' : '확인한 히든'} ${r.actual}종, 기준은 ${r.min}종이에요${r.pending ? `. ${minPending(r)}` : ''}`;
     case 'required-missing':
       return `조건 인자 ${r.name} ${r.stars}★ 이상이 없어요`;
     case 'required-unreviewed':

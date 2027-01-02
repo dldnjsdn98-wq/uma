@@ -99,8 +99,10 @@ export type FactorReason =
       actual: number;
       min: number;
       pending: boolean;
-      /** 사용자가 확인하면 채울 수도 있는지. pending인데 아니면 유효한지 알 수 없는 인자만 남았다 */
+      /** 채울 수도 있는 줄 가운데 사용자가 확인하거나 고쳐야 하는 것이 있는지 */
       toConfirm: boolean;
+      /** 전체 목록을 아직 확인하지 않아 빠진 인자가 있을 수 있는지 */
+      incomplete: boolean;
     }
   | { code: 'required-missing'; name: string; stars: number }
   | { code: 'required-unreviewed'; name: string }
@@ -239,7 +241,10 @@ const TO_CONFIRM: readonly FactorRowReason['code'][] = [
   'aptitude-name',
 ];
 const needsConfirm = (r: ClassifiedFactor) =>
-  r.status === 'pending' && TO_CONFIRM.includes(r.reason.code);
+  r.status === 'pending' &&
+  (TO_CONFIRM.includes(r.reason.code) ||
+    // 적인자로 잘못 분류한 스킬은 행의 사유가 스킬 조건이라 적성 이름 문제가 가려진다
+    r.courseFit?.reason.code === 'aptitude-name');
 
 /** 행 판정. 확인(이름·별)되고 충돌이 없을 때만 판정한다 */
 function judgeRow(
@@ -327,10 +332,10 @@ function checkMinimums(
     if (actual >= min) continue;
     const candidates = rows.filter(possible);
     const pending = actual + candidates.length >= min || !complete;
-    const toConfirm = pending && (!complete || candidates.some(needsConfirm));
+    const toConfirm = candidates.some(needsConfirm);
     out.push({
       outcome: pending ? 'pending' : 'fail',
-      reason: { code: 'min', kind, actual, min, pending, toConfirm },
+      reason: { code: 'min', kind, actual, min, pending, toConfirm, incomplete: !complete },
     });
   }
   return out;
