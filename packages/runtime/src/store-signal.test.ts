@@ -318,7 +318,7 @@ describe('persistedPair', () => {
   it('저장하지 못하면 둘 다 저장된 값으로 돌아간다', async () => {
     const { store } = await open();
     await store.set({ mode: 'a', size: 1, note: '처음' });
-    vi.spyOn(backend, 'replaceMany').mockRejectedValueOnce(new Error('가득 참'));
+    vi.spyOn(backend, 'updateMany').mockRejectedValueOnce(new Error('가득 참'));
     await expect(store.update((s) => ({ ...s, size: 9, note: '나중' }))).rejects.toThrow('가득 참');
     expect(store.value.value).toEqual({ mode: 'a', size: 1, note: '처음' });
     await store.reload();

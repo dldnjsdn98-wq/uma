@@ -1,6 +1,6 @@
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
 import { budgetPlan } from '@uma/feature-skill-budget/selectors';
-import { hintRows, latestTurn, type HintRow } from '@uma/domain/training';
+import { hintRows, latestTurn, learnedSkills, type HintRow } from '@uma/domain/training';
 import type { GoalProfile } from '@uma/schema/goal';
 import {
   Badge,
@@ -214,11 +214,14 @@ function SendToBudget() {
 function BudgetPlanPanel() {
   const plan = budgetPlan.value;
   if (!plan || plan.runId !== activeId.value || (!plan.picks.length && !plan.error)) return null;
-  // 받은 뒤로 Pt가 바뀌었거나 스킬을 샀으면 추천과 남는 Pt는 앞의 것이다. 직접 적은 Pt는 육성과 견주지 않는다
+  // 받은 뒤로 Pt가 바뀌었거나 스킬을 샀으면 추천과 남는 Pt는 앞의 것이다.
+  // 직접 적은 Pt는 육성의 Pt와 견주지 않고, 추천한 것을 이미 배웠는지로 안다
+  const learned = learnedSkills(state.value, tiers.value);
   const old =
-    plan.pointsState !== 'manual' &&
-    plan.points != null &&
-    (ptSpent.value || plan.points !== latestTurn(state.value)?.skillPt);
+    plan.picks.some((p) => learned.has(p.skillId)) ||
+    (plan.points != null &&
+      (ptSpent.value ||
+        (plan.pointsState !== 'manual' && plan.points !== latestTurn(state.value)?.skillPt)));
   return (
     <Panel>
       <div class="training-bar">

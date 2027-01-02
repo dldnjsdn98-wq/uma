@@ -1,5 +1,12 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { assertEntryKeys, type Entry, type MigrateResult, type StorageBackend } from './backend.ts';
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
+import {
+  assertEntryKeys,
+  type Entry,
+  type MigrateResult,
+  type StorageBackend,
+  type StoreContent,
+  type StoreReplacement,
+} from './backend.ts';
 
 /**
  * IndexedDB 구현. DB 구조는 고정이다(object store 2개).
@@ -31,6 +38,38 @@ function abort(tx: { abort(): void; done: Promise<void> }): void {
   }
 }
 
+type Tx<M extends IDBTransactionMode> = IDBPTransaction<UmaDB, ['records', 'meta'], M>;
+
+/** 여러 store의 지금 내용을 그 트랜잭션에서 읽는다 */
+function readIn<M extends IDBTransactionMode>(
+  tx: Tx<M>,
+  stores: readonly string[],
+): Promise<StoreContent[]> {
+  const records = tx.objectStore('records');
+  const meta = tx.objectStore('meta');
+  return Promise.all(
+    stores.map(async (store) => {
+      const [keys, values, saved] = await Promise.all([
+        records.getAllKeys(rangeOf(store)),
+        records.getAll(rangeOf(store)),
+        meta.get(store),
+      ]);
+      const entries = keys.map(([, key], i): Entry => [key, values[i]]);
+      return { store, entries, version: saved?.version };
+    }),
+  );
+}
+
+/** 여러 store의 내용을 그 트랜잭션에서 바꾼다. 키는 먼저 검사해 둔다 */
+function writeIn(tx: Tx<'readwrite'>, items: readonly StoreReplacement[]): void {
+  const records = tx.objectStore('records');
+  for (const { store, entries, version } of items) {
+    quiet(records.delete(rangeOf(store)));
+    for (const [k, v] of entries) quiet(records.put(v, [store, k]));
+    quiet(tx.objectStore('meta').put({ version }, store));
+  }
+}
+
 export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<StorageBackend> {
   const db: IDBPDatabase<UmaDB> = await openDB<UmaDB>(dbName, 1, {
     upgrade(d) {
@@ -44,12 +83,7 @@ export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<Storag
     for (const { store, entries } of items) assertEntryKeys(store, entries);
     const tx = db.transaction(['records', 'meta'], 'readwrite');
     try {
-      const records = tx.objectStore('records');
-      for (const { store, entries, version } of items) {
-        quiet(records.delete(rangeOf(store)));
-        for (const [k, v] of entries) quiet(records.put(v, [store, k]));
-        quiet(tx.objectStore('meta').put({ version }, store));
-      }
+      writeIn(tx, items);
     } catch (e) {
       // put이 동기 예외(복제할 수 없는 값 등)를 던지면 앞선 삭제·쓰기까지 모두 되돌린다
       abort(tx);
@@ -79,28 +113,25 @@ export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<Storag
     },
     async readMany(stores) {
       const tx = db.transaction(['records', 'meta']);
-      const records = tx.objectStore('records');
-      const meta = tx.objectStore('meta');
-      const [out] = await Promise.all([
-        Promise.all(
-          stores.map(async (store) => {
-            const [keys, values, saved] = await Promise.all([
-              records.getAllKeys(rangeOf(store)),
-              records.getAll(rangeOf(store)),
-              meta.get(store),
-            ]);
-            const entries = keys.map(([, key], i): Entry => [key, values[i]]);
-            return { store, entries, version: saved?.version };
-          }),
-        ),
-        tx.done,
-      ]);
+      const [out] = await Promise.all([readIn(tx, stores), tx.done]);
       return out;
     },
     async replaceAll(store, entries, version) {
       await replaceMany([{ store, entries, version }]);
     },
     replaceMany,
+    async updateMany(stores, change) {
+      const tx = db.transaction(['records', 'meta'], 'readwrite');
+      try {
+        const items = change(await readIn(tx, stores));
+        for (const { store, entries } of items) assertEntryKeys(store, entries);
+        writeIn(tx, items);
+      } catch (e) {
+        abort(tx);
+        throw e;
+      }
+      await tx.done;
+    },
     async getVersion(store) {
       return (await db.get('meta', store))?.version;
     },

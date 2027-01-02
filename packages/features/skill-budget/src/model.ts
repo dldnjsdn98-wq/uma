@@ -333,12 +333,22 @@ export function applyImport(
     }
   }
   rows = rows.slice(0, 2000);
+  const sent =
+    payload.points != null && Number.isFinite(payload.points) ? clampPt(payload.points) : null;
   // 새 육성으로 비우는데 Pt가 없으면 앞 육성의 Pt도 남기지 않는다
-  const kept = payload.mode === 'replace' ? 0 : state.points;
-  const points =
-    payload.points != null && Number.isFinite(payload.points) ? clampPt(payload.points) : kept;
+  const points = sent ?? (payload.mode === 'replace' ? 0 : state.points);
+  // 이어진 육성의 Pt는 link의 것으로 계산한다. 스냅숏 없이 받았으면 언제 읽은 값인지는 모른다
+  const link: BudgetState['link'] =
+    state.link && sent != null && sent !== state.link.points
+      ? { ...state.link, points: sent, ptState: 'confirmed', turn: null, observedAt: null }
+      : state.link;
   return {
-    state: { ...state, rows, points: state.pointsLocked ? state.points : points },
+    state: {
+      ...state,
+      rows,
+      points: state.pointsLocked ? state.points : points,
+      ...(link ? { link } : {}),
+    },
     result: { added, updated, unknown },
   };
 }

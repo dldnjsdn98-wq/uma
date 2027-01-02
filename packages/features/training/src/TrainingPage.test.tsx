@@ -825,6 +825,17 @@ describe('육성 도우미 화면', () => {
     expect(screen.getByText(m.hints.planOld)).toBeTruthy();
     // 이미 산 스킬이 살 것으로 남아 보이지 않는다(2차 검수)
     expect(screen.queryByText('외장 탱크 126')).toBeNull();
+    // 직접 적은 Pt로 받은 추천도 같고, Pt를 다시 읽은 뒤에도 산 것은 권하지 않는다(3차 검수)
+    plan.value = { ...(plan.value as object), pointsState: 'manual', points: 700 };
+    await waitFor(() => expect(screen.getByText(m.hints.planOld)).toBeTruthy());
+    expect(screen.queryByText('외장 탱크 126')).toBeNull();
+    S.append(hud('클래식급 4월 후반', [1320, 210, 250, 150, 225], 1214), 'b0');
+    await waitFor(() => expect(S.ptSpent.value).toBe(false));
+    expect(screen.queryByText('외장 탱크 126')).toBeNull();
+    // 산 것을 뺀 추천이면 보인다
+    const picks = [{ skillId: '1', name: '다른 스킬', cost: 100, why: 'value' }];
+    plan.value = { ...(plan.value as object), picks };
+    await waitFor(() => expect(screen.getByText('다른 스킬 100')).toBeTruthy());
     // 다른 육성: 힌트는 없고 Pt만 있다
     await S.startSession({});
     S.append(hud('클래식급 4월 전반', [300, 200, 250, 150, 220], 90), 'b1');

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { STATUS_DISCOUNTS, type StatusDiscount } from '@uma/domain/budget';
 import { Collapsible, Field, HelpIcon, Input, Segmented, Switch } from '@uma/ui';
 import { m } from './messages.ts';
-import { save } from './save.ts';
+import { save, savePlan } from './save.ts';
 import { budgetPoints, budgetState } from './state.ts';
 import { effectiveDiscount, setPoints } from './sync-model.ts';
 import { fmtInt, parsePoints } from './view.ts';
@@ -30,8 +30,8 @@ export function PointsField() {
             setText(v);
             const n = parsePoints(v);
             // 비우면 직접 적은 값을 지우고 육성의 값으로 돌아간다
-            if (v.trim() === '') void save((st) => setPoints(st, null));
-            else if (n != null) void save((st) => setPoints(st, n));
+            if (v.trim() === '') void savePlan((st) => setPoints(st, null));
+            else if (n != null) void savePlan((st) => setPoints(st, n));
           }}
           onBlur={() => {
             editing.current = false;

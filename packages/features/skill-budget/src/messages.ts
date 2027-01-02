@@ -16,6 +16,9 @@ import type { BudgetState } from './store.ts';
 import type { PointsState } from './sync-model.ts';
 
 const pt = (n: number) => `${n.toLocaleString('ko-KR')} Pt`;
+/** 하위 힌트를 몰라 비용이 확실하지 않으면 '1~81 Pt'처럼 범위로 */
+const span = (least: number, most: number) =>
+  least < most ? `${least.toLocaleString('ko-KR')}~${pt(most)}` : pt(most);
 
 /** '고유', '진화', '고유와 진화' */
 const triggerNames = (t: RunnerTrigger) =>
@@ -40,11 +43,14 @@ export const m = {
     check: '읽은 스킬을 확인하면\n살 스킬을 골라 드려요',
     points: '보유 Pt를 적으면\n살 스킬을 골라 드려요',
     pending: '게임에서 스킬 Pt를 읽으면\n살 스킬을 골라 드려요',
-    need: (required: number) => `우선 구매에만 ${pt(required)}가 필요해요`,
+    need: (required: number, least = required) =>
+      `우선 구매에만 ${span(least, required)}가 필요해요`,
     partial: (n: number, cost: number) => `지금은 그 가운데 ${n}개를 ${pt(cost)}로 살 수 있어요`,
-    more: (short: number) => `${pt(short)}를 더 모으면\n첫 스킬을 살 수 있어요`,
+    more: (short: number, least = short) =>
+      `${span(least, short)}를 더 모으면\n첫 스킬을 살 수 있어요`,
     none: '지금은 살 스킬이 없어요',
-    over: (short: number) => `우선 구매 스킬을 다 사려면\n${pt(short)}가 더 필요해요`,
+    over: (short: number, least = short) =>
+      `우선 구매 스킬을 다 사려면\n${span(least, short)}가 더 필요해요`,
     /** 하위 힌트를 몰라 비싸게 잡은 비용이 있다: 확실한 부족이 아니다 */
     maybeOver: (short: number) =>
       `우선 구매 스킬을 다 사려면\n최대 ${pt(short)}가 더 필요할 수 있어요`,
@@ -147,7 +153,7 @@ export const m = {
       case 'required-over':
         return e.unsure
           ? `우선 구매 최대 ${pt(e.required)}, 보유 ${pt(e.points)}. 하위 스킬의 힌트를 확인하면 모자라는지 알 수 있어요`
-          : `우선 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요`;
+          : `우선 구매 ${span(e.points + e.least, e.required)}, 보유 ${pt(e.points)}. ${span(e.least, e.short)} 부족해요`;
       case 'points-unknown':
         return '보유 Pt를 아직 몰라요';
       case 'required-same-family':
@@ -157,11 +163,14 @@ export const m = {
     }
   },
   /** 금색·계승 기본 우선 구매까지는 살 수 없어 풀었다 */
-  relaxed: (short: number, names: readonly string[], unsure: boolean) =>
+  relaxed: (
+    { short, least, unsure }: Extract<PlanError, { code: 'required-over' }>,
+    names: readonly string[],
+  ) =>
     `${
       unsure
         ? `하위 스킬의 힌트를 몰라 비용이 확실하지 않아요. 최대 ${pt(short)} 모자랄 수 있어 일부를 뺐어요`
-        : `레어와 계승까지 다 사려면 ${pt(short)}가 더 필요해 일부를 뺐어요`
+        : `레어와 계승까지 다 사려면 ${span(least, short)}가 더 필요해 일부를 뺐어요`
     }${names.length ? `: ${some(names)}` : ''}`,
   /** 우선 구매 가운데 이번에 사지 못하는 것 */
   dropped: (names: readonly string[]) => `이번에 못 사는 우선 구매: ${some(names)}`,
@@ -179,7 +188,9 @@ export const m = {
       case 'worthless':
         return '지금보다 나아지지 않음';
       case 'short':
-        return s.unsure ? `하위 힌트 확인 필요, 최대 ${pt(s.short)} 모자람` : `${pt(s.short)} 부족`;
+        return s.unsure
+          ? `하위 힌트 확인 필요, 최대 ${pt(s.short)} 모자람`
+          : `${span(s.least, s.short)} 부족`;
       case 'outranked':
         return '다른 조합이 나음';
     }

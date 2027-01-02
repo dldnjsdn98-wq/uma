@@ -11,7 +11,14 @@ import {
 } from './model.ts';
 import { chooseSkill, mergeReads, type SkillInfo } from './model.ts';
 import { budgetStore, type BudgetState } from './store.ts';
-import { applySnapshot, editRow, effectiveDiscount, pointsInfo, setPoints } from './sync-model.ts';
+import {
+  applySnapshot,
+  editRow,
+  effectiveDiscount,
+  inRun,
+  pointsInfo,
+  setPoints,
+} from './sync-model.ts';
 
 const S: Record<string, SkillInfo> = {
   '10': { id: '10', name: '직선 가속', cost: 160, rarity: 1, inherited: false },
@@ -324,5 +331,46 @@ describe('2차 검수', () => {
     expect(linked.removed).toEqual([{ skillId: '10', owned: false }]);
     // 다른 육성의 계획에는 옮기지 않는다
     expect(rowOf(apply(linked, { activeId: 'run-2', generation: 2 }), '10')).toBeTruthy();
+  });
+});
+
+describe('3차 검수', () => {
+  const run2 = { activeId: 'run-2', generation: 2 };
+
+  it('보던 육성이 바뀌었으면 고친 것은 넣어 둔 그 육성의 계획에 들어간다', () => {
+    const a = apply(empty());
+    const b = apply(a, run2);
+    const edit = (s: BudgetState) => editRow(s, 'trn-10', { hintLv: 5 });
+    const edited = inRun(b, 'run-1', edit, true);
+    expect({ ...edited, plans: undefined }).toEqual({ ...b, plans: undefined });
+    expect(edited.plans!['run-1']!.rows[0]).toMatchObject({ hintLv: 5, locked: ['hintLv'] });
+    // 돌아오면 고친 값이 있다
+    expect(rowOf(apply(edited, { generation: 3 }), '10')).toMatchObject({ hintLv: 5 });
+    const gone = inRun(b, 'run-1', (s) => removeRow(s, 'trn-10'), true);
+    expect(rowOf(gone, '10')).toBeTruthy();
+    expect(gone.plans!['run-1']).toMatchObject({ rows: [], removed: [{ skillId: '10' }] });
+    // 그대로면 지금 계획을 고친다
+    expect(rowOf(inRun(b, 'run-2', edit, true), '10')).toMatchObject({ hintLv: 5 });
+  });
+
+  it('고칠 계획이 없어졌으면 다른 육성을 고치지 않고 알린다', () => {
+    const b = { ...apply(empty(), run2), plans: {} };
+    expect(() => inRun(b, 'run-1', (s) => setPoints(s, 9))).toThrow();
+    // 잇기 전에 더하던 것은 처음 이은 육성의 것이 된다. 육성이 만든 행의 키는 어느 육성의 것인지 모른다
+    expect(inRun(b, null, (s) => setPoints(s, 9))).toMatchObject({ points: 9 });
+    expect(() => inRun(b, null, (s) => removeRow(s, 'trn-10'), true)).toThrow();
+  });
+
+  it('스냅숏 없이 받은 Pt도 계산에 쓴다', () => {
+    const a = apply(empty());
+    const got = applyImport(a, { hints: [], points: 999 }, lookup).state;
+    expect(pointsInfo(got, null)).toEqual({ state: 'stale', points: 999 });
+    // 언제 읽은 값인지는 모른다
+    expect(got.link).toMatchObject({ turn: null, observedAt: null });
+    expect(applyImport(a, { hints: [], points: 500 }, lookup).state.link).toEqual(a.link);
+    // 직접 적은 Pt는 그대로고, 되돌릴 육성 값만 새것이다
+    const mine = applyImport(setPoints(a, 70), { hints: [], points: 999 }, lookup).state;
+    expect(pointsInfo(mine, null)).toEqual({ state: 'manual', points: 70 });
+    expect(setPoints(mine, null).points).toBe(999);
   });
 });

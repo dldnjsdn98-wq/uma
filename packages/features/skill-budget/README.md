@@ -13,7 +13,7 @@
 
 - store `skill-budget.state`(v1): 보유 Pt, 상태 할인, 균형 규칙 사용, 후보 행(`requiredByUser`: 우선 구매를 직접 정했는지, 선택 항목). 사진은 저장하지 않는다. **칸을 더하지 않는다**: 업데이트 전에 열어 둔 탭이 다시 저장하면 그 탭이 모르는 칸은 지워진다.
 - store `skill-budget.sync`(v1, B19): `pointsLocked`, `link`(이어진 육성에서 마지막으로 받은 값), `removed`(직접 지운 후보), `plans`(다른 육성의 계획, 8개까지), `discountByUser`, `marks`(행의 `locked` 직접 고친 칸·`synced`).
-- 화면과 계산은 둘을 합친 `BudgetState`만 쓰고(`joinState`·`splitState`), 저장은 `persistedPair`로 한 트랜잭션에 한다. 읽기와 백업도 둘을 같은 때의 내용으로 읽는다.
+- 화면과 계산은 둘을 합친 `BudgetState`만 쓰고(`joinState`·`splitState`), 저장은 `persistedPair`로 읽기부터 쓰기까지 한 트랜잭션에 한다. 읽기와 백업도 둘을 같은 때의 내용으로 읽고, 다른 탭이 더 새 버전으로 올렸으면 쓰지도 백업하지도 않는다.
 - 백업: 앱 전체 백업 slice `skill-budget` + 화면의 JSON 백업(`인자공방-스킬구입장.json`, `kind: 'skill-budget-v1'`).
 
 ## 육성 연동(B19)
@@ -21,6 +21,7 @@
 육성 도우미가 있는 앱에서는 화면을 열 때, 앱으로 돌아올 때, 보는 동안 2초마다 intent `training.getBudgetSnapshot`을 읽어 맞춘다(`sync.ts`, 반영 규칙은 `sync-model.ts`). training이 이 패키지의 selector를 쓰므로 training을 import하지 않는다.
 
 - 육성마다 계획을 따로 둔다. 연 육성이 바뀌면 앞 육성의 Pt·후보·잠금을 넣어 두고, 돌아오면 꺼낸다.
+- 후보·Pt를 고치는 저장은 `save.ts`의 `savePlan`·`updatePlan`으로 한다. 고칠 때 보던 육성을 함께 넘겨, 그사이 다른 탭이 육성을 바꿨으면 넣어 둔 그 육성의 계획을 고친다(`inRun`). `trn-<스킬>` 키는 육성마다 같아 키만으로는 가릴 수 없다. 육성과 상관없는 설정과 복원만 `save`를 쓴다.
 - 직접 고친 칸만 잠근다. 나머지는 힌트 Lv이 내려가거나 습득이 풀린 것까지 따라간다. Pt가 줄어든 것만으로 샀다고 보지 않는다.
 - 잠금 표시가 없는 앞 버전의 행은 처음 맞출 때 확인한 칸을 잠가 적는다. 적지 않으면 다음에 맞출 때 육성의 행으로 보여 덮인다.
 - [구입 추천 받기]로 들어온 값은 잠그지 않아 그 뒤의 육성 값을 따라간다. 직접 푼 '확인함'은 힌트 Lv이 바뀌거나 배워도 다시 켜지 않는다.

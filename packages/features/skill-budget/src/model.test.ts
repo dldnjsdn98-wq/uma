@@ -339,8 +339,8 @@ describe('제목(headline)', () => {
     expect(say(p('soft', false), 260).note).toBe('126 Pt를 쓰고 134 Pt가 남아요');
     expect(say(p('soft', true), 260).note).toBe(m.headline.unsure);
     expect(say(p('partial', true), 260).title).toBe(m.headline.maybeOver(46));
-    expect(m.relaxed(46, ['가'], true)).toContain('확실하지 않아');
-    expect(m.relaxed(46, ['가'], true)).not.toContain('더 필요해');
+    expect(m.relaxed(over as never, ['가'])).toContain('확실하지 않아');
+    expect(m.relaxed(over as never, ['가'])).not.toContain('더 필요해');
     expect(m.error(over as never)).not.toContain('부족해요');
     expect(m.error({ ...over, unsure: false } as never)).toContain('46 Pt 부족해요');
   });
@@ -397,11 +397,30 @@ describe('제목(headline)', () => {
   it('하위 힌트를 몰라 살 수도 있으면 모자란다고 말하지 않는다', () => {
     const maybe = candidate({ cost: 340, costLow: 260 });
     expect(say(plan(ok(0), [maybe]), 300).title).toBe(m.headline.maybe);
-    expect(say(plan(ok(0), [maybe]), 200).title).toBe('140 Pt를 더 모으면\n첫 스킬을 살 수 있어요');
-    const skip = (unsure: boolean) => m.skip({ code: 'short', short: 40, unsure }, String);
+    expect(say(plan(ok(0), [maybe]), 200).title).toBe(
+      '60~140 Pt를 더 모으면\n첫 스킬을 살 수 있어요',
+    );
+    const skip = (unsure: boolean) =>
+      m.skip({ code: 'short', short: 40, least: unsure ? -40 : 40, unsure }, String);
     expect(skip(false)).toBe('40 Pt 부족');
     expect(skip(true)).not.toBe(skip(false));
     expect(skip(true)).toContain('최대 40 Pt');
+  });
+
+  it('비용이 260~340이면 부족도 1~81로 말한다(3차 검수)', () => {
+    const over = { code: 'required-over', required: 340, points: 259, short: 81, least: 1 };
+    const error = { ...over, unsure: false };
+    expect(m.error(error as never)).toBe('우선 구매 260~340 Pt, 보유 259 Pt. 1~81 Pt 부족해요');
+    expect(say(plan({ ok: false, error }), 259).title).toContain('1~81 Pt가 더 필요해요');
+    expect(m.skip({ code: 'short', short: 81, least: 1, unsure: false }, String)).toBe(
+      '1~81 Pt 부족',
+    );
+    expect(m.relaxed(error as never, [])).toContain('1~81 Pt가 더 필요해');
+    const unknown = plan({
+      ok: false,
+      error: { code: 'points-unknown', required: 340, least: 260 },
+    });
+    expect(say(unknown, null).note).toBe('우선 구매에만 260~340 Pt가 필요해요');
   });
 
   it('우선 구매 때문에 고르지 못하면 고칠 것을 말한다', () => {

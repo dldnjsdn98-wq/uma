@@ -112,9 +112,11 @@ export type PlanError =
   | (Extract<OptimizeError, { code: 'required-over' }> & {
       /** 하위 힌트를 몰라 비싸게 잡은 비용이 있어 실제로는 살 수도 있음 */
       unsure: boolean;
+      /** 가장 싸게 잡았을 때 모자란 Pt(short는 가장 비싸게 잡았을 때). unsure면 0 이하 */
+      least: number;
     })
-  /** 보유 Pt를 모름. 우선 구매에 필요한 Pt만 안다 */
-  | { code: 'points-unknown'; required: number };
+  /** 보유 Pt를 모름. 우선 구매에 필요한 Pt만 안다(least는 가장 싸게 잡았을 때) */
+  | { code: 'points-unknown'; required: number; least: number };
 
 export type PlanResult = OptimizeSuccess<Candidate> | { ok: false; error: PlanError };
 
@@ -138,8 +140,8 @@ export type SkipReason =
   | { code: 'family'; by: string }
   /** 지금보다 나아지지 않음 */
   | { code: 'worthless' }
-  /** 남는 Pt로는 살 수 없음. unsure = 하위 힌트를 몰라 비싸게 잡은 것이라 실제로는 살 수도 있음 */
-  | { code: 'short'; short: number; unsure: boolean }
+  /** 남는 Pt로는 살 수 없음. unsure = 하위 힌트를 몰라 비싸게 잡은 것이라 실제로는 살 수도 있음, least = 가장 싸게 잡았을 때 모자란 Pt */
+  | { code: 'short'; short: number; least: number; unsure: boolean }
   /** 살 수는 있지만 다른 조합이 낫다 */
   | { code: 'outranked' };
 
@@ -234,13 +236,11 @@ function skipReasons(
       c.gives.accel <= c.keeps.accel
     )
       out[c.key] = { code: 'worthless' };
-    else if (c.cost != null && c.cost > remaining)
-      out[c.key] = {
-        code: 'short',
-        short: c.cost - remaining,
-        unsure: maybeKeys.has(c.key) || (c.costLow ?? c.cost) <= most,
-      };
-    else out[c.key] = { code: 'outranked' };
+    else if (c.cost != null && c.cost > remaining) {
+      const least = (c.costLow ?? c.cost) - most;
+      const unsure = maybeKeys.has(c.key) || least <= 0;
+      out[c.key] = { code: 'short', short: c.cost - remaining, least, unsure };
+    } else out[c.key] = { code: 'outranked' };
   }
   return out;
 }
@@ -318,7 +318,11 @@ export function planBudget(
   });
 
   if (points == null)
-    return fail({ code: 'points-unknown', required: costSum(kept, (c) => c.cost) });
+    return fail({
+      code: 'points-unknown',
+      required: costSum(kept, (c) => c.cost),
+      least: costSum(kept, (c) => c.costLow),
+    });
   if (clash) return fail({ code: 'required-same-family', group: clash });
   const result: OptimizeResult<Candidate> = optimizeBudget(candidates, points, targets, priority);
   if (result.ok)
@@ -331,8 +335,9 @@ export function planBudget(
   if (result.error.code !== 'required-over') return fail(result.error);
 
   const relaxed = relax();
+  const least = costSum(kept, (c) => c.costLow) - points;
   return {
-    ...fail({ ...result.error, unsure: costSum(kept, (c) => c.costLow) <= points }),
+    ...fail({ ...result.error, unsure: least <= 0, least }),
     relaxed,
     skips: relaxed ? skipReasons(candidates, relaxed.result, relaxed.maybe) : {},
   };

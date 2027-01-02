@@ -46,6 +46,14 @@ export interface StorageBackend {
   replaceAll(store: string, entries: readonly Entry[], version: number): Promise<void>;
   /** 여러 store를 한 번에 바꾼다(한 트랜잭션: 하나라도 실패하면 모두 그대로). 백업 복원·되돌리기용 */
   replaceMany(items: readonly StoreReplacement[]): Promise<void>;
+  /**
+   * 여러 store를 읽고 고쳐 쓴다(한 쓰기 트랜잭션: 읽은 뒤에 다른 탭이 쓴 것을 덮지 않는다). change가 돌려준 store만 바꾼다.
+   * change가 예외를 던지면 아무것도 바뀌지 않는다. 동기 함수여야 한다(IndexedDB 트랜잭션이 끊기지 않게)
+   */
+  updateMany(
+    stores: readonly string[],
+    change: (now: StoreContent[]) => readonly StoreReplacement[],
+  ): Promise<void>;
   getVersion(store: string): Promise<number | undefined>;
   setVersion(store: string, version: number): Promise<void>;
   /**
@@ -91,6 +99,9 @@ export function createMemoryBackend(): StorageBackend {
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([k, v]) => [k, clone(v)] as const);
 
+  const contentsOf = (stores: readonly string[]): StoreContent[] =>
+    stores.map((store) => ({ store, entries: entriesOf(store), version: versions.get(store) }));
+
   return {
     async get(s, k) {
       return clone(bucket(s).get(k));
@@ -105,16 +116,16 @@ export function createMemoryBackend(): StorageBackend {
       return entriesOf(s);
     },
     async readMany(stores) {
-      return stores.map((store) => ({
-        store,
-        entries: entriesOf(store),
-        version: versions.get(store),
-      }));
+      return contentsOf(stores);
     },
     async replaceAll(s, entries, version) {
       await replaceMany([{ store: s, entries, version }]);
     },
     replaceMany,
+    async updateMany(stores, change) {
+      // 읽기부터 쓰기까지 기다리는 곳이 없어 사이에 다른 쓰기가 끼지 않는다
+      await replaceMany(change(contentsOf(stores)));
+    },
     async getVersion(s) {
       return versions.get(s);
     },

@@ -70,6 +70,33 @@ export function switchPlan(state: BudgetState, activeId: string): BudgetState {
   };
 }
 
+/** 육성이 말해서 만든 행의 키. 스킬마다 하나라 다른 육성의 같은 스킬과 키가 같다 */
+const RUN_ROW = 'trn-';
+export const isRunRow = (key: string): boolean => key.startsWith(RUN_ROW);
+
+/**
+ * 화면이 보이던 육성(run, 잇지 않았으면 null)의 계획을 고친다. 그사이 다른 탭이 육성을 바꿨으면 넣어 둔 그 육성의 계획을 고치고,
+ * 지금 계획은 두어 다른 육성의 같은 스킬을 고치거나 지우지 않는다(B19). 고칠 계획이 없어졌으면 예외다.
+ * exact = 잇기 전이나 잇기를 푼 뒤의 계획으로 대신하면 안 되는 일(초기화, 키로 육성을 가릴 수 없는 행)
+ */
+export function inRun(
+  state: BudgetState,
+  run: string | null,
+  fn: (s: BudgetState) => BudgetState,
+  exact = false,
+): BudgetState {
+  const now = state.link?.activeId ?? null;
+  if (now === run) return fn(state);
+  const saved = run == null ? undefined : state.plans?.[run];
+  if (saved) {
+    const edited = planOf(fn({ ...withoutPlan(state), ...saved }));
+    return { ...state, plans: { ...state.plans, [run!]: edited } };
+  }
+  // 잇기 전에 넣은 것은 처음 이은 육성의 것이 된다
+  if (!exact && (run == null || now == null)) return fn(state);
+  throw new Error('고치던 육성의 계획이 없어졌어요');
+}
+
 /** 육성이 말하는 스킬 하나 */
 interface Told {
   skill: SkillInfo;
@@ -153,7 +180,7 @@ export function applySnapshot(
   const keys = new Set(rows.map((r) => r.key));
   /** 저장 함수가 두 번 불려도 같은 행이 되게 한다. 그 키의 행이 다른 스킬로 바뀌었으면 비켜 간다 */
   const keyOf = (id: string): string => {
-    let key = `trn-${id}`;
+    let key = `${RUN_ROW}${id}`;
     while (keys.has(key)) key += '+';
     return key;
   };

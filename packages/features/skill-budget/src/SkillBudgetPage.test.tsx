@@ -12,7 +12,13 @@ import type { Platform } from '@uma/platform';
 import { initRuntime, intents } from '@uma/runtime';
 import type { FeaturePageProps, IntentPayload, TrainingBudgetSnapshot } from '@uma/schema';
 import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
-import { createMemoryBackend, createStorage, defineStore, type SingleStore } from '@uma/storage';
+import {
+  createMemoryBackend,
+  createStorage,
+  defineStore,
+  type SingleStore,
+  type StorageBackend,
+} from '@uma/storage';
 import * as ui from '@uma/ui';
 import { m } from './messages.ts';
 import type * as StateNs from './state.ts';
@@ -152,6 +158,7 @@ const spyToasts = () => ({
 let toasts: ReturnType<typeof spyToasts>;
 
 let S: typeof StateNs;
+let shared: StorageBackend;
 /** 같은 저장소를 쓰는 다른 탭의 구입장 */
 let otherTab: () => Promise<SingleStore<BudgetBase>>;
 /** B19 앞 버전의 탭: 그때의 형식으로 읽고 쓴다 */
@@ -213,6 +220,7 @@ const openRow = (name: string) => {
 
 beforeAll(async () => {
   const backend = createMemoryBackend();
+  shared = backend;
   const storage = createStorage(backend);
   initRuntime({
     storage,
@@ -321,7 +329,14 @@ describe('스킬 구입 화면', () => {
     await setState({ points: 100 });
     await ready();
     expect(screen.getByRole('alert').textContent).toBe(
-      m.error({ code: 'required-over', required: 240, points: 100, short: 140, unsure: false }),
+      m.error({
+        code: 'required-over',
+        required: 240,
+        points: 100,
+        short: 140,
+        least: 140,
+        unsure: false,
+      }),
     );
     expect(screen.queryByTestId('spb-balance')).toBeNull();
   });
@@ -974,5 +989,89 @@ describe('육성 연동 1차 검수', () => {
     await setState({ points: 250, rows: [passion] });
     await waitFor(() => expect(screen.getByText(m.dropped(['해방한 정념']))).toBeTruthy());
     expect(screen.queryByText(m.maybe(['해방한 정념']))).toBeNull();
+  });
+
+  describe('고치는 사이 다른 탭이 육성을 바꿔도(3차 검수)', () => {
+    /** 다른 탭이 run-2로 바꾼다. 이 탭은 아직 모른다 */
+    const switchElsewhere = async () => {
+      const { applySnapshot } = await import('./sync-model.ts');
+      const { budgetSyncStore, joinState, splitState } = await import('./store.ts');
+      const storage = createStorage(shared);
+      await storage.register([budgetStore, budgetSyncStore]);
+      const snap = { ...now, activeId: 'run-2', generation: now.generation + 1, points: 70 };
+      const names = new Map(S.budgetState.value.value.rows.map((r) => [r.skillId, r.name]));
+      await storage.pair(budgetStore, budgetSyncStore).update((a, b) =>
+        splitState(
+          applySnapshot(joinState(a, b), snap, (id) => ({
+            id,
+            name: names.get(id)!,
+            cost: 100,
+            rarity: 1,
+            inherited: false,
+          })),
+        ),
+      );
+    };
+    const start = async () => {
+      await send({});
+      // 맞추기가 끼어들지 않게 한다
+      off();
+      await ready();
+    };
+    const plans = () => {
+      const s = S.budgetState.value.value;
+      return { now: s, before: s.plans!['run-1']! };
+    };
+
+    it('힌트를 고치면 보던 육성의 계획만 바뀌고, 상세는 닫힌다', async () => {
+      await start();
+      const dialog = openRow('코너 회복');
+      await switchElsewhere();
+      fireEvent.change(within(dialog).getByRole('combobox', { name: m.detail.hintLv }), {
+        target: { value: '5' },
+      });
+      await waitFor(() => expect(plans().now.link?.activeId).toBe('run-2'));
+      expect(plans().before.rows[0]).toMatchObject({ skillId: '101', hintLv: 5 });
+      expect(stored('코너 회복')).toMatchObject({ hintLv: 1 });
+      expect(stored('코너 회복').locked ?? []).toEqual([]);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('지우면 보던 육성의 후보만 지워진다', async () => {
+      await start();
+      const dialog = openRow('코너 회복');
+      await switchElsewhere();
+      fireEvent.click(within(dialog).getByRole('button', { name: m.detail.remove }));
+      await waitFor(() => expect(plans().now.link?.activeId).toBe('run-2'));
+      expect(ids()).toEqual(['101', '102']);
+      expect(plans().now.removed).toBeUndefined();
+      expect(plans().before.rows.map((r) => r.skillId)).toEqual(['102']);
+    });
+
+    it('적은 Pt도 보던 육성의 것이 된다', async () => {
+      await start();
+      await switchElsewhere();
+      fireEvent.input(screen.getByRole('textbox', { name: m.settings.points }), {
+        target: { value: '333' },
+      });
+      await waitFor(() => expect(plans().now.link?.activeId).toBe('run-2'));
+      expect(plans().now).toMatchObject({ points: 70 });
+      expect(plans().now.pointsLocked).toBeUndefined();
+      expect(plans().before).toMatchObject({ points: 333, pointsLocked: true });
+    });
+  });
+
+  it('육성 값을 읽지 못해도 같은 육성이 보낸 새 Pt로 계산한다(3차 검수)', async () => {
+    await send({});
+    off();
+    off = intents.register('training', {
+      'training.getBudgetSnapshot': async () => {
+        throw new Error('읽지 못함');
+      },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await send({ points: 999, from: { ...stamp(), revision: now.revision + 1 } });
+    const { budgetPlan } = await import('./selectors.ts');
+    expect(budgetPlan.value).toMatchObject({ points: 999, pointsState: 'stale' });
   });
 });

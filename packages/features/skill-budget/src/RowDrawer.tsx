@@ -19,10 +19,10 @@ import {
 import { loadDescriptions, type BudgetData } from './data.ts';
 import { m } from './messages.ts';
 import { chooseSkill, removeRow } from './model.ts';
-import { save } from './save.ts';
+import { savePlan } from './save.ts';
 import { goalEvolutions, goalTriggers } from './state.ts';
-import type { StoredRow } from './store.ts';
-import { editRow } from './sync-model.ts';
+import type { BudgetState, StoredRow } from './store.ts';
+import { editRow, isRunRow } from './sync-model.ts';
 import { CLASS_ICON, GRADE_TONE, parseCost, skillClass } from './view.ts';
 
 /** 스킬 설명(상세 파일은 처음 열 때만 불러온다. 실패하면 설명 없이 둔다) */
@@ -49,6 +49,8 @@ const HINT_OPTIONS = [
 ];
 
 type Patch = (p: Partial<StoredRow>) => void;
+/** 연 행이 있는 육성의 계획을 고친다 */
+type Edit = (fn: (s: BudgetState) => BudgetState) => Promise<boolean>;
 
 function CostFields({
   row,
@@ -129,10 +131,12 @@ function RowFlags({ row, patch }: { row: StoredRow; patch: Patch }) {
 /** 이름(스킬) 고르기. 같은 이름이 여럿이면 그 후보만 보인다 */
 function SkillChoice({
   row,
+  edit,
   data,
   options,
 }: {
   row: StoredRow;
+  edit: Edit;
   data: BudgetData;
   options: readonly PickerOption[];
 }) {
@@ -147,7 +151,7 @@ function SkillChoice({
         options={ambiguous ? options.filter((o) => row.options.includes(o.value)) : options}
         onChange={(id) => {
           const s = data.index.byId(id);
-          if (s) void save((st) => chooseSkill(st, row.key, s));
+          if (s) void edit((st) => chooseSkill(st, row.key, s));
         }}
       />
     </Collapsible>
@@ -156,6 +160,7 @@ function SkillChoice({
 
 export function RowDrawer({
   row,
+  run,
   candidate,
   skip,
   data,
@@ -163,6 +168,8 @@ export function RowDrawer({
   onClose,
 }: {
   row: StoredRow | null;
+  /** 이 행이 어느 육성의 계획에 있는지(잇지 않았으면 null) */
+  run: string | null;
   candidate: Candidate | null;
   /** 계산했지만 고르지 않은 까닭 */
   skip: SkipReason | null;
@@ -171,7 +178,8 @@ export function RowDrawer({
   onClose: () => void;
 }) {
   const key = row?.key ?? '';
-  const patch: Patch = (p) => void save((s) => editRow(s, key, p));
+  const edit: Edit = (fn) => savePlan(fn, run, isRunRow(key));
+  const patch: Patch = (p) => void edit((s) => editRow(s, key, p));
   const description = useDescription(row?.skillId ?? null);
   const skill = row?.skillId ? data.index.byId(row.skillId) : undefined;
   const cls = skillClass(skill, candidate);
@@ -195,7 +203,7 @@ export function RowDrawer({
           icon="trash"
           onClick={() => {
             onClose();
-            void save((s) => removeRow(s, key)).then((ok) => ok && toast.success(m.detail.removed));
+            void edit((s) => removeRow(s, key)).then((ok) => ok && toast.success(m.detail.removed));
           }}
         >
           {m.detail.remove}
@@ -227,7 +235,7 @@ export function RowDrawer({
           {evolution && (
             <p class="uma-muted spb-desc">{m.trigger.evolutionDetail(nameOf(evolution))}</p>
           )}
-          <SkillChoice row={row} data={data} options={skillOptions} />
+          <SkillChoice row={row} edit={edit} data={data} options={skillOptions} />
           {row.raw && (
             <Collapsible title={m.detail.raw}>
               <pre class="spb-raw">{row.raw}</pre>

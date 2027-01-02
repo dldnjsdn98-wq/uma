@@ -419,7 +419,10 @@ describe('상위로 바꾸면서 잃는 기여', () => {
 describe('계산하지 못한 때', () => {
   it('보유 Pt를 모르면 0 Pt로 치지 않는다', () => {
     const p = plan([must('x'), row('y')], null);
-    expect(p.result).toEqual({ ok: false, error: { code: 'points-unknown', required: 100 } });
+    expect(p.result).toEqual({
+      ok: false,
+      error: { code: 'points-unknown', required: 100, least: 100 },
+    });
     expect(p.report).toBeNull();
     expect(plan([must('x')], 0).result).toMatchObject({
       error: { code: 'required-over', short: 100 },
@@ -503,7 +506,7 @@ describe('하위 힌트를 몰라 확실하지 않은 부족(B19 2차 검수)', 
     expect(p.result).toMatchObject({ error: { code: 'required-over', short: 40, unsure: true } });
     expect(ids(p.relaxed?.dropped)).toEqual([]);
     expect(ids(p.relaxed?.maybe)).toEqual(['passion']);
-    expect(p.skips.passion).toEqual({ code: 'short', short: 40, unsure: true });
+    expect(p.skips.passion).toEqual({ code: 'short', short: 40, least: -40, unsure: true });
   });
 
   it('가장 싸게 잡아도 모자라면 못 사는 것이다', () => {
@@ -511,7 +514,10 @@ describe('하위 힌트를 몰라 확실하지 않은 부족(B19 2차 검수)', 
     expect(p.result).toMatchObject({ error: { unsure: false } });
     expect(ids(p.relaxed?.dropped)).toEqual(['passion']);
     expect(ids(p.relaxed?.maybe)).toEqual([]);
-    expect(p.skips.passion).toEqual({ code: 'short', short: 81, unsure: false });
+    // 비용이 260~340이라 1~81 모자란다(3차 검수)
+    expect(p.result).toMatchObject({ error: { short: 81, least: 1 } });
+    expect(p.skips.passion).toEqual({ code: 'short', short: 81, least: 1, unsure: false });
+    expect(plan([passion()], null).result).toMatchObject({ error: { required: 340, least: 260 } });
   });
 
   it('함께 못 사는 것 가운데서도 하나씩 가른다', () => {
@@ -524,6 +530,6 @@ describe('하위 힌트를 몰라 확실하지 않은 부족(B19 2차 검수)', 
 
   it('우선 구매가 아니어도 확실하지 않은 부족은 그렇게 적는다', () => {
     const p = plan([row('passion', { hintLv: 3 })], 300);
-    expect(p.skips.passion).toEqual({ code: 'short', short: 40, unsure: true });
+    expect(p.skips.passion).toEqual({ code: 'short', short: 40, least: -40, unsure: true });
   });
 });

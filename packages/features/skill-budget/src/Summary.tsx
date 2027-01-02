@@ -41,7 +41,7 @@ export function Summary() {
   return (
     <div class="spb-stack spb-stack--tight">
       {error?.code === 'required-over' && (
-        <Notice tone="warn">{m.relaxed(error.short, [...dropped, ...maybe], error.unsure)}</Notice>
+        <Notice tone="warn">{m.relaxed(error, [...dropped, ...maybe])}</Notice>
       )}
       {r.limited && <Notice tone="warn">{m.limited}</Notice>}
       {held.length > 0 && <Notice tone="warn">{m.held(held)}</Notice>}

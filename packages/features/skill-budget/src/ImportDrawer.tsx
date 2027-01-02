@@ -13,10 +13,10 @@ import {
 } from '@uma/domain/budget';
 import { ASSET_BASE, usePlatform } from '@uma/runtime';
 import { Button, Drawer, Field, toast } from '@uma/ui';
-import { updateState } from './actions.ts';
 import type { BudgetData } from './data.ts';
 import { m } from './messages.ts';
 import { mergeReads } from './model.ts';
+import { shownRun, updatePlan } from './save.ts';
 
 const log = createLogger('skill-budget');
 
@@ -36,7 +36,12 @@ export function ImportDrawer({
   const parseText = (value: string) =>
     parsePurchaseScreen(value, data.names, (id, cost) => isPossibleCost(data.index, id, cost));
 
-  const add = async (source: 'photo' | 'text', reads: readonly PurchaseRead[]) => {
+  /** run = 읽기 시작할 때 보이던 육성. 사진을 읽는 동안 육성이 바뀔 수 있다 */
+  const add = async (
+    source: 'photo' | 'text',
+    reads: readonly PurchaseRead[],
+    run: string | null,
+  ) => {
     if (reads.length === 0) {
       toast.error(m.import.none);
       return;
@@ -45,13 +50,13 @@ export function ImportDrawer({
     let conflicts = 0;
     let owned = 0;
     try {
-      await updateState((s) => {
+      await updatePlan((s) => {
         const r = mergeReads(s, reads, source, data.index.byId);
         added = r.added;
         conflicts = r.conflicts;
         owned = r.owned;
         return r.state;
-      });
+      }, run);
     } catch {
       toast.error(m.saveFailed);
       return;
@@ -62,6 +67,7 @@ export function ImportDrawer({
   };
 
   const readPhotos = async () => {
+    const run = shownRun();
     const files = await platform.files.open({
       multiple: true,
       filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
@@ -83,7 +89,7 @@ export function ImportDrawer({
       }
       const joined = rows.join('\n');
       text.value = text.value ? `${text.value}\n${joined}` : joined;
-      await add('photo', reads);
+      await add('photo', reads, run);
     } catch (e) {
       log.warn('구입 화면 OCR 실패', e instanceof Error ? e.message : 'unknown');
       toast.error(m.import.failed);
@@ -126,7 +132,7 @@ export function ImportDrawer({
             variant="primary"
             icon="plus"
             disabled={!text.value.trim()}
-            onClick={() => void add('text', parseText(text.value))}
+            onClick={() => void add('text', parseText(text.value), shownRun())}
           >
             {m.import.parse}
           </Button>

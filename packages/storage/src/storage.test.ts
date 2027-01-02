@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createMemoryBackend, type StorageBackend } from './backend.ts';
 import { storeBackupSlice } from './backup.ts';
@@ -460,7 +460,7 @@ describe('pair: 다른 탭이 사이에 써도 찢어지지 않는다(B19 2차 �
       new Proxy(await createIdbBackend(name), {
         get(target, key: string) {
           const f = Reflect.get(target, key) as unknown;
-          if (typeof f !== 'function' || !/^(get|entries|readMany)$/.test(key)) return f;
+          if (typeof f !== 'function' || !/^(get|entries|readMany|updateMany)$/.test(key)) return f;
           return async (...args: unknown[]) => {
             const out = await (f as (...a: unknown[]) => unknown).apply(target, args);
             if (armed) {
@@ -485,11 +485,16 @@ describe('pair: 다른 탭이 사이에 써도 찢어지지 않는다(B19 2차 �
 
   it('고쳐 쓸 때 받는 둘도 같은 때의 것이다', async () => {
     const seen: string[][] = [];
-    await (await setup()).pair(rows, link).update((a, b) => {
+    const storage = await setup();
+    await storage.pair(rows, link).update((a, b) => {
       seen.push([a.run, b.run]);
       return [a, b];
     });
     expect(seen).toEqual([['A', 'A']]);
+    // 읽은 뒤에 다른 탭이 저장한 것을 읽은 때의 값으로 되돌리지 않는다(3차 검수)
+    const after = createStorage(storage.backend);
+    await after.register([rows, link]);
+    expect(await after.pair(rows, link).get()).toEqual([{ run: 'B' }, { run: 'B' }]);
   });
 
   it('백업도 같은 때의 것을 담는다', async () => {
@@ -516,5 +521,70 @@ describe.each(backends)('백업 내보내기와 겹친 쓰기(%s)', (_, open) =>
     const data = saved.data as Record<string, { entries: [string, { name: string }][] }>;
     expect(Object.values(data).map((d) => d.entries[0]![1].name)).toEqual(['A', 'A']);
     expect(await pair.get()).toEqual([{ name: 'B' }, { name: 'B' }]);
+  });
+});
+
+describe.each(backends)('여러 탭의 pair(%s, B19 3차 검수)', (label, open) => {
+  const store = (name: string, version = 1) =>
+    defineStore({
+      name,
+      version,
+      schema: z.object({ n: z.number() }),
+      defaults: () => ({ n: 0 }),
+      ...(version > 1 ? { migrations: { 2: (v: unknown) => v } } : {}),
+    });
+  const a = store('tabs.a');
+  const b = store('tabs.b');
+  /** 같은 저장소를 연 두 탭 */
+  const tabs = async () => {
+    const name = `tabs-${Math.random()}`;
+    const first = label === 'memory' ? await open() : await createIdbBackend(name);
+    const second = label === 'memory' ? first : await createIdbBackend(name);
+    return [createStorage(first), createStorage(second)] as const;
+  };
+
+  it('두 탭이 함께 고쳐도 어느 쪽의 것도 잃지 않는다', async () => {
+    const both = await tabs();
+    for (const t of both) await t.register([a, b]);
+    const bump = (t: (typeof both)[number]) =>
+      t.pair(a, b).update((x, y) => [{ n: x.n + 1 }, { n: y.n + 1 }]);
+    await Promise.all(Array.from({ length: 10 }, () => both.map(bump)).flat());
+    expect(await both[0].pair(a, b).get()).toEqual([{ n: 20 }, { n: 20 }]);
+  });
+
+  it('다른 탭이 더 새 버전으로 올렸으면 읽기·쓰기·백업·복원을 거부하고 그대로 둔다', async () => {
+    const [old, next] = await tabs();
+    await old.register([a, b]);
+    const pair = old.pair(a, b);
+    await pair.update(() => [{ n: 1 }, { n: 2 }]);
+    const slice = storeBackupSlice(old, { id: 't', title: '둘', stores: [a, b] });
+    const saved = await slice.export();
+    await next.register([store('tabs.b', 2)]);
+    const fn = vi.fn((x: { n: number }, y: { n: number }) => [x, y] as [typeof x, typeof y]);
+    for (const act of [
+      () => pair.get(),
+      () => pair.update(fn),
+      () => old.dump(b),
+      () => slice.export(),
+      () => slice.import(saved),
+    ])
+      await expect(act()).rejects.toBeInstanceOf(StoreVersionError);
+    expect(fn).not.toHaveBeenCalled();
+    expect(await next.backend.entries('tabs.b')).toEqual([['', { n: 2 }]]);
+    expect(await next.backend.getVersion('tabs.b')).toBe(2);
+    expect(await next.backend.entries('tabs.a')).toEqual([['', { n: 1 }]]);
+  });
+
+  it('고치다 예외가 나면 둘 다 그대로다', async () => {
+    const [tab] = await tabs();
+    await tab.register([a, b]);
+    const pair = tab.pair(a, b);
+    await pair.update(() => [{ n: 1 }, { n: 1 }]);
+    await expect(
+      pair.update(() => {
+        throw new Error('그만');
+      }),
+    ).rejects.toThrow('그만');
+    expect(await pair.get()).toEqual([{ n: 1 }, { n: 1 }]);
   });
 });

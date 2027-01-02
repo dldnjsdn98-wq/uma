@@ -205,14 +205,14 @@ export function headline(
     if (e.code === 'points-unknown') {
       if (plan.candidates.some(needsCheck)) return { title: m.headline.check };
       const title = state === 'pending' ? m.headline.pending : m.headline.points;
-      return { title, ...(e.required ? { note: m.headline.need(e.required) } : {}) };
+      return { title, ...(e.required ? { note: m.headline.need(e.required, e.least) } : {}) };
     }
     if (e.code !== 'required-over') return { title: m.headline.fix };
     const items = relaxed?.result.items ?? [];
     if (relaxed?.kind === 'soft' && items.length)
       return { ...buy(relaxed.result), ...(e.unsure ? { note: m.headline.unsure } : {}) };
     return {
-      title: e.unsure ? m.headline.maybeOver(e.short) : m.headline.over(e.short),
+      title: e.unsure ? m.headline.maybeOver(e.short) : m.headline.over(e.short, e.least),
       ...(items.length ? { note: m.headline.partial(items.length, relaxed!.result.cost) } : {}),
     };
   }
@@ -225,6 +225,13 @@ export function headline(
   // 하위 힌트를 몰라 비싸게 잡은 것이면 모자란다고 할 수 없다
   if (over.some((c) => c.costLow != null && c.costLow <= have)) return { title: m.headline.maybe };
   // 살 만한데 Pt가 모자란 스킬 가운데 가장 싼 것
-  const short = over.map((c) => c.cost! - have);
-  return { title: short.length ? m.headline.more(Math.min(...short)) : m.headline.none };
+  const least = (costs: number[]) => Math.min(...costs) - have;
+  return {
+    title: over.length
+      ? m.headline.more(
+          least(over.map((c) => c.cost!)),
+          least(over.map((c) => c.costLow ?? c.cost!)),
+        )
+      : m.headline.none,
+  };
 }

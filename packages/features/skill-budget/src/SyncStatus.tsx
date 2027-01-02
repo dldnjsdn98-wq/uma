@@ -1,7 +1,7 @@
 /** 보유 Pt와 후보가 육성의 어느 값인지(B19). 색이 아니라 글과 아이콘으로 가른다 */
 import { Badge, Button } from '@uma/ui';
 import { m } from './messages.ts';
-import { save } from './save.ts';
+import { savePlan } from './save.ts';
 import { budgetPoints, budgetState } from './state.ts';
 import { setPoints } from './sync-model.ts';
 import { canSync } from './sync.ts';
@@ -24,7 +24,7 @@ export function SyncStatus() {
         <span class="uma-muted">{m.sync.at(link.turn, new Date(link.observedAt))}</span>
       )}
       {state === 'manual' && link?.points != null && (
-        <Button size="sm" variant="ghost" onClick={() => void save((s) => setPoints(s, null))}>
+        <Button size="sm" variant="ghost" onClick={() => void savePlan((s) => setPoints(s, null))}>
           {m.sync.useLinked(link.points)}
         </Button>
       )}
