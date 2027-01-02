@@ -19,7 +19,7 @@ interface UniqueCard {
 }
 
 /**
- * 화면에 보이는 줄(위에서부터)이 이 육성마의 것인지. 모르면 null.
+ * 화면에 보이는 줄(위에서부터)이 이 육성마의 것인지. 살 수 있는 줄이 안 보이거나 모르면 null.
  * 이름으로 견준다: 계승 고유는 원래 고유와 이름이 같고 id만 다르다
  */
 export function isOwnSkillScreen(
@@ -29,13 +29,15 @@ export function isOwnSkillScreen(
   skills: SkillDictionary,
 ): boolean | null {
   const [top, next] = lines;
+  const buyable = (x: ShownSkillLine | undefined) => !!x?.priced && !x.acquired;
   if (!top?.name || !top.acquired || !cards.some((c) => c.id === trainee)) return null;
   const m = skills.match(top.name);
   if (!m || m.ambiguous || m.score < SURE_NAME) return null;
   const owners = cards.filter((c) =>
     c.skills.unique.some((u) => skills.byId(u)?.name === m.skill.name),
   );
-  if (owners.some((c) => c.id === trainee)) return true;
-  // 산 계승 고유일 수 있다: 바로 아래가 살 수 있는 줄일 때만 남의 고유 스킬로 본다
-  return owners.length && next?.priced && !next.acquired ? false : null;
+  // 남의 목록에 있는 산 계승 고유일 수 있다: 산 것은 맨 아래에 모이므로, 아래에 살 수 있는 줄이 보일 때만 이 육성마의 것으로 본다
+  if (owners.some((c) => c.id === trainee)) return lines.some(buyable) || null;
+  // 이것도 산 계승 고유일 수 있다: 바로 아래가 살 수 있는 줄일 때만 남의 고유 스킬로 본다
+  return owners.length && buyable(next) ? false : null;
 }

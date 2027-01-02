@@ -99,6 +99,27 @@ it('산 계승 고유는 맨 아래에 모인다: 아래에 살 수 있는 줄�
   expect(otherRunner.value).toBe(false);
 });
 
+it('이 육성마의 고유와 이름이 같아도, 살 수 있는 줄이 안 보이면 산 계승 고유일 수 있어 본인으로 정하지 않는다', () => {
+  const bottom: Line[] = [
+    ['스칼렛 릴리의 고양', 'done'],
+    ['직활강', 'done'],
+  ];
+  frame(bottom, 5);
+  expect(log).toHaveLength(2);
+  expect(watch.unpicked()).toBe(false);
+  // 위로 올려 남의 고유 스킬을 보면 적은 것을 뺀다
+  frame([['동경은 벚꽃을 넘는다!', 'done'], ...HINTS]);
+  expect(otherRunner.value).toBe(true);
+  expect(log).toEqual([]);
+  // 이 육성마의 화면이면 맨 위로 올렸을 때 확인된다
+  watch.left();
+  visit++;
+  frame(bottom, 5);
+  frame([['스칼렛 릴리의 고양', 'done'], ...HINTS]);
+  expect(otherRunner.value).toBe(false);
+  expect(watch.unpicked()).toBe(true);
+});
+
 it('단서가 없으면 전처럼 적고, 뒤에 남의 화면으로 밝혀지면 이 화면에서 적은 것만 뺀다', () => {
   log = ['앞서 받은 힌트'];
   frame(HINTS, 3);

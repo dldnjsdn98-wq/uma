@@ -360,17 +360,17 @@ function weakTurn(
 
 /**
  * 우정이 많아야 1명이고 스킬 Pt도 적은 턴의 레이스(시나리오 규칙). 눌러 본 훈련만 보고 말한다. 우정이나 Pt를 덜 읽었거나 안 눌러 본
- * 우정 훈련·핵심 힌트가 보이면 그렇다고 하지 않는다. 쌓을 서포트는 몰라도 된다: 추천으로 올릴지는 `overtakes`가 정한다
+ * 우정 훈련이 보이면 그렇다고 하지 않는다. 핵심 힌트는 보지 않는다(B16a). 쌓을 서포트는 몰라도 된다: 추천으로 올릴지는 `overtakes`가 정한다
  */
 function lightTurn(
   i: AdviceInput,
   off: ReadonlySet<AdviceGroup>,
   { raceUnderPt, weakRace, fans }: ScenarioStyle,
-  { facts, friendly, hinted }: PressedTrainings,
+  { facts, friendly }: PressedTrainings,
 ): RaceChoice | null {
   const t = freeTurn(i);
   if (!t || !raceUnderPt || i.factorRun || off.has('race') || off.has('bond')) return null;
-  if (inCampMonths(t.turn) || tiring(i) || friendly.length || hinted) return null;
+  if (inCampMonths(t.turn) || tiring(i) || friendly.length) return null;
   const light =
     facts.length > 0 &&
     fewFriends(facts, 2) &&
@@ -379,21 +379,21 @@ function lightTurn(
 }
 
 /**
- * 이 레이스를 훈련보다 먼저 추천할지(B16): 우정 훈련이 1명뿐이라 그것이 가장 나은 훈련이거나, 우정·쌓기·핵심 힌트가 하나도 없음.
- * 체력을 모르면 추천하지 않는다. 할 만한 훈련에 쌓을 서포트(2명 이상)나 핵심 힌트가 있으면 우정이 1명이어도 레이스는 대안이다
+ * `lightTurn`의 레이스를 훈련보다 먼저 추천할지(B16, B16a): 우정 훈련이 1명뿐이라 그것이 가장 나은 훈련이거나, 할 만한 훈련에
+ * 우정도 쌓기도 없음. 핵심 힌트가 있어도 같다. 체력을 모르면 추천하지 않고, 할 만한 훈련에 쌓을 서포트(2명 이상)가 있으면 레이스는 대안이다
  */
 const overtakes = (
   i: AdviceInput,
-  off: ReadonlySet<AdviceGroup>,
-  style: ScenarioStyle,
-  pressed: PressedTrainings,
+  { facts, bordersKnown }: PressedTrainings,
   /** 추천할 만한 가장 앞의 훈련 */
   top: TurnChoice | undefined,
 ) =>
   i.turn?.energy != null &&
-  !pressed.facts.some((f) => !unfit(f) && (f.bond > 0 || !!f.hint)) &&
+  !facts.some((f) => !unfit(f) && f.bond > 0) &&
   ((top?.kind === 'training' && (top.facts.friendship || !!top.over)) ||
-    !!weakTurn(i, off, style, pressed));
+    (bordersKnown &&
+      allRead(facts, ['friendship', 'bond']) &&
+      facts.every((f) => unfit(f) || (!f.friendship && !f.bond))));
 
 export interface TurnAdvice {
   pick: TurnChoice | null;
@@ -468,7 +468,7 @@ function lineUp(i: AdviceInput, off: ReadonlySet<AdviceGroup>) {
   // 약한 훈련보다 먼저인 레이스. 목표의 팬 수가 모자라면 그것이 더 급한 이유다
   const top = trainings.find((c) => !tooRisky(i, c));
   const light = lightTurn(i, off, style, pressed);
-  const instead = light && overtakes(i, off, style, pressed, top) ? (race ?? light) : null;
+  const instead = light && overtakes(i, pressed, top) ? (race ?? light) : null;
   const weakRace = instead && !tooMany(instead) ? [instead] : [];
   // 이 턴 뒤의 평가회가 체력을 채워 주면 쉬기보다 레이스가 먼저다(`limits.ts`의 RECOVER_REST_TURN)
   const recover = off.has('scenario') ? 0 : energyAfter(i.scenarioId, turn);
@@ -642,8 +642,9 @@ function firstTwo(
       .find((c) => c);
     if (pushed) return { pick, alt: pushed };
   }
+  // 추천하지 못한 레이스보다는 안 눌러 본 핵심 힌트를 먼저 알린다(아래)
   const weak =
-    pick.kind === 'training' && !completes(pick)
+    pick.kind === 'training' && !completes(pick) && !pressed.hinted
       ? (weakTurn(i, off, style, pressed) ?? lightTurn(i, off, style, pressed))
       : null;
   // 우정이 적어 섬 특훈을 권하지 않았는데 훈련이나 레이스를 하면 특훈권이 버려진다
