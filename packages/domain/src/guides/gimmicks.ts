@@ -143,7 +143,7 @@ export interface GimmickEdits {
 
 export const EMPTY_GIMMICK_EDITS: GimmickEdits = { edits: {}, added: [] };
 
-/** 편집에서 보이는 추천 선택 상한(기본 데이터는 1~3개, 사용자는 더 적어 둘 수 있다) */
+/** 편집에서 보이는 추천 선택 상한(기본 데이터는 1~4개, 사용자는 더 적어 둘 수 있다) */
 export const MAX_EDIT_CHOICES = 6;
 
 /**

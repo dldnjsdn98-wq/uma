@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_GIMMICK_EDITS } from '@uma/domain/guides';
+import { EMPTY_GIMMICK_EDITS, editFromDefault, gimmickKey } from '@uma/domain/guides';
+import { GIMMICK_CHOICE_MAX, ScenarioGimmicksFile } from '@uma/schema/data';
+import gimmicksJson from '../../../data/generated/guides/scenario-gimmicks.json';
 import { gimmickEditsSchema, gimmickEditsStore } from './store.ts';
 
 describe('기믹 편집 저장 형식(guides.gimmickEdits v1)', () => {
   it('기본값은 빈 편집', () => {
     expect(gimmickEditsStore.defaults()).toEqual(EMPTY_GIMMICK_EDITS);
     expect(gimmickEditsSchema.safeParse(EMPTY_GIMMICK_EDITS).success).toBe(true);
+  });
+  it('기본 공략은 무엇이든 고쳐 저장할 수 있다. 선택지의 길이는 기본 공략과 같은 데까지다(B4g)', () => {
+    const { items } = ScenarioGimmicksFile.parse(gimmicksJson);
+    const edits = Object.fromEntries(items.map((g) => [gimmickKey(g), editFromDefault(g)]));
+    expect(gimmickEditsSchema.safeParse({ edits, added: [] }).error?.issues).toBeUndefined();
+    const long = (n: number) => {
+      const choices = [{ text: '가'.repeat(n), hidden: false }];
+      const edit = { ...editFromDefault(items[0]!), choices };
+      return gimmickEditsSchema.safeParse({ edits: { 'mujinto/a': edit }, added: [] }).success;
+    };
+    expect(long(GIMMICK_CHOICE_MAX)).toBe(true);
+    expect(long(GIMMICK_CHOICE_MAX + 1)).toBe(false);
   });
   it('편집·사용자 기믹을 받고, 잘못된 키·너무 긴 이유·선택 수 초과는 거부', () => {
     const edit = {

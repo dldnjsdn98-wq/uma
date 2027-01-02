@@ -142,59 +142,87 @@ describe('무인도 건설 계획(B11)', () => {
   const SP2 = ['speed', 'speed', 'power', 'power', 'wit', 'friend'] as const;
   /** APK 473 기기 점검의 덱(TC-133) */
   const NO_STAMINA = ['speed', 'speed', 'power', 'guts', 'wit', 'friend'] as const;
+  const SP2_BASE = ['speed', 'speed', 'stamina', 'power', 'guts', 'wit'] as const;
   type At = Parameters<typeof gimmickCards>[1];
   const plans = (turn: number, x: Partial<At> = {}, items = merged) =>
     gimmickCards(items, { scenarioId: 'mujinto', turn, ...x }).filter((c) =>
       c.key.startsWith('mujinto/plan-'),
     );
   const START = [2, 12, 24, 36, 48];
+  const SUMMER = [
+    '33551(선바다): 바다의 집 1 / 파워·근성 1',
+    '33551(선바다): 스피드·지능 1 / 파워·근성 2, 스태미나 1',
+    '33551(선바다): 파워 3(본능)·스피드 2 / 근성 3(본능)·스태미나 2',
+    '33551(선바다): 파워·근성 4(본능) / 스피드 3(본능)',
+    '33551(선바다): 파워·근성 5(본능) / 스태미나 3(본능)',
+  ];
+  const isSummer = (c: string) => c.startsWith('33551');
+  /** 계획마다 쓰는 코스트(터커 브라인 SSR 3돌 이상) */
+  const COSTS = [400, 500, 600, 600, 800];
+  /** 레벨마다 드는 코스트. 게임 표가 아니라 모든 편성의 합이 COSTS와 맞는 값으로 거꾸로 구했다 */
+  const LEVEL_COST = [0, 100, 100, 200, 200, 300];
+  /** 편성의 글대로 지은 뒤의 시설 레벨. 시설은 계획마다 한 단계씩만 오른다. 레벨이 없으면(남는 칸) 한 단계 오른다 */
+  const build = (built: Record<string, number>, choice: string) => {
+    const next = { ...built };
+    const plan = choice.replace(/^33551\(선바다\): /, '').replace(/\([^)]*\)/g, '');
+    let cost = 0;
+    for (const part of plan.split(/, | \/ /)) {
+      // '파워·근성 2'의 2는 둘 다의 레벨이다. '파워 3·스피드 2'는 따로다
+      let level: string | undefined;
+      for (const item of part.replace('남는 칸은 ', '').split('·').reverse()) {
+        const [, name, own] = /^(스피드|스태미나|파워|근성|지능|바다의 집)(?: (\d))?$/.exec(item)!;
+        level = own ?? level;
+        const up = (built[name!] ?? 0) + 1;
+        expect(level ? Number(level) : up, `${choice}: ${name}`).toBe(up);
+        next[name!] = up;
+        cost += name === '바다의 집' ? 200 : LEVEL_COST[up]!;
+      }
+    }
+    return { next, cost };
+  };
+  /** 보인 편성 가운데 하나(기본은 33551이 아닌 것)를 계획 1부터 따른 결과 */
+  const follow = (deckTypes: NonNullable<At['deckTypes']>, route = (c: string) => !isSummer(c)) => {
+    let built: Record<string, number> = {};
+    const costs = START.map((turn) => {
+      const choices = plans(turn, { deckTypes })[0]!.choices.filter(route);
+      expect(choices, `${turn}턴 ${deckTypes.join()}`).toHaveLength(1);
+      const { next, cost } = build(built, choices[0]!);
+      built = next;
+      return cost;
+    });
+    return { built, costs };
+  };
 
   it('덱을 알면 그 덱의 편성만 보인다. 조건은 편성의 글이 아니라 따로 적는다', () => {
     for (const turn of START) {
       const [own] = plans(turn, { deckTypes: SP2 });
       expect(own!.deck).toBe('스피드 2·파워 2 덱');
-      expect(own!.choices).toHaveLength(1);
+      expect(own!.choices).toHaveLength(2);
       const [base] = plans(turn, { deckTypes: BALANCED });
       expect(base!.deck).toBeUndefined();
       for (const c of [...own!.choices, ...base!.choices]) expect(c).not.toContain('덱');
     }
   });
-  it('스태미나 카드가 없는 덱에는 지을 수 있는 편성 하나만 보인다(D501)', () => {
+  it('스태미나 카드가 없는 덱에는 지을 수 있는 편성만 보인다(D501). 스피드가 2장이라 33551도 있다', () => {
     const less = '스태미나 카드 없는 덱';
     expect(
       START.map((turn) => plans(turn, { deckTypes: NO_STAMINA }).map((c) => [c.deck, c.choices])),
     ).toEqual([
-      [[undefined, ['스피드·스태미나·파워·근성 1']]],
-      [[less, ['바다의 집·지능 1, 스피드·파워 2']]],
-      [[less, ['스피드·파워 3(본능), 스태미나·근성 2']]],
+      [[undefined, ['스피드·스태미나·파워·근성 1', SUMMER[0]]]],
+      [[less, ['바다의 집·지능 1, 스피드·파워 2', SUMMER[1]]]],
+      [[less, ['스피드·파워 3(본능), 스태미나·근성 2', SUMMER[2]]]],
       // 시설은 계획마다 한 단계씩 오른다: 스태미나는 3까지다. 게임의 자동 설정과 같다
-      [[less, ['스피드·파워 4(본능), 스태미나 3']]],
-      [[less, ['스피드·파워 5(본능), 근성 3']]],
+      [[less, ['스피드·파워 4(본능), 스태미나 3', SUMMER[3]]]],
+      [[less, ['스피드·파워 5(본능), 근성 3', SUMMER[4]]]],
     ]);
   });
   it('보인 편성을 계획 1부터 따르면 모두 지을 수 있다: 시설은 계획마다 한 단계씩 오른다(D501)', () => {
-    type Types = NonNullable<At['deckTypes']>;
-    /** 편성의 글대로 지은 뒤의 시설 레벨. 레벨이 없으면(남는 칸) 한 단계 오른다 */
-    const build = (built: Record<string, number>, choice: string) => {
-      const next = { ...built };
-      for (const part of choice.replace(/\([^)]*\)/g, '').split(', ')) {
-        const [, names, level] = /^(?:남는 칸은 )?(\S+|바다의 집\S*)(?: (\d))?$/.exec(part)!;
-        for (const name of names!.split('·')) {
-          const up = (built[name] ?? 0) + 1;
-          expect(level ? Number(level) : up, `${choice}: ${name}`).toBe(up);
-          next[name] = up;
-        }
-      }
-      return next;
-    };
-    const follow = (deckTypes: Types) =>
-      START.reduce<Record<string, number>>((built, turn) => {
-        const { choices } = plans(turn, { deckTypes })[0]!;
-        expect(choices, `${turn}턴 ${deckTypes.join()}`).toHaveLength(1);
-        return build(built, choices[0]!);
-      }, {});
-    expect(follow(BALANCED)).toMatchObject({ 스피드: 5, 스태미나: 5, 파워: 4 });
-    expect(follow(SP2)).toMatchObject({ 파워: 5, 근성: 5, 스피드: 4 });
+    for (const [deck, end] of [
+      [BALANCED, { 스피드: 5, 스태미나: 5, 파워: 4 }],
+      [SP2_BASE, { 스피드: 5, 스태미나: 5, 파워: 4 }],
+      [SP2, { 파워: 5, 근성: 5, 스피드: 4 }],
+    ] as const)
+      expect(follow(deck).built).toMatchObject(end);
     // 스태미나 카드가 없는 덱 모두. 스피드 3·파워 2처럼 더 많이 넣은 덱도 계획 1부터 같은 길이다
     for (let speed = 0; speed <= 6; speed++)
       for (let power = 0; speed + power <= 6; power++) {
@@ -203,8 +231,31 @@ describe('무인도 건설 계획(B11)', () => {
         const deck = (['speed', 'power', 'wit'] as const).flatMap((type, i) =>
           Array.from({ length: [speed, power, rest][i]! }, () => type),
         );
-        expect(follow(deck)).toMatchObject({ 스피드: 5, 파워: 5, 스태미나: 3, 근성: 3 });
+        expect(follow(deck).built).toMatchObject({ 스피드: 5, 파워: 5, 스태미나: 3, 근성: 3 });
       }
+  });
+  it('스피드 2장 덱은 33551(선바다)도 계획 1부터 끝까지 지을 수 있다(B4g)', () => {
+    for (const deck of [SP2_BASE, NO_STAMINA, SP2]) {
+      expect(
+        START.map((turn) => plans(turn, { deckTypes: deck })[0]!.choices.filter(isSummer)),
+      ).toEqual(SUMMER.map((c) => [c]));
+      expect(follow(deck, isSummer)).toEqual({
+        built: { 스피드: 3, 스태미나: 3, 파워: 5, 근성: 5, 지능: 1, '바다의 집': 1 },
+        costs: COSTS,
+      });
+    }
+  });
+  it('스피드가 2장이 아닌 덱에는 33551이 없다(B4g)', () => {
+    for (const speed of [0, 1, 3, 4, 5, 6])
+      for (const rest of ['stamina', 'power', 'wit'] as const) {
+        const deck = Array.from({ length: 6 }, (_, i) => (i < speed ? 'speed' : rest));
+        for (const turn of START)
+          expect(plans(turn, { deckTypes: deck })[0]!.choices.filter(isSummer)).toEqual([]);
+      }
+  });
+  it('편성의 비용은 모두 계획의 코스트와 같다(B4g)', () => {
+    for (const deck of [BALANCED, SP2_BASE, NO_STAMINA, SP2])
+      expect(follow(deck).costs, deck.join()).toEqual(COSTS);
   });
   it('스태미나 카드가 있는 기본 덱의 편성은 그대로다(D501)', () => {
     expect(START.map((turn) => plans(turn, { deckTypes: BALANCED })[0]!.choices)).toEqual([

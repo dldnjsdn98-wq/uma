@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { GimmickActions } from '@uma/schema/data';
+import { GIMMICK_CHOICE_MAX, GimmickActions } from '@uma/schema/data';
 import { defineStore } from '@uma/storage';
 import { EMPTY_GIMMICK_EDITS, MAX_EDIT_CHOICES, type GimmickEdits } from '@uma/domain/guides';
 
 const Text = (max: number) => z.string().max(max);
-const Choice = z.object({ text: Text(40), hidden: z.boolean() }).strict();
+const Choice = z.object({ text: Text(GIMMICK_CHOICE_MAX), hidden: z.boolean() }).strict();
 const Slug = z.string().regex(/^[a-z0-9-]+$/);
 
 /**
