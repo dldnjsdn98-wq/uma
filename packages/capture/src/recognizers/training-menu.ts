@@ -11,6 +11,7 @@ import {
 } from '@uma/schema/capture';
 import { binarizeForOcr, readDigits, readGains, type Rect, type RgbaImage } from '@uma/vision';
 import type { AnalyzedFrame, RecognizerContext, ScreenRecognizer } from '../registry.ts';
+import { roomOf } from './training-caps.ts';
 import {
   islandAreas,
   readIsland,
@@ -31,6 +32,7 @@ import {
 import { attempt, covered, region, shownZeros } from './training-region.ts';
 import { createSpecialReader } from './training-special.ts';
 import { noteMenu } from './training-spots.ts';
+import { turnAt, turnChanged } from './training-turn.ts';
 
 /** 게임 열의 왼쪽 끝과 폭, 화면 아래 끝. 메뉴의 단추들은 이 폭에 비례하고 아래에서부터 놓인다 */
 function column(frame: AnalyzedFrame) {
@@ -632,6 +634,7 @@ const complete = (r: MenuRead) => ![...r.gains, r.skillPt, r.failRate].includes(
 export function trainingMenuRecognizer(): ScreenRecognizer {
   let visit = 0;
   let inside = false;
+  let turn: number | null = null;
   const watch = createMenuWatch();
   let selected: number | null = null;
   let shown: Shown | null = null;
@@ -650,6 +653,10 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
   let last = '';
   let sent = '';
   let done = false;
+  /** 상승량을 아직 못 냈는지: 낸 것이 없거나 비워 냈다 */
+  let withheld = true;
+  /** 고른 훈련의 스탯이 상한까지 남은 만큼(HUD에서). 메뉴에 있는 동안 바뀌지 않아, 가려진 프레임은 앞의 것을 쓴다 */
+  let room: number | null = null;
   /** 바로 앞에 읽은 선택 칸과, 지금까지 확인한 것 */
   let extras: MenuExtras = {};
   let known: MenuExtras = {};
@@ -674,6 +681,8 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     last = '';
     sent = '';
     done = false;
+    withheld = true;
+    room = null;
     extras = {};
     known = {};
     extraReads = 0;
@@ -725,7 +734,11 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     async recognize(frame, ctx) {
       if (frame.kindChanged) inside = false;
       const menu = await watch(frame, ctx);
-      if (menu && !inside) {
+      // 메뉴에 있는 채로 턴이 바뀌었으면 중간 화면을 놓친 것이다. 새로 들어온 것으로 본다(D507)
+      const nowTurn = turnAt(frame);
+      const turned = turnChanged(turn, nowTurn);
+      turn = nowTurn ?? turn;
+      if (menu && (!inside || turned)) {
         visit++;
         start(null);
         buttonRings = [];
@@ -776,6 +789,12 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         reads = Math.min(reads, MAX_READS - 1);
       }
       hidden = cover;
+      // 남은 상한을 이제 알았으면, 횟수를 다 썼어도 비워 낸 것을 다시 본다(D507)
+      const left = roomOf(frame, now);
+      if (left !== null && left !== room) {
+        room = left;
+        if (withheld) reads = Math.min(reads, MAX_READS - 1);
+      }
       const late = reads >= MAX_READS;
       if (done || reads >= LATE_READS || (late && frame.at - readAt < LATE_MS)) {
         // 더 읽지 않아도, 값을 내지 못한 프레임에서 정해진 칸이 남아 있을 수 있다(D232)
@@ -798,7 +817,20 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
       };
       await readExtras(frame, ctx, at);
       const own = read.gains[now]!;
-      const text = JSON.stringify(read);
+      /**
+       * 고른 훈련의 스탯이 상한까지 남은 만큼만 오르는지(D507). 상한에서 잘린 값이라 다른 스탯이 더 올라도 맞다. 상승량은 남은
+       * 상한을 넘지 않으므로, 덜 나타나 작게 읽힌 수는 이것과 같을 수 없다
+       */
+      const full = own !== null && own > 0 && own === room;
+      // 고른 훈련의 스탯이 오르지 않았으면 단추 자리가 다른 화면이거나 숫자가 아직 나타나지 않았다. `+0`이 떴으면 상한이다.
+      // 그렇게 낸 뒤에는 `+0`이 사라져도 낸 것 그대로다
+      const capped = full || (own === 0 && (cells.shown[now]! || JSON.stringify(read) === sent));
+      // 보통은 고른 훈련의 스탯이 가장 많이 오른다. 서포트 보너스로 뒤집혔는지 숫자가 덜 나타났는지 알 수 없으니,
+      // 끝까지 그대로면 눌러 봤다는 것만 알리고 상승량은 비운다
+      const doubtful = own !== null && !capped && read.gains.some((g) => g !== null && g > own);
+      const result: MenuRead = doubtful ? { ...read, gains: read.gains.map(() => null) } : read;
+      // 낼 것으로 견준다: 상한을 뒤늦게 읽으면 비워 낸 것은 고쳐 내고, 이미 낸 것은 다시 내지 않는다
+      const text = JSON.stringify(result);
       const seen = JSON.stringify([read, shownZeros(total, cells.shown)]);
       same = seen === last ? same + 1 : 1;
       last = seen;
@@ -808,26 +840,22 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
         return update(frame, ctx);
       }
       if (same < 2 || text === sent) return [];
-      // 고른 훈련의 스탯이 오르지 않았으면 단추 자리가 다른 화면이거나 숫자가 아직 나타나지 않았다. `+0`이 떴으면 상한이다
-      const capped = own === 0 && cells.shown[now]!;
       if (own === 0 && !capped) return [];
-      // 보통은 고른 훈련의 스탯이 가장 많이 오른다. 서포트 보너스로 뒤집혔는지 숫자가 덜 나타났는지 알 수 없으니,
-      // 끝까지 그대로면 눌러 봤다는 것만 알리고 상승량은 비운다
-      if (own !== null && !capped && read.gains.some((g) => g !== null && g > own)) {
+      if (doubtful) {
         if (reads < MAX_READS || same < CERTAIN) return [];
-        read.gains = read.gains.map(() => null);
       } else {
         mainVotes.hold();
         extraVotes.hold();
       }
       sent = text;
-      done = settled(read);
+      withheld = doubtful;
+      done = settled(result);
       const e: MenuEvent = {
         type: 'training-menu',
         at: frame.at,
         key: `m${visit}:${TRAINING_STATS[now]}`,
         selected: TRAINING_STATS[now]!,
-        ...read,
+        ...result,
       };
       const n = (v: number | null) => v ?? 'n';
       ctx.debug?.(

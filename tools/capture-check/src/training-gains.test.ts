@@ -11,9 +11,17 @@ import {
   loadScreenProfiles,
   localAnalyzer,
   registerTrainingRecognizers,
+  type RecognitionEvent,
 } from '@uma/capture';
 import type { NormRect } from '@uma/schema/capture';
-import { createFrameAnalyzer, normRect, readGains, type RgbaImage } from '@uma/vision';
+import {
+  createFrameAnalyzer,
+  normRect,
+  readGains,
+  type OcrEngine,
+  type Rect,
+  type RgbaImage,
+} from '@uma/vision';
 import { deviceFrames, HEIGHT, WIDTH } from './device-frames.ts';
 import { ROOT } from './harness.ts';
 
@@ -38,6 +46,10 @@ const SHAPES: Record<string, [number, string]> = {
   '6': [
     0.711,
     '0259ab8520259effeb622affffffb46ffc67beb39fe2000410dfa1786100ffcdfffd30ffffdbffc2fff3007ee6dfc0003ef99fe1003ef75ffa33bfd309ffffff81017beec610',
+  ],
+  '7': [
+    0.753,
+    '8dcddccdcaaffffffffc7eeeeffff7033339ff9000002dfb1000008ff3000003dfa0000006fe3000002bfe1000003ef80000006ff70000008ff3000000aff1000000aed00000',
   ],
   '9': [
     0.693,
@@ -207,7 +219,42 @@ const analyzer = () =>
     templates: async () => [],
   });
 type Gains = Partial<Record<number, string>>;
-async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power) {
+/**
+ * 파워 1711: 근성 `107`에서 1과 7을 옮겨 쓴다. 상한 1718까지 7 남는다(D507). 숫자는 폭 13px이고 x는 `power` 화면에서 쟀다
+ */
+function nearCap(img: RgbaImage, top: number, bottom: number) {
+  const [one, seven] = [421, 448];
+  const places = [
+    [307, one],
+    [320, seven],
+    [334, one],
+    [347, one],
+  ] as const;
+  for (const [to, from] of places)
+    for (let y = Math.round(top); y < bottom; y++) {
+      const s = (y * img.width + from) * 4;
+      img.data.copyWithin((y * img.width + to) * 4, s, s + 13 * 4);
+    }
+}
+/** 상한 1718을 1731로 고친다: 스태미나 상한 `1713`의 끝 두 자리를 바꿔 쓴다. 1711에서 20 남는다 */
+function raiseCap(img: RgbaImage, top: number, bottom: number) {
+  const from = new Uint8ClampedArray(img.data);
+  for (const [to, x] of [
+    [342, 250],
+    [351, 241],
+  ] as const)
+    for (let y = Math.round(top); y < bottom; y++) {
+      const s = (y * img.width + x) * 4;
+      img.data.set(from.subarray(s, s + 9 * 4), (y * img.width + to) * 4);
+    }
+}
+async function menu(
+  main: Gains,
+  extra: Gains = {},
+  palm = false,
+  screen = power,
+  near: false | 1718 | 1731 = false,
+) {
   const from = await screen;
   const img = { ...from, data: new Uint8ClampedArray(from.data) };
   const { layout, area } = await analyzer().ingest(from, { profiles: loadScreenProfiles() });
@@ -222,6 +269,15 @@ async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power
   };
   row(main, s0.y - 0.033 * unit, 21.5, {});
   row(extra, s0.y - 0.09 * unit, 19, { palm });
+  if (near) nearCap(img, s0.y, s0.y + s0.height);
+  if (near === 1731) raiseCap(img, s0.y + s0.height * 1.15, s0.y + s0.height * 1.85);
+  /** 상한이 적힌 줄 */
+  const caps: NormRect = [
+    s0.x / WIDTH,
+    (s0.y + s0.height * 1.15) / HEIGHT,
+    (5 * (s1.x - s0.x)) / WIDTH,
+    (s0.height * 0.7) / HEIGHT,
+  ];
   /** 추가 스킬 Pt의 자리 */
   const pill: NormRect = [
     (centre(5) - 30) / WIDTH,
@@ -229,17 +285,56 @@ async function menu(main: Gains, extra: Gains = {}, palm = false, screen = power
     60 / WIDTH,
     (0.04 * unit) / HEIGHT,
   ];
-  return { img, pill };
+  return { img, pill, caps };
 }
-async function run(
+/** 화면의 자리(프레임 px). 모두 `power`와 같은 배치다 */
+const regionOf = async (name: string) => {
+  const { layout, area } = await analyzer().ingest(await power, { profiles: loadScreenProfiles() });
+  return normRect(layout!.regions![name]!, area);
+};
+/**
+ * 그 칸에 빗금을 긋는다: 그림이 바뀌어 다시 읽게 되고, 숫자면 모양으로는 못 읽는다. 글자는 `RunOptions`로 정해 준다.
+ * gap = 빗금 사이(px)
+ */
+async function hatched(from: RgbaImage, name: string, gap: number): Promise<RgbaImage> {
+  const img = { ...from, data: new Uint8ClampedArray(from.data) };
+  const r = await regionOf(name);
+  for (let y = Math.round(r.y); y < r.y + r.height; y++)
+    for (let x = Math.round(r.x); x < r.x + r.width; x++)
+      img.data.set(
+        (x + y) % gap < gap / 4 ? [90, 60, 40] : [250, 250, 250],
+        (y * img.width + x) * 4,
+      );
+  return img;
+}
+const otherDate = (from: RgbaImage) => hatched(from, 'date', 9);
+interface RunOptions {
+  /** 그 프레임에서 시기로 읽히는 글자. 없으면 글자 인식을 쓰지 않는다 */
+  date?: (frame: number) => string;
+  /** 시기 말고 글자 인식으로 읽는 칸의 글자(모양으로 못 읽은 숫자) */
+  other?: (frame: number) => string;
+  onHud?: (e: Extract<RecognitionEvent, { type: 'training-hud' }>) => void;
+  /** 그 자리를 자르다가 오류가 나게 한다 */
+  fails?: (frame: number, rect: Rect) => boolean;
+}
+type GainEvent = Extract<RecognitionEvent, { type: 'training-menu' | 'training-special' }>;
+/** 낸 사건을 모두, 낸 프레임 번호와 함께 */
+async function eventsOf(
   images: RgbaImage[],
   occlusions: (frame: number) => NormRect[] = () => [],
-  type: 'training-menu' | 'training-special' = 'training-menu',
+  type: GainEvent['type'] = 'training-menu',
+  { date, other, onHud, fails }: RunOptions = {},
 ) {
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
-  const out: { gains: (number | null)[]; skillPt: number | null }[] = [];
+  const out: { frame: number; event: GainEvent }[] = [];
   let index = 0;
+  const local = localAnalyzer(analyzer());
+  // 가장 넓은 칸이 시기 줄이다. 다른 글자는 정해 주지 않으면 못 읽는다
+  const recognize = async (image: { width?: number }) => {
+    const text = (image.width ?? 0) > 300 ? date!(index) : (other?.(index) ?? '');
+    return { text, lines: [{ text, confidence: 90, bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }] };
+  };
   await createCapturePipeline({
     source: arraySource(
       images.map((image, i) => async () => {
@@ -248,16 +343,30 @@ async function run(
       }),
       { intervalMs: 600 },
     ),
-    analyzer: localAnalyzer(analyzer()),
+    analyzer: {
+      ...local,
+      crop: async (id, rect, maxWidth) => {
+        if (fails?.(index, rect)) throw new Error('crop');
+        return local.crop(id, rect, maxWidth);
+      },
+    },
     profiles: loadScreenProfiles(),
     registry,
-    ocr: null,
+    ocr: date ? ({ recognize, dispose: async () => undefined } as OcrEngine) : null,
     occlusions: () => occlusions(index),
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => {
-      if (e.type === type) out.push({ gains: e.gains, skillPt: e.skillPt });
+      if (e.type === 'training-hud') onHud?.(e);
+      if (e.type === type) out.push({ frame: index, event: e as GainEvent });
     },
   }).run();
+  return out;
+}
+async function run(...args: Parameters<typeof eventsOf>) {
+  const out = (await eventsOf(...args)).map(({ event: { gains, skillPt } }) => ({
+    gains,
+    skillPt,
+  }));
   // 선택 칸(얼굴, 우정)이 늦게 정해져 같은 값을 다시 낸 것은 뺀다
   return out.filter((e, i) => JSON.stringify(e) !== JSON.stringify(out[i - 1]));
 }
@@ -337,6 +446,262 @@ describe('훈련 메뉴: 상한의 +0', () => {
     expect(await run([z, z, odd, odd, z, z], () => [zero.pill])).toEqual([
       { gains: [0, 6, 0, 0, 0], skillPt: 16 },
     ]);
+  });
+});
+
+describe('훈련 메뉴: 상한 직전(D507)', () => {
+  const near = (main: Gains, extra: Gains = {}, cap: 1718 | 1731 = 1718) =>
+    menu(main, extra, false, power, cap);
+
+  it('고른 스탯이 남은 상한만큼만 오르면, 다른 스탯이 더 올라도 낸다', async () => {
+    const { img } = await near({ 1: '+6', 2: '+7', 5: '+16' }, { 1: '+5', 5: '+10' });
+    expect(await run(times(6, img))).toEqual([{ gains: [0, 11, 7, 0, 0], skillPt: 26 }]);
+  });
+
+  it('다른 칸이 몇 프레임마다 튀어 네 번 이어지지 않아도 낸다', async () => {
+    const a = (await near({ 1: '+11', 2: '+7', 5: '+56' })).img;
+    const b = (await near({ 1: '+11', 2: '+7', 5: '+5' })).img;
+    const got = await run([a, a, b, a, a, b, a, a, b, a, a, b]);
+    expect(got).toEqual([{ gains: [0, 11, 7, 0, 0], skillPt: 56 }]);
+  });
+
+  it('남은 상한과 다르게 읽혔거나 상한이 멀면 전처럼 비운다', async () => {
+    const blankRead = { gains: Array(5).fill(null), skillPt: 16 };
+    const gains = { 1: '+11', 2: '+6', 5: '+16' };
+    expect(await run(times(8, (await near(gains)).img))).toEqual([blankRead]);
+    const far = await menu({ ...gains, 2: '+7' });
+    expect(await run(times(8, far.img))).toEqual([blankRead]);
+  });
+
+  it('상한이 가려져 비웠어도 걷히면 고쳐 내고, 다시 가려도 되돌리지 않는다', async () => {
+    const { img, caps } = await near({ 1: '+11', 2: '+7', 5: '+16' });
+    const got = await run(times(20, img), (i) => (i < 8 || i >= 13 ? [caps] : []));
+    expect(got).toEqual([
+      { gains: Array(5).fill(null), skillPt: 16 },
+      { gains: [0, 11, 7, 0, 0], skillPt: 16 },
+    ]);
+  });
+
+  it('앞 턴의 상한으로 정하지 않는다: 오른 상한이 가려졌으면 비우고, 걷히면 고쳐 낸다', async () => {
+    const before = await near({ 1: '+6', 2: '+7', 5: '+16' });
+    const odd = (await near({ 1: '+11', 2: '+7', 5: '+16' }, {}, 1731)).img;
+    const right = (await near({ 1: '+25', 2: '+20', 5: '+16' }, {}, 1731)).img;
+    // 훈련 메뉴를 떠났다가 다음 턴의 메뉴로 들어온다. 상한은 그사이 1718에서 1731로 올랐다
+    const away = blank(WIDTH, HEIGHT);
+    const images = [
+      ...times(4, before.img),
+      ...times(2, away),
+      ...times(2, odd),
+      ...times(14, right),
+    ];
+    const got = await run(images, (i) => (i >= 6 && i < 15 ? [before.caps] : []));
+    expect(got).toEqual([
+      { gains: [0, 6, 7, 0, 0], skillPt: 16 },
+      { gains: Array(5).fill(null), skillPt: 16 },
+      { gains: [0, 25, 20, 0, 0], skillPt: 16 },
+    ]);
+  });
+
+  it.each([
+    ['가려진', true],
+    ['보이는', false],
+  ])(
+    '새 턴에 앞 턴의 상한으로 한 번 잘못 읽은 것으로는 정하지 않는다(그 뒤로 상한이 %s 채)',
+    async (_how, hidden) => {
+      const before = await near({ 1: '+6', 2: '+7', 5: '+16' });
+      const gains = { 1: '+11', 2: '+7', 5: '+16' };
+      // 상한은 1731로 올랐는데 첫 프레임만 1718로 읽힌다
+      const misread = (await near(gains)).img;
+      const odd = (await near(gains, {}, 1731)).img;
+      const right = (await near({ 1: '+25', 2: '+20', 5: '+16' }, {}, 1731)).img;
+      const images = [
+        ...times(4, before.img),
+        ...times(2, blank(WIDTH, HEIGHT)),
+        misread,
+        ...times(2, odd),
+        ...times(8, right),
+      ];
+      const got = await run(images, (i) => (hidden && (i === 7 || i === 8) ? [before.caps] : []));
+      expect(got).toEqual([
+        { gains: [0, 6, 7, 0, 0], skillPt: 16 },
+        { gains: [0, 25, 20, 0, 0], skillPt: 16 },
+      ]);
+    },
+  );
+
+  it('다시 들어온 첫 프레임을 읽다가 오류가 나도 앞에서 확인한 상한을 쓰지 않는다', async () => {
+    const before = await near({ 1: '+6', 2: '+7', 5: '+16' });
+    const odd = (await near({ 1: '+11', 2: '+7', 5: '+16' }, {}, 1731)).img;
+    const right = (await near({ 1: '+25', 2: '+20', 5: '+16' }, {}, 1731)).img;
+    const hp = await regionOf('energy');
+    const [x, y] = [hp.x + hp.width / 2, hp.y + hp.height / 2];
+    const AGAIN = 6;
+    let failed = 0;
+    const images = [
+      ...times(4, before.img),
+      ...times(2, blank(WIDTH, HEIGHT)),
+      ...times(3, odd),
+      ...times(14, right),
+    ];
+    const got = await run(
+      images,
+      (i) => (i >= AGAIN && i < 16 ? [before.caps] : []),
+      'training-menu',
+      {
+        // 체력은 상한보다 먼저 읽고, 여기서 난 오류는 그 프레임의 HUD를 통째로 버린다
+        fails: (i, r) => {
+          const hit = i === AGAIN && r.x < x && x < r.x + r.width && r.y < y && y < r.y + r.height;
+          if (hit) failed++;
+          return hit;
+        },
+      },
+    );
+    expect(failed).toBeGreaterThan(0);
+    expect(got).toEqual([
+      { gains: [0, 6, 7, 0, 0], skillPt: 16 },
+      { gains: Array(5).fill(null), skillPt: 16 },
+      { gains: [0, 25, 20, 0, 0], skillPt: 16 },
+    ]);
+  });
+
+  describe('중간 화면을 놓쳐 같은 훈련을 고른 메뉴가 이어질 때', () => {
+    const TURN = 3;
+    it('턴이 바뀌었으면 메뉴에 새로 들어온 것이다: 앞 턴의 남은 상한을 쓰지 않는다', async () => {
+      const extra = { 5: '+10' };
+      const before = await near({ 1: '+6', 2: '+7', 5: '+16' }, extra);
+      const next = async (main: Gains) => otherDate((await near(main, extra, 1731)).img);
+      const odd = await next({ 1: '+11', 2: '+7', 5: '+16' });
+      const right = await next({ 1: '+25', 2: '+20', 5: '+16' });
+      const got = await eventsOf(
+        [...times(TURN, before.img), ...times(6, odd), ...times(8, right)],
+        // 추가 스킬 Pt는 끝까지 가려, 앞 턴의 읽기가 마치지 않은 채 이어진다
+        (i) => (i >= TURN && i < TURN + 6 ? [before.pill, before.caps] : [before.pill]),
+        'training-menu',
+        { date: (i) => (i < TURN ? '클래식급 7월 전반' : '클래식급 7월 후반') },
+      );
+      const seen = got.map(({ event }) => JSON.stringify([event.key, event.gains]));
+      expect([...new Set(seen)].map((x) => JSON.parse(x))).toEqual([
+        ['m1:power', [0, 6, 7, 0, 0]],
+        ['m2:power', Array(5).fill(null)],
+        ['m2:power', [0, 25, 20, 0, 0]],
+      ]);
+    });
+
+    it('시기 글자만 조금 다르게 읽혔으면 같은 턴이다: 낸 상승량을 다시 내지 않는다', async () => {
+      const { img } = await near({ 1: '+11', 2: '+7', 5: '+16' });
+      const got = await eventsOf(
+        [...times(TURN + 5, img), ...times(8, await otherDate(img))],
+        () => [],
+        'training-menu',
+        { date: (i) => (i < TURN + 5 ? '클래식급 7월 전반' : '클래식금7월 전반') },
+      );
+      expect(new Set(got.map(({ event }) => event.key))).toEqual(new Set(['m1:power']));
+      expect(got.filter((e) => e.frame >= TURN + 5)).toEqual([]);
+    });
+
+    /** 앞 턴(1718까지 7 남음)과 새 턴(1731, 상한이 가려졌다가 걷힘)의 메뉴가 바로 이어질 때 낸 [key, 상승량] */
+    const acrossTurns = async (first: string, second: string) => {
+      const before = await near({ 1: '+6', 2: '+7', 5: '+16' });
+      const next = async (main: Gains) => otherDate((await near(main, {}, 1731)).img);
+      const odd = await next({ 1: '+11', 2: '+7', 5: '+16' });
+      const right = await next({ 1: '+25', 2: '+20', 5: '+16' });
+      const got = await eventsOf(
+        [...times(TURN, before.img), ...times(6, odd), ...times(8, right)],
+        (i) => (i >= TURN && i < TURN + 6 ? [before.caps] : []),
+        'training-menu',
+        { date: (i) => (i < TURN ? first : second) },
+      );
+      const seen = got.map(({ event }) => JSON.stringify([event.key, event.gains]));
+      return [...new Set(seen)].map((x) => JSON.parse(x) as unknown);
+    };
+    it.each([
+      ['월을 잘못 읽었어도 전후반이 다르면', '주니어급 11월 전반', '주니어급 14월 후반'],
+      ['파이널즈의 다음 경기면', 'URA 파이널즈 준결승', 'URA 파이널즈 결승'],
+    ])('%s 새 턴이다(기록의 턴과 같게)', async (_why, first, second) => {
+      expect(await acrossTurns(first, second)).toEqual([
+        ['m1:power', [0, 6, 7, 0, 0]],
+        ['m2:power', Array(5).fill(null)],
+        ['m2:power', [0, 25, 20, 0, 0]],
+      ]);
+    });
+
+    it.each([
+      ['클래식급 7월 전반', '클래식금 7월 전반'],
+      ['URA 파이널즈 준결승', 'URA Finals Semi'],
+    ])(
+      '같은 턴의 시기를 다르게 읽은 사이에 상한이 가려져도, 읽어 둔 표를 잃지 않는다(%s → %s)',
+      async (first, second) => {
+        const shown = await near({ 1: '+11', 2: '+7', 5: '+16' });
+        const again = await otherDate(shown.img);
+        // 상한은 첫 두 장에서만 보이고, 둘째 장부터 시기가 다르게 읽힌다
+        const got = await eventsOf(
+          [shown.img, ...times(9, again)],
+          (i) => (i < 2 ? [] : [shown.caps]),
+          'training-menu',
+          { date: (i) => (i < 1 ? first : second) },
+        );
+        const seen = got.map(({ event }) => JSON.stringify([event.key, event.gains]));
+        expect([...new Set(seen)].map((x) => JSON.parse(x))).toEqual([
+          ['m1:power', [0, 11, 7, 0, 0]],
+        ]);
+      },
+    );
+
+    it('데뷔까지 남은 턴이 있을 수 없는 수로 읽혔다 돌아와도 같은 턴이다(8 → 44 → 8)', async () => {
+      const shown = await near({ 1: '+11', 2: '+7', 5: '+16' });
+      const odd = await hatched(shown.img, 'turns', 36);
+      const left: (number | null)[] = [];
+      const got = await eventsOf(
+        [...times(4, shown.img), ...times(8, odd), ...times(6, shown.img)],
+        (i) => (i < 4 ? [] : [shown.caps]),
+        'training-menu',
+        {
+          date: () => '주니어급 데뷔 이전',
+          other: (i) => (i >= 4 && i < 12 ? '44' : ''),
+          onHud: (e) => left.push(e.turnsLeft),
+        },
+      );
+      const read = left.filter((v) => v !== null);
+      expect(read.filter((v, i) => v !== read[i - 1])).toEqual([8, 44, 8]);
+      const seen = got.map(({ event }) => JSON.stringify([event.key, event.gains]));
+      expect([...new Set(seen)].map((x) => JSON.parse(x))).toEqual([
+        ['m1:power', [0, 11, 7, 0, 0]],
+      ]);
+    });
+  });
+
+  it('이미 낸 상승량은 상한이 뒤늦게 드러나도 다시 내지 않는다', async () => {
+    const OPEN = 12;
+    const { img, caps, pill } = await near({ 1: '+6', 2: '+7', 5: '+16' }, { 5: '+10' });
+    const got = await eventsOf(times(OPEN + 8, img), (i) => (i < OPEN ? [pill, caps] : [pill]));
+    expect(got.map(({ event: { gains, skillPt } }) => ({ gains, skillPt }))[0]).toEqual({
+      gains: [0, 6, 7, 0, 0],
+      skillPt: 16,
+    });
+    expect(got.filter((e) => e.frame >= OPEN)).toEqual([]);
+  });
+
+  it('이미 낸 상승량이면 상한이 드러나도 다 쓴 읽기를 다시 시작하지 않는다', async () => {
+    const OPEN = 30;
+    const main = { 1: '+6', 2: '+7', 5: '+16' };
+    // `+05`는 못 읽은 것으로 남아 끝까지 읽게 한다. 그 뒤의 `+10`은 읽기를 다시 시작해야만 보인다
+    const { img, caps } = await near(main, { 5: '+05' });
+    const later = (await near(main, { 5: '+10' })).img;
+    const got = await eventsOf([...times(OPEN, img), ...times(8, later)], (i) =>
+      i < OPEN ? [caps] : [],
+    );
+    expect(got[0]!.event).toMatchObject({ gains: [0, 6, 7, 0, 0], skillPt: 16 });
+    expect(got.filter((e) => e.frame >= OPEN)).toEqual([]);
+  });
+
+  it('다 읽어 본 뒤에 상한이 걷혀도 비운 것을 한 번만 고쳐 낸다', async () => {
+    const OPEN = 30;
+    const { img, caps } = await near({ 1: '+11', 2: '+7', 5: '+16' });
+    const got = await eventsOf(times(OPEN + 12, img), (i) => (i < OPEN ? [caps] : []));
+    const [hidden, open] = [got.filter((e) => e.frame < OPEN), got.filter((e) => e.frame >= OPEN)];
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const { event } of hidden) expect(event.gains).toEqual(Array(5).fill(null));
+    expect(open.map(({ event }) => event.gains)).toEqual([[0, 11, 7, 0, 0]]);
   });
 });
 

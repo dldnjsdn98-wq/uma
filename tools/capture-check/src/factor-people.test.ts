@@ -134,6 +134,66 @@ describe.skipIf(!hasKoreanFont)('인자 상세: 본인과 계승 근원 나누�
   }, 120_000);
 
   /**
+   * 둘째 캡처(본인의 끝과 부모의 첫머리)와 줄의 자리가 똑같고 인자만 다른 화면: 부모의 끝과 그다음 사람의 첫머리를 보던
+   * 것이다. [받는 칸, 가져올 칸]이고 칸은 [줄의 가운데 y, 열]
+   */
+  const otherPeople = (): Screen => {
+    const ROWS = { tail: [733, 803], parent: [992, 1062, 1132, 1202, 1272] } as const;
+    const [a, b] = ROWS.tail;
+    const [green, jbc, junior, focus, prank] = ROWS.parent;
+    const swaps = [
+      [a, 0, prank, 0],
+      [a, 1, junior, 0],
+      [b, 0, junior, 0],
+      [b, 1, jbc, 1],
+      [green, 1, jbc, 0],
+      [jbc, 0, junior, 1],
+      [junior, 1, focus, 0],
+      [focus, 0, focus, 1],
+      [focus, 1, prank, 0],
+      [prank, 0, prank, 1],
+      [prank, 1, green, 1],
+    ] as const;
+    const data = new Uint8ClampedArray(rest.data);
+    const x = (column: number) => 214 + 329 * column;
+    for (const [y, column, fromY, from] of swaps)
+      for (let dy = -24; dy <= 36; dy++) {
+        const s = ((fromY + dy) * W + x(from)) * 4;
+        data.set(rest.data.subarray(s, s + 318 * 4), ((y + dy) * W + x(column)) * 4);
+      }
+    return { ...rest, data };
+  };
+
+  it('부모를 보다 본인으로 단숨에 올려도 부모의 줄에 본인의 줄을 잇지 않는다(D506)', async () => {
+    const other = otherPeople();
+    const up = slow(0, 420).reverse();
+    // 우리 창이 찍히지 않은 화면이다(단일 앱 공유)
+    const { events } = await run([other, other, other, scrolled(JOIN - 84), ...up, scrolled(0)]);
+    const self = people(events).filter((p) => p.role === 'self');
+    expect(self).toHaveLength(1);
+    expectRows(self[0]!.rows, SELF, 17);
+    const strangers = ['장난은 끝이야!', '전 일본 주니어 우준', '도쿄 대상전'];
+    const seen = latest(events).filter((f) => strangers.includes(f.name ?? ''));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((f) => f.owner!.role === 'self')).toEqual([]);
+  }, 120_000);
+
+  it.each([20, 160, 360])(
+    '우리 창이 없는 화면에서도 같은 사람을 스크롤하면 구간이 나뉘지 않는다(한 번에 %dpx, D506)',
+    async (step) => {
+      const down = slow(0, 540, step);
+      const { events } = await runFrames(
+        [scrolled(0), ...down, ...down.toReversed()].map((f) => async () => f),
+        { ocr: null, profiles: loadScreenProfiles(), sampler: { skipSimilar: false } },
+      );
+      const rows = latest(events);
+      expect(rows.length).toBeGreaterThanOrEqual(SELF.length);
+      expect(new Set(rows.map((f) => f.key.split(':')[1]))).toEqual(new Set(['s1']));
+    },
+    120_000,
+  );
+
+  /**
    * 우리 패널을 편 채 보는 화면(D369): 처음 뜨는 자리(PanelPlace.kt, 게임 폭의 0.86배)에 불투명한 패널을 그린다.
    * bottom을 주면 그만큼 아래로 늘린 패널이다(사용자가 끌어서 키움)
    */

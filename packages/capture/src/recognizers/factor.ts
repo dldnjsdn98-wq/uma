@@ -613,14 +613,19 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
     cards: readonly FactorCardHit[],
   ): Promise<boolean> => {
     let [same, other] = [0, 0];
-    for (const card of cards) {
+    const pairs = cards.flatMap((card) => {
       const track = tracker.find(place(card, list))?.data;
-      if (!track?.thumb || covered(frame, card.name) || covered(frame, card.band)) continue;
+      const hidden = covered(frame, card.name) || covered(frame, card.band);
+      return track?.thumb && !hidden ? [{ card, track, thumb: track.thumb }] : [];
+    });
+    for (const [i, { card, track, thumb }] of pairs.entries()) {
+      // 움직인 프레임마다 하는 일이다: 남은 것이 모두 어긋나도 같은 목록이면 그만 본다
+      if (same > other + pairs.length - i) break;
       const now = await cropThumb(ctx, frame.info.id, card);
       if (!now) continue;
       const stars = majorityVote(track.stars).value;
       const otherStars = !!stars && !!card.stars && stars !== card.stars;
-      if (!otherStars && sameName(track.thumb, now, card.name.height / card.name.width)) same++;
+      if (!otherStars && sameName(thumb, now, card.name.height / card.name.width)) same++;
       else other++;
     }
     return same <= other;
@@ -653,11 +658,10 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         opts.result ? list : widened(list),
         columns,
       );
-      // 스크롤로 이은 목록이라도, 우리 창이 덮은 화면이면 정말 같은 목록인지 본다. 한 줄에 하나씩인 목록은 줄이 모두 비슷해
-      // 한 줄 밀려 이어질 수 있으므로 늘 본다
+      // 스크롤로 이은 목록이라도 정말 같은 목록인지 본다. 사람마다 줄의 모양과 간격이 같아, 여러 줄을 단숨에 넘기면 부모의 끝에
+      // 본인의 끝이 이어진다(D506). 한 줄에 하나씩인 목록도 한 줄 밀려 이어질 수 있다
       const followed = !opened && !frame.kindChanged && info.scroll?.ok;
-      const doubtful = opts.result || !!info.occlusions?.length;
-      if (followed && doubtful && info.scroll!.error > STILL)
+      if (followed && info.scroll!.error > STILL)
         if (await otherList(frame, ctx, list, cards)) newSegment(radius);
       const touched = new Map<string, FactorTrack>();
       const read: ReadCard[] = [];
