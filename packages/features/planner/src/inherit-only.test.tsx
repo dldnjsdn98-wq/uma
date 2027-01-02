@@ -7,8 +7,9 @@ import { buildAffinityIndex } from '@uma/domain/affinity';
 import { fillDraft } from '@uma/domain/lineage';
 import { initRuntime, startFeatures } from '@uma/runtime';
 import type { FactorIndividual } from '@uma/schema/factors';
-import { createMemoryBackend, createStorage } from '@uma/storage';
+import { createMemoryBackend, createStorage, defineStore } from '@uma/storage';
 import type { PlannerData } from './data.ts';
+import type { PlannerState } from './store.ts';
 
 vi.mock('@uma/feature-factors/selectors', async () => {
   const { signal } = await import('@preact/signals');
@@ -20,7 +21,8 @@ vi.mock('./data.ts', async (orig) => ({
 }));
 
 const { default: planner } = await import('./index.ts');
-const { plannerState, setSettings, undo } = await import('./actions.ts');
+const { plannerFilters, plannerState, setInheritOnlyFilter, setSettings, undo } =
+  await import('./actions.ts');
 const { usePlannerCtx, usePlannerRequest } = await import('./use-planner.ts');
 const { requestSignature } = await import('./model.ts');
 const { Conditions } = await import('./Conditions.tsx');
@@ -73,15 +75,17 @@ const marked = plain.map((x) =>
 const platform = { kind: 'web', has: () => false } as unknown as Parameters<
   typeof initRuntime
 >[0]['platform'];
+const backend = createMemoryBackend();
 let stop = () => {};
 beforeAll(async () => {
-  initRuntime({ storage: createStorage(createMemoryBackend()), platform });
+  initRuntime({ storage: createStorage(backend), platform });
   ({ stop } = await startFeatures([planner]));
   await plannerState.reload();
 });
 afterAll(() => stop());
 const DEFAULTS = plannerState.value.value;
 beforeEach(async () => {
+  await plannerFilters.set({ inheritOnly: false });
   await plannerState.set({
     ...DEFAULTS,
     draft: fillDraft([], 'middle').map((n) => (n.index === 0 ? { ...n, cardId: '100101' } : n)),
@@ -94,8 +98,7 @@ const hook = () =>
     const ctx = usePlannerCtx(data, null)!;
     return { ctx, request: usePlannerRequest(ctx)! };
   }).result;
-const set = (patch: Parameters<typeof setSettings>[0]) =>
-  act(async () => void (await setSettings(patch)));
+const filterBy = (on: boolean) => act(() => setInheritOnlyFilter(on));
 const idsOf = (r: ReturnType<typeof hook>) => r.current.request.individuals.map((x) => x.id);
 
 describe('자동 설계 후보', () => {
@@ -109,20 +112,24 @@ describe('자동 설계 후보', () => {
     expect(before).not.toContain('inheritOnly');
   });
 
-  it('켜면 표시한 개체만 후보고, 끄거나 되돌리면 처음과 같다', async () => {
+  it('켜면 표시한 개체만 후보고, 끄면 처음과 같다', async () => {
     individuals.value = marked;
     const r = hook();
     const before = requestSignature(r.current.request);
-    await set({ inheritOnlyOnly: true });
+    await filterBy(true);
     expect(idsOf(r)).toEqual(['b']);
-    await set({ inheritOnlyOnly: false });
-    expect(requestSignature(r.current.request)).toBe(before);
-    await set({ inheritOnlyOnly: true });
-    await act(async () => undo());
+    await filterBy(false);
     expect(requestSignature(r.current.request)).toBe(before);
     // 개체를 아예 쓰지 않기로 했으면 켜도 보내지 않는다
-    await set({ inheritOnlyOnly: true, useIndividuals: false });
+    await filterBy(true);
+    await act(async () => void (await setSettings({ useIndividuals: false })));
     expect(idsOf(r)).toEqual([]);
+    // 거르기는 편집이 아니라 되돌리기에 들어가지 않는다
+    await act(async () => {
+      undo();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(idsOf(r)).toEqual(['b']);
   });
 
   it('사용자가 고정한 개체는 표시가 없어도 남고, 자동 칸의 개체는 거른다', async () => {
@@ -138,15 +145,21 @@ describe('자동 설계 후보', () => {
       ),
     });
     const r = hook();
-    await set({ inheritOnlyOnly: true });
+    await filterBy(true);
     expect(idsOf(r)).toEqual(['b', 'c']);
     // 칸에 이미 둔 개체의 이름과 인자는 그대로 읽는다
     expect(r.current.ctx.individual('a')?.name).toBe('가');
   });
 
-  it('칸이 없는 예전 저장값을 그대로 읽는다', () => {
-    expect(Object.keys(DEFAULTS.settings)).not.toContain('inheritOnlyOnly');
-    expect(plannerStateSchema.parse(DEFAULTS)).toStrictEqual(DEFAULTS);
+  it('백업에 거르기를 함께 담고, 거르기가 없던 백업은 꺼서 복원한다', async () => {
+    await filterBy(true);
+    const payload = await planner.backup!.export();
+    await filterBy(false);
+    await act(() => planner.backup!.import(payload));
+    await vi.waitFor(() => expect(plannerFilters.value.value.inheritOnly).toBe(true));
+    const { 'planner.state': state } = payload.data as Record<string, unknown>;
+    await act(() => planner.backup!.import({ version: 1, data: { 'planner.state': state } }));
+    await vi.waitFor(() => expect(plannerFilters.value.value.inheritOnly).toBe(false));
   });
 });
 
@@ -170,7 +183,7 @@ describe('화면', () => {
     render(<Drawer />);
     expect(options()).toEqual(['쓰지 않음', '가', '나 (계승 전용)', '다']);
     await click(filter());
-    expect(plannerState.value.value.settings.inheritOnlyOnly).toBe(true);
+    expect(plannerFilters.value.value.inheritOnly).toBe(true);
     expect(options()).toEqual(['쓰지 않음', '나 (계승 전용)']);
     await click(filter());
     await act(async () => {
@@ -180,6 +193,44 @@ describe('화면', () => {
     await click(filter());
     expect(options()).toEqual(['쓰지 않음', '가', '나 (계승 전용)']);
     expect(screen.getByLabelText('실제 개체')).toHaveProperty('value', 'a');
+  });
+
+  it('켜면 다른 칸에 고정한 개체는 이 칸의 목록에 끼지 않는다', async () => {
+    individuals.value = marked;
+    await plannerState.set({
+      ...plannerState.value.value,
+      draft: plannerState.value.value.draft.map((n) =>
+        n.index === 2 ? { ...n, cardId: '100301', individualId: 'c', mode: 'exact' } : n,
+      ),
+    });
+    const r = hook();
+    render(<Drawer />);
+    await click(filter());
+    expect(options()).toEqual(['쓰지 않음', '나 (계승 전용)']);
+    // 자동 설계는 고정을 지켜야 해서 그대로 보낸다
+    expect(idsOf(r)).toEqual(['b', 'c']);
+  });
+
+  it('이 기능을 모르는 예전 탭이 가계도를 다시 저장해도 거르기가 남는다', async () => {
+    individuals.value = marked;
+    const r = hook();
+    render(<Drawer />);
+    await click(filter());
+    expect(idsOf(r)).toEqual(['b']);
+    // 예전 탭: 거르기를 모르는 v1 형식으로 읽고 쓴다(`planner.state`의 형식은 이 기능 앞뒤로 같다)
+    const old = defineStore<PlannerState>({
+      name: 'planner.state',
+      version: 1,
+      schema: plannerStateSchema,
+      defaults: () => DEFAULTS,
+    });
+    const tab = createStorage(backend);
+    await tab.register([old]);
+    await tab.single(old).update((s) => ({ ...s, settings: { ...s.settings, budgetMs: 60000 } }));
+    await act(() => plannerState.reload());
+    expect(plannerState.value.value.settings.budgetMs).toBe(60000);
+    expect(idsOf(r)).toEqual(['b']);
+    expect(filter()).toHaveProperty('checked', true);
   });
 
   it('설계 조건의 고급에서도 켜고, 개체를 쓰지 않으면 누를 수 없다', async () => {

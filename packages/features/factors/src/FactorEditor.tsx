@@ -19,6 +19,7 @@ import {
   removeIndividual,
   saveDraft,
   saveIndividual,
+  saveMarkOnly,
 } from './actions.ts';
 import { ChipEditDialog } from './ChipEditDialog.tsx';
 import { useEditorState } from './editor-state.ts';
@@ -32,6 +33,7 @@ import {
 } from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { holdOpen } from './in-use.ts';
+import { readDraft, readIndividual } from './inherit-only.ts';
 import { m } from './messages.ts';
 import { hasToConfirm, scoreIndividual, type ScoredIndividual } from './model.ts';
 import { OverlapPanel } from './origin/OverlapPanel.tsx';
@@ -49,20 +51,25 @@ import { useRecognize } from './use-recognize.ts';
 const prefs = persisted(prefsStore);
 
 type Loaded =
-  | { kind: 'ready'; ind: FactorIndividual; isNew: boolean }
+  | {
+      kind: 'ready';
+      ind: FactorIndividual;
+      /** 저장돼 있는 것. 새 개체면 null */
+      stored: FactorIndividual | null;
+    }
   | { kind: 'loading' }
   | { kind: 'missing' };
 
 async function load(target: string): Promise<Loaded> {
   const d = deps();
-  if (target === 'new') return { kind: 'ready', ind: newIndividual(d), isNew: true };
+  if (target === 'new') return { kind: 'ready', ind: newIndividual(d), stored: null };
   if (target === 'draft') {
-    const draft = (await d.draft.get()).individual;
+    const draft = await readDraft(d);
     if (!draft) return { kind: 'missing' };
-    return { kind: 'ready', ind: draft, isNew: !(await d.individuals.get(draft.id)) };
+    return { kind: 'ready', ind: draft, stored: (await readIndividual(d, draft.id)) ?? null };
   }
-  const ind = await d.individuals.get(target);
-  return ind ? { kind: 'ready', ind, isNew: false } : { kind: 'missing' };
+  const ind = await readIndividual(d, target);
+  return ind ? { kind: 'ready', ind, stored: ind } : { kind: 'missing' };
 }
 
 /** 개체의 결과를 한 문장으로(까닭은 바로 아래 점수 근거에 있다). 점수도 판정도 아직 없으면 다음에 할 일을 말한다 */
@@ -145,7 +152,7 @@ export function FactorEditor({
     <Editor
       key={version}
       initial={state.ind}
-      isNew={state.isNew}
+      saved={state.stored}
       fromDraft={target === 'draft'}
       edited={edited}
     />
@@ -154,16 +161,18 @@ export function FactorEditor({
 
 function Editor({
   initial,
-  isNew,
+  saved: initialSaved,
   fromDraft,
   edited,
 }: {
   initial: FactorIndividual;
-  isNew: boolean;
+  /** 저장돼 있는 개체. 새 개체면 null */
+  saved: FactorIndividual | null;
   fromDraft: boolean;
   /** 고치는 중인지 물을 자리. 여기서 채운다 */
   edited: { current: () => boolean };
 }) {
+  const isNew = !initialSaved;
   const editor = useEditorState(initial, fromDraft);
   const { ind, latest, dirty, change, markSaved, inTurn } = editor;
   const recognition = useRecognize(editor);
@@ -200,8 +209,8 @@ function Editor({
   /** 이 화면을 떠났으면 저장이 끝나도 주소를 옮기지 않는다 */
   const open = useRef(true);
   useEffect(() => () => void (open.current = false), []);
-  /** 개체가 저장소에 있는지(새 개체도 저장한 뒤로는 있다) */
-  const stored = useRef(!isNew);
+  /** 마지막으로 안 저장소의 개체(새 개체도 저장한 뒤로는 있다) */
+  const stored = useRef(initialSaved);
   const save = () =>
     inTurn(async () => {
       try {
@@ -210,8 +219,10 @@ function Editor({
         const reading = recognition.finished();
         if (reading) await reading;
         const snapshot = latest.current;
-        const saved = await saveIndividual(deps(), normalizeForSave(snapshot, cat));
-        stored.current = true;
+        const saved =
+          (await saveMarkOnly(deps(), snapshot, stored.current)) ??
+          (await saveIndividual(deps(), normalizeForSave(snapshot, cat)));
+        stored.current = saved;
         await photos.settled();
         const edited = latest.current !== snapshot;
         // 그 사이 고친 것은 임시 입력에 남긴다(다시 열어도 이어지게)

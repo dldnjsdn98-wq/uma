@@ -9,7 +9,7 @@ import { listedCards, ownership } from '@uma/feature-collection/selectors';
 import { factorIndividuals } from '@uma/feature-factors/selectors';
 import { includeUnreleased, krCalibration } from '@uma/feature-shell/selectors';
 import type { PlannerRequest } from '@uma/workers/planner';
-import { plannerState } from './actions.ts';
+import { plannerFilters, plannerState } from './actions.ts';
 import type { PlannerCtx } from './context.ts';
 import { loadFactorCatalog, type PlannerData } from './data.ts';
 import { buildRequest, candidateIndividuals, resolveInputs, withRunner } from './model.ts';
@@ -37,6 +37,7 @@ export function usePlannerCtx(
   profile: GoalProfile | null,
 ): PlannerCtx | null {
   const state = plannerState.value.value;
+  const inheritOnlyFilter = plannerFilters.value.value.inheritOnly;
   const owned = ownership.all();
   const includeUpcoming = includeUnreleased.value;
   const today = todayKst.value;
@@ -94,7 +95,8 @@ export function usePlannerCtx(
       isOwned,
       individuals,
       individual: (id) => indMap.get(id),
-      candidates: candidateIndividuals(individuals, state, isInheritOnly),
+      candidates: candidateIndividuals(individuals, state.draft, inheritOnlyFilter, isInheritOnly),
+      inheritOnlyFilter,
       isInheritOnly,
       affinity: data.affinity,
       evalCtx,
@@ -104,7 +106,7 @@ export function usePlannerCtx(
       previewing: !!shown,
       worker: workerInput(cards, data.version),
     };
-  }, [data, state, profile, owned.cards, cards, individuals, shown]);
+  }, [data, state, inheritOnlyFilter, profile, owned.cards, cards, individuals, shown]);
 }
 
 /** Worker 요청. 미리 보기와 무관하게 저장 초안 기준이다(탐색 중 서명이 바뀌지 않게) */

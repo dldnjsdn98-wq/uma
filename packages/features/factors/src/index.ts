@@ -15,7 +15,14 @@ import { addRerollRound } from './reroll/actions.ts';
 import { REROLL_PATH } from './reroll/paths.ts';
 import { rerollsStore } from './reroll/store.ts';
 import { deps, ensureCatalog } from './state.ts';
-import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
+import {
+  draftStore,
+  filtersStore,
+  individualsStore,
+  inheritOnlyStore,
+  prefsStore,
+  raisingsStore,
+} from './store.ts';
 
 const log = createLogger('factors');
 
@@ -31,7 +38,10 @@ export default defineFeature({
   route: '/factors',
   nav: { group: 'train' },
   Page: lazyPage(() => import('./FactorsPage.tsx')),
-  storage: [individualsStore, prefsStore, draftStore, rerollsStore, raisingsStore],
+  storage: [
+    ...[individualsStore, inheritOnlyStore, raisingsStore, rerollsStore],
+    ...[draftStore, prefsStore, filtersStore],
+  ],
   backup: factorsBackupSlice(deps),
   intents: {
     'factors.addIndividual': async (payload) =>

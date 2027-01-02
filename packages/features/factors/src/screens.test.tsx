@@ -3,6 +3,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { buildFactorCatalog } from '@uma/domain/factors';
+import { toIndividualSource } from '@uma/domain/lineage-search';
 import { getPlatform, initRuntime, intents, startFeatures } from '@uma/runtime';
 import type * as Actions from './actions.ts';
 import type * as StorageModule from '@uma/storage';
@@ -246,10 +247,87 @@ describe('편집기: 저장·임시 저장·삭제', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
     await click('저장');
     await settle();
-    expect(await deps().individuals.get(ind.id)).toEqual({ ...ind, inheritOnly: true });
+    expect(individuals.value).toEqual([{ ...ind, inheritOnly: true }]);
     cleanup();
     await open(ind.id);
     expect(box().getAttribute('aria-checked')).toBe('true');
+  });
+
+  describe('계승 전용만 바꿔 저장(B12)', () => {
+    /** 표시를 뺀 개체와, 가계도가 탐색에 보내는 값 */
+    const contentOf = async (id: string) => {
+      await settle();
+      const { inheritOnly, ...rest } = individuals.value.find((i) => i.id === id)!;
+      return {
+        inheritOnly: !!inheritOnly,
+        rest,
+        source: toIndividualSource(rest, await ensureCatalog()),
+      };
+    };
+    /** 이름이 같은 줄 둘(저장 전 정리를 거치면 하나로 합쳐지고 별을 모르게 된다)을 가진 부모 */
+    const addParent = async () => {
+      const { individualId: id } = await intents.send('factors.addIndividual', {
+        source: 'capture',
+        name: '부모',
+        cardId: '100101',
+        factors: [
+          { name: '마일', stars: 1 },
+          { name: '마일', stars: 3 },
+        ],
+      });
+      const kid = await seed('자식', { cardId: '100201' });
+      await intents.send('factors.linkRaising', {
+        individualId: kid.id,
+        raising: {
+          ...{ scenario: null, trainee: '100201', supports: [null, null, null, null, null, null] },
+          ...{ parents: [id, null], hintSkillIds: [], source: 'manual' },
+        },
+      } as never);
+      return id;
+    };
+    const toggle = () =>
+      act(async () => void fireEvent.click(screen.getByRole('switch', { name: '계승 전용' })));
+
+    it('같은 이름의 줄을 합치지 않고, 고친 날과 가계도에 보내는 값이 그대로다', async () => {
+      const id = await addParent();
+      const before = await contentOf(id);
+      expect(before.rest.factors.map((f) => f.stars)).toEqual([1, 3]);
+      await open(id);
+      for (const inheritOnly of [true, false]) {
+        await toggle();
+        await click('저장');
+        expect(await contentOf(id)).toEqual({ ...before, inheritOnly });
+      }
+      // 켰다가 도로 끄고 저장해도 내용을 건드리지 않는다
+      await toggle();
+      await toggle();
+      await click('저장');
+      expect(await contentOf(id)).toEqual(before);
+      // 다른 것도 고쳤으면 전처럼 정리해서 저장한다
+      fireEvent.input(screen.getByRole('textbox', { name: '개체 이름' }), {
+        target: { value: '고친 이름' },
+      });
+      await toggle();
+      await click('저장');
+      const after = await contentOf(id);
+      expect(after).toMatchObject({ inheritOnly: true, rest: { name: '고친 이름' } });
+      expect(after.rest.factors).toHaveLength(1);
+      expect(after.rest.updatedAt > before.rest.updatedAt).toBe(true);
+    });
+
+    it('임시 입력을 이어서 열어 표시만 바꿔도 같다', async () => {
+      const id = await addParent();
+      const before = await contentOf(id);
+      await open(id);
+      await click('임시 저장');
+      await settle();
+      cleanup();
+      await open('draft');
+      await toggle();
+      await click('저장');
+      expect(await contentOf(id)).toEqual({ ...before, inheritOnly: true });
+      expect((await deps().draft.get()).individual).toBeNull();
+    });
   });
 
   it('없는 개체는 안내를 보인다', async () => {

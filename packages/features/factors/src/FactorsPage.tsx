@@ -40,10 +40,11 @@ import {
   pastedImages,
   loaded,
 } from './state.ts';
-import { SORTS, prefsStore, type FactorSort } from './store.ts';
+import { SORTS, filtersStore, prefsStore, type FactorSort } from './store.ts';
 import './factors.css';
 
 const prefs = persisted(prefsStore);
+const filters = persisted(filtersStore);
 
 export default function FactorsPage({ subpath, query }: FeaturePageProps) {
   useEffect(() => void ensureCatalog(), []);
@@ -78,6 +79,7 @@ function FactorList() {
   const view = useSignal<ListView>('summary');
   const compareOpen = useSignal(false);
   const p = prefs.value.value;
+  const inheritOnlyOnly = filters.value.value.inheritOnly;
   const scored = useComputed<ScoredIndividual[] | null>(() => {
     const cat = catalog.value;
     if (!cat || !loaded.value) return null;
@@ -93,7 +95,7 @@ function FactorList() {
   const rows = (scored.value ?? []).filter(
     (s) =>
       (!p.passOnly || s.evaluation.status === 'pass') &&
-      (!p.inheritOnlyOnly || s.individual.inheritOnly),
+      (!inheritOnlyOnly || s.individual.inheritOnly),
   );
   const selected = new Set(p.compare);
   const toggle = (id: string) => {
@@ -151,8 +153,8 @@ function FactorList() {
               label={m.passOnly}
             />
             <Checkbox
-              checked={!!p.inheritOnlyOnly}
-              onChange={(inheritOnlyOnly) => void prefs.update((v) => ({ ...v, inheritOnlyOnly }))}
+              checked={inheritOnlyOnly}
+              onChange={(inheritOnly) => void filters.update((v) => ({ ...v, inheritOnly }))}
               label={m.inheritOnly.only}
             />
             <span class="uma-muted">{m.shown(rows.length, scored.value?.length ?? 0)}</span>

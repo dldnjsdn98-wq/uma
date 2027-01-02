@@ -11,17 +11,29 @@ import {
 } from './actions.ts';
 import { fillCardIds, linkRaising, saveRaising } from './raising.ts';
 import { rerollsStore } from './reroll/store.ts';
-import { draftStore, individualsStore, prefsStore, raisingsStore } from './store.ts';
+import {
+  draftStore,
+  filtersStore,
+  individualsStore,
+  inheritOnlyStore,
+  prefsStore,
+  raisingsStore,
+} from './store.ts';
 
 async function setup() {
   const storage = createStorage(createMemoryBackend());
-  await storage.register([individualsStore, prefsStore, draftStore, rerollsStore, raisingsStore]);
+  await storage.register([
+    ...[individualsStore, inheritOnlyStore, raisingsStore, rerollsStore],
+    ...[draftStore, prefsStore, filtersStore],
+  ]);
   const deps: FactorDeps = {
     individuals: storage.keyed(individualsStore),
     prefs: storage.single(prefsStore),
+    filters: storage.single(filtersStore),
     draft: storage.single(draftStore),
     rerolls: storage.keyed(rerollsStore),
     raisings: storage.keyed(raisingsStore),
+    marks: storage.keyed(inheritOnlyStore),
     media: createMediaStore(storage),
     now: () => new Date('2026-12-23T00:00:00Z'),
   };

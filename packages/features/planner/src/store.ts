@@ -57,8 +57,6 @@ export const settingsSchema = z.object({
   mode: z.enum(['precise', 'fast']),
   budgetMs: z.union([z.literal(15000), z.literal(60000), z.literal(180000)]),
   useIndividuals: z.boolean(),
-  /** 실제 개체 가운데 계승 전용으로 표시한 것만(B12). 없으면 전체. 예전 저장값에는 없다 */
-  inheritOnlyOnly: z.boolean().optional(),
   rentalId: z.string().nullable(),
 });
 export type PlannerSettings = z.infer<typeof settingsSchema>;
@@ -149,4 +147,21 @@ export const plannerStore = defineStore<PlannerState>({
   version: 1,
   schema: plannerStateSchema,
   defaults: () => structuredClone(DEFAULT_STATE),
+});
+
+const filtersSchema = z.object({
+  /** 실제 개체 가운데 계승 전용으로 표시한 것만(B12) */
+  inheritOnly: z.boolean(),
+});
+export type PlannerFilters = z.infer<typeof filtersSchema>;
+
+/**
+ * 후보 거르기(store: planner.filters, v1). `planner.state`에 넣으면 이 칸을 모르는 예전 탭이 가계도를 저장할 때 지워져
+ * 따로 둔다. 그래서 되돌리기 이력과 슬롯에는 들어가지 않는다
+ */
+export const plannerFiltersStore = defineStore<PlannerFilters>({
+  name: 'planner.filters',
+  version: 1,
+  schema: filtersSchema,
+  defaults: () => ({ inheritOnly: false }),
 });

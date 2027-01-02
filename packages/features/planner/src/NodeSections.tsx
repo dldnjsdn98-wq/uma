@@ -14,7 +14,7 @@ import {
   type PositionMode,
 } from '@uma/domain/lineage';
 import { Badge, Button, Checkbox, Field, HelpIcon, Input, Segmented, Select, toast } from '@uma/ui';
-import { editDraft, setSettings } from './actions.ts';
+import { editDraft, setInheritOnlyFilter } from './actions.ts';
 import { characterAt, type PlannerCtx } from './context.ts';
 import { apt, grade, m } from './messages.ts';
 import { adviceSummary } from './TreeNode.tsx';
@@ -25,11 +25,12 @@ interface NodeFieldsProps {
   patch: (p: Partial<DraftNode>) => void;
 }
 
-/** 이 칸에 둘 실제 개체(인자 평가). 거르기는 자동 설계의 조건과 같은 설정이고, 지금 둔 개체는 걸러도 남는다 */
+/** 이 칸에 둘 실제 개체(인자 평가). 거르기는 자동 설계와 같은 설정이고, 이 칸에 지금 둔 개체만 걸러도 남는다 */
 export function IndividualField({ ctx, node, patch }: NodeFieldsProps) {
-  const shown = new Set(ctx.candidates.map((x) => x.id)).add(node.individualId ?? '');
   const individuals = ctx.individuals.filter(
-    (x) => shown.has(x.id) && (!node.cardId || x.cardId === node.cardId),
+    (x) =>
+      (!ctx.inheritOnlyFilter || ctx.isInheritOnly(x.id) || x.id === node.individualId) &&
+      (!node.cardId || x.cardId === node.cardId),
   );
   return (
     <div class="pln-section">
@@ -57,8 +58,8 @@ export function IndividualField({ ctx, node, patch }: NodeFieldsProps) {
         )}
       </Field>
       <Checkbox
-        checked={!!ctx.state.settings.inheritOnlyOnly}
-        onChange={(v) => void setSettings({ inheritOnlyOnly: v })}
+        checked={ctx.inheritOnlyFilter}
+        onChange={(v) => void setInheritOnlyFilter(v)}
         label={m.advanced.inheritOnly}
       />
     </div>

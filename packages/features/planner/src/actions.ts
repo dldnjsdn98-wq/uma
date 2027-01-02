@@ -15,9 +15,16 @@ import type { AptitudeKey } from '@uma/domain/grades';
 import { createHistory, type Snapshot } from './history.ts';
 import { m } from './messages.ts';
 import { withRunner } from './model.ts';
-import { plannerStore, type PlanBase, type PlannerSettings, type PlannerState } from './store.ts';
+import {
+  plannerFiltersStore,
+  plannerStore,
+  type PlanBase,
+  type PlannerSettings,
+  type PlannerState,
+} from './store.ts';
 
 export const plannerState = persisted(plannerStore);
+export const plannerFilters = persisted(plannerFiltersStore);
 export const history = createHistory();
 
 const snapshot = (s: PlannerState): Snapshot => ({
@@ -124,6 +131,10 @@ export const setSettings = (patch: SettingsPatch | ((s: PlannerSettings) => Sett
   commit((s) => ({
     settings: { ...s.settings, ...(typeof patch === 'function' ? patch(s.settings) : patch) },
   }));
+
+/** '계승 전용 개체만'(B12). 되돌리기 이력에는 남기지 않는다 */
+export const setInheritOnlyFilter = (inheritOnly: boolean): Promise<void> =>
+  plannerFilters.update((f) => ({ ...f, inheritOnly })).catch(() => void toast.error(m.saveFailed));
 
 /** 이 화면을 연 때의 상태(PLN-06 '처음 입력으로 복귀'). 메모리에만 */
 let original: Snapshot | null = null;

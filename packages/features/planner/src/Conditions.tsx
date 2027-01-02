@@ -19,7 +19,7 @@ import {
   Switch,
   type PickerOption,
 } from '@uma/ui';
-import { commit, setSettings } from './actions.ts';
+import { commit, setInheritOnlyFilter, setSettings } from './actions.ts';
 import { cardOption } from './card-options.tsx';
 import type { PlannerCtx } from './context.ts';
 import { apt, m } from './messages.ts';
@@ -76,7 +76,7 @@ export function Conditions({ ctx, hasGoal, goalRace, onRentals }: Props) {
               </Button>
             </div>
           )}
-          <SearchFields settings={s} />
+          <SearchFields settings={s} inheritOnly={ctx.inheritOnlyFilter} />
         </div>
       </Collapsible>
     </section>
@@ -334,7 +334,13 @@ function RentalFields({ ctx, onRentals }: Pick<Props, 'ctx' | 'onRentals'>) {
 }
 
 /** 탐색 방식·시간, 실제 개체 사용 */
-function SearchFields({ settings: s }: { settings: PlannerSettings }) {
+function SearchFields({
+  settings: s,
+  inheritOnly,
+}: {
+  settings: PlannerSettings;
+  inheritOnly: boolean;
+}) {
   return (
     <div class="pln-grid">
       <Field label={m.advanced.mode}>
@@ -372,9 +378,9 @@ function SearchFields({ settings: s }: { settings: PlannerSettings }) {
         label={m.advanced.individuals}
       />
       <Switch
-        checked={!!s.inheritOnlyOnly}
+        checked={inheritOnly}
         disabled={!s.useIndividuals}
-        onChange={(v) => void setSettings({ inheritOnlyOnly: v })}
+        onChange={(v) => void setInheritOnlyFilter(v)}
         label={m.advanced.inheritOnly}
       />
     </div>
