@@ -147,7 +147,7 @@ export function compactLog(entries: readonly TrainingEntry[]): TrainingEntry[] {
 }
 
 /**
- * 스킬을 산 뒤 스킬 화면에서 읽은 스킬 Pt(B13)를 마지막 육성 화면의 기록에 적을 것. 같은 key라 그 기록의 갱신이 된다: 나머지 칸은
+ * 스킬을 산 뒤(B13)나 고르기 전에(D503) 스킬 화면에서 읽은 스킬 Pt를 마지막 육성 화면의 기록에 적을 것. 같은 key라 그 기록의 갱신이 된다: 나머지 칸은
  * 그대로이고, 그 뒤에 육성 화면에서 새로 읽으면 그 값이 된다. 육성 화면을 읽은 적이 없으면 null
  */
 export function hudWithSkillPt(

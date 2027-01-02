@@ -41,7 +41,9 @@ export interface PressedTrainings {
   facts: TrainingFacts[];
   /** 아직 안 눌러 본 우정 훈련 */
   friendly: StatName[];
-  /** 다섯 훈련이 우정 훈련인지, 핵심 힌트가 남았으면 `!`가 떴는지도 모두 앎 */
+  /** 다섯 훈련이 우정 훈련인지 모두 앎 */
+  bordersKnown: boolean;
+  /** 거기에 더해, 핵심 힌트가 남았으면 `!`가 떴는지도 모두 앎 */
   allKnown: boolean;
   /** 아직 안 눌러 본, `!`가 뜬 훈련. 덱에 핵심 힌트가 안 남았으면 null */
   hinted: { stats: StatName[]; names: string[] } | null;
@@ -56,7 +58,8 @@ export function trainingFacts(
   off: Off,
   deadline: { evalTurns: number; fills: readonly StatName[] } | null,
 ): PressedTrainings {
-  if (!i.turn) return { facts: [], friendly: [], allKnown: false, hinted: null };
+  if (!i.turn)
+    return { facts: [], friendly: [], bordersKnown: false, allKnown: false, hinted: null };
   const k = known(i, off);
   const short = off.has('stats') ? null : shortfalls(i);
   const names = deckKeyHints(i);
@@ -138,12 +141,12 @@ export function trainingFacts(
   const pressed = facts.map((f) => f.stat);
   const unseen = (stats: readonly StatName[]) => stats.filter((s) => !pressed.includes(s));
   const hinted = names.length ? unseen(k.hinted) : [];
+  const bordersKnown = STAT_KEYS.every((s) => friendshipOf(k.menus, s) != null);
   return {
     facts,
     friendly: unseen(k.friendly),
-    allKnown: STAT_KEYS.every(
-      (s) => friendshipOf(k.menus, s) != null && !(names.length && hintUnread(k.menus, s)),
-    ),
+    bordersKnown,
+    allKnown: bordersKnown && !(names.length && STAT_KEYS.some((s) => hintUnread(k.menus, s))),
     hinted: hinted.length ? { stats: hinted, names } : null,
   };
 }

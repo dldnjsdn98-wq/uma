@@ -1772,10 +1772,15 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
       frame(dialog);
       open('training-skills');
     };
-    /** 맨 위에 고유 스킬이 보이는 스킬 화면의 한 프레임 */
-    const top = (unique: string, skillPt: number) => {
+    /** 맨 위에 고유 스킬이 보이는 스킬 화면의 한 프레임. cost = 둘째 줄의 필요 Pt(고른 줄은 안 보여 null, 배운 줄은 done) */
+    const top = (
+      unique: string,
+      skillPt: number,
+      cost: number | 'done' | null = 126,
+      id = 'top',
+    ) => {
       const row = (i: number, name: string) => ({
-        key: `top:${i}`,
+        key: `${id}:${i}`,
         rect: [0, 0, 1, 1],
         name,
         sure: true,
@@ -1783,8 +1788,9 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
       const rows = [row(0, unique), row(1, '외장 탱크')];
       o.onEvent({ type: 'training-skill-rows', at: 0, moving: false, rows, skillPt });
       const line = { type: 'training-skill', at: 0, raw: [], hintLv: null };
-      o.onEvent({ ...line, key: 'top:0', name: unique, cost: null, acquired: true });
-      o.onEvent({ ...line, key: 'top:1', name: '외장 탱크', cost: 126 });
+      o.onEvent({ ...line, key: `${id}:0`, name: unique, cost: null, acquired: true });
+      const second = cost === 'done' ? { cost: null, acquired: true } : { cost };
+      o.onEvent({ ...line, key: `${id}:1`, name: '외장 탱크', ...second });
       frame('training-skills');
     };
     return { o, open, frame, hud, pt, buy, buyIn, top };
@@ -2262,6 +2268,262 @@ describe('스킬 화면의 스킬 Pt(B13)', () => {
         // 이은 뒤에 읽은 것은 적는다
         g.hud(330, 2, '클래식급 5월 전반', 'h3');
         expect(S.state.value.turns.map((t) => t.skillPt)).toEqual([330]);
+      });
+    });
+
+    describe('육성 화면을 거치지 않고 Pt가 오른 채 들어왔을 때(D503)', () => {
+      const MINE = '나의 고유 스킬';
+      /** 결승의 보상을 받고 육성 완료 화면에서 스킬 화면으로 들어간다 */
+      const enter = (g: Awaited<ReturnType<typeof connect>>) => {
+        for (const kind of ['training-event', 'other']) {
+          g.open(kind);
+          g.frame(kind);
+        }
+        g.open('training-skills');
+      };
+
+      it('고르기 전의 값을 바로 적고, 고른 몫은 빼지 않는다. 사면 산 뒤의 값이 된다', async () => {
+        const g = await start('mine');
+        enter(g);
+        g.top(MINE, 430);
+        expect(now()).toMatchObject({ skillPt: 430, stats: [300, 200, 250, 150, 220] });
+        expect(now().carried).toBeUndefined();
+        expect(S.state.value.turns).toHaveLength(1);
+        g.top(MINE, 330); // 골랐다. 그래도 육성 화면의 305보다 크다
+        expect(now().skillPt).toBe(430);
+        g.buy('외장 탱크');
+        expect(now().skillPt).toBe(430);
+        g.pt(330);
+        expect(now().skillPt).toBe(330);
+        g.pt(230);
+        expect(now().skillPt).toBe(330);
+        // 다음 육성 화면에서 가려져 나온 앞의 값으로 되돌아가지 않고, 새로 읽은 값이 먼저다
+        g.open('training-hud');
+        g.hud(305, 0);
+        expect(now().skillPt).toBe(330);
+        g.hud(340);
+        expect(now().skillPt).toBe(340);
+      });
+
+      it('처음 화면에서 누구의 것인지 몰랐으면, 안 뒤에 고른 것이 없을 때 적는다', async () => {
+        const g = await start('mine');
+        enter(g);
+        g.pt(430);
+        expect(now().skillPt).toBe(305);
+        g.top(MINE, 330); // 하나 골랐다
+        expect(now().skillPt).toBe(305);
+        g.top(MINE, 430); // [리셋]
+        expect(now().skillPt).toBe(430);
+      });
+
+      it('들어와 처음 본 값이 가려졌으면 그사이 골랐을 수 있어 적지 않는다', async () => {
+        const g = await start('mine');
+        enter(g);
+        g.pt();
+        g.top(MINE, 330);
+        expect(now().skillPt).toBe(305);
+        // 육성 화면에서 다시 들어오면 적는다
+        g.open('training-hud');
+        enter(g);
+        g.top(MINE, 430);
+        expect(now().skillPt).toBe(430);
+      });
+
+      it('고른 표시일 수 있는 줄이 한 번이라도 보였으면, 스크롤로 사라져도 나갈 때까지 적지 않는다', async () => {
+        for (const gone of ['목록이 비었다', '다른 줄만 남았다']) {
+          const g = await start('mine');
+          enter(g);
+          g.top(MINE, 330, null);
+          expect(now().skillPt).toBe(305);
+          if (gone === '목록이 비었다') g.pt(330);
+          else g.top(MINE, 330, 126, 'next');
+          expect(now().skillPt, gone).toBe(305);
+          // 확인 창을 닫고 돌아와도 같은 방문이다
+          g.open('other');
+          g.open('training-skills');
+          g.top(MINE, 330);
+          expect(now().skillPt, gone).toBe(305);
+          // 나갔다 새로 들어오면 다시 본다
+          enter(g);
+          g.top(MINE, 430);
+          expect(now().skillPt, gone).toBe(430);
+          S.stopLive();
+        }
+      });
+
+      it('줄이 하나도 안 보이면 고른 것이 없다고 하지 않는다', async () => {
+        const g = await start('mine');
+        g.open('training-skills');
+        g.top(MINE, 305);
+        g.open('other');
+        g.open('training-skills');
+        enter(g);
+        g.pt(430);
+        g.pt(430);
+        expect(now().skillPt).toBe(305);
+      });
+
+      it('새로 들어올 때마다 누구의 화면인지 다시 본다: 앞에서 이 육성마였어도 남의 Pt를 적지 않는다', async () => {
+        const g = await start('mine');
+        enter(g);
+        g.top(MINE, 305);
+        enter(g);
+        g.top('남의 고유 스킬', 430);
+        expect(now().skillPt).toBe(305);
+        // 아직 고유 스킬을 못 본 것도 같다
+        const h = await start('mine');
+        enter(h);
+        h.top(MINE, 305);
+        enter(h);
+        h.top('모르는 스킬', 430);
+        expect(now().skillPt).toBe(305);
+        h.top(MINE, 430);
+        expect(now().skillPt).toBe(430);
+      });
+
+      it('스킬 화면을 떠난 것을 못 봤는데 더 큰 값이 나오면 적지 않는다', async () => {
+        const g = await start('mine');
+        enter(g);
+        g.top(MINE, 330);
+        expect(now().skillPt).toBe(330);
+        g.open('other');
+        g.open('training-skills');
+        g.top('남의 고유 스킬', 430);
+        expect(now().skillPt).toBe(330);
+      });
+
+      it('앞 방문에서 이 육성마로 확인한 것은 뒤에 남의 화면을 봐도 되돌리지 않는다', async () => {
+        const g = await start('mine');
+        buy(g); // 아직 누구의 화면인지 모른 채 적었다
+        g.top(MINE, 45);
+        expect(now().skillPt).toBe(45);
+        enter(g);
+        g.top('남의 고유 스킬', 430);
+        expect(now().skillPt).toBe(45);
+        expect(S.ptSpent.value).toBe(false);
+      });
+
+      it('남의 목록 아래쪽의, 이 육성마의 고유와 이름이 같은 산 계승 고유로 본인이라고 하지 않는다', async () => {
+        const { otherRunner } = await import('./skill-owner.ts');
+        const g = await start('mine');
+        enter(g);
+        g.top(MINE, 430, 'done', 'low');
+        expect(now().skillPt).toBe(305);
+        g.top('남의 고유 스킬', 430);
+        expect(otherRunner.value).toBe(true);
+        expect(now().skillPt).toBe(305);
+        // 그것만 보고 산 뒤의 값을 되돌릴 길을 버리지도 않는다
+        g.open('training-hud');
+        buy(g);
+        g.top(MINE, 45, 'done', 'low');
+        expect(now().skillPt).toBe(45);
+        g.top('남의 고유 스킬', 45);
+        expect(now().skillPt).toBe(305);
+        expect(S.ptSpent.value).toBe(true);
+      });
+
+      it('산 뒤 확인 창 같은 화면만 거쳐 남의 화면이 나와도, 그 Pt를 산 뒤의 값으로 적지 않는다', async () => {
+        const { otherRunner } = await import('./skill-owner.ts');
+        const again = (g: Awaited<ReturnType<typeof connect>>) => {
+          for (const kind of ['other', 'training-skills']) g.open(kind);
+        };
+        for (const pt of [430, 200]) {
+          for (const seen of ['고유 스킬부터', '아래쪽부터']) {
+            const g = await start('mine');
+            buy(g);
+            g.top(MINE, 45);
+            expect(now().skillPt).toBe(45);
+            again(g);
+            if (seen === '아래쪽부터') g.pt(pt);
+            g.top('남의 고유 스킬', pt);
+            expect(otherRunner.value, `${pt} ${seen}`).toBe(true);
+            expect(now().skillPt, `${pt} ${seen}`).toBe(45);
+            expect(S.ptSpent.value).toBe(false);
+            S.stopLive();
+          }
+        }
+        // 이 육성마의 화면으로 돌아온 것이면 이어서 산 값도 적는다
+        const g = await start('mine');
+        buy(g);
+        g.top(MINE, 45);
+        again(g);
+        g.top(MINE, 45);
+        g.top(MINE, 20);
+        g.buy('직선 가속');
+        g.top(MINE, 20);
+        expect(now().skillPt).toBe(20);
+      });
+
+      it('확인하지 못하고 적은 산 뒤의 값은, 나갔다 들어와 남의 화면인 것을 알아도 되돌린다', async () => {
+        const g = await start('mine');
+        buy(g);
+        expect(now().skillPt).toBe(45);
+        enter(g);
+        g.top('남의 고유 스킬', 45);
+        expect(now().skillPt).toBe(305);
+        expect(S.ptSpent.value).toBe(true);
+      });
+
+      it('누구의 화면인지 모르거나 남의 화면이면 적지 않는다', async () => {
+        const g = await start('mine');
+        enter(g);
+        g.pt(430);
+        g.pt(430);
+        expect(now().skillPt).toBe(305);
+        g.top('남의 고유 스킬', 430);
+        expect(now().skillPt).toBe(305);
+        S.stopLive();
+        const other = await start(); // 육성마를 모른다
+        enter(other);
+        other.top(MINE, 430);
+        expect(now().skillPt).toBe(305);
+      });
+
+      it('끝낸 육성과, 멈췄다 이은 뒤 육성 화면에서 견주기 전에는 적지 않는다', async () => {
+        const g = await start('mine');
+        S.pauseLive(true);
+        S.pauseLive(false);
+        enter(g);
+        g.top(MINE, 430);
+        expect(now().skillPt).toBe(305);
+        g.open('training-hud');
+        g.hud(305);
+        enter(g);
+        g.top(MINE, 430);
+        expect(now().skillPt).toBe(430);
+        S.endSession();
+        enter(g);
+        g.top(MINE, 530);
+        expect(now().skillPt).toBe(430);
+      });
+
+      it('스킬 화면을 보다가 멈췄다 이으면 처음부터 다시 본다', async () => {
+        const g = await start('mine');
+        enter(g);
+        g.pt(430);
+        S.pauseLive(true);
+        S.pauseLive(false);
+        g.open('training-skills');
+        g.top(MINE, 430);
+        expect(now().skillPt).toBe(305);
+      });
+
+      it('이은 뒤에 적은 값은 다른 육성인 것을 알면 새 기록으로 옮긴다', async () => {
+        const g = await start('mine');
+        const first = S.activeId.value!;
+        const log = S.activeLog.value;
+        S.pauseLive(true);
+        S.pauseLive(false);
+        g.open('training-hud');
+        g.hud(305);
+        enter(g);
+        g.top(MINE, 430);
+        S.splitResumed();
+        await vi.waitFor(() => expect(S.activeId.value).not.toBe(first));
+        await vi.waitFor(() => expect(S.state.value.turns).toHaveLength(1));
+        expect(now().skillPt).toBe(430);
+        await S.openSession(first);
+        expect(S.activeLog.value).toEqual(log);
       });
     });
 
