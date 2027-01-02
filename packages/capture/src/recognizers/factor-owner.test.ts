@@ -47,6 +47,8 @@ interface Shot {
   misread?: Record<number, FactorCardHit['color']>;
   /** 이 프레임에서만 세로로 어긋나게 찾은 칸 */
   shift?: Record<number, number>;
+  /** 이 프레임에서만 같은 칸을 한 번 더 찾았고, 그때의 바탕색 */
+  twice?: Record<number, FactorCardHit['color']>;
 }
 
 /** 프레임을 차례로 보이고, 인자마다 마지막으로 정한 주인을 돌려준다 */
@@ -114,7 +116,14 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
       r.y >= LIST.y
         ? inList(r)
         : [{ hits: shot.uma.hits?.(matches++) ?? [{ id: shot.uma.card, count: 80 }] }],
-    factorCards: async () => cards(),
+    factorCards: async () => {
+      const found = cards();
+      const again = Object.entries(shot.twice ?? {}).map(([i, color]) => ({
+        ...found[+i]!,
+        color,
+      }));
+      return [...found, ...again];
+    },
     factorNames: async (_id: number, hits: { name: Rect }[]) =>
       hits.map((h) => ({
         ...image(1, 1, () => [0, 0, 0]),
@@ -127,7 +136,7 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
     analyzer,
     ocr: { recognize: async (i: { text: string }) => ({ text: i.text, lines: [] }) },
     signal: new AbortController().signal,
-    options: { factorNames: [...A.names, ...B.names] },
+    options: { factorNames: [...A.names, ...B.names, '도쿄 우준', '안자 기념'] },
   } as unknown as RecognizerContext;
   const owners = new Map<string, FactorOwner>();
   for (const [index, s] of shots.entries()) {
@@ -355,6 +364,72 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       expectParent(await watch([...before, { uma: P, shift }]));
       expectParent(await watch([...before, { uma: P, shift }, ...times(5, { uma: P })]));
     });
+  });
+
+  describe('한 줄의 두 칸이 세로로 어긋나도 한 줄로 본다', () => {
+    const P: Uma = { ...B, parent: 4 };
+    const apart = (n: number) => ({ 4: n, 5: -n });
+    const unread = { 4: null, 5: null };
+    const expectOneParent = (got: Map<string, FactorOwner>) => {
+      for (const name of B.names.slice(0, 4)) expect(got.get(name)!.role).toBe('self');
+      for (const [column, name] of B.names.slice(4).entries())
+        expect(got.get(name), name).toMatchObject({ role: 'ancestor', row: 0, column });
+      expect(idsOf(got, B.names.slice(4)).size).toBe(1);
+    };
+    const before: Shot = { uma: P, entered: true, misread: unread, shift: apart(12) };
+
+    it('오른쪽을 흰색으로 읽어도 오른쪽 칸을 본인에게 섞지 않는다', async () => {
+      expectOneParent(await watch([before, { uma: P, misread: { 5: 'white' }, shift: apart(6) }]));
+    });
+
+    it('양쪽 색을 다 읽어도 두 사람으로 가르지 않는다', async () => {
+      expectOneParent(await watch([before, { uma: P, shift: apart(6) }]));
+      // 처음부터 반 줄 넘게 어긋난 채 색을 읽었을 때
+      expectOneParent(await watch([{ uma: P, entered: true, shift: apart(12) }]));
+      expectOneParent(
+        await watch([{ uma: P, entered: true, shift: apart(12) }, ...times(3, { uma: P })]),
+      );
+    });
+  });
+
+  it('부모 바로 위의 잘못 읽은 본인 줄은, 부모의 초상이 걸쳐 맞아도 떼지 않는다', async () => {
+    const parent = A.names.slice(0, 2);
+    const uma: Uma = { ...B, names: [...B.names, ...parent], parent: 6, parentCard: A.card };
+    for (const at of ['first', 'covered', 'revealed'] as const) {
+      const got = await switched(uma, { 4: 'blue' }, at);
+      for (const name of B.names)
+        expect(got.get(name), `${name} ${at}`).toMatchObject({ role: 'self' });
+      expect(idsOf(got, B.names).size).toBe(1);
+      for (const name of parent)
+        expect(got.get(name)).toMatchObject({ role: 'ancestor', cardId: A.card, row: 0 });
+    }
+  });
+
+  it('색이 갈린 부모의 첫 줄과 그 아래 줄이 같은 초상에 맞으면 첫 줄만 쓴다', async () => {
+    const uma: Uma = {
+      ...B,
+      names: [...B.names, '도쿄 우준', '안자 기념'],
+      parent: 4,
+      parentCard: A.card,
+    };
+    const white = { 4: 'white', 5: 'white' } as const;
+    const got = await watch([
+      ...times(4, { uma, misread: white }, { entered: true }),
+      ...times(2, { uma }),
+      { uma, misread: { ...white, 6: 'blue' } },
+      { uma, misread: white },
+    ]);
+    const mine = uma.names.slice(4);
+    for (const [i, name] of mine.entries())
+      expect(got.get(name), name).toMatchObject({ role: 'ancestor', row: Math.floor(i / 2) });
+    expect(idsOf(got, mine).size).toBe(1);
+  });
+
+  it('같은 칸을 한 프레임에 두 번 찾으면 먼저 것만 센다: 색을 센 적 없는 줄은 첫 줄이 아니다', async () => {
+    const got = await watch([
+      { uma: B, entered: true, misread: { 4: null }, twice: { 4: 'blue' } },
+    ]);
+    for (const name of B.names) expect(got.get(name), name).toMatchObject({ role: 'self' });
   });
 
   it('첫 줄 바로 아래의 잘못 읽은 줄은, 본인의 초상이 걸쳐 맞아도 떼지 않는다', async () => {

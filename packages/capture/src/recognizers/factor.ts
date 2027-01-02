@@ -298,15 +298,26 @@ export async function readNames(
 const startsPerson = (color: FactorColor | null, column: number): boolean =>
   color === (column ? 'red' : 'blue');
 
+/** 읽은 카드와 그 칸 */
+interface ReadCard {
+  card: FactorCardHit;
+  cell: Track<FactorTrack>;
+}
+/** 한 프레임에서 두 열의 칸이 이만큼(줄 간격 대비) 안에 있으면 한 줄일 수 있다. 위아래 줄은 1이다 */
+const SAME_LINE = 0.75;
+/** 옆 사람의 초상이 걸칠 수 있는 거리(줄 간격 대비). 한 줄뿐인 사람도 다음 사람의 첫 줄과는 1.69 떨어져 있다 */
+const FACE_REACH = 1.5;
+
 /**
  * 사람 나누기: 구간마다 본 줄과 사람의 첫 줄을 모아 누구의 줄인지 정한다. 규칙은 `factor-people.ts`, 화면에서 읽는 것은
  * `factor-owner.ts`
  */
 function createPeopleReader() {
+  type Cell = Track<FactorTrack>;
   interface Start extends PersonStart {
     tries: number;
     /** 첫 줄의 색으로 읽힌 적이 있는 칸들. 처음 본 자리(y)는 어긋날 수 있어 이 칸들로 찾는다 */
-    cells: Track<FactorTrack>[];
+    cells: Cell[];
   }
   interface Segment {
     id: number;
@@ -315,30 +326,85 @@ function createPeopleReader() {
     portrait: number | null;
     pitch: number;
     starts: Start[];
-    tracks: () => { key: string; x: number; y: number; data: FactorTrack }[];
+    /** 지금까지 찾은 첫 줄의 수(합친 것 포함). 다음 번호로 쓴다 */
+    found: number;
+    /** 한 프레임에 함께 보인 왼쪽 칸과 오른쪽 칸, 그때의 세로 차이 가운데 가장 작은 것 */
+    gaps: { left: Cell; right: Cell; gap: number }[];
+    tracks: () => Cell[];
     /** 두 열을 가르는 x */
     middle: number;
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
-  /** 첫 줄의 지금 자리: 칸을 알면 그 칸들의 가운데 */
-  const lineOf = (s: Start): number =>
-    s.cells.length ? s.cells.reduce((n, t) => n + t.y, 0) / s.cells.length : s.y;
-  /** 여러 프레임에서 첫 줄의 색이 다른 색보다 적지 않았는지. 같으면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다 */
-  const looksFirst = (g: Segment, t: Track<FactorTrack>): boolean => {
-    const first = t.data.colors.filter((c) => startsPerson(c, columnOf(g, t.x))).length;
-    return first * 2 >= t.data.colors.length;
+  /**
+   * 칸마다 그 줄의 자리. 두 칸의 평균 자리는 따로 쌓여 반 줄 넘게 벌어질 수 있으므로, 한 프레임에서 나란했던 두 칸은 한 줄로
+   * 묶어 가운데를 쓴다
+   */
+  const linesOf = (g: Segment): ((t: Cell) => number) => {
+    const mates = new Map<Cell, Cell>();
+    for (const { left, right } of [...g.gaps].sort((a, b) => a.gap - b.gap))
+      if (!mates.has(left) && !mates.has(right)) mates.set(left, right).set(right, left);
+    return (t) => (t.y + (mates.get(t) ?? t).y) / 2;
   };
+  /** 첫 줄의 지금 자리: 칸을 알면 그 줄의 자리 */
+  const startLine = (s: Start, line: (t: Cell) => number): number =>
+    s.cells.length ? s.cells.reduce((n, t) => n + line(t), 0) / s.cells.length : s.y;
+  /** 이 프레임에 나란히 보인 칸들을 적는다 */
+  const pairUp = (g: Segment, cards: readonly ReadCard[]) => {
+    for (const a of cards)
+      for (const b of cards) {
+        const gap = Math.abs(a.card.center.y - b.card.center.y);
+        if (a.card.column || !b.card.column || gap >= g.pitch * SAME_LINE) continue;
+        const old = g.gaps.find((x) => x.left === a.cell && x.right === b.cell);
+        if (old) old.gap = Math.min(old.gap, gap);
+        else g.gaps.push({ left: a.cell, right: b.cell, gap });
+      }
+  };
+  /** 같은 줄을 둘로 찾아 둔 첫 줄을 먼저 찾은 것으로 합친다(나란한 두 칸인 줄 뒤에 알았을 때) */
+  const mergeStarts = (g: Segment) => {
+    const line = linesOf(g);
+    const kept: Start[] = [];
+    for (const s of g.starts) {
+      const same = kept.find(
+        (k) => Math.abs(startLine(k, line) - startLine(s, line)) < g.pitch / 2,
+      );
+      if (!same) {
+        kept.push(s);
+        continue;
+      }
+      same.self ||= s.self;
+      same.cardId ??= s.cardId;
+      same.cells.push(...s.cells);
+    }
+    g.starts = kept;
+  };
+  /** 여러 프레임의 색 가운데 첫 줄의 색이었던 비율. 색을 읽은 적이 없으면 0 */
+  const firstShare = (g: Segment, s: Start): number =>
+    Math.max(
+      0,
+      ...s.cells.map(({ x, data: { colors } }) =>
+        colors.length
+          ? colors.filter((c) => startsPerson(c, columnOf(g, x))).length / colors.length
+          : 0,
+      ),
+    );
   /**
    * 첫 줄로 볼 것들. 한 프레임의 색만 믿으면 흰 줄을 한 번 잘못 읽은 것이 남아 본인의 아래 줄이 계승 근원으로 떨어진다(D500).
-   * 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다. 다만 바로 위가 첫 줄이면 그 초상이 걸쳐 보인 것이다(초상은 두 줄 높이)
+   * 색이 같은 수로 갈리면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다. 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다.
+   * 다만 초상은 두 줄 높이라 위나 아래 줄에서 봐도 걸친다. 가까이에 더 뚜렷한 첫 줄이 있으면 그 사람의 초상을 본 것이다
    */
   const startsOf = (g: Segment): Start[] => {
-    const sure = new Set(g.starts.filter((s) => s.self || s.cells.some((t) => looksFirst(g, t))));
-    const below = (s: Start, o: Start) => {
-      const gap = lineOf(s) - lineOf(o);
-      return gap > 0 && gap < g.pitch * 1.5;
-    };
-    return g.starts.filter((s) => sure.has(s) || (s.cardId && ![...sure].some((o) => below(s, o))));
+    const line = linesOf(g);
+    const sure = (s: Start) => s.self || firstShare(g, s) >= 0.5;
+    const out = g.starts.filter(sure);
+    const byFace = g.starts
+      .filter((s) => !sure(s) && s.cardId)
+      .sort((a, b) => firstShare(g, b) - firstShare(g, a));
+    for (const s of byFace) {
+      const near = (o: Start) =>
+        Math.abs(startLine(s, line) - startLine(o, line)) < g.pitch * FACE_REACH;
+      if (!out.some(near)) out.push(s);
+    }
+    return out;
   };
   const segments: Segment[] = [];
   const watch = createOwnerWatch();
@@ -360,6 +426,8 @@ function createPeopleReader() {
         portrait: null,
         pitch: 1,
         starts: [],
+        found: 0,
+        gaps: [],
         tracks,
         middle: 0,
       };
@@ -370,7 +438,7 @@ function createPeopleReader() {
       frame: AnalyzedFrame,
       ctx: RecognizerContext,
       list: Rect,
-      cards: readonly { card: FactorCardHit; cell: Track<FactorTrack> }[],
+      cards: readonly ReadCard[],
       offset: number,
     ) {
       const seg = cur!;
@@ -382,23 +450,26 @@ function createPeopleReader() {
       }
       seg.pitch = FACTOR_PITCH * list.width;
       seg.middle = list.x + list.width / 2;
+      pairUp(seg, cards);
+      const line = linesOf(seg);
       const startAt = (y: number): Start => {
-        const old = seg.starts.find((s) => Math.abs(lineOf(s) - y) < seg.pitch / 2);
+        const old = seg.starts.find((s) => Math.abs(startLine(s, line) - y) < seg.pitch / 2);
         if (old) return old;
-        const s = { id: seg.starts.length, y, self: false, cardId: null, tries: 0, cells: [] };
+        const s = { id: seg.found++, y, self: false, cardId: null, tries: 0, cells: [] };
         seg.starts.push(s);
         return s;
       };
       for (const { card, cell } of cards) {
         if (!startsPerson(card.color, card.column) || covered(frame, card.name)) continue;
         if (seg.starts.some((s) => s.cells.includes(cell))) continue;
-        startAt(cell.y).cells.push(cell);
+        startAt(line(cell)).cells.push(cell);
       }
       const self = await attempt(ctx, 'factor header', () => selfStart(frame, ctx, list));
       if (self !== null) startAt(self + offset).self = true;
+      mergeStarts(seg);
       for (const s of seg.starts) {
         if (s.self || s.cardId || s.tries >= PORTRAIT_TRIES) continue;
-        const id = await startPortrait(frame, ctx, list, lineOf(s) - offset);
+        const id = await startPortrait(frame, ctx, list, startLine(s, line) - offset);
         if (id === undefined) continue;
         s.tries++;
         s.cardId = id;
@@ -407,29 +478,32 @@ function createPeopleReader() {
     /** 지금까지 본 모든 줄의 주인. 앞에서 정한 뒤로 달라진 것이 없으면 null */
     resolve(): { track: FactorTrack; key: string; owner: FactorOwner }[] | null {
       const all = new Map<string, FactorTrack>();
-      const input: FactorSegment[] = segments.map((g) => ({
-        id: g.id,
-        owner: g.owner,
-        guess: g.guess,
-        portrait: g.portrait,
-        pitch: g.pitch,
-        starts: startsOf(g).map((s) => ({
-          id: s.id,
-          y: Math.round(lineOf(s)),
-          self: s.self,
-          cardId: s.cardId,
-        })),
-        cards: g.tracks().map((t) => {
-          all.set(t.key, t.data);
-          return {
-            key: t.key,
-            y: Math.round(t.y),
-            column: columnOf(g, t.x),
-            name: majorityVote(t.data.names).value,
-            stars: majorityVote(t.data.stars).value,
-          };
-        }),
-      }));
+      const input: FactorSegment[] = segments.map((g) => {
+        const line = linesOf(g);
+        return {
+          id: g.id,
+          owner: g.owner,
+          guess: g.guess,
+          portrait: g.portrait,
+          pitch: g.pitch,
+          starts: startsOf(g).map((s) => ({
+            id: s.id,
+            y: Math.round(startLine(s, line)),
+            self: s.self,
+            cardId: s.cardId,
+          })),
+          cards: g.tracks().map((t) => {
+            all.set(t.key, t.data);
+            return {
+              key: t.key,
+              y: Math.round(line(t)),
+              column: columnOf(g, t.x),
+              name: majorityVote(t.data.names).value,
+              stars: majorityVote(t.data.stars).value,
+            };
+          }),
+        };
+      });
       const sig = JSON.stringify(input);
       if (sig === last) return null;
       last = sig;
@@ -533,7 +607,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
       if (followed && info.occlusions?.length && info.scroll!.error > STILL)
         if (await otherList(frame, ctx, list, cards)) newSegment(radius);
       const touched = new Map<string, FactorTrack>();
-      const read: { card: FactorCardHit; cell: Track<FactorTrack> }[] = [];
+      const read: ReadCard[] = [];
       const ocrQueue: { card: FactorCardHit; track: FactorTrack }[] = [];
       for (const card of cards) {
         // 우리 버블·패널이 덮은 이름과 별은 읽지 않는다(D320). 색은 이름의 바탕에서 온다
@@ -541,10 +615,10 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         if (hidden.name && hidden.stars) continue;
         const { track } = tracker.assign(place(card, list), newFactorTrack);
         found = true;
-        read.push({ card, cell: track });
         const t = track.data;
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;
+        read.push({ card, cell: track });
         if (!hidden.stars) t.stars.push(card.stars);
         if (card.color && !hidden.name) t.colors.push(card.color);
         if (!hidden.name && !hidden.stars) t.thumb ??= await cropThumb(ctx, info.id, card);
