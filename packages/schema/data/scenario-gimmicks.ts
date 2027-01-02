@@ -5,7 +5,7 @@ import { IsoDate, dataFile } from './common';
  * 시나리오 기믹 공략(GDE-04, T08). 파일: guides/scenario-gimmicks.json(dataFile 래퍼).
  * 원본: tools/build-data/sources/scenario-gimmicks.json(직접 작성, 작성법은 packages/features/guides/README.md).
  * 육성 도우미(TRN-08, T15)는 기믹 시점에만 카드 하나로 보여 주고, 공략 화면은 "시나리오" 탭에서 시점 순으로 보여 준다.
- * 문단 설명은 두지 않는다(05 원칙): 추천 선택 1~3개 + 이유 한 줄(ⓘ) + 원문 링크.
+ * 문단 설명은 두지 않는다(05 원칙): 추천 선택 1~4개 + 이유 한 줄(ⓘ) + 원문 링크.
  */
 
 /**
@@ -57,8 +57,8 @@ export const ScenarioGimmick = z
     /** 기믹 이름(게임 표기) */
     name: z.string().min(1).max(40),
     timing: GimmickTiming,
-    /** 추천 선택 1~3개(앞이 우선) */
-    choices: z.array(z.string().min(1).max(40)).min(1).max(3),
+    /** 추천 선택 1~4개(앞이 우선). 글자 수는 사용자 편집(guides.gimmickEdits v1)의 상한과 같다 */
+    choices: z.array(z.string().min(1).max(40)).min(1).max(4),
     /**
      * 그 턴에 할 행동(턴 기믹만, 앞이 우선). 원문이 행동을 분명히 말할 때만 적는다.
      * 기믹이 턴을 쓰지 않거나(스킬·적성 고르기, 팬 수 조건) 모호하면 뺀다

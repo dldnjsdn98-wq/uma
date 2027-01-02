@@ -575,7 +575,10 @@ describe('보이고 숨는 때', () => {
     list.value = mergeGimmicks(file.default.items as never, EMPTY_GIMMICK_EDITS);
     const cards = () =>
       gimmickNow.value.filter((c) => c.key === 'mujinto/plan-4').map((c) => [c.deck, c.choices]);
-    const own = ['스피드 2·파워 2 덱', ['파워·근성 4(본능), 스피드 3(본능)']];
+    const own = [
+      '스피드 2·파워 2 덱',
+      ['파워·근성 4(본능), 스피드 3(본능)', '33551(선바다): 파워·근성 4(본능) / 스피드 3(본능)'],
+    ];
     const plan = { left: null, goal: null, done: true, raceGain: null };
     try {
       S.editDeck({ scenario: 'mujinto', supports: ['0', '1', '2', '3', '4', '5'] });
@@ -586,7 +589,7 @@ describe('보이고 숨는 때', () => {
       expect(cards()).toEqual([own]);
       // 한 장이라도 모르면 모두 보인다
       S.editDeck({ supports: ['0', '1', '2', '3', '4', null] });
-      expect(cards()).toEqual([[undefined, expect.objectContaining({ length: 3 })]]);
+      expect(cards()).toEqual([[undefined, expect.objectContaining({ length: 4 })]]);
       S.editDeck({ supports: ['0', '1', '2', '3', '4', '5'] });
       const next = { left: 300, goal: 'ticket', done: false, raceGain: null };
       readHud({ dateText: '클래식급 7월 전반', islandMain: next }, 3);

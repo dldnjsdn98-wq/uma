@@ -67,9 +67,14 @@ describe('시나리오 기믹(GDE-04)', () => {
     expect(isGimmickStale('2026-01-01', '2026-12-12')).toBe(true);
     expect(isGimmickStale('2026-12-01', '2026-12-12', { lastPatch: '2026-12-05' })).toBe(true);
   });
-  it('형식: 추천 1~3개, 턴 from ≤ to, 파일 안 id 중복 금지', () => {
+  it('형식: 추천 1~4개, 턴 from ≤ to, 파일 안 id 중복 금지', () => {
     expect(() => g('x', { kind: 'turns', from: 5, to: 4 })).toThrow();
-    expect(() => ScenarioGimmick.parse({ ...items[0], choices: ['a', 'b', 'c', 'd'] })).toThrow();
+    const ok = (choices: string[]) => ScenarioGimmick.safeParse({ ...items[0], choices }).success;
+    expect(ok([])).toBe(false);
+    expect(ok(['a', 'b', 'c', 'd'])).toBe(true);
+    expect(ok(['a', 'b', 'c', 'd', 'e'])).toBe(false);
+    expect(ok(['가'.repeat(40)])).toBe(true);
+    expect(ok(['가'.repeat(41)])).toBe(false);
     const file = (list: object[]) =>
       ScenarioGimmicksFile.safeParse({ schemaVersion: 1, meta: { sources: [] }, items: list });
     expect(file([items[0]!, items[1]!]).success).toBe(true);
