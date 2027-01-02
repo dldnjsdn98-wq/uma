@@ -451,6 +451,57 @@ describe('훈련 메뉴: 상한 직전(D507)', () => {
     ]);
   });
 
+  it.each([
+    ['가려진', true],
+    ['보이는', false],
+  ])(
+    '새 턴에 앞 턴의 상한으로 한 번 잘못 읽은 것으로는 정하지 않는다(그 뒤로 상한이 %s 채)',
+    async (_how, hidden) => {
+      const before = await near({ 1: '+6', 2: '+7', 5: '+16' });
+      const gains = { 1: '+11', 2: '+7', 5: '+16' };
+      // 상한은 1731로 올랐는데 첫 프레임만 1718로 읽힌다
+      const misread = (await near(gains)).img;
+      const odd = (await near(gains, {}, 1731)).img;
+      const right = (await near({ 1: '+25', 2: '+20', 5: '+16' }, {}, 1731)).img;
+      const images = [
+        ...times(4, before.img),
+        ...times(2, blank(WIDTH, HEIGHT)),
+        misread,
+        ...times(2, odd),
+        ...times(8, right),
+      ];
+      const got = await run(images, (i) => (hidden && (i === 7 || i === 8) ? [before.caps] : []));
+      expect(got).toEqual([
+        { gains: [0, 6, 7, 0, 0], skillPt: 16 },
+        { gains: [0, 25, 20, 0, 0], skillPt: 16 },
+      ]);
+    },
+  );
+
+  it('이미 낸 상승량은 상한이 뒤늦게 드러나도 다시 내지 않는다', async () => {
+    const OPEN = 12;
+    const { img, caps, pill } = await near({ 1: '+6', 2: '+7', 5: '+16' }, { 5: '+10' });
+    const got = await eventsOf(times(OPEN + 8, img), (i) => (i < OPEN ? [pill, caps] : [pill]));
+    expect(got.map(({ event: { gains, skillPt } }) => ({ gains, skillPt }))[0]).toEqual({
+      gains: [0, 6, 7, 0, 0],
+      skillPt: 16,
+    });
+    expect(got.filter((e) => e.frame >= OPEN)).toEqual([]);
+  });
+
+  it('이미 낸 상승량이면 상한이 드러나도 다 쓴 읽기를 다시 시작하지 않는다', async () => {
+    const OPEN = 30;
+    const main = { 1: '+6', 2: '+7', 5: '+16' };
+    // `+05`는 못 읽은 것으로 남아 끝까지 읽게 한다. 그 뒤의 `+10`은 읽기를 다시 시작해야만 보인다
+    const { img, caps } = await near(main, { 5: '+05' });
+    const later = (await near(main, { 5: '+10' })).img;
+    const got = await eventsOf([...times(OPEN, img), ...times(8, later)], (i) =>
+      i < OPEN ? [caps] : [],
+    );
+    expect(got[0]!.event).toMatchObject({ gains: [0, 6, 7, 0, 0], skillPt: 16 });
+    expect(got.filter((e) => e.frame >= OPEN)).toEqual([]);
+  });
+
   it('다 읽어 본 뒤에 상한이 걷혀도 비운 것을 한 번만 고쳐 낸다', async () => {
     const OPEN = 30;
     const { img, caps } = await near({ 1: '+11', 2: '+7', 5: '+16' });

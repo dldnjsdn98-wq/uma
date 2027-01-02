@@ -12,7 +12,7 @@ const CELLS = [0, 1, 2, 3, 4] as const;
 const PLACE = { y: 1.1, width: 1.02, height: 0.8 };
 /** 1,000~2,000대의 네 자리 */
 const FOUR_DIGITS = /^[12]\d{3}$/;
-/** 처음 보는 값은 이만큼 같게 읽어야 받는다 */
+/** 처음 보는 값은 이만큼 같게 읽어야 받는다. 아는 값도 새로 들어왔으면 이만큼 읽어야 확인한 것이다 */
 const CONFIRMED = 2;
 /** 한 번 들어와서 칸마다 읽어 보는 횟수 */
 const MAX_TRIES = 6;
@@ -34,11 +34,15 @@ interface Cell {
 }
 const again = (value: number | null): Cell => ({ value, votes: new Map(), tries: 0, done: false });
 /**
- * 상한까지 남은 만큼. 스탯은 두 번 이상 같게 읽은 것만, 상한은 이번에 들어와서 읽은 것만 쓴다: 앞 턴의 상한은 이벤트로 올랐을 수
- * 있다
+ * 상한까지 남은 만큼. 스탯은 두 번 이상 같게 읽은 것만, 상한은 이번에 들어와서 그만큼 읽은 것만 쓴다: 앞 턴의 상한은
+ * 이벤트로 올랐을 수 있고, 한 번 같게 읽힌 것은 잘못 읽은 것일 수 있다
  */
 const roomIn = ({ value: cap, votes }: Cell, { value, agree }: NumberValue): number | null =>
-  cap !== null && votes.has(cap) && value !== null && agree >= CONFIRMED && cap >= value
+  cap !== null &&
+  (votes.get(cap) ?? 0) >= CONFIRMED &&
+  value !== null &&
+  agree >= CONFIRMED &&
+  cap >= value
     ? cap - value
     : null;
 
@@ -116,7 +120,7 @@ export function createCapsReader() {
         const stat = stats[i];
         if (value < (cell.value ?? 0) || (stat?.agree && value < (stat.value ?? 0))) continue;
         cell.value = value;
-        cell.done = true;
+        cell.done ||= votes >= CONFIRMED;
       }
     }
     rooms.set(
