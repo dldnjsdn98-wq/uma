@@ -1495,6 +1495,7 @@ export async function startLive(source: FrameSource): Promise<void> {
           // 스킬을 사지 않고 돌아오면 값이 그대로라 HUD 사건은 오지 않는다(D406)
           if (e.kind === 'training-hud') owner.left();
           else if (leavesSkills(e.kind)) owner.away();
+          else if (e.kind === 'training-skills') owner.entered();
           screen = e.kind;
           learnedPt.screen(e.kind);
           if (!connected()) return;

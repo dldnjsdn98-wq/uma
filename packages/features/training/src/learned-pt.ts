@@ -17,9 +17,10 @@ export function learnedPtWatch(link: () => string) {
   /** 마지막으로 산 뒤 고른 것이 없을 때의 값(아는 만큼)과 마지막으로 읽은 값. 둘이 다르면 고른 것이 있다 */
   let top: number | null = null;
   let last: number | null = null;
-  /** 마지막 구매. left = 사고 나면 남을 값(못 봤으면 null), best = 산 뒤에 읽은 가장 큰 값, sent = 돌려준 값 */
+  /** 마지막 구매. under = 사기 전의 값(사면 이보다 작다. 모르면 null), left = 사고 나면 남을 값(못 봤으면 null), best = 산 뒤에 읽은 가장 큰 값, sent = 돌려준 값 */
   let bought: {
     batch: string;
+    under: number | null;
     left: number | null;
     best: number;
     sent: number | null;
@@ -48,7 +49,7 @@ export function learnedPtWatch(link: () => string) {
       follow();
       if (bought?.batch === batch) return;
       const left = top != null && last != null && last < top ? last : null;
-      bought = { batch, left, best: 0, sent: null };
+      bought = { batch, under: top, left, best: 0, sent: null };
       // 이어서 고르면 여기서부터 준다
       top = left;
       last = null;
@@ -64,6 +65,11 @@ export function learnedPtWatch(link: () => string) {
      */
     read(pt: number, ready: boolean, known: number | null): number | null {
       follow();
+      // 사기 전보다 작지 않으면 이 육성의 산 뒤의 값이 아니다. 남의 화면일 수 있어 견주는 값으로도 쓰지 않는다
+      if (bought?.under != null && pt >= bought.under) {
+        last = null;
+        return null;
+      }
       // 고르면 줄기만 한다: 더 큰 값이 나왔으면 처음 값이 고르기 전의 것이 아니었다
       if (entry === 'out') entry = pt;
       else if (entry != null && pt > entry) entry = null;

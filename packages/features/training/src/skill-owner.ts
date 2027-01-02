@@ -24,16 +24,24 @@ export function skillOwnerWatch<T>(o: {
   let order: readonly string[] = [];
   let waiting: T[] = [];
   let written: T[] = [];
-  /** 이 육성마의 화면으로 확인함. 정렬을 바꾸면 산 계승 고유가 맨 위로 올 수 있어, 한 번 확인하면 그대로 둔다 */
+  /** 이 육성마의 화면으로 확인함. 정렬을 바꾸면 산 계승 고유가 맨 위로 올 수 있어, 한 번 확인하면 이 화면이 이어지는 동안 그대로 둔다 */
   let own = false;
   /** 이번에 들어온 뒤로 고른 것일 수 있는 줄을 봤다. 스크롤로 사라져도 고른 것은 남는다 */
   let doubt = false;
   let at: { session: string | null; link: string } | null = null;
-  /** 스킬 화면을 떠났다: 다음은 다른 육성마의 화면일 수 있어 처음부터 다시 본다. 확인하지 못하고 적은 것(written)은 둔다 */
-  const away = () => {
+  /**
+   * 스킬 화면이 새로 나왔다. 확인 창과 구별되지 않는 화면만 거쳤어도 다른 육성마의 화면일 수 있어, 누구의 것인지 다시 본다.
+   * 확인하지 못하고 적은 것(written)과 고른 것일 수 있는 줄을 본 것(doubt)은 둔다
+   */
+  const entered = () => {
     lines = new Map();
     order = [];
-    own = doubt = false;
+    own = false;
+  };
+  /** 스킬 화면을 떠났다: 고른 것은 풀린다 */
+  const away = () => {
+    entered();
+    doubt = false;
   };
   const reset = () => {
     away();
@@ -103,5 +111,6 @@ export function skillOwnerWatch<T>(o: {
     /** 육성 메인으로 돌아왔다: 다음 스킬 화면은 처음부터 다시 본다 */
     left: reset,
     away,
+    entered,
   };
 }
