@@ -18,7 +18,7 @@ import {
   undoAddIndividual,
   type FactorDeps,
 } from './actions.ts';
-import { withInheritOnly } from './editor.ts';
+import { sameBody, withInheritOnly } from './editor.ts';
 import { readDraft, readIndividual } from './inherit-only.ts';
 import { scoreAll, sortScored } from './model.ts';
 import { rerollsStore } from './reroll/store.ts';
@@ -87,19 +87,25 @@ describe('표시 저장', () => {
   it('편집기에서 표시만 건드렸으면 표시만 저장한다: 고친 날이 그대로라 목록 순서가 바뀌지 않는다', async () => {
     const { deps, get, add } = await setup();
     const a = await add('가', { factors: [entry('r1', '스피드', 3)] });
-    const marked = await saveMarkOnly(deps, withInheritOnly(a, true), a);
-    expect(marked).toEqual({ ...a, inheritOnly: true });
-    expect(await get(a.id)).toEqual(marked);
+    expect(await saveMarkOnly(deps, a.id, true)).toEqual({ ...a, inheritOnly: true });
+    // 표시를 주지 않으면 지금 표시를 둔다
+    expect(await saveMarkOnly(deps, a.id)).toEqual({ ...a, inheritOnly: true });
+    expect(await get(a.id)).toEqual({ ...a, inheritOnly: true });
     // 그 사이 다른 곳이 채운 값을 화면의 옛 값으로 덮지 않는다
     await deps.individuals.put(a.id, { ...a, cardId: '100101' });
-    expect(await saveMarkOnly(deps, withInheritOnly(a, false), marked)).toEqual({
-      ...a,
-      cardId: '100101',
+    expect(await saveMarkOnly(deps, a.id, false)).toEqual({ ...a, cardId: '100101' });
+    expect(await saveMarkOnly(deps, 'gone', true)).toBeNull();
+    expect(await deps.marks.get('gone')).toBeUndefined();
+    // 표시와 고친 날만 다르면 내용은 같다
+    expect(sameBody({ ...withInheritOnly(a, true), updatedAt: 'x' }, a)).toBe(true);
+    for (const patch of [{ name: '나' }, { memo: 'x' }, { cardId: '1' }, { factors: [] }])
+      expect(sameBody({ ...a, ...patch }, a)).toBe(false);
+    // 통째로 저장할 때도 누르지 않은 표시는 저장된 것을 둔다
+    await setInheritOnly(deps, a.id, true);
+    expect(await saveIndividual(deps, { ...a, name: '다' }, { keepMark: true })).toMatchObject({
+      name: '다',
+      inheritOnly: true,
     });
-    // 다른 것도 고쳤거나, 아무것도 누르지 않았거나, 저장된 개체가 없으면 통째로 저장할 차례다
-    expect(await saveMarkOnly(deps, { ...withInheritOnly(a, true), name: '나' }, a)).toBeNull();
-    expect(await saveMarkOnly(deps, a, a)).toBeNull();
-    expect(await saveMarkOnly(deps, withInheritOnly(a, true), null)).toBeNull();
     await saveIndividual(deps, { ...withInheritOnly(a, true), name: '나' });
     expect(await get(a.id)).toMatchObject({ name: '나', inheritOnly: true });
     expect((await get(a.id)).updatedAt > a.updatedAt).toBe(true);

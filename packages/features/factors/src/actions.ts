@@ -131,25 +131,27 @@ const sameContent = (a: FactorIndividual, b: FactorIndividual) =>
 /**
  * 저장(검증 → 사진 참조 → 레코드). 같은 id면 덮어쓴다. 육성 카드가 비었는데 키운 정보로 육성마를 알면 채운다(D347):
  * 편집하는 사이 연결된 카드를 화면의 옛 값이 지우지 않게. `added`면 다른 기능이 방금 등록한 것으로 적고, 아니면
- * 사용자가 저장한 것이라 되돌리기 대상에서 뺀다.
+ * 사용자가 저장한 것이라 되돌리기 대상에서 뺀다. `keepMark`면 `ind`의 계승 전용을 쓰지 않고 저장된 표시를 둔다:
+ * 사용자가 누르지 않았는데 그 사이 다른 탭에서 바꾼 표시를 화면의 옛 값으로 덮지 않게.
  */
 export function saveIndividual(
   deps: FactorDeps,
   ind: FactorIndividual,
-  { added = false } = {},
+  { added = false, keepMark = false } = {},
 ): Promise<FactorIndividual> {
   return inIndividualOrder(async () => {
     justAdded.delete(ind.id);
     const cardId = ind.cardId ?? (await deps.raisings.get(ind.id))?.trainee ?? null;
     const prev = await deps.individuals.get(ind.id);
-    const next = FactorIndividual.parse({ ...ind, cardId, updatedAt: nowIso(deps) });
+    const parsed = FactorIndividual.parse({ ...ind, cardId, updatedAt: nowIso(deps) });
     if (!prev && (await deps.individuals.list()).length >= FACTOR_LIMITS.individuals)
       throw new Error(`개체는 최대 ${FACTOR_LIMITS.individuals}개입니다`);
-    return whileHolding(ownerOf(next.id), async () => {
-      await swapRefs(deps.media, ownerOf(next.id), mediaIdsOf(prev), mediaIdsOf(next));
+    return whileHolding(ownerOf(parsed.id), async () => {
+      await swapRefs(deps.media, ownerOf(parsed.id), mediaIdsOf(prev), mediaIdsOf(parsed));
+      const marked = !!(await deps.marks.get(parsed.id))?.on;
+      const next = withInheritOnly(parsed, keepMark ? marked : !!parsed.inheritOnly);
       await deps.individuals.put(next.id, next);
-      const on = !!next.inheritOnly;
-      if (on !== !!(await deps.marks.get(next.id))?.on) await putMark(deps, next.id, on);
+      if (!!next.inheritOnly !== marked) await putMark(deps, next.id, !marked);
       if (added) justAdded.set(next.id, versionOf(next));
       return next;
     });
@@ -157,33 +159,27 @@ export function saveIndividual(
 }
 
 /**
- * 계승 전용 표시를 켜고 끈다(B12). 개체 레코드는 쓰지 않아 인자와 고친 날이 그대로고(고친 날은 목록과 가계도 후보의
- * 순서를 가린다), 도로 꺼도 사용자가 손댄 개체로 본다. 지운 개체면 false
+ * 개체 레코드는 쓰지 않고 저장한다(B12): 인자와 고친 날이 그대로다(고친 날은 목록과 가계도 후보의 순서를 가린다).
+ * `on`을 주면 계승 전용 표시를 바꾸고, 없으면 지금 표시를 둔다. 어느 쪽이든 사용자가 손댄 개체로 남아 되돌리기가 지우지
+ * 않는다(표시를 적어 두면 다른 탭도 안다). 저장된 개체를 돌려주고, 이미 지운 개체면 되살리지 않고 null
  */
-export function setInheritOnly(deps: FactorDeps, id: string, on: boolean): Promise<boolean> {
+export function saveMarkOnly(
+  deps: FactorDeps,
+  id: string,
+  on?: boolean,
+): Promise<FactorIndividual | null> {
   return inIndividualOrder(async () => {
-    if (!(await deps.individuals.get(id))) return false;
+    if (!(await deps.individuals.get(id))) return null;
     justAdded.delete(id);
-    await putMark(deps, id, on);
-    return true;
+    if (on !== undefined) await putMark(deps, id, on);
+    else if (!(await deps.marks.get(id))) await deps.marks.put(id, { on: false });
+    return (await readIndividual(deps, id)) ?? null;
   });
 }
 
-/**
- * 편집기에서 표시만 건드렸으면 표시만 저장하고 저장된 개체를 돌려준다. 다른 것도 고쳤거나 아직 없는 개체면 null:
- * 그때는 정리해서 통째로 저장한다. `stored`는 편집을 시작할 때(또는 마지막으로 저장했을 때) 저장돼 있던 개체
- */
-export async function saveMarkOnly(
-  deps: FactorDeps,
-  ind: FactorIndividual,
-  stored: FactorIndividual | null,
-): Promise<FactorIndividual | null> {
-  const content = (x: FactorIndividual) => JSON.stringify(withInheritOnly(x, false));
-  // 아무것도 누르지 않고 저장했으면(같은 객체) 전처럼 정리해서 저장한다
-  if (!stored || ind === stored || content(ind) !== content(stored)) return null;
-  if (!(await setInheritOnly(deps, ind.id, !!ind.inheritOnly))) return null;
-  return (await readIndividual(deps, ind.id)) ?? null;
-}
+/** 계승 전용 표시를 켜고 끈다. 지운 개체면 false */
+export const setInheritOnly = async (deps: FactorDeps, id: string, on: boolean): Promise<boolean> =>
+  (await saveMarkOnly(deps, id, on)) !== null;
 
 /** 개체를 지우고 사진 참조를 놓는다(다른 기능이 쓰지 않으면 사진도 지워진다) */
 export async function removeIndividual(deps: FactorDeps, id: string): Promise<boolean> {
@@ -211,10 +207,11 @@ async function releaseRemoved(deps: FactorDeps, prev: FactorIndividual): Promise
 
 // ─── 임시 입력(FAC-07) ───────────────────────────────────
 
+/** `keepMark`면 `ind`의 계승 전용을 적지 않는다: 이어서 열 때 저장된 개체의 표시를 따른다(saveIndividual과 같은 까닭) */
 export async function saveDraft(
   deps: FactorDeps,
   ind: FactorIndividual,
-  opts: { receipts?: boolean } = {},
+  opts: { receipts?: boolean; keepMark?: boolean } = {},
 ): Promise<void> {
   const cur = await deps.draft.get();
   const next = FactorIndividual.parse(ind);
@@ -227,7 +224,7 @@ export async function saveDraft(
   await whileHolding(ownerOf(DRAFT_ID), async () => {
     await swapRefs(deps.media, ownerOf(DRAFT_ID), mediaIdsOf(cur.individual), mediaIdsOf(next));
     await deps.draft.set(receiptsFor ? { individual: next, receiptsFor } : { individual: next });
-    await deps.marks.put(draftMarkKey(next.id), { on: !!next.inheritOnly });
+    if (!opts.keepMark) await deps.marks.put(draftMarkKey(next.id), { on: !!next.inheritOnly });
     if (cur.individual && cur.individual.id !== next.id)
       await deps.marks.delete(draftMarkKey(cur.individual.id));
   });
@@ -247,11 +244,15 @@ export async function attachReceiptComposite(
   if (!draft || !(await deps.media.info(composite))) return 'missing';
   if (cur.receiptsFor !== draft.id) return 'mismatch';
   if (draft.composite?.mediaId === composite) return 'same';
-  await saveDraft(deps, {
-    ...draft,
-    composite: { mediaId: composite, sourceCount: sourceCount ?? draft.images.length },
-    complete: false,
-  });
+  await saveDraft(
+    deps,
+    {
+      ...draft,
+      composite: { mediaId: composite, sourceCount: sourceCount ?? draft.images.length },
+      complete: false,
+    },
+    { keepMark: true },
+  );
   return 'attached';
 }
 

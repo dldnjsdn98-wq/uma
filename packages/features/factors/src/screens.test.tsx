@@ -88,7 +88,11 @@ vi.mock('@uma/storage', async (orig) => {
 const { createMemoryBackend, createStorage } = await import('@uma/storage');
 const { default: factors } = await import('./index.ts');
 const { default: FactorsPage } = await import('./FactorsPage.tsx');
-const { newIndividual, saveIndividual } = await import('./actions.ts');
+const { newIndividual, removeIndividual, saveIndividual, setInheritOnly, undoAddIndividual } =
+  await import('./actions.ts');
+const { readIndividual } = await import('./inherit-only.ts');
+const { draftStore, individualsStore, inheritOnlyStore, prefsStore, raisingsStore } =
+  await import('./store.ts');
 const { deps, ensureCatalog, individuals, pastedImages } = await import('./state.ts');
 const { toast } = await import('@uma/ui');
 
@@ -139,6 +143,21 @@ const entry = (id: string, name: string, stars: 1 | 2 | 3 | null, reviewed = tru
   origin: 'manual' as const,
 });
 
+const backend = createMemoryBackend();
+/** 같은 저장소를 쓰는 다른 탭. 이 탭에는 알림이 오지 않는다 */
+const otherTab = async () => {
+  const tab = createStorage(backend);
+  await tab.register([individualsStore, inheritOnlyStore, draftStore, raisingsStore, prefsStore]);
+  return {
+    ...deps(),
+    individuals: tab.keyed(individualsStore),
+    marks: tab.keyed(inheritOnlyStore),
+    draft: tab.single(draftStore),
+    raisings: tab.keyed(raisingsStore),
+    prefs: tab.single(prefsStore),
+  };
+};
+
 beforeAll(async () => {
   // jsdom에 없는 것: 이미지 디코딩, 대화상자 열기, object URL
   vi.stubGlobal('createImageBitmap', async (b: Blob) => {
@@ -154,7 +173,7 @@ beforeAll(async () => {
     this.open = false;
   };
   initRuntime({
-    storage: createStorage(createMemoryBackend()),
+    storage: createStorage(backend),
     platform: { kind: 'web', info: { appVersion: '0' }, files: {} },
   } as never);
   await startFeatures([factors]);
@@ -327,6 +346,122 @@ describe('편집기: 저장·임시 저장·삭제', () => {
       await click('저장');
       expect(await contentOf(id)).toEqual({ ...before, inheritOnly: true });
       expect((await deps().draft.get()).individual).toBeNull();
+    });
+
+    const rename = (value: string) =>
+      fireEvent.input(screen.getByRole('textbox', { name: '개체 이름' }), { target: { value } });
+
+    it('이어서 한 번 더 저장해도, 아무것도 고치지 않고 저장해도 개체를 건드리지 않는다', async () => {
+      const id = await addParent();
+      const before = await contentOf(id);
+      await open(id);
+      await toggle();
+      await click('저장');
+      await click('저장');
+      expect(await contentOf(id)).toEqual({ ...before, inheritOnly: true });
+      // 기다리지 않고 두 번 눌러도 같다
+      await toggle();
+      await act(async () => {
+        fireEvent.click(button('저장'));
+        fireEvent.click(button('저장'));
+      });
+      expect(await contentOf(id)).toEqual(before);
+      // 연 뒤로 아무것도 누르지 않았어도 같다
+      cleanup();
+      await open(id);
+      await click('저장');
+      expect(await contentOf(id)).toEqual(before);
+    });
+
+    it('고치지 않고 저장만 해도 사용자가 저장한 것이라, 어느 탭에서도 되돌리기로 지우지 않는다', async () => {
+      const { individualId: id } = await intents.send('factors.addIndividual', {
+        source: 'capture',
+        name: '가',
+      });
+      await open(id);
+      await click('저장');
+      await settle();
+      expect(await undoAddIndividual(deps(), id)).toBe(false);
+      expect(await deps().marks.get(id)).toEqual({ on: false });
+    });
+
+    it.each(['편집기', '임시 입력'])(
+      '다른 탭에서 지운 개체는 표시를 저장해도 되살리지 않고 알린다(%s)',
+      async (from) => {
+        const error = vi.spyOn(toast, 'error');
+        const id = await addParent();
+        await open(id);
+        if (from === '임시 입력') {
+          await click('임시 저장');
+          await settle();
+          cleanup();
+          await open('draft');
+        }
+        await removeIndividual(await otherTab(), id);
+        await toggle();
+        await click('저장');
+        await settle();
+        expect(await deps().individuals.get(id)).toBeUndefined();
+        expect(error).toHaveBeenCalledWith('이미 지운 개체라 저장하지 않았어요');
+        // 도로 끄고 저장해도 같다
+        await toggle();
+        await click('저장');
+        await settle();
+        expect(await deps().individuals.get(id)).toBeUndefined();
+        expect(await deps().marks.get(id)).toBeUndefined();
+        expect(error).toHaveBeenCalledTimes(2);
+        error.mockRestore();
+      },
+    );
+
+    it('표시를 건드리지 않고 다른 것만 고쳐 저장하면, 그 사이 다른 탭에서 켠 표시가 남는다', async () => {
+      const { id } = await seed('가');
+      await open(id);
+      await setInheritOnly(await otherTab(), id, true);
+      rename('고친 이름');
+      await click('저장');
+      await settle();
+      expect(await readIndividual(deps(), id)).toMatchObject({
+        name: '고친 이름',
+        inheritOnly: true,
+      });
+      // 저장한 뒤에는 화면도 맞고, 직접 끄면 꺼진다
+      expect(screen.getByRole('switch', { name: '계승 전용' }).getAttribute('aria-checked')).toBe(
+        'true',
+      );
+      rename('또 고침');
+      await toggle();
+      await click('저장');
+      await settle();
+      expect((await readIndividual(deps(), id))!.inheritOnly).toBeUndefined();
+    });
+
+    it('임시 저장을 거쳐도 건드리지 않은 표시는 다른 탭에서 켠 것을 따르고, 건드린 표시는 남는다', async () => {
+      const { id } = await seed('가');
+      await open(id);
+      await setInheritOnly(await otherTab(), id, true);
+      rename('고친 이름');
+      await click('임시 저장');
+      await settle();
+      cleanup();
+      await open('draft');
+      await click('저장');
+      await settle();
+      expect(await readIndividual(deps(), id)).toMatchObject({
+        name: '고친 이름',
+        inheritOnly: true,
+      });
+      cleanup();
+      await open(id);
+      await toggle();
+      await click('임시 저장');
+      await settle();
+      expect((await readIndividual(deps(), id))!.inheritOnly).toBe(true);
+      cleanup();
+      await open('draft');
+      await click('저장');
+      await settle();
+      expect((await readIndividual(deps(), id))!.inheritOnly).toBeUndefined();
     });
   });
 

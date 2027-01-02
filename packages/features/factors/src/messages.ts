@@ -104,6 +104,7 @@ export const m = {
     name: '개체 이름',
     save: '저장',
     saved: '저장했어요',
+    gone: '이미 지운 개체라 저장하지 않았어요',
     saveFailed: '저장하지 못했어요. 이름과 입력 개수를 확인해 주세요',
     remove: '삭제',
     removeConfirm: (name: string) => `'${name}' 개체와 사진을 삭제할까요?`,

@@ -28,8 +28,8 @@ import {
   isAllConfirmed,
   joinSameNames,
   normalizeForSave,
+  sameBody,
   unsettledRows,
-  withInheritOnly,
 } from './editor.ts';
 import { FactorsPanel } from './FactorsPanel.tsx';
 import { holdOpen } from './in-use.ts';
@@ -173,8 +173,8 @@ function Editor({
   edited: { current: () => boolean };
 }) {
   const isNew = !initialSaved;
-  const editor = useEditorState(initial, fromDraft);
-  const { ind, latest, dirty, change, markSaved, inTurn } = editor;
+  const editor = useEditorState(initial, initialSaved, fromDraft);
+  const { ind, latest, dirty, change, markTouched, markSaved, inTurn } = editor;
   const recognition = useRecognize(editor);
   const photos = usePhotos(editor, {
     takePasted: isNew && !fromDraft,
@@ -209,29 +209,44 @@ function Editor({
   /** 이 화면을 떠났으면 저장이 끝나도 주소를 옮기지 않는다 */
   const open = useRef(true);
   useEffect(() => () => void (open.current = false), []);
-  /** 마지막으로 안 저장소의 개체(새 개체도 저장한 뒤로는 있다) */
+  /** 저장된 것으로 아는 모습. 이것과 내용이 같으면 개체를 다시 쓰지 않는다. 한 번도 저장하지 않았으면 null */
   const stored = useRef(initialSaved);
   const save = () =>
     inTurn(async () => {
+      let touched = false;
       try {
         await photos.settled();
         // 넣자마자 읽기 시작한 사진이 있으면 끝까지 읽고 저장한다(저장하면 화면이 바뀌어 읽던 것이 사라진다)
         const reading = recognition.finished();
         if (reading) await reading;
         const snapshot = latest.current;
+        // 저장하는 사이 누른 것은 다음 저장의 것이다
+        touched = markTouched.current;
+        markTouched.current = false;
         const saved =
-          (await saveMarkOnly(deps(), snapshot, stored.current)) ??
-          (await saveIndividual(deps(), normalizeForSave(snapshot, cat)));
-        stored.current = saved;
+          stored.current && sameBody(snapshot, stored.current)
+            ? await saveMarkOnly(deps(), ind.id, touched ? !!snapshot.inheritOnly : undefined)
+            : await saveIndividual(deps(), normalizeForSave(snapshot, cat), { keepMark: !touched });
+        if (!saved) {
+          markTouched.current ||= touched;
+          toast.error(m.editor.gone);
+          return;
+        }
+        stored.current = snapshot;
         await photos.settled();
         const edited = latest.current !== snapshot;
         // 그 사이 고친 것은 임시 입력에 남긴다(다시 열어도 이어지게)
-        if (fromDraft) await (edited ? saveDraft(deps(), latest.current) : clearDraft(deps()));
+        if (fromDraft)
+          await (edited
+            ? saveDraft(deps(), latest.current, { keepMark: !touched && !markTouched.current })
+            : clearDraft(deps()));
         const current = markSaved(snapshot, saved);
+        if (current) stored.current = saved;
         toast.success(m.editor.saved);
         // 주소를 옮기면 편집기를 새로 연다: 그 사이 고친 것이 있으면 옮기지 않는다
         if (isNew && current && open.current) navigate(`/factors/${saved.id}`, { replace: true });
       } catch {
+        markTouched.current ||= touched;
         toast.error(m.editor.saveFailed);
       }
     });
@@ -260,7 +275,7 @@ function Editor({
         const reading = recognition.finished();
         if (reading) await reading;
         const snapshot = latest.current;
-        await saveDraft(deps(), snapshot);
+        await saveDraft(deps(), snapshot, { keepMark: !markTouched.current });
         markSaved(snapshot);
         toast.success(m.editor.draftSaved);
       } catch {
@@ -341,7 +356,7 @@ function Editor({
         <span class="factors-row">
           <Switch
             checked={!!ind.inheritOnly}
-            onChange={(on) => change(withInheritOnly(latest.current, on))}
+            onChange={editor.setMark}
             label={m.inheritOnly.label}
           />
           <HelpIcon label={`${m.inheritOnly.label} 도움말`}>{m.inheritOnly.help}</HelpIcon>

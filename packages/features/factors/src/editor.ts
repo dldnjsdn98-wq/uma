@@ -30,6 +30,13 @@ export function withInheritOnly(ind: FactorIndividual, on: boolean): FactorIndiv
   return next;
 }
 
+/** 계승 전용 표시와 고친 날을 빼고 같은 개체인지. 같으면 저장할 때 개체를 다시 쓰지 않는다 */
+export function sameBody(a: FactorIndividual, b: FactorIndividual): boolean {
+  const body = (x: FactorIndividual) =>
+    JSON.stringify({ ...withInheritOnly(x, false), updatedAt: '' });
+  return body(a) === body(b);
+}
+
 export const isOcr = (f: FactorEntry) =>
   f.origin === 'ocr' || f.sources.some((s) => s.startsWith('사진 '));
 
