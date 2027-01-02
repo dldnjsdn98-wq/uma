@@ -30,9 +30,9 @@ function AssistBody() {
   const text = assistText(summary);
   return (
     <div class="training-stack">
-      <pre class="training-assist__text uma-num" aria-label={t.summary}>
+      <section class="training-assist__text uma-num" aria-label={t.summary}>
         {text}
-      </pre>
+      </section>
       <div class="training-bar">
         <Button onClick={() => void copy(text, t.copied)}>{t.copy}</Button>
         <Button onClick={() => void copy(ASSIST_GUIDE, t.guideCopied)}>{t.copyGuide}</Button>
