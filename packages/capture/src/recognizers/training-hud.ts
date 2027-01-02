@@ -38,6 +38,7 @@ import {
   type NumberValue,
 } from './training-number.ts';
 import { noteMain } from './training-spots.ts';
+import { createTurnCounter, noteTurn, periodOf } from './training-turn.ts';
 
 /**
  * 체력 글자 "80/100"(최대 체력이 늘면 "100/110") → 0~100. 막대 테두리에 걸쳐 '/'가 5·-로 읽히거나 빠지므로
@@ -254,16 +255,6 @@ const RACE_TRIES = 3;
 
 type Hp = Awaited<ReturnType<typeof readHp>>;
 
-/** 시기로 읽히는 글자인지. 아니면 잘못 읽은 것이다. 뜻은 domain의 `parseTrainingDate`가 정한다 */
-const isDate = (text: string) => {
-  const t = text.normalize('NFKC').replace(/\s/g, '');
-  const month = Number(/(\d{1,2})월/.exec(t)?.[1]);
-  return (
-    /데뷔|파이널|final/i.test(t) ||
-    (/주니어|클래식|시니어/.test(t) && /[전후]반/.test(t) && month >= 1 && month <= 12)
-  );
-};
-
 /** 데뷔 전의 턴 key에서 남은 턴을 뺀 것: 그 프레임에서 남은 턴만 못 읽은 것이다 */
 const withoutTurns = (key: string) => (key.includes('|') ? `${key.split('|')[0]}|` : null);
 
@@ -296,11 +287,13 @@ export function trainingHudRecognizer(): ScreenRecognizer {
   const readRaceDay = createRaceDayReader();
   const readIslandMain = createIslandMainReader();
   const mainButtons = createMainButtons();
-  const readCaps = createCapsReader();
+  const caps = createCapsReader();
+  const countTurn = createTurnCounter();
   return {
     id: 'training:hud',
     kinds: ['training-hud', 'training-hint'],
     async recognize(frame, ctx) {
+      if (frame.kindChanged) caps.enter();
       const read = async (name: string) => {
         const rect = region(frame, name);
         const prev = cache.get(name);
@@ -308,7 +301,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         if (!rect || covered(frame, rect)) return prev?.text ?? null;
         // 아직 한 번도 못 읽었으면 그림이 그대로여도 몇 번은 다시 읽는다(D317)
         // 화면이 바뀌는 중에 잘못 읽은 시기도 그렇다: 그대로 두면 그림이 바뀔 때까지 턴을 모른다(D486)
-        const known = !!prev?.text && (name !== 'date' || isDate(prev.text));
+        const known = !!prev?.text && (name !== 'date' || periodOf(prev.text) !== null);
         const settled = !!prev && (known || (prev.tries ?? 0) >= MAX_TEXT_READS);
         const r = await readRegion(frame, ctx, rect, {
           skipIf: settled ? prev.sig : null,
@@ -358,6 +351,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
       for (const n of HUD_STATS) stats.push(await readNumber(n, STAT_RULE));
       const skillPt = await readNumber('pt', PT_RULE);
       const menu = await inMenu(frame, ctx);
+      noteTurn(frame, countTurn(texts['date'] ?? null, turnsLeft));
       const date = voteKey(texts['date'] ?? '');
       const dk = date.includes('데뷔') ? `${date}|${turnsLeft ?? ''}` : date;
       if (dk && dk !== dateKey) {
@@ -411,7 +405,7 @@ export function trainingHudRecognizer(): ScreenRecognizer {
         readGoal(frame, ctx, quiet || busy > GOAL_WAIT),
       );
       const turn = { key: dateKey, ...(dateKey.includes('데뷔') && { debut: turnsLeft }) };
-      const statCaps = await attempt(ctx, 'hud caps', () => readCaps(frame, ctx, turn, stats));
+      const statCaps = await attempt(ctx, 'hud caps', () => caps.read(frame, ctx, turn, stats));
       const islandMain =
         !menu && (await attempt(ctx, 'island main', () => readIslandMain(frame, ctx, dateKey)));
       const main = !menu && frame.info.kind === 'training-hud';

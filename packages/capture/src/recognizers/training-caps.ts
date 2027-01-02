@@ -62,14 +62,18 @@ const startedOver = (before: CapsTurn, now: CapsTurn): boolean =>
 export function createCapsReader() {
   let cells = CELLS.map(() => again(null));
   let turn: CapsTurn = { key: '' };
-  return async (
+  /** 값은 두고 다시 확인하게 한다 */
+  const recheck = () => {
+    cells = cells.map((c) => again(c.value));
+  };
+  const read = async (
     frame: AnalyzedFrame,
     ctx: RecognizerContext,
     now: CapsTurn,
     stats: readonly NumberValue[],
   ): Promise<(number | null)[] | undefined> => {
     if (startedOver(turn, now)) cells = CELLS.map(() => again(null));
-    else if (frame.kindChanged || now.key !== turn.key) cells = cells.map((c) => again(c.value));
+    else if (now.key !== turn.key) recheck();
     // 남은 턴을 못 읽은 프레임은 앞의 수를 둔다
     turn = now.debut === null ? { ...now, debut: turn.debut ?? null } : now;
     const places = CELLS.map((i): Rect | null => {
@@ -129,4 +133,6 @@ export function createCapsReader() {
     );
     return cells.some((c) => c.value !== null) ? cells.map((c) => c.value) : undefined;
   };
+  /** enter = 화면에 새로 들어왔다. 그 프레임의 상한까지 읽지 못하고 그쳐도 잊지 않게, 다른 것을 읽기 전에 부른다 */
+  return { enter: recheck, read };
 }

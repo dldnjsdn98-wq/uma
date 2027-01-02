@@ -32,6 +32,7 @@ import {
 import { attempt, covered, region, shownZeros } from './training-region.ts';
 import { createSpecialReader } from './training-special.ts';
 import { noteMenu } from './training-spots.ts';
+import { turnAt } from './training-turn.ts';
 
 /** 게임 열의 왼쪽 끝과 폭, 화면 아래 끝. 메뉴의 단추들은 이 폭에 비례하고 아래에서부터 놓인다 */
 function column(frame: AnalyzedFrame) {
@@ -633,6 +634,7 @@ const complete = (r: MenuRead) => ![...r.gains, r.skillPt, r.failRate].includes(
 export function trainingMenuRecognizer(): ScreenRecognizer {
   let visit = 0;
   let inside = false;
+  let turn: number | null = null;
   const watch = createMenuWatch();
   let selected: number | null = null;
   let shown: Shown | null = null;
@@ -732,7 +734,11 @@ export function trainingMenuRecognizer(): ScreenRecognizer {
     async recognize(frame, ctx) {
       if (frame.kindChanged) inside = false;
       const menu = await watch(frame, ctx);
-      if (menu && !inside) {
+      // 메뉴에 있는 채로 턴이 바뀌었으면 중간 화면을 놓친 것이다. 새로 들어온 것으로 본다(D507)
+      const nowTurn = turnAt(frame);
+      const turned = nowTurn !== null && turn !== null && nowTurn !== turn;
+      turn = nowTurn ?? turn;
+      if (menu && (!inside || turned)) {
         visit++;
         start(null);
         buttonRings = [];

@@ -14,7 +14,14 @@ import {
   type RecognitionEvent,
 } from '@uma/capture';
 import type { NormRect } from '@uma/schema/capture';
-import { createFrameAnalyzer, normRect, readGains, type RgbaImage } from '@uma/vision';
+import {
+  createFrameAnalyzer,
+  normRect,
+  readGains,
+  type OcrEngine,
+  type Rect,
+  type RgbaImage,
+} from '@uma/vision';
 import { deviceFrames, HEIGHT, WIDTH } from './device-frames.ts';
 import { ROOT } from './harness.ts';
 
@@ -280,17 +287,47 @@ async function menu(
   ];
   return { img, pill, caps };
 }
+/** 화면의 자리(프레임 px). 모두 `power`와 같은 배치다 */
+const regionOf = async (name: string) => {
+  const { layout, area } = await analyzer().ingest(await power, { profiles: loadScreenProfiles() });
+  return normRect(layout!.regions![name]!, area);
+};
+/** 시기 칸의 그림만 바꾼다(좌우로 뒤집는다). 글자는 `date`로 정해 준다 */
+async function otherDate(from: RgbaImage): Promise<RgbaImage> {
+  const img = { ...from, data: new Uint8ClampedArray(from.data) };
+  const r = await regionOf('date');
+  const [left, right] = [Math.round(r.x), Math.round(r.x + r.width)];
+  for (let y = Math.round(r.y); y < r.y + r.height; y++)
+    for (let x = left; x < right; x++) {
+      const s = (y * img.width + left + right - 1 - x) * 4;
+      img.data.set(from.data.subarray(s, s + 4), (y * img.width + x) * 4);
+    }
+  return img;
+}
+interface RunOptions {
+  /** 그 프레임에서 시기로 읽히는 글자. 없으면 글자 인식을 쓰지 않는다 */
+  date?: (frame: number) => string;
+  /** 그 자리를 자르다가 오류가 나게 한다 */
+  fails?: (frame: number, rect: Rect) => boolean;
+}
 type GainEvent = Extract<RecognitionEvent, { type: 'training-menu' | 'training-special' }>;
 /** 낸 사건을 모두, 낸 프레임 번호와 함께 */
 async function eventsOf(
   images: RgbaImage[],
   occlusions: (frame: number) => NormRect[] = () => [],
   type: GainEvent['type'] = 'training-menu',
+  { date, fails }: RunOptions = {},
 ) {
   const registry = createRecognizerRegistry();
   registerTrainingRecognizers(registry);
   const out: { frame: number; event: GainEvent }[] = [];
   let index = 0;
+  const local = localAnalyzer(analyzer());
+  // 가장 넓은 칸이 시기 줄이다. 다른 글자는 모두 못 읽는다
+  const recognize = async (image: { width?: number }) => {
+    const text = (image.width ?? 0) > 300 ? date!(index) : '';
+    return { text, lines: [{ text, confidence: 90, bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }] };
+  };
   await createCapturePipeline({
     source: arraySource(
       images.map((image, i) => async () => {
@@ -299,10 +336,16 @@ async function eventsOf(
       }),
       { intervalMs: 600 },
     ),
-    analyzer: localAnalyzer(analyzer()),
+    analyzer: {
+      ...local,
+      crop: async (id, rect, maxWidth) => {
+        if (fails?.(index, rect)) throw new Error('crop');
+        return local.crop(id, rect, maxWidth);
+      },
+    },
     profiles: loadScreenProfiles(),
     registry,
-    ocr: null,
+    ocr: date ? ({ recognize, dispose: async () => undefined } as OcrEngine) : null,
     occlusions: () => occlusions(index),
     sampler: { fps: 3, skipSimilar: false },
     onEvent: (e) => {
@@ -477,6 +520,77 @@ describe('훈련 메뉴: 상한 직전(D507)', () => {
       ]);
     },
   );
+
+  it('다시 들어온 첫 프레임을 읽다가 오류가 나도 앞에서 확인한 상한을 쓰지 않는다', async () => {
+    const before = await near({ 1: '+6', 2: '+7', 5: '+16' });
+    const odd = (await near({ 1: '+11', 2: '+7', 5: '+16' }, {}, 1731)).img;
+    const right = (await near({ 1: '+25', 2: '+20', 5: '+16' }, {}, 1731)).img;
+    const hp = await regionOf('energy');
+    const [x, y] = [hp.x + hp.width / 2, hp.y + hp.height / 2];
+    const AGAIN = 6;
+    let failed = 0;
+    const images = [
+      ...times(4, before.img),
+      ...times(2, blank(WIDTH, HEIGHT)),
+      ...times(3, odd),
+      ...times(14, right),
+    ];
+    const got = await run(
+      images,
+      (i) => (i >= AGAIN && i < 16 ? [before.caps] : []),
+      'training-menu',
+      {
+        // 체력은 상한보다 먼저 읽고, 여기서 난 오류는 그 프레임의 HUD를 통째로 버린다
+        fails: (i, r) => {
+          const hit = i === AGAIN && r.x < x && x < r.x + r.width && r.y < y && y < r.y + r.height;
+          if (hit) failed++;
+          return hit;
+        },
+      },
+    );
+    expect(failed).toBeGreaterThan(0);
+    expect(got).toEqual([
+      { gains: [0, 6, 7, 0, 0], skillPt: 16 },
+      { gains: Array(5).fill(null), skillPt: 16 },
+      { gains: [0, 25, 20, 0, 0], skillPt: 16 },
+    ]);
+  });
+
+  describe('중간 화면을 놓쳐 같은 훈련을 고른 메뉴가 이어질 때', () => {
+    const TURN = 3;
+    it('턴이 바뀌었으면 메뉴에 새로 들어온 것이다: 앞 턴의 남은 상한을 쓰지 않는다', async () => {
+      const extra = { 5: '+10' };
+      const before = await near({ 1: '+6', 2: '+7', 5: '+16' }, extra);
+      const next = async (main: Gains) => otherDate((await near(main, extra, 1731)).img);
+      const odd = await next({ 1: '+11', 2: '+7', 5: '+16' });
+      const right = await next({ 1: '+25', 2: '+20', 5: '+16' });
+      const got = await eventsOf(
+        [...times(TURN, before.img), ...times(6, odd), ...times(8, right)],
+        // 추가 스킬 Pt는 끝까지 가려, 앞 턴의 읽기가 마치지 않은 채 이어진다
+        (i) => (i >= TURN && i < TURN + 6 ? [before.pill, before.caps] : [before.pill]),
+        'training-menu',
+        { date: (i) => (i < TURN ? '클래식급 7월 전반' : '클래식급 7월 후반') },
+      );
+      const seen = got.map(({ event }) => JSON.stringify([event.key, event.gains]));
+      expect([...new Set(seen)].map((x) => JSON.parse(x))).toEqual([
+        ['m1:power', [0, 6, 7, 0, 0]],
+        ['m2:power', Array(5).fill(null)],
+        ['m2:power', [0, 25, 20, 0, 0]],
+      ]);
+    });
+
+    it('시기 글자만 조금 다르게 읽혔으면 같은 턴이다: 낸 상승량을 다시 내지 않는다', async () => {
+      const { img } = await near({ 1: '+11', 2: '+7', 5: '+16' });
+      const got = await eventsOf(
+        [...times(TURN + 5, img), ...times(8, await otherDate(img))],
+        () => [],
+        'training-menu',
+        { date: (i) => (i < TURN + 5 ? '클래식급 7월 전반' : '클래식금7월 전반') },
+      );
+      expect(new Set(got.map(({ event }) => event.key))).toEqual(new Set(['m1:power']));
+      expect(got.filter((e) => e.frame >= TURN + 5)).toEqual([]);
+    });
+  });
 
   it('이미 낸 상승량은 상한이 뒤늦게 드러나도 다시 내지 않는다', async () => {
     const OPEN = 12;
