@@ -1604,6 +1604,23 @@ describe("'인식 진단'의 추천 줄", () => {
     // 한글이 없다: 이유의 글과 이름은 넣지 않는다
     for (const l of lines) expect(l).toMatch(/^UmaCapture [\x20-\x7e]+$/);
   });
+  it('설정이 그대로여도 다시 연결하거나 진단을 껐다 켜면 한 번 더 남긴다(D502)', async () => {
+    const line = 'UmaCapture advice settings on=1 off=race races=0';
+    await A.setAdviceGroup('race', false);
+    await diagnose(true);
+    expect(settingsLines()).toEqual([line]);
+    const session = S.activeId.value;
+    S.stopLive();
+    expect(settingsLines()).toEqual([line]);
+    await S.startLive({ kind: 'window', stop() {} } as unknown as CaptureNs.FrameSource);
+    // 같은 육성을 이어도 연결이 새것이면 남긴다
+    expect(S.activeId.value).toBe(session);
+    expect(settingsLines()).toEqual([line, line]);
+    await diagnose(false);
+    expect(settingsLines()).toHaveLength(2);
+    await diagnose(true);
+    expect(settingsLines()).toEqual([line, line, line]);
+  });
   it('턴이 막 바뀌어 앞 턴의 훈련이 남아 있는 사이에는 남기지 않는다', async () => {
     press('speed', 5);
     press('wit', 5);

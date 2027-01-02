@@ -38,8 +38,11 @@ describe('덱에 맞는 편성만', () => {
       expect(deckChoices(list, types).deck).toBe('스피드 2·파워 2 덱');
   });
   it('스태미나 카드 없는 덱의 편성이 적히지 않은 계획은 기본 편성이다', () => {
-    const types: SupportType[] = ['speed', 'speed', 'power', 'guts', 'wit', 'friend'];
-    expect(deckChoices([BASE, OWN], types)).toEqual({ choices: [BASE], deck: null });
+    const one: SupportType[] = ['speed', 'speed', 'power', 'guts', 'wit', 'friend'];
+    // 더 많이 넣은 덱도 같다: 다음 계획부터 스태미나 카드 없는 덱의 편성을 따른다
+    const over: SupportType[] = ['speed', 'speed', 'speed', 'power', 'power', 'wit'];
+    for (const types of [one, over])
+      expect(deckChoices([BASE, OWN], types)).toEqual({ choices: [BASE], deck: null });
   });
   it('조건보다 많이 넣은 덱은 어느 쪽인지 몰라 둘 다 둔다', () => {
     expect(deck('speed', 'speed', 'speed', 'power', 'power', 'stamina')).toEqual({

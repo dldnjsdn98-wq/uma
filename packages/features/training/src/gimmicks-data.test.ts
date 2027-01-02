@@ -172,6 +172,40 @@ describe('무인도 건설 계획(B11)', () => {
       [[less, ['스피드·파워 5(본능), 근성 3']]],
     ]);
   });
+  it('보인 편성을 계획 1부터 따르면 모두 지을 수 있다: 시설은 계획마다 한 단계씩 오른다(D501)', () => {
+    type Types = NonNullable<At['deckTypes']>;
+    /** 편성의 글대로 지은 뒤의 시설 레벨. 레벨이 없으면(남는 칸) 한 단계 오른다 */
+    const build = (built: Record<string, number>, choice: string) => {
+      const next = { ...built };
+      for (const part of choice.replace(/\([^)]*\)/g, '').split(', ')) {
+        const [, names, level] = /^(?:남는 칸은 )?(\S+|바다의 집\S*)(?: (\d))?$/.exec(part)!;
+        for (const name of names!.split('·')) {
+          const up = (built[name] ?? 0) + 1;
+          expect(level ? Number(level) : up, `${choice}: ${name}`).toBe(up);
+          next[name] = up;
+        }
+      }
+      return next;
+    };
+    const follow = (deckTypes: Types) =>
+      START.reduce<Record<string, number>>((built, turn) => {
+        const { choices } = plans(turn, { deckTypes })[0]!;
+        expect(choices, `${turn}턴 ${deckTypes.join()}`).toHaveLength(1);
+        return build(built, choices[0]!);
+      }, {});
+    expect(follow(BALANCED)).toMatchObject({ 스피드: 5, 스태미나: 5, 파워: 4 });
+    expect(follow(SP2)).toMatchObject({ 파워: 5, 근성: 5, 스피드: 4 });
+    // 스태미나 카드가 없는 덱 모두. 스피드 3·파워 2처럼 더 많이 넣은 덱도 계획 1부터 같은 길이다
+    for (let speed = 0; speed <= 6; speed++)
+      for (let power = 0; speed + power <= 6; power++) {
+        if (speed === 2 && power === 2) continue;
+        const rest = 6 - speed - power;
+        const deck = (['speed', 'power', 'wit'] as const).flatMap((type, i) =>
+          Array.from({ length: [speed, power, rest][i]! }, () => type),
+        );
+        expect(follow(deck)).toMatchObject({ 스피드: 5, 파워: 5, 스태미나: 3, 근성: 3 });
+      }
+  });
   it('스태미나 카드가 있는 기본 덱의 편성은 그대로다(D501)', () => {
     expect(START.map((turn) => plans(turn, { deckTypes: BALANCED })[0]!.choices)).toEqual([
       ['스피드·스태미나·파워·근성 1'],

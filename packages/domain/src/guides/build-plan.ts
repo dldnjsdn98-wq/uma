@@ -28,7 +28,8 @@ export interface DeckChoices {
 
 /**
  * 추천 선택에서 이 덱의 것만 남긴다. 장수까지 맞는 편성이 먼저고, 그다음이 카드가 없는 덱의 편성이다.
- * 조건보다 많이 넣은 덱(스피드 3·파워 2)은 어느 쪽인지 몰라 기본 편성과 둘 다 둔다
+ * 조건보다 많이 넣은 덱(스피드 3·파워 2)은 어느 쪽인지 몰라 기본 편성과 둘 다 둔다. 스태미나 카드가 없으면 빼 둔다:
+ * 다음 계획부터 '스태미나 카드 없는 덱'의 편성을 따르므로, 앞 계획에서 다른 길로 가면 시설 레벨이 모자란다
  * @param types 서포트 여섯 장의 유형. 하나라도 모르면 null이고, 그때는 모두 둔다
  */
 export function deckChoices(
@@ -47,7 +48,7 @@ export function deckChoices(
         return count(name!) - Number(n);
       });
       if (diffs.every((d) => d === 0)) return { choices: [plan], deck: `${need} 덱` };
-      if (diffs.some((d) => d < 0)) continue;
+      if (diffs.some((d) => d < 0) || count('스태미나') === 0) continue;
     }
     const [, less, lessPlan] = LESS.exec(c) ?? [];
     if (less && lessPlan) {
