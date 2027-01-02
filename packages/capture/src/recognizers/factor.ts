@@ -305,6 +305,8 @@ interface ReadCard {
 }
 /** 옆 사람의 초상이 걸칠 수 있는 거리(줄 간격 대비). 한 줄뿐인 사람도 다음 사람의 첫 줄과는 1.69 떨어져 있다 */
 const FACE_REACH = 1.5;
+/** 카드 id에서 캐릭터를 나타내는 앞자리 수. 나머지는 의상이다 */
+const CHARACTER_DIGITS = 4;
 
 /**
  * 사람 나누기: 구간마다 본 줄과 사람의 첫 줄을 모아 누구의 줄인지 정한다. 규칙은 `factor-people.ts`, 화면에서 읽는 것은
@@ -329,13 +331,12 @@ function createPeopleReader() {
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
   /**
-   * 첫 줄의 자리. 처음 색을 읽은 프레임만 튀어 칸의 평균 자리와 반 줄 넘게 벌어졌으면 평균을 쓴다: 그대로 두면 그 칸이 윗사람의
-   * 것이 된다
+   * 첫 줄의 자리. 처음 색을 읽은 프레임만 튀어 제 칸 하나라도 반 줄 넘게 벌어졌으면 칸들의 평균을 쓴다: 그대로 두면 그 칸이
+   * 윗사람의 것이 된다
    */
   const startY = (g: Segment, s: Start): number => {
-    if (!s.cells.length) return s.y;
-    const avg = s.cells.reduce((n, t) => n + t.y, 0) / s.cells.length;
-    return Math.abs(Math.round(s.y) - Math.round(avg)) >= g.pitch / 2 ? avg : s.y;
+    const far = s.cells.some((t) => Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 2);
+    return far ? s.cells.reduce((n, t) => n + t.y, 0) / s.cells.length : s.y;
   };
   /** 첫 줄이라는 색의 근거. 열마다, 여러 프레임의 색 가운데 첫 줄의 색이었던 비율로 잰다 */
   const evidence = (g: Segment, s: Start) => {
@@ -353,9 +354,20 @@ function createPeopleReader() {
     };
   };
   /**
+   * o가 x의 초상과 다른 사람인지. 본인의 초상은 위쪽 패널에서 읽는다. 그것을 추정으로만 알면 의상은 틀릴 수 있어(D494) 캐릭터가
+   * 다를 때만 그렇다. 어느 한쪽이라도 모르면 아니다
+   */
+  const otherFace = (g: Segment, o: Start, x: Start): boolean => {
+    const sure = o.self ? g.owner : o.cardId;
+    if (!x.cardId) return false;
+    if (sure) return sure !== x.cardId;
+    return o.self && !!g.guess && !x.cardId.startsWith(g.guess.slice(0, CHARACTER_DIGITS));
+  };
+  /**
    * 첫 줄로 볼 것들. 한 프레임의 색만 믿으면 흰 줄을 한 번 잘못 읽은 것이 남아 본인의 아래 줄이 계승 근원으로 떨어진다(D500).
    * 색이 같은 수로 갈리면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다. 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다.
    * 다만 초상은 두 줄 높이라 위나 아래 줄에서 봐도 걸친다. 가까이에 더 뚜렷한 첫 줄이 있으면 그 사람의 초상을 본 것이다.
+   * 그 사람의 초상이 다른 카드면 걸친 것이 아니므로 둘 다 남긴다.
    * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은 줄, 두 열에서 모두 첫 줄의 색을 본 줄, 그 비율이 큰 줄, 위쪽 줄(초상은 아래로
    * 더 걸친다)
    */
@@ -370,7 +382,11 @@ function createPeopleReader() {
       .sort((a, b) => b.clear - a.clear || b.columns - a.columns || b.sum - a.sum || a.y - b.y);
     const out: typeof ranked = [];
     for (const x of ranked)
-      if (x.sure || !out.some((o) => Math.abs(o.y - x.y) < g.pitch * FACE_REACH)) out.push(x);
+      if (
+        x.sure ||
+        !out.some((o) => Math.abs(o.y - x.y) < g.pitch * FACE_REACH && !otherFace(g, o.s, x.s))
+      )
+        out.push(x);
     return out.map((x) => x.s);
   };
   const segments: Segment[] = [];
@@ -417,9 +433,14 @@ function createPeopleReader() {
       seg.middle = list.x + list.width / 2;
       const add = (frameY: number, self: boolean, cell?: Track<FactorTrack>) => {
         const y = frameY + offset;
+        const near = (a: number, b: number) => Math.abs(a - b) < seg.pitch / 2;
+        // 같은 기준끼리 견준다: 평균으로 바로잡은 자리는 칸의 평균과, 처음 본 자리는 이 프레임의 자리와
+        const sameLine = (s: Start) => {
+          const at = startY(seg, s);
+          return near(at, cell?.y ?? y) || (at === s.y && near(s.y, y));
+        };
         let start =
-          seg.starts.find((s) => cell && s.cells.includes(cell)) ??
-          seg.starts.find((s) => Math.abs(startY(seg, s) - y) < seg.pitch / 2);
+          seg.starts.find((s) => cell && s.cells.includes(cell)) ?? seg.starts.find(sameLine);
         if (!start) {
           start = { id: seg.starts.length, y, self, cardId: null, tries: 0, cells: [] };
           seg.starts.push(start);
