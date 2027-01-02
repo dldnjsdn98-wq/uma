@@ -315,6 +315,8 @@ const CHARACTER_DIGITS = 4;
 function createPeopleReader() {
   interface Start extends PersonStart {
     tries: number;
+    /** 처음 찾은 프레임. y는 그 프레임의 자리다 */
+    frame: number;
     /** 첫 줄의 색으로 읽힌 적이 있는 칸들 */
     cells: Track<FactorTrack>[];
   }
@@ -331,11 +333,11 @@ function createPeopleReader() {
   }
   const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
   /**
-   * 첫 줄의 자리. 처음 색을 읽은 프레임만 튀어 제 칸 하나라도 반 줄 넘게 벌어졌으면 칸들의 평균을 쓴다: 그대로 두면 그 칸이
+   * 첫 줄의 자리. 처음 색을 읽은 프레임만 튀어 제 칸 하나라도 1/3줄 넘게 벌어졌으면 칸들의 평균을 쓴다: 그대로 두면 그 칸이
    * 윗사람의 것이 된다
    */
   const startY = (g: Segment, s: Start): number => {
-    const far = s.cells.some((t) => Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 2);
+    const far = s.cells.some((t) => Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 3);
     return far ? s.cells.reduce((n, t) => n + t.y, 0) / s.cells.length : s.y;
   };
   /** 첫 줄이라는 색의 근거. 열마다, 여러 프레임의 색 가운데 첫 줄의 색이었던 비율로 잰다 */
@@ -354,11 +356,11 @@ function createPeopleReader() {
     };
   };
   /**
-   * o가 x의 초상과 다른 사람인지. 본인의 초상은 위쪽 패널에서 읽는다. 그것을 추정으로만 알면 의상은 틀릴 수 있어(D494) 캐릭터가
-   * 다를 때만 그렇다. 어느 한쪽이라도 모르면 아니다
+   * o가 x의 초상과 다른 사람인지. 본인의 초상은 위쪽 패널에서 읽고, 못 읽었으면 본인인 줄 알기 전에 목록에서 읽은 것을 쓴다.
+   * 추정으로만 알면 의상은 틀릴 수 있어(D494) 캐릭터가 다를 때만 그렇다. 어느 한쪽이라도 모르면 아니다
    */
   const otherFace = (g: Segment, o: Start, x: Start): boolean => {
-    const sure = o.self ? g.owner : o.cardId;
+    const sure = o.self ? (g.owner ?? o.cardId) : o.cardId;
     if (!x.cardId) return false;
     if (sure) return sure !== x.cardId;
     return o.self && !!g.guess && !x.cardId.startsWith(g.guess.slice(0, CHARACTER_DIGITS));
@@ -434,15 +436,26 @@ function createPeopleReader() {
       const add = (frameY: number, self: boolean, cell?: Track<FactorTrack>) => {
         const y = frameY + offset;
         const near = (a: number, b: number) => Math.abs(a - b) < seg.pitch / 2;
-        // 같은 기준끼리 견준다: 평균으로 바로잡은 자리는 칸의 평균과, 처음 본 자리는 이 프레임의 자리와
+        // 같은 기준끼리 견준다: 평균으로 바로잡은 자리는 칸의 평균과, 처음 본 자리는 이 프레임의 자리와. 바로잡은 첫 줄의 처음
+        // 자리는 튄 것이라, 바로 이 프레임에서 찾았을 때만 견준다
         const sameLine = (s: Start) => {
           const at = startY(seg, s);
-          return near(at, cell?.y ?? y) || (at === s.y && near(s.y, y));
+          return (
+            near(at, cell?.y ?? y) || ((at === s.y || s.frame === frame.index) && near(s.y, y))
+          );
         };
         let start =
           seg.starts.find((s) => cell && s.cells.includes(cell)) ?? seg.starts.find(sameLine);
         if (!start) {
-          start = { id: seg.starts.length, y, self, cardId: null, tries: 0, cells: [] };
+          start = {
+            id: seg.starts.length,
+            y,
+            self,
+            cardId: null,
+            tries: 0,
+            frame: frame.index,
+            cells: [],
+          };
           seg.starts.push(start);
         }
         start.self ||= self;

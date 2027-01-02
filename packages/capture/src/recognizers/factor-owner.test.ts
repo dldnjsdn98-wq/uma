@@ -379,6 +379,19 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       const jump = { uma: P, shift: { 4: 17.9, 5: 17.9 } };
       expectParent(await watch([...before, jump]));
       expectParent(await watch([...before, jump, ...times(5, { uma: P })]));
+      // 왼쪽을 흰색으로 읽어 오른쪽 칸으로만 첫 줄을 찾았을 때
+      const right = { ...jump, misread: { 4: 'white' } } as const;
+      expectParent(await watch([...before, right]));
+      expectParent(await watch([...before, right, ...times(5, { uma: P })]));
+    });
+
+    it('가려 있던 오른쪽 칸을 왼쪽과 함께 어긋난 프레임에서 처음 봐도 두 사람으로 가르지 않는다', async () => {
+      const panel = { x: 250, y: 473, width: 150, height: 26 };
+      const unread = { 4: null, 5: null };
+      const before = times(10, { uma: P, misread: unread, panel }, { entered: true });
+      const jump = { uma: P, shift: { 4: 17.9, 5: 17.9 } };
+      expectParent(await watch([...before, jump]));
+      expectParent(await watch([...before, jump, ...times(5, { uma: P })]));
     });
   });
 
@@ -563,16 +576,25 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
   describe('한 줄뿐인 본인 다음의 부모는, 색이 갈려도 초상으로 가른다(간격 1.69줄)', () => {
     const white = { 2: 'white', 3: 'white' } as const;
     const weak = (id: string) => () => [{ id, count: 10 }];
-    it.each([
-      ['제자리', {}, undefined],
-      ['본인 쪽으로 어긋나 1.5줄 안이어도', { 2: -7, 3: -7 }, undefined],
-      ['본인의 카드를 추정으로만 알아도', { 2: -7, 3: -7 }, weak(B.card)],
-    ] as [string, Shot['shift'], Uma['hits']][])('%s', async (_, shift, hits) => {
+    const near = { 2: -7, 3: -7 };
+    it.each<[string, Shot['shift'], Uma['hits']?, Partial<Shot>?, Partial<Shot>?]>([
+      ['제자리', {}],
+      ['본인 쪽으로 어긋나 1.5줄 안이어도', near],
+      ['본인의 카드를 추정으로만 알아도', near, weak(B.card)],
+      [
+        // 첫 프레임은 초록 띠도 가려, 본인인 줄 모르고 목록 안의 초상을 읽는다
+        '위쪽 초상이 내내 가려 목록 안의 초상으로만 본인을 알아도',
+        near,
+        undefined,
+        { covered: true },
+        { panel: { x: 100, y: 361, width: 300, height: 38 }, shift: { 0: 2, 1: 2 } },
+      ],
+    ])('%s', async (_, shift, hits, every, first) => {
       const uma: Uma = { ...B, parent: 2, apart: 0.69, parentCard: A.card, hits };
       const got = await watch([
-        ...times(3, { uma, misread: white }, { entered: true }),
-        { uma, shift },
-        ...times(2, { uma, misread: white }),
+        ...times(3, { uma, misread: white, ...every }, { entered: true, ...first }),
+        { uma, shift, ...every },
+        ...times(2, { uma, misread: white, ...every }),
       ]);
       for (const name of B.names.slice(0, 2)) expect(got.get(name)!.role).toBe('self');
       for (const [i, name] of B.names.slice(2).entries())
