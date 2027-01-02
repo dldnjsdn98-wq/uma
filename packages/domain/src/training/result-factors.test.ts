@@ -352,6 +352,45 @@ describe('결과 인자를 사람마다 나누기', () => {
     expect(wholePeople(part(1), result(...part(2)))).toEqual([part(1), part(2)].map(wholeRows));
   });
 
+  it('같은 스크롤에서 아래에 나온 사람은 청·적이 같아도 본인이 아니다(D504)', () => {
+    // 녹인자를 못 읽은 부모
+    const alike: Row[] = [OWN[0]!, OWN[1]!, ...OTHER];
+    expect(wholePeople(result(...OWN), [...OWN, ...alike])).toEqual([wholeRows(OWN)]);
+    expect(wholePeople([...OWN, ...alike])).toEqual([wholeRows(OWN)]);
+    expect(
+      wholePeople(result(...OWN), [
+        ...OWN.map((r, i) => at(r, Math.floor(i / 2))),
+        ...alike.map((r, i) => at(r, 3.7 + Math.floor(i / 2))),
+      ]),
+    ).toEqual([wholeRows(OWN)]);
+  });
+
+  it('별이 다른 흰 인자만 이어지면 앞 회차에 남기지 않는다(D504)', () => {
+    const before: Row[] = [...HEADS, ['가', 1], ['나', 1]];
+    const whites: Row[] = [
+      ['가', 2],
+      ['나', 1],
+      ['다', 1],
+    ];
+    const after = [...HEADS, ...whites];
+    expect(group(result(...before), result(...whites))).toMatchObject({ dropped: 3 });
+    expect(wholePeople(result(...before), result(...whites))).toEqual([wholeRows(before)]);
+    expect(wholePeople(result(...before), result(...whites), result(...after))).toEqual(
+      [before, after].map(wholeRows),
+    );
+  });
+
+  it('청·적·녹의 이름을 못 읽은 회차는 권하지 않는다(D504)', () => {
+    const unread: Row = [null, 3, 'blue'];
+    expect(wholePeople(result(unread, ...WHITES))).toEqual([]);
+    // 이름을 읽으면 권한다
+    expect(wholePeople(result(unread, ...WHITES), result(...OWN))).toEqual([wholeRows(OWN)]);
+    // 청·적·녹 없이 이어진 상세의 줄도 그 회차에 붙이지 않는다
+    expect(wholePeople(result(unread, ...WHITES), [PARENT[3]!, ...PARENT], result(...OWN))).toEqual(
+      [wholeRows(OWN)],
+    );
+  });
+
   it('같은 스크롤에서 늦게 읽힌 줄도 높이대로 나눈다(D504)', () => {
     const [blue, red, green, white] = [OWN[0]!, OWN[1]!, OWN[2]!, OWN[3]!];
     const [pBlue, pRed, pGreen, pWhite] = [

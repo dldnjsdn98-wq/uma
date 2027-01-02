@@ -39,6 +39,8 @@ interface Group {
 }
 
 const isHead = (f: ResultFactor) => !!f.color && f.color !== 'white';
+/** 누구인지 알아볼 청·적·녹을 하나라도 읽었다 */
+const hasHead = (rows: readonly ResultFactor[]) => rows.some((f) => isHead(f) && f.name);
 const headOf = (rows: readonly ResultFactor[], color: string) =>
   rows.find((f) => f.color === color && f.name && !f.conflict);
 const sameRow = (a: ResultFactor, b: ResultFactor) =>
@@ -198,17 +200,9 @@ const runsAgree = (a: Group, b: Group) =>
  * 본다: 스크롤이 끊겨 겹치는 줄이 없는 흰 인자도 본인의 것이다
  */
 function sameRun(run: Group, rows: readonly ResultFactor[]): boolean {
-  if (rows.some(isHead))
-    return (
-      !headsDiffer(run.rows, rows) &&
-      !starsDiffer(run.rows, rows) &&
-      (samePlaces(run.places, placesOf(rows)) ?? !whitesDiffer(run.rows, rows))
-    );
-  // 이름이 같은 줄의 별이 더 많이 다르면 다른 회차다
-  const again = clearWhites(rows).filter((f) =>
-    clearWhites(run.rows).some((x) => x.name === f.name),
-  );
-  return sharedWith(again, run.rows) * 2 >= again.length;
+  if (headsDiffer(run.rows, rows) || starsDiffer(run.rows, rows)) return false;
+  if (!rows.some(isHead)) return true;
+  return samePlaces(run.places, placesOf(rows)) ?? !whitesDiffer(run.rows, rows);
 }
 
 /** 같은 이름은 한 줄로. 또렷이 읽은 쪽을 남긴다 */
@@ -272,7 +266,7 @@ function selfOf(run: Group, groups: readonly Group[]): Group | null {
  */
 function seenAs(g: Group, rows: readonly ResultFactor[]): boolean {
   if (!g.sure) return samePerson(g.rows, rows);
-  if (rows.some(isHead) ? !sharedHeads(g.rows, rows).length : !g.rows.some(isHead)) return false;
+  if (rows.some(isHead) ? !sharedHeads(g.rows, rows).length : !hasHead(g.rows)) return false;
   return samePerson(g.rows, rows) || sameSelf(g.rows, rows);
 }
 
@@ -316,7 +310,8 @@ export function resultFactors(
       if (self) absorb(groups, now, self);
       continue;
     }
-    const seen = groups.filter((x) => seenAs(x, b.rows));
+    // 한 스크롤에 같은 사람이 두 번 나오지 않는다
+    const seen = groups.filter((x) => !above.includes(x) && seenAs(x, b.rows));
     const g =
       // 청·적·녹이 같은 회차가 여럿이면 흰 인자가 가장 많이 겹치는 쪽, 같으면 나중 것
       seen
@@ -341,7 +336,7 @@ export function resultFactors(
     above.push(g);
   }
   // 청·적·녹을 하나도 못 본 회차는 누구의 것인지 사용자가 알아볼 수 없다
-  const blind = groups.filter((g) => g.sure && !g.rows.some(isHead));
+  const blind = groups.filter((g) => g.sure && !hasHead(g.rows));
   dropped += blind.reduce((n, g) => n + g.rows.filter((f) => f.name).length, 0);
   const people = groups
     .filter((g) => g.own && !blind.includes(g))
