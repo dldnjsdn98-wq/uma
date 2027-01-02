@@ -665,6 +665,7 @@ export function replay(
           color: e.color,
           conflict: e.conflict,
           ...(e.own && { own: e.own }),
+          ...(e.line != null && { line: e.line }),
         });
         break;
       case 'menu':

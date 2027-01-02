@@ -52,6 +52,8 @@ export interface FactorTrack {
   thumb?: RgbaPixels;
   /** 누구의 줄인지(사람을 나눌 때만) */
   owner?: FactorOwner;
+  /** 처음 본 높이(줄 간격 = 1, 사람을 나누지 않을 때만) */
+  line?: number;
   lastEmitted: string;
   lastFrame: number;
 }
@@ -638,10 +640,8 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         dict = dictSource ? createNameDictionary(dictSource) : null;
       }
       // 줄 간격(열 폭의 약 0.3)보다 충분히 작게: 이웃 줄 카드와 섞이지 않게
-      const radius = Math.max(
-        8,
-        opts.result ? list.width * ROW_PITCH * 0.4 : (list.width / columns) * 0.12,
-      );
+      const pitch = list.width * (opts.result ? ROW_PITCH : FACTOR_PITCH);
+      const radius = Math.max(8, opts.result ? pitch * 0.4 : (list.width / columns) * 0.12);
       // 사람을 나누면 끊긴 구간도 이어 보거나 따로 묻는다: 다른 개체인지 알리지 않는다
       const opened = (await people?.changed(frame, ctx, list)) ?? false;
       if (opened) newSegment(radius);
@@ -672,6 +672,7 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
         if (t.lastFrame === frame.index) continue;
         t.lastFrame = frame.index;
         read.push({ card, cell: track });
+        if (!people) t.line ??= Math.round((track.y / pitch) * 100) / 100;
         if (!hidden.stars) t.stars.push(card.stars);
         if (card.color && !hidden.name) t.colors.push(card.color);
         if (!hidden.name && !hidden.stars) t.thumb ??= await cropThumb(ctx, info.id, card);
@@ -680,18 +681,22 @@ export function factorRecognizer(opts: FactorRecognizerOptions = {}): ScreenReco
       }
       await readNames(ocrQueue, info.id, ctx, dict, opts.result ? ROW_NAME_READ : {});
       if (opts.result) {
-        const top = Math.min(...tracker.all().map((t) => t.y));
-        for (const { cell } of read)
-          cell.data.owner = {
-            id: 'result',
-            role: 'self',
-            cardId: null,
-            row: Math.round((cell.y - top) / (list.width * ROW_PITCH)),
-            column: 0,
-          };
+        // 올려 보면 맨 윗줄이 바뀐다. 화면을 벗어난 줄도 번호를 고쳐 다시 내야 새로 나온 줄과 겹치지 않는다
+        const all = tracker.all();
+        const top = Math.min(...all.map((t) => t.y));
+        for (const { key, y, data } of all) {
+          const row = Math.round((y - top) / pitch);
+          if (data.owner?.row === row) continue;
+          data.owner = { id: 'result', role: 'self', cardId: null, row, column: 0 };
+          touched.set(key, data);
+        }
       }
       const emit = (key: string, t: FactorTrack) => {
-        const e: FactorEvent = { ...toEvent(key, t, frame.at), ...(t.owner && { owner: t.owner }) };
+        const e: FactorEvent = {
+          ...toEvent(key, t, frame.at),
+          ...(t.owner && { owner: t.owner }),
+          ...(t.line !== undefined && { line: t.line }),
+        };
         const sig = signature(e);
         if (sig === t.lastEmitted) return;
         t.lastEmitted = sig;

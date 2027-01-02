@@ -22,6 +22,7 @@ import {
   resultFactors,
   type TrainingEntry,
 } from '@uma/domain/training';
+import type { NormRect } from '@uma/schema/capture';
 import { createFrameAnalyzer } from '@uma/vision';
 import { nodeOcr, ROOT } from './harness.ts';
 import { FOLD_REROLL, reframe, type Image } from './reframe.ts';
@@ -92,8 +93,14 @@ const analyzer = () =>
     matcher: { match: async () => ({ groups: [], scale: 1, keypoints: 0 }), dispose() {} },
     templates: async () => [],
   });
-const kindOf = async (img: Image) =>
-  (await analyzer().ingest(copy(img), { profiles, manualArea: null })).kind;
+/** occlusions = 우리 버블·패널이 덮은 자리(화면 비율) */
+const kindOf = async (img: Image, occlusions: NormRect[] = []) =>
+  (await analyzer().ingest(copy(img), { profiles, manualArea: null, occlusions })).kind;
+/** 목록의 왼쪽·오른쪽 가장자리에 붙인 버블 */
+const BUBBLES: NormRect[] = [
+  [0.02, 0.2, 0.12, 0.08],
+  [0.86, 0.2, 0.12, 0.08],
+];
 
 describe('육성 끝 화면 가르기(D504)', () => {
   it('육성 랭크 화면은 같은 틀이어도 재획득이 아니다', async () => {
@@ -103,6 +110,14 @@ describe('육성 끝 화면 가르기(D504)', () => {
   it('인자획득 화면은 재획득과 다른 화면이다. 목록을 내려도 같다', async () => {
     for (const name of ['fold_reroll_r1_1', 'fold_reroll_r1_2', 'fold_reroll_r1_4'])
       expect(await kindOf(await resultScreen(name)), name).toBe('factor-result');
+  });
+
+  it('버블이 목록의 한쪽 가장자리를 덮어도 똑같이 가른다', async () => {
+    for (const bubble of BUBBLES) {
+      expect(await kindOf(await rankScreen(), [bubble])).toBe('other');
+      expect(await kindOf(await resultScreen('fold_reroll_r1_1'), [bubble])).toBe('factor-result');
+      expect(await kindOf(await reroll('fold_reroll_r1_1'), [bubble])).toBe('factor-reroll');
+    }
   });
 
   it('재획득 화면은 태블릿에서도 그대로 재획득이다', async () => {
