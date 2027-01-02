@@ -34,7 +34,7 @@ const GRAND: Row[] = [
 ];
 
 /** 스크롤 한 번씩 읽은 줄 → 기록과 상태의 인자 */
-function read(...parts: (Row[] | { rows: Row[] } | 'hud')[]) {
+function group(...parts: (Row[] | { rows: Row[] } | 'hud')[]) {
   const log: TrainingEntry[] = [];
   const factors: ResultFactor[] = [];
   parts.forEach((p, s) => {
@@ -53,10 +53,20 @@ function read(...parts: (Row[] | { rows: Row[] } | 'hud')[]) {
       log.push({ key, seq: log.length + 1, at: 0, kind: 'factor' } as unknown as TrainingEntry);
     });
   });
-  const r = resultFactors(factors, log);
+  return resultFactors(factors, log);
+}
+/** 이름만 */
+function read(...parts: Parameters<typeof group>) {
+  const r = group(...parts);
   return { people: r.people.map((g) => g.map((f) => f.name)), dropped: r.dropped };
 }
 const names = (rows: Row[]) => rows.map((r) => r[0]);
+/** 이름·별·색까지. 줄의 차례는 보지 않는다 */
+const whole = (
+  rows: readonly { name: string | null; stars: number | null; color: string | null }[],
+) => rows.map((f) => `${f.name}★${f.stars} ${f.color}`).sort();
+const wholeRows = (rows: Row[]) =>
+  whole(rows.map(([name, stars, color = 'white']) => ({ name, stars, color })));
 const at = ([name, stars, color = 'white']: Row, line: number): Row => [name, stars, color, line];
 /** 한 줄에 하나씩인 목록(인자획득)의 줄 높이. top = 맨 윗줄의 높이 */
 const listed = (rows: Row[], top = 0) => rows.map((r, i) => at(r, top + i));
@@ -294,6 +304,52 @@ describe('결과 인자를 사람마다 나누기', () => {
     expect(people([...PARENT, ...OWN], result(OWN[4]!), result(...OWN))).toEqual(own);
     // 인자획득에서 몇 줄만 읽고 상세로 넘어갔다
     expect(people(result(OWN[0]!, OWN[3]!), [...OWN, ...PARENT])).toEqual(own);
+  });
+
+  const wholePeople = (...parts: Parameters<typeof group>) => group(...parts).people.map(whole);
+
+  it('흰 인자만 본 회차에 부모가 흰 인자 하나로 붙지 않는다(D504)', () => {
+    const fragment = [PARENT[0]!, PARENT[3]!];
+    expect(wholePeople(result(...WHITES), [...fragment, ...OWN], result(...OWN))).toEqual([
+      wholeRows(OWN),
+    ]);
+    // 상세를 먼저 봤어도, 본인을 아직 못 봤어도 부모를 본인으로 정하지 않는다
+    expect(wholePeople(fragment, result(...WHITES))).toEqual([wholeRows(fragment)]);
+    expect(wholePeople(fragment, result(...WHITES), result(...OWN))).toEqual([
+      wholeRows(fragment),
+      wholeRows(OWN),
+    ]);
+    // 회차의 녹인자만 알아도 마찬가지다: 겹치는 청·적·녹이 없다
+    const green = [OWN[2]!, OWN[4]!];
+    expect(wholePeople(result(...green), fragment)).toEqual([
+      wholeRows(green),
+      wholeRows(fragment),
+    ]);
+    expect(wholePeople(fragment, result(...green))).toEqual([
+      wholeRows(fragment),
+      wholeRows(green),
+    ]);
+  });
+
+  it('청·적이 같은 부모와 본인을 가를 수 없으면 더 읽을 때까지 합치지 않는다(D504)', () => {
+    const alike: Row[] = [OWN[0]!, OWN[1]!, PARENT[2]!, ...OTHER];
+    const few = result(OWN[0]!, OWN[1]!);
+    expect(wholePeople([...OWN, ...alike], few)).toEqual([
+      wholeRows(OWN),
+      wholeRows([OWN[0]!, OWN[1]!]),
+    ]);
+    expect(wholePeople([...OWN, ...alike], few, result(...OWN))).toEqual([wholeRows(OWN)]);
+  });
+
+  it('흰 인자의 별이 다른 상세와 인자획득은 다른 회차다(D504)', () => {
+    const run = (stars: 1 | 2): Row[] => [...HEADS, ['가', stars], ['나', 1]];
+    const both = [wholeRows(run(1)), wholeRows(run(2))];
+    expect(wholePeople(run(1), result(...run(2)))).toEqual(both);
+    expect(wholePeople(run(1), result(...run(2)), result(...run(2)))).toEqual(both);
+    expect(wholePeople(result(...run(1)), run(2), result(...run(1)))).toEqual(both);
+    // 청·적·녹을 일부만 읽었어도 같다
+    const part = (stars: 1 | 2) => run(stars).filter((_, i) => i !== 2);
+    expect(wholePeople(part(1), result(...part(2)))).toEqual([part(1), part(2)].map(wholeRows));
   });
 
   it('같은 스크롤에서 늦게 읽힌 줄도 높이대로 나눈다(D504)', () => {

@@ -108,6 +108,9 @@ function blocksOf(list: readonly ResultFactor[]): Block[] {
   return out;
 }
 
+/** 둘 다 또렷이 읽은 청·적·녹 */
+const sharedHeads = (a: readonly ResultFactor[], b: readonly ResultFactor[]) =>
+  HEADS.filter((c) => headOf(a, c) && headOf(b, c));
 const headsDiffer = (a: readonly ResultFactor[], b: readonly ResultFactor[]) =>
   HEADS.some((c) => {
     const x = headOf(a, c);
@@ -121,23 +124,23 @@ function whitesDiffer(a: readonly ResultFactor[], b: readonly ResultFactor[]): b
   return sharedWith(few!, many!) * 2 < few!.length;
 }
 
-/** 같은 사람을 다시 본 것인가. 청·적·녹이 하나라도 다르면 아니고, 겹치는 줄이 절반이 안 되면 모른다(아니라고 본다) */
+/** 이름이 같은 흰 인자의 별이 다르다 */
+const starsDiffer = (a: readonly ResultFactor[], b: readonly ResultFactor[]) =>
+  clearWhites(a).some((x) => clearWhites(b).some((y) => x.name === y.name && !sameRow(x, y)));
+
+/** 같은 사람을 다시 본 것인가. 청·적·녹이나 흰 인자의 별이 하나라도 다르면 아니고, 겹치는 줄이 절반이 안 되면 모른다(아니라고 본다) */
 function samePerson(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
-  if (headsDiffer(a, b)) return false;
-  if (HEADS.every((c) => headOf(a, c) && headOf(b, c))) return !whitesDiffer(a, b);
+  if (headsDiffer(a, b) || starsDiffer(a, b)) return false;
+  if (sharedHeads(a, b).length === HEADS.length) return !whitesDiffer(a, b);
   const named = b.filter((f) => f.name);
   const shared = sharedWith(named, a);
   return shared > 0 && shared * 2 >= named.length;
 }
 
-/** 이름이 같은 흰 인자의 별이 다르다 */
-const starsDiffer = (a: readonly ResultFactor[], b: readonly ResultFactor[]) =>
-  clearWhites(a).some((x) => clearWhites(b).some((y) => x.name === y.name && !sameRow(x, y)));
-
 /** 인자획득에서 본 본인과 계승 상세에서 본 사람이 같은가. 어느 쪽이든 몇 줄만 읽었을 수 있어 적게 읽은 쪽으로 견준다 */
 function sameSelf(a: readonly ResultFactor[], b: readonly ResultFactor[]): boolean {
-  const heads = HEADS.filter((c) => headOf(a, c) && headOf(b, c));
-  if (!heads.length || headsDiffer(a, b)) return false;
+  const heads = sharedHeads(a, b);
+  if (!heads.length || headsDiffer(a, b) || starsDiffer(a, b)) return false;
   if (heads.length === HEADS.length) return !whitesDiffer(a, b);
   const [few, many] = [a, b]
     .map((rows) => rows.filter((f) => f.name))
@@ -257,18 +260,20 @@ function absorb(groups: Group[], self: Group, g: Group): void {
   groups.splice(Math.max(i, j), 1);
 }
 
-/** 계승 상세에서 따로 본 본인 */
-function selvesOf(run: Group, groups: readonly Group[]): Group[] {
-  const others = groups.filter((g) => !g.sure);
-  const sure = others.filter((g) => sameSelf(run.rows, g.rows));
-  if (sure.length) return sure;
-  // 청·적·녹으로 견줄 수 없으면 겹치는 흰 인자가 가장 많은 사람. 같은 수면 누구인지 모른다
-  const [best, second] = others
-    .filter((g) => !HEADS.some((c) => headOf(g.rows, c) && headOf(run.rows, c)))
-    .filter((g) => samePerson(g.rows, run.rows))
-    .map((g) => ({ g, shared: sharedWith(run.rows, g.rows) }))
-    .sort((a, b) => b.shared - a.shared);
-  return best && best.shared !== second?.shared ? [best.g] : [];
+/** 계승 상세에서 따로 본 본인. 청·적이 같은 부모와 아직 가를 수 없으면 더 읽을 때까지 없는 것으로 둔다 */
+function selfOf(run: Group, groups: readonly Group[]): Group | null {
+  const found = groups.filter((g) => !g.sure && sameSelf(run.rows, g.rows));
+  return found.length === 1 ? found[0]! : null;
+}
+
+/**
+ * 계승 상세에서 읽은 줄들이 이미 본 사람의 것인가. 인자획득으로 안 본인에게는 청·적·녹 하나라도 같은 것을 함께 읽었을 때만
+ * 붙인다: 흰 인자 몇 개는 부모와도 같다. 청·적·녹 없이 이어진 줄은 청·적·녹을 아는 회차에만 붙인다
+ */
+function seenAs(g: Group, rows: readonly ResultFactor[]): boolean {
+  if (!g.sure) return samePerson(g.rows, rows);
+  if (rows.some(isHead) ? !sharedHeads(g.rows, rows).length : !g.rows.some(isHead)) return false;
+  return samePerson(g.rows, rows) || sameSelf(g.rows, rows);
 }
 
 export function resultFactors(
@@ -307,12 +312,11 @@ export function resultFactors(
       for (const g of fits.slice(1))
         if (sharedWith(clearWhites(b.rows), clearWhites(g.rows)) && runsAgree(now, g))
           absorb(groups, now, g);
-      for (const g of selvesOf(now, groups)) absorb(groups, now, g);
+      const self = selfOf(now, groups);
+      if (self) absorb(groups, now, self);
       continue;
     }
-    const seen = groups.filter(
-      (x) => samePerson(x.rows, b.rows) || (x.sure && sameSelf(x.rows, b.rows)),
-    );
+    const seen = groups.filter((x) => seenAs(x, b.rows));
     const g =
       // 청·적·녹이 같은 회차가 여럿이면 흰 인자가 가장 많이 겹치는 쪽, 같으면 나중 것
       seen
