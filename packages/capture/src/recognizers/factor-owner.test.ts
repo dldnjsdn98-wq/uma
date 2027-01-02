@@ -16,6 +16,8 @@ interface Uma {
   face: [number, number];
   /** 줄마다 왼쪽·오른쪽 이름 */
   names: string[];
+  /** 부모의 첫 줄(파랑·분홍)이 시작하는 칸 */
+  parent?: number;
   /** n번째 초상 대조에서 나온 카드와 일치 수. 없으면 자기 카드와 뚜렷이 맞는다 */
   hits?: (n: number) => { id: string; count: number }[];
 }
@@ -39,6 +41,8 @@ interface Shot {
   broken?: boolean;
   /** 움직였고, 칸의 모양이 맞아 스크롤로 설명됐다 */
   moved?: boolean;
+  /** 이 프레임에서만 바탕색을 다르게 읽은 칸 */
+  misread?: Record<number, FactorCardHit['color']>;
 }
 
 /** 프레임을 차례로 보이고, 인자마다 마지막으로 정한 주인을 돌려준다 */
@@ -52,6 +56,7 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
       for (let x = 0; x < width; x++) data.set([...at(y), 255], (y * width + x) * 4);
     return { width, height, data };
   };
+  const first = (i: number) => i < 2 || i - (i % 2) === shot.uma.parent;
   const cards = (): FactorCardHit[] =>
     shot.uma.names.map((_, i) => {
       const column = i % 2;
@@ -63,7 +68,7 @@ async function watch(shots: Shot[]): Promise<Map<string, FactorOwner>> {
         band: { x, y: y + 5, width: 150, height: 8 },
         center: { x: x + 75, y },
         stars: 2,
-        color: i === 0 ? 'blue' : i === 1 ? 'red' : 'white',
+        color: shot.misread?.[i] ?? (first(i) ? (column ? 'red' : 'blue') : 'white'),
         whiteText: false,
         background: [0, 0, 0],
       };
@@ -241,5 +246,52 @@ describe('게임의 초상이 도감 그림과 달라 조금만 맞는 카드(D4
     expect((await watch(open)).get('근성')!.cardId).toBeNull();
     const again = [...open, { uma: b, covered: true }, { uma: b }];
     expect((await watch(again)).get('근성')!.cardId).toBe(B.card);
+  });
+});
+
+describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
+  const cover = { covered: true };
+  /** A를 보다가 가린 채 B로 넘기고, 패널을 접어 초상을 다시 보인다. 그사이 한 프레임만 misread대로 읽는다 */
+  const switched = (uma: Uma, misread: Shot['misread'], at: 'first' | 'covered' | 'revealed') => {
+    const flash = (when: typeof at) => (when === at ? { misread } : {});
+    return watch([
+      ...times(3, { uma: A }, { entered: true }),
+      { uma, ...cover, broken: true, ...flash('first') },
+      ...times(2, { uma, ...cover }),
+      { uma, ...cover, ...flash('covered') },
+      ...times(2, { uma }),
+      { uma, ...flash('revealed') },
+      ...times(3, { uma }),
+    ]);
+  };
+  const idsOf = (got: Map<string, FactorOwner>, names: string[]) =>
+    new Set(names.map((n) => got.get(n)!.id));
+
+  it('흰 줄이 한 번 파랑·분홍으로 읽혀도 그 아래를 계승 근원으로 떼지 않는다', async () => {
+    const misreads: Shot['misread'][] = [{ 4: 'blue' }, { 5: 'red' }, { 2: 'blue', 3: 'red' }];
+    for (const misread of misreads)
+      for (const at of ['first', 'covered', 'revealed'] as const) {
+        const got = await switched(B, misread, at);
+        for (const [i, name] of B.names.entries())
+          expect(got.get(name), `${name} ${at}`).toMatchObject({
+            role: 'self',
+            cardId: B.card,
+            row: Math.floor(i / 2),
+          });
+        expect(idsOf(got, B.names).size).toBe(1);
+        // 앞 사람의 줄과 섞이지 않는다
+        expect(idsOf(got, [...A.names, ...B.names]).size).toBe(2);
+      }
+  });
+
+  it('진짜 부모의 첫 줄은 한 번 흰색으로 읽혀도 그대로 가른다', async () => {
+    for (const at of ['first', 'covered', 'revealed'] as const) {
+      const got = await switched({ ...B, parent: 4 }, { 4: 'white', 5: 'white' }, at);
+      const [self, parent] = [B.names.slice(0, 4), B.names.slice(4)];
+      for (const name of self) expect(got.get(name)!.role).toBe('self');
+      for (const name of parent) expect(got.get(name)).toMatchObject({ role: 'ancestor', row: 0 });
+      expect(idsOf(got, self).size).toBe(1);
+      expect(idsOf(got, parent).size).toBe(1);
+    }
   });
 });

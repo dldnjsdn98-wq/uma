@@ -293,6 +293,10 @@ export async function readNames(
   }
 }
 
+/** 사람의 첫 줄에만 있는 색: 왼쪽은 파랑, 오른쪽은 분홍 */
+const startsPerson = (color: FactorColor | null, column: number): boolean =>
+  color === (column ? 'red' : 'blue');
+
 /**
  * 사람 나누기: 구간마다 본 줄과 사람의 첫 줄을 모아 누구의 줄인지 정한다. 규칙은 `factor-people.ts`, 화면에서 읽는 것은
  * `factor-owner.ts`
@@ -312,6 +316,17 @@ function createPeopleReader() {
     /** 두 열을 가르는 x */
     middle: number;
   }
+  const columnOf = (g: Segment, x: number): 0 | 1 => (x < g.middle ? 0 : 1);
+  /**
+   * 첫 줄로 볼 것들. 한 프레임의 색만 믿으면 흰 줄을 한 번 잘못 읽은 것이 남아 본인의 아래 줄이 계승 근원으로 떨어진다(D500).
+   * 그 줄의 색을 여러 프레임의 다수로 정해, 아직 첫 줄의 색인 것만 쓴다
+   */
+  const startsOf = (g: Segment): Start[] => {
+    const rows = g
+      .tracks()
+      .filter((t) => startsPerson(majorityVote(t.data.colors).value, columnOf(g, t.x)));
+    return g.starts.filter((s) => s.self || rows.some((t) => Math.abs(t.y - s.y) < g.pitch / 2));
+  };
   const segments: Segment[] = [];
   const watch = createOwnerWatch();
   let cur: Segment | null = null;
@@ -361,11 +376,10 @@ function createPeopleReader() {
         else seg.starts.push({ id: seg.starts.length, y, self, cardId: null, tries: 0 });
       };
       for (const c of cards)
-        if (c.color === (c.column ? 'red' : 'blue') && !covered(frame, c.name))
-          add(c.center.y, false);
+        if (startsPerson(c.color, c.column) && !covered(frame, c.name)) add(c.center.y, false);
       const self = await attempt(ctx, 'factor header', () => selfStart(frame, ctx, list));
       if (self !== null) add(self, true);
-      for (const s of seg.starts) {
+      for (const s of startsOf(seg)) {
         if (s.self || s.cardId || s.tries >= PORTRAIT_TRIES) continue;
         const id = await startPortrait(frame, ctx, list, s.y - offset);
         if (id === undefined) continue;
@@ -382,13 +396,13 @@ function createPeopleReader() {
         guess: g.guess,
         portrait: g.portrait,
         pitch: g.pitch,
-        starts: g.starts.map(({ id, y, self, cardId }) => ({ id, y, self, cardId })),
+        starts: startsOf(g).map(({ id, y, self, cardId }) => ({ id, y, self, cardId })),
         cards: g.tracks().map((t) => {
           all.set(t.key, t.data);
           return {
             key: t.key,
             y: Math.round(t.y),
-            column: t.x < g.middle ? (0 as const) : (1 as const),
+            column: columnOf(g, t.x),
             name: majorityVote(t.data.names).value,
             stars: majorityVote(t.data.stars).value,
           };
