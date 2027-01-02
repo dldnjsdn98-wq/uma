@@ -31,10 +31,12 @@ pnpm --filter @uma/tool-live-runs run deck 4 --faces=saved --from=40
 ## 오프라인 리플레이 검증 (B18)
 
 ```bash
-pnpm --filter @uma/tool-live-runs run replay             # data/의 자료
-pnpm --filter @uma/tool-live-runs run replay 폴더        # CSV가 있는 다른 폴더
-pnpm --filter @uma/tool-live-runs run replay 기록.json   # 앱에서 복사한 UMA ASSIST JSON 하나나 여러 개의 배열
+pnpm --silent --filter @uma/tool-live-runs run replay             # data/의 자료
+pnpm --silent --filter @uma/tool-live-runs run replay 폴더        # CSV가 있는 다른 폴더
+pnpm --silent --filter @uma/tool-live-runs run replay 기록.json   # 앱에서 복사한 UMA ASSIST JSON 하나나 여러 개의 배열
 ```
+
+`--silent`를 빼면 pnpm이 작업 폴더와 준 파일의 경로를 보고서 앞에 적는다. 결과를 저장하거나 남에게 보일 때 꼭 붙인다.
 
 적어 둔 기록만 읽어 세 가지를 낸다. 게임이나 앱에는 아무것도 보내지 않는다.
 
