@@ -549,6 +549,14 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       for (const name of parent)
         expect(got.get(name)).toMatchObject({ role: 'ancestor', cardId: A.card, row: 0 });
     }
+    // 부모의 첫 줄을 한 칸에서 한 번만 읽었어도, 반대쪽이 흰색이던 위쪽 줄보다 믿을 만하다
+    const got = await watch([
+      ...times(2, { uma, misread: { 6: null, 7: null } }, { entered: true }),
+      { uma, misread: { 4: 'blue', 7: null } },
+    ]);
+    for (const name of B.names) expect(got.get(name), name).toMatchObject({ role: 'self' });
+    for (const name of parent)
+      expect(got.get(name)).toMatchObject({ role: 'ancestor', cardId: A.card, row: 0 });
   });
 
   describe('색이 갈린 부모의 첫 줄과 그 아래 줄이 같은 초상에 맞을 때', () => {
@@ -579,6 +587,11 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       // 아랫줄을 본 횟수가 적어 그 비율이 더 커도 마찬가지다
       const late = { ...white, 6: null } as const;
       expectOneParent(await seen(late, late, late, { 6: null }, wrong, white, white));
+    });
+
+    it('여러 프레임에서 첫 줄의 색을 본 줄이, 한 프레임에서 두 칸을 잘못 읽은 아랫줄을 이긴다', async () => {
+      const left = { 5: 'white' } as const;
+      expectOneParent(await seen(white, white, left, left, { ...wrong, 7: 'red' }));
     });
 
     it('근거가 같으면 위쪽 줄이다: 초상은 첫 줄 아래로 걸친다', async () => {
@@ -672,6 +685,8 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       [undefined, {}],
       // 위쪽 초상으로는 같은 캐릭터의 다른 의상으로 추정했다
       [() => [{ id: '110502', count: 10 }], {}],
+      // 추정은 다른 캐릭터일 수도 있다
+      [() => [{ id: A.card, count: 10 }], {}],
       // 본인의 초상은 못 읽고, 한 줄 아래에서만 걸쳐 보인다
       [undefined, { covered: true }],
       [undefined, { covered: true, panel: { x: 40, y: 395, width: 60, height: 30 } }],

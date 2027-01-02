@@ -310,8 +310,6 @@ const FACE_REACH = 1.5;
  * 맞은 것만 거른다
  */
 const UNKNOWN_REACH = 1.345;
-/** 카드 id에서 캐릭터를 나타내는 앞자리 수. 나머지는 의상이다 */
-const CHARACTER_DIGITS = 4;
 
 /**
  * 사람 나누기: 구간마다 본 줄과 사람의 첫 줄을 모아 누구의 줄인지 정한다. 규칙은 `factor-people.ts`, 화면에서 읽는 것은
@@ -354,43 +352,39 @@ function createPeopleReader() {
     s.row.some((t) => t && Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 2)
       ? rowY(s)
       : s.y;
-  /** 첫 줄이라는 색의 근거. 열마다, 여러 프레임의 색 가운데 첫 줄의 색이었던 비율로 잰다 */
+  /** 첫 줄이라는 색의 근거. most = 칸마다 첫 줄의 색이었던 비율 가운데 큰 것, votes = 첫 줄의 색을 본 횟수(두 열의 합) */
   const evidence = (g: Segment, s: Start) => {
-    const shares = [0, 0];
-    let votes = 0;
+    const counts = [0, 0];
+    let most = 0;
     for (const { x, data } of s.cells) {
       const column = columnOf(g, x);
       const first = data.colors.filter((c) => startsPerson(c, column)).length;
-      votes += first;
+      counts[column]! += first;
       // 색을 읽은 적이 없으면 근거가 없다
-      if (first) shares[column] = Math.max(shares[column]!, first / data.colors.length);
+      if (first) most = Math.max(most, first / data.colors.length);
     }
-    return {
-      most: Math.max(...shares),
-      columns: shares.filter((x) => x > 0).length,
-      sum: shares[0]! + shares[1]!,
-      votes,
-    };
+    const votes = counts[0]! + counts[1]!;
+    /** 한 번 본 색인데, 옆 칸은 읽었어도 첫 줄의 색이 아니었다 */
+    const doubt = votes < 2 && s.row.some((t, column) => t?.data.colors.length && !counts[column]);
+    return { most, votes, doubt };
   };
   /**
    * x에서 알아본 초상이 o의 것일 수 있는 거리(줄 간격 대비). o의 초상이 다른 카드면 0이다. 본인의 초상은 위쪽 패널에서 읽고, 못
-   * 읽었으면 목록에서 읽은 것을 쓴다. 추정으로만 알면 의상은 틀릴 수 있어(D494) 캐릭터가 다를 때만 다른 카드로 본다
+   * 읽었으면 목록에서 읽은 것을 쓴다. 추정(`guess`)은 보일 때만 쓰는 것이라 믿지 않는다(D494)
    */
   const faceReach = (g: Segment, o: Start, x: Start): number => {
     const sure = o.self ? (g.owner ?? o.face) : o.cardId;
     if (sure) return sure === x.cardId ? FACE_REACH : 0;
-    if (!o.self) return FACE_REACH;
-    if (g.guess) return x.cardId?.startsWith(g.guess.slice(0, CHARACTER_DIGITS)) ? FACE_REACH : 0;
-    return UNKNOWN_REACH;
+    return o.self ? UNKNOWN_REACH : FACE_REACH;
   };
   /**
    * 첫 줄로 볼 것들. 한 프레임의 색만 믿으면 흰 줄을 한 번 잘못 읽은 것이 남아 본인의 아래 줄이 계승 근원으로 떨어진다(D500).
    * 색이 같은 수로 갈리면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다. 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다.
    * 다만 초상은 두 줄 높이라 위나 아래 줄에서 봐도 걸친다. 가까이에 더 뚜렷한 첫 줄이 있으면 그 사람의 초상을 본 것이다.
    * 그 사람의 초상이 다른 카드면 걸친 것이 아니므로 둘 다 남긴다(`faceReach`).
-   * 한 번 본 색은 오독일 수 있어 뚜렷하다고 보지 않고, 그 위의 초상도 지우지 못한다.
-   * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은(두 번 이상) 줄, 두 열에서 모두 첫 줄의 색을 본 줄, 그 비율이 큰 줄, 위쪽 줄
-   * (초상은 아래로 더 걸친다)
+   * 한 번 본 색은 오독일 수 있어 그 위의 초상을 지우지 못한다. 위의 것이 더 의심스러울 때(`doubt`)만 지운다.
+   * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은(두 번 이상) 줄, 첫 줄의 색을 더 여러 번 본 줄, 의심스럽지 않은 줄, 위쪽 줄(초상은
+   * 아래로 더 걸친다)
    */
   const startsOf = (g: Segment): Start[] => {
     const ranked = g.starts
@@ -400,12 +394,15 @@ function createPeopleReader() {
         return { s, ...e, clear, sure: s.self || e.most >= 0.5, y: rowY(s) };
       })
       .filter((x) => x.sure || x.s.cardId)
-      .sort((a, b) => b.clear - a.clear || b.columns - a.columns || b.sum - a.sum || a.y - b.y);
+      .sort(
+        (a, b) =>
+          b.clear - a.clear || b.votes - a.votes || Number(a.doubt) - Number(b.doubt) || a.y - b.y,
+      );
     const out: typeof ranked = [];
     type Ranked = (typeof ranked)[number];
     /** x의 초상이 o의 것이 걸쳐 보인 것인지 */
     const spilled = (o: Ranked, x: Ranked) =>
-      (o.s.self || o.votes >= 2 || o.y <= x.y) &&
+      (o.s.self || o.votes >= 2 || o.y <= x.y || (x.doubt && !o.doubt)) &&
       Math.abs(o.y - x.y) < g.pitch * faceReach(g, o.s, x.s);
     for (const x of ranked) if (x.sure || !out.some((o) => spilled(o, x))) out.push(x);
     return out.map((x) => x.s);
