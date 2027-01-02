@@ -549,14 +549,34 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       for (const name of parent)
         expect(got.get(name)).toMatchObject({ role: 'ancestor', cardId: A.card, row: 0 });
     }
-    // 부모의 첫 줄을 한 칸에서 한 번만 읽었어도, 반대쪽이 흰색이던 위쪽 줄보다 믿을 만하다
-    const got = await watch([
-      ...times(2, { uma, misread: { 6: null, 7: null } }, { entered: true }),
-      { uma, misread: { 4: 'blue', 7: null } },
-    ]);
-    for (const name of B.names) expect(got.get(name), name).toMatchObject({ role: 'self' });
-    for (const name of parent)
-      expect(got.get(name)).toMatchObject({ role: 'ancestor', cardId: A.card, row: 0 });
+  });
+
+  describe('한 번만 본 부모의 첫 줄 바로 위에서 본인 줄을 잘못 읽었을 때', () => {
+    /**
+     * 줄 간격이 1이면 첫 프레임에서는 아래의 '아랫줄의 색이 한 번뿐이고…' 시험과 인식기가 받는 것이 똑같다(윗줄 1/3, 그 옆 0/3,
+     * 아랫줄 1/1, 둘 다 같은 초상). 어느 쪽이 진짜 첫 줄인지 가를 수 없어, 부모를 본인에게 섞지 않도록 윗줄도 남긴다.
+     * 아랫줄을 두 프레임째 보면 윗줄을 거둔다. 실제 화면은 사람 사이가 1.69줄이라 초상이 걸치지 않는다
+     */
+    const parent = A.names.slice(0, 2);
+    const after = (apart: number, more: number) => {
+      const names = [...B.names, ...parent];
+      const uma: Uma = { ...B, names, parent: 6, parentCard: A.card, apart };
+      return watch([
+        ...times(2, { uma, misread: { 6: null, 7: null } }, { entered: true }),
+        { uma, misread: { 4: 'blue', 7: null } },
+        ...times(more, { uma, misread: { 7: null } }),
+      ]);
+    };
+    it.each([
+      ['줄 간격이 1이면, 부모를 두 프레임째 볼 때', 0, 1],
+      ['실제 간격(1.69줄)이면, 첫 프레임부터', 0.69, 0],
+    ])('%s 본인의 줄로 본다', async (_, apart, more) => {
+      const got = await after(apart, more);
+      for (const name of B.names) expect(got.get(name), name).toMatchObject({ role: 'self' });
+      expect(idsOf(got, B.names).size).toBe(1);
+      for (const name of parent)
+        expect(got.get(name)).toMatchObject({ role: 'ancestor', cardId: A.card, row: 0 });
+    });
   });
 
   describe('색이 갈린 부모의 첫 줄과 그 아래 줄이 같은 초상에 맞을 때', () => {
@@ -600,6 +620,7 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
 
     // 아랫줄은 한 번 본 색이 첫 줄의 색이라(1/1) 첫 줄로 남아도, 그 위의 진짜 첫 줄을 지우지 못한다
     const late = { ...white, 6: null } as const;
+    const unread = { ...white, 6: null, 7: null } as const;
     const noRight = { 4: 'white', 5: null, 6: null } as const;
     it.each<[string, Shot['misread'][]]>([
       ['동률이어도', [late, late, late, { 6: null }, wrong, white]],
@@ -607,6 +628,14 @@ describe('한 프레임에서 바탕색을 잘못 읽은 줄(D500)', () => {
       [
         '한 번뿐이고 첫 줄의 오른쪽을 못 읽었어도',
         [noRight, noRight, noRight, { 5: null, 6: null }, { ...wrong, 5: null }],
+      ],
+      [
+        '한 번뿐이고 첫 줄의 오른쪽이 흰색이어도',
+        [unread, unread, { 5: 'white', 6: 'blue', 7: null }],
+      ],
+      [
+        '한 프레임의 두 칸뿐이어도',
+        [unread, unread, { 6: null, 7: null }, { 6: null, 7: null }, { ...wrong, 7: 'red' }],
       ],
     ])('아랫줄의 색이 %s 진짜 첫 줄을 본인에게 섞지 않는다', async (_, misreads) => {
       const got = await seen(...misreads);

@@ -352,7 +352,10 @@ function createPeopleReader() {
     s.row.some((t) => t && Math.abs(Math.round(s.y) - Math.round(t.y)) >= g.pitch / 2)
       ? rowY(s)
       : s.y;
-  /** 첫 줄이라는 색의 근거. most = 칸마다 첫 줄의 색이었던 비율 가운데 큰 것, votes = 첫 줄의 색을 본 횟수(두 열의 합) */
+  /**
+   * 첫 줄이라는 색의 근거. most = 칸마다 첫 줄의 색이었던 비율 가운데 큰 것, votes = 첫 줄의 색을 본 횟수(두 열의 합), frames = 그
+   * 색을 본 프레임 수(한 열에서)
+   */
   const evidence = (g: Segment, s: Start) => {
     const counts = [0, 0];
     let most = 0;
@@ -363,10 +366,7 @@ function createPeopleReader() {
       // 색을 읽은 적이 없으면 근거가 없다
       if (first) most = Math.max(most, first / data.colors.length);
     }
-    const votes = counts[0]! + counts[1]!;
-    /** 한 번 본 색인데, 옆 칸은 읽었어도 첫 줄의 색이 아니었다 */
-    const doubt = votes < 2 && s.row.some((t, column) => t?.data.colors.length && !counts[column]);
-    return { most, votes, doubt };
+    return { most, votes: counts[0]! + counts[1]!, frames: Math.max(counts[0]!, counts[1]!) };
   };
   /**
    * x에서 알아본 초상이 o의 것일 수 있는 거리(줄 간격 대비). o의 초상이 다른 카드면 0이다. 본인의 초상은 위쪽 패널에서 읽고, 못
@@ -382,27 +382,24 @@ function createPeopleReader() {
    * 색이 같은 수로 갈리면 첫 줄로 본다: 섞는 것보다 떼어 두는 편이 낫다. 다른 색이 더 많아도 옆의 초상을 알아봤으면 첫 줄이다.
    * 다만 초상은 두 줄 높이라 위나 아래 줄에서 봐도 걸친다. 가까이에 더 뚜렷한 첫 줄이 있으면 그 사람의 초상을 본 것이다.
    * 그 사람의 초상이 다른 카드면 걸친 것이 아니므로 둘 다 남긴다(`faceReach`).
-   * 한 번 본 색은 오독일 수 있어 그 위의 초상을 지우지 못한다. 위의 것이 더 의심스러울 때(`doubt`)만 지운다.
-   * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은(두 번 이상) 줄, 첫 줄의 색을 더 여러 번 본 줄, 의심스럽지 않은 줄, 위쪽 줄(초상은
-   * 아래로 더 걸친다)
+   * 한 프레임에서만 본 색은 오독일 수 있어 그 위의 초상을 지우지 못한다. 어느 줄이 잘못 읽은 것인지 가를 수 없으면 윗줄도 남기고,
+   * 아랫줄을 두 프레임째 보면 거둔다.
+   * 뚜렷한 순서: 본인이거나 첫 줄의 색이 더 많은(두 프레임 이상) 줄, 첫 줄의 색을 더 여러 번 본 줄, 위쪽 줄(초상은 아래로 더 걸친다)
    */
   const startsOf = (g: Segment): Start[] => {
     const ranked = g.starts
       .map((s) => {
         const e = evidence(g, s);
-        const clear = Number(s.self || (e.most > 0.5 && e.votes >= 2));
+        const clear = Number(s.self || (e.most > 0.5 && e.frames >= 2));
         return { s, ...e, clear, sure: s.self || e.most >= 0.5, y: rowY(s) };
       })
       .filter((x) => x.sure || x.s.cardId)
-      .sort(
-        (a, b) =>
-          b.clear - a.clear || b.votes - a.votes || Number(a.doubt) - Number(b.doubt) || a.y - b.y,
-      );
+      .sort((a, b) => b.clear - a.clear || b.votes - a.votes || a.y - b.y);
     const out: typeof ranked = [];
     type Ranked = (typeof ranked)[number];
     /** x의 초상이 o의 것이 걸쳐 보인 것인지 */
     const spilled = (o: Ranked, x: Ranked) =>
-      (o.s.self || o.votes >= 2 || o.y <= x.y || (x.doubt && !o.doubt)) &&
+      (o.s.self || o.frames >= 2 || o.y <= x.y) &&
       Math.abs(o.y - x.y) < g.pitch * faceReach(g, o.s, x.s);
     for (const x of ranked) if (x.sure || !out.some((o) => spilled(o, x))) out.push(x);
     return out.map((x) => x.s);
