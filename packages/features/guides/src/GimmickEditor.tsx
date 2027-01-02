@@ -6,7 +6,7 @@ import {
   turnLabel,
   type GimmickChoiceEdit,
 } from '@uma/domain/guides';
-import { GIMMICK_CHOICE_MAX, type GimmickAction } from '@uma/schema/data';
+import type { GimmickAction } from '@uma/schema/data';
 import { Button, Checkbox, Drawer, Field, IconButton, Input, Select, toast } from '@uma/ui';
 import { deleteUserGimmick, resetEdit, saveEdit, saveUserGimmick } from './gimmick-actions.ts';
 import {
@@ -121,7 +121,7 @@ function ChoiceList({
             <div class="guides-edit-text">
               <Input
                 value={c.text}
-                maxLength={GIMMICK_CHOICE_MAX}
+                maxLength={40}
                 aria-label={m.edit.choice(i + 1)}
                 onChange={(v) => patch(i, { text: v })}
               />

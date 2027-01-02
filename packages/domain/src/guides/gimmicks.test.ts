@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GIMMICK_CHOICE_MAX, ScenarioGimmick, ScenarioGimmicksFile } from '@uma/schema/data';
+import { ScenarioGimmick, ScenarioGimmicksFile } from '@uma/schema/data';
 import {
   activeGimmicks,
   deadlineLabel,
@@ -73,8 +73,8 @@ describe('시나리오 기믹(GDE-04)', () => {
     expect(ok([])).toBe(false);
     expect(ok(['a', 'b', 'c', 'd'])).toBe(true);
     expect(ok(['a', 'b', 'c', 'd', 'e'])).toBe(false);
-    expect(ok(['가'.repeat(GIMMICK_CHOICE_MAX)])).toBe(true);
-    expect(ok(['가'.repeat(GIMMICK_CHOICE_MAX + 1)])).toBe(false);
+    expect(ok(['가'.repeat(40)])).toBe(true);
+    expect(ok(['가'.repeat(41)])).toBe(false);
     const file = (list: object[]) =>
       ScenarioGimmicksFile.safeParse({ schemaVersion: 1, meta: { sources: [] }, items: list });
     expect(file([items[0]!, items[1]!]).success).toBe(true);

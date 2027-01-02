@@ -152,7 +152,7 @@ describe('무인도 건설 계획(B11)', () => {
   const SUMMER = [
     '33551(선바다): 바다의 집 1 / 파워·근성 1',
     '33551(선바다): 스피드·지능 1 / 파워·근성 2, 스태미나 1',
-    '33551(선바다): 파워 3(본능)·스피드 2 / 근성 3(본능)·스태미나 2',
+    '33551(선바다): 파워3(본능)·스피드2 / 근성3(본능)·스태미나2',
     '33551(선바다): 파워·근성 4(본능) / 스피드 3(본능)',
     '33551(선바다): 파워·근성 5(본능) / 스태미나 3(본능)',
   ];
@@ -170,7 +170,7 @@ describe('무인도 건설 계획(B11)', () => {
       // '파워·근성 2'의 2는 둘 다의 레벨이다. '파워 3·스피드 2'는 따로다
       let level: string | undefined;
       for (const item of part.replace('남는 칸은 ', '').split('·').reverse()) {
-        const [, name, own] = /^(스피드|스태미나|파워|근성|지능|바다의 집)(?: (\d))?$/.exec(item)!;
+        const [, name, own] = /^(스피드|스태미나|파워|근성|지능|바다의 집)(?: ?(\d))?$/.exec(item)!;
         level = own ?? level;
         const up = (built[name!] ?? 0) + 1;
         expect(level ? Number(level) : up, `${choice}: ${name}`).toBe(up);
@@ -244,6 +244,12 @@ describe('무인도 건설 계획(B11)', () => {
         costs: COSTS,
       });
     }
+  });
+  it('스태미나 대신 근성을 올리라는 말은 기본 편성의 것이라고 적는다(B4g)', () => {
+    for (const turn of START.slice(1))
+      expect(plans(turn)[0]!.reason).toBe(
+        '기본 편성에서 스태미나 성장이 높은 말은 스태미나 대신 근성',
+      );
   });
   it('스피드가 2장이 아닌 덱에는 33551이 없다(B4g)', () => {
     for (const speed of [0, 1, 3, 4, 5, 6])

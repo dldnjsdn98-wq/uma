@@ -47,9 +47,6 @@ export type GimmickAction = z.infer<typeof GimmickAction>;
 /** 그 턴에 할 행동 1~2개. 앞이 추천, 뒤가 대안 */
 export const GimmickActions = z.array(GimmickAction).max(2);
 
-/** 추천 선택 하나의 글자 수 상한. 사용자가 고친 것(guides.gimmickEdits)도 같은 데까지다 */
-export const GIMMICK_CHOICE_MAX = 60;
-
 /** 기믹 하나 */
 export const ScenarioGimmick = z
   .object({
@@ -60,8 +57,8 @@ export const ScenarioGimmick = z
     /** 기믹 이름(게임 표기) */
     name: z.string().min(1).max(40),
     timing: GimmickTiming,
-    /** 추천 선택 1~4개(앞이 우선) */
-    choices: z.array(z.string().min(1).max(GIMMICK_CHOICE_MAX)).min(1).max(4),
+    /** 추천 선택 1~4개(앞이 우선). 글자 수는 사용자 편집(guides.gimmickEdits v1)의 상한과 같다 */
+    choices: z.array(z.string().min(1).max(40)).min(1).max(4),
     /**
      * 그 턴에 할 행동(턴 기믹만, 앞이 우선). 원문이 행동을 분명히 말할 때만 적는다.
      * 기믹이 턴을 쓰지 않거나(스킬·적성 고르기, 팬 수 조건) 모호하면 뺀다

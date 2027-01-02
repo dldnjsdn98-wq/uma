@@ -58,7 +58,7 @@ describe('덱에 맞는 편성만', () => {
 });
 
 describe('스피드 2장 덱에는 33551(선바다)도 함께(B4g)', () => {
-  const SUMMER = '33551(선바다): 파워 3(본능)·스피드 2 / 근성 3(본능)·스태미나 2';
+  const SUMMER = '33551(선바다): 파워3(본능)·스피드2 / 근성3(본능)·스태미나2';
   const all = [...choices, SUMMER];
   const at = (...types: SupportType[]) => deckChoices(all, types);
   const LESS_PLAN = '스피드·파워 3(본능), 스태미나·근성 2';
