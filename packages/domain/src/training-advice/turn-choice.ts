@@ -379,8 +379,8 @@ function lightTurn(
 }
 
 /**
- * `lightTurn`의 레이스를 훈련보다 먼저 추천할지(B16, B16a): 우정 훈련이 1명뿐이라 그것이 가장 나은 훈련이거나, 우정도 쌓기도 없음.
- * 핵심 힌트가 있어도 같다. 체력을 모르면 추천하지 않고, 할 만한 훈련에 쌓을 서포트(2명 이상)가 있으면 레이스는 대안이다
+ * `lightTurn`의 레이스를 훈련보다 먼저 추천할지(B16, B16a): 우정 훈련이 1명뿐이라 그것이 가장 나은 훈련이거나, 할 만한 훈련에
+ * 우정도 쌓기도 없음. 핵심 힌트가 있어도 같다. 체력을 모르면 추천하지 않고, 할 만한 훈련에 쌓을 서포트(2명 이상)가 있으면 레이스는 대안이다
  */
 const overtakes = (
   i: AdviceInput,
@@ -393,7 +393,7 @@ const overtakes = (
   ((top?.kind === 'training' && (top.facts.friendship || !!top.over)) ||
     (bordersKnown &&
       allRead(facts, ['friendship', 'bond']) &&
-      facts.every((f) => !f.friendship && !f.bond)));
+      facts.every((f) => unfit(f) || (!f.friendship && !f.bond))));
 
 export interface TurnAdvice {
   pick: TurnChoice | null;

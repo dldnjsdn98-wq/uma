@@ -9,6 +9,8 @@ import type { ScreenKind } from '@uma/schema/capture';
 
 /** 스킬 화면과 그 위의 창. 확인·완료 창은 'other'이고, 패널에 덮이면 서포트 상세로 보이기도 한다(`training-learned.ts`) */
 const SKILL_SCREENS: readonly ScreenKind[] = ['training-skills', 'other', 'support-detail'];
+/** 스킬 화면을 떠난 것이 확실한 화면 */
+export const leavesSkills = (kind: ScreenKind) => !SKILL_SCREENS.includes(kind);
 
 /** @param link 지금 기록과 연결. 달라지면 처음부터 다시 본다 */
 export function learnedPtWatch(link: () => string) {
@@ -22,8 +24,8 @@ export function learnedPtWatch(link: () => string) {
     best: number;
     sent: number | null;
   } | null = null;
-  /** out = 다른 화면을 보고 있다(다음에 처음 읽는 값은 고르기 전이다), seen = 고르기 전의 값을 봤다(그것이 `top`), null = 모른다 */
-  let entry: 'out' | 'seen' | null = null;
+  /** 들어와 처음 읽은, 고르기 전의 값. out = 아직 다른 화면을 보고 있다, null = 모른다 */
+  let entry: 'out' | number | null = null;
   let at = '';
   const clear = () => {
     top = last = bought = entry = null;
@@ -37,7 +39,7 @@ export function learnedPtWatch(link: () => string) {
     /** 다른 화면으로 나가면 다음에 읽는 값이 고르기 전인지 알 수 없다 */
     screen(kind: ScreenKind) {
       follow();
-      if (SKILL_SCREENS.includes(kind)) return;
+      if (!leavesSkills(kind)) return;
       clear();
       entry = 'out';
     },
@@ -62,12 +64,13 @@ export function learnedPtWatch(link: () => string) {
      */
     read(pt: number, ready: boolean, known: number | null): number | null {
       follow();
-      if (entry === 'out') entry = 'seen';
+      // 고르면 줄기만 한다: 더 큰 값이 나왔으면 처음 값이 고르기 전의 것이 아니었다
+      if (entry === 'out') entry = pt;
+      else if (entry != null && pt > entry) entry = null;
       top = Math.max(top ?? pt, pt);
       last = pt;
       if (!bought) {
-        const rose = entry === 'seen' && pt === top && known != null && pt > known;
-        return ready && rose ? pt : null;
+        return ready && pt === entry && known != null && pt > known ? pt : null;
       }
       if (bought.left == null || pt < bought.left) return null;
       bought.best = Math.max(bought.best, pt);

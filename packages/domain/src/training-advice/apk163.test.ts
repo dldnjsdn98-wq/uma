@@ -324,6 +324,19 @@ describe('약한 훈련 대신 레이스(B16)', () => {
       // `!`를 못 읽은 것도 막지 않는다
       expect(at([press('speed', 0, { hintButtons: undefined })], {}, key)).toBe('race:light / -');
     });
+    it('위험해서 권하지 않는 훈련의 우정은 레이스를 막지 않는다', () => {
+      const risky = (x: Partial<TrainingMenuRead> & { bond?: number } = {}) =>
+        press('guts', 1, { failRate: 16, ...marked('wit'), ...x });
+      expect(at([risky(), hinted()], {}, key)).toBe('race:light / wit');
+      // 핵심 힌트가 없어도, 위험한 훈련에 쌓을 서포트가 있어도 같다
+      const plain = press('power', 0, { gains: [0, 0, 8, 0, 0] });
+      expect(at([press('guts', 1, { failRate: 16 }), plain])).toMatch(/^race:light \//);
+      expect(at([risky({ bond: 2 }), hinted()], {}, key)).toBe('race:light / wit');
+      // 안전하면 쌓을 서포트가 먼저고, 위험해도 우정이 2명이거나 스킬 Pt가 30 이상이면 약한 턴이 아니다
+      expect(at([risky({ bond: 2, failRate: 15 }), hinted()], {}, key)).not.toMatch(/^race/);
+      expect(at([press('guts', 2, { failRate: 16 }), hinted()], {}, key)).not.toMatch(/^race/);
+      expect(at([risky({ skillPt: 30 }), hinted()], {}, key)).not.toMatch(/^race/);
+    });
     it('쌓을 서포트가 2명 이상이거나 안 눌러 본 우정 훈련이 있으면 그것이 먼저다', () => {
       expect(at([lone(given('speed', true, 2))], {}, key)).toBe('speed / race:light');
       expect(at([lone(marked('wit')), hinted(given('wit', false, 2))], {}, key)).toMatch(

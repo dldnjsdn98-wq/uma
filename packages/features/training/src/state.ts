@@ -96,7 +96,7 @@ import {
 import { readingFrom, startFrameWatch, stopFrameWatch, watchFrame } from './frame-watch.ts';
 import { menuTurnQueue } from './menu-turn.ts';
 import { m } from './messages.ts';
-import { learnedPtWatch } from './learned-pt.ts';
+import { learnedPtWatch, leavesSkills } from './learned-pt.ts';
 import { lostTitles, NO_EXTRA, withOwners } from './event-owners.ts';
 import { matchDiag, summarize } from './model.ts';
 import { NEW_RUN_STILL_MS, newRunWatch, type NewRunWatch } from './new-run.ts';
@@ -1494,6 +1494,7 @@ export async function startLive(source: FrameSource): Promise<void> {
         batch(() => {
           // 스킬을 사지 않고 돌아오면 값이 그대로라 HUD 사건은 오지 않는다(D406)
           if (e.kind === 'training-hud') owner.left();
+          else if (leavesSkills(e.kind)) owner.away();
           screen = e.kind;
           learnedPt.screen(e.kind);
           if (!connected()) return;
