@@ -14,6 +14,8 @@ export interface SkillInfo {
   cost: number | null;
   rarity: number;
   inherited: boolean;
+  /** 진화 전 스킬(진화만) */
+  evolvesFrom?: { skillId: string } | null | undefined;
 }
 export type SkillLookup = (id: string) => SkillInfo | undefined;
 
@@ -25,16 +27,18 @@ export const isPurchasable = (s: { cost: number | null; inherited: boolean }): b
   s.cost != null || s.inherited;
 
 /** 금색(레어) 스킬·계승기는 기본 필수 구매 */
-const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined): boolean =>
+export const defaultRequired = (s: Pick<SkillInfo, 'rarity' | 'inherited'> | undefined): boolean =>
   !!s && (s.rarity === 2 || s.inherited);
 
-const clampPt = (n: number) => Math.min(MAX_POINTS, Math.max(0, Math.round(n)));
-const clampHint = (n: number) => Math.min(5, Math.max(0, Math.round(n)));
+export const clampPt = (n: number) => Math.min(MAX_POINTS, Math.max(0, Math.round(n)));
+export const clampHint = (n: number) => Math.min(5, Math.max(0, Math.round(n)));
 
 /** 새 행의 키 */
 export const newRowKey = () => createId('row');
 
-function newRow(o: Partial<StoredRow> & Pick<StoredRow, 'skillId' | 'name' | 'source'>): StoredRow {
+export function newRow(
+  o: Partial<StoredRow> & Pick<StoredRow, 'skillId' | 'name' | 'source'>,
+): StoredRow {
   return {
     key: newRowKey(),
     options: o.skillId ? [o.skillId] : [],
@@ -69,6 +73,12 @@ function mergeRow(prev: StoredRow, r: PurchaseRead): { row: StoredRow; conflict:
   };
 }
 
+/** 육성에서 온 값이 그 칸을 덮지 않게 한다 */
+const withLock = (row: StoredRow, field: 'owned'): StoredRow => ({
+  ...row,
+  locked: [...new Set([...(row.locked ?? []), field])],
+});
+
 /** 사진·텍스트에서 읽은 후보를 더한다. 같은 스킬이 확인 전이면 값이 다를 때 충돌로 비운다 */
 export function mergeReads(
   state: BudgetState,
@@ -85,7 +95,7 @@ export function mergeReads(
     if (at >= 0) {
       const prev = rows[at]!;
       if (r.owned && !prev.owned) {
-        rows[at] = { ...prev, owned: true, reviewed: true };
+        rows[at] = { ...withLock(prev, 'owned'), owned: true, reviewed: true };
         owned++;
       }
       if (r.owned || prev.reviewed || prev.owned) continue;
@@ -112,6 +122,7 @@ export function mergeReads(
         required: !isOwned && defaultRequired(skill),
         owned: isOwned,
         reviewed: isOwned,
+        ...(isOwned ? { locked: ['owned' as const] } : {}),
         source,
         raw: r.raw.slice(0, RAW_MAX),
       }),
@@ -136,7 +147,8 @@ export function addSkill(
     required: defaultRequired(skill),
     source: 'manual',
   });
-  return { ...state, rows: [...state.rows, row] };
+  const removed = state.removed?.filter((r) => r.skillId !== skill.id);
+  return { ...state, rows: [...state.rows, row], ...(removed ? { removed } : {}) };
 }
 
 export function updateRow(
@@ -149,11 +161,14 @@ export function updateRow(
 
 /** 이름(스킬) 고르기: 같은 이름 후보 중 하나로 정하거나 바꾼다. 필수 기본값도 다시 정한다 */
 export function chooseSkill(state: BudgetState, key: string, skill: SkillInfo): BudgetState {
+  const prev = state.rows.find((r) => r.key === key);
   return updateRow(state, key, {
     skillId: skill.id,
     name: skill.name,
     required: defaultRequired(skill),
     requiredByUser: undefined,
+    // 이제 사람이 정한 행이다. 육성에 없는 스킬이어도 지우지 않는다
+    ...(prev?.source === 'training' ? { source: 'manual', synced: undefined } : {}),
   });
 }
 
@@ -175,12 +190,12 @@ export function runnerTriggers(
 }
 
 /**
- * 목표가 요구하는 스킬을 우선 구매로 본 행(저장하지 않는다. 목표를 바꾸면 따라 바뀐다).
+ * 목표가 요구하는 스킬(발동 조건, 진화 전 스킬)을 우선 구매로 본 행(저장하지 않는다. 목표를 바꾸면 따라 바뀐다).
  * 직접 켜거나 끈 행은 그대로 두고, 이미 습득했거나 같은 스킬이 앞에 있으면 건너뛴다(우선 구매 오류가 되지 않게).
  */
 export function withRunnerTriggers(
   rows: readonly StoredRow[],
-  triggers: ReadonlyMap<string, RunnerTrigger>,
+  triggers: Pick<ReadonlyMap<string, unknown>, 'has' | 'size'>,
 ): readonly StoredRow[] {
   if (triggers.size === 0) return rows;
   const done = new Set(rows.filter((r) => r.owned).map((r) => r.skillId));
@@ -191,17 +206,26 @@ export function withRunnerTriggers(
   });
 }
 
-export const removeRow = (state: BudgetState, key: string): BudgetState => ({
-  ...state,
-  rows: state.rows.filter((r) => r.key !== key),
-});
+/** 후보를 지운다. 이어진 육성에서 다시 들어오지 않게 지운 것을 적어 둔다 */
+export function removeRow(state: BudgetState, key: string): BudgetState {
+  const row = state.rows.find((r) => r.key === key);
+  const rows = state.rows.filter((r) => r.key !== key);
+  const id = row?.skillId;
+  if (!id || !state.link) return { ...state, rows };
+  const others = (state.removed ?? []).filter((r) => r.skillId !== id);
+  return { ...state, rows, removed: [...others, { skillId: id, owned: row.owned }] };
+}
 
-/** 초기화(SPB-07): 후보와 보유 Pt를 비우고 할인·균형 설정은 둔다 */
-export const resetState = (state: BudgetState): BudgetState => ({ ...state, points: 0, rows: [] });
+/** 초기화(SPB-07): 후보와 보유 Pt를 비우고 할인·균형 설정은 둔다. 이어진 육성의 값은 다음에 맞출 때 다시 들어온다 */
+export function resetState(state: BudgetState): BudgetState {
+  const { pointsLocked: _p, link: _l, removed: _r, ...rest } = state;
+  return { ...rest, points: 0, rows: [] };
+}
 
 /**
  * intent skillBudget.importCandidates(육성 도우미 힌트) 반영.
  * 힌트로 들어온 행은 구조화된 값이라 확인된 행으로 넣고, 비용은 힌트 Lv로 자동 계산한다.
+ * 육성에서 온 행은 새 힌트 Lv을 그대로 따르고(내려가기도 한다), 그 밖의 행은 더 큰 쪽으로만 올린다. 직접 고친 칸은 둔다(B19).
  */
 export function applyImport(
   state: BudgetState,
@@ -232,10 +256,11 @@ export function applyImport(
     const at = rows.findIndex((r) => r.skillId === id);
     if (at >= 0) {
       const prev = rows[at]!;
-      const hintLv = Math.max(prev.hintLv ?? 0, lv);
-      if (hintLv !== prev.hintLv) {
+      const hintLv = prev.source === 'training' ? lv : Math.max(prev.hintLv ?? 0, lv);
+      if (hintLv !== prev.hintLv && !prev.locked?.includes('hintLv')) {
         // 직접 확인한 비용이 아니면 새 힌트로 다시 계산되게 비운다
-        rows[at] = { ...prev, hintLv, cost: prev.reviewed ? prev.cost : null, reviewed: true };
+        const cost = prev.reviewed ? prev.cost : null;
+        rows[at] = { ...prev, hintLv, cost, screenCost: null, reviewed: true };
         updated++;
       }
       continue;
@@ -256,6 +281,7 @@ export function applyImport(
     const skill = known(id);
     if (!skill) continue;
     const at = rows.findIndex((r) => r.skillId === id);
+    if (rows[at]?.locked?.includes('owned')) continue;
     if (at >= 0) {
       if (!rows[at]!.owned || !rows[at]!.reviewed) updated++;
       rows[at] = { ...rows[at]!, owned: true, reviewed: true };
@@ -267,11 +293,14 @@ export function applyImport(
     }
   }
   rows = rows.slice(0, 2000);
+  // 새 육성으로 비우는데 Pt가 없으면 앞 육성의 Pt도 남기지 않는다
+  const kept = payload.mode === 'replace' ? 0 : state.points;
   const points =
-    payload.points != null && Number.isFinite(payload.points)
-      ? clampPt(payload.points)
-      : state.points;
-  return { state: { ...state, rows, points }, result: { added, updated, unknown } };
+    payload.points != null && Number.isFinite(payload.points) ? clampPt(payload.points) : kept;
+  return {
+    state: { ...state, rows, points: state.pointsLocked ? state.points : points },
+    result: { added, updated, unknown },
+  };
 }
 
 // ─── 백업(SPB-08) ─────────────────────────────────────
@@ -301,11 +330,13 @@ export function parseBackup(
   if (kind !== BACKUP_KIND || version !== 1) return { ok: false, error: 'kind' };
   const parsed = budgetStateSchema.safeParse(rest);
   if (!parsed.success) return { ok: false, error: 'invalid' };
-  const keys = new Set<string>();
-  for (const r of parsed.data.rows) {
-    if (keys.has(r.key)) return { ok: false, error: 'invalid' };
-    keys.add(r.key);
-    if (r.skillId && !lookup(r.skillId)) return { ok: false, error: 'unknown-skill' };
+  for (const { rows } of [parsed.data, ...Object.values(parsed.data.plans ?? {})]) {
+    const keys = new Set<string>();
+    for (const r of rows) {
+      if (keys.has(r.key)) return { ok: false, error: 'invalid' };
+      keys.add(r.key);
+      if (r.skillId && !lookup(r.skillId)) return { ok: false, error: 'unknown-skill' };
+    }
   }
   return { ok: true, state: parsed.data };
 }

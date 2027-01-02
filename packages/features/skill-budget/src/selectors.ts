@@ -3,22 +3,31 @@
  * 후보를 넣으려면 intent `skillBudget.importCandidates`를 보낸다.
  */
 import { computed } from '@preact/signals';
-import type { BalanceStatus, OptimizeError, PickReason } from '@uma/domain/budget';
+import type { BalanceStatus, PickReason, PlanError } from '@uma/domain/budget';
 import { activeGoalProfile } from '@uma/feature-goal/selectors';
-import { budgetState, currentPlan } from './state.ts';
+import { budgetPoints, currentPlan } from './state.ts';
+import type { PointsState } from './sync-model.ts';
 
 export interface BudgetPlanSummary {
   /** 계산한 목표 id(목표가 없으면 null: 필수만 계산) */
   goalId: string | null;
-  points: number;
-  /** 계산 실패(필수 비용 초과 등)면 error, picks는 빈 배열 */
-  error: OptimizeError | null;
+  /** null = 보유 Pt를 모름(0 Pt와 다르다) */
+  points: number | null;
+  /** 보유 Pt를 어디까지 믿을 수 있는지(B19) */
+  pointsState: PointsState;
+  /** 우선 구매를 다 사지 못하거나 계산할 수 없으면 error. 살 수 있는 만큼은 `relaxed`에 있다 */
+  error: PlanError | null;
+  /** 고른 스킬. error가 있으면 relaxed의 것(없으면 빈 배열) */
   picks: readonly { skillId: string; name: string; cost: number; why: PickReason }[];
   cost: number;
-  remaining: number;
+  /** error면 평가하지 않아 null */
+  remaining: number | null;
+  /** 우선 구매가 넘쳐 대안을 냈음: soft = 금색·계승 기본 우선을 풀었음, partial = 꼭 필요한 것도 일부만 */
+  relaxed: 'soft' | 'partial' | null;
   /** 회복량·종반 가속 목표(균형을 끄면 빈 배열) */
   balance: readonly BalanceStatus[];
-  balanceMet: boolean;
+  /** error면 평가하지 않아 null */
+  balanceMet: boolean | null;
   /** 계산에서 빠진 후보 수(확인 필요·조건 불일치 등) */
   excluded: number;
 }
@@ -30,19 +39,25 @@ export interface BudgetPlanSummary {
 export const budgetPlan = computed<BudgetPlanSummary | null>(() => {
   const plan = currentPlan.value;
   if (!plan) return null;
-  const s = budgetState.value.value;
+  const { points, state } = budgetPoints.value;
   const r = plan.result;
+  const shown = r.ok ? r : (plan.relaxed?.result ?? null);
   return {
     goalId: activeGoalProfile.value?.goal.id ?? null,
-    points: s.points,
+    points,
+    pointsState: state,
     error: r.ok ? null : r.error,
-    picks: r.ok
-      ? r.items.map((c) => ({ skillId: c.id, name: c.name, cost: c.cost ?? 0, why: r.why[c.key]! }))
-      : [],
-    cost: r.ok ? r.cost : 0,
-    remaining: r.ok ? r.remaining : s.points,
+    relaxed: plan.relaxed?.kind ?? null,
+    picks: (shown?.items ?? []).map((c) => ({
+      skillId: c.id,
+      name: c.name,
+      cost: c.cost ?? 0,
+      why: shown!.why[c.key]!,
+    })),
+    cost: shown?.cost ?? 0,
+    remaining: r.ok ? r.remaining : null,
     balance: r.ok ? r.balance : [],
-    balanceMet: r.ok ? r.balanceMet : true,
+    balanceMet: r.ok ? r.balanceMet : null,
     excluded: plan.candidates.filter((c) => c.reason != null).length,
   };
 });

@@ -132,6 +132,8 @@ export const m = {
       `${cost.toLocaleString('ko-KR')} Pt 사용, ${left.toLocaleString('ko-KR')} Pt 남음`,
     planBalance: '균형 미달',
     planError: '추천을 만들지 못했어요',
+    planRelaxed: 'Pt가 모자라 일부만 골랐어요',
+    planNoPoints: '스킬 Pt를 아직 못 읽었어요',
     planFailed: '추천을 받지 못했어요',
     budgetFailed: '구입장으로 보내지 못했어요',
     budgetDone: (n: number) => `${n}개를 구입장으로 보냈어요`,

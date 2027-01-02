@@ -28,8 +28,18 @@ import { MoreMenu } from './MoreMenu.tsx';
 import { RowDrawer } from './RowDrawer.tsx';
 import { save } from './save.ts';
 import { Conditions, PointsField } from './Settings.tsx';
-import { budgetRows, budgetState, currentPlan, goalTriggers, guideTargets } from './state.ts';
+import {
+  budgetPoints,
+  budgetRows,
+  budgetState,
+  currentPlan,
+  goalEvolutions,
+  goalTriggers,
+  guideTargets,
+} from './state.ts';
 import { Basis, Summary } from './Summary.tsx';
+import { useTrainingSync } from './sync.ts';
+import { SyncStatus } from './SyncStatus.tsx';
 import { headline, needsCheck, pickRows } from './view.ts';
 import './skill-budget.css';
 
@@ -102,12 +112,14 @@ function ResetDialog({
       }
     >
       <p>{m.resetConfirm}</p>
+      {budgetState.value.value.link && <p class="uma-muted">{m.resetLinked}</p>}
     </Dialog>
   );
 }
 
 export default function SkillBudgetPage(_: FeaturePageProps) {
   const { data, error, retry } = useLoad(loadPage);
+  useTrainingSync();
   const importOpen = useSignal(false);
   const resetOpen = useSignal(false);
   const selected = useSignal<string | null>(null);
@@ -143,12 +155,17 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       </div>
     );
 
-  const picks = pickRows(plan, guideTargets.value?.prioritizedSkillIds, goalTriggers.value);
+  const picks = pickRows(
+    plan,
+    guideTargets.value?.prioritizedSkillIds,
+    goalTriggers.value,
+    goalEvolutions.value,
+  );
   const selRow = rows.find((r) => r.key === selected.value) ?? null;
   const selCandidate = plan?.candidates.find((c) => c.key === selected.value) ?? null;
 
   const toCheck = plan?.candidates.filter(needsCheck) ?? [];
-  const head = headline(plan, budgetState.value.value.points, {
+  const head = headline(plan, budgetPoints.value, {
     rows: rows.length,
     working: goalProfileStatus.value === 'loading',
   });
@@ -174,6 +191,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
           <MoreMenu data={data} onReset={() => (resetOpen.value = true)} />
         </div>
       </div>
+      <SyncStatus />
       {main && (
         <div class="spb-main">
           <Button
@@ -218,6 +236,7 @@ export default function SkillBudgetPage(_: FeaturePageProps) {
       <RowDrawer
         row={selRow}
         candidate={selCandidate}
+        skip={(selected.value && plan?.skips[selected.value]) || null}
         data={data}
         skillOptions={skillOptions}
         onClose={() => (selected.value = null)}

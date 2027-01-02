@@ -4,14 +4,17 @@ import {
   type BudgetPlan,
   type Candidate,
   type ExcludeReason,
+  type OptimizeSuccess,
   type PickReason,
+  type SkipReason,
 } from '@uma/domain/budget';
 import type { IconName } from '@uma/schema';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BadgeTone } from '@uma/ui';
 import { m } from './messages.ts';
 import type { RunnerTrigger } from './model.ts';
-import type { StoredRow } from './store.ts';
+import type { BudgetState, StoredRow } from './store.ts';
+import type { PointsInfo, PointsState } from './sync-model.ts';
 
 export const GRADE_TONE: Record<SkillGrade, BadgeTone> = {
   required: 'accent',
@@ -28,12 +31,39 @@ export const WHY_TONE: Record<PickReason, BadgeTone> = {
   value: 'neutral',
 };
 
+/** 상태 배지: 색 말고 아이콘으로도 가른다 */
+interface BadgeLook {
+  tone: BadgeTone;
+  icon: IconName;
+}
+export const POINTS_LOOK: Record<PointsState, BadgeLook> = {
+  unlinked: { tone: 'neutral', icon: 'info' },
+  pending: { tone: 'neutral', icon: 'activity' },
+  stale: { tone: 'warn', icon: 'redo' },
+  confirmed: { tone: 'ok', icon: 'check' },
+  manual: { tone: 'neutral', icon: 'sliders' },
+};
+export const CANDIDATES_LOOK: Record<
+  NonNullable<BudgetState['link']>['candidatesState'],
+  BadgeLook
+> = {
+  unread: { tone: 'neutral', icon: 'activity' },
+  partial: { tone: 'warn', icon: 'warning' },
+  ready: { tone: 'ok', icon: 'check' },
+};
+
+/** 화면에 보일 추천: 우선 구매를 다 살 수 없으면 대안 */
+export const shownResult = (plan: BudgetPlan | null): OptimizeSuccess<Candidate> | null =>
+  plan?.result.ok ? plan.result : (plan?.relaxed?.result ?? null);
+
 export interface PickRow {
   key: string;
   candidate: Candidate;
   why: PickReason;
   /** 목표 주자의 고유·진화 발동에 필요해서 우선 구매인 스킬 */
   trigger: RunnerTrigger | null;
+  /** 진화하려면 먼저 배워야 해서 우선 구매인 스킬 */
+  evolution: boolean;
 }
 
 /**
@@ -43,9 +73,10 @@ export function pickRows(
   plan: BudgetPlan | null,
   priority: readonly string[] = [],
   triggers: ReadonlyMap<string, RunnerTrigger> = new Map(),
+  evolutions: Pick<ReadonlyMap<string, string>, 'has'> = new Map(),
 ): PickRow[] {
-  if (!plan?.result.ok) return [];
-  const r = plan.result;
+  const r = shownResult(plan);
+  if (!r) return [];
   const order: Record<PickReason, number> = {
     required: 0,
     recovery: 1,
@@ -59,7 +90,8 @@ export function pickRows(
     .map((c) => {
       const why = r.why[c.key]!;
       const trigger = why === 'required' ? (triggers.get(c.id) ?? null) : null;
-      return { key: c.key, candidate: c, why, trigger };
+      const evolution = why === 'required' && !trigger && evolutions.has(c.id);
+      return { key: c.key, candidate: c, why, trigger, evolution };
     })
     .sort(
       (a, b) =>
@@ -74,15 +106,18 @@ export interface CandidateRow {
   /** 습득 행은 후보가 없다 */
   candidate: Candidate | null;
   picked: boolean;
+  /** 계산했지만 고르지 않은 까닭 */
+  skip: SkipReason | null;
 }
 
 export function candidateRows(rows: readonly StoredRow[], plan: BudgetPlan | null): CandidateRow[] {
   const byKey = new Map(plan?.candidates.map((c) => [c.key, c]) ?? []);
-  const picked = new Set(plan?.result.ok ? plan.result.items.map((c) => c.key) : []);
+  const picked = new Set(shownResult(plan)?.items.map((c) => c.key) ?? []);
   return rows.map((row) => ({
     row,
     candidate: byKey.get(row.key) ?? null,
     picked: picked.has(row.key),
+    skip: plan?.skips[row.key] ?? null,
   }));
 }
 
@@ -155,26 +190,37 @@ export const needsCheck = (c: Pick<Candidate, 'reason'>): boolean =>
  */
 export function headline(
   plan: BudgetPlan | null,
-  points: number,
+  { points, state }: PointsInfo,
   { rows, working }: { rows: number; working: boolean },
 ): { title: string; note?: string } {
   if (rows === 0) return { title: m.headline.empty };
   if (!plan || working) return { title: m.headline.working };
-  const r = plan.result;
-  if (!r.ok)
+  const buy = (r: OptimizeSuccess<Candidate>) => ({
+    title: m.headline.buy(r.cost + r.remaining, r.items.length),
+    note: m.headline.spend(r.cost, r.remaining),
+  });
+  const { result, relaxed } = plan;
+  if (!result.ok) {
+    const e = result.error;
+    if (e.code === 'points-unknown') {
+      if (plan.candidates.some(needsCheck)) return { title: m.headline.check };
+      const title = state === 'pending' ? m.headline.pending : m.headline.points;
+      return { title, ...(e.required ? { note: m.headline.need(e.required) } : {}) };
+    }
+    if (e.code !== 'required-over') return { title: m.headline.fix };
+    const items = relaxed?.result.items ?? [];
+    if (relaxed?.kind === 'soft' && items.length) return buy(relaxed.result);
     return {
-      title: r.error.code === 'required-over' ? m.headline.over(r.error.short) : m.headline.fix,
+      title: m.headline.over(e.short),
+      ...(items.length ? { note: m.headline.partial(items.length, relaxed!.result.cost) } : {}),
     };
-  if (r.items.length)
-    return {
-      title: m.headline.buy(points, r.items.length),
-      note: m.headline.spend(r.cost, r.remaining),
-    };
+  }
+  if (result.items.length) return buy(result);
   if (plan.candidates.some(needsCheck)) return { title: m.headline.check };
-  if (points === 0) return { title: m.headline.points };
+  const have = points ?? 0;
   // 살 만한데 Pt가 모자란 스킬 가운데 가장 싼 것
   const short = plan.candidates
-    .filter((c) => c.reason == null && (c.value ?? 0) > 0 && c.cost != null && c.cost > points)
-    .map((c) => c.cost! - points);
+    .filter((c) => c.reason == null && (c.value ?? 0) > 0 && c.cost != null && c.cost > have)
+    .map((c) => c.cost! - have);
   return { title: short.length ? m.headline.more(Math.min(...short)) : m.headline.none };
 }

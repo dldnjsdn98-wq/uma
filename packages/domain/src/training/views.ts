@@ -200,14 +200,14 @@ export function hintRows(
   });
 }
 
-/** 구입장으로 보낼 힌트(skillBudget.importCandidates payload의 hints). 배운 스킬은 뺀다 */
+/** 구입장으로 보낼 힌트(skillBudget.importCandidates payload의 hints). 배운 스킬과 확인하지 않은 힌트는 뺀다(B19) */
 export function hintsForBudget(
   state: TrainingState,
   tiers?: BudgetSkills | null,
 ): { skillId: string; hintLv: number }[] {
   const learned = learnedSkills(state, tiers);
   return Object.values(state.hints)
-    .filter((h) => h.hintLv > 0 && !learned.has(h.skillId))
+    .filter((h) => h.hintLv > 0 && !h.uncertain && !learned.has(h.skillId))
     .map((h) => ({ skillId: h.skillId, hintLv: h.hintLv }));
 }
 

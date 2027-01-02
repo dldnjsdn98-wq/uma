@@ -18,6 +18,47 @@ export type MediaId = string;
 /** 화면 이동용 경로(해시 라우트). 예: '/factors' */
 export type RoutePath = string;
 
+/** 구입장이 읽는 육성의 Pt·스킬(B19). 값만 있고 화면·사진은 없다 */
+export interface TrainingBudgetSnapshot {
+  version: 1;
+  /** 열어 둔 육성 기록. null = 없음(아직 여는 중이면 ptState가 'pending') */
+  activeId: string | null;
+  /** 연 기록이 바뀔 때마다 커진다. 앱을 다시 켜면 처음부터 센다 */
+  generation: number;
+  /** 내용이 바뀔 때마다 커진다. 받는 쪽은 generation → revision 순서로 견줘 늦게 온 앞의 답을 버린다 */
+  revision: number;
+  /** 마지막으로 안 턴. 시기를 모르면 null */
+  turn: number | null;
+  /** 그 턴의 화면을 마지막으로 읽은 시각(ms) */
+  observedAt: number | null;
+  /**
+   * 스킬 Pt를 얼마나 믿을 수 있는지.
+   * - unlinked: 열어 둔 육성이 없음  - pending: 아직 읽지 못함
+   * - stale: 앞 턴의 값이거나, 스킬을 배운 뒤 다시 읽지 못했거나, 끝낸 육성의 값임
+   * - confirmed: 이 턴에 읽음(0이면 정말 0 Pt)
+   */
+  ptState: 'unlinked' | 'pending' | 'stale' | 'confirmed';
+  /** unlinked·pending이면 null */
+  points: number | null;
+  /**
+   * 살 수 있는 스킬을 얼마나 읽었는지.
+   * - unread: 읽은 것이 없음  - partial: 스킬 화면을 아직 못 봤거나 확인할 힌트가 남음
+   * - ready: 스킬 화면에서 읽었고 확인할 것이 없음(목록을 끝까지 내려 봤는지는 모른다)
+   */
+  candidatesState: 'unread' | 'partial' | 'ready';
+  /** 확인한 힌트와 스킬 화면에서 본 살 수 있는 스킬(Lv0 포함). 확인하지 않은 힌트와 배운 스킬은 없다 */
+  hints: {
+    skillId: string;
+    hintLv: number;
+    /** 이 힌트 Lv로 스킬 화면에 보인 필요 Pt(하위 단계 포함). 모르면 null */
+    screenCost: number | null;
+  }[];
+  /** 배운 스킬 모두(하위 단계와 진화 전 스킬까지) */
+  owned: string[];
+  /** 스킬 화면의 비용으로 안 상태 할인(%). 근거가 없으면 null */
+  discount: number | null;
+}
+
 /** 형식은 docs/06-모듈-API.md 4장을 따른다. `unknown`은 소유 작업이 확정할 자리. */
 export type IntentMap = {
   /**
@@ -179,10 +220,11 @@ export type IntentMap = {
   /**
    * 힌트 → 구입 후보. 받는 쪽: skill-budget — T13, 보내는 쪽: training(T15)
    * - `hints`: 스킬별 누적 힌트 레벨(0~5). T01b 이벤트 데이터 보상의 "힌트 LV+n"을 그 스킬에 대해 합한 값과 같은 뜻이다
-   *   (구입 화면의 힌트 Lv). 이미 있는 후보는 큰 값으로 올린다. 사진과 달리 확인된 행으로 들어간다
+   *   (구입 화면의 힌트 Lv). 육성에서 들어온 후보는 새 값으로 바꾸고(내려가기도 한다), 직접 고친 후보는 그대로 둔다.
+   *   사진과 달리 확인된 행으로 들어가므로 보내는 쪽은 확인한 힌트만 보낸다
    * - `owned`: 이미 습득한 스킬(후보에서 빠지고, 상위 단계 비용에서 하위 비용이 빠진다)
    * - `points`: 현재 스킬 Pt(HUD) → 보유 Pt
-   * - `mode`: 'merge'(기본) | 'replace'(새 육성: 기존 후보를 비우고 넣는다)
+   * - `mode`: 'merge'(기본) | 'replace'(새 육성: 기존 후보를 비우고 넣는다. `points`가 없으면 보유 Pt도 모르는 것으로 비운다)
    * - `open`: 기본 true(#/skill-budget로 이동). false면 화면 이동 없이 반영하고
    *   추천은 `@uma/feature-skill-budget/selectors`의 `budgetPlan`으로 읽는다
    * 결과 `unknown`은 스킬 데이터에 없거나 구입할 수 없는(비용 없음) id(무시됨)
@@ -226,6 +268,11 @@ export type IntentMap = {
    *   모르는 이름이거나 그사이 제안이 사라졌으면 아무 일도 하지 않는다. 결과는 오버레이 내용으로 간다.
    */
   'training.overlayAction': { payload: { type: string }; result: void };
+  /**
+   * 열어 둔 육성의 스킬 Pt·받은 힌트·배운 스킬을 읽는다(B19, 읽기 전용). 받는 쪽: training — T15. 보내는 쪽: skill-budget(T13).
+   * training이 구입장의 selector를 쓰고 있어 구입장은 training을 import하지 않고 이 intent로만 읽는다. 상태를 바꾸지 않는다.
+   */
+  'training.getBudgetSnapshot': { payload: Record<string, never>; result: TrainingBudgetSnapshot };
   /**
    * 육성 도우미로 가서 게임 화면 연결을 시작한다(T19b). 받는 쪽: training — T15. 보내는 쪽: 안드로이드의 빠른 설정 타일·바로 가기(T19).
    * [게임 화면 연결] 단추와 같은 함수다: 화면 공유 허락은 시스템이 묻고, 이미 연결했거나 연결하는 중이면 아무 일도 하지 않는다.

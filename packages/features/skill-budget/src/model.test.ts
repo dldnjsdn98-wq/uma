@@ -11,6 +11,7 @@ import {
   type SkillInfo,
 } from './model.ts';
 import { budgetStore, type BudgetState } from './store.ts';
+import type { PointsState } from './sync-model.ts';
 import { headline } from './view.ts';
 
 const S: Record<string, SkillInfo> = {
@@ -312,8 +313,12 @@ describe('제목(headline)', () => {
     cost,
     remaining,
   });
-  const say = (p: BudgetPlan | null, points: number, o = { rows: 1, working: false }) =>
-    headline(p, points, o);
+  const say = (
+    p: BudgetPlan | null,
+    points: number | null,
+    o = { rows: 1, working: false },
+    state: PointsState = 'manual',
+  ) => headline(p, { points, state }, o);
 
   it('살 것이 있으면 무엇을 얼마에 사는지 말한다', () => {
     expect(say(plan(ok(3, 1160, 40)), 1200)).toEqual({
@@ -330,7 +335,35 @@ describe('제목(headline)', () => {
     expect(say(plan(ok(2)), 500, { rows: 1, working: true }).title).toBe('살 스킬을 고르고 있어요');
     const unread = [candidate({ reason: 'unreviewed' }), candidate({})];
     expect(say(plan(ok(0), unread), 100).title).toBe('읽은 스킬을 확인하면\n살 스킬을 골라 드려요');
-    expect(say(plan(ok(0)), 0).title).toBe('보유 Pt를 적으면\n살 스킬을 골라 드려요');
+  });
+
+  it('Pt를 모르는 것과 정말 0 Pt인 것을 다르게 말한다(B19)', () => {
+    const unknown = (required: number) =>
+      plan({ ok: false, error: { code: 'points-unknown', required } });
+    expect(say(unknown(0), null)).toEqual({ title: '보유 Pt를 적으면\n살 스킬을 골라 드려요' });
+    expect(say(unknown(240), null, undefined, 'pending')).toEqual({
+      title: '게임에서 스킬 Pt를 읽으면\n살 스킬을 골라 드려요',
+      note: '우선 구매에만 240 Pt가 필요해요',
+    });
+    expect(say(plan(ok(0)), 0, undefined, 'confirmed').title).toBe(
+      '160 Pt를 더 모으면\n첫 스킬을 살 수 있어요',
+    );
+  });
+
+  it('우선 구매가 넘치면 대안을 말한다: 기본 우선만 풀면 살 것을, 그래도 모자라면 모자란 Pt를', () => {
+    const over = (relaxed: object) => ({
+      ...plan({ ok: false, error: { code: 'required-over', short: 140 } }),
+      relaxed,
+    });
+    const result = ok(2, 90, 10);
+    expect(say(over({ kind: 'soft', result }) as unknown as BudgetPlan, 100)).toEqual({
+      title: '100 Pt로 스킬 2개를 사면 돼요',
+      note: '90 Pt를 쓰고 10 Pt가 남아요',
+    });
+    expect(say(over({ kind: 'partial', result }) as unknown as BudgetPlan, 100)).toEqual({
+      title: '우선 구매 스킬을 다 사려면\n140 Pt가 더 필요해요',
+      note: '지금은 그 가운데 2개를 90 Pt로 살 수 있어요',
+    });
   });
 
   it('Pt가 모자라면 가장 가까운 스킬까지, 살 만한 것이 없으면 없다고 말한다', () => {

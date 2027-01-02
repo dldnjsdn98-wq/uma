@@ -758,14 +758,15 @@ export const setTurn = (turn: number, stats: (number | null)[], skillPt?: number
 export const canSendBudget = () => intents.has('skillBudget.importCandidates');
 
 /**
- * 힌트 → 스킬 구입장 후보(T13). 지금 스킬 Pt도 함께 보낸다. 보낸 개수.
+ * 힌트 → 스킬 구입장 후보(T13). 지금 스킬 Pt도 함께 보낸다(힌트가 없어도 Pt를 알면 보낸다). 보낸 개수.
  * open=false(육성 중): 화면 이동 없이 추천만 갱신(budgetPlan으로 읽음), open=true: 구입장을 연다.
  */
 export async function sendToBudget(open: boolean): Promise<number> {
   const hints = hintsForBudget(state.value, tiers.value);
   const owned = learnedForBudget(state.value, tiers.value);
-  if (!(hints.length || owned.length) || !canSendBudget()) return 0;
-  const pt = latestRead(state.value)?.skillPt;
+  // 스킬을 배운 뒤 다시 읽지 못했으면 지금 Pt를 모른다(D483)
+  const pt = ptSpent.value ? null : latestRead(state.value)?.skillPt;
+  if (!(hints.length || owned.length || pt != null) || !canSendBudget()) return 0;
   await intents.send('skillBudget.importCandidates', {
     hints,
     // 앞서 보낸 뒤에 배운 스킬이 구입장에 남지 않게 한다(D180)

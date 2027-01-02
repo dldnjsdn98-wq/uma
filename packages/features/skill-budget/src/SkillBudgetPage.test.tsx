@@ -9,8 +9,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as DataNs from '@uma/data';
 import type { Platform } from '@uma/platform';
-import { initRuntime } from '@uma/runtime';
-import type { FeaturePageProps } from '@uma/schema';
+import { initRuntime, intents } from '@uma/runtime';
+import type { FeaturePageProps, TrainingBudgetSnapshot } from '@uma/schema';
 import type { GoalProfile, SkillValuation } from '@uma/schema/goal';
 import { createMemoryBackend, createStorage } from '@uma/storage';
 import * as ui from '@uma/ui';
@@ -187,6 +187,11 @@ const setState = (patch: Partial<(typeof S.budgetState.value)['value']>) =>
     discount: 0,
     balance: true,
     rows: ROWS,
+    pointsLocked: undefined,
+    discountByUser: undefined,
+    link: undefined,
+    removed: undefined,
+    plans: undefined,
     ...patch,
   }));
 const pick = async (name: string) => {
@@ -303,7 +308,7 @@ describe('스킬 구입 화면', () => {
     await setState({ points: 100 });
     await ready();
     expect(screen.getByRole('alert').textContent).toBe(
-      m.error({ code: 'required-over', required: 240, points: 100, short: 140 }),
+      m.error({ code: 'required-over', required: 240, points: 100, short: 140, unsure: false }),
     );
     expect(screen.queryByTestId('spb-balance')).toBeNull();
   });
@@ -365,7 +370,7 @@ describe('스킬 구입 화면', () => {
     expect(conditions.textContent).toContain('할인 수완가 10%, 균형 끔');
   });
 
-  it('보유 Pt를 비우면 0으로 계산하고, 비운 동안은 빈 칸·벗어나면 0(D140)', async () => {
+  it('보유 Pt를 비우면 모르는 것으로 두고, 비운 동안에도 벗어나도 0을 채우지 않는다(D140, B19)', async () => {
     await setState({ points: 1000, rows: [ROWS[0]!, ROWS[1]!] });
     await ready();
     const points = screen.getByRole('textbox', { name: m.settings.points }) as HTMLInputElement;
@@ -381,7 +386,12 @@ describe('스킬 구입 화면', () => {
     fireEvent.input(points, { target: { value: '' } });
     await waitFor(() => expect(S.budgetState.value.value.points).toBe(0));
     fireEvent.focusOut(points);
-    await waitFor(() => expect(points.value).toBe('0'));
+    expect(points.value).toBe('');
+    // 0을 적으면 정말 0 Pt다
+    fireEvent.input(points, { target: { value: '0' } });
+    await waitFor(() => expect(title()).toBe(m.headline.more(153).replace('\n', ' ')));
+    fireEvent.focusOut(points);
+    expect(points.value).toBe('0');
   });
 
   it('전체 후보: 제외 목록과 표(효율 큰 순)', async () => {
@@ -550,7 +560,7 @@ describe('후보 상세', () => {
     expect(within(d).getByText(m.classes.normal)).toBeTruthy();
     expect(within(d).getByText(m.reasons.unsuitable)).toBeTruthy();
     expect(within(d).getByText('계산 90 Pt')).toBeTruthy();
-    expect(within(d).getByText('사진 80 Pt')).toBeTruthy();
+    expect(within(d).getByText('화면 80 Pt')).toBeTruthy();
     expect(within(d).getByText(m.cost.mismatch)).toBeTruthy();
     fireEvent.click(within(d).getByRole('button', { name: m.detail.raw }));
     expect(within(d).getByText('비 오는 날 80')).toBeTruthy();
@@ -604,5 +614,160 @@ describe('후보 상세', () => {
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(m.detail.removed));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(stored('페이스 업')).toBeUndefined();
+  });
+});
+
+describe('육성 연동(B19)', () => {
+  const snap = (o: Partial<TrainingBudgetSnapshot> = {}): TrainingBudgetSnapshot => ({
+    version: 1,
+    activeId: 'run-1',
+    generation: 1,
+    revision: 1,
+    turn: 31,
+    observedAt: Date.UTC(2027, 0, 2, 12, 5),
+    ptState: 'confirmed',
+    points: 500,
+    candidatesState: 'ready',
+    hints: [
+      { skillId: '101', hintLv: 1, screenCost: null },
+      { skillId: '102', hintLv: 0, screenCost: 160 },
+    ],
+    owned: [],
+    discount: null,
+    ...o,
+  });
+  let answer: () => Promise<TrainingBudgetSnapshot>;
+  let off = () => {};
+  let revision = 100;
+  /** 시험마다 더 새 답이어야 버려지지 않는다 */
+  const say = (o: Partial<TrainingBudgetSnapshot> = {}) => {
+    const s = snap({ revision: ++revision, ...o });
+    answer = async () => s;
+  };
+  const back = () => fireEvent(window, new Event('focus'));
+  const status = () => screen.getByTestId('spb-sync');
+  const points = () => screen.getByRole('textbox', { name: m.settings.points }) as HTMLInputElement;
+  beforeEach(async () => {
+    off = intents.register('training', { 'training.getBudgetSnapshot': () => answer() });
+    await setState({ points: 0, rows: [] });
+  });
+  afterEach(() => off());
+
+  it('열면 지금 Pt와 받은 힌트가 들어오고, 어느 값인지 적는다', async () => {
+    say();
+    await ready();
+    await waitFor(() => expect(title()).toBe('500 Pt로 스킬 2개를 사면 돼요'));
+    await waitFor(() => expect(points().value).toBe('500'));
+    expect(within(status()).getByText(m.sync.points.confirmed)).toBeTruthy();
+    expect(within(status()).getByText(m.sync.candidates.ready)).toBeTruthy();
+    expect(status().textContent).toContain('31턴');
+  });
+
+  it('미연동 · 아직 못 읽음 · 정말 0 Pt · 늦은 값이 모두 다르게 보인다', async () => {
+    say({
+      activeId: null,
+      ptState: 'unlinked',
+      points: null,
+      hints: [],
+      candidatesState: 'unread',
+    });
+    await ready();
+    expect(within(status()).getByText(m.sync.points.unlinked)).toBeTruthy();
+    expect(points().value).toBe('');
+
+    say({ ptState: 'pending', points: null, candidatesState: 'partial' });
+    back();
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.pending)).toBeTruthy());
+    expect(within(status()).getByText(m.sync.candidates.partial)).toBeTruthy();
+    expect(title()).toBe(m.headline.pending.replace('\n', ' '));
+    expect(points().value).toBe('');
+
+    say({ points: 0 });
+    back();
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.confirmed)).toBeTruthy());
+    await waitFor(() => expect(points().value).toBe('0'));
+    expect(title()).toBe(m.headline.more(153).replace('\n', ' '));
+
+    say({ ptState: 'stale', points: 305 });
+    back();
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.stale)).toBeTruthy());
+    await waitFor(() => expect(points().value).toBe('305'));
+  });
+
+  it('직접 적은 Pt는 육성이 바꾸지 않고, 육성 값으로 되돌릴 수 있다', async () => {
+    say();
+    await ready();
+    await waitFor(() => expect(points().value).toBe('500'));
+    fireEvent.input(points(), { target: { value: '900' } });
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.manual)).toBeTruthy());
+    say({ points: 620 });
+    back();
+    const use = await screen.findByRole('button', { name: m.sync.useLinked(620) });
+    expect(points().value).toBe('900');
+    fireEvent.click(use);
+    await waitFor(() => expect(points().value).toBe('620'));
+    expect(within(status()).getByText(m.sync.points.confirmed)).toBeTruthy();
+  });
+
+  it('늦게 온 앞의 답은 버린다', async () => {
+    say();
+    await ready();
+    await waitFor(() => expect(points().value).toBe('500'));
+    let late!: (s: TrainingBudgetSnapshot) => void;
+    const old = snap({ revision: ++revision, points: 111 });
+    answer = () => new Promise((r) => (late = r));
+    back();
+    await waitFor(() => expect(late).toBeTypeOf('function'));
+    say({ activeId: 'run-2', generation: 2, points: 222, hints: [] });
+    back();
+    await waitFor(() => expect(points().value).toBe('222'));
+    late(old);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(points().value).toBe('222');
+    expect(S.budgetState.value.value.link?.activeId).toBe('run-2');
+  });
+
+  it('앱을 가렸다 돌아오면 다시 읽기 전까지는 늦은 값이다', async () => {
+    say({ generation: 3 });
+    await ready();
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.confirmed)).toBeTruthy());
+    const see = (v: string) => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(v as DocumentVisibilityState);
+      fireEvent(document, new Event('visibilitychange'));
+    };
+    see('hidden');
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.stale)).toBeTruthy());
+    say({ generation: 3, points: 40 });
+    see('visible');
+    await waitFor(() => expect(points().value).toBe('40'));
+    expect(within(status()).getByText(m.sync.points.confirmed)).toBeTruthy();
+  });
+
+  it('육성을 못 읽으면 가진 값을 늦은 값으로 둔다', async () => {
+    say({ generation: 4 });
+    await ready();
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.confirmed)).toBeTruthy());
+    answer = () => Promise.reject(new Error('끊김'));
+    back();
+    await waitFor(() => expect(within(status()).getByText(m.sync.points.stale)).toBeTruthy());
+    expect(points().value).toBe('500');
+  });
+
+  it('고친 힌트 Lv은 잠기고, 지운 후보는 다시 들어오지 않는다', async () => {
+    say({ generation: 5 });
+    await ready();
+    await waitFor(() => expect(S.budgetState.value.value.rows).toHaveLength(2));
+    const d = openRow('코너 회복');
+    fireEvent.change(within(d).getByRole('combobox', { name: m.detail.hintLv }), {
+      target: { value: '4' },
+    });
+    await waitFor(() => expect(stored('코너 회복').locked).toEqual(['hintLv']));
+    fireEvent.click(screen.getByText('직선 가속', { selector: '.spb-name' }));
+    fireEvent.click(await screen.findByRole('button', { name: m.detail.remove }));
+    await waitFor(() => expect(S.budgetState.value.value.rows).toHaveLength(1));
+    say({ generation: 5, points: 480 });
+    back();
+    await waitFor(() => expect(points().value).toBe('480'));
+    expect(S.budgetState.value.value.rows).toMatchObject([{ skillId: '101', hintLv: 4 }]);
   });
 });

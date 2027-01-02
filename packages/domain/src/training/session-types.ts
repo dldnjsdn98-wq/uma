@@ -313,8 +313,19 @@ export interface TrainingState {
   aptitudes: AptitudeEdits;
   /** 육성 목적. 사용자가 정하지 않았으면 null */
   purpose: TrainingPurpose | null;
+  /** 스킬 id → 스킬 획득 화면의 줄. 읽은 것이 없으면 없음. 힌트 표와 달리 Lv0도 들어 있다 */
+  shown?: Record<string, ShownSkill>;
   /** 이 기록에서 첫 턴을 읽기 전에 시작 화면을 보았음(`joinedAt`) */
   startSeen?: true;
+}
+
+/** 스킬 획득 화면에서 확실히 읽은, 아직 배우지 않은 줄(B19) */
+export interface ShownSkill {
+  /** 화면의 힌트 Lv. 0 = 힌트 없이 살 수 있음 */
+  hintLv: number;
+  /** 화면의 필요 Pt(하위 단계 포함). 못 읽었으면 null */
+  cost: number | null;
+  at: number;
 }
 
 export interface AcquiredState {

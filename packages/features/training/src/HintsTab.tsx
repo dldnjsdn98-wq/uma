@@ -215,15 +215,21 @@ function BudgetPlanPanel() {
     <Panel>
       <div class="training-bar">
         <strong>{m.hints.planTitle}</strong>
-        <span class="uma-muted">{m.hints.planPoints(plan.cost, plan.remaining)}</span>
-        {!plan.balanceMet && (
+        {plan.remaining != null && (
+          <span class="uma-muted">{m.hints.planPoints(plan.cost, plan.remaining)}</span>
+        )}
+        {plan.balanceMet === false && (
           <Badge tone="warn" icon="warning">
             {m.hints.planBalance}
           </Badge>
         )}
         {plan.error && (
           <Badge tone="warn" icon="warning">
-            {m.hints.planError}
+            {plan.relaxed
+              ? m.hints.planRelaxed
+              : plan.points == null
+                ? m.hints.planNoPoints
+                : m.hints.planError}
           </Badge>
         )}
       </div>

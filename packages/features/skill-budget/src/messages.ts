@@ -6,17 +6,24 @@ import type {
   BalanceStatus,
   CostStatus,
   ExcludeReason,
-  OptimizeError,
   PickReason,
+  PlanError,
+  SkipReason,
 } from '@uma/domain/budget';
 import type { SkillGrade } from '@uma/schema/goal';
 import type { BackupError, RunnerTrigger } from './model.ts';
+import type { BudgetState } from './store.ts';
+import type { PointsState } from './sync-model.ts';
 
 const pt = (n: number) => `${n.toLocaleString('ko-KR')} Pt`;
 
 /** '고유', '진화', '고유와 진화' */
 const triggerNames = (t: RunnerTrigger) =>
   t.kinds.map((k) => (k === 'unique' ? '고유' : '진화')).join('와 ');
+
+/** 이름이 많으면 앞의 셋만 */
+const some = (names: readonly string[]) =>
+  names.length > 3 ? `${names.slice(0, 3).join(', ')} 외 ${names.length - 3}개` : names.join(', ');
 
 export const m = {
   title: '스킬 구입',
@@ -32,10 +39,32 @@ export const m = {
       left > 0 ? `${pt(cost)}를 쓰고 ${pt(left)}가 남아요` : `${pt(cost)}를 모두 써요`,
     check: '읽은 스킬을 확인하면\n살 스킬을 골라 드려요',
     points: '보유 Pt를 적으면\n살 스킬을 골라 드려요',
+    pending: '게임에서 스킬 Pt를 읽으면\n살 스킬을 골라 드려요',
+    need: (required: number) => `우선 구매에만 ${pt(required)}가 필요해요`,
+    partial: (n: number, cost: number) => `지금은 그 가운데 ${n}개를 ${pt(cost)}로 살 수 있어요`,
     more: (short: number) => `${pt(short)}를 더 모으면\n첫 스킬을 살 수 있어요`,
     none: '지금은 살 스킬이 없어요',
     over: (short: number) => `우선 구매 스킬을 다 사려면\n${pt(short)}가 더 필요해요`,
     fix: '우선 구매 스킬을\n먼저 고쳐 주세요',
+  },
+  /** 보유 Pt와 후보가 육성의 어느 값인지(B19) */
+  sync: {
+    label: '육성 연동',
+    points: {
+      unlinked: '육성 미연동',
+      pending: 'Pt 아직 못 읽음',
+      stale: 'Pt 갱신 전 값',
+      confirmed: 'Pt 연동됨',
+      manual: 'Pt 직접 입력',
+    } satisfies Record<PointsState, string>,
+    candidates: {
+      unread: '후보 못 읽음',
+      partial: '후보 일부만 읽음',
+      ready: '후보 연동됨',
+    } satisfies Record<NonNullable<BudgetState['link']>['candidatesState'], string>,
+    at: (turn: number | null, at: Date) =>
+      `${turn == null ? '' : `${turn}턴, `}${at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}에 읽음`,
+    useLinked: (points: number) => `육성 값 ${pt(points)} 쓰기`,
   },
   /** 확인할 스킬을 차례로 연다 */
   check: (n: number) => `스킬 ${n}개 확인하기`,
@@ -83,6 +112,8 @@ export const m = {
     why: (t: RunnerTrigger) => `우선 구매: ${triggerNames(t)} 발동`,
     detail: (t: RunnerTrigger) =>
       `육성할 우마무스메의 ${triggerNames(t)} 스킬이 발동하려면 필요해요`,
+    evolution: '우선 구매: 진화',
+    evolutionDetail: (name: string) => `이 스킬을 배워야 '${name}' 진화를 쓸 수 있어요`,
   },
   balance: {
     /** 충족: 짧은 배지. 실제값/필요값을 함께 적는다(폰에서는 title을 볼 수 없다) */
@@ -101,18 +132,41 @@ export const m = {
     },
   },
 
-  error: (e: OptimizeError): string => {
+  error: (e: PlanError): string => {
     switch (e.code) {
       case 'invalid-points':
         return '보유 Pt는 0~20,000 사이 정수로 입력해 주세요';
       case 'required-invalid':
         return `우선 구매 스킬 '${e.name}'을 계산할 수 없어요(${m.reasonText(e.reason as ExcludeReason)}). 우선 구매를 풀거나 고쳐 주세요`;
       case 'required-over':
-        return `우선 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요`;
+        return `우선 구매 ${pt(e.required)}, 보유 ${pt(e.points)}. ${pt(e.short)} 부족해요${e.unsure ? '. 하위 스킬의 힌트를 확인하면 줄어들 수 있어요' : ''}`;
+      case 'points-unknown':
+        return '보유 Pt를 아직 몰라요';
       case 'required-same-family':
-        return '같은 계열은 최종 단계 하나만 우선 구매로 정해 주세요';
+        return '함께 살 수 없는 스킬이 우선 구매로 정해져 있어요. 하나만 남겨 주세요';
       case 'infeasible':
         return '우선 구매 스킬의 총비용이 보유 Pt를 넘어요';
+    }
+  },
+  /** 금색·계승 기본 우선 구매까지는 살 수 없어 풀었다 */
+  relaxed: (short: number, names: readonly string[]) =>
+    `레어와 계승까지 다 사려면 ${pt(short)}가 더 필요해 일부를 뺐어요${names.length ? `: ${some(names)}` : ''}`,
+  /** 우선 구매 가운데 이번에 사지 못하는 것 */
+  dropped: (names: readonly string[]) => `이번에 못 사는 우선 구매: ${some(names)}`,
+  limited: '후보가 많아 우선 구매만 골랐어요. 사지 않을 후보를 지우면 모두 계산해요',
+  /** 추천에 넣지 않은 까닭 */
+  skip: (s: SkipReason, name: (id: string) => string): string => {
+    switch (s.code) {
+      case 'covered':
+        return `${name(s.by)}에 포함`;
+      case 'family':
+        return `${name(s.by)} 선택`;
+      case 'worthless':
+        return '지금보다 나아지지 않음';
+      case 'short':
+        return `${pt(s.short)} 부족`;
+      case 'outranked':
+        return '다른 조합이 나음';
     }
   },
   /** 자동 우선 구매인데 아직 계산할 수 없어 뺀 스킬(D191) */
@@ -128,6 +182,8 @@ export const m = {
     duplicate: '중복',
     'owned-family-unreviewed': '습득 확인 필요',
     owned: '습득함',
+    'owned-upper': '상위나 진화를 습득함',
+    excluded: '목표에서 제외함',
     'owned-unvalued': '습득 스킬 가치 없음',
   } satisfies Record<ExcludeReason, string>,
   reasonText: (r: ExcludeReason | string) => (m.reasons as Record<string, string>)[r] ?? String(r),
@@ -184,7 +240,8 @@ export const m = {
     costHelp:
       '비우면 힌트 Lv와 상태 할인으로 계산해요. 상위 단계는 아직 사지 않은 하위 단계 비용이 더해져요',
     expected: (n: number | null) => (n == null ? '계산 불가' : `계산 ${pt(n)}`),
-    screen: (n: number) => `사진 ${pt(n)}`,
+    screen: (n: number) => `화면 ${pt(n)}`,
+    unsure: (low: number) => `하위 힌트를 몰라요. 적으면 ${pt(low)}까지 줄어요`,
     reviewed: '확인함',
     required: '우선 구매',
     owned: '습득함',
@@ -229,6 +286,8 @@ export const m = {
   reset: '초기화',
   resetConfirm: '후보와 보유 Pt를 비울까요? 할인과 균형 설정은 그대로 둬요',
   resetDone: '후보와 보유 Pt를 비웠어요',
+  /** 이어진 육성이 있으면 읽은 값은 다시 들어온다 */
+  resetLinked: '육성에서 읽은 Pt와 후보는 다시 들어와요',
   paces: { escape: '대도주', '1': '도주', '2': '선행', '3': '선입', '4': '추입' } as Record<
     string,
     string

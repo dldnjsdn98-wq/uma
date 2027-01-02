@@ -4,15 +4,24 @@
 
 ## 공개
 
-| 이름                                  | 형태                                                                                                                 | 설명                                                                                                                                                                                                                                                         |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| intent `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[], owned?, points?, mode?: 'merge'\|'replace', open? } => { added, updated, unknown }` | 육성 도우미(T15) → 구입 후보. `hintLv`는 누적 힌트 레벨(이벤트 "힌트 LV+n"의 합, 0~5). 힌트 행은 확인된 행으로 들어가고 비용은 힌트 Lv·상태 할인으로 계산된다. `open: false`면 화면을 바꾸지 않는다                                                          |
-| `budgetPlan` (`./selectors`)          | `ReadonlySignal<BudgetPlanSummary \| null>`                                                                          | 현재 추천: `{ goalId, points, error, picks: { skillId, name, cost, why: 'required'\|'recovery'\|'acceleration'\|'guide'\|'value' }[], cost, remaining, balance, balanceMet, excluded }`. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러온다) |
+| 이름                                  | 형태                                                                                                                 | 설명                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| intent `skillBudget.importCandidates` | `{ hints: { skillId, hintLv }[], owned?, points?, mode?: 'merge'\|'replace', open? } => { added, updated, unknown }` | 육성 도우미(T15) → 구입 후보. `hintLv`는 누적 힌트 레벨(이벤트 "힌트 LV+n"의 합, 0~5). 힌트 행은 확인된 행으로 들어가고 비용은 힌트 Lv·상태 할인으로 계산된다. 육성에서 온 행은 내려간 Lv도 따르고, 직접 고친 칸은 둔다. `open: false`면 화면을 바꾸지 않는다                                                                                                         |
+| `budgetPlan` (`./selectors`)          | `ReadonlySignal<BudgetPlanSummary \| null>`                                                                          | 현재 추천: `{ goalId, points, pointsState, error, relaxed, picks: { skillId, name, cost, why: 'required'\|'recovery'\|'acceleration'\|'guide'\|'value' }[], cost, remaining, balance, balanceMet, excluded }`. Pt를 모르면 `points`가 null, `error`가 있으면 `remaining`·`balanceMet`이 null이다. 스킬 데이터를 아직 불러오지 않았으면 null(intent를 보내면 불러온다) |
 
 ## 저장
 
 - store `skill-budget.state`(v1): 보유 Pt, 상태 할인, 균형 규칙 사용, 후보 행(`requiredByUser`: 우선 구매를 직접 정했는지, 선택 항목). 사진은 저장하지 않는다.
+- B19에서 더한 칸은 모두 선택이라 버전은 v1 그대로다: 행의 `locked`(직접 고친 칸)·`synced`, `pointsLocked`, `link`(이어진 육성에서 마지막으로 받은 값), `removed`(직접 지운 후보), `plans`(다른 육성의 계획, 8개까지), `discountByUser`.
 - 백업: 앱 전체 백업 slice `skill-budget` + 화면의 JSON 백업(`인자공방-스킬구입장.json`, `kind: 'skill-budget-v1'`).
+
+## 육성 연동(B19)
+
+육성 도우미가 있는 앱에서는 화면을 열 때, 앱으로 돌아올 때, 보는 동안 2초마다 intent `training.getBudgetSnapshot`을 읽어 맞춘다(`sync.ts`, 반영 규칙은 `sync-model.ts`). training이 이 패키지의 selector를 쓰므로 training을 import하지 않는다.
+
+- 육성마다 계획을 따로 둔다. 연 육성이 바뀌면 앞 육성의 Pt·후보·잠금을 넣어 두고, 돌아오면 꺼낸다.
+- 직접 고친 칸만 잠근다. 나머지는 힌트 Lv이 내려가거나 습득이 풀린 것까지 따라간다. Pt가 줄어든 것만으로 샀다고 보지 않는다.
+- 보유 Pt는 미연동·아직 못 읽음·갱신 전 값·연동됨·직접 입력을 가른다. 모르는 Pt는 비워 두고, 0은 정말 0 Pt일 때만 보인다.
 
 ## 화면
 

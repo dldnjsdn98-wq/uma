@@ -1,6 +1,8 @@
 /**
  * 골든 대조(전 과정): 목표 = cm39(한신 잔디 2200m), 평가기 = 수집 마신차만, 균형 끔.
  * 새 파이프라인(buildGoalProfile → planBudget)이 legacy preparePurchases + optimizePurchases와 같은 추천을 내는지.
+ * 현행은 진화 전 스킬과 그 진화, 또는 두 진화 갈래를 함께 산다. 게임에서는 하나만 남으므로(B19) 그런 케이스(2개)는
+ * 한 갈래만 고르는지를 본다.
  * 조건 판정의 의도된 수정(자기 페널티 스킬 제외, conditions.test.ts 참고)으로 갈리는 스킬이 든 케이스(3개)는 건너뛴다.
  */
 import { describe, expect, it } from 'vitest';
@@ -58,12 +60,17 @@ const profiles = new Map(
 const legacyFit = (c: Case, id: string) =>
   !/조건 불일치|금지/.test(c.prepared.find((p) => p.id === id)?.reason ?? '');
 
+/** 진화는 진화 전 스킬로 본 id */
+const rootOf = (id: string) => index.byId(id)?.evolvesFrom?.skillId ?? id;
+const roots = (ids: readonly string[]) => new Set(ids.map(rootOf)).size;
+
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
 
 describe('구입장 전 과정 골든(한신 2200, 균형 끔)', () => {
   it('케이스 32개', () => expect(golden.cases).toHaveLength(32));
 
   let compared = 0;
+  let evolutions = 0;
   golden.cases.forEach((c, i) => {
     it(`case ${i} (각질 ${c.style})`, () => {
       const profile = profiles.get(c.style)!;
@@ -100,6 +107,14 @@ describe('구입장 전 과정 골든(한신 2200, 균형 끔)', () => {
       }
       expect(res.ok).toBe(true);
       if (!res.ok) return;
+      if (roots(c.expected.ids) < c.expected.ids.length) {
+        evolutions++;
+        const ids = res.items.map((x) => x.id);
+        expect(roots(ids)).toBe(ids.length);
+        expect(res.cost).toBeLessThanOrEqual(c.budget);
+        expect(round(res.value)).toBeLessThan(c.expected.value);
+        return;
+      }
       expect(res.items.map((x) => x.id).sort()).toEqual(c.expected.ids);
       expect(res.cost).toBe(c.expected.cost);
       expect(round(res.value)).toBe(c.expected.value);
@@ -109,6 +124,7 @@ describe('구입장 전 과정 골든(한신 2200, 균형 끔)', () => {
 
   it('판정 수정으로 빠진 케이스는 소수다', () => {
     expect(compared).toBeGreaterThanOrEqual(29);
+    expect(evolutions).toBe(2);
   });
 });
 
