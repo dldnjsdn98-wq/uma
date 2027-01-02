@@ -43,7 +43,7 @@ const withoutPlan = (s: BudgetState): Omit<BudgetState, keyof RunPlan> =>
 
 /**
  * 다른 육성으로 바꾼다. 지금 계획은 그 육성의 것으로 넣어 두고, 전에 쓰던 계획이 있으면 꺼낸다.
- * 처음 잇는 것이면 직접 넣은 후보와 직접 적은 Pt만 가져온다. 어느 육성의 것인지 모르는 옛 Pt와 힌트는 버린다
+ * 처음 잇는 것이면 직접 넣은 후보와 직접 적은 Pt, 직접 지운 후보만 가져온다. 어느 육성의 것인지 모르는 옛 Pt와 힌트는 버린다
  */
 export function switchPlan(state: BudgetState, activeId: string): BudgetState {
   const from = state.link?.activeId;
@@ -61,6 +61,7 @@ export function switchPlan(state: BudgetState, activeId: string): BudgetState {
         points: state.pointsLocked ? state.points : 0,
         rows: state.rows.filter((r) => !isDisposable(r)),
         ...(state.pointsLocked ? { pointsLocked: true as const } : {}),
+        ...(state.removed ? { removed: state.removed } : {}),
       };
   return {
     ...settings,
@@ -103,7 +104,14 @@ function updated(before: StoredRow, told: Told): StoredRow {
   const locked = locksOf(before);
   const row: StoredRow = locked.length ? { ...before, locked: [...locked] } : before;
   const owned = isLocked(row, 'owned') ? row.owned : told.owned;
-  if (told.hintLv == null) return { ...row, owned, reviewed: owned || row.reviewed, synced: true };
+  const reviewed = isLocked(row, 'reviewed');
+  if (told.hintLv == null)
+    return {
+      ...row,
+      owned,
+      reviewed: reviewed ? row.reviewed : owned || row.reviewed,
+      synced: true,
+    };
   const hintLv = isLocked(row, 'hintLv') ? row.hintLv : told.hintLv;
   const same = hintLv === row.hintLv;
   return {
@@ -113,7 +121,7 @@ function updated(before: StoredRow, told: Told): StoredRow {
     cost: isLocked(row, 'cost') ? row.cost : null,
     // 화면 비용은 그 힌트 Lv의 것이다
     screenCost: (hintLv === told.hintLv ? told.screenCost : null) ?? (same ? row.screenCost : null),
-    reviewed: isLocked(row, 'reviewed') ? row.reviewed : true,
+    reviewed: reviewed ? row.reviewed : true,
     synced: true,
   };
 }

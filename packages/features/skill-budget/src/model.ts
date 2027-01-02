@@ -258,6 +258,7 @@ export function resetState(state: BudgetState): BudgetState {
  * intent skillBudget.importCandidates(육성 도우미 힌트) 반영.
  * 힌트로 들어온 행은 구조화된 값이라 확인된 행으로 넣고, 비용은 힌트 Lv로 자동 계산한다.
  * 육성에서 온 행은 새 힌트 Lv을 그대로 따르고(내려가기도 한다), 그 밖의 행은 더 큰 쪽으로만 올린다. 직접 고친 칸은 둔다(B19).
+ * 있던 행을 바꿀 때는 바꾸기 전의 잠금을 적어 둔다. 적지 않으면 여기서 넣은 값이 다음에 직접 고친 값으로 보인다
  */
 export function applyImport(
   state: BudgetState,
@@ -289,10 +290,12 @@ export function applyImport(
     if (at >= 0) {
       const prev = rows[at]!;
       const hintLv = prev.source === 'training' ? lv : Math.max(prev.hintLv ?? 0, lv);
-      if (hintLv !== prev.hintLv && !isLocked(prev, 'hintLv')) {
+      const locked = [...locksOf(prev)];
+      if (hintLv !== prev.hintLv && !locked.includes('hintLv')) {
         // 직접 확인한 비용이 아니면 새 힌트로 다시 계산되게 비운다
-        const cost = prev.reviewed ? prev.cost : null;
-        rows[at] = { ...prev, hintLv, cost, screenCost: null, reviewed: true };
+        const cost = prev.reviewed || locked.includes('cost') ? prev.cost : null;
+        const reviewed = locked.includes('reviewed') ? prev.reviewed : true;
+        rows[at] = { ...prev, hintLv, cost, screenCost: null, reviewed, locked };
         updated++;
       }
       continue;
@@ -314,10 +317,14 @@ export function applyImport(
     const skill = known(id);
     if (!skill) continue;
     const at = rows.findIndex((r) => r.skillId === id);
-    if (at >= 0 && isLocked(rows[at]!, 'owned')) continue;
     if (at >= 0) {
-      if (!rows[at]!.owned || !rows[at]!.reviewed) updated++;
-      rows[at] = { ...rows[at]!, owned: true, reviewed: true };
+      const prev = rows[at]!;
+      const locked = [...locksOf(prev)];
+      if (locked.includes('owned')) continue;
+      const reviewed = locked.includes('reviewed') ? prev.reviewed : true;
+      if (prev.owned && prev.reviewed === reviewed) continue;
+      updated++;
+      rows[at] = { ...prev, owned: true, reviewed, locked };
     } else if (!isRemoved(state, id, true)) {
       rows.push(
         newRow({ skillId: id, name: skill.name, owned: true, reviewed: true, source: 'training' }),

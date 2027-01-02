@@ -20,6 +20,13 @@ export interface StoreReplacement {
   version: number;
 }
 
+/** readMany의 한 store분. 버전을 적은 적이 없으면 undefined */
+export interface StoreContent {
+  store: string;
+  entries: Entry[];
+  version: number | undefined;
+}
+
 /** 항목 키 검사: 문자열만(빈 문자열은 single store의 SINGLE_KEY). 아니면 예외 */
 export function assertEntryKeys(store: string, entries: readonly Entry[]): void {
   for (const e of entries) {
@@ -33,6 +40,8 @@ export interface StorageBackend {
   put(store: string, key: string, value: unknown): Promise<void>;
   delete(store: string, key: string): Promise<void>;
   entries(store: string): Promise<Entry[]>;
+  /** 여러 store를 같은 때의 내용으로 읽는다(한 트랜잭션: 다른 탭의 쓰기가 사이에 끼지 않는다). 받은 순서대로 돌려준다 */
+  readMany(stores: readonly string[]): Promise<StoreContent[]>;
   /** store 하나의 항목을 모두 바꾼다(원자적: 실패하면 아무것도 바꾸지 않는다). */
   replaceAll(store: string, entries: readonly Entry[], version: number): Promise<void>;
   /** 여러 store를 한 번에 바꾼다(한 트랜잭션: 하나라도 실패하면 모두 그대로). 백업 복원·되돌리기용 */
@@ -77,6 +86,11 @@ export function createMemoryBackend(): StorageBackend {
     }
   };
 
+  const entriesOf = (s: string): Entry[] =>
+    [...bucket(s)]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => [k, clone(v)] as const);
+
   return {
     async get(s, k) {
       return clone(bucket(s).get(k));
@@ -88,9 +102,14 @@ export function createMemoryBackend(): StorageBackend {
       bucket(s).delete(k);
     },
     async entries(s) {
-      return [...bucket(s)]
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([k, v]) => [k, clone(v)] as const);
+      return entriesOf(s);
+    },
+    async readMany(stores) {
+      return stores.map((store) => ({
+        store,
+        entries: entriesOf(store),
+        version: versions.get(store),
+      }));
     },
     async replaceAll(s, entries, version) {
       await replaceMany([{ store: s, entries, version }]);

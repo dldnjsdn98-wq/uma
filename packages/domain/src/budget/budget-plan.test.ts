@@ -492,3 +492,38 @@ describe('공략 우선순위와 가치', () => {
     expect(picked(plan([row('x'), row('y')], 100, { profile: Q, priority: ['x'] }))).toEqual(['x']);
   });
 });
+
+describe('하위 힌트를 몰라 확실하지 않은 부족(B19 2차 검수)', () => {
+  /** 해방한 정념 Lv3: 140 + 간절한 마음(힌트 모름) 120~200 = 260~340 */
+  const passion = (o: Partial<BudgetRow> = {}) => must('passion', { hintLv: 3, ...o });
+  const ids = (list: { id: string }[] | undefined) => list?.map((c) => c.id);
+
+  it('살 수 있을지 모르는 우선 구매를 못 산다고 하지 않는다', () => {
+    const p = plan([passion()], 300);
+    expect(p.result).toMatchObject({ error: { code: 'required-over', short: 40, unsure: true } });
+    expect(ids(p.relaxed?.dropped)).toEqual([]);
+    expect(ids(p.relaxed?.maybe)).toEqual(['passion']);
+    expect(p.skips.passion).toEqual({ code: 'short', short: 40, unsure: true });
+  });
+
+  it('가장 싸게 잡아도 모자라면 못 사는 것이다', () => {
+    const p = plan([passion()], 259);
+    expect(p.result).toMatchObject({ error: { unsure: false } });
+    expect(ids(p.relaxed?.dropped)).toEqual(['passion']);
+    expect(ids(p.relaxed?.maybe)).toEqual([]);
+    expect(p.skips.passion).toEqual({ code: 'short', short: 81, unsure: false });
+  });
+
+  it('함께 못 사는 것 가운데서도 하나씩 가른다', () => {
+    // 합치면 가장 싸도 모자라지만, 정념만은 살 수도 있다
+    const p = plan([passion(), must('impulse')], 300);
+    expect(p.result).toMatchObject({ error: { unsure: false } });
+    expect(ids(p.relaxed?.dropped)).toEqual(['impulse']);
+    expect(ids(p.relaxed?.maybe)).toEqual(['passion']);
+  });
+
+  it('우선 구매가 아니어도 확실하지 않은 부족은 그렇게 적는다', () => {
+    const p = plan([row('passion', { hintLv: 3 })], 300);
+    expect(p.skips.passion).toEqual({ code: 'short', short: 40, unsure: true });
+  });
+});

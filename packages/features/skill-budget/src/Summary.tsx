@@ -23,6 +23,7 @@ export function Summary() {
   if (error?.code === 'points-unknown') return null;
   const { relaxed } = plan;
   const dropped = relaxed?.dropped.map((c) => c.name) ?? [];
+  const maybe = relaxed?.maybe.map((c) => c.name) ?? [];
   // 꼭 필요한 것도 다 못 사면 균형은 평가하지 않는다
   if (error && (error.code !== 'required-over' || relaxed?.kind !== 'soft' || !r?.items.length))
     return (
@@ -31,6 +32,7 @@ export function Summary() {
           {m.error(error)}
         </p>
         {dropped.length > 0 && <Notice tone="warn">{m.dropped(dropped)}</Notice>}
+        {maybe.length > 0 && <Notice tone="warn">{m.maybe(maybe)}</Notice>}
       </div>
     );
   // 추천한 것이 없으면 균형을 말할 것도 없다
@@ -39,7 +41,7 @@ export function Summary() {
   return (
     <div class="spb-stack spb-stack--tight">
       {error?.code === 'required-over' && (
-        <Notice tone="warn">{m.relaxed(error.short, dropped, error.unsure)}</Notice>
+        <Notice tone="warn">{m.relaxed(error.short, [...dropped, ...maybe], error.unsure)}</Notice>
       )}
       {r.limited && <Notice tone="warn">{m.limited}</Notice>}
       {held.length > 0 && <Notice tone="warn">{m.held(held)}</Notice>}

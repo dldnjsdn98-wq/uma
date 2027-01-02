@@ -37,6 +37,8 @@ export interface Storage {
   pair<A, B>(a: SingleStoreDefinition<A>, b: SingleStoreDefinition<B>): StorePair<A, B>;
   /** 백업용: store의 모든 항목(현재 버전) */
   dump(def: StoreDefinition<unknown>): Promise<StoreDump>;
+  /** 여러 store를 같은 때의 내용으로 뜬다(받은 순서). 함께 저장하는 store는 따로 뜨면 사이의 쓰기로 섞인다 */
+  dumpMany(defs: readonly StoreDefinition<any>[]): Promise<StoreDump[]>; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** 백업 복원 1단계: 덤프를 마이그레이션·검증만 한다(쓰지 않음). 형식이 틀리면 예외. */
   prepareRestore(def: StoreDefinition<unknown>, dump: StoreDump): PreparedRestore;
   /** 백업 복원 2단계: 준비한 값으로 store를 교체한다. */
@@ -133,17 +135,24 @@ export function createStorage(backend: StorageBackend): Storage {
     },
 
     async dump(def) {
-      ensure(def);
-      // 형식이 깨진 항목은 백업에 넣지 않는다(복원할 때 백업 전체가 거부되지 않게)
-      const entries: [string, unknown][] = [];
-      let dropped = 0;
-      for (const [k, v] of await queue.after([def.name], () => backend.entries(def.name))) {
-        if (def.schema.safeParse(v).success) entries.push([k, v]);
-        else dropped += 1;
-      }
-      if (dropped)
-        log.warn(`store "${def.name}" 형식이 깨진 항목 ${dropped}개를 백업에서 뺐습니다`);
-      return { version: def.version, entries };
+      return (await storage.dumpMany([def]))[0]!;
+    },
+
+    async dumpMany(list) {
+      for (const def of list) ensure(def);
+      const names = list.map((def) => def.name);
+      const contents = await queue.after(names, () => backend.readMany(names));
+      return list.map((def, i) => {
+        const all = contents[i]!.entries;
+        // 형식이 깨진 항목은 백업에 넣지 않는다(복원할 때 백업 전체가 거부되지 않게)
+        const entries = all.flatMap(([k, v]): [string, unknown][] =>
+          def.schema.safeParse(v).success ? [[k, v]] : [],
+        );
+        const dropped = all.length - entries.length;
+        if (dropped)
+          log.warn(`store "${def.name}" 형식이 깨진 항목 ${dropped}개를 백업에서 뺐습니다`);
+        return { version: def.version, entries };
+      });
     },
 
     prepareRestore(def, dump) {
@@ -166,15 +175,13 @@ export function createStorage(backend: StorageBackend): Storage {
       // 사진 store는 사진을 처음 쓸 때 등록된다. 그 전이면 스냅샷에서 빠져 되돌릴 수 없으므로 먼저 등록한다
       await storage.register([...MEDIA_STORES]);
       return queue.after([...defs.keys()], async () => {
-        const items: StoreReplacement[] = [];
-        for (const def of defs.values()) {
-          items.push({
-            store: def.name,
-            entries: await backend.entries(def.name),
-            version: (await backend.getVersion(def.name)) ?? def.version,
-          });
-        }
-        return { items };
+        const contents = await backend.readMany([...defs.keys()]);
+        return {
+          items: contents.map((c): StoreReplacement => ({
+            ...c,
+            version: c.version ?? defs.get(c.store)!.version,
+          })),
+        };
       });
     },
 

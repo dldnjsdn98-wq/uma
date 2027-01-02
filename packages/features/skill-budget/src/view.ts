@@ -219,9 +219,12 @@ export function headline(
   if (result.items.length) return buy(result);
   if (plan.candidates.some(needsCheck)) return { title: m.headline.check };
   const have = points ?? 0;
+  const over = plan.candidates.filter(
+    (c) => c.reason == null && (c.value ?? 0) > 0 && c.cost != null && c.cost > have,
+  );
+  // 하위 힌트를 몰라 비싸게 잡은 것이면 모자란다고 할 수 없다
+  if (over.some((c) => c.costLow != null && c.costLow <= have)) return { title: m.headline.maybe };
   // 살 만한데 Pt가 모자란 스킬 가운데 가장 싼 것
-  const short = plan.candidates
-    .filter((c) => c.reason == null && (c.value ?? 0) > 0 && c.cost != null && c.cost > have)
-    .map((c) => c.cost! - have);
+  const short = over.map((c) => c.cost! - have);
   return { title: short.length ? m.headline.more(Math.min(...short)) : m.headline.none };
 }

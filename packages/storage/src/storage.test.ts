@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createMemoryBackend, type StorageBackend } from './backend.ts';
+import { storeBackupSlice } from './backup.ts';
 import { createIdbBackend } from './idb.ts';
 import { defineStore, migrateValue, StoreVersionError } from './define.ts';
 import { createStorage } from './storage.ts';
@@ -33,6 +34,13 @@ const notes = defineStore({
   name: 'sample.notes',
   version: 1,
   schema: z.object({ text: z.string() }),
+});
+
+const other = defineStore({
+  name: 'sample.other',
+  version: 1,
+  schema: z.object({ name: z.string() }),
+  defaults: () => ({ name: '' }),
 });
 
 const backends: [string, () => Promise<StorageBackend>][] = [
@@ -427,5 +435,86 @@ describe.each(backends)('pair: single store 둘(%s)', (_, open) => {
     await pair.update(() => [{ n: 1 }, { memo: '처음' }]);
     await expect(pair.update(() => [{ n: 2 }, { memo: 3 as never }])).rejects.toThrow();
     expect(await pair.get()).toEqual([{ n: 1 }, { memo: '처음' }]);
+  });
+});
+
+describe('pair: 다른 탭이 사이에 써도 찢어지지 않는다(B19 2차 검수)', () => {
+  const num = (name: string) =>
+    defineStore({
+      name,
+      version: 1,
+      schema: z.object({ run: z.string() }),
+      defaults: () => ({ run: '' }),
+    });
+  const rows = num('torn.rows');
+  const link = num('torn.link');
+  /** 첫 읽기가 끝난 직후 다른 탭이 둘을 함께 바꾼다 */
+  const setup = async () => {
+    const name = `torn-${Math.random()}`;
+    const other = createStorage(await createIdbBackend(name));
+    await other.register([rows, link]);
+    const write = (run: string) => other.pair(rows, link).update(() => [{ run }, { run }]);
+    await write('A');
+    let armed = false;
+    const mine = createStorage(
+      new Proxy(await createIdbBackend(name), {
+        get(target, key: string) {
+          const f = Reflect.get(target, key) as unknown;
+          if (typeof f !== 'function' || !/^(get|entries|readMany)$/.test(key)) return f;
+          return async (...args: unknown[]) => {
+            const out = await (f as (...a: unknown[]) => unknown).apply(target, args);
+            if (armed) {
+              armed = false;
+              await write('B');
+            }
+            return out;
+          };
+        },
+      }),
+    );
+    await mine.register([rows, link]);
+    armed = true;
+    return mine;
+  };
+
+  it('함께 읽은 둘은 같은 때의 것이다', async () => {
+    const pair = (await setup()).pair(rows, link);
+    expect(await pair.get()).toEqual([{ run: 'A' }, { run: 'A' }]);
+    expect(await pair.get()).toEqual([{ run: 'B' }, { run: 'B' }]);
+  });
+
+  it('고쳐 쓸 때 받는 둘도 같은 때의 것이다', async () => {
+    const seen: string[][] = [];
+    await (await setup()).pair(rows, link).update((a, b) => {
+      seen.push([a.run, b.run]);
+      return [a, b];
+    });
+    expect(seen).toEqual([['A', 'A']]);
+  });
+
+  it('백업도 같은 때의 것을 담는다', async () => {
+    const storage = await setup();
+    const slice = storeBackupSlice(storage, { id: 't', title: '둘', stores: [rows, link] });
+    expect((await slice.export()).data).toMatchObject({
+      'torn.rows': { entries: [['', { run: 'A' }]] },
+      'torn.link': { entries: [['', { run: 'A' }]] },
+    });
+  });
+});
+
+describe.each(backends)('백업 내보내기와 겹친 쓰기(%s)', (_, open) => {
+  it('같은 탭이 내보내는 중에 둘을 바꿔도 섞이지 않는다', async () => {
+    const storage = createStorage(await open());
+    await storage.register([v1, other]);
+    const pair = storage.pair(v1, other);
+    await pair.update(() => [{ name: 'A' }, { name: 'A' }]);
+    const slice = storeBackupSlice(storage, { id: 't', title: '둘', stores: [v1, other] });
+    const [saved] = await Promise.all([
+      slice.export(),
+      pair.update(() => [{ name: 'B' }, { name: 'B' }]),
+    ]);
+    const data = saved.data as Record<string, { entries: [string, { name: string }][] }>;
+    expect(Object.values(data).map((d) => d.entries[0]![1].name)).toEqual(['A', 'A']);
+    expect(await pair.get()).toEqual([{ name: 'B' }, { name: 'B' }]);
   });
 });

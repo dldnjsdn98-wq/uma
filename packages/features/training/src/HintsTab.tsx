@@ -214,7 +214,7 @@ function SendToBudget() {
 function BudgetPlanPanel() {
   const plan = budgetPlan.value;
   if (!plan || plan.runId !== activeId.value || (!plan.picks.length && !plan.error)) return null;
-  // 받은 뒤로 Pt가 바뀌었거나 스킬을 샀으면 남는 Pt는 앞의 값이다. 직접 적은 Pt는 육성과 견주지 않는다
+  // 받은 뒤로 Pt가 바뀌었거나 스킬을 샀으면 추천과 남는 Pt는 앞의 것이다. 직접 적은 Pt는 육성과 견주지 않는다
   const old =
     plan.pointsState !== 'manual' &&
     plan.points != null &&
@@ -231,12 +231,12 @@ function BudgetPlanPanel() {
         {!old && plan.remaining != null && (
           <span class="uma-muted">{m.hints.planPoints(plan.cost, plan.remaining)}</span>
         )}
-        {plan.balanceMet === false && (
+        {!old && plan.balanceMet === false && (
           <Badge tone="warn" icon="warning">
             {m.hints.planBalance}
           </Badge>
         )}
-        {plan.error && (
+        {!old && plan.error && (
           <Badge tone="warn" icon="warning">
             {plan.relaxed
               ? plan.error.code === 'required-over' && plan.error.unsure
@@ -248,13 +248,16 @@ function BudgetPlanPanel() {
           </Badge>
         )}
       </div>
-      <ChipGroup label={m.hints.planTitle}>
-        {plan.picks.map((p) => (
-          <Chip key={p.skillId} {...(p.why === 'required' ? { icon: 'star' as const } : {})}>
-            {p.name} {fmtNum(p.cost)}
-          </Chip>
-        ))}
-      </ChipGroup>
+      {/* 이미 산 스킬이 살 것으로 남아 보이지 않게 한다 */}
+      {!old && (
+        <ChipGroup label={m.hints.planTitle}>
+          {plan.picks.map((p) => (
+            <Chip key={p.skillId} {...(p.why === 'required' ? { icon: 'star' as const } : {})}>
+              {p.name} {fmtNum(p.cost)}
+            </Chip>
+          ))}
+        </ChipGroup>
+      )}
     </Panel>
   );
 }

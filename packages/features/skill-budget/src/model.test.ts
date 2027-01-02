@@ -394,6 +394,16 @@ describe('제목(headline)', () => {
     expect(say(plan(ok(0), no), 100).title).toBe('지금은 살 스킬이 없어요');
   });
 
+  it('하위 힌트를 몰라 살 수도 있으면 모자란다고 말하지 않는다', () => {
+    const maybe = candidate({ cost: 340, costLow: 260 });
+    expect(say(plan(ok(0), [maybe]), 300).title).toBe(m.headline.maybe);
+    expect(say(plan(ok(0), [maybe]), 200).title).toBe('140 Pt를 더 모으면\n첫 스킬을 살 수 있어요');
+    const skip = (unsure: boolean) => m.skip({ code: 'short', short: 40, unsure }, String);
+    expect(skip(false)).toBe('40 Pt 부족');
+    expect(skip(true)).not.toBe(skip(false));
+    expect(skip(true)).toContain('최대 40 Pt');
+  });
+
   it('우선 구매 때문에 고르지 못하면 고칠 것을 말한다', () => {
     const fail = (error: object) => plan({ ok: false, error });
     expect(

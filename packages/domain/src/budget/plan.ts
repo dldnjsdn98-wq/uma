@@ -126,6 +126,8 @@ export interface RelaxedPlan {
   report: BalanceResult | null;
   /** 이번에 사지 못하는 우선 구매 */
   dropped: Candidate[];
+  /** 뺐지만 못 산다고 할 수 없는 우선 구매: 하위 힌트를 몰라 비싸게 잡았고, 싸게 잡으면 예산에 든다 */
+  maybe: Candidate[];
 }
 
 /** 계산 대상인데 고르지 않은 까닭 */
@@ -136,8 +138,8 @@ export type SkipReason =
   | { code: 'family'; by: string }
   /** 지금보다 나아지지 않음 */
   | { code: 'worthless' }
-  /** 남는 Pt로는 살 수 없음 */
-  | { code: 'short'; short: number }
+  /** 남는 Pt로는 살 수 없음. unsure = 하위 힌트를 몰라 비싸게 잡은 것이라 실제로는 살 수도 있음 */
+  | { code: 'short'; short: number; unsure: boolean }
   /** 살 수는 있지만 다른 조합이 낫다 */
   | { code: 'outranked' };
 
@@ -212,8 +214,12 @@ function withMusts(candidates: readonly Candidate[], kept: readonly Must[]): Can
 /** 고르지 않은 까닭 */
 function skipReasons(
   candidates: readonly Candidate[],
-  { items, remaining }: OptimizeSuccess<Candidate>,
+  { items, cost, remaining }: OptimizeSuccess<Candidate>,
+  maybe: readonly Candidate[] = [],
 ): Record<string, SkipReason> {
+  // 고른 것의 비용도 비싸게 잡은 것일 수 있다. 가장 싸게 잡으면 이만큼 남는다
+  const most = cost + remaining - items.reduce((n, c) => n + (c.costLow ?? 0), 0);
+  const maybeKeys = new Set(maybe.map((c) => c.key));
   const picked = new Set(items.map((c) => c.key));
   const byGroup = new Map(items.map((c) => [c.group, c]));
   const out: Record<string, SkipReason> = {};
@@ -229,7 +235,11 @@ function skipReasons(
     )
       out[c.key] = { code: 'worthless' };
     else if (c.cost != null && c.cost > remaining)
-      out[c.key] = { code: 'short', short: c.cost - remaining };
+      out[c.key] = {
+        code: 'short',
+        short: c.cost - remaining,
+        unsure: maybeKeys.has(c.key) || (c.costLow ?? c.cost) <= most,
+      };
     else out[c.key] = { code: 'outranked' };
   }
   return out;
@@ -324,7 +334,7 @@ export function planBudget(
   return {
     ...fail({ ...result.error, unsure: costSum(kept, (c) => c.costLow) <= points }),
     relaxed,
-    skips: relaxed ? skipReasons(candidates, relaxed.result) : {},
+    skips: relaxed ? skipReasons(candidates, relaxed.result, relaxed.maybe) : {},
   };
 
   /** 금색·계승 기본 우선을 먼저 풀고, 그래도 넘치면 확보할 수 있는 만큼만 고른다 */
@@ -343,11 +353,20 @@ export function planBudget(
     );
     if (!got.ok) return null;
     const have = new Set(got.items.flatMap((c) => [c.id, ...c.covers]));
+    const bought = musts.filter((m) => have.has(m.c.id));
+    const missing = musts.filter((m) => !have.has(m.c.id));
+    /** 산 우선 구매에 하나를 더하면, 비싸게 잡아 넘치지만 싸게 잡으면 예산에 드는지 */
+    const isMaybe = (m: Must) => {
+      const { kept: all } = settleMusts([...bought, m]);
+      const sum = (of: (c: Candidate) => number | null) => costSum(all, of);
+      return all.includes(m) && sum((c) => c.costLow) <= points! && sum((c) => c.cost) > points!;
+    };
     return {
       kind: partial ? 'partial' : 'soft',
       result: got,
       report: evaluate(got.items),
-      dropped: musts.map((m) => m.c).filter((c) => !have.has(c.id)),
+      dropped: missing.filter((m) => !isMaybe(m)).map((m) => m.c),
+      maybe: missing.filter(isMaybe).map((m) => m.c),
     };
   }
 }

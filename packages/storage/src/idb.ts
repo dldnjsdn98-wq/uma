@@ -77,6 +77,26 @@ export async function createIdbBackend(dbName = DEFAULT_DB_NAME): Promise<Storag
       await tx.done;
       return out;
     },
+    async readMany(stores) {
+      const tx = db.transaction(['records', 'meta']);
+      const records = tx.objectStore('records');
+      const meta = tx.objectStore('meta');
+      const [out] = await Promise.all([
+        Promise.all(
+          stores.map(async (store) => {
+            const [keys, values, saved] = await Promise.all([
+              records.getAllKeys(rangeOf(store)),
+              records.getAll(rangeOf(store)),
+              meta.get(store),
+            ]);
+            const entries = keys.map(([, key], i): Entry => [key, values[i]]);
+            return { store, entries, version: saved?.version };
+          }),
+        ),
+        tx.done,
+      ]);
+      return out;
+    },
     async replaceAll(store, entries, version) {
       await replaceMany([{ store, entries, version }]);
     },

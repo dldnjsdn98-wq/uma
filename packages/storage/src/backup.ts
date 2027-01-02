@@ -36,8 +36,10 @@ export function storeBackupSlice(
     title: opts.title,
     version: 1,
     async export() {
-      const data: Record<string, StoreDump> = {};
-      for (const def of opts.stores) data[def.name] = await get().dump(def);
+      const dumps = await get().dumpMany(opts.stores);
+      const data: Record<string, StoreDump> = Object.fromEntries(
+        opts.stores.map((def, i) => [def.name, dumps[i]!]),
+      );
       return { version: 1, data };
     },
     async validate(payload) {

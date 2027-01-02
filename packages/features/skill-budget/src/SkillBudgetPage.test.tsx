@@ -48,12 +48,14 @@ vi.mock('@uma/data', async (orig) => {
         skill('104', '페이스 업', 110, { passive: true }),
         skill('105', '포지션 센스', 120),
         skill('106', '비 오는 날', 90),
+        skill('108', '해방한 정념', 200, { rarity: 2, versions: ['109'] }),
+        skill('109', '간절한 마음', 200, { versions: ['108'] }),
         // 자료에 비용이 없는 계승 스킬(D189)
         { ...skill('107', '새 계승 스킬', 0, { inherited: true }), cost: null },
       ],
     },
     skillDetails: {
-      items: ['101', '102', '103', '104', '105', '106', '107'].map((id) => ({
+      items: ['101', '102', '103', '104', '105', '106', '107', '108', '109'].map((id) => ({
         id,
         nameJa: null,
         description: `설명 ${id}`,
@@ -914,5 +916,63 @@ describe('육성 연동 1차 검수', () => {
     await backup!.import({ version: 1, data: { 'skill-budget.state': state } });
     await waitFor(() => expect(S.budgetState.value.value.link).toBeUndefined());
     expect(ids()).toEqual(['101']);
+  });
+
+  it('보낸 것이 어느 육성의 것인지 확인할 수 없으면 넣지 않고 실패로 알린다(2차 검수)', async () => {
+    const fail = () => {
+      off();
+      off = intents.register('training', {
+        'training.getBudgetSnapshot': async () => {
+          throw new Error('읽지 못함');
+        },
+      });
+    };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const payload = { hints: [{ skillId: '104', hintLv: 3 }], points: 999 };
+    // 처음이라 견줄 육성이 없다
+    fail();
+    await expect(send({ ...payload, from: stamp() })).rejects.toThrow();
+    expect(S.budgetState.value.value).toMatchObject({ points: 0, rows: [] });
+    // 앞서 맞춘 육성과 다르다
+    off();
+    off = intents.register('training', { 'training.getBudgetSnapshot': async () => now });
+    await send({});
+    const before = S.budgetState.value.value;
+    fail();
+    const other = { ...stamp(), activeId: 'run-2', generation: now.generation + 1 };
+    await expect(send({ ...payload, from: other })).rejects.toThrow();
+    expect(S.budgetState.value.value).toEqual(before);
+    // 앞서 맞춘 그 육성이면 받는다
+    expect(await send({ ...payload, from: stamp() })).toMatchObject({ added: 1 });
+  });
+
+  it('내보내는 중에 육성이 바뀌어도 백업에 두 육성이 섞이지 않는다(2차 검수)', async () => {
+    const { backup } = (await import('./index.ts')).default;
+    await send({});
+    const before = S.budgetState.value.value;
+    say({ activeId: 'run-2', generation: now.generation + 1, points: 70, hints: [] });
+    const { applySnapshot } = await import('./sync-model.ts');
+    const snap = now;
+    const [saved] = await Promise.all([
+      backup!.export(),
+      S.budgetState.update((s) => applySnapshot(s, snap, () => undefined)),
+    ]);
+    await backup!.import(structuredClone(saved));
+    await S.budgetState.reload();
+    expect(S.budgetState.value.value).toEqual(before);
+  });
+
+  it('하위 힌트를 몰라 살 수도 있는 우선 구매를 못 산다고 하지 않는다(2차 검수)', async () => {
+    off();
+    const passion = row('108', '해방한 정념', { hintLv: 3, required: true, requiredByUser: true });
+    await setState({ points: 300, rows: [passion] });
+    await ready();
+    expect(title()).toBe(m.headline.maybeOver(40).replace('\n', ' '));
+    expect(screen.getByText(m.maybe(['해방한 정념']))).toBeTruthy();
+    expect(screen.queryByText(m.dropped(['해방한 정념']))).toBeNull();
+    expect(screen.queryByText(/부족해요|40 Pt 부족$/)).toBeNull();
+    await setState({ points: 250, rows: [passion] });
+    await waitFor(() => expect(screen.getByText(m.dropped(['해방한 정념']))).toBeTruthy());
+    expect(screen.queryByText(m.maybe(['해방한 정념']))).toBeNull();
   });
 });

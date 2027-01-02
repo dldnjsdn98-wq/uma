@@ -815,6 +815,7 @@ describe('육성 도우미 화면', () => {
     };
     show();
     expect(screen.getByText(m.hints.planPoints(126, 1214))).toBeTruthy();
+    expect(screen.getByText('외장 탱크 126')).toBeTruthy();
     // 산 뒤로 Pt를 다시 읽지 못했으면 남는 Pt를 말하지 않는다
     S.append(
       { kind: 'skill-seen', name: '외장 탱크', hintLv: null, cost: null, acquired: true },
@@ -822,6 +823,8 @@ describe('육성 도우미 화면', () => {
     );
     await waitFor(() => expect(screen.queryByText(m.hints.planPoints(126, 1214))).toBeNull());
     expect(screen.getByText(m.hints.planOld)).toBeTruthy();
+    // 이미 산 스킬이 살 것으로 남아 보이지 않는다(2차 검수)
+    expect(screen.queryByText('외장 탱크 126')).toBeNull();
     // 다른 육성: 힌트는 없고 Pt만 있다
     await S.startSession({});
     S.append(hud('클래식급 4월 전반', [300, 200, 250, 150, 220], 90), 'b1');

@@ -49,6 +49,8 @@ export const m = {
     maybeOver: (short: number) =>
       `우선 구매 스킬을 다 사려면\n최대 ${pt(short)}가 더 필요할 수 있어요`,
     unsure: '비용을 모르는 스킬이 있어 더 살 수도 있어요',
+    /** 싸게 잡으면 지금 살 수 있는 스킬이 있다 */
+    maybe: '하위 스킬의 힌트를 확인하면\n살 수 있는지 알 수 있어요',
     fix: '우선 구매 스킬을\n먼저 고쳐 주세요',
   },
   /** 보유 Pt와 후보가 육성의 어느 값인지(B19) */
@@ -163,6 +165,9 @@ export const m = {
     }${names.length ? `: ${some(names)}` : ''}`,
   /** 우선 구매 가운데 이번에 사지 못하는 것 */
   dropped: (names: readonly string[]) => `이번에 못 사는 우선 구매: ${some(names)}`,
+  /** 하위 힌트를 몰라 뺐지만, 확인하면 살 수도 있는 우선 구매 */
+  maybe: (names: readonly string[]) =>
+    `하위 스킬의 힌트를 확인하면 살 수도 있는 우선 구매: ${some(names)}`,
   limited: '후보가 많아 우선 구매만 골랐어요. 사지 않을 후보를 지우면 모두 계산해요',
   /** 추천에 넣지 않은 까닭 */
   skip: (s: SkipReason, name: (id: string) => string): string => {
@@ -174,7 +179,7 @@ export const m = {
       case 'worthless':
         return '지금보다 나아지지 않음';
       case 'short':
-        return `${pt(s.short)} 부족`;
+        return s.unsure ? `하위 힌트 확인 필요, 최대 ${pt(s.short)} 모자람` : `${pt(s.short)} 부족`;
       case 'outranked':
         return '다른 조합이 나음';
     }

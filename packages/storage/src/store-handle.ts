@@ -19,7 +19,7 @@ export interface SingleStore<T> {
   subscribe(listener: StoreListener): () => void;
 }
 
-/** single store 둘을 한 값처럼: 함께 읽고 한 트랜잭션으로 쓴다(하나만 바뀐 채 남지 않는다) */
+/** single store 둘을 한 값처럼: 같은 때의 둘을 읽고 한 트랜잭션으로 쓴다(하나만 바뀐 채 남지 않는다) */
 export interface StorePair<A, B> {
   get(): Promise<[A, B]>;
   update(fn: (a: A, b: B) => [A, B]): Promise<[A, B]>;
@@ -95,8 +95,7 @@ export function createStoreQueue(): StoreQueue {
   };
 }
 
-async function readSingle<T>(def: SingleStoreDefinition<T>, backend: StorageBackend): Promise<T> {
-  const raw = await backend.get(def.name, SINGLE_KEY);
+function parseSingle<T>(def: SingleStoreDefinition<T>, raw: unknown): T {
   if (raw === undefined) return def.defaults();
   const parsed = def.schema.safeParse(raw);
   if (parsed.success) return parsed.data;
@@ -113,10 +112,13 @@ export function storePair<A, B>(
   queue: StoreQueue,
 ): StorePair<A, B> {
   const names = [a.name, b.name];
-  const read = async (): Promise<[A, B]> => [
-    await readSingle(a, backend),
-    await readSingle(b, backend),
-  ];
+  // 따로 읽으면 그 사이 다른 탭이 둘을 바꿔, 앞의 것과 뒤의 것이 섞인다
+  const read = async (): Promise<[A, B]> => {
+    const [x, y] = (await backend.readMany(names)).map(
+      ({ entries }) => entries.find(([key]) => key === SINGLE_KEY)?.[1],
+    );
+    return [parseSingle(a, x), parseSingle(b, y)];
+  };
   return {
     get: () => queue.after(names, read),
     update: (fn) =>
@@ -139,7 +141,7 @@ export function singleStore<T>(
   channel: StoreChannel,
   queue: StoreQueue,
 ): SingleStore<T> {
-  const read = () => readSingle(def, backend);
+  const read = async () => parseSingle(def, await backend.get(def.name, SINGLE_KEY));
   /** 검증을 마친 값을 쓴다(줄 안에서만 부른다) */
   const write = async (valid: T) => {
     await backend.put(def.name, SINGLE_KEY, valid);

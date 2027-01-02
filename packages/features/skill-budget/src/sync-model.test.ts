@@ -280,3 +280,49 @@ describe('1차 검수', () => {
     expect(pointsInfo(setPoints(apply(empty()), 90), null, true)).toMatchObject({ points: 90 });
   });
 });
+
+describe('2차 검수', () => {
+  const send = (s: BudgetState, o: object) => applyImport(s, { hints: [], ...o }, lookup).state;
+  const lv = (hintLv: number) => ({ hints: [{ skillId: '10', hintLv }] });
+
+  it('추천 받기로 들어온 Lv과 습득은 직접 고친 것이 아니어서 그 뒤를 따라간다', () => {
+    const manual = addSkill(empty(), S['10']!)!;
+    const a = apply(send(manual, lv(3)), { hints: [hint('10', 3)] });
+    expect(rowOf(a, '10')).toMatchObject({ hintLv: 3 });
+    expect(rowOf(apply(a, { hints: [hint('10', 4)] }), '10')).toMatchObject({ hintLv: 4 });
+    // 스냅숏 없이 추천 받기만 거듭해도 같다
+    expect(rowOf(send(send(manual, lv(3)), lv(4)), '10')).toMatchObject({ hintLv: 4 });
+    const learned = apply(send(manual, { owned: ['10'] }), { hints: [], owned: ['10'] });
+    expect(rowOf(apply(learned, { hints: [hint('10', 1)] }), '10')).toMatchObject({ owned: false });
+    // 직접 고른 Lv은 지킨다
+    const mine = editRow(manual, manual.rows[0]!.key, { hintLv: 2 });
+    expect(rowOf(apply(send(mine, lv(3))), '10')).toMatchObject({ hintLv: 2 });
+  });
+
+  it('직접 푼 확인은 힌트 Lv이 바뀌거나 배워도 다시 켜지 않는다', () => {
+    const a = apply(empty(), { hints: [hint('10', 1)] });
+    const off = editRow(a, rowOf(a, '10')!.key, { reviewed: false });
+    expect(rowOf(send(off, lv(2)), '10')).toMatchObject({ hintLv: 2, reviewed: false });
+    expect(rowOf(apply(off, { hints: [hint('10', 2)] }), '10')).toMatchObject({
+      hintLv: 2,
+      reviewed: false,
+    });
+    expect(rowOf(send(off, { owned: ['10'] }), '10')).toMatchObject({ reviewed: false });
+    expect(rowOf(apply(off, { hints: [], owned: ['10'] }), '10')).toMatchObject({
+      reviewed: false,
+    });
+    // 직접 적은 비용도 남는다
+    const priced = editRow(off, rowOf(a, '10')!.key, { cost: 99 });
+    expect(rowOf(send(priced, lv(2)), '10')).toMatchObject({ cost: 99 });
+  });
+
+  it('잇기 전에 지운 후보는 처음 이어도 돌아오지 않는다', () => {
+    const before = send(empty(), { hints: [{ skillId: '10', hintLv: 1 }] });
+    const gone = removeRow(before, before.rows[0]!.key);
+    const linked = apply(gone, { hints: [hint('10', 2), hint('11', 1)] });
+    expect(linked.rows.map((r) => r.skillId)).toEqual(['11']);
+    expect(linked.removed).toEqual([{ skillId: '10', owned: false }]);
+    // 다른 육성의 계획에는 옮기지 않는다
+    expect(rowOf(apply(linked, { activeId: 'run-2', generation: 2 }), '10')).toBeTruthy();
+  });
+});
